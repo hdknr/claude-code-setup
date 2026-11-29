@@ -4,8 +4,8 @@
     python3 scripts/test-design-gate.py
 
 **本体はプラグインの中にある**（`plugins/spec-loop/scripts/`）。一時ディレクトリに `plugins/spec-loop/`（本物の `.claude-plugin/` と `scripts/` の写し）を置き、
-試料に応じて隣に偽の `plugins/design-system/` を置く・置かない・名指す。**design-system の検査（`check-design-system.py`）はまだ無い**（#1618）ので、
-design-system は受けた引数を出して決めた終了コードで終わる偽物で当てる。本物の `plugins/design-system/`（検査を持たない今の形）の写しは「見つからない」側に倒れることを見る。
+試料に応じて隣に偽の `plugins/design-system/` を置く・置かない・名指す。読み替えは、design-system を受けた引数を出して決めた終了コードで終わる偽物で当てる。
+本物の `plugins/design-system/` の写し（#1618 で検査を持った）が隣にあれば見つかって本物の検査が走ること、検査を外した写しは「見つからない」側に倒れることも見る。
 正本の試料は screen-spec の `scripts/test-check-screens.py` の `base()` から画面の表を外し、Q&A を全部 `反映済み` にして使う（`test-screen-gate.py` の `without_screens()` を読み込む——写さない）。
 
 見るもの:
@@ -14,7 +14,7 @@ design-system は受けた引数を出して決めた終了コードで終わる
    表を持たない `requirements/design/`（散文だけ）も同じ。デザインの表があって design-system が無ければ 4・表か散文に `未定` を 1 つ置くと 1（4 より強い）。
 2. **design-system の結果の読み替え**——偽の design-system の終了コード 0・1・2・3・4・7 が 0・1・2・1・4・2 になる。`--spec-loop`・`--upto` を渡す。出力を `design-system: ` を前に付けて写す（起票の候補の行）。
 3. **design-system の見つけ方**——引数・環境変数・隣・`installed_plugins.json`（一時の `CLAUDE_CONFIG_DIR`）。名指しが design-system でなければほかを探さずに 4。
-   検査を持たない本物の design-system の写しは見つからない側（4）。
+   本物の design-system の写しは見つかって本物の検査が走り（#1618）、検査を外した写しは見つからない側（4）。
 4. **重ね合わせ**——版の間でデザインの表の見出し行を変えると 1。
 5. **ファイルを書かない**——正本・走らせた場所・プラグインの写し（`__pycache__` を含む。`-B` を付けずに走らせる）。
 6. **陽性対照**——同じ「未定」のデザインの表の正本で、画面の関門（`screen-gate.py`）は何も出さずに 0（デザインの表を数えるのはこの関門だけ）。
@@ -126,7 +126,7 @@ def write_docs(docs: Path, files: dict[str, object]) -> None:
 
 
 class Case:
-    """layout: `alone`（隣に design-system が無い）・`sibling`（偽物が隣。終了コード 0）・`sibling-real`（本物の design-system の写しが隣——検査を持たない）・
+    """layout: `alone`（隣に design-system が無い）・`sibling`（偽物が隣。終了コード 0）・`sibling-real`（本物の design-system の写しが隣——#1618 の検査を持つ）・`sibling-noscript`（本物の写しから検査を外したものが隣）・
     `fake:<code>`（偽物を --design-system で名指す）・`candidate`（起票の候補の行を出す偽物を名指す。終了コード 3）・`env-bad`（隣に偽物、環境変数は design-system でないもの）・
     `arg-bad`（--design-system が design-system でないもの）・`cache`・`cache-other`（プラグインのキャッシュの形。後者は別のマーケットプレイスの記録だけ）。"""
 
@@ -145,7 +145,9 @@ CASES = [
     Case("デザインの表が無ければ重ね合わせもしない（画面の表の誤りがあっても 0）", "alone", SCREENS_BROKEN, 0, empty=True),
     Case("散文だけの design/ も表と見ないので重ね合わせない（画面の表の誤りがあっても 0）", "alone", PROSE_BROKEN, 0, empty=True),
     Case("デザインの表があって design-system が無い: 4", "alone", GOOD, 4, "デザインの表があるのに design-system が見つからない"),
-    Case("検査を持たない本物の design-system は見つからない側: 4", "sibling-real", GOOD, 4, "見つからない"),
+    Case("検査を持たない design-system は見つからない側: 4", "sibling-noscript", GOOD, 4, "見つからない"),
+    Case("本物の design-system の写しが隣: 本物の検査が走る（試料の表は決まりの形でないので 1）", "sibling-real", GOOD, 1,
+         "design-system: 違反: requirements/design/data/tokens.csv: 表が無い"),
     Case("デザインの表の未定: design-system が無くても 1（4 より強い）", "alone", UNDECIDED, 1,
          "requirements/design/data/components.csv:2: 未決定の印 未定"),
     Case("デザインの散文の TBD: 1", "fake:0", UNDECIDED_PROSE, 1, "requirements/design/button.md:3: 未決定の印 TBD"),
@@ -214,9 +216,11 @@ def run_case(work: Path, case: Case, spec_loop_source: Path | None = None) -> tu
         spec_loop = place_spec_loop(plugins / "spec-loop")
         if layout in ("sibling", "env-bad"):
             fake_design_system(plugins / "design-system", 0)
-        elif layout == "sibling-real":
+        elif layout in ("sibling-real", "sibling-noscript"):
             assert_in_tmp(plugins / "design-system")
             shutil.copytree(DESIGN_SYSTEM, plugins / "design-system", ignore=shutil.ignore_patterns("__pycache__"))
+            if layout == "sibling-noscript":
+                (plugins / "design-system" / "scripts" / "check-design-system.py").unlink()
         if layout.startswith("fake:"):
             extra = ["--design-system", str(fake_design_system(work / "fake", int(layout.split(":")[1])))]
         elif layout == "candidate":
@@ -264,7 +268,7 @@ MUTATIONS = [
      "            if False:\n                raise NotFound(", "環境変数が design-system でなければ、隣に在っても 4"),
     ("検査の無い design-system も design-system と見る",
      "return manifest_name(root) == DESIGN_SYSTEM_NAME and (root / DESIGN_SYSTEM_SCRIPT).is_file()",
-     "return manifest_name(root) == DESIGN_SYSTEM_NAME", "検査を持たない本物の design-system は見つからない側: 4"),
+     "return manifest_name(root) == DESIGN_SYSTEM_NAME", "検査を持たない design-system は見つからない側: 4"),
     ("隣の design-system を探さない", "    if is_design_system(sibling):\n        return sibling",
      "    if False:\n        return sibling", "隣の design-system を見つける"),
     ("キャッシュの記録の user を読まない", "chosen = project if project else user", "chosen = project",

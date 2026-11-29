@@ -46,7 +46,7 @@ design-system の検査と判定役は**起票の候補**を出すだけで、Q&
 - 下限は、関門（下の「spec-loop に要る口」の 3）と正本のディレクトリの名前を変える口（5）が入った spec-loop の版である（#1620）——その前の spec-loop では、
   デザインシステムの正本を `docs/` の外に置けず、関門も無い。表を行の単位で重ねる登録（1）・「見た目」の線（2）・レビュー会の資料の口（4）は 0.142.0 で入った（#1617）——その前の spec-loop では、表はファイルの単位で重なる。
 - 上限は spec-loop が安定版を宣言するまで（screen-spec と同じ）。
-- スクリプト（子の Issue）は、検査の前に spec-loop の `.claude-plugin/plugin.json` の `version` を比べ、範囲の外なら止める（4）。
+- スクリプト（`scripts/check-design-system.py`・`scripts/write-design.py`）は、検査と書き込みの前に spec-loop の `.claude-plugin/plugin.json` の `version` を比べ、範囲の外なら止める（4）。
 
 ## spec-loop の見つけ方
 
@@ -83,7 +83,13 @@ spec-loop の `scripts/qa-to-pptx.py` の `--no-appearance-note`・`--link-label
 | 事項 | どこで決めるか |
 | --- | --- |
 | feasibility を使わない正本で、予算側のサインオフのタグ（`budget-<k>`。spec-loop の `references/signoff-tags.md` では範囲・開発費・運用費・期間の合意）が何に合意するか——照合は 2 つのタグを求める | レビューのスキルの子の Issue（承認の運用を決めるところ） |
-| 既存の UI の棚卸し（任意。Issue #1613 の利用のイメージの 2）——既存の製品のコードから部品とトークンの候補を起こすのを、spec-loop の持ち込まれたコードの取り込み（#998。spec-loop の `scripts/intake-code.py`）と同じ形で起こせるか | `init` と表の子の Issue（`README.md` の「子の Issue」の段 2） |
+
+## 既存の UI の棚卸し
+
+既存の製品のコードから部品とトークンの候補を起こすこと（任意。Issue #1613 の利用のイメージの 2）は、**design-system の道具を作らず、spec-loop の持ち込まれたコードの取り込み（#998。spec-loop の req-loop の手順 3a と `scripts/intake-code.py`）をそのまま使う**（#1618 で決めた）。
+
+- 取り込みは、持ち込まれたコードを読むだけで写し（`snapshot`）、候補を回答待ちの Q&A の行として起票する（`rows`）——デザインの質問（「既存の主ボタンの色 `#0055ff` をトークン `color.blue.600` にするか」）も同じ形で起票できる。
+- **表の行は起こさない**——表の値を決めるのは決定者で、回答を表に反映するのは req-loop である（上の「Q&A の番号を振らない」と同じ理由）。表の行の候補を直に起こす専用の道具は、その形で足りないと分かってから考える。
 
 ## 依存の向き
 

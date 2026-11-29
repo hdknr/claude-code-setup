@@ -549,6 +549,14 @@ jobs:
       - name: spec-loop のデザインシステムの表の関門のテスト（#1620）
         run: python3 scripts/test-design-gate.py
 
+      # 本体は plugins/design-system/scripts/ にある（spec-loop の重ね方を読み込むので、本物の spec-loop と並べて回す）。
+      - name: design-system の機械の検査のテスト（#1618）
+        run: python3 scripts/test-check-design-system.py
+
+      # 本体は plugins/design-system/scripts/ にある（init のスキルが呼ぶ。本物の spec-loop と並べ、検査と spec-loop の関門まで回す）。
+      - name: design-system の init の書き込みと雛形のテスト（#1618）
+        run: python3 scripts/test-write-design.py
+
       # 本体は plugins/spec-loop/scripts/merge-versions.py の canon_dir と、dev-loop の check-spec-writeback.py の写し。
       - name: 正本のディレクトリの名前を変えた正本のテスト（#1620）
         run: python3 scripts/test-canon-dir.py

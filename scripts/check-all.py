@@ -267,6 +267,8 @@ TESTS: list[str] = [
     "test-check-screens.py",
     "test-screen-gate.py",
     "test-design-gate.py",
+    "test-check-design-system.py",
+    "test-write-design.py",
     "test-canon-dir.py",
     "test-scaffold-screens.py",
     "test-write-screens.py",

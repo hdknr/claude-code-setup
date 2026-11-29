@@ -1,0 +1,149 @@
+# Issue #1618: design-system: init のスキルと書き込み・表の形の確定・機械の検査
+
+**不在の周（cruise #1632 の子。`/dev-loop:cruise 1632 --absent`）。** 線の出所: 利用者の確認（起動時・2026-11-29T03:30:40Z）。
+確かめた線: 直す線 = 既定 / 仕様の穴 = 推奨で決めて起票 / マージ = 関門を通ればマージ（配布の確認あり。マージは親がする）/ 周の途中の課題 = 外に出す /
+マージ前の判断 = 推奨で決めて起票（後退・未達を含む）/ 実機確認: 線なし（止まる）。
+子は PR を作り（`Fixes #1618`）、PR 側の CI を見るところまで。台帳は書かない。割り目では訊かない（cruise の周）。
+確認の Issue #1635・#1636・#1639・#1640・#1641・#1642 は閉じない・閉じるキーワードで指さない。
+
+直す線: 既定（出所: cruise の確かめた線）。
+
+版の上げ方: design-system を minor（スクリプト・スキル・雛形を足す。0.x なので minor。0.1.2 → 0.2.0）。spec-loop・dev-loop・screen-spec は触らない。
+**マージの直前に上げ直すときは、main の先端の design-system の版から minor で 1 つ上げる**（`plugin.json`・`marketplace.json`・`skills/init/SKILL.md` の 2 行）。
+
+## 周の在り処
+
+- ブランチ: `issue/1618-design-system-init-check`
+- worktree: `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1618`
+- 起点: `0bda6a88`（`origin/main`）
+- 周の base: `origin/main` → `0bda6a8832e6e303a1a210882ac74143935c0f67`
+
+## 前の周から引き継ぐ前提
+
+- #1620（PR #1638）: 関門 `design-gate.py` が `check-design-system.py <正本のディレクトリ> [--upto <n>] --spec-loop <根>` を子のプロセスで呼び、0 → 0・1/3 → 1・2 → 2・4 → 4 に読み替える。
+  正本のディレクトリは正本の `CLAUDE.md` の `正本のディレクトリ: <名前>`（spec-loop の `merge-versions.py` の `canon_dir`）。design-system の spec-loop の下限は 0.143.0。
+- #1617: spec-loop の `merge-versions.py` の `DESIGN_TABLES`（5 つの表・鍵・`部品の仕様` の連鎖）と `requirements/design/data/`。
+
+## 変更範囲
+
+触る:
+
+- `plugins/design-system/scripts/check-design-system.py` — 新規。機械の検査（`references/review.md` の「機械の検査」）
+- `plugins/design-system/scripts/write-design.py` — 新規。`init` のスキルが呼ぶ書き込み（`hint`・`init`）
+- `plugins/design-system/skills/init/SKILL.md` — 新規。`/design-system:init`
+- `plugins/design-system/templates/` — 新規。散文の雛形
+- `plugins/design-system/references/tree.md` — 表の形の確定・設定の項目・決めたこと（モード・状態の足し方・基準の値）
+- `plugins/design-system/references/review.md` — 機械の検査の確定（検査の名前・候補・`確かめ方` の `機械`）
+- `plugins/design-system/references/spec-loop.md` — 既存の UI の棚卸しを決める・スクリプトが在ること
+- `plugins/design-system/references/outputs.md` — モードを表でどう書くかが決まったことの指し先
+- `plugins/design-system/README.md` — 中身の表・段 2 の状態
+- `plugins/design-system/.claude-plugin/plugin.json` — 版・description
+- `.claude-plugin/marketplace.json` — 版・description
+- `scripts/test-check-design-system.py` — 新規
+- `scripts/test-write-design.py` — 新規
+- `scripts/test-design-gate.py` — 本物の design-system の写しが検査を持つようになったので、その試料（`sibling-real`）を「見つかって走る」に変える
+- `scripts/check-all.py` — 新しいテストの登録
+- `.github/workflows/plugins.yml` — 新しいテストの登録
+- `CLAUDE.md` — design-system の項（スクリプト・スキル・テスト）
+- `docs/plans/issue-1618.md`
+
+触らない:
+
+- spec-loop（`design-gate.py` を含む）——関門の呼び方は #1620 で決まっていて、この周はその呼ばれる側を作るだけ。spec-loop は design-system に依存しない
+- screen-spec——語彙（項目の種類・`web-spa` の「誰が決めるか」）は写しを持ち、テストが突き合わせる（design-system は screen-spec を読み込まない）
+- 生成物（索引・DTCG・描画キット）・サイト・判定役・引き渡し——#1619・#1611・#1621・#1622
+- 既存の UI の棚卸しの道具——作らないと決める（下の H5）
+
+依存の追加・更新: なし
+仕様の振る舞い: 該当なし（spec-loop の正本ではない）
+
+## 複製の数
+
+- 表の列・鍵の形・語彙・設定の項目: 原本 `references/tree.md`、写し `check-design-system.py` の定数（`write-design.py` は読み込む）。テストが突き合わせる——複製 2。
+  分けない理由: 検査はスクリプト、決まりは人が読む原本（screen-spec の `tables.md` と `check-screens.py` と同じ形）。
+- 機械の検査の名前（`確かめ方` の `機械:<検査>`）: 原本 `references/review.md`、写し `check-design-system.py`——複製 2（テストが突き合わせる）。
+- screen-spec の語彙（項目の種類・`web-spa` の「誰が決めるか」の項目）: 写し 1（`check-design-system.py`）。テストが screen-spec の `check-screens.py` の定数と突き合わせる。
+- spec-loop の見つけ方: screen-spec・platform-spec・spec-loop の `design-gate.py` に続く写し（プラグインをまたいで読み込めない前例のまま）。
+
+## 推奨で決めた仕様の穴（線: 仕様の穴 = 推奨で決めて起票）
+
+| # | 穴 | 選択肢 | 推奨（決めた値） | 理由 |
+| --- | --- | --- | --- | --- |
+| H1 | テーマ・モード（`tree.md` の「決めていないこと」） | (a) モードごとに列を足す (b) 鍵にモードを入れる（`<トークン>@<モード>` の行） (c) 表を分ける (d) この段では単一のモードだけ | (b)。モードは `settings.csv` の `モード`（`、` 区切り。最初が既定）で宣言し、既定でないモードの値だけを `<トークン>@<モード>` の行で書く | 見出し行は版の間で変えられない（列を足す (a) は後からモードを足せない）。鍵は spec-loop の登録（`DESIGN_TABLES`）の 1 列のまま変えずに済む。`@` は DTCG の名前の文字ではないので、生成器がモードごとのファイルに分けられる |
+| H2 | `状態` の語彙を足す方法 | (a) `settings.csv` の `追加の状態`（`、` 区切り） (b) `components.csv` に列 (c) 語彙を決めない | (a) | 見出し行を変えない。足した状態は全部の部品で使える（部品ごとに絞る要は今のところ無い） |
+| H3 | 機械の検査の基準の値（コントラスト比の閾値）の置き場所 | (a) `settings.csv` の項目 `コントラスト比の基準` (b) `rules.csv` に値の列 | (a)。1 以上 21 以下の数。無ければ、計算できる行があるとき基準を訊く候補を 1 件出す | `規則` は自由な文で、閾値は全体に 1 つ。規則の表に値の列を足すと、ほとんどの行で空の列になる |
+| H4 | `確かめ方` が `機械` の規則と検査の結び方（`review.md` の「検査が見られない規則」） | (a) `機械:<検査の名前>`（検査の名前は検査が持つ一覧） (b) 規則ID を設定に書く (c) `機械` は全部候補 | (a)。名前は `コントラスト比`・`状態の行`・`キーボード操作`・`読み上げ`。素の `機械` と一覧に無い名前は候補（違反にしない） | 規則の文は自由で検査は文を読めない。結びつきを規則の行に置けば、規則を消すと結びつきも消える |
+| H5 | 既存の UI の棚卸し（`spec-loop.md` の「決めていないこと」） | (a) 道具を作らず、spec-loop の `intake-code.py` で写して Q&A の質問の候補として起こす (b) 表の行の候補を起こす専用の道具 (c) やらない | (a) | 表の値を決めるのは決定者で、Q&A を通して表に反映する（req-loop）。`intake-code.py` の `rows` は回答待ちの Q&A の行を足す形で、デザインの質問にもそのまま使える |
+| H6 | `init` が置く散文の雛形 | (a) `principles.md`（原則の説明）だけ (b) 部品・パターンの雛形も | (a) | 部品・パターンの頁（`<ID>.md`）は部品を足すときに置く（足すスキルは無い——この段の範囲の外）。原則はどのデザインシステムにも要る |
+| H7 | 鍵の数字の桁 | (a) 3 桁以上（`CMP-001`） (b) 任意 | (a) | screen-spec の画面ID（`S-001`）と同じ。`CMP-1` と `CMP-001` を別の鍵にしない |
+| H8 | `種類` と値の形を見る範囲 | (a) 単純な型（`color`・`dimension`・`duration`・`number`・`fontWeight`・`fontFamily`・`cubicBezier`）の形を見て、合成の型（`border`・`shadow`・`typography`・`transition`・`gradient`・`strokeStyle`）は空でないことだけ (b) 合成の型も CSV の文字列の形を決めて見る | (a)。色は `#RGB`・`#RRGGBB`・`#RGBA`・`#RRGGBBAA`、寸法は `px`・`rem`、時間は `ms`・`s` | 合成の型を 1 つのセルに書く形はまだ誰も使っていない（生成物の #1619 で DTCG に書くときに決める） |
+
+## verify の受入基準
+
+### 不変条件
+
+| # | 不変条件 |
+| --- | --- |
+| A1 | `init` は作業中の版（いちばん大きい `v<n>`）の `requirements/design/` に、`settings.csv`（`名前`・`表示名`、渡せば `モード`）・5 つの表（見出し行だけ。列は `tree.md`）・散文の雛形だけを書き、ほかを書かない（Q&A 表を書かない・番号を振らない） |
+| A2 | `init` は書けないとき 1 つも書かない——置き済み（重ねた全体か作業中の版に、5 つの表・`settings.csv`・雛形のどれかが在る）・版が無い（3）、引数の誤り（`名前` の形・空の `表示名`・モードの形。2）、spec-loop が無い・範囲の外（4）、重ね合わせが決まりに反する（1） |
+| A3 | `init` の直後の正本に、検査が 0 を返す。spec-loop の関門（`design-gate.py`）も、隣に本物の design-system があれば 0 を返す |
+| A4 | 検査の終了コードは `review.md` の形——0 通る（デザインの表が無いときも 0）・1 違反・2 判定していない・3 違反は無いが未決定の印か必須の欄の空・4 検査の前に止めた。1 は 3 より強い |
+| A5 | 違反（1）にするもの: 表の形（5 つが揃っていない・見出し行・鍵の形・語彙・設定の項目と値）、`根拠` に Q&A の番号も規則ID も無い・指す Q&A が Q&A 表に無い・指す規則ID が無い、トークンの別名の行き先が無い・循環・別名の先と `種類` が違う・`種類` と値の形が合わない、モードの行の元・モードが無い、部品の仕様の `部品ID`・トークンの列が指す先が無い・`文字色`・`背景色` が色でない・同じ部品・バリエーション・状態の行が 2 つ、パターンの `使う部品` が無い、規則の `対象` が無い、散文の `<ID>.md` の ID が表に無い、`名前` を版の途中で変えた |
+| A6 | 候補（終了コードを変えない `起票の候補: ` の行）にするもの: コントラスト比が基準を下回る行・基準が無いときに基準を訊く 1 件、部品に `フォーカス`・`無効` の行が無い、`キーボード操作`・`読み上げ` が空、どの部品の仕様からも参照されない `部品` の層のトークン、どのパターンからも使われない部品、検査の見られない `機械` の規則、Q&A の番号の無い未決定の印 |
+| A7 | 表のセル・設定・散文の未決定の印（spec-loop の `find_markers`）は 3。印のあるセルは値の決まりに当てない |
+| A8 | 検査はファイルを 1 つも書かない（`__pycache__` も）。Q&A の番号を振らない |
+| A9 | spec-loop の見つけ方（引数・`DESIGN_SYSTEM_SPEC_LOOP`・隣・キャッシュの記録）と版の範囲（0.143.0 以上 1.0.0 未満）——名指しが spec-loop でなければほかを探さずに 4、範囲の外は 4 |
+| A10 | スクリプトの定数（列・鍵の形・語彙・設定の項目・検査の名前・spec-loop の版の範囲と環境変数）が `references/` の原本と一致し、screen-spec の語彙の写しが screen-spec の定数と一致する（テストが崩すと落ちることも見る） |
+| A11 | 決めたこと（H1〜H5）が原本に書かれ、`tree.md`・`spec-loop.md` の「決めていないこと」から外れている。原本の文がスクリプトの振る舞いと食い違わない |
+| A12 | 版が 3 箇所で揃い（`plugin.json`・`marketplace.json`・`SKILL.md`）、description が JSON 2 箇所で揃う。新しいテストが `check-all.py` と CI に登録されている |
+| A13 | コントラスト比の計算: 任意の 2 色について、対称・1 以上 21 以下・同じ色は 1・黒と白は 21（プロパティテスト。下の表） |
+| A14 | spec-loop・dev-loop・screen-spec のファイルを変えない（spec-loop は design-system に依存しない） |
+
+### 経路（不変条件を破りうる入口）
+
+| 入口 | 掛かる不変条件 | どう守るか |
+| --- | --- | --- |
+| `write-design.py init`（CLI を直に） | A1・A2 | 書く前に全部を決め、1 つずつ一時のファイルから置き換える。置き済み・版・引数・spec-loop・重ね合わせを書く前に見る |
+| `write-design.py hint` | A1（何も書かない） | 読むだけ |
+| `/design-system:init` のスキル | A1・A2・A3 | 書くのはスクリプトだけ。スクリプトが 0 以外なら止まる。書いた後に検査を走らせる |
+| `check-design-system.py`（CLI を直に。人・スキル） | A4〜A9 | 終了コードの決め方は `Report.code`。spec-loop を先に見つける |
+| `design-gate.py` から子のプロセスで | A3・A4・A9 | 引数の形（`<正本のディレクトリ> --spec-loop <根> [--upto <n>]`）を受ける。`--upto` を版の重ね合わせに渡す |
+| `--upto` で前の版の時点 | A4・A5 | spec-loop の `merge(docs, upto)` に渡す。`名前` の変更の検査も `upto` までの版だけを見る |
+| v2 以降で行を足す・変える・`removed.csv` で消す | A5 | 重ね合わせは spec-loop の `merge`。消した部品を指す仕様の行は spec-loop の連鎖で消え、パターン・規則の参照は検査が見る |
+| プラグインのキャッシュの形（`installed_plugins.json`） | A9 | `check-screens.py` と同じ読み方の写し |
+| `python3 -I`・`-OO` で走らせる | A4・A8 | `sys.dont_write_bytecode`・docstring が無くても使い方を出せる |
+
+### 証明できないもの（未証明）
+
+- 本物のプラグインのキャッシュの形が変わったとき——1 つの実測の形に合わせて読む（screen-spec と同じ限界）。
+- 実際のデザインの担当者が `init` のスキルで値を決める流れ（`AskUserQuestion` の対話）——スキルの文面は関門が読むだけで、走らせていない。
+
+### 生成物
+
+生成物なし——設計ドキュメント §8.2 の生成ブロックは dev-loop の `SKILL.md` から作るもので、この周は dev-loop を触らない。図（drawio）も触らない。
+
+プロパティテスト: あり
+
+| 不変条件の番号 | 型 | 性質（任意の x について） | テストの名前 | ライブラリ | 生成の設定 |
+| --- | --- | --- | --- | --- | --- |
+| A13 | 数値の境界 | 任意の 2 色 a・b について `ratio(a,b) == ratio(b,a)`、`1 <= ratio <= 21`、`ratio(a,a) == 1`、黒と白は 21、明るさが同じ向きに離れるほど比は下がらない | `test_contrast_A13` | 無い（Python の Hypothesis が依存の定義（`pyproject.toml`）にも lockfile（`uv.lock`）にも無い）／代替: 標準ライブラリの `random` で生成した入力の例のテスト（`test_contrast_A13`）／理由: このリポジトリのテストは標準ライブラリだけで書く（`CLAUDE.md` の `scripts/`）。依存を足すのは Issue が頼んでいない | 1 回 2000 組・seed は毎回変え、出力に出す・生成器は 6 桁と 3 桁の 16 進の全域と境界（`#000`・`#fff`・同じ色） |
+
+受入基準に足す行: 表の各行について、ライブラリがあれば、プロパティテストが、性質を破る変異で反例を出して落ちる（Verifier が示す）／無ければ、代替の例のテストが、同じ変異で落ちる。この周は無い側の分岐（上の記録）。
+
+差分テスト: なし（新しい検査と書き込みを足す周で、受入基準に「振る舞いを変えない」を持たない。`test-design-gate.py` の試料の変更は関門の振る舞いを変えない——偽物で当てる試料は残す）
+
+## 未解決の判断・確認待ち事項
+
+- H1〜H8 は推奨で決めた（PR コメントと上の表。確認の Issue は親が立てる）。
+
+## 関門の進捗（再開点）
+
+- 割り目（手順 4）: 割らない（cruise の周）。
+
+```dev-loop-gates
+base 0bda6a8832e6e303a1a210882ac74143935c0f67
+```
+
+## 既知の限界・決着済みの論点
+
+（関門の指摘と採否はここに 1 件 1 行で足す）
