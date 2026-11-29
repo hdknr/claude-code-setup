@@ -155,7 +155,9 @@
   `check-all.py` は件数の行の重なり（計画ファイル）を直して緑（ほかは CACHED か緑）。報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/1618/gate-1618-narrow-1-20261129T121723Z.md`
 - 狭いパスの結果: 反証 1 件（N-F1。下の表）。N-F1 はこの周の受入基準 A1 を破る（`.gitkeep` だけの `requirements/design/` で `init` が書かない）ので、
   `マージ前の判断 = 推奨で決めて起票（後退・未達を含む）` の線の「満たしていない受入基準は、推奨を決める前にまず周が直す」に従い、周が直して 1 回だけ当て直す。
-  当て直しの起点 `2a025e758a79cc241c3a313d0d996e0a5d774b71`（直す前の HEAD）。終点は直しのコミットの直後に書く
+  当て直しの起点 `2a025e758a79cc241c3a313d0d996e0a5d774b71`（直す前の HEAD）・終点 `159ffd60981862c8fa00d0321046931d4e8dd0d4`（直しのコミット）。`check-all.py` 緑（CACHED を除いて全部緑）。
+  陽性対照（N-F1 を示したのと同じ入力——`.gitkeep`・`.DS_Store` だけの `requirements/design/` に `init`）: `bash <scratchpad>/1618/pc-nf1.sh <SHA>` が、起点 `2a025e75` で `init` 3（「置き済み——… .DS_Store、… .gitkeep」）、終点 `159ffd60` で `init` 0・直後の検査 0。
+  当て直しの報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/1618/gate-1618-redo-1-20261129T122535Z.md`
 
 ```dev-loop-gates
 周の base: 0bda6a8832e6e303a1a210882ac74143935c0f67
