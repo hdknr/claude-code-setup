@@ -267,7 +267,7 @@ class Site:
         else:
             why = "" if self.released is False else "（git の作業ツリーでないのでタグを確かめられない）"
             state = f"**v{self.n}（作業中）**{why}——承認前の内容である。案件から参照するのは `release-v<n>` のタグの時点である。"
-        return [f"# {title}", "", f"> {esc(self.display)}（`{self.name}`）の {state}",
+        return [f"# {title}", "", f"> {esc(self.clean(self.display))}（`{self.name}`）の {state}",
                 f"> 表の出どころ: {self.source()}・v1〜v{self.n} を重ねた全体・生成器: {self.generator()}", ""]
 
     # ---- セル
@@ -542,8 +542,15 @@ class Site:
             text = (self.src_root / "CLAUDE.md").read_text(encoding="utf-8-sig")
         except (OSError, UnicodeDecodeError):
             return found
+        fence = None
         for line in text.splitlines():
-            m = re.fullmatch(rf"\s*{re.escape(TAG_SERIES_KEY)}\s*(\S+)\s+(\S+)\s*", line)
+            mark = re.match(r" {0,3}(`{3,}|~{3,})", line)
+            if mark:
+                fence = mark.group(1)[0] if fence is None else (None if mark.group(1)[0] == fence else fence)
+                continue
+            if fence is not None:
+                continue  # コードフェンスの中の例は宣言でない
+            m = re.fullmatch(rf" {{0,3}}{re.escape(TAG_SERIES_KEY)}\s*(\S+)\s+(\S+)\s*", line)
             if m:
                 found[m.group(1)] = m.group(2)
         return found
@@ -687,7 +694,8 @@ class Site:
             for row in rows[1:]:
                 row = row + [""] * (len(head) - len(row))
                 rid = row[0].strip()
-                body.append([esc(rid), esc(row[1]), self.link_cell(row[2], rid, page, f"spec-profile/{name}/{r} の {rid}")] + [esc(c) for c in row[3:len(head)]])
+                body.append([esc(self.clean(rid)), esc(self.clean(row[1])), self.link_cell(row[2], rid, page, f"spec-profile/{name}/{r} の {rid}")]
+                            + [esc(self.clean(c)) for c in row[3:len(head)]])
             lines += self.table([esc(h) for h in head], body) if body else ["行が無い。", ""]
         self.pages[page] = "\n".join(lines)
 
@@ -816,6 +824,10 @@ def generate(root: Path, canon: Path | None = None, *, at: str | None = None, do
         if at:
             tmp, sha = extract(root, at, env)
             src_root, at_info = tmp, (at, sha)
+            try:
+                name = vm.canon_dir(src_root)  # その時点の CLAUDE.md の行で決める（作業ツリーの行を効かせない）
+            except vm.CanonDirError as e:
+                raise Stop(2, f"{at} の時点の {e}——判定していない") from None
         src_canon = src_root / name
         if not src_canon.is_dir():
             raise Stop(1, f"{src_canon}: 正本のディレクトリが無い——作るものが無い")

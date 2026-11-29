@@ -287,6 +287,14 @@ def s_at(script: str | None = None) -> list[str]:
         joined = "\n".join(case.pages().values())
         if proc.returncode != 0 or "#abcdef" not in joined or "CMP-009" not in joined:
             failures.append(f"陽性対照: --at なしの頁に作業ツリーの変更が出ない: {say(proc)}")
+        # タグの後に作業ツリーで正本のディレクトリの名前を変えても、--at はその時点の名前で作る
+        renamed = case.repo / "ds2"
+        case.canon.rename(renamed)
+        (case.repo / "CLAUDE.md").write_text("# ガイド\n\n正本のディレクトリ: ds2\n", encoding="utf-8")
+        case.canon = renamed
+        proc = case.run("--at", "signoff/v2/req-1")
+        if proc.returncode != 0 or "#0044ee" not in case.pages().get("tokens.md", ""):
+            failures.append(f"タグの後に作業ツリーの正本のディレクトリの名前を変えると、--at で作れない（A6）: {say(proc)}")
     finally:
         case.close()
     return failures
@@ -335,7 +343,8 @@ def s_profiles(script: str | None = None) -> list[str]:
         case.put({"docs/guide/ui.md": "# 画面\n\n## 確認ダイアログ\n\n消す前。\n",
                   "spec-profile/acme-ui/profile.csv": "層,形式の版,ファイル,重ねる先\n画面,1,screens.csv,web-spa\n",
                   "spec-profile/acme-ui/screens.csv": "ID,要約,リンク,既定\nUI-001,確認,docs/guide/ui.md#確認ダイアログ,モーダル\n"
-                                                      "UI-002,切れ,docs/guide/none.md,\nUI-003,節が無い,docs/guide/ui.md#無い節,\n"},
+                                                      "UI-002,切れ,docs/guide/none.md,\nUI-003,節が無い,docs/guide/ui.md#無い節,\n"
+                                                      "UI-004,内部（D-001 で決めた）,docs/guide/ui.md,D-001\n"},
                  base=case.repo)
         (case.repo / "CLAUDE.md").write_text(f"# ガイド\n\n正本のディレクトリ: {CANON}\nprofile のタグ: acme-ui ui-v\n", encoding="utf-8")
         case.commit("profile")
@@ -351,6 +360,8 @@ def s_profiles(script: str | None = None) -> list[str]:
             failures.append("ガイドの文書へのリンクがサイトの頁を指していない")
         if "⚠️ 切れたリンク `docs/guide/none.md`（ファイルがその時点に無い）" not in layer or "⚠️ 切れたリンク `docs/guide/ui.md#無い節`" not in layer:
             failures.append("切れたリンク（ファイル・節）に印が無い")
+        if "D-001" in layer or "内部" not in layer:
+            failures.append("手で書く profile の層の表の頁に D- の番号が出た（A12）")
         if "acme-ui" not in pages.get("index.md", ""):
             failures.append("入口の頁に手で書く profile が無い")
         if "spec-profile/acme-ds" in "\n".join(pages):
@@ -359,10 +370,10 @@ def s_profiles(script: str | None = None) -> list[str]:
         proc = case.run()
         if proc.returncode != 0 or "作業中（`ui-v1` から変えた）" not in case.pages().get("profiles/acme-ui/index.md", ""):
             failures.append(f"系列のタグから変えた profile を作業中と示さない: {say(proc)}")
-        (case.repo / "CLAUDE.md").write_text(f"# ガイド\n\n正本のディレクトリ: {CANON}\n", encoding="utf-8")
+        (case.repo / "CLAUDE.md").write_text(f"# ガイド\n\n正本のディレクトリ: {CANON}\n\n例:\n\n```text\nprofile のタグ: acme-ui ui-v\n```\n", encoding="utf-8")
         proc = case.run()
         if proc.returncode != 0 or "タグの系列が宣言されていない" not in case.pages().get("profiles/acme-ui/index.md", ""):
-            failures.append(f"系列の宣言が無いことを書かない: {say(proc)}")
+            failures.append(f"系列の宣言が無い（コードフェンスの中の例だけ）ことを書かない: {say(proc)}")
     finally:
         case.close()
     return failures
@@ -664,6 +675,9 @@ MUTATIONS = [
     ("系列のタグから変えたかを見ない", "        return f\"作業中（`{tag}` から変えた）\" if changed else f\"`{tag}` の時点\"", "        return f\"`{tag}` の時点\"", ["profiles"]),
     ("切れたリンクに印を付けない", "        if broken:\n            return", "        if False:\n            return", ["profiles"]),
     ("見出しの id を照らさない", "        if anchor and not ({anchor, unquote(anchor)} & html_ids(page)):", "        if False:", ["anchors"]),
+    ("--at でも作業ツリーの CLAUDE.md で名前を決める", "                name = vm.canon_dir(src_root)  # その時点", "                name = vm.canon_dir(root)  # その時点", ["at"]),
+    ("profile の頁で D- を外さない", "                body.append([esc(self.clean(rid)), esc(self.clean(row[1]))", "                body.append([esc(rid), esc(row[1])", ["profiles"]),
+    ("フェンスの中の宣言を読む", "            if fence is not None:\n                continue  # コードフェンス", "            if False:\n                continue  # コードフェンス", ["profiles"]),
     ("違反でも作る", "        if code == 1:\n            raise Stop(1,", "        if code == 99:\n            raise Stop(1,", ["codes"]),
 ]
 
