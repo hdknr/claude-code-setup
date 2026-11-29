@@ -234,7 +234,7 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
       `check` はスキルが書いた分け方（`build/scaffold-estimate.json`。`red`・`acceptance`・`neither`）の形と網羅を確かめて件数と割合を数え、どちらにもできないケースを名指しする。**どれに分けるかは判断でスキルが決め、機械は決めない。
       止める割合の線は決めていない**（理由は `references/spec-ir.md` の「書き起こす前の見積もり」）。ケースの数え方は `scaffold.py` の `spec_case_rows` を読み込む——写さない。何も書かない。守る／守らないは docstring を正とする。テストは `scripts/test-scaffold-estimate.py`）
     - `scripts/merge-versions.py` - バージョンアップの版（`docs/v<n>/`。v2 以降は差分だけ）を重ねて、ある版の時点の全体を作る
-      （#261。決まりは `references/versions.md`。**印 `.merged-versions` の無い出力先は消さない**。**行の単位で重ねる表は画面の表とデザインの表（`requirements/design/data/` の 5 つ。#1617）で、連鎖は親の種類ごと（`ROW_PARENTS`）、画面の表として読む側は `SCREEN_ROW_KINDS` で絞る**。
+      （#261。決まりは `references/versions.md`。**印 `.merged-versions` の無い出力先は消さない**。**行の単位で重ねる表は画面の表とデザインの表（`requirements/design/data/` の 5 つ。#1617）で、連鎖は親の種類ごと（`ROW_PARENTS`）。`ROW_TABLES` は画面の表だけのまま（古い screen-spec の生成器が全部を画面の表として回す）で、全部は `ALL_ROW_TABLES`**。
       `scaffold.py` と `check-signoff.py` もここの関数で重ね・版を見つける——写しを作らない。
       テストは `scripts/test-merge-versions.py`）
     - `scripts/diff-versions.py` - ある版が前の版から何を足し・変え・消したかを、**前の版の時点の全体との比較**で出す

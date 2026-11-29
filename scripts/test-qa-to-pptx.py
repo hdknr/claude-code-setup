@@ -629,6 +629,9 @@ def observe(mod, base: Path, *, cross_clock: bool = True) -> dict:
     kept.write_bytes(b"OLD")
     obs["bad_rc"] = run(mod, str(bad), str(kept))
     obs["bad_kept"] = kept.read_bytes() == b"OLD"
+    # 対の口の無い `--link-label`・`--no-appearance-note` は、列検査を通らない表でも引数の誤り（2）——表を読む前に断る（#1617 の /code-review 1 パス目）
+    obs["bad_option_rc"] = (run(mod, str(bad), str(kept), "--link-label", "サイト"), run(mod, str(bad), str(kept), "--no-appearance-note"),
+                            kept.read_bytes() == b"OLD")
 
     # 例外は観測として残す（**変異が別の理由で落ちたのを「殺せた」と数えない**ため、
     # 1 つの観測の例外で残りの観測を止めない）
@@ -694,7 +697,7 @@ EXPECTED = {
     "groups_rejected": [(b, 2, True) for b in GROUPS_REJECTED + [None]], "groups_twice": (2, True), "groups_no_value_rc": 2,
     "label_rc": 0, "label_last": sorted(f"サイトの頁: {v.replace(chr(1), '')}" for v in LINKS.values()), "label_rest_same": True,
     "label_targets": True, "nonote_rc": 0, "nonote_same_but_cover": True, "groups_nonote_rc": 0, "groups_nonote_absent": True,
-    "option_rejected": [(tuple(e), 2, True) for e in OPTION_REJECTED],
+    "option_rejected": [(tuple(e), 2, True) for e in OPTION_REJECTED], "bad_option_rc": (2, 2, True),
 }
 
 # 判別の本体を壊す（資料の側には写しが無いので、本体を壊せば資料が変わる）

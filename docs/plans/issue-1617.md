@@ -27,8 +27,9 @@ design-system を patch（原本の下限と決めたことを書き戻す。0.1
 - `plugins/spec-loop/scripts/qa-to-pptx.py` — `--no-appearance-note`・`--link-label`
 - `plugins/spec-loop/references/versions.md` — 行の単位で重ねる表の一覧・重ねるもの・削除の種類・版の差分・連鎖
 - `plugins/spec-loop/references/spec-scope.md` — 「見た目」の線（表に列のある決定は見た目でない）・振り分けの例・注記を出さない口
-- `plugins/spec-loop/skills/req-loop/SKILL.md` — 注記を出さない口・ラベルの口の 1 文と版の 2 行
-- `plugins/spec-loop/skills/*/SKILL.md` — 版の 2 行
+- `plugins/spec-loop/references/tree.md` — 「デザインの正本の参照」の見た目の行に、表に列のある決定の例外を指す（1 パス目の指摘 CR1-3 で広げた——振り分けを行う原本とスキルが元の線のままだった）
+- `plugins/spec-loop/skills/req-loop/SKILL.md` — 注記を出さない口・ラベルの口の 1 文と版の 2 行・見送りの種類 `見た目` に表に列のある決定の例外（CR1-3）
+- `plugins/spec-loop/skills/*/SKILL.md` — 版の 2 行（spec-review は見た目の 2 か所に表に列のある決定の例外——CR1-3）
 - `plugins/spec-loop/.claude-plugin/plugin.json`
 - `plugins/screen-spec/.claude-plugin/plugin.json`
 - `plugins/design-system/.claude-plugin/plugin.json`
@@ -94,6 +95,9 @@ design-system を patch（原本の下限と決めたことを書き戻す。0.1
 | 11 | 表を登録しない正本（5 つの表のパスにファイルを置かず、`removed.csv` に 5 種類を書かない正本）と、新しい口を渡さない呼び出しでは、動作と生成物が変わらない | 上の全部の経路 | 表が無ければ種類を出さない | 既存の回帰テスト全部 ＋ 下の差分テスト |
 | 12 | 旧（周の base）と新（差分テストを回した成果物）に同じ入力を与えた出力が、正規化したあと、承認済みの変更の一覧に無い違いを 1 件も持たず、新側に挙動の変更を 1 か所入れると差分テストが差分を検出する（Verifier が示す） | 差分テスト | — | 下の「差分テスト」 |
 | 13 | 版を 3 箇所で揃えて上げる（spec-loop・screen-spec・design-system） | `check-plugin-versions.py`・`check-version-bump.py` | — | `check-all.py`・PR 側の CI |
+| 14 | （1 パス目の指摘対応で広げた範囲——CR1-3）見た目の線が、振り分けを行う原本とスキル——`tree.md` の「デザインの正本の参照」・req-loop の見送りの種類 `見た目`・spec-review の見た目の 2 か所——でも、表に列のある決定を見た目から外すと読める | 文書 | 文面 | 関門が読む |
+| 15 | （1 パス目の指摘対応で増えたコード——CR1-1）古い screen-spec の生成器（spec-loop の `ROW_TABLES` の全部を画面の表として回す 0.13.0 以前の形）と今の spec-loop を組んでも、表の無い v2 の正本・`--since`・デザインの表のある正本でモックが作れる——`ROW_TABLES` は画面の表の 3 つだけで、デザインの表は `ALL_ROW_TABLES` にだけ載る | `build-mock.py`（古い形）・MkDocs のフック | `ROW_TABLES` を変えない | `test-build-mock.py` の古い生成器の組（陽性対照: `ROW_TABLES` にデザインの表を混ぜると止まる）・`test-merge-versions.py` の照合・差分テストの古い screen-spec の組 |
+| 16 | （1 パス目の指摘対応で増えたコード——CR1-2）提案書の PPTX の「前の版からの変更」で、デザインの表の種類の頁に鍵が残る（題を持たない種類は鍵を題に入れる）。画面の表の種類の頁は今のまま | `build-proposal.py --pptx` | `changes_material` | `test-build-proposal.py` |
 
 この環境では証明できないもの: なし（どれもテストと差分テストで当たる）。BLOCKED: なし。
 生成物: なし——このリポジトリの生成物（図の書き出し・設計ドキュメント §8.2 の生成ブロック）は触らない（dev-loop の `SKILL.md` も図も変えない）。`check-all.py` が `skill-metrics.py --check`・`check-diagram-freshness.py` を回す。
@@ -131,8 +135,24 @@ design-system を patch（原本の下限と決めたことを書き戻す。0.1
 
 ## 既知の限界・決着済みの論点
 
+### 1 パス目の指摘の採否
+
+| 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
+| --- | --- | --- | --- |
+| V1-1: 差分テストの正規化 (2)（`removed.csv` の種類が決まりに無いときの文言の種類の一覧）が、表を登録しない正本でも変わる出力を隠している | 示せる——正規化 (2) を外して同じ 400 seed を回すと、416 件のうち 37 件で違う（`nonorm.out`）。正規化 (2) だけを戻すと 0 件なので、違いはその 1 行だけ | 11・12 | 直す——を試みたが、直せない（登録する種類が増えれば、決まりの種類を並べる文言は必ず変わる。終了コードと名指す場所は同じ）。**満たしていない受入基準として推奨に回す**（下の「マージ前の判断」） |
+| CR1-1: 古い screen-spec（0.13.0）と今の spec-loop を組むと、表の無い v2 の正本・`--since` で build-mock が KeyError | 示せる（関門が base の screen-spec と HEAD の spec-loop で test-build-mock.py を走らせ、v2 と --since の試料が全部 2） | 11 | 直す——`ROW_TABLES` を画面の表の 3 つに戻し、デザインの表を足した一覧を `ALL_ROW_TABLES` にした。受入基準 15 |
+| CR1-2: 提案書の PPTX でデザインの表の種類の頁に「変化」の列しか出ない（鍵の列を落とし、題が空） | 示せる（関門が `change_slides` に 3 行を渡して頁の文字を数えた） | 7 | 直す——題を持たないデザインの表の種類は鍵を題に入れる（画面の表の種類は今のまま）。受入基準 16。決着済みの論点「題の列は画面だけ——鍵で出る」の理由は PPTX の経路で偽だった |
+| CR1-3: 見た目の線を spec-scope.md だけで変え、tree.md 864・req-loop 253・spec-review 165・469 が元の線のまま | 示せる（その行の文面） | 8 | 直す——4 か所に例外を書き、範囲を広げた（受入基準 14） |
+| CR1-4: 差分テストの build-mock の部分が判別していない（生成した正本は build-mock が毎回断る・`--since` の試料を除いている） | 示せる（difftest.py の `load_mock_cases` と生成器の見出し） | 12（空振りの形） | 直す——差分テストの本体（リポジトリの外）に test-build-mock.py の `--since` の試料（git の正本を 1 度作り旧と新を同じ正本に当てる）を足し、古い screen-spec と新しい spec-loop の組でも回す |
+| CR1-5: 計画の差分テストの表が「回したら書く」のまま・版の正規化が書かれていない | 示せる | 12 | 直す——記録を書いた |
+| CR1-6: 部品の表（親を指す列を持たない）の見出しの誤りの文言が「部品を指す列」と言う | 示せる | 無し | 残課題（画面の表の文言は前から同じ形。表を登録しない正本の文言を変えないため、画面の表と同じ形にそろえたまま） |
+| CR1-7: qa-to-pptx.py の docstring の `--links` の段落が「モック: <リンク>」の固定の文のまま | 示せる（docstring の文。後ろの段落は `--link-label` を説明している） | 無し | 残課題 |
+| CR1-8: 対の口の無い `--link-label`・`--no-appearance-note` を、列検査を通らない表で渡すと 1 になる（docstring は 2） | 示せる | 9 | 直す——対の口の検査を表を読む前に移した |
+
+
 - `パターン` の `使う部品`・`規則` の `対象` は連鎖させない（採らなかった: 複数の値のセルの一部を消すのは行の削除ではなく書き換えで、重ね合わせが行の中身を書き換えると、置いた版の行と重ねた全体の行が食い違う）。指す先が消えた参照の検査は design-system の側（#1618）。
-- `diff-versions.py` の題の列は画面だけ（採らなかった: 部品・パターンの `名前` を題にするのは範囲の外。鍵で「どれが変わったか」は出る）。
+- `diff-versions.py` の題の列は画面だけ（採らなかった: 部品・パターンの `名前` を題にするのは範囲の外。鍵で「どれが変わったか」は出る——Markdown の比較は鍵の列を持ち、PPTX はデザインの表の種類だけ鍵を題に入れる。CR1-2）。
+- `ROW_TABLES` は画面の表の 3 つだけのまま（採った: screen-spec 0.13.0 以前の生成器がその全部を画面の表として回すので、名前と中身を変えない。全部は `ALL_ROW_TABLES`。CR1-1）。
 
 ## 手順 8 の記録
 

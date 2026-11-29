@@ -12,7 +12,7 @@ usage: python3 merge-versions.py <docs ディレクトリ> <出力先ディレ�
 - **同じ入力から同じバイトを作る**——時刻を使わず、行・機能は前の版の順、ファイルはパスの順。
 - 各版の `qa.csv`（と内部の `spec/qa-dev.csv`）は同梱の `check-qa-csv.py` で検査する（**列の決まりを写さない**）。
   内部の表も共有の表と同じく行（`No`）で重ねる。`removed.csv` の `Q&A` は、番号（`Q-`／`D-`）で消す表が決まる。
-- **行の単位で重ねる表（`ROW_TABLES`。画面の表——`requirements/screens/data/` の `screens.csv`・`screen-items.csv`・`transitions.csv`——と、
+- **行の単位で重ねる表（`ALL_ROW_TABLES`。画面の表（`ROW_TABLES`）——`requirements/screens/data/` の `screens.csv`・`screen-items.csv`・`transitions.csv`——と、
   デザインの表——`requirements/design/data/` の `tokens.csv`・`components.csv`・`component-specs.csv`・`patterns.csv`・`rules.csv`。#1617）は、
   鍵の列の値で行を重ねる**（#1091。同じ鍵は置き換え、新しい鍵は末尾）。見出し行は版の間で変えない。`removed.csv` の表ごとの種類で
   行を消し、**親の行を消したら、親を指す列がその親の行も消す**（`ROW_PARENTS`——画面を消したら項目の `画面ID`・遷移の `遷移元`・`遷移先`、
@@ -124,24 +124,30 @@ STRUCTURED = [QA_PATH, INTERNAL_QA_PATH, SPEC_PATH]
 SCREENS_DATA = "requirements/screens/data/"
 DESIGN_DATA = "requirements/design/data/"
 # 行の単位で重ねる表: 版のディレクトリからのパス → (removed.csv の種類, 鍵の列, 親を指す列)。
-# 親（`ROW_PARENTS`）の行を消したら、親を指す列がその親の鍵と同じ行も消す（連鎖）。成果物の表（`features.csv` など）は載せない（#1090）
+# 親（`ROW_PARENTS`）の行を消したら、親を指す列がその親の鍵と同じ行も消す（連鎖）。成果物の表（`features.csv` など）は載せない（#1090）。
+# **`ROW_TABLES` は画面の表の 3 つだけのまま**——この名前は screen-spec が読み、0.13.0 以前の `build-mock.py` は一覧の全部を画面の表として回す
+# （デザインの表を足すと、表の無い正本でも v2 以降で止まる。#1617 の /code-review 1 パス目）。重ね合わせ・版の差分・照合は、
+# デザインの表（#1617）を足した `ALL_ROW_TABLES` を使う
 ROW_TABLES: dict[str, tuple[str, str, tuple[str, ...]]] = {
     SCREENS_DATA + "screens.csv": (KIND_SCREEN, "画面ID", ()),
     SCREENS_DATA + "screen-items.csv": (KIND_ITEM, "番号", ("画面ID",)),
     SCREENS_DATA + "transitions.csv": (KIND_TRANSITION, "番号", ("遷移元", "遷移先")),
+}
+DESIGN_TABLES: dict[str, tuple[str, str, tuple[str, ...]]] = {
     DESIGN_DATA + "tokens.csv": (KIND_TOKEN, "トークン", ()),
     DESIGN_DATA + "components.csv": (KIND_COMPONENT, "部品ID", ()),
     DESIGN_DATA + "component-specs.csv": (KIND_COMPONENT_SPEC, "番号", ("部品ID",)),
     DESIGN_DATA + "patterns.csv": (KIND_PATTERN, "パターンID", ()),
     DESIGN_DATA + "rules.csv": (KIND_RULE, "規則ID", ()),
 }
-ROW_KINDS = [kind for kind, _, _ in ROW_TABLES.values()]
+ALL_ROW_TABLES = {**ROW_TABLES, **DESIGN_TABLES}
+# 行の単位で重ねる表の種類（全部）と、そのうち画面の表の種類
+ROW_KINDS = [kind for kind, _, _ in ALL_ROW_TABLES.values()]
+SCREEN_ROW_KINDS = [kind for kind, _, _ in ROW_TABLES.values()]
 # 親を指す列を持つ種類 → 親の種類（連鎖は親の種類の消した鍵にだけ当てる——種類をまたいで連鎖しない。#1617）
 ROW_PARENTS: dict[str, str] = {KIND_ITEM: KIND_SCREEN, KIND_TRANSITION: KIND_SCREEN, KIND_COMPONENT_SPEC: KIND_COMPONENT}
-# 画面の表の種類（一覧の表を画面の表として読むもの——`screen-gate.py`——は、この種類の表だけを読む。#1617）
-SCREEN_ROW_KINDS = [KIND_SCREEN, KIND_ITEM, KIND_TRANSITION]
 # ファイルの単位では重ねないもの（構造ファイルと行の単位で重ねる表）——ファイルとしては消せず、綴り違いの名前も置かない
-UNIT_FILES = STRUCTURED + list(ROW_TABLES)
+UNIT_FILES = STRUCTURED + list(ALL_ROW_TABLES)
 # 形式検査のモデル（Formal Checker が仕様から書き起こした写し。置き方は `references/tree.md` の「形式検査のモデル」。#908）。
 # ここでは今のままファイルとして重ねる（次の版に前の版のモデルを渡すため）。承認の照合（`check-signoff.py`）・版の差分（`diff-versions.py`）・
 # 提案書の仕様書（`build-proposal.py`）・未決定の印の走査（`check-spec-exit.py`）は `is_formal` で外す——判別はここにだけ置く
@@ -612,7 +618,7 @@ class Whole:
         self.features: dict[str, dict] = {}
         self.has_qa = False  # どれかの版に qa.csv があれば、行が 0 でも見出しだけ書く（出力を docs/ と同じ形に）
         self.has_internal = False  # 内部の表も同じ
-        # 行の単位で重ねる表（`ROW_TABLES`）: パス → 鍵 → 行（挿入順 = 並び順）と、最初に置いた版の見出し行。
+        # 行の単位で重ねる表（`ALL_ROW_TABLES`）: パス → 鍵 → 行（挿入順 = 並び順）と、最初に置いた版の見出し行。
         # どれかの版に表があれば、行が 0 でも見出しだけ書く
         self.tables: dict[str, dict[str, dict[str, str]]] = {}
         self.headers: dict[str, list[str]] = {}
@@ -640,7 +646,7 @@ class Whole:
         internal_rows = read_qa(files[INTERNAL_QA_PATH], problems) if INTERNAL_QA_PATH in files else []
         spec = read_spec(files[SPEC_PATH], problems) if SPEC_PATH in files else None
         tables: dict[str, tuple[list[str], dict[str, dict[str, str]]]] = {}
-        for path, (kind, key, refs) in ROW_TABLES.items():
+        for path, (kind, key, refs) in ALL_ROW_TABLES.items():
             if path not in files:
                 continue
             read = read_rows(files[path], key, refs, problems, ROW_PARENTS.get(kind, kind if kind in ROW_PARENTS.values() else None))
@@ -655,15 +661,15 @@ class Whole:
             KIND_FILE: set(files) - set(UNIT_FILES),
             KIND_QA: {row["No"] for row in qa_rows + internal_rows},
             KIND_FEATURE: {f["id"] for f in spec["features"]} if spec else set(),
-            **{kind: set(tables[path][1]) if path in tables else set() for path, (kind, _, _) in ROW_TABLES.items()},
+            **{kind: set(tables[path][1]) if path in tables else set() for path, (kind, _, _) in ALL_ROW_TABLES.items()},
         }
         present = {KIND_FILE: set(self.files), KIND_QA: set(self.qa) | set(self.internal), KIND_FEATURE: set(self.features),
-                   **{kind: set(self.tables.get(path, {})) for path, (kind, _, _) in ROW_TABLES.items()}}
+                   **{kind: set(self.tables.get(path, {})) for path, (kind, _, _) in ALL_ROW_TABLES.items()}}
         check_removed(removed_path, removed, placed, present, problems)
         # 親（画面・部品）を消したら、その親を指す行（項目・遷移・部品の仕様）も消す（連鎖）。同じ版で、消した親を指す行を置くのは「置きつつ消す」。
         # 親を指す列は、親の種類の消した鍵にだけ当てる（部品を消しても、同じ文字列の画面ID を持つ項目は残る。#1617）
         dropped = {parent: {target for _, kind, target in removed if kind == parent} for parent in set(ROW_PARENTS.values())}
-        for path, (kind, _, refs) in ROW_TABLES.items():
+        for path, (kind, _, refs) in ALL_ROW_TABLES.items():
             parent = ROW_PARENTS.get(kind)
             gone = dropped.get(parent, set())
             for key, row in (tables[path][1].items() if path in tables else ()):
@@ -693,12 +699,12 @@ class Whole:
         for path, (header, rows) in tables.items():
             self.headers.setdefault(path, header)
             self.tables.setdefault(path, {}).update(rows)
-        by_kind = {kind: self.tables.get(path, {}) for path, (kind, _, _) in ROW_TABLES.items()}
+        by_kind = {kind: self.tables.get(path, {}) for path, (kind, _, _) in ALL_ROW_TABLES.items()}
         for _, kind, target in removed:
             # 消す表は番号で決まる（`D-` なら内部の表）。番号と表が食い違わないことは `read_qa` の検査が保証する
             table = (self.internal if qa.is_internal_number(target) else self.qa) if kind == KIND_QA else None
             {KIND_FILE: self.files, KIND_QA: table, KIND_FEATURE: self.features, **by_kind}[kind].pop(target)
-        for path, (kind, _, refs) in ROW_TABLES.items():
+        for path, (kind, _, refs) in ALL_ROW_TABLES.items():
             gone = dropped.get(ROW_PARENTS.get(kind), set())
             rows = self.tables.get(path, {})
             for key in [k for k, row in rows.items() if any(row[ref] in gone for ref in refs)]:

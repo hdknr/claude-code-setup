@@ -486,6 +486,9 @@ CASES: list[tuple[str, list[tuple[str, ...]], bool, Callable[[Result], bool]]] =
      and "### 部品" in r.text and "| CMP-002 | 削除 | — | 表は使わない |" in r.text
      and "| CS-002 | 削除 | — | 部品 CMP-002 を消した: 表は使わない |" in r.text and "| color.blue.600 | 追加 | — | — |" in r.text
      and "| 画面 |" not in r.text and "| パターン |" not in r.text and "| 規則 |" not in r.text),
+    # 既定のデザインの PPTX は鍵の列を落とす——題を持たないデザインの表の種類は鍵を題に入れて、どれが変わったかを残す（#1617 の /code-review 1 パス目）
+    ("デザインの表の変更を PPTX にも鍵で載せる", V2D + [("arg", "--pptx")], False,
+     lambda r: made(r) and all(key in pptx_text(r.pptx.get("proposal.pptx", {})) for key in ("CMP-002", "CS-002", "color.blue.600"))),
     ("画面の表を持たない正本は比較に画面を載せない", V2C, False,
      lambda r: made(r) and (lambda part: "### 画面" not in part and "### 項目" not in part and "### 遷移" not in part
                             and "| 画面 |" not in part and "| 項目 |" not in part and "| 遷移 |" not in part
@@ -821,6 +824,8 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
      "r[0] == mv.KIND_QA and not qa.is_internal_number(r[1].strip())", "内部の表の違反でも比較を作る"),
     ("画面の表を比較に載せない", "    row_kinds = [k for k in diffs.ROW_KINDS if k in diff.changes]\n", "    row_kinds = []\n",
      "画面の表の変更を比較に載せる"),
+    ("デザインの表の種類の PPTX で鍵を題に入れない", "            untitled = kind not in diffs.merge_versions.SCREEN_ROW_KINDS\n",
+     "            untitled = False\n", "デザインの表の変更を PPTX にも鍵で載せる"),
     ("画面の表の節だけ出さない", "    for kind in row_kinds:\n        if diff.changes[kind]:\n", "    for kind in []:\n        if diff.changes[kind]:\n",
      "画面の表の変更を比較に載せる"),
     ("件数の表だけ画面を足さない", "for k in shown])", "for k in diffs.SHARED_KINDS])", "画面の表の変更を比較に載せる"),

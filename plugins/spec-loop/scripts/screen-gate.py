@@ -9,7 +9,7 @@ usage: python3 screen-gate.py <docs ディレクトリ> [--upto <n>] [--screen-s
 このスクリプトと、これを読み込む `check-spec-exit.py`・`scaffold.py` は読み込めて動く）。
 
 **画面の表がある**とは、`--upto` までの版のディレクトリのどれかに 3 つの表（`requirements/screens/data/` の `screens.csv`・`screen-items.csv`・
-`transitions.csv`。置き場所は `merge-versions.py` の `ROW_TABLES` のうち種類が `SCREEN_ROW_KINDS` の表を読む——写さない。一覧のデザインの表は画面の表に数えない）のどれかがあり、重ねた全体（spec-loop の `merge-versions.py` の `merge`）にも残ること。
+`transitions.csv`。置き場所は `merge-versions.py` の `ROW_TABLES` を読む——写さない。デザインの表は `ALL_ROW_TABLES` にだけ載り、画面の表に数えない）のどれかがあり、重ねた全体（spec-loop の `merge-versions.py` の `merge`）にも残ること。
 **表を持たない `requirements/screens/`（ワイヤーフレームだけ・散文だけ）は画面の表と見ない**——screen-spec の検査も「画面の表が無い」として 0 にする形にそろえる。
 版のディレクトリに無ければ重ね合わせもしない。
 
@@ -112,9 +112,9 @@ def _load(name: str, filename: str):
 
 
 versions = _load("merge_versions", "merge-versions.py")
-# 画面の表の 3 つの置き場所（`merge-versions.py` の行の単位で重ねる表のうち、種類が画面の種類のもの。写さない）。
-# 一覧にはデザインの表も載る（#1617）——それを画面の表として読まない
-TABLES = tuple(path for path, (kind, _, _) in versions.ROW_TABLES.items() if kind in versions.SCREEN_ROW_KINDS)
+# 画面の表の 3 つの置き場所（`merge-versions.py` の行の単位で重ねる表。写さない）。`ROW_TABLES` は画面の表だけで、
+# デザインの表（#1617）は `ALL_ROW_TABLES` にだけ載る——画面の表として読まない
+TABLES = tuple(versions.ROW_TABLES)
 
 
 class NotFound(Exception):

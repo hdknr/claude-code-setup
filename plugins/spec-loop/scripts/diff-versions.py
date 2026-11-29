@@ -8,7 +8,7 @@ usage: python3 diff-versions.py <docs ディレクトリ> [--version <n>]
 - **v<n> の差分 ＝ v<n-1> の時点の全体と v<n> の時点の全体の比較。** 全体は同梱の `merge-versions.py` の `merge` で重ねる
   （**重ね方を写さない**）。`--version` を省けば作業中の版（番号が最大の版）。
 - 単位は重ね合わせと同じ——Q&A は行（`No`）、機能は `id`、ほかのファイルは版のディレクトリからのパス、
-  **行の単位で重ねる表（画面・項目・遷移と、デザインの表のトークン・部品・部品の仕様・パターン・規則。`merge-versions.py` の `ROW_TABLES`）は鍵の列の値**（#1091・#1617）。
+  **行の単位で重ねる表（画面・項目・遷移と、デザインの表のトークン・部品・部品の仕様・パターン・規則。`merge-versions.py` の `ALL_ROW_TABLES`）は鍵の列の値**（#1091・#1617）。
   **これらの種類は、どちらかの版の全体にその表があるときだけ出す**（表の無い正本の出力は変わらない）。
   親を消して連鎖で消えた行（項目・遷移・部品の仕様。`merge-versions.py` の `ROW_PARENTS`）の削除には、消した親の行の理由を
   `<親の種類> <鍵> を消した: <理由>`（`画面 S-002 を消した: …`・`部品 CMP-003 を消した: …`）の形で添える。
@@ -151,11 +151,11 @@ def compare(docs: Path, version: int | None = None) -> tuple[list[str], Diff | N
     diff.changes[KIND_QA_INTERNAL] = compare_maps(before_internal, now_internal)
     diff.changes[merge_versions.KIND_FEATURE] = compare_maps(before.features, now.features)
     diff.changes[merge_versions.KIND_FILE] = compare_maps(compared_files(before), compared_files(now))
-    for path, (kind, _, _) in merge_versions.ROW_TABLES.items():
+    for path, (kind, _, _) in merge_versions.ALL_ROW_TABLES.items():
         if path in before.headers or path in now.headers:
             diff.changes[kind] = compare_maps(before.tables.get(path, {}), now.tables.get(path, {}))
     reasons = removal_reasons(versions[number - 1][1])
-    refs = {kind: refs for kind, _, refs in merge_versions.ROW_TABLES.values()}
+    refs = {kind: refs for kind, _, refs in merge_versions.ALL_ROW_TABLES.values()}
     for kind, changes in diff.changes.items():
         for change in changes:
             if change.status != REMOVED:

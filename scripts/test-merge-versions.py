@@ -697,6 +697,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("画面を指す列の片方だけ見る", "row[ref] in gone for ref in refs)]:", "row[ref] in gone for ref in refs[:1])]:", "画面を消すと項目と遷移も消える"),
     # デザインの表（#1617）
     ("デザインの表をファイルの単位で重ねる", '    DESIGN_DATA + "components.csv": (KIND_COMPONENT, "部品ID", ()),\n', "", "デザインの表を行の単位で重ねる"),
+    ("デザインの表を全部の一覧に足さない", "ALL_ROW_TABLES = {**ROW_TABLES, **DESIGN_TABLES}", "ALL_ROW_TABLES = dict(ROW_TABLES)", "デザインの表を行の単位で重ねる"),
     ("部品を消しても仕様を消さない", "KIND_COMPONENT_SPEC: KIND_COMPONENT}", "}", "部品を消すと部品の仕様も消える"),
     ("連鎖を種類で分けない", "            gone = dropped.get(ROW_PARENTS.get(kind), set())\n",
      "            gone = set().union(*dropped.values())\n", "部品を消しても同じ文字列の画面の項目は残る"),
@@ -1311,15 +1312,22 @@ def check_reference() -> None:
         named = re.findall(r"`([^`]+)`", parent)
         if named:
             parents[kind] = named[0]
-    check("行の単位で重ねる表の一覧が versions.md と違う", listed == module.ROW_TABLES, f"{listed} vs {module.ROW_TABLES}")
+    check("行の単位で重ねる表の一覧が versions.md と違う", listed == module.ALL_ROW_TABLES, f"{listed} vs {module.ALL_ROW_TABLES}")
+    # `ROW_TABLES` は画面の表の 3 つだけ（screen-spec 0.13.0 以前の生成器が全部を画面の表として回す。#1617 の /code-review 1 パス目）
+    check("ROW_TABLES に画面の表のほかが載っている（古い screen-spec の生成器が止まる）",
+          list(module.ROW_TABLES) == [p for p in module.ALL_ROW_TABLES if p.startswith(module.SCREENS_DATA)]
+          and all(p.startswith(module.SCREENS_DATA) for p in module.ROW_TABLES))
+    check("ALL_ROW_TABLES が画面の表とデザインの表を合わせたものでない",
+          module.ALL_ROW_TABLES == {**module.ROW_TABLES, **module.DESIGN_TABLES} and all(p.startswith(module.DESIGN_DATA) for p in module.DESIGN_TABLES))
     check("連鎖の親の種類が versions.md と違う", parents == module.ROW_PARENTS, f"{parents} vs {module.ROW_PARENTS}")
     check("親を指す列を持つ表と、親の種類を持つ表が食い違う",
-          {kind for kind, _, refs in module.ROW_TABLES.values() if refs} == set(module.ROW_PARENTS))
+          {kind for kind, _, refs in module.ALL_ROW_TABLES.values() if refs} == set(module.ROW_PARENTS))
     check("連鎖の親の種類が一覧の種類に無い", all(p in module.ROW_KINDS for p in module.ROW_PARENTS.values()))
     check("行の単位で重ねる表の種類が removed.csv の種類に無い", all(k in module.KINDS for k in module.ROW_KINDS))
     check("画面の表の種類（SCREEN_ROW_KINDS）が requirements/screens/data/ の表の種類と違う",
-          module.SCREEN_ROW_KINDS == [kind for path, (kind, _, _) in module.ROW_TABLES.items() if path.startswith(module.SCREENS_DATA)])
-    check("versions.md が、一覧の表を画面の表として読む側の絞り方（SCREEN_ROW_KINDS）を名指さない", "`SCREEN_ROW_KINDS`" in rows_section)
+          module.SCREEN_ROW_KINDS == [kind for path, (kind, _, _) in module.ALL_ROW_TABLES.items() if path.startswith(module.SCREENS_DATA)])
+    check("versions.md が、画面の表だけの ROW_TABLES と全部の ALL_ROW_TABLES を名指さない",
+          "`ROW_TABLES`" in rows_section and "`ALL_ROW_TABLES`" in rows_section)
     check("出力先の印が versions.md と違う", f"（`{module.MARKER}`）" in text)
     check("removed.csv の名前が versions.md と違う", f"### 削除（`{module.REMOVED}`）" in text)
     # 形式検査のモデルの判別（#908）。照合・差分・仕様書・未決定の印の 4 本が読む 1 箇所なので、ここで真理値を当てる

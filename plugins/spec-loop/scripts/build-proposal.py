@@ -411,8 +411,12 @@ def changes_material(diff, tag: str) -> dict:
         details.append((file_kind, ["パス", "変化", "削除の理由"], [[c.key, c.status, reason(c)] for c in diff.changes[file_kind]]))
     for kind in table_kinds:
         if diff.changes[kind]:
+            # 既定のデザインは鍵の列を落とす（`proposal-pptx.py` の `change_slides`）。題を持たないデザインの表の種類は、鍵を題に入れる——
+            # 入れないと「変化」の列しか残らず、どのトークン・部品が変わったか分からない（#1617 の /code-review 1 パス目）。
+            # 画面の表の種類は今のまま（表を登録しない正本の生成物を変えない）
+            untitled = kind not in diffs.merge_versions.SCREEN_ROW_KINDS
             details.append((kind, ["鍵", "変化", "題", "削除の理由"],
-                            [[c.key, c.status, diffs.label(kind, c) or "—", reason(c)] for c in diff.changes[kind]]))
+                            [[c.key, c.status, diffs.label(kind, c) or (c.key if untitled else "—"), reason(c)] for c in diff.changes[kind]]))
     return {"title": f"前の版（v{diff.version - 1}）からの変更", "tag": tag,
             "summary": (["種類", *diffs.STATUSES], [[k, *(str(diff.count(k, st)) for st in diffs.STATUSES)] for k in listed]),
             "details": details}

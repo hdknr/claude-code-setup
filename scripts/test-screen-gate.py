@@ -334,7 +334,7 @@ MUTATIONS = [
     ("表の無い screens/ も画面の表と見る", GATE, "    return any((root / table).is_file() for table in TABLES)",
      "    return any((root / table).is_file() for table in TABLES) or (root / SCREENS_DIR).is_dir()",
      "条件 1: ワイヤーフレームだけの screens/ は --docs なしでも 0"),
-    ("一覧の表を全部画面の表と読む", GATE, " if kind in versions.SCREEN_ROW_KINDS)", ")",
+    ("一覧の表を全部画面の表と読む", GATE, "TABLES = tuple(versions.ROW_TABLES)", "TABLES = tuple(versions.ALL_ROW_TABLES)",
      "デザインの表だけの正本は画面の表でない: 何も出さずに 0"),
     ("重ね合わせの誤りを見ない", GATE, "    if problems:\n        return EXIT_FAIL, problems",
      "    if False:\n        return EXIT_FAIL, problems", "版の間で画面の表の見出し行が違う: 1（重ね合わせ）"),

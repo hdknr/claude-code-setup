@@ -662,6 +662,16 @@ def main(argv: list[str]) -> int:
               f"usage: python3 {Path(__file__).name} …（-OO で docstring が無く、使い方を出せない）", file=sys.stderr)
         return 2
     src, out, title, subtitle, numbers, links_path, groups_path, label, no_note = parsed
+    # 対の口が無い・空のラベルは引数の誤り（2）——表を読む前に断る（列検査を通らない表でも 1 にしない。#1617 の /code-review 1 パス目）
+    if label is not None and links_path is None:
+        print(f"{src}: --link-label は --links と一緒に渡す（リンクの段落が無い）。PPTX を作らない", file=sys.stderr)
+        return 2
+    if label is not None and not INVALID_XML.sub("", label).strip():
+        print(f"{src}: --link-label が空。PPTX を作らない", file=sys.stderr)
+        return 2
+    if no_note and links_path is None and groups_path is None:
+        print(f"{src}: --no-appearance-note は --links か --groups と一緒に渡す（注記は足さない）。PPTX を作らない", file=sys.stderr)
+        return 2
     problem = qa.misspelled(src)
     if problem:  # 区別しないファイルシステムでだけ開ける綴り違いの表から作らない（#514）
         print(f"{problem}。PPTX を作らない", file=sys.stderr)
@@ -691,16 +701,6 @@ def main(argv: list[str]) -> int:
         if problem:
             print(f"{src}: {problem}。PPTX を作らない", file=sys.stderr)
             return 2
-    # 対の口が無い・空のラベルは、表を読む前でも判定できるが、ほかの口と同じく表の検査の後で断る（どれも出力を作らない）
-    if label is not None and links_path is None:
-        print(f"{src}: --link-label は --links と一緒に渡す（リンクの段落が無い）。PPTX を作らない", file=sys.stderr)
-        return 2
-    if label is not None and not INVALID_XML.sub("", label).strip():
-        print(f"{src}: --link-label が空。PPTX を作らない", file=sys.stderr)
-        return 2
-    if no_note and links_path is None and groups_path is None:
-        print(f"{src}: --no-appearance-note は --links か --groups と一緒に渡す（注記は足さない）。PPTX を作らない", file=sys.stderr)
-        return 2
     groups = None
     if groups_path is not None:
         groups, problem = read_groups(groups_path, rows)
