@@ -476,9 +476,13 @@ def screen_gate_module(root=HERE):
 
 
 def screen_spec_state(project):
-    """(正本に画面の表があるか, 見つけた screen-spec の根か None, 見つからない理由)。判定は `screen-gate.py` の `placed`・`find_screen_spec`。"""
+    """(正本に画面の表があるか, 見つけた screen-spec の根か None, 見つからない理由)。判定は `screen-gate.py` の `placed`・`find_screen_spec`。
+    正本のディレクトリの名前（#1620。`merge-versions.py` の `canon_dir`）を決められなければ (None, None, 理由)——黙って `docs` を見ない。"""
     gate = screen_gate_module()
-    docs = Path(project) / "docs"
+    try:
+        docs = Path(project) / gate.versions.canon_dir(Path(project))
+    except gate.versions.CanonDirError as exc:
+        return None, None, str(exc)
     try:
         placed = docs.is_dir() and gate.placed(docs, None)
     except (OSError, gate.versions.Unreadable):
@@ -553,6 +557,8 @@ def screen_spec_item(state):
     """screen-spec の項目（#1097）。`state` は `screen_spec_state` の結果。"""
     placed, root, reason = state
     label = "screen-spec（画面の表の検査）"
+    if placed is None:
+        return (ACTION, label, f"画面の表があるかを確かめられない。{reason}", "正本の `CLAUDE.md` の `正本のディレクトリ:` の行を直す（references/versions.md の「正本のディレクトリ」）")
     if not placed:
         return (HUMAN, label, "正本に画面の表（docs/v<n>/requirements/screens/）が無い——screen-spec のスクリプトは点検しない", "")
     if root is not None:

@@ -5,8 +5,8 @@ description: "spec-loop を利用者の不在のあいだに回す入口。1 回
 
 # autopilot スキル
 
-<!-- skill-version: 0.142.0 -->
-> **このスキルの版: 0.142.0**（プラグイン `spec-loop`）。
+<!-- skill-version: 0.143.0 -->
+> **このスキルの版: 0.143.0**（プラグイン `spec-loop`）。
 > 手元で読まれている版がリポジトリの最新より古いなら、
 > `/plugin marketplace update` → `/plugin update spec-loop@claude-code-setup` の順に実行し、
 > Claude Code を再起動する（[#63](https://github.com/hdknr/claude-code-setup/issues/63)）。
@@ -27,6 +27,8 @@ spec-loop の要求側のループを、**利用者が居ないあいだに 1 �
 `<spec-loop の根>` は、このスキルの base ディレクトリから 2 つ上（`../..`）を**畳んだ絶対パス**である。
 **スクリプトはその形で呼ぶ**——`autopilot-check.py ops <版>` が出す行がそのまま呼び方で、許可の点検もこの文字列で当てる（`../../` を含む形で呼ぶと点検と食い違う）。
 **下のコードブロックの `<このスキルの base ディレクトリ>/../../scripts/…` は、どのファイルかを示す書き方である**——打つときは `ops` の出力の行と同じ文字列（`../..` を畳み、symlink も解いた絶対パス）に置き換える。spec-review・feasibility の本文のスクリプトの呼び出しも同じ形に置き換えて打つ。
+
+**本文とコマンドの行の `docs` は正本のディレクトリである**——正本の `CLAUDE.md` に `正本のディレクトリ: <名前>` の行があれば、その名前に読み替える（#1620。決まりは `../../references/versions.md` の「正本のディレクトリ」）。
 
 ## 守ること
 

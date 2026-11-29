@@ -14,7 +14,7 @@ usage: python3 render-diagrams.py [<正本リポジトリの根>] [--check]
   ものと、`docs/` の下で印を持つ `.svg` のうち同じ名前のソース（`.drawio`・`.bpmn`）が無いもの（ソースが無い）を名指しする。
 - **印はソースのバイトだけで決まる。** draw.io は同じソースからでもバイトの一致する書き出しを作らない（このリポジトリの
   `CLAUDE.md` の実測）ので、書き出しのバイトは比べない——書き出し直しても `--check` の結果は変わらない。
-- このスクリプトは標準ライブラリだけを使う。BPMN の既定の描画口（同じ場所の `render-bpmn.mjs`）は Node・bpmn-js・puppeteer-core・Chrome を使う。
+- このスクリプトは標準ライブラリと、正本のディレクトリの名前を読む同じ場所の `merge-versions.py`（`canon_dir`。#1620——`docs` は既定の名前で、正本の `CLAUDE.md` の `正本のディレクトリ: <名前>` で変わる）だけを使う。BPMN の既定の描画口（同じ場所の `render-bpmn.mjs`）は Node・bpmn-js・puppeteer-core・Chrome を使う。
 
 draw.io の CLI は次の順に探す:
 
@@ -68,6 +68,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib.util
 import os
 import re
 import shlex
@@ -352,6 +353,17 @@ def stop_on_signal(signum: int, _frame: object) -> None:
     raise SystemExit(128 + signum)
 
 
+def canon_dir(root: Path) -> str:
+    """正本のディレクトリの名前（同じ場所の `merge-versions.py` の `canon_dir` を読む——写さない）。決められなければ ValueError（理由つき）。"""
+    spec = importlib.util.spec_from_file_location("merge_versions", Path(__file__).resolve().parent / "merge-versions.py")
+    versions = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(versions)
+    try:
+        return versions.canon_dir(root)
+    except versions.CanonDirError as e:
+        raise ValueError(str(e)) from None
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description="docs/ の下の drawio・BPMN を SVG に書き出す（--check で鮮度を見る）")
     parser.add_argument("root", nargs="?", default=".", help="正本リポジトリの根（既定は cwd）")
@@ -359,9 +371,14 @@ def main(argv: list[str]) -> int:
     args = parser.parse_args(argv)
 
     root = Path(args.root)
-    docs = root / "docs"
+    try:
+        name = canon_dir(root)  # 正本のディレクトリの名前（#1620）
+    except ValueError as e:
+        print(f"{e}。書き出していない", file=sys.stderr)
+        return 2
+    docs = root / name
     if not docs.is_dir():
-        print(f"{docs}: docs/ が無い。正本リポジトリの根を渡す", file=sys.stderr)
+        print(f"{docs}: {name}/ が無い。正本リポジトリの根を渡す", file=sys.stderr)
         return 2
     sources = find_sources(docs)
 

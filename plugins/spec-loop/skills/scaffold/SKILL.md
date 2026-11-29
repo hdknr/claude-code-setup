@@ -5,8 +5,8 @@ description: "確定した仕様を dev-loop の入力（Issue）に変える引
 
 # scaffold スキル
 
-<!-- skill-version: 0.142.0 -->
-> **このスキルの版: 0.142.0**（プラグイン `spec-loop`）。
+<!-- skill-version: 0.143.0 -->
+> **このスキルの版: 0.143.0**（プラグイン `spec-loop`）。
 > 手元で読まれている版がリポジトリの最新より古いなら、
 > `/plugin marketplace update` → `/plugin update spec-loop@claude-code-setup` の順に実行し、
 > Claude Code を再起動する（[#63](https://github.com/hdknr/claude-code-setup/issues/63)）。
@@ -30,6 +30,8 @@ description: "確定した仕様を dev-loop の入力（Issue）に変える引
 - `../../references/spec-exit.md` — 入力にしてよい仕様（仕様レビューを抜ける条件）
 - `../../references/tree.md` — 中間表現・生成物（`scaffold/`）・Issue の本文の置き場所
 - `../../references/monorepo.md` — 実装を同じリポジトリのサブディレクトリに置くとき（モノレポ）の置き場所・Red テストの走らせ方・`CLAUDE.md` に書く項目
+
+**本文とコマンドの行の `docs` は正本のディレクトリである**——正本の `CLAUDE.md` に `正本のディレクトリ: <名前>` の行があれば、その名前に読み替える（#1620。決まりは `../../references/versions.md` の「正本のディレクトリ」）。
 
 ## 守ること
 

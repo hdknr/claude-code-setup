@@ -50,7 +50,7 @@ Issue（2026-11-27 の数え）を、パスの文字列・正規表現の中の 
 触る:
 
 - `plugins/spec-loop/scripts/design-gate.py` — 新規。デザインシステムの表の関門（口 3）
-- `plugins/spec-loop/scripts/merge-versions.py` — 正本の根の名前を読む `canon_root`（口 5 の原本）
+- `plugins/spec-loop/scripts/merge-versions.py` — 正本のディレクトリの名前を読む `canon_dir`（口 5 の原本）
 - `plugins/spec-loop/scripts/check-signoff.py`
 - `plugins/spec-loop/scripts/scaffold.py`
 - `plugins/spec-loop/scripts/check-frozen.py`
@@ -74,10 +74,11 @@ Issue（2026-11-27 の数え）を、パスの文字列・正規表現の中の 
 - `plugins/dev-loop/.claude-plugin/plugin.json`
 - `plugins/design-system/references/spec-loop.md` — 口 3・5 が入ったこと・下限
 - `plugins/design-system/README.md` — 段 5 の状態（必要なら）
+- `plugins/design-system/references/tree.md` — ガイドの `docs/` とぶつかる項を、口 5 が入った形に（実装中に広げた——原本が「口 5 が入るまで含めない」と書いていた）
 - `plugins/design-system/.claude-plugin/plugin.json`
 - `.claude-plugin/marketplace.json`
 - `scripts/test-design-gate.py` — 新規
-- `scripts/test-canon-root.py` — 新規。根の名前を変えた正本で各スクリプトが正本を見つけること・写しの突き合わせ
+- `scripts/test-canon-dir.py` — 新規。根の名前を変えた正本で各スクリプトが正本を見つけること・写しの突き合わせ
 - `scripts/test-merge-versions.py` — デザインシステムの名前の見張りの例外に `scripts/design-gate.py`
 - `scripts/test-*.py` — 既存の回帰テストのうち、変えた口に当たるもの（必要なら試料）
 - `scripts/check-all.py`・`.github/workflows/plugins.yml` — 新しいテストの登録
@@ -98,7 +99,7 @@ Issue（2026-11-27 の数え）を、パスの文字列・正規表現の中の 
 
 | # | 穴 | 選択肢 | 推奨（決めた値） | 理由 |
 | --- | --- | --- | --- | --- |
-| H1 | 根の名前をどこに書くか | (a) 正本の `CLAUDE.md` の行 `正本の根: <名前>` (b) 環境変数 (c) 専用のファイル | (a) | Issue が挙げた形で、spec-loop は既に正本の `CLAUDE.md` の行（`TLC の呼び方:`）を読む。環境変数は正本ごとに持てず、別の周の dev-loop にも届かない |
+| H1 | 根の名前をどこに書くか（と行の名前） | (a) 正本の `CLAUDE.md` の行 `正本のディレクトリ: <名前>` (b) 環境変数 (c) 専用のファイル | (a)。行の名前は `正本の根` にしない——spec-loop は「正本の根」をリポジトリの根の意味で 40 か所以上使っている（`review-meeting.py` の `<正本の根>` など） | Issue が挙げた形で、spec-loop は既に正本の `CLAUDE.md` の行（`TLC の呼び方:`）を読む。環境変数は正本ごとに持てず、別の周の dev-loop にも届かない |
 | H2 | 行の形と、受ける名前 | (a) 1 つのパスの部分だけ（`/`・`\`・空白・`.`・`..` を断る）(b) 入れ子のパスも受ける | (a) | 版のパスは `<根>/v<n>/` の 1 段で数えている（タグの一覧・`removed.csv`・正規表現）。入れ子を受けると、パスを組む全部の所で段の数が変わる |
 | H3 | 行が 2 本以上・形が違うとき | (a) 判定していない（各スクリプトの 2 など）で止める (b) 最初の行を使う (c) 既定の `docs` に落ちる | (a) | 黙って `docs` を読むと、名前を変えた正本を「無い」と読む——Issue の受入基準が禁じる形 |
 | H4 | dev-loop の 2 本をこの Issue で扱うか | (a) 扱う (b) 分ける | (a) | Issue の受入基準（案）が dev-loop の 2 本を名指す。分けると、名前を変えた正本の製品のリポジトリで 2 本が黙って 0 を返す期間が残る |
@@ -120,12 +121,12 @@ dev-loop の `check-spec-writeback.py`・`formal-sync.py`（`touched`・`rerun`�
 | 3 | 表があるのに design-system が見つからなければ 4。名指した（引数・環境変数）ものが design-system でなければ、ほかを探さずに 4 | 同上 | 見つけ方 | 同上 |
 | 4 | spec-loop で design-system の名前を持つのは `scripts/design-gate.py` だけ（植えると見つかる陽性対照） | spec-loop のファイル全部 | 見張りの例外 | `test-merge-versions.py` |
 | 5 | req-loop とサインオフの前の確かめが関門を呼ぶと書いてある（4・2 で止まる・起票の候補の行を読む） | 文書 | 文面 | 関門が読む |
-| 6 | 正本の `CLAUDE.md` に `正本の根:` の行が無い正本は、今までどおり `docs/` で動く——出力と生成物が変わらない | 上の根を決める入口の全部 | 既定 `docs` | 既存の回帰テスト全部 ＋ 下の差分テスト |
-| 7 | `正本の根: <名前>` の正本では、spec-loop の根を決める入口の全部が `<名前>/v<n>/` を正本として読む（黙って「無い」と読まない）——`docs/` を置かずに名前の側にだけ版を置いた正本で、`docs` の正本と同じ判定・生成になる | 同上（spec-loop） | `merge-versions.py` の `canon_root` | `test-canon-root.py`（陽性対照: 行を外すと「無い」側に倒れる） |
-| 8 | 同じ正本で dev-loop の `check-spec-writeback.py` と `formal-sync.py` が正本・モデルを見つける（`docs` だけを探して 0 を返さない） | dev-loop の 2 本 | 写しの `canon_root` | `test-canon-root.py`（陽性対照: 行を外すと 0「該当なし」に倒れる） |
-| 9 | 行が 2 本以上・名前の形が違う（`/`・`\`・空白・`.`・`..`・空）・`CLAUDE.md` が読めないとき、どの入口も黙って `docs` を読まず、判定していない側（各スクリプトの判定していない終了コード）で止まり、理由を名指す | 同上 | `RootError` | `test-canon-root.py` |
-| 10 | dev-loop の写しの読み方が spec-loop の原本と同じ試料で同じ結果（名前か拒否）を返す | 写し | 突き合わせ | `test-canon-root.py`（写しを崩す陽性対照） |
-| 11 | `init-mkdocs.py` が名前を変えた正本に雛形を写すとき、`mkdocs.yml` の `docs_dir` がその名前になる（無い正本では今と同じバイト） | `init-mkdocs.py` | 写すときに置き換える | `test-canon-root.py`・`test-init-mkdocs.py` |
+| 6 | 正本の `CLAUDE.md` に `正本のディレクトリ:` の行が無い正本は、今までどおり `docs/` で動く——出力と生成物が変わらない | 上の根を決める入口の全部 | 既定 `docs` | 既存の回帰テスト全部 ＋ 下の差分テスト |
+| 7 | `正本のディレクトリ: <名前>` の正本では、spec-loop の根を決める入口の全部が `<名前>/v<n>/` を正本として読む（黙って「無い」と読まない）——`docs/` を置かずに名前の側にだけ版を置いた正本で、`docs` の正本と同じ判定・生成になる | 同上（spec-loop） | `merge-versions.py` の `canon_dir` | `test-canon-dir.py`（陽性対照: 行を外すと「無い」側に倒れる） |
+| 8 | 同じ正本で dev-loop の `check-spec-writeback.py` と `formal-sync.py` が正本・モデルを見つける（`docs` だけを探して 0 を返さない） | dev-loop の 2 本 | 写しの `canon_dir` | `test-canon-dir.py`（陽性対照: 行を外すと 0「該当なし」に倒れる） |
+| 9 | 行が 2 本以上・名前の形が違う（`/`・`\`・空白・`.`・`..`・空）・`CLAUDE.md` が読めないとき、どの入口も黙って `docs` を読まず、判定していない側（各スクリプトの判定していない終了コード）で止まり、理由を名指す | 同上 | `CanonDirError` | `test-canon-dir.py` |
+| 10 | dev-loop の写しの読み方が spec-loop の原本と同じ試料で同じ結果（名前か拒否）を返す | 写し | 突き合わせ | `test-canon-dir.py`（写しを崩す陽性対照） |
+| 11 | `init-mkdocs.py` が名前を変えた正本に雛形を写すとき、`mkdocs.yml` の `docs_dir` がその名前になる（無い正本では今と同じバイト） | `init-mkdocs.py` | 写すときに置き換える | `test-canon-dir.py`・`test-init-mkdocs.py` |
 | 12 | 旧（周の base）と新（差分テストを回した成果物）に同じ入力を与えた出力が、正規化したあと、承認済みの変更の一覧に無い違いを 1 件も持たず、新側に挙動の変更を 1 か所入れると差分テストが差分を検出する（Verifier が示す） | 差分テスト | — | 下の「差分テスト」 |
 | 13 | 版を 3 箇所で揃えて上げる（spec-loop・dev-loop・design-system） | `check-plugin-versions.py`・`check-version-bump.py` | — | `check-all.py`・PR 側の CI |
 
@@ -142,7 +143,7 @@ dev-loop の `check-spec-writeback.py`・`formal-sync.py`（`touched`・`rerun`�
 | 旧 | 周の base `6da3812872d1e0c55d63d0fc3d42b165b701dcf3`（`git archive` でリポジトリの外に取り出す） |
 | 新 | （回した時点で書く） |
 | 入力の出どころ | （回した時点で書く） |
-| 比べる出力 | 根を決める入口（上の経路）の終了コード・標準出力・標準エラー・書いたファイルを、`正本の根:` の行の無い正本に当てる |
+| 比べる出力 | 根を決める入口（上の経路）の終了コード・標準出力・標準エラー・書いたファイルを、`正本のディレクトリ:` の行の無い正本に当てる |
 | 正規化した項目 | （回した時点で書く。取り出した木と作業ディレクトリのパス・版の文字列のほかは正規化しない予定） |
 | 回した場所 | リポジトリの外（scratchpad） |
 | 結果 | （回した時点で書く） |

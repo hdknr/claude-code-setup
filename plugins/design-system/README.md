@@ -39,6 +39,6 @@ design-system は spec-loop の決まりに従い、**spec-loop は design-syste
 | 7 | design-system: UI プロファイルへの引き渡し（`references/handoff.md`）と、dev-loop が印を読むか | #1622 |
 | 8 | 雛形のリポジトリの原本と公開——雛形はガイドのリポジトリの形（ガイドの文書とデザインシステムを含める。`references/tree.md` の「ガイドのリポジトリ」） | #1610 |
 
-デザインシステム・UI プロファイル・基盤の profile は 1 つのリポジトリに共存させてよく、組織のガイドラインの束として案件に一括で渡せる（`references/tree.md` の「モノレポで共存させる」）。リポジトリはいつも**組織のシステム構築ガイドの文書のリポジトリ**で、ガイドの文書が全体の世界観を説明し、デザインシステム・UI プロファイル・基盤の profile をその構成要素として持つ（`references/tree.md` の「ガイドのリポジトリ」）。人が読む入口はガイドのサイト 1 つで、design-system はそこへ頁を差し込む（`references/outputs.md` の「ドキュメントのサイト」）。design-system を使うには、正本の根の名前を変える spec-loop の口が前提になる（`references/spec-loop.md` の「spec-loop に要る口」の 5）。
+デザインシステム・UI プロファイル・基盤の profile は 1 つのリポジトリに共存させてよく、組織のガイドラインの束として案件に一括で渡せる（`references/tree.md` の「モノレポで共存させる」）。リポジトリはいつも**組織のシステム構築ガイドの文書のリポジトリ**で、ガイドの文書が全体の世界観を説明し、デザインシステム・UI プロファイル・基盤の profile をその構成要素として持つ（`references/tree.md` の「ガイドのリポジトリ」）。人が読む入口はガイドのサイト 1 つで、design-system はそこへ頁を差し込む（`references/outputs.md` の「ドキュメントのサイト」）。design-system を使うには、正本のディレクトリの名前を変える spec-loop の口が前提になる——ガイドのリポジトリの `CLAUDE.md` に `正本のディレクトリ: design-system` と書く（#1620 で入った。`references/spec-loop.md` の「spec-loop に要る口」の 5）。
 
 使う側（screen-spec）の Issue は #1606（案件がデザインシステムを名指す。束の基盤の profile から初期値を引く形もここ）・#1612（UI プロファイルとの対応）・#1614（UI モックを描画キットで描く）・#1608（版を上げたときの起票の候補）です。

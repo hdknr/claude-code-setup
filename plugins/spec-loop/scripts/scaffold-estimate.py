@@ -107,6 +107,10 @@ def normalize(number: str) -> str:
 
 def spec_cases(repo: Path) -> list[tuple[str, int, str, str]]:
     """重ね合わせた全体の仕様のケース (ファイル, 行, 番号, 行の原文)。重ね合わせが決まりに反すれば `Violation`。"""
+    try:
+        scaffold.set_root(repo)  # 正本のディレクトリの名前（#1620）
+    except scaffold.Unjudged as exc:
+        raise Unjudged(str(exc)) from None
     docs = repo / scaffold.DOCS
     if not docs.is_dir():
         raise Unjudged(f"{docs}: ディレクトリが無い（版は {scaffold.DOCS}/v1/ から置く。references/versions.md）")

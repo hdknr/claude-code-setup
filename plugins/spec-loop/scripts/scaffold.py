@@ -299,7 +299,8 @@ HERE = Path(__file__).resolve().parent
 # このプラグインの根（生成したモックを作る screen-spec の `build-mock.py` に、同じ spec-loop の決まりで重ねさせる。#1099）
 PLUGIN_ROOT = HERE.parent
 
-# 置き場所（`references/tree.md`・`references/versions.md` の写し）
+# 置き場所（`references/tree.md`・`references/versions.md` の写し）。`DOCS` は正本のディレクトリの既定で、`main` が正本の `CLAUDE.md` の
+# `正本のディレクトリ:` の行から読み直す（#1620。`set_root`——`scaffold-estimate.py` も呼ぶ）
 DOCS = "docs"
 # 重ね合わせた全体の置き場所（`merge-versions.py docs build/merged` が書く場所。このスクリプトは書かない）
 MERGED_DIR = "build/merged"
@@ -426,6 +427,17 @@ SCREEN_SEPARATOR = "、"
 DESIGN_PATH = "design/sources.csv"
 # 同じファイルを `docs/` の下（版のディレクトリ `docs/v<n>/` の外）にも置ける（#1542）——`docs/` の下を根の直下より先に探し、両方に在れば止める
 DESIGN_PATH_IN_DOCS = DOCS + "/" + DESIGN_PATH
+
+
+def set_root(repo: Path) -> None:
+    """正本のディレクトリの名前を読み、`DOCS`・`DESIGN_PATH_IN_DOCS` を直す（`merge-versions.py` の `canon_dir`——写さない）。決められなければ Unjudged
+    （黙って `docs` を読まない）。"""
+    global DOCS, DESIGN_PATH_IN_DOCS
+    try:
+        DOCS = versions.canon_dir(repo)
+    except versions.CanonDirError as exc:
+        raise Unjudged(f"{exc}。判定していない") from None
+    DESIGN_PATH_IN_DOCS = DOCS + "/" + DESIGN_PATH
 DESIGN_COLUMNS = ("対象", "参照", "メモ")
 DESIGN_WHOLE = "全体"
 DESIGN_MARK = "**デザインの正本**"
@@ -4162,6 +4174,10 @@ def main(argv: list[str]) -> int:
     if not repo.is_dir():
         print(f"{repo}: ディレクトリが無い。判定していない", file=sys.stderr)
         return 2
+    try:
+        set_root(repo)
+    except Unjudged as exc:
+        return fail(repo, writing, 2, [str(exc)])
     args.bundle, problem = parse_bundles(args.bundle)
     if problem:
         # 書く生成なら前の本文を消す（2 の決まり）——まとめ方の誤りで止まっても、古い本文を登録させない

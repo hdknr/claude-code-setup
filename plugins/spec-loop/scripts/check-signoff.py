@@ -93,6 +93,7 @@ REQ_PREFIX = "req"
 BUDGET_PREFIX = "budget"
 # `<n>`（版）と `<k>`（回数）は 1 から始まる整数（先頭に 0 を付けない）
 NUMBER = r"([1-9][0-9]*)"
+# 正本のディレクトリの既定。`resolve` が正本の `CLAUDE.md` の `正本のディレクトリ:` の行から読み直す（#1620）
 DOCS = "docs"
 SHARED = "shared/"
 REMOVED = "removed.csv"
@@ -372,6 +373,13 @@ def resolve(repo: Path, req: str | None = None, budget: str | None = None,
             raise Unjudged(f"{repo}: git の作業ツリーでない。照合していない")
         # パス指定（`docs/v1/shared/`）は cwd から解決されるので、サブディレクトリを渡されても根で走らせる
         repo = Path(top.stdout.strip())
+        # 正本のディレクトリの名前（#1620。`merge-versions.py` の `canon_dir`——写さない）。決められなければ照合しない（黙って `docs` を読まない）。
+        # 提案書の生成もこの関数を通るので、`DOCS` を読む `build-proposal.py` にも効く
+        global DOCS
+        try:
+            DOCS = versions.canon_dir(repo)
+        except versions.CanonDirError as e:
+            raise Unjudged(f"{e}。照合していない") from None
         # 版の並びは `--version` を渡されても検査する（渡したかどうかで判定が変わらないように）
         working = working_version(repo)
         if version is None:

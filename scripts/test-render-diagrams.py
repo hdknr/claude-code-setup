@@ -760,6 +760,7 @@ def script_missing(script: Path, root: Path) -> dict:
     alone = root.parent / "alone"
     alone.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(script, alone / TARGET)
+    copy_readers(alone)
     node = fake_exe(root, "bin/node")
     return {"_script": alone / TARGET, "bpmn": None, "deps": str(deps_dir(root)), "chrome_default": str(fake_exe(root, "chrome")), "path_dirs": [node.parent]}
 
@@ -1041,7 +1042,17 @@ def copy_script(dest: Path, source: str | None = None) -> Path:
     path = dest / TARGET
     path.write_text(source if source is not None else (SCRIPTS / TARGET).read_text(encoding="utf-8"), encoding="utf-8")
     shutil.copyfile(SCRIPTS / BPMN_SCRIPT, dest / BPMN_SCRIPT)
+    copy_readers(dest)
     return path
+
+
+# 正本のディレクトリの名前（#1620）を読むために本体が読み込む同じ場所のスクリプト（`merge-versions.py` と、それが読み込む `check-qa-csv.py`）
+READERS = ("merge-versions.py", "check-qa-csv.py")
+
+
+def copy_readers(dest: Path) -> None:
+    for name in READERS:
+        shutil.copyfile(SCRIPTS / name, dest / name)
 
 
 def main() -> int:

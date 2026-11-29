@@ -20,7 +20,7 @@
 ├── CLAUDE.md                       # ガイドのリポジトリの CLAUDE.md（デザインシステムを含めるなら spec-loop の正本の CLAUDE.md を兼ねる）
 ├── mkdocs.yml                      # ガイドのサイトの設定（ガイドのもの）
 ├── docs/                           # ガイドの文書（MkDocs の docs_dir）——世界観と各構成要素の説明。手で書く profile の本文もここ
-├── design-system/                  # デザインシステムの正本の根（spec-loop の正本。根の名前を変える口が入ってから——下）
+├── design-system/                  # デザインシステムの正本の根（spec-loop の正本のディレクトリ。CLAUDE.md の `正本のディレクトリ: design-system`——下）
 │   └── v<n>/                       # spec-loop の版のディレクトリ（spec-loop の `references/versions.md`）
 │       ├── shared/qa.csv           # 共有の Q&A 表（spec-loop。番号は req-loop が振る）
 │       ├── spec/qa-dev.csv         # 内部の Q&A 表（spec-loop。実装だけに効く決定）
@@ -43,9 +43,9 @@
 
 含めない構成要素の行は木に現れない（デザインシステムだけのガイドなら `spec-profile/` の下は `<デザインシステムの名前>/` だけ）。
 
-- **ガイドの `docs/` と spec-loop の正本の `docs/` はぶつかる。** spec-loop は正本の根を `docs/` と決め打ちしている（spec-loop の `references/versions.md`。決め打ちの箇所は `references/spec-loop.md` の「spec-loop に要る口」の 5）ので、
-  今のままでは正本の版（`docs/v<n>/`）がガイドの `docs/` の中に入り、ガイドのサイトに Q&A 表や版のディレクトリがそのまま写る。
-  **正本の根を `design-system/` にする口 5 が、design-system を使う前提である**——口 5 が入るまで、ガイドにデザインシステムを含めない。
+- **ガイドの `docs/` と spec-loop の正本の `docs/` はぶつかる。** spec-loop の正本のディレクトリの既定は `docs/` で（spec-loop の `references/versions.md` の「正本のディレクトリ」）、
+  そのままでは正本の版（`docs/v<n>/`）がガイドの `docs/` の中に入り、ガイドのサイトに Q&A 表や版のディレクトリがそのまま写る。
+  **ガイドのリポジトリの `CLAUDE.md` に `正本のディレクトリ: design-system` の行を書き、正本の版を `design-system/v<n>/` に置く**——design-system を使う前提である（口 5。#1620 で入った——`references/spec-loop.md` の「spec-loop に要る口」）。
 - **spec-loop の MkDocs の雛形は使わない**——ガイドに `mkdocs.yml` が在れば spec-loop の `init-mkdocs.py` は何も写さない（その docstring）。
   `--hook` の登録だけはするが、登録を呼ぶ spec-loop のフック（`hooks/spec_loop_pages.py`）が写らないので、登録しても呼ばれない（screen-spec はこの口で頁を足す——screen-spec の `references/mkdocs.md`）。
   design-system がガイドのサイトに頁を差し込む形（ガイドの `mkdocs.yml` の `hooks:` に登録するフックなど）は #1611 で決める。
