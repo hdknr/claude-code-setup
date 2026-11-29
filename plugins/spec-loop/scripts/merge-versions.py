@@ -187,19 +187,15 @@ class CanonDirError(Exception):
     `CLAUDE.md` が無い・ディレクトリ・UTF-8 で読めないが行が無いときは `docs`（拒否しない）。"""
 
 
-# UTF-8 で読めない `CLAUDE.md` に鍵がありうるかを見る符号化（日本語の文書で使われるもの）
-CANON_DIR_OTHER_ENCODINGS = ("utf-16", "cp932", "euc_jp")
+# UTF-8 で読めない `CLAUDE.md` に鍵がありうるかを見る符号化（日本語の文書で使われるもの）。ファイル全体を読めなくても（符号化が混ざっていても）
+# 見つかるように、鍵の語をそれぞれの符号化にしたバイト列がファイルのどこかにあるかで見る（#1620 の /code-review 2 パス目）
+CANON_DIR_OTHER_ENCODINGS = ("utf-8", "cp932", "euc_jp", "utf-16-le", "utf-16-be")
 
 
-def other_decodings(data: bytes) -> list[str]:
-    """`data` を UTF-8 のほかの符号化で読めた本文（読めない符号化は飛ばす）。"""
-    texts = []
-    for encoding in CANON_DIR_OTHER_ENCODINGS:
-        try:
-            texts.append(data.decode(encoding))
-        except UnicodeDecodeError:
-            continue
-    return texts
+def key_bytes_present(data: bytes) -> bool:
+    """`data` のどこかに、鍵の語（`正本のディレクトリ`）をどれかの符号化にしたバイト列があるか。"""
+    word = CANON_DIR_KEY[:-1]
+    return any(word.encode(encoding) in data for encoding in CANON_DIR_OTHER_ENCODINGS)
 
 
 def canon_dir(repo: Path) -> str:
@@ -232,8 +228,8 @@ def canon_dir(repo: Path) -> str:
             if line.startswith(key):
                 values.append(line[len(key):].strip())
                 break
-    if undecodable and (values or any(CANON_DIR_KEY[:-1] in other for other in other_decodings(data))):
-        # UTF-8 で読めず、鍵がありうる（UTF-8 の行・ほかの符号化で読んだ本文のどこかに鍵の語）——黙って `docs` を読まない（#1620 の Verifier 2 パス目）
+    if undecodable and (values or key_bytes_present(data)):
+        # UTF-8 で読めず、鍵がありうる（UTF-8 の行か、どれかの符号化の鍵の語のバイト列）——黙って `docs` を読まない（#1620 の 2 パス目）
         raise CanonDirError(f"{path}: UTF-8 として読めない（`{CANON_DIR_KEY}` の行がありうる）——正本のディレクトリの名前を決められない。UTF-8 で書き直す")
     if not values:
         return CANON_DIR_DEFAULT
