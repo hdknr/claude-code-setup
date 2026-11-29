@@ -161,8 +161,13 @@ dev-loop の `check-spec-writeback.py`・`formal-sync.py`（`touched`・`rerun`�
   1 パス目の指摘 CR1-1（spec-loop を使わないリポジトリで dev-loop の PR の前の 2 本が止まる後退）を直すために **6 を採った**: 行が無いと読み取れる `CLAUDE.md`（UTF-8 で読めないが鍵の行が無い・ディレクトリ）は `docs`、
   UTF-8 で読めず鍵の行がある・権限で読めないなら止まる（H3）。**9 の文言どおりには満たさない形**——`# Caf\xe9` だけの `CLAUDE.md`・ディレクトリの `CLAUDE.md` で止まらない。
   - **推奨: マージする**——止まらないのは「行が無い」と分かる形だけで、名前を変えた正本を「無い」と読む形（9 が防ぎたいもの）は残らない。直す前に赤・直した後に緑は採否の表の CR1-1。
+  - **2 パス目と狭いパスで分かった、9 の文言の外の形**: UTF-8 で読めない `CLAUDE.md` は、鍵の語を UTF-8・cp932・EUC-JP・UTF-16（LE・BE）にしたバイト列がどこかにあれば止まる（V2-R1・CR2-1 で直した）。
+    **それ以外の符号化（UTF-32・GB18030・Big5・ISO-2022-JP）で書いた鍵の行は `docs` と読む**（狭いパスの N-F2）。
+  - **まず直す条件に入るか**: 入らない——9 の文言どおりにする直し（UTF-8 で読めない `CLAUDE.md` は全部止める）は、1 パス目の CR1-1 の後退（spec-loop を使わないリポジトリで dev-loop の PR の前の 2 本が 2 で止まる）を戻し、6 を破る。両方を満たす直しの形が無い。
   - **確認の Issue に写す材料**: 背景——上の食い違いと、示したコマンド（`# Caf\xe9` の `CLAUDE.md` のリポジトリで `check-spec-writeback.py <base>` が base 0・e348bcae 2・直した後 0）。
     翌朝に直す手順——9 の文言を「行がありうる `CLAUDE.md` が読めないとき」に直すか（受け入れる）、9 を採って 6 の例外にするか（`canon_dir` の `undecodable` の分岐を戻す）。戻すと、UTF-8 でない `CLAUDE.md` を持つすべてのリポジトリで dev-loop の 2 本が 2 で止まる。
+    関門の記録は `受入基準: 9 満たさない 判断=マージ前の判断（後退・未達を含む）`。
+- ほかに「マージ前に人が判断」・直すに入った狭いパスの指摘・実機確認の線の外の BLOCKED: なし（狭いパスの指摘は記録だけ 2 件・捨てる 1 件——上の表）
 
 ## 未解決の判断・確認待ち
 
@@ -176,7 +181,7 @@ dev-loop の `check-spec-writeback.py`・`formal-sync.py`（`touched`・`rerun`�
 - 1 パス目の結果: Verifier 反証 1 件・`/code-review` 指摘 6 件（採否は下の表。直すのは 4 件）。指摘対応 `52cb4f56`。`check-all.py` 緑（68 本を回し、ほかは CACHED）。差分テストを `52cb4f56` で回し直した（違い 0 件）
 - 2 パス目: Verifier と `/code-review` に `52cb4f56` の後の計画ファイルだけのコミットを渡す（手順 5 の当て直しと手順 6 の 2 パス目の両方）。base は同じ `6da38128`
 - 2 パス目の結果: Verifier 反証 3 件（直す 2）・`/code-review` 指摘 8 件（直す 2）。指摘対応 `d450b1e0`・`700212ea`。`check-all.py` 緑（68 本を回し、ほかは CACHED）。差分テストを `700212ea` で回し直した（違い 0 件）
-- 狭いパス: `cff7a3ab` → `700212ea` に別ティアの Verifier を 1 回。報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/1620/gate-1620-narrow-1-20261129T095717Z.md`
+- 狭いパス: `cff7a3ab` → `700212ea` に別ティアの Verifier を 1 回——反証 3 件（記録だけ 2・捨てる 1。上の表）。報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/1620/gate-1620-narrow-1-20261129T095717Z.md`
 - 関門の報告のファイル（2 パス目）: Verifier `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/1620/gate-1620-verifier-2-20261129T090728Z.md`・
   `/code-review` `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/1620/gate-1620-code-review-2-20261129T090728Z.md`
 - 関門の報告のファイル（1 パス目）: Verifier `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/1620/gate-1620-verifier-1-20261129T080753Z.md`・
@@ -184,6 +189,14 @@ dev-loop の `check-spec-writeback.py`・`formal-sync.py`（`touched`・`rerun`�
 - 交絡を潰した手順: 差分テストの陽性対照（上の「差分テスト」の結果）。双子の正本のテストは、行を外した対照で全部の入口が違う結果になることを見る（`test-canon-dir.py`）
 
 ## 既知の限界・決着済みの論点
+
+### 狭いパスの指摘（採否は人間が決める——不在の周の線で振り分けと推奨を下の「マージ前の判断」に書く）
+
+| # | 指摘 | 実物で失敗を示せるか | 破る受入基準 | 振り分け（`references/found-lines.md`） |
+| --- | --- | --- | --- | --- |
+| N-F1 | 回帰テストが鍵の語の探し方の部品（表の `utf-8`・語にコロンを含めない・ファイル全体を探す）を判別しない——変異 M5・M8・M10 が素通り（陽性対照つき） | 示せる（変異が緑のまま。陽性対照は Verifier の出力） | 無し（コードは正しく、試料の穴） | 記録だけ（試料の穴） |
+| N-F2 | UTF-32・GB18030・Big5・ISO-2022-JP で書いた鍵の行は `docs` と読む | 示せる（Verifier の出力） | 9 の文言（`CLAUDE.md` が読めないときは止まる）——6 と 9 の食い違いの延長 | 記録だけ（実際の利用でまず起きない符号化。周の前の main には正本のディレクトリの読み方そのものが無く、後退でもない）。下の「マージ前の判断」の 9 の行に足す |
+| N-F3 | 差分テストの入口 `review-meeting.py notes` は 60 件すべてが会の記録の無いことで 2 になり、根の読み方を判別しない | 示せない——`notes` は会の記録を読む前に `merged(root)` で正本のディレクトリを読む（`review-meeting.py` の `notes` の 1 行目）。読み違えれば「正本の <名前>/ が無い」で止まり文言が変わるので、判別はしている | 無し | 捨てる（確かめて成り立たなかった） |
 
 ### 2 パス目の指摘の採否（線: 直す線 = 既定）
 
@@ -227,8 +240,65 @@ dev-loop の `check-spec-writeback.py`・`formal-sync.py`（`touched`・`rerun`�
 関門: /code-review 1 0ea902a1 指摘=6
 関門: Verifier 2 cff7a3ab 反証=3
 関門: /code-review 2 d450b1e0 指摘=8
+関門: 狭いパス cff7a3ab 700212ea 反証=3
+受入基準: 1 満たす
+受入基準: 2 満たす
+受入基準: 3 満たす
+受入基準: 4 満たす
+受入基準: 5 満たす
+受入基準: 6 満たす
+受入基準: 7 満たす
+受入基準: 8 満たす
+受入基準: 9 満たさない 判断=マージ前の判断（後退・未達を含む）
+受入基準: 10 満たす
+受入基準: 11 満たす
+受入基準: 12 満たす
+受入基準: 13 満たす
+マージの反映: ドキュメントとプラグインの配布
 ```
 
 ## 手順 8 の記録
 
-- この周の起票: 0 件（cruise の不在の周。推奨で決めた判断の確認の Issue は親が立てる——子は起票しない）
+- 切り分けの層: この周は 2 つの口（関門・正本のディレクトリの名前）を 1 周で入れ、関門は 2 パスと狭いパスで正本のディレクトリの読み方（符号化の扱い）に指摘が集中した。
+  親 Issue の書き方に戻すなら「口 5 を spec-loop と dev-loop で分ける」より「`CLAUDE.md` の読み方を 1 つの道具にする」が効くが、それは CR1-6 の残課題（`check-tlc.py` の `scan_declarations` との写し）で、この周では戻さない。
+- 学び（作業者向け）: 背景で起こしたコマンドの中の前置きの処理（`python3 - <<EOF` の編集）が失敗しても、背景の待ちの出力の印は後ろの処理の終了コードだけを言うので、失敗が見えない——差分テストの入力の編集が効いていないまま記録を書いた（V2-R3）。前置きの処理は前面で走らせて結果を見てから背景に回す。
+- 効いた行: V-11（V1-F1: 差分テストと回帰テストがデザインの正本の参照の追従を判別しない）
+- 効いた行: R-04（CR1-1: spec-loop を使わないリポジトリで UTF-8 でない CLAUDE.md が dev-loop の 2 本を止める——実測）
+- 効いた行: なし（CR1-2: dev-loop の規範の docs の決め打ち——経路の数え直し）
+- 効いた行: R-02（CR1-3: 出力と docstring の docs の決め打ち）
+- 効いた行: なし（CR1-4: autopilot-check.py ops が黙って落とす）
+- 効いた行: なし（CR1-5: 名前の形が緩い）
+- 効いた行: なし（CR1-6: フェンスの読み方の写し）
+- 効いた行: V-01（V2-R1: cp932・UTF-16 の鍵の行を docs と読む）
+- 効いた行: V-03（V2-R2: 名前が YAML の型を通す）
+- 効いた行: V-11（V2-R3: 差分テストの入力が CR1-1 の分岐を踏まない）
+- 効いた行: R-04（CR2-1: 符号化が混ざった CLAUDE.md の鍵を見落とす——実測）
+- 効いた行: R-01（CR2-2: 差分テストの記録が最後の終点を覆わない）
+- 効いた行: なし（CR2-3: init-mkdocs.py が mkdocs.yml の在る正本でも canon_dir を読む）
+- 効いた行: なし（CR2-4: CLAUDE.md の symlink のループ）
+- 効いた行: R-04（CR2-5: HTML コメントの中の行も読む）
+- 効いた行: なし（CR2-6: design-gate.py の --upto の範囲）
+- 効いた行: R-02（CR2-7: CLAUDE.md の入口の数）
+- 効いた行: なし（CR2-8: check-frozen.py の使われない定数）
+- 効いた行: V-05（N-F1: 鍵の探し方の部品を試料が判別しない）
+- 効いた行: V-03（N-F2: UTF-32 などの符号化の鍵の行）
+- 効いた行: V-11（N-F3: 差分テストの review-notes の入口）
+
+### 周の途中の課題の振り分け（`references/found-lines.md`。線: 周の途中の課題 = 外に出す）
+
+| 行 | 出所 | 実物で失敗を示せるか | 振り分け |
+| --- | --- | --- | --- |
+| dev-loop の規範（`spec-gap.md`・`absent-lines.md`・`SKILL.md`）の `docs/v<n>` の決め打ち | #1620 /code-review 1 パス目（CR1-2） | 示せない（名前を変えた正本で回した周の実物が無い） | 記録だけ——名前を変えた正本はまだ無い（design-system の #1618 以降で作られる）。実際に回して誤ったら起票する |
+| 出力・docstring の `docs` の決め打ち | #1620 /code-review 1 パス目（CR1-3） | 示せない（文言） | 記録だけ（文言） |
+| フェンスの読み方の写し（`check-tlc.py` と `canon_dir`） | #1620 /code-review 1 パス目（CR1-6） | 示せない | 記録だけ |
+| 名前が YAML の型（`null`・`true`・`123`）を通す | #1620 Verifier 2 パス目（V2-R2） | 示せない（MkDocs で走らせていない） | 記録だけ |
+| `init-mkdocs.py` が `mkdocs.yml` の在る正本でも名前を読んで止まる | #1620 /code-review 2 パス目（CR2-3） | 示せない（この周の前に意味を持たない形） | 記録だけ |
+| `CLAUDE.md` が権限で読めない・symlink のループで dev-loop の 2 本が 2 | #1620 /code-review 2 パス目（CR2-4） | 示せる（試料） | 記録だけ（実際の利用でまず起きない形） |
+| HTML コメントの中の `正本のディレクトリ:` の行も読む | #1620 /code-review 2 パス目（CR2-5） | 示せる（試料） | 記録だけ（決まりどおりの読み方。食い違いは文言） |
+| `design-gate.py --upto` の範囲の外を表の無い正本で黙って 0 | #1620 /code-review 2 パス目（CR2-6） | 示せる（試料） | 記録だけ（`screen-gate.py` と同じ形。打ち間違いの版はまれ） |
+| `CLAUDE.md` の `test-canon-dir.py` の項の入口の数が古い | #1620 /code-review 2 パス目（CR2-7） | 示せる（文言） | 記録だけ（文言） |
+| `check-frozen.py` の使われない `DOCS` | #1620 /code-review 2 パス目（CR2-8） | 示せない | 記録だけ |
+| 鍵の探し方の部品を試料が判別しない | #1620 狭いパス（N-F1） | 示せる（変異が緑） | 記録だけ（試料の穴） |
+| UTF-32・GB18030・Big5・ISO-2022-JP の鍵の行を `docs` と読む | #1620 狭いパス（N-F2） | 示せる | 記録だけ（実際の利用でまず起きない符号化。9 の文言との食い違いは「マージ前の判断」） |
+
+- この周の起票: 0 件（cruise の不在の周。推奨で決めた判断の確認の Issue は親が立てる——子は起票しない。振り分けで直すに入った行は無い）
