@@ -277,15 +277,23 @@ def test_real_index() -> list[str]:
         canon = tmp / "repo" / CANON
         canon.mkdir(parents=True)
         (canon.parent / "CLAUDE.md").write_text(f"# ガイド\n\n正本のディレクトリ: {CANON}\n", encoding="utf-8")
-        bad = T.base(RUL=T.csv_of(T.RUL_HEAD, rules_rows + ['RUL-004,文言,全体,"エラーの文言は\n直し方まで書く",人,Q-001']))
-        for rel, text in bad.items():
-            target = canon / rel
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(text, encoding="utf-8")
-        built = subprocess.run([sys.executable, "-I", str(plugins / "design-system" / "scripts" / "build-outputs.py"), str(canon)],
-                               capture_output=True, text=True, env=env, timeout=180)
-        if built.returncode != 1 or "RUL-004 規則: 改行を含む" not in built.stdout + built.stderr or (canon.parent / "spec-profile").exists():
-            failures.append(f"改行を含む規則の文で作る側が止まらない: {built.returncode} {(built.stdout + built.stderr)[-500:]!r}")
+        # 読む側が 4 にする形を 1 つずつ作る側に入れる（途中・末尾・先頭の改行、区分の改行、印のあるセルの改行、区切りだけの対象）
+        for label, row, want in (("途中の改行", 'RUL-004,文言,全体,"エラーの文言は\n直し方まで書く",人,Q-001', "RUL-004 規則: 改行を含む"),
+                                 ("末尾の改行", 'RUL-004,文言,全体,"直し方まで書く\n",人,Q-001', "RUL-004 規則: 改行を含む"),
+                                 ("先頭の改行", 'RUL-004,文言,全体,"\u2028直し方まで書く",人,Q-001', "RUL-004 規則: 改行を含む"),
+                                 ("区分の改行", 'RUL-004,"文言\n",全体,直し方まで書く,人,Q-001', "RUL-004 区分: 改行を含む"),
+                                 ("印のあるセルの改行", 'RUL-004,文言,全体,"未定（Q-002）\nあとで",人,Q-001', "RUL-004 規則: 改行を含む"),
+                                 ("区切りだけの対象", "RUL-004,文言,、,直し方まで書く,人,Q-001", "RUL-004 対象: 区切り")):
+            shutil.rmtree(canon)
+            canon.mkdir()
+            for rel, text in T.base(RUL=T.csv_of(T.RUL_HEAD, rules_rows + [row])).items():
+                target = canon / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(text, encoding="utf-8")
+            built = subprocess.run([sys.executable, "-I", str(plugins / "design-system" / "scripts" / "build-outputs.py"), str(canon)],
+                                   capture_output=True, text=True, env=env, timeout=180)
+            if built.returncode != 1 or want not in built.stdout + built.stderr or (canon.parent / "spec-profile").exists():
+                failures.append(f"作る側が読む側の拒む行（{label}）で止まらない: {built.returncode} {(built.stdout + built.stderr)[-400:]!r}")
     print("  本物の生成器の索引: release-v1・release-v2")
     return failures
 
@@ -360,6 +368,8 @@ def compare(refs: dict, mod, build, chk) -> list[str]:
     low, high = mod.FORMAT_RANGE
     if build.FORMAT_VERSION != low or low == high:
         p.append(f"作る側の形式の版 {build.FORMAT_VERSION} が範囲 {mod.FORMAT_RANGE} の下限でない")
+    if len(made) == 1 and set(chk.RULE_INDEX_COLUMNS) != {"規則ID", made[0][3], *made[0][4]}:
+        p.append(f"表の検査が改行を見る列 {chk.RULE_INDEX_COLUMNS} / 作る側が索引に出す列 規則ID・{made[0][3]}・{made[0][4]}")
     if tuple(chk.RULE_KINDS) != mod.KINDS or chk.WHOLE != mod.WHOLE or chk.SEPARATOR != mod.SEPARATOR:
         p.append(f"表の検査の語彙 {chk.RULE_KINDS}・{chk.WHOLE!r}・{chk.SEPARATOR!r} / 本体 {mod.KINDS}・{mod.WHOLE!r}・{mod.SEPARATOR!r}")
     return p

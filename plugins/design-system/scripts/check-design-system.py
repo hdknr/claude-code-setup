@@ -46,7 +46,8 @@ screen-spec の語彙（項目の種類・`web-spa` の「誰が決めるか」�
 - 部品: `名前` の形と重なりを見る。部品の仕様: `部品ID` が無い・`文字色`・`背景色`・`枠線`・`ほかのトークン` が無いトークンを指す・`文字色`・`背景色` の `種類` が `color` でない・
   同じ部品・バリエーション・状態の行が 2 つ、を違反にする
 - パターンの `使う部品`・規則の `対象`（`全体` のほか）が無い部品・パターンを指せば違反
-- 規則の行のどのセルも改行（出力の行を割る文字）を含めば違反——索引の層 `規則` の形式の版 1 は改行を含めない（`references/outputs.md` の「規則の層（#1605）」。読む側の `domain-rules.py` が止まる）
+- 規則の行の、索引の層 `規則` に出るセル（`RULE_INDEX_COLUMNS`）が改行（出力の行を割る文字）を含めば違反——前後の空白を除く前の生の値で見て、未決定の印のあるセルも見る（生成器は生のセルを索引に写す）。索引の層 `規則` の形式の版 1 は改行を含めない（`references/outputs.md` の「規則の層（#1605）」。読む側の `domain-rules.py` が止まる）
+- 規則の `対象` が区切り（`、`）だけで値が無ければ違反（読む側の `domain-rules.py` は空として止まる）
 - 散文（`requirements/design/` の下の `.md`）の名前が `CMP-`・`PAT-` の ID の形なら、その ID が表に在ること。行の Q&A の番号と未決定の印も見る
 - 設定（`settings.csv`）: 無い・見出し行・知らない項目・同じ項目が 2 行を違反にし、`名前`・`表示名` の空を 3 にし、`名前`・`モード`・`追加の状態`・`コントラスト比の基準` の形を見る。
   `名前` を版の途中で変えれば違反（`--upto` までの版の生の `settings.csv` を比べる）
@@ -164,6 +165,7 @@ MACHINE = "機械"
 MACHINE_SEP = ":"  # `機械:<検査の名前>`
 WHOLE = "全体"
 SEPARATOR = "、"
+RULE_INDEX_COLUMNS = ("規則ID", "規則", "区分", "対象")  # 索引の層 `規則` に出る列（`build-outputs.py` の `LAYERS`。改行を含めない——#1605）
 TOKEN_COLUMNS = ("文字色", "背景色", "枠線")  # 部品の仕様のトークンを 1 つ指す列
 COLOR_COLUMNS = ("文字色", "背景色")
 OTHER_TOKENS = "ほかのトークン"
@@ -690,7 +692,7 @@ class Checker:
         self.check_components(rows[COMPONENTS])
         self.check_specs(rows[SPECS], whole.tables[COMPONENTS], tokens, settings)
         self.check_patterns(rows[PATTERNS], whole.tables[COMPONENTS])
-        self.check_rules(rows[RULES], whole.tables[COMPONENTS], whole.tables[PATTERNS])
+        self.check_rules(rows[RULES], whole.tables[COMPONENTS], whole.tables[PATTERNS], whole.tables[RULES])
         self.check_contrast(rows[SPECS], tokens, settings)
         self.check_unused(rows, whole)
         self.check_prose(whole)
@@ -1004,12 +1006,15 @@ class Checker:
                     self.report.violations.append(f"{where} 使う部品: {component} が {COMPONENTS} に無い")
             self.one_of(f"{where} screen-spec の項目", cells.get("screen-spec の項目"), SCREEN_SPEC_ITEMS, "screen-spec の項目")
 
-    def check_rules(self, decided, components, patterns) -> None:
+    def check_rules(self, decided, components, patterns, raw) -> None:
         for key, cells in decided.items():
             where = f"{RULES} {key}"
-            for column, value in cells.items():
-                if value and LINE_BREAK.search(value):  # 索引の層 `規則` は改行を含めない（#1605）
+            for column in RULE_INDEX_COLUMNS:  # 索引の層 `規則` は改行を含めない（#1605）。生成器は生のセルを写すので、strip の前・印のあるセルも見る
+                value = raw.get(key, {}).get(column) or ""
+                if LINE_BREAK.search(value):
                     self.report.violations.append(f"{where} {column}: 改行を含む（索引の層 規則 は改行を含めない——references/outputs.md の「規則の層（#1605）」）")
+            if cells.get("対象") and not split(cells.get("対象")):
+                self.report.violations.append(f"{where} 対象: 区切り（{SEPARATOR}）だけで値が無い")
             self.one_of(f"{where} 区分", cells.get("区分"), RULE_KINDS, "区分")
             for target in split(cells.get("対象")):
                 if target != WHOLE and target not in components and target not in patterns:
