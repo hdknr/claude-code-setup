@@ -160,6 +160,7 @@
   当て直しの報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/1618/gate-1618-redo-1-20261129T122535Z.md`
 - 当て直しの結果: 反証 0 件。当て直しの Verifier が陽性対照を走らせ直し、起点で 3・終点で 0（直後の検査 0）と報告し、N-F1 を「満たす」と判定した。CR2-3（前からある散文で 3）が壊れていないことも確かめた。
   記録だけの指摘 1 件（変異「`prose` から `requirements/design/` の前置を外す」が素通り——`requirements/design/` の外の `.md` を置き済みと数えないことを試料が見ていない。起点にも同じ前置があり、この周の後退ではない）
+- PR #1643。PR 側の CI は先端 `92166d3f` で全部通った（20 pass・deploy は skipping）。外部レビュー: 該当なし（`.claude/dev-loop.md` に `外部レビュー:` の宣言が無い——`external-reviews.py` が 3）
 - 交絡を潰した手順: 実験は陽性対照（N-F1）と関門の当て方だけ。N-F1 の陽性対照は同じ入力で SHA だけを変え、起点で赤・終点で緑（壊れた実験なら両方同じ形になる）。
   `test-intake-code.py` の赤は、回している間に著者が作業ツリーを直した交絡で、作業ツリーを触らずに単独で回し直して緑（上）
 
