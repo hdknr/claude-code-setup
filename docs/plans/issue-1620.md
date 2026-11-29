@@ -183,6 +183,16 @@ dev-loop の `check-spec-writeback.py`・`formal-sync.py`（`touched`・`rerun`�
 
 ## 既知の限界・決着済みの論点
 
+### 2 パス目の指摘の採否（線: 直す線 = 既定）
+
+| # | 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
+| --- | --- | --- | --- | --- |
+| V2-R1 | Verifier: CR1-1 の直しが、cp932・UTF-16 で書いた `正本のディレクトリ: ds` の行を持つ `CLAUDE.md` を黙って `docs` と読む穴を作った（`e348bcae` までは拒否していた） | 示せる——`canon_dir` が `cp932 docs`・`utf-16 docs`（Verifier の出力。著者も再現） | 9 | 直す——UTF-8 で読めないときは、UTF-16・cp932・EUC-JP で読んだ本文に鍵の語があれば拒否（原本と写し）。試料 4 件を足した。直す前（その分岐を外す変異）は赤 `cp932 で書いた行は拒否: 'docs' ≠ '拒否'` ほか、直した後は緑 |
+| V2-R2 | Verifier: 名前の形が YAML の型（`null`・`true`・`123`）を通し、`init-mkdocs.py` が `docs_dir: null` と書きうる | 示せない（走らせた出力ではない——この環境に PyYAML・MkDocs が無いと Verifier が書いている） | 無し（示せないので） | 残課題 |
+| V2-R3 | Verifier: 差分テストの入力が CR1-1 の分岐（UTF-8 で読めない・ディレクトリの `CLAUDE.md`）を踏まない | 示せる——差分テストの本体の `CLAUDE_VARIANTS` は 5 通りのままだった（著者が足したつもりの編集は、背景で走らせたコマンドの中で失敗していた——記録の「7 通り」は誤り） | 12（差分テストの入力が受入基準 6 の形を覆わない） | 直す——本体に UTF-8 で読めない・ディレクトリ・cp932 で鍵の無い `CLAUDE.md` の 3 通りを足して回し直し、記録を書き直す |
+
+- 狭いパスの起点: `cff7a3ab821a2f5a4917b65abdd2a8090d1dbb85`（2 パス目の指摘対応を始める直前の HEAD）。終点: （指摘対応のコミットの直後に書く）
+
 ### 1 パス目の指摘の採否（線: 直す線 = 既定）
 
 | # | 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
@@ -204,6 +214,7 @@ dev-loop の `check-spec-writeback.py`・`formal-sync.py`（`touched`・`rerun`�
 周の base: 6da3812872d1e0c55d63d0fc3d42b165b701dcf3
 関門: Verifier 1 0ea902a1 反証=1
 関門: /code-review 1 0ea902a1 指摘=6
+関門: Verifier 2 cff7a3ab 反証=3
 ```
 
 ## 手順 8 の記録

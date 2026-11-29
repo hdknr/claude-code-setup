@@ -187,6 +187,21 @@ class CanonDirError(Exception):
     `CLAUDE.md` が無い・ディレクトリ・UTF-8 で読めないが行が無いときは `docs`（拒否しない）。"""
 
 
+# UTF-8 で読めない `CLAUDE.md` に鍵がありうるかを見る符号化（日本語の文書で使われるもの）
+CANON_DIR_OTHER_ENCODINGS = ("utf-16", "cp932", "euc_jp")
+
+
+def other_decodings(data: bytes) -> list[str]:
+    """`data` を UTF-8 のほかの符号化で読めた本文（読めない符号化は飛ばす）。"""
+    texts = []
+    for encoding in CANON_DIR_OTHER_ENCODINGS:
+        try:
+            texts.append(data.decode(encoding))
+        except UnicodeDecodeError:
+            continue
+    return texts
+
+
 def canon_dir(repo: Path) -> str:
     """正本リポジトリの根 `repo` の、正本のディレクトリ（版 `v<n>` を置く、リポジトリの根の直下のディレクトリ）の名前。`CLAUDE.md` が無いか行が無ければ `docs`。決められなければ `CanonDirError`。"""
     path = Path(repo) / CANON_DIR_FILE
@@ -217,10 +232,11 @@ def canon_dir(repo: Path) -> str:
             if line.startswith(key):
                 values.append(line[len(key):].strip())
                 break
+    if undecodable and (values or any(CANON_DIR_KEY[:-1] in other for other in other_decodings(data))):
+        # UTF-8 で読めず、鍵がありうる（UTF-8 の行・ほかの符号化で読んだ本文のどこかに鍵の語）——黙って `docs` を読まない（#1620 の Verifier 2 パス目）
+        raise CanonDirError(f"{path}: UTF-8 として読めない（`{CANON_DIR_KEY}` の行がありうる）——正本のディレクトリの名前を決められない。UTF-8 で書き直す")
     if not values:
         return CANON_DIR_DEFAULT
-    if undecodable:
-        raise CanonDirError(f"{path}: UTF-8 として読めない（`{CANON_DIR_KEY}` の行がある）——正本のディレクトリの名前を決められない")
     if len(values) > 1:
         raise CanonDirError(f"{path}: `{CANON_DIR_KEY}` の行が {len(values)} 本ある——1 本だけ書く（references/versions.md の「正本のディレクトリ」）")
     name = values[0]
