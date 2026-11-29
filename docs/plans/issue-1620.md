@@ -1,0 +1,178 @@
+# Issue #1620: spec-loop: design-system の関門と、正本の根のディレクトリの名前を変える口
+
+**不在の周（cruise #1632 の子。`/dev-loop:cruise 1632 --absent`）。** 線の出所: 利用者の確認（起動時・2026-11-29T03:30:40Z）。
+確かめた線: 直す線 = 既定 / 仕様の穴 = 推奨で決めて起票 / マージ = 関門を通ればマージ（配布の確認あり。マージは親がする）/ 周の途中の課題 = 外に出す /
+マージ前の判断 = 推奨で決めて起票（後退・未達を含む）/ 実機確認: 線なし（止まる）。
+子は PR を作り（`Fixes #1620`）、PR 側の CI を見るところまで。台帳は書かない。割り目では訊かない（cruise の周）。確認の Issue #1635・#1636 は閉じない・閉じるキーワードで指さない。
+
+版の上げ方: spec-loop を minor（口を 2 つ足す。0.x なので minor。0.142.0 → 0.143.0）、dev-loop を minor（正本の根の名前を読む。2.27.0 → 2.28.0）、
+design-system を patch（原本に口 3・5 が入ったことと下限を書き戻す。0.1.1 → 0.1.2）。**マージの直前に上げ直すときは、design-system の `references/spec-loop.md` の下限も spec-loop の上げ直した版に揃える**。
+
+## 周の在り処
+
+- ブランチ: `issue/1620-design-gate-and-canon-root`
+- worktree: `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1620`
+- 起点: `6da38128`（`origin/main`）
+- 周の base: `origin/main` → `6da3812872d1e0c55d63d0fc3d42b165b701dcf3`
+
+## 着手の時点の数え直し（2026-11-29・6da38128）
+
+Issue（2026-11-27 の数え）を、パスの文字列・正規表現の中の `docs` まで数え直した。コードで根を `docs` に決め打ちしている所:
+
+| プラグイン | ファイル | 決め打ち |
+| --- | --- | --- |
+| spec-loop | `check-signoff.py` | `DOCS = "docs"`（照合の範囲・タグの一覧・作業ツリーの版） |
+| spec-loop | `scaffold.py` | `DOCS = "docs"`（`DESIGN_PATH_IN_DOCS` も） |
+| spec-loop | `check-frozen.py` | `DOCS = "docs"` |
+| spec-loop | `build-proposal.py` | `signoff.DOCS`（上を読む） |
+| spec-loop | `formal-baseline.py` | `frozen.DOCS`（上を読む） |
+| spec-loop | `scaffold-estimate.py` | `scaffold.DOCS`（上を読む） |
+| spec-loop | `autopilot-check.py` | `Path(project) / "docs"` |
+| spec-loop | `intake-code.py` | `root / "docs"` |
+| spec-loop | `review-meeting.py` | `root / "docs"` |
+| spec-loop | `render-diagrams.py` | `root / "docs"` |
+| spec-loop | `rework-metrics.py` | `ls-tree … -- docs`・`log -- docs/v*/…`・正規表現 `TABLE` |
+| spec-loop | `templates/mkdocs/mkdocs.yml`（`init-mkdocs.py` が写す） | `docs_dir: docs` |
+| dev-loop | `check-spec-writeback.py` | `root / "docs"` |
+| dev-loop | `formal-sync.py` | `canon / "docs"`・`ls-tree … -- docs`・正規表現 `BASE_README` |
+
+数え直して外れたもの: **screen-spec の `build-mock.py` は決め打ちではない**——`--since` の取り出しは渡された `docs` の git の接頭辞から取り、`tmp/"docs"` は一時ディレクトリの名前だけ。
+`write-screens.py`・`mkdocs-pages.py` も渡された `docs`・MkDocs の `docs_dir` を読む。spec-loop の MkDocs のフック（`spec_loop_pages.py`）も `docs_dir` を読む。
+ほかのスクリプト（`merge-versions.py`・`diff-versions.py`・`screen-gate.py`・`check-spec-exit.py`・platform-spec の 3 本など）は根を引数で受ける。
+文書では spec-loop の `references/`（`versions.md` の「版は `docs/` 直下」ほか）と各スキルのコマンドの行の `docs`。
+
+**複製の数**: 根の名前の読み方は spec-loop の `merge-versions.py` に 1 つ置き、spec-loop と screen-spec はそれを読む。dev-loop は spec-loop を読めないので
+`check-spec-writeback.py` に写しを 1 つ持ち（`formal-sync.py` はそれを読む）、テストが原本と同じ試料で突き合わせる——複製は 2（原本と写し）。分けない理由: dev-loop の 2 本は spec-loop を相対パスで指せない（`spec-fingerprint.py` と同じ形）。
+関門は `screen-gate.py` の形の 3 本目（`screen-gate.py`・`profile-gate.py` と見つけ方を写す——プラグインをまたいで読み込めないので写す前例のまま）。
+
+## 変更範囲
+
+触る:
+
+- `plugins/spec-loop/scripts/design-gate.py` — 新規。デザインシステムの表の関門（口 3）
+- `plugins/spec-loop/scripts/merge-versions.py` — 正本の根の名前を読む `canon_root`（口 5 の原本）
+- `plugins/spec-loop/scripts/check-signoff.py`
+- `plugins/spec-loop/scripts/scaffold.py`
+- `plugins/spec-loop/scripts/check-frozen.py`
+- `plugins/spec-loop/scripts/build-proposal.py`
+- `plugins/spec-loop/scripts/formal-baseline.py`
+- `plugins/spec-loop/scripts/scaffold-estimate.py`
+- `plugins/spec-loop/scripts/autopilot-check.py`
+- `plugins/spec-loop/scripts/intake-code.py`
+- `plugins/spec-loop/scripts/review-meeting.py`
+- `plugins/spec-loop/scripts/render-diagrams.py`
+- `plugins/spec-loop/scripts/rework-metrics.py`
+- `plugins/spec-loop/scripts/init-mkdocs.py` — 雛形の `docs_dir` を根の名前で写す
+- `plugins/spec-loop/templates/mkdocs/` — `docs_dir` の行と注釈
+- `plugins/spec-loop/references/` — 正本の根（`versions.md` に節）・関門（`signoff-tags.md`・`tree.md`）
+- `plugins/spec-loop/skills/*/SKILL.md` — 根の名前の 1 文・req-loop の関門・版の 2 行
+- `plugins/spec-loop/.claude-plugin/plugin.json`
+- `plugins/dev-loop/skills/dev-loop/scripts/check-spec-writeback.py` — 根の名前の写し
+- `plugins/dev-loop/skills/dev-loop/scripts/formal-sync.py`
+- `plugins/dev-loop/skills/dev-loop/references/spec-writeback.md`・`references/formal-sync.md` — 根の名前の 1 文
+- `plugins/dev-loop/skills/*/SKILL.md` — 版の 2 行
+- `plugins/dev-loop/.claude-plugin/plugin.json`
+- `plugins/design-system/references/spec-loop.md` — 口 3・5 が入ったこと・下限
+- `plugins/design-system/README.md` — 段 5 の状態（必要なら）
+- `plugins/design-system/.claude-plugin/plugin.json`
+- `.claude-plugin/marketplace.json`
+- `scripts/test-design-gate.py` — 新規
+- `scripts/test-canon-root.py` — 新規。根の名前を変えた正本で各スクリプトが正本を見つけること・写しの突き合わせ
+- `scripts/test-merge-versions.py` — デザインシステムの名前の見張りの例外に `scripts/design-gate.py`
+- `scripts/test-*.py` — 既存の回帰テストのうち、変えた口に当たるもの（必要なら試料）
+- `scripts/check-all.py`・`.github/workflows/plugins.yml` — 新しいテストの登録
+- `CLAUDE.md` — 新しいスクリプトとテストの項
+- `docs/plans/issue-1620.md`
+
+触らない:
+
+- design-system の検査そのもの（`check-design-system.py`）——#1618。関門はそれを子のプロセスで呼ぶだけ
+- screen-spec のスクリプト——数え直しで決め打ちが無いと分かった（上の表）
+- spec-review・scaffold・check-spec-exit への関門の配線——Issue は req-loop とサインオフの前の確かめだけを求め、design-system は spec-review・scaffold を使わない（design-system の `references/spec-loop.md` の「どの段を使うか」）
+- プラグインの description（JSON 2 箇所）——カタログの紹介は変わらない
+
+依存の追加・更新: なし
+仕様の振る舞い: 該当なし（spec-loop の正本ではない）
+
+## 推奨で決めた仕様の穴（線: 仕様の穴 = 推奨で決めて起票）
+
+| # | 穴 | 選択肢 | 推奨（決めた値） | 理由 |
+| --- | --- | --- | --- | --- |
+| H1 | 根の名前をどこに書くか | (a) 正本の `CLAUDE.md` の行 `正本の根: <名前>` (b) 環境変数 (c) 専用のファイル | (a) | Issue が挙げた形で、spec-loop は既に正本の `CLAUDE.md` の行（`TLC の呼び方:`）を読む。環境変数は正本ごとに持てず、別の周の dev-loop にも届かない |
+| H2 | 行の形と、受ける名前 | (a) 1 つのパスの部分だけ（`/`・`\`・空白・`.`・`..` を断る）(b) 入れ子のパスも受ける | (a) | 版のパスは `<根>/v<n>/` の 1 段で数えている（タグの一覧・`removed.csv`・正規表現）。入れ子を受けると、パスを組む全部の所で段の数が変わる |
+| H3 | 行が 2 本以上・形が違うとき | (a) 判定していない（各スクリプトの 2 など）で止める (b) 最初の行を使う (c) 既定の `docs` に落ちる | (a) | 黙って `docs` を読むと、名前を変えた正本を「無い」と読む——Issue の受入基準が禁じる形 |
+| H4 | dev-loop の 2 本をこの Issue で扱うか | (a) 扱う (b) 分ける | (a) | Issue の受入基準（案）が dev-loop の 2 本を名指す。分けると、名前を変えた正本の製品のリポジトリで 2 本が黙って 0 を返す期間が残る |
+| H5 | 関門が呼ぶ design-system の検査の名前と引数 | (a) `scripts/check-design-system.py <docs> [--upto <n>] --spec-loop <根>`（design-system の `references/review.md` の名前・screen-spec の形）(b) 別の名前 | (a) | design-system の原本が名前と終了コードの分け方（0・1・2・3・4）を決めている。引数は spec-loop の見つけ方の 1（`--spec-loop`）に合わせる |
+| H6 | 関門を配線する段 | (a) req-loop とサインオフの前の確かめだけ (b) spec-review・scaffold・抜ける条件 1 にも | (a) | Issue と原本の口 3 が名指すのは 2 つだけで、design-system は spec-review・scaffold を使わない |
+| H7 | タグの時点を読むスクリプト（照合・提案書・凍結・作り直しの数）が根の名前をどの時点から読むか | (a) 作業ツリーの `CLAUDE.md` (b) タグの時点の `CLAUDE.md` | (a) | 1 つの名前で今の正本を読むのがふつうで、途中で根を改名した正本は想定しない（下の「既知の限界」に書く） |
+
+## 受入基準（不変条件 × 経路）
+
+経路（入口一覧）: 関門は `design-gate.py` の CLI（req-loop の手順 3・4 とサインオフの前の確かめが呼ぶ）。
+根の名前は、根を自分で決める入口の全部——spec-loop の `check-signoff.py`・`build-proposal.py`・`check-frozen.py`・`formal-baseline.py target`・`scaffold.py`（書く生成・`--dry-run`・`--check`・`--red-check`）・`scaffold-estimate.py`・
+`autopilot-check.py`（画面の表の点検）・`intake-code.py rows`・`review-meeting.py`（`notes`・`rows`・`groups`）・`render-diagrams.py`（書き出し・`--check`）・`rework-metrics.py`・`init-mkdocs.py`、
+dev-loop の `check-spec-writeback.py`・`formal-sync.py`（`touched`・`rerun`・`check`）。根を引数で受けるスクリプトは、渡された名前のまま動く（変えない）。
+
+| # | 不変条件 | 経路 | 守り方 | 証明 |
+| --- | --- | --- | --- | --- |
+| 1 | デザインの表（`requirements/design/data/` の 5 つ）が無い正本では、関門は重ね合わせもせず何も出さずに 0 で、design-system を探さない | `design-gate.py` | 表の有無を先に見る | `test-design-gate.py`（探したら印を書く偽物） |
+| 2 | 表があれば、表の下（`requirements/design/` の `.csv`・`.md`）の未決定の印を design-system が無くても 1 にし、design-system の検査を子のプロセスで呼んで 0→0・1/3→1・2→2・4→4・知らないコード→2 に読み替え、出力を `design-system: ` を前に付けて全部写す。1 を 4・2 より強くする | 同上 | `screen-gate.py` の形 | 同上（陽性対照: 同じ正本で画面の関門は 0） |
+| 3 | 表があるのに design-system が見つからなければ 4。名指した（引数・環境変数）ものが design-system でなければ、ほかを探さずに 4 | 同上 | 見つけ方 | 同上 |
+| 4 | spec-loop で design-system の名前を持つのは `scripts/design-gate.py` だけ（植えると見つかる陽性対照） | spec-loop のファイル全部 | 見張りの例外 | `test-merge-versions.py` |
+| 5 | req-loop とサインオフの前の確かめが関門を呼ぶと書いてある（4・2 で止まる・起票の候補の行を読む） | 文書 | 文面 | 関門が読む |
+| 6 | 正本の `CLAUDE.md` に `正本の根:` の行が無い正本は、今までどおり `docs/` で動く——出力と生成物が変わらない | 上の根を決める入口の全部 | 既定 `docs` | 既存の回帰テスト全部 ＋ 下の差分テスト |
+| 7 | `正本の根: <名前>` の正本では、spec-loop の根を決める入口の全部が `<名前>/v<n>/` を正本として読む（黙って「無い」と読まない）——`docs/` を置かずに名前の側にだけ版を置いた正本で、`docs` の正本と同じ判定・生成になる | 同上（spec-loop） | `merge-versions.py` の `canon_root` | `test-canon-root.py`（陽性対照: 行を外すと「無い」側に倒れる） |
+| 8 | 同じ正本で dev-loop の `check-spec-writeback.py` と `formal-sync.py` が正本・モデルを見つける（`docs` だけを探して 0 を返さない） | dev-loop の 2 本 | 写しの `canon_root` | `test-canon-root.py`（陽性対照: 行を外すと 0「該当なし」に倒れる） |
+| 9 | 行が 2 本以上・名前の形が違う（`/`・`\`・空白・`.`・`..`・空）・`CLAUDE.md` が読めないとき、どの入口も黙って `docs` を読まず、判定していない側（各スクリプトの判定していない終了コード）で止まり、理由を名指す | 同上 | `RootError` | `test-canon-root.py` |
+| 10 | dev-loop の写しの読み方が spec-loop の原本と同じ試料で同じ結果（名前か拒否）を返す | 写し | 突き合わせ | `test-canon-root.py`（写しを崩す陽性対照） |
+| 11 | `init-mkdocs.py` が名前を変えた正本に雛形を写すとき、`mkdocs.yml` の `docs_dir` がその名前になる（無い正本では今と同じバイト） | `init-mkdocs.py` | 写すときに置き換える | `test-canon-root.py`・`test-init-mkdocs.py` |
+| 12 | 旧（周の base）と新（差分テストを回した成果物）に同じ入力を与えた出力が、正規化したあと、承認済みの変更の一覧に無い違いを 1 件も持たず、新側に挙動の変更を 1 か所入れると差分テストが差分を検出する（Verifier が示す） | 差分テスト | — | 下の「差分テスト」 |
+| 13 | 版を 3 箇所で揃えて上げる（spec-loop・dev-loop・design-system） | `check-plugin-versions.py`・`check-version-bump.py` | — | `check-all.py`・PR 側の CI |
+
+この環境では証明できないもの: なし（どれもテストと差分テストで当たる）。BLOCKED: なし（design-system の検査はまだ無いが、関門の判定は偽の検査で全部の終了コードを当てられる——本物と組むのは #1618 の周）。
+生成物: なし——このリポジトリの生成物（図の書き出し・設計ドキュメント §8.2 の生成ブロック）は触らない。dev-loop の `SKILL.md` は版の 2 行だけ変わる（`skill-metrics.py --check` は `check-all.py` が回す）。
+プロパティテスト: なし（根の名前の読み方は行の有無・本数・名前の形の有限の分岐で、試料で全部の組を当てる。関門は終了コードの対応表）
+
+## 差分テスト
+
+差分テスト: あり
+
+| 項目 | 書くもの |
+| --- | --- |
+| 旧 | 周の base `6da3812872d1e0c55d63d0fc3d42b165b701dcf3`（`git archive` でリポジトリの外に取り出す） |
+| 新 | （回した時点で書く） |
+| 入力の出どころ | （回した時点で書く） |
+| 比べる出力 | 根を決める入口（上の経路）の終了コード・標準出力・標準エラー・書いたファイルを、`正本の根:` の行の無い正本に当てる |
+| 正規化した項目 | （回した時点で書く。取り出した木と作業ディレクトリのパス・版の文字列のほかは正規化しない予定） |
+| 回した場所 | リポジトリの外（scratchpad） |
+| 結果 | （回した時点で書く） |
+
+### 承認済みの変更の一覧
+
+承認済みの変更: なし
+
+## マージ前の判断（線: マージ前の判断 = 推奨で決めて起票（後退・未達を含む））
+
+（関門の後に書く）
+
+## 未解決の判断・確認待ち
+
+- 上の「推奨で決めた仕様の穴」の H1〜H7（確認の Issue は親が立てる）
+
+## 関門の進捗（再開点）
+
+- 割り目（手順 4・6）: 割らない（cruise の周——訊かない）
+- 手順 4: 未着手
+
+## 既知の限界・決着済みの論点
+
+- 根を途中で改名した正本（古いタグは `docs/` に版を持ち、作業ツリーの `CLAUDE.md` は新しい名前）は、照合・提案書・凍結・作り直しの数がタグの時点を新しい名前で読む——H7。想定しない
+- 根の名前が spec-loop の使う根の下のディレクトリ（`build/`・`scaffold/`・`design/`）と同じ名前のときの衝突は断らない——H2 は形だけを見る
+
+## 関門の記録
+
+```dev-loop-gates
+周の base: 6da3812872d1e0c55d63d0fc3d42b165b701dcf3
+```
+
+## 手順 8 の記録
