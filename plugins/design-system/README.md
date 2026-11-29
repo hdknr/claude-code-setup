@@ -8,7 +8,7 @@
 
 design-system は spec-loop の決まりに従い、**spec-loop は design-system に依存しません**。
 
-いまは設計の原本と、`init` のスキル・書き込み・機械の検査までです（#1618。生成物・サイト・判定役・引き渡しはまだありません——下の「子の Issue」）。
+いまは設計の原本と、`init` のスキル・書き込み・機械の検査（#1618）と、生成物（索引・DTCG のトークン・描画キット）の生成器（#1619）までです（サイト・判定役・引き渡しはまだありません——下の「子の Issue」）。
 
 ## 中身
 
@@ -20,6 +20,7 @@ design-system は spec-loop の決まりに従い、**spec-loop は design-syste
 | `references/review.md` | 1 周の形・誰が決めるか・機械の検査・判定役 |
 | `references/handoff.md` | UI プロファイルへの引き渡しの Issue（単位・本文・印） |
 | `scripts/check-design-system.py` | 機械の検査——spec-loop の重ね方で重ねた全体の表・設定・散文に当て、違反と起票の候補を出す（`references/review.md` の「機械の検査」）。spec-loop の関門（`design-gate.py`）が子のプロセスで呼ぶ |
+| `scripts/build-outputs.py` | 生成器——検査を先に当て、索引（`spec-profile/<名前>/`）・DTCG のトークン（`tokens/`）・描画キット（`kit/`）をガイドのリポジトリの根に作る。`--check` は書かずに比べる（`references/outputs.md` の「生成器」） |
 | `scripts/write-design.py` | `init` のスキルが呼ぶ書き込み（`hint`・`init`）——作業中の版の `requirements/design/` に設定・5 つの表・散文の雛形を置く |
 | `skills/init/` | `/design-system:init`——置く値（名前・表示名・モード）を利用者と決め、上のスクリプトで置いて検査が通ることを確かめる |
 | `templates/` | 散文の雛形（`principles.md`） |

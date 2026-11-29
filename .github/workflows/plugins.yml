@@ -557,6 +557,10 @@ jobs:
       - name: design-system の init の書き込みと雛形のテスト（#1618）
         run: python3 scripts/test-write-design.py
 
+      # 本体は plugins/design-system/scripts/build-outputs.py（本物の spec-loop と並べ、索引は本物の external-profile.py に読ませる。描画キットは node があれば走らせる）。
+      - name: design-system の生成器（索引・DTCG のトークン・描画キット）のテスト（#1619）
+        run: python3 scripts/test-build-outputs.py
+
       # 本体は plugins/spec-loop/scripts/merge-versions.py の canon_dir と、dev-loop の check-spec-writeback.py の写し。
       - name: 正本のディレクトリの名前を変えた正本のテスト（#1620）
         run: python3 scripts/test-canon-dir.py
