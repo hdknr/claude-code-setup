@@ -125,6 +125,8 @@ A1 の破りうる経路に「作る側の表の検査が、原本の形式の�
 - 狭いパスの終点: `94f897ec8e8e3f10c16bf7727605748adf3e2267`（2 パス目の指摘対応のコミット。`check-all.py` 115 本で緑）
 - 狭いパス: 起動（`dev-loop:dev-loop-verifier`・sonnet）。報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/gate-1605-narrow-1-20261129T223901Z.md`
 - 狭いパス: 反証 1 件・後退 0 件（下の「狭いパスの指摘」）。当て直し: 該当なし（直すに入った狭いパスの指摘も、満たしていない受入基準も無い）
+- PR: #1688（`5459f643` で作成。PR 側の CI は全部 pass——`deploy` は PR では skipping）。外部レビュー: 該当なし（`.claude/dev-loop.md` に `外部レビュー:` の宣言が無い——`external-reviews.py` が 3）
+- マージ: 親がする（子は PR 側の CI を見るところまで）
 
 ```dev-loop-gates
 周の base: 63acd0be2d9e196ceeadc1f73e4bc62ec20eed33
