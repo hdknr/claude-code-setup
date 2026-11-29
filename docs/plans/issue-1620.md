@@ -103,8 +103,8 @@ Issue（2026-11-27 の数え）を、パスの文字列・正規表現の中の 
 | # | 穴 | 選択肢 | 推奨（決めた値） | 理由 |
 | --- | --- | --- | --- | --- |
 | H1 | 根の名前をどこに書くか（と行の名前） | (a) 正本の `CLAUDE.md` の行 `正本のディレクトリ: <名前>` (b) 環境変数 (c) 専用のファイル | (a)。行の名前は `正本の根` にしない——spec-loop は「正本の根」をリポジトリの根の意味で 40 か所以上使っている（`review-meeting.py` の `<正本の根>` など） | Issue が挙げた形で、spec-loop は既に正本の `CLAUDE.md` の行（`TLC の呼び方:`）を読む。環境変数は正本ごとに持てず、別の周の dev-loop にも届かない |
-| H2 | 行の形と、受ける名前 | (a) 1 つのパスの部分だけ（`/`・`\`・空白・`.`・`..` を断る）(b) 入れ子のパスも受ける | (a) | 版のパスは `<根>/v<n>/` の 1 段で数えている（タグの一覧・`removed.csv`・正規表現）。入れ子を受けると、パスを組む全部の所で段の数が変わる |
-| H3 | 行が 2 本以上・形が違うとき | (a) 判定していない（各スクリプトの 2 など）で止める (b) 最初の行を使う (c) 既定の `docs` に落ちる | (a) | 黙って `docs` を読むと、名前を変えた正本を「無い」と読む——Issue の受入基準が禁じる形 |
+| H2 | 行の形と、受ける名前 | (a) 1 つのパスの部分だけ（`/`・`\`・空白・`.`・`..` を断る）(b) 入れ子のパスも受ける (c) 英数字で始まり英数字・`.`・`_`・`-` だけ | (c)（1 パス目の指摘 CR1-5 で (a) から狭めた） | 版のパスは `<根>/v<n>/` の 1 段で数えている。名前は git の pathspec・YAML の値・正規表現にそのまま入るので、`#`・`*`・`[`・先頭の `:` を通すと黙って別のものを指す（`docs_dir: #ds` は YAML のコメント） |
+| H3 | 行が 2 本以上・形が違うとき・`CLAUDE.md` が読めないとき | (a) 判定していない（各スクリプトの 2 など）で止める (b) 最初の行を使う (c) 既定の `docs` に落ちる | (a)。ただし `CLAUDE.md` が無い・ディレクトリ・UTF-8 で読めないが行が無いときは `docs`（1 パス目の指摘 CR1-1 で決め直した） | 黙って `docs` を読むと、名前を変えた正本を「無い」と読む——Issue の受入基準が禁じる形。行が無いと分かる `CLAUDE.md` で止めると、spec-loop を使わないリポジトリで dev-loop の PR の前の 2 本が止まる |
 | H4 | dev-loop の 2 本をこの Issue で扱うか | (a) 扱う (b) 分ける | (a) | Issue の受入基準（案）が dev-loop の 2 本を名指す。分けると、名前を変えた正本の製品のリポジトリで 2 本が黙って 0 を返す期間が残る |
 | H5 | 関門が呼ぶ design-system の検査の名前と引数 | (a) `scripts/check-design-system.py <docs> [--upto <n>] --spec-loop <根>`（design-system の `references/review.md` の名前・screen-spec の形）(b) 別の名前 | (a) | design-system の原本が名前と終了コードの分け方（0・1・2・3・4）を決めている。引数は spec-loop の見つけ方の 1（`--spec-loop`）に合わせる |
 | H6 | 関門を配線する段 | (a) req-loop とサインオフの前の確かめだけ (b) spec-review・scaffold・抜ける条件 1 にも | (a) | Issue と原本の口 3 が名指すのは 2 つだけで、design-system は spec-review・scaffold を使わない |
@@ -157,8 +157,12 @@ dev-loop の `check-spec-writeback.py`・`formal-sync.py`（`touched`・`rerun`�
 
 ## マージ前の判断（線: マージ前の判断 = 推奨で決めて起票（後退・未達を含む））
 
-- **（著者が関門の前に見つけたもの）`CLAUDE.md` が UTF-8 で読めない・ディレクトリの正本で、正本のディレクトリを自分で決める入口が判定していない側（2 など）で止まる**——旧は `CLAUDE.md` を読まないので通っていた
-  （示したもの: `printf '\xff\xfe' > CLAUDE.md` の正本で `check-frozen.py --repo` が旧 0・新 2）。推奨で決めた穴 H3 の帰結で、止まる向きの変化。受入基準 6・12 に当たるかは関門の判定を待つ（関門の後に推奨を書く）
+- **受入基準 6 と 9 が、`CLAUDE.md` が UTF-8 で読めない・ディレクトリの形で食い違う**——9 は「`CLAUDE.md` が読めないときは止まる」、6 は「行が無い正本は今までどおり」。
+  1 パス目の指摘 CR1-1（spec-loop を使わないリポジトリで dev-loop の PR の前の 2 本が止まる後退）を直すために **6 を採った**: 行が無いと読み取れる `CLAUDE.md`（UTF-8 で読めないが鍵の行が無い・ディレクトリ）は `docs`、
+  UTF-8 で読めず鍵の行がある・権限で読めないなら止まる（H3）。**9 の文言どおりには満たさない形**——`# Caf\xe9` だけの `CLAUDE.md`・ディレクトリの `CLAUDE.md` で止まらない。
+  - **推奨: マージする**——止まらないのは「行が無い」と分かる形だけで、名前を変えた正本を「無い」と読む形（9 が防ぎたいもの）は残らない。直す前に赤・直した後に緑は採否の表の CR1-1。
+  - **確認の Issue に写す材料**: 背景——上の食い違いと、示したコマンド（`# Caf\xe9` の `CLAUDE.md` のリポジトリで `check-spec-writeback.py <base>` が base 0・e348bcae 2・直した後 0）。
+    翌朝に直す手順——9 の文言を「行がありうる `CLAUDE.md` が読めないとき」に直すか（受け入れる）、9 を採って 6 の例外にするか（`canon_dir` の `undecodable` の分岐を戻す）。戻すと、UTF-8 でない `CLAUDE.md` を持つすべてのリポジトリで dev-loop の 2 本が 2 で止まる。
 
 ## 未解決の判断・確認待ち
 
@@ -175,6 +179,18 @@ dev-loop の `check-spec-writeback.py`・`formal-sync.py`（`touched`・`rerun`�
 
 ## 既知の限界・決着済みの論点
 
+### 1 パス目の指摘の採否（線: 直す線 = 既定）
+
+| # | 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
+| --- | --- | --- | --- | --- |
+| V1-F1 | Verifier: 差分テストと回帰テストが、`scaffold.py` の `set_root` が `DESIGN_PATH_IN_DOCS`（`<正本のディレクトリ>/design/sources.csv`）を名前に追従させるかを判別しない | 示せる——`DESIGN_PATH_IN_DOCS = "docs/" + DESIGN_PATH` の変異が `test-canon-dir.py` を通った（Verifier の出力） | 7（判定・生成が同じ——証明の手段が欠けていた） | 直す——双子の正本に `<名前>/design/sources.csv` を置き、入口「scaffold.py のデザインの正本の参照」を足した。直す前（変異）は赤 `docs=0 'docs/design/sources.csv' / design-system=0 'design/sources.csv'`、直した後は緑 |
+| CR1-1 | /code-review: spec-loop の正本でないリポジトリでも、`CLAUDE.md` が UTF-8 で読めない・ディレクトリなら dev-loop の `check-spec-writeback.py`・`formal-sync.py check` が 2 で止まる | 示せる——`# Caf\xe9` の `CLAUDE.md` のリポジトリで `check-spec-writeback.py <base>` が旧 0・新（e348bcae）2 | 6・12（行の無い正本は今までどおり） | 直す——`canon_dir`（原本と写し）は行があるときだけ UTF-8 で読めないことを拒否し、ディレクトリは `docs`。直した後は 0。試料 2 件を足した（変異で赤） |
+| CR1-2 | /code-review: dev-loop の規範（`spec-gap.md` の起票先と比べる範囲の pathspec・`absent-lines.md`・`SKILL.md` の formal-sync.md を読む条件）に `docs/v<n>` の決め打ちが残る | 示せない（文書の読み違いの可能性。名前を変えた正本で回した周の実物は無い） | 無し（受入基準は 2 本のスクリプト） | 残課題（振り分けは手順 8 で） |
+| CR1-3 | /code-review: 出力・docstring の文言に `docs` の決め打ちが残る（`check-spec-writeback.py` の judge の `where`・`autopilot-check.py` の項目の文・`check-frozen.py`・`render-diagrams.py` の docstring の「標準ライブラリだけ」など） | 示せない（走らせた出力ではない。判定・終了コードは変わらない） | 無し | 残課題 |
+| CR1-4 | /code-review: `autopilot-check.py ops` が、正本のディレクトリの名前を決められないとき screen-spec の点検を黙って一覧から落として 0 | 示せる——行を 2 本書いた正本で `ops` が 0・理由なし（`scratchpad/1620/cr14.py`） | 9（理由を名指す） | 直す——理由を出して 4（判定できなかった）。双子の正本の入口に `ops` を足した（直す前は赤） |
+| CR1-5 | /code-review: 名前の形の検査が緩い——`#ds`（YAML のコメント）・`ds[1]`（pathspec の glob）・先頭の `:` を通す | 示せる——`正本のディレクトリ: #ds` で `init-mkdocs.py` が `docs_dir: #ds` を書く（YAML では値が無い）。決まりを読めば決まる形 | 11（`docs_dir` がその名前になる）・7 | 直す——名前を「英数字で始まり英数字・`.`・`_`・`-` だけ」に狭めた（原本と写し）。試料 6 件を足した（緩めると赤） |
+| CR1-6 | /code-review: コードフェンスを読み飛ばす処理が spec-loop の中で `check-tlc.py` の `scan_declarations` と 2 つ目の写しになった | 示せない（将来片方だけ直したときの食い違い） | 無し | 残課題 |
+
 - 根を途中で改名した正本（古いタグは `docs/` に版を持ち、作業ツリーの `CLAUDE.md` は新しい名前）は、照合・提案書・凍結・作り直しの数がタグの時点を新しい名前で読む——H7。想定しない
 - 根の名前が spec-loop の使う根の下のディレクトリ（`build/`・`scaffold/`・`design/`）と同じ名前のときの衝突は断らない——H2 は形だけを見る
 
@@ -182,6 +198,8 @@ dev-loop の `check-spec-writeback.py`・`formal-sync.py`（`touched`・`rerun`�
 
 ```dev-loop-gates
 周の base: 6da3812872d1e0c55d63d0fc3d42b165b701dcf3
+関門: Verifier 1 0ea902a1 反証=1
+関門: /code-review 1 0ea902a1 指摘=6
 ```
 
 ## 手順 8 の記録

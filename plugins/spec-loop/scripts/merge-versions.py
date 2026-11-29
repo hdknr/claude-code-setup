@@ -179,24 +179,28 @@ CANON_DIR_DEFAULT = "docs"
 CANON_DIR_KEY = "正本のディレクトリ:"
 CANON_DIR_FILE = "CLAUDE.md"
 CANON_DIR_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
-CANON_DIR_NAME = re.compile(r"[^/\\\s]+")
+CANON_DIR_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 
 
 class CanonDirError(Exception):
-    """正本のディレクトリの名前を決められない（`CLAUDE.md` が読めない・行が 2 本以上・名前の形が違う）。黙って `docs` を読まない。"""
+    """正本のディレクトリの名前を決められない（`CLAUDE.md` が読めない・UTF-8 で読めないのに行がある・行が 2 本以上・名前の形が違う）。黙って `docs` を読まない。
+    `CLAUDE.md` が無い・ディレクトリ・UTF-8 で読めないが行が無いときは `docs`（拒否しない）。"""
 
 
 def canon_dir(repo: Path) -> str:
     """正本リポジトリの根 `repo` の、正本のディレクトリ（版 `v<n>` を置く、リポジトリの根の直下のディレクトリ）の名前。`CLAUDE.md` が無いか行が無ければ `docs`。決められなければ `CanonDirError`。"""
     path = Path(repo) / CANON_DIR_FILE
     try:
-        text = path.read_text(encoding="utf-8-sig")
-    except FileNotFoundError:
+        data = path.read_bytes()
+    except (FileNotFoundError, IsADirectoryError):
         return CANON_DIR_DEFAULT
     except OSError as e:
         raise CanonDirError(f"{path}: 読めない（{e.strerror}）——正本のディレクトリの名前（`{CANON_DIR_KEY}` の行）を決められない") from None
+    # UTF-8 で読めない `CLAUDE.md` は、行があるときだけ止める——行が無ければ既定（spec-loop を使わないリポジトリの `CLAUDE.md` で止めない。#1620 の /code-review 1 パス目）
+    try:
+        text, undecodable = data.decode("utf-8-sig"), False
     except UnicodeDecodeError:
-        raise CanonDirError(f"{path}: UTF-8 として読めない——正本のディレクトリの名前（`{CANON_DIR_KEY}` の行）を決められない") from None
+        text, undecodable = data.decode("utf-8-sig", errors="replace"), True
     values = []
     fence = None  # 開いているフェンスの (文字, 長さ)
     for line in text.splitlines():
@@ -215,12 +219,14 @@ def canon_dir(repo: Path) -> str:
                 break
     if not values:
         return CANON_DIR_DEFAULT
+    if undecodable:
+        raise CanonDirError(f"{path}: UTF-8 として読めない（`{CANON_DIR_KEY}` の行がある）——正本のディレクトリの名前を決められない")
     if len(values) > 1:
         raise CanonDirError(f"{path}: `{CANON_DIR_KEY}` の行が {len(values)} 本ある——1 本だけ書く（references/versions.md の「正本のディレクトリ」）")
     name = values[0]
-    if not CANON_DIR_NAME.fullmatch(name) or name in (".", ".."):
+    if not CANON_DIR_NAME.fullmatch(name):
         raise CanonDirError(f"{path}: `{CANON_DIR_KEY} {name}` は正本のディレクトリの名前にならない——リポジトリの根の直下の 1 つのディレクトリの名前"
-                        "（`/`・`\\`・空白・`.`・`..` を含まない）を書く（references/versions.md の「正本のディレクトリ」）")
+                        "（英数字で始まり、英数字・`.`・`_`・`-` だけ）を書く（references/versions.md の「正本のディレクトリ」）")
     return name
 
 

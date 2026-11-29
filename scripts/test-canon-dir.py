@@ -9,12 +9,13 @@
 見るもの:
 
 1. **読み方**——行が無い・`CLAUDE.md` が無いなら `docs`、行（コロンは全角も）があればその名前、コードフェンスの中の行は読まない、
-   行が 2 本以上・名前の形が違う（`/`・`\\`・空白・`.`・`..`・空）・UTF-8 で読めない・`CLAUDE.md` がディレクトリなら拒否（黙って `docs` にしない）。
+   行が 2 本以上・名前の形が違う（英数字で始まり英数字・`.`・`_`・`-` だけ、でない）・UTF-8 で読めないのに行があるなら拒否（黙って `docs` にしない）。
+   `CLAUDE.md` がディレクトリ・UTF-8 で読めないが行が無いなら `docs`（spec-loop を使わないリポジトリで止めない——#1620 の /code-review 1 パス目）。
 2. **写しの突き合わせ**——上の全部の試料で、dev-loop の写しが原本と同じ結果（名前か拒否）を返す。**陽性対照: 写しの全角のコロンの読み方を外すと食い違いが見つかる。**
 3. **双子の正本**——同じ中身を `docs/`（行なし）と `design-system/`（行あり）に置き、正本のディレクトリを自分で決める入口の全部
    （spec-loop の `check-signoff.py`・`build-proposal.py`・`check-frozen.py`・`formal-baseline.py target`・`scaffold.py --dry-run`・`scaffold-estimate.py list`・
    `autopilot-check.py` の画面の表の点検・`intake-code.py rows`・`review-meeting.py notes`・`render-diagrams.py --check`・`rework-metrics.py`・`init-mkdocs.py --dry-run`、
-   dev-loop の `check-spec-writeback.py`・`formal-sync.py` の `find_models`・`base_models`）が、名前を `docs` に置き換えれば同じ終了コードと出力を返す。
+   dev-loop の `check-spec-writeback.py`・`formal-sync.py` の `find_models`・`base_models`、scaffold のデザインの正本の参照（`set_root`・`design_source`）・`autopilot-check.py ops`）が、名前を `docs` に置き換えれば同じ終了コードと出力を返す。
    **陽性対照: 行を外した `design-system/` の正本（対照）では、どの入口も双子と違う結果になる**（黙って `docs` を探し、正本を「無い」と読む形が、この周の前の振る舞い）。
 4. **拒否は入口まで届く**——行を 2 本書いた `design-system/` の正本で、どの CLI の入口も 0 以外で終わり、`正本のディレクトリ:` の行を名指す。
 5. **`init-mkdocs.py` が名前を変えた正本に写す**——`mkdocs.yml` の `docs_dir` が名前になり、雛形の `docs/` の下のファイルが名前の下に写る。行の無い正本では雛形と同じバイト。
@@ -82,8 +83,15 @@ SAMPLES: list[tuple[str, object, str]] = [
     ("空は拒否", "正本のディレクトリ:\n", "拒否"),
     (". は拒否", "正本のディレクトリ: .\n", "拒否"),
     (".. は拒否", "正本のディレクトリ: ..\n", "拒否"),
-    ("UTF-8 で読めなければ拒否", b"\xff\xfe" + LINE.encode("utf-8"), "拒否"),
-    ("CLAUDE.md がディレクトリなら拒否", "<dir>", "拒否"),
+    ("UTF-8 で読めず行があれば拒否", b"# Caf\xe9\n" + LINE.encode("utf-8"), "拒否"),
+    ("UTF-8 で読めなくても行が無ければ docs", "# Caf".encode("utf-8") + b"\xe9\n", "docs"),
+    ("CLAUDE.md がディレクトリなら docs", "<dir>", "docs"),
+    ("# で始まる名前は拒否（YAML のコメントになる）", "正本のディレクトリ: #ds\n", "拒否"),
+    ("glob の文字は拒否", "正本のディレクトリ: ds[1]\n", "拒否"),
+    ("* は拒否", "正本のディレクトリ: d*\n", "拒否"),
+    (": で始まる名前は拒否（pathspec の magic）", "正本のディレクトリ: :ds\n", "拒否"),
+    (". で始まる名前は拒否", "正本のディレクトリ: .ds\n", "拒否"),
+    ("英数字と . _ - は受ける", "正本のディレクトリ: guide_ds.v-2\n", "guide_ds.v-2"),
 ]
 
 
@@ -163,6 +171,9 @@ def make_canon(root: Path, env: dict[str, str], directory: str, claude_md: str |
         path.write_text(body, encoding="utf-8")
     if claude_md is not None:
         (root / "CLAUDE.md").write_text(claude_md, encoding="utf-8")
+    # デザインの正本の参照（版の外。`<正本のディレクトリ>/design/sources.csv`——scaffold の `design_source` が読む。#1620 の Verifier 1 パス目）
+    (root / directory / "design").mkdir(parents=True, exist_ok=True)
+    (root / directory / "design" / "sources.csv").write_text("対象,参照,メモ\n全体,https://example.com/ds,試料\n", encoding="utf-8")
     (root / "docs" if directory != "docs" else root / "guide").mkdir(exist_ok=True)  # 名前を変えた正本の隣の docs/ はガイドの文書（版を持たない）
     (root / ("docs" if directory != "docs" else "guide") / "index.md").write_text("# ガイド\n", encoding="utf-8")
     plan = root / "docs" / "plans" if directory == "docs" else root / "plans"
@@ -189,6 +200,8 @@ def copy_plugins(dest: Path) -> tuple[Path, Path]:
     spec_loop = dest / "plugins" / "spec-loop"
     for part in (".claude-plugin", "scripts", "templates"):
         shutil.copytree(SPEC_LOOP / part, spec_loop / part, ignore=shutil.ignore_patterns("__pycache__"))
+    # screen-spec も隣に置く——画面の表のある正本で screen-spec を見つける入口（autopilot-check.py ops）が、名前を変えた正本でも画面の表を見るかを判別できるように
+    shutil.copytree(REAL_REPO / "plugins" / "screen-spec", dest / "plugins" / "screen-spec", ignore=shutil.ignore_patterns("__pycache__"))
     dev = dest / "plugins" / "dev-loop" / "skills" / "dev-loop" / "scripts"
     shutil.copytree(DEV_LOOP_SCRIPTS, dev, ignore=shutil.ignore_patterns("__pycache__"))
     return spec_loop / "scripts", dev
@@ -209,6 +222,16 @@ def entries(scripts: Path, dev: Path) -> list[tuple[str, callable]]:
               "os.chdir(sys.argv[1])\n"
               "try:\n print('今', sorted(m.find_models(Path(sys.argv[1]))));print('base', m.base_models(sys.argv[2], None))\n"
               "except m.Unjudged as e:\n print('判定できない', e);sys.exit(2)")
+    design = ("import importlib.util,sys;from pathlib import Path\n"
+              "s=importlib.util.spec_from_file_location('scaffold',Path(sys.argv[3])/'scaffold.py');m=importlib.util.module_from_spec(s);s.loader.exec_module(m)\n"
+              "r=Path(sys.argv[1])\n"
+              "try:\n m.set_root(r)\nexcept m.Unjudged as e:\n print('判定していない', e);sys.exit(2)\n"
+              "print(m.design_source(r))")
+    ops = ("import importlib.util,sys;from pathlib import Path\n"
+           "s=importlib.util.spec_from_file_location('a',Path(sys.argv[3])/'autopilot-check.py');m=importlib.util.module_from_spec(s);s.loader.exec_module(m)\n"
+           "vals={'止まる地点':'spec-review の後','commit':'しない'}\n"
+           "m.read_lines=lambda lg,v,cwd:(vals,'試料')\n"
+           "sys.exit(m.main(['ops','1'],cwd=sys.argv[1]))")
     return [
         ("check-signoff.py", lambda root, base: (py + [str(scripts / "check-signoff.py"), "--repo", str(root)], root)),
         ("build-proposal.py", lambda root, base: (py + [str(scripts / "build-proposal.py"), "--repo", str(root), "--out", str(root / "build" / "p.md")], root)),
@@ -228,6 +251,8 @@ def entries(scripts: Path, dev: Path) -> list[tuple[str, callable]]:
         ("check-spec-writeback.py", lambda root, base: (py + [str(dev / "check-spec-writeback.py"), base, "--plan",
                                                              str(next(root.rglob("issue-1.md")))], root)),
         ("formal-sync.py の find_models・base_models", inline(formal)),
+        ("scaffold.py のデザインの正本の参照（set_root・design_source）", inline(design)),
+        ("autopilot-check.py ops", inline(ops)),
     ]
 
 
@@ -263,7 +288,7 @@ def check_twins(tmp: Path, scripts: Path, dev: Path, env: dict[str, str]) -> Non
               f"docs={results['docs'][0]} {results['docs'][1][-400:]!r} / {NAME}={results['named'][0]} {results['named'][1][-400:]!r}")
         check(f"陽性対照: 行を外した {NAME}/ の正本でも同じ結果（入口が正本のディレクトリを読んでいない）: {name}",
               results["control"] != results["docs"], f"{results['control'][0]} {results['control'][1][-300:]!r}")
-        if not name.startswith(("autopilot", "formal-sync")):
+        if not name.startswith(("autopilot-check.py の画面", "formal-sync")):
             code, out = results["broken"]
             check(f"行を 2 本書いた正本で、入口が拒否を名指さない: {name}", code != 0 and "正本のディレクトリ:" in out, f"{code} {out[-300:]!r}")
         else:
@@ -323,7 +348,7 @@ def main() -> int:
         for message in failures:
             print(f"  - {message}")
         return 1
-    print(f"OK: 読み方の試料 {len(SAMPLES)} 件・双子の入口 14 件")
+    print(f"OK: 読み方の試料 {len(SAMPLES)} 件・双子の入口 16 件")
     return 0
 
 

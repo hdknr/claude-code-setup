@@ -669,7 +669,12 @@ def main(argv=None, cwd=None):
             print(f"{item} = {values[item]}")
         print(f"出所: {source}")
     elif args.cmd == "ops":
-        for command in operations(values, screen_spec=screen_spec_state(project)[1]):
+        state = screen_spec_state(project)
+        if state[0] is None:
+            # 正本のディレクトリの名前を決められない（#1620）——screen-spec の点検を黙って一覧から落とさない
+            print(f"判定できなかった: 画面の表があるかを確かめられない。{state[2]}", file=sys.stderr)
+            return EXIT_UNKNOWN
+        for command in operations(values, screen_spec=state[1]):
             print(command)
     else:
         return cmd_check(args, values, project, screen_spec_state(project))
