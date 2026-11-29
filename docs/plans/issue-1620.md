@@ -69,7 +69,9 @@ Issue（2026-11-27 の数え）を、パスの文字列・正規表現の中の 
 - `plugins/spec-loop/.claude-plugin/plugin.json`
 - `plugins/dev-loop/skills/dev-loop/scripts/check-spec-writeback.py` — 根の名前の写し
 - `plugins/dev-loop/skills/dev-loop/scripts/formal-sync.py`
-- `plugins/dev-loop/skills/dev-loop/references/spec-writeback.md`・`references/formal-sync.md` — 根の名前の 1 文
+- `plugins/dev-loop/skills/dev-loop/references/spec-writeback.md` — 根の名前の 1 文
+- `plugins/dev-loop/skills/dev-loop/references/formal-sync.md` — 根の名前の 1 文
+- `docs/plugins/dev-loop-design.md` — §8.2 の生成ブロック（`skill-metrics.py` が書き直す。dev-loop の `SKILL.md` の版の 2 行が変わるため）
 - `plugins/dev-loop/skills/*/SKILL.md` — 版の 2 行
 - `plugins/dev-loop/.claude-plugin/plugin.json`
 - `plugins/design-system/references/spec-loop.md` — 口 3・5 が入ったこと・下限
@@ -81,7 +83,8 @@ Issue（2026-11-27 の数え）を、パスの文字列・正規表現の中の 
 - `scripts/test-canon-dir.py` — 新規。根の名前を変えた正本で各スクリプトが正本を見つけること・写しの突き合わせ
 - `scripts/test-merge-versions.py` — デザインシステムの名前の見張りの例外に `scripts/design-gate.py`
 - `scripts/test-*.py` — 既存の回帰テストのうち、変えた口に当たるもの（必要なら試料）
-- `scripts/check-all.py`・`.github/workflows/plugins.yml` — 新しいテストの登録
+- `scripts/check-all.py` — 新しいテストの登録
+- `.github/workflows/plugins.yml` — 新しいテストの登録
 - `CLAUDE.md` — 新しいスクリプトとテストの項
 - `docs/plans/issue-1620.md`
 
@@ -141,12 +144,12 @@ dev-loop の `check-spec-writeback.py`・`formal-sync.py`（`touched`・`rerun`�
 | 項目 | 書くもの |
 | --- | --- |
 | 旧 | 周の base `6da3812872d1e0c55d63d0fc3d42b165b701dcf3`（`git archive` でリポジトリの外に取り出す） |
-| 新 | （回した時点で書く） |
-| 入力の出どころ | （回した時点で書く） |
-| 比べる出力 | 根を決める入口（上の経路）の終了コード・標準出力・標準エラー・書いたファイルを、`正本のディレクトリ:` の行の無い正本に当てる |
-| 正規化した項目 | （回した時点で書く。取り出した木と作業ディレクトリのパス・版の文字列のほかは正規化しない予定） |
+| 新 | `46eabc203debc3b229225a1d8f23626154bd3072`（`git archive` で取り出す。その後のコミットは計画ファイルだけ） |
+| 入力の出どころ | 生成——seed 0〜59 で正本の git リポジトリを 60 件作る（`docs/` の下に版 1〜3・画面の表の有無・仕様のケースの有無・形式検査のモデルの記録の有無・drawio の有無・`removed.csv`・`暫定反映`・形に合わない版の名前 `v02`。`CLAUDE.md` は 無い／ほかの行だけ／フェンスの中に `正本のディレクトリ:`／行頭でない `- 正本のディレクトリ:`／`正本の根: x` の 5 つから。サインオフとリリースのタグの有無・タグの後の直し）。各正本に 15 の入口を旧と新の両方で当てる——計 900 組。旧の終了コードは 0・1・2・3 が混ざる（記録の `CODES` の行） |
+| 比べる出力 | 正本のディレクトリを自分で決める入口の全部——spec-loop の `check-signoff.py`・`build-proposal.py`・`check-frozen.py`・`formal-baseline.py target`・`scaffold.py --dry-run`・`scaffold-estimate.py list`・`autopilot-check.py` の `screen_spec_state`・`intake-code.py rows --dry-run`・`review-meeting.py notes`・`render-diagrams.py --check`・`rework-metrics.py`・`init-mkdocs.py`（`--dry-run` と書く形）、dev-loop の `check-spec-writeback.py`・`formal-sync.py` の `find_models`・`base_models`——の終了コード・標準出力と標準エラー・正本の中で足された／変わったファイル（`init-mkdocs.py` は書いた木の全部） |
+| 正規化した項目 | (1) 正本の根と取り出した木のパス（旧と新で場所が違う）。(2) 7〜40 桁の 16 進（git の SHA——同じ seed でもコミットの時刻で違う）。ほかは正規化しない |
 | 回した場所 | リポジトリの外（scratchpad） |
-| 結果 | （回した時点で書く） |
+| 結果 | 900 組のうち違い **0 件**。**入力に入れなかった形**: `CLAUDE.md` が UTF-8 で読めない・ディレクトリ——新はこれを「正本のディレクトリの名前を決められない」として判定していない側で止める（旧は `CLAUDE.md` を読まない）。下の「マージ前の判断」 |
 
 ### 承認済みの変更の一覧
 
@@ -177,3 +180,5 @@ dev-loop の `check-spec-writeback.py`・`formal-sync.py`（`touched`・`rerun`�
 ```
 
 ## 手順 8 の記録
+
+- この周の起票: 0 件（cruise の不在の周。推奨で決めた判断の確認の Issue は親が立てる——子は起票しない）

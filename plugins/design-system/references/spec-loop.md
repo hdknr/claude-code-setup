@@ -87,5 +87,5 @@ spec-loop の `scripts/qa-to-pptx.py` の `--no-appearance-note`・`--link-label
 
 ## 依存の向き
 
-- spec-loop の `scripts/`・`references/` は design-system の名前を持たない（上の 3 の関門 `scripts/design-gate.py` だけが例外——spec-loop の側のテストが見る）。
+- spec-loop の `scripts/`・`references/` は design-system の名前を持たない（上の 3 の関門（spec-loop の `scripts/design-gate.py`）だけが例外——spec-loop の側のテストが見る）。
 - design-system は screen-spec・platform-spec を読み込まない。screen-spec が design-system の生成物を読む向きはある（`references/outputs.md` の「使う側」）が、それも生成物を git で読むだけで、design-system のスクリプトを読み込まない。
