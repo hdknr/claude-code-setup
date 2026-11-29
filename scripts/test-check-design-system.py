@@ -238,6 +238,21 @@ CASES: list[tuple] = [
     ("v2 で部品を消すとパターンの参照が切れる: 1", base(**{"v2/removed.csv": "種類,対象,理由\n部品,CMP-001,使わない\n"}), 1, ["PAT-001 使う部品: CMP-001 が"], ["CS-001 部品ID"], ()),
     ("v2 で名前を変える: 1", base(**{V2 + "settings.csv": SETTINGS.replace("acme-ds", "acme")}), 1, ["v2/requirements/design/settings.csv 名前: v1 の 'acme-ds' から 'acme' に変えた"], [], ()),
     ("重ね合わせが決まりに反する: 1", base(CMP=csv_of(CMP_HEAD, COMPONENTS + COMPONENTS)), 1, ["版の重ね合わせ:"], [], ()),
+    # ---- 1 パス目の指摘（CR1-3・CR1-4・CR1-7・CR1-8）
+    ("表が無く重ね合わせが壊れている: 0", base(TOK=None, CMP=None, CS=None, PAT=None, RUL=None, SET=None, PRO=None,
+                                        QA=QA_HEAD + "Q-001,要求確定,質問,はい,A,理由,未回答,—,確認中,\n"), 0, ["デザインの表が無い"], ["違反"], ()),
+    ("版が 1 つも無い: 0", {"README.md": "版はまだ無い\n"}, 0, ["デザインの表が無い"], ["違反"], ()),
+    ("未決定のモードに頼るモードの行: 3", base(SET=SETTINGS + "モード,未定（Q-002）\n", TOK=tokens("color.white@ダーク,基本,color,#eeeeee,白,Q-001")), 3,
+     ["未決定: requirements/design/settings.csv モード"], ["違反:"], ()),
+    ("未決定の追加の状態に頼る状態: 3", base(SET=SETTINGS + "追加の状態,未定（Q-002）\n",
+                                         CS=specs("CS-004,CMP-001,primary,展開,color.button.fg,color.button.bg,,,Enter,button,Q-001")), 3,
+     ["未決定: requirements/design/settings.csv 追加の状態"], ["違反:"], ()),
+    ("基準が形の違反: 基準を訊く候補を出さない", base(SET=SETTINGS.replace("4.5", "22")), 1, ["'22' は 1 以上 21 以下の数でない"], ["基準が無い"], ()),
+    ("基準が未決定: 基準を訊く候補を出さない", base(SET=SETTINGS.replace("4.5", "未定（Q-002）")), 3, ["未決定: requirements/design/settings.csv コントラスト比の基準"], ["基準が無い"], ()),
+    ("基準が無いときの件数は行の数（モードで重ねない）", base(SET="項目,値\n名前,acme-ds\n表示名,ACME\nモード,ライト、ダーク\n"), 0,
+     ["基準が無い——コントラスト比を計算できる部品の仕様の行が 3 件ある"], [], ()),
+    ("改行を含むセルの候補は 1 行", base(CMP=csv_of(CMP_HEAD, ['CMP-001,Button,ボタン,ボタン,"TBD\n会で決める",主操作,,Q-001'])), 3,
+     ["起票の候補: requirements/design/data/components.csv CMP-001 目的: TBD ⏎ 会で決める"], [], ()),
     ("消した Q&A を指す: 警告", base(**{"v2/removed.csv": "種類,対象,理由\nQ&A,Q-002,使わない\n",
                                      D + "data/rules.csv": csv_of(RUL_HEAD, RULES + ["RUL-002,原則,全体,簡潔に,人,Q-002"])}), 0, ["removed.csv で消した Q&A Q-002 を指す"], [], ()),
 ]
@@ -447,6 +462,24 @@ def compare_refs(tree: str, review: str, spec_loop_md: str, mod) -> list[str]:
     found = tuple(dict.fromkeys(w.split(":")[0] for w in re.findall(r"`(機械:<検査の名前>|判定役|人)`", how)))
     if found != mod.HOW:
         problems.append(f"確かめ方の語彙: {found}")
+    for path, heading in headings.items():
+        if path == mod.TOKENS:
+            continue
+        prefix = re.search(r"鍵。`([A-Z]+-)` と数字", section(tree, heading))
+        if not prefix or prefix.group(1) != mod.ID_PREFIXES[path]:
+            problems.append(f"{path} の鍵の頭: 原本 {prefix.group(1) if prefix else None} と本体 {mod.ID_PREFIXES[path]}")
+    digits = re.search(r"\*\*([0-9]+) 桁以上の数字\*\*", tree)
+    if not digits or int(digits.group(1)) != mod.ID_DIGITS:
+        problems.append(f"鍵の数字の桁: 原本 {digits.group(1) if digits else None} と本体 {mod.ID_DIGITS}")
+    contrast_row = next((l for l in settings.splitlines() if l.startswith("| `コントラスト比の基準` |")), "")
+    bounds = re.search(r"([0-9.]+) 以上 ([0-9.]+) 以下の数", contrast_row)
+    if not bounds or (float(bounds.group(1)), float(bounds.group(2))) != mod.CONTRAST_RANGE:
+        problems.append(f"コントラスト比の基準の範囲が原本と違う: {bounds.groups() if bounds else None}")
+    mode_row = next((l for l in settings.splitlines() if l.startswith("| `モード` |")), "")
+    forbidden = re.search(r"名前に(.+?)を使わない", mode_row)
+    chars = ("".join(re.findall(r"`([^`]+)`", forbidden.group(1))) + (" " if "空白" in forbidden.group(1) else "")) if forbidden else ""
+    if not chars or any(mod.MODE_NAME.fullmatch(f"a{c}b") for c in chars):
+        problems.append(f"モードの名前の禁止の文字（原本 {chars}）を本体の MODE_NAME が拒まない")
     checks = section(review, "**検査の名前**")
     if tuple(first_cells(checks)) != mod.MACHINE_CHECKS:
         problems.append(f"検査の名前: 原本 {first_cells(checks)} と本体 {mod.MACHINE_CHECKS}")
@@ -468,7 +501,11 @@ def test_copies() -> list[str]:
     # 崩すと落ちる（陽性対照）
     for broken, label in ((tree.replace("| `説明` | 何に使うか |", "| `備考` | 何に使うか |"), "列"),
                           (tree.replace("`押下`・", ""), "状態"),
-                          (tree.replace("空でよい列: `screen-spec の項目`。", "空でよい列: なし。"), "空でよい列")):
+                          (tree.replace("空でよい列: `screen-spec の項目`。", "空でよい列: なし。"), "空でよい列"),
+                          (tree.replace("鍵。`PAT-` と数字", "鍵。`PTN-` と数字"), "鍵の頭"),
+                          (tree.replace("**3 桁以上の数字**", "**4 桁以上の数字**"), "鍵の桁"),
+                          (tree.replace("（1 以上 21 以下の数。", "（1 以上 20 以下の数。"), "基準の範囲"),
+                          (tree.replace("名前に空白・`@`・`{}`・`.` を使わない", "名前に空白・`@`・`{}`・`.`・`#` を使わない"), "モードの名前")):
         if broken == tree or not compare_refs(broken, review, spec_loop_md, mod):
             failures.append(f"原本の{label}を崩しても突き合わせが落ちない")
     if not compare_refs(tree, review.replace("| `読み上げ` | 部品の仕様の", "| `音声` | 部品の仕様の"), spec_loop_md, mod):
@@ -539,7 +576,11 @@ MUTATIONS = [
     ("循環を見ない", "                if name is not None and name in seen:", "                if False:", ["別名が循環: 1", "モードの循環: 1"]),
     ("別名の先の種類を見ない", "        if kind and other and kind != other:", "        if False:", ["別名の先と種類が違う: 1"]),
     ("値の形を見ない", "        if not ok:\n            self.report.violations.append(f\"{where} 値:", "        if False:\n            self.report.violations.append(f\"{where} 値:", ["色の形: 1", "寸法の単位: 1"]),
-    ("既定のモードの行を通す", "                if mode not in modes[1:]:", "                if mode not in modes:", ["既定のモードの行: 1"]),
+    ("既定のモードの行を通す", "                if mode not in modes[1:] and not settings[\"modes_open\"]:", "                if mode not in modes and not settings[\"modes_open\"]:", ["既定のモードの行: 1"]),
+    ("未決定のモードでもモードの行を当てる", "                if mode not in modes[1:] and not settings[\"modes_open\"]:", "                if mode not in modes[1:]:", ["未決定のモードに頼るモードの行: 3"]),
+    ("未決定の追加の状態でも状態を当てる", "            if not (open_states and cells.get(\"状態\") not in STATES):", "            if True:", ["未決定の追加の状態に頼る状態: 3"]),
+    ("表が在るかを重ね合わせの前に見ない", "        if not self.placed():\n            print(", "        if False:\n            print(", ["表が無く重ね合わせが壊れている: 0", "版が 1 つも無い: 0"]),
+    ("出力の行の改行を残す", "        return [LINE_BREAK.sub(\" ⏎ \", line) for line in out]", "        return out", ["改行を含むセルの候補は 1 行"]),
     ("モードの行の元を見ない", "                if base not in raw:", "                if False:", ["モードの行の元が無い: 1"]),
     ("根拠の形を見ない", "            if self.qa_shape.fullmatch(part):", "            if True:", ["根拠が Q&A でも規則ID でもない: 1"]),
     ("規則の根拠に規則ID を通す", "            elif path != RULES and re.fullmatch(", "            elif re.fullmatch(", ["規則の根拠に規則ID: 1"]),
@@ -552,7 +593,9 @@ MUTATIONS = [
      ["コントラスト比が基準を下回る: 候補", "コントラスト比が基準以上: 候補なし"]),
     ("既定でないモードのコントラスト比を見ない", "            for mode in [None] + modes[1:]:\n                shown", "            for mode in [None]:\n                shown", ["モードごとのコントラスト比: 候補"]),
     ("相対輝度の足しすぎ", "    return (hi + 0.05) / (lo + 0.05)", "    return (hi + 0.05) / (lo + 0.5)", ["コントラスト比が基準以上: 候補なし"]),
-    ("基準が無いときに訊かない", "        if threshold is None and computed:", "        if False:", ["基準が無い: 基準を訊く候補"]),
+    ("基準が無いときに訊かない", "        if not settings[\"contrast_given\"] and computed:", "        if False:", ["基準が無い: 基準を訊く候補"]),
+    ("基準を書いても訊く", "        if not settings[\"contrast_given\"] and computed:", "        if computed and settings[\"contrast\"] is None:", ["基準が形の違反: 基準を訊く候補を出さない", "基準が未決定: 基準を訊く候補を出さない"]),
+    ("件数をモードで重ねる", "                computed.add(key)", "                computed.add(f\"{key}{mode}\")", ["基準が無いときの件数は行の数（モードで重ねない）"]),
     ("機械の規則を全部通す", "                if check.strip() not in MACHINE_CHECKS:", "                if False:", ["素の 機械 の規則: 候補", "知らない検査の名前: 候補"]),
     ("規則の対象を見ない", "                if target != WHOLE and target not in components and target not in patterns:", "                if False:", ["規則の対象が無い: 1"]),
     ("パターンの使う部品を見ない", "                if component not in components:\n                    self.report.violations.append(f\"{where} 使う部品:",

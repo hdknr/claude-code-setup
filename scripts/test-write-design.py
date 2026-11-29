@@ -156,6 +156,10 @@ REFUSALS = [
     ("spec-loop の版が範囲の外: 4", {"v1/" + QA: QA_BODY}, ["init", "{root}", *INIT], 4, "対応の範囲の外", True, "0.142.0"),
     ("名指しが spec-loop でない: 4", {"v1/" + QA: QA_BODY}, ["init", "{root}", *INIT, "--spec-loop", "{tmp}"], 4, "spec-loop のプラグインの根でない", True, None),
     ("重ね合わせが決まりに反する: 1", {"v1/" + QA: QA_BODY.replace("A: 青 / B: 緑", "青")}, ["init", "{root}", *INIT], 1, "重ね合わせ", True, None),
+    ("名前が印に当たる: 2", {"v1/" + QA: QA_BODY}, ["init", "{root}", "--name", "todo-ds", "--display-name", "x"], 2, "未決定の印", True, None),
+    ("表示名が印に当たる: 2", {"v1/" + QA: QA_BODY}, ["init", "{root}", "--name", "acme-ds", "--display-name", "TODO App"], 2, "未決定の印", True, None),
+    ("表示名に Q&A の番号: 2", {"v1/" + QA: QA_BODY}, ["init", "{root}", "--name", "acme-ds", "--display-name", "ACME Q-001"], 2, "Q&A の番号", True, None),
+    ("モードが印に当たる: 2", {"v1/" + QA: QA_BODY}, ["init", "{root}", *INIT, "--modes", "ライト、TBD"], 2, "未決定の印", True, None),
     ("hint は行が無いと言う: 0", {"v1/" + QA: QA_BODY}, ["hint", "{root}"], 0, "と違う", False, None),
 ]
 
@@ -198,6 +202,28 @@ def scenario_working_version(script: str | None = None) -> list[str]:
     return problems
 
 
+def scenario_rollback(script: str | None = None) -> list[str]:
+    """OS が途中で書き込みを拒んだら、置いた分を戻して 3（V1-R1・CR1-1）。"""
+    problems = []
+    with tempfile.TemporaryDirectory() as t:
+        tmp = Path(t)
+        plugins = stage(tmp, script)
+        root = canon(tmp, {"v1/" + QA: QA_BODY})
+        design = root / "v1" / D
+        (design / "data").mkdir(parents=True)
+        design.chmod(0o555)  # data/ は書けるが settings.csv・principles.md は書けない
+        try:
+            before = snapshot(tmp)
+            proc = run(plugins, TARGET, ["init", str(root), *INIT], clean_env(tmp))
+            after = snapshot(tmp)
+            leftovers = sorted(p.name for p in design.rglob("*") if p.is_file())
+        finally:
+            design.chmod(0o755)
+        if proc.returncode != 3 or "戻した" not in proc.stderr or before != after or leftovers:
+            problems.append(f"途中で拒まれた init: {proc.returncode}（期待 3・戻す）残った {leftovers} {proc.stdout[-300:]}{proc.stderr[-300:]}")
+    return problems
+
+
 def test_template() -> list[str]:
     problems = []
     tree = (PLUGIN / "references" / "tree.md").read_text(encoding="utf-8")
@@ -222,6 +248,9 @@ MUTATIONS = [
     ("見出し行を欠く", "    files = {path: table(checks.COLUMNS[path], []) for path in checks.TABLES}",
      "    files = {path: table(checks.COLUMNS[path][:-1], []) for path in checks.TABLES}", "init"),
     ("モードを書かない", "    if mode_list:\n        settings.append(", "    if False:\n        settings.append(", "init"),
+    ("途中で拒まれても戻さない", "        except OSError as e:\n            self.undo(written, made, e)", "        except OSError as e:\n            raise", "rollback"),
+    ("印に当たる値を受ける", "        if canon.spec_exit.find_markers(value):", "        if False:", "名前が印に当たる: 2"),
+    ("Q&A の番号の形を受ける", "        if any(shape.search(value) for shape in shapes):", "        if False:", "表示名に Q&A の番号: 2"),
 ]
 
 
@@ -238,6 +267,8 @@ def test_mutations() -> list[str]:
             caught = bool(scenario_init(mutated))
         elif target == "working":
             caught = bool(scenario_working_version(mutated))
+        elif target == "rollback":
+            caught = bool(scenario_rollback(mutated))
         else:
             caught = not run_refusal(refusals[target], mutated)[0]
         if not caught:
@@ -247,7 +278,7 @@ def test_mutations() -> list[str]:
 
 
 def main() -> int:
-    failures = scenario_init() + scenario_working_version()
+    failures = scenario_init() + scenario_working_version() + scenario_rollback()
     for case in REFUSALS:
         ok, message = run_refusal(case)
         if not ok:

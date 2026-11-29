@@ -18,7 +18,8 @@ spec-loop の見つけ方と版の範囲は `check-design-system.py` を読み�
 - 0: 書いた（`hint` は出した）
 - 1: 重ね合わせが spec-loop の決まりに反する——書かない
 - 2: 引数の誤り・正本のディレクトリが無い・読めない・想定外の例外——書かない
-- 3: 今の正本の状態では書けない——版が無い・置き済み（重ねた全体か作業中の版に、5 つの表・`settings.csv`・散文の雛形のどれかが在る）・置き場所に書けない。書かない
+- 3: 今の正本の状態では書けない——版が無い・置き済み（重ねた全体か作業中の版に、5 つの表・`settings.csv`・散文の雛形のどれかが在る）・置き場所に書けない。書かない。
+  書いている途中で OS が拒んだ（権限など）ときも、置いた分を戻して 3（戻しきれなければ残ったものを名指して 2）
 - 4: spec-loop が見つからない・版が対応の範囲の外（`check-design-system.py` と同じ）——書かない
 
 **守ること**:
@@ -26,10 +27,11 @@ spec-loop の見つけ方と版の範囲は `check-design-system.py` を読み�
 - Q&A 表を読むだけで書かない——Q&A の番号を振らない（番号は spec-loop の req-loop が振る）
 - 書くのは作業中の版（いちばん大きい `v<n>`）の `requirements/design/` の中だけ。版が 1 つも無ければ何も書かない（3。版を作るのは spec-loop）
 - `init` は、重ねた全体か作業中の版に、5 つの表・`settings.csv`・散文の雛形のどれかが在れば何も書かない（3）
-- `--name` は英小文字・数字・`-` の名前、`--display-name` は空でない 1 行、`--modes` は `、` で区切った重ならないモードの名前（空白・`@`・`{}`・`.` を含まない）だけを受ける（受けなければ 2 で何も書かない）
+- `--name` は英小文字・数字・`-` の名前、`--display-name` は空でない 1 行、`--modes` は `、` で区切った重ならないモードの名前（空白・`@`・`{}`・`.` を含まない）だけを受ける（受けなければ 2 で何も書かない）。
+  どれも spec-loop の未決定の印（`find_markers`）と Q&A の番号の形に当たる値は受けない（置いた直後の検査が 3 か違反になる）
 - 表の見出し行は `check-design-system.py` の `COLUMNS` のまま書く（置いた直後の正本に検査が 0 を返す）
 - 書く前に全部を決め、決まらなければ 1 つも書かない（引数・状態・重ね合わせ・spec-loop の版・置き場所の形・UTF-8 にできない値）。
-  1 つのファイルは一時のファイルに書いてから置き換える
+  1 つのファイルは一時のファイルに書いてから置き換え、途中で OS が拒んだら置いた分と作ったディレクトリを戻す（置くのは置き済みでないと確かめたファイルだけなので、戻しても前の中身は消えない）
 - spec-loop を読み込むときの `__pycache__` を書かない
 
 **守らないもの**:
@@ -75,6 +77,10 @@ class Broken(Exception):
     """重ね合わせが決まりに反する（1）。"""
 
 
+class Unfinished(Exception):
+    """途中で書けず、戻しきれなかった（2）。"""
+
+
 def table(columns: list[str], rows: list[list[str]]) -> str:
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\n")
@@ -90,6 +96,7 @@ class Canon:
         scripts = spec_loop / "scripts"
         try:
             self.versions = _load("merge_versions", scripts / "merge-versions.py")
+            self.spec_exit = _load("check_spec_exit", scripts / "check-spec-exit.py")
         except (OSError, SyntaxError, ImportError) as e:
             raise checks.Stop(f"{scripts}: spec-loop のスクリプトを読み込めない（{e}）") from None
         self.docs = docs
@@ -124,13 +131,46 @@ class Canon:
             data = {path: text.encode("utf-8") for path, text in files.items()}
         except UnicodeEncodeError as e:
             raise ValueError(f"UTF-8 にできない値がある（{e}）") from None
-        for path, body in data.items():
-            target = self.root / path
-            target.parent.mkdir(parents=True, exist_ok=True)
-            temporary = target.with_name(f".{target.name}.write-design")
-            temporary.write_bytes(body)
-            temporary.replace(target)
-            print(f"書いた: {target}", flush=True)
+        written: list[Path] = []
+        made: list[Path] = []  # 作ったディレクトリ（戻すときに空なら消す）
+        try:
+            for path, body in data.items():
+                target = self.root / path
+                for parent in reversed(target.parents):
+                    if self.root in parent.parents and not parent.exists():
+                        parent.mkdir()
+                        made.append(parent)
+                temporary = target.with_name(f".{target.name}.write-design")
+                temporary.write_bytes(body)
+                temporary.replace(target)
+                written.append(target)
+                print(f"書いた: {target}", flush=True)
+        except OSError as e:
+            self.undo(written, made, e)
+
+    @staticmethod
+    def undo(written: list[Path], made: list[Path], error: OSError) -> None:
+        """途中で書けなかったら、置いた分（置き済みでないことを確かめたファイルだけ）と一時のファイルと作ったディレクトリを戻す。"""
+        left = []
+        for target in written + [w.with_name(f".{w.name}.write-design") for w in written]:
+            try:
+                target.unlink(missing_ok=True)
+            except OSError:
+                left.append(str(target))
+        for directory in reversed(made):
+            for temporary in directory.glob(".*.write-design"):
+                try:
+                    temporary.unlink()
+                except OSError:
+                    left.append(str(temporary))
+            try:
+                directory.rmdir()
+            except OSError:
+                left.append(str(directory))
+        if left:
+            raise Unfinished(f"書けない（{error}）——戻せなかったものが残る: {'、'.join(left)}")
+        print(f"戻した: 書いた {len(written)} ファイルを消した", flush=True)
+        raise Refused(f"書けない（{error}）——書いた分を戻した（何も置いていない）")
 
 
 def targets() -> list[str]:
@@ -168,6 +208,12 @@ def init(canon: Canon, name: str, display: str, modes: str | None) -> int:
     if not display.strip() or "\n" in display or "\r" in display:
         raise ValueError("--display-name には空でない 1 行を渡す")
     mode_list = checks.split(modes) if modes is not None else []
+    shapes = [canon.versions.qa.NUMBER, canon.versions.qa.INTERNAL_NUMBER]
+    for flag, value in (("--name", name), ("--display-name", display), ("--modes", modes or "")):
+        if canon.spec_exit.find_markers(value):
+            raise ValueError(f"{flag} {value!r} に spec-loop の未決定の印が入る——置いた直後の検査が未決定（3）になる。印に当たらない値にする")
+        if any(shape.search(value) for shape in shapes):
+            raise ValueError(f"{flag} {value!r} に Q&A の番号の形が入る——検査が Q&A 表を引く。番号に見えない値にする")
     if modes is not None and (not mode_list or any(not checks.MODE_NAME.fullmatch(m) for m in mode_list) or len(set(mode_list)) != len(mode_list)):
         raise ValueError(f"--modes {modes!r} は、空白・@・{{}}・. を含まない重ならないモードの名前を 、 で区切ったものでない（例: ライト、ダーク）")
     there = [path for path in targets() if canon.placed(path)]
@@ -254,6 +300,9 @@ def main(argv: list[str]) -> int:
     except Refused as e:
         print(f"{e}", file=sys.stderr)
         return 3
+    except Unfinished as e:
+        print(f"{e}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

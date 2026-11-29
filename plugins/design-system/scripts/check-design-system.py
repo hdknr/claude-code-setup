@@ -26,13 +26,16 @@ screen-spec の語彙（項目の種類・`web-spa` の「誰が決めるか」�
 
 **守ること**:
 
-- 5 つの表のどれも重ねた全体に無ければ、何も検査せずに 0
+- `--upto` までの版のディレクトリのどれにも 5 つの表が無ければ、重ね合わせもせずに 0（spec-loop の `design-gate.py` と同じ見方。版が 1 つも無いときも、表と関係ない Q&A 表の誤りがあるときも 0）。
+  重ねた全体に 5 つの表が残らないとき（`removed.csv` で消した）も 0
 - 5 つの表は揃えて置く——どれかが無ければ違反。見出し行が決まりと違えば違反（列・順）
 - 鍵の形（トークンの名前・`CMP-`・`CS-`・`PAT-`・`RUL-` と 3 桁以上の数字）と、語彙のある列（`層`・`種類`・`状態`・`区分`・`確かめ方`・`項目の種類`・`screen-spec の項目`）の値を見て、外れれば違反
 - 必須の欄の空を 3 にする（空でよい列は `MAY_BE_EMPTY`）
 - `根拠` の値を `、` で区切り、どれも Q&A の番号か（規則の表のほかでは）`規則ID` でなければ違反。指す Q&A が重ねた Q&A 表（共有と内部）に無ければ違反、
   回答はあるが反映した状態（`反映済み`・`暫定反映`）でない行・`removed.csv` で消した行なら警告。指す `規則ID` が規則の表に無ければ違反
-- 未決定の印（spec-loop の `find_markers`）のあるセル・設定の値・散文の行を 3 にし、Q&A の番号を添えていないものを起票の候補に出す。印のあるセルは値の決まりに当てない
+- 未決定の印（spec-loop の `find_markers`）のあるセル・設定の値・散文の行を 3 にし、Q&A の番号を添えていないものを起票の候補に出す。印のあるセルは値の決まりに当てない。
+  設定の `モード`・`追加の状態` が未決定なら、それに頼る値（モードの行のモード・決まった値の外の状態）も決まりに当てない
+- 出力の行を割る文字（セルの値の改行）は `⏎` にして 1 行に保つ（関門が行ごとに写す）
 - トークン: 別名（値の全体を `{}` で包んだ名前）の行き先が無い・別名にモードを書く・別名が循環する・別名の先と `種類` が違う・`種類` と値の形が合わない（単純な型だけ）を違反にする
 - モードの行（`<トークン>@<モード>`）: 元のトークンが無い・モードが `settings.csv` の `モード` に無いか既定（最初）のモード・元と `層` か `種類` が違うを違反にする
 - 部品: `名前` の形と重なりを見る。部品の仕様: `部品ID` が無い・`文字色`・`背景色`・`枠線`・`ほかのトークン` が無いトークンを指す・`文字色`・`背景色` の `種類` が `color` でない・
@@ -42,7 +45,7 @@ screen-spec の語彙（項目の種類・`web-spa` の「誰が決めるか」�
 - 設定（`settings.csv`）: 無い・見出し行・知らない項目・同じ項目が 2 行を違反にし、`名前`・`表示名` の空を 3 にし、`名前`・`モード`・`追加の状態`・`コントラスト比の基準` の形を見る。
   `名前` を版の途中で変えれば違反（`--upto` までの版の生の `settings.csv` を比べる）
 - 起票の候補（終了コードを変えない）: コントラスト比が `コントラスト比の基準` を下回る部品の仕様の行（モードごと）・基準が無いときに基準を訊く 1 件・
-  部品に `フォーカス`・`無効` の状態の行が無い・`キーボード操作`・`読み上げ` が空・どの部品の仕様からも参照されない `部品` の層のトークン・どのパターンからも使われない部品・
+  （基準の項目を書いていないときだけ。数えるのは計算できた部品の仕様の行）・部品に `フォーカス`・`無効` の状態の行が無い・`キーボード操作`・`読み上げ` が空・どの部品の仕様からも参照されない `部品` の層のトークン・どのパターンからも使われない部品・
   `確かめ方` が `機械` なのに検査の名前（`MACHINE_CHECKS`）を持たない規則
 - spec-loop が見つからない・版が範囲の外なら、検査の前に 4 で止める（名指しした spec-loop が spec-loop でなければ、ほかを探さずに止める）
 - ファイルを書かない（spec-loop を読み込むときの `__pycache__` も書かない）
@@ -162,6 +165,7 @@ VALUE_SHAPES = {
 FONT_WEIGHTS = ("thin", "hairline", "extra-light", "ultra-light", "light", "normal", "regular", "book", "medium", "semi-bold",
                 "demi-bold", "bold", "extra-bold", "ultra-bold", "black", "heavy", "extra-black", "ultra-black")
 ALIAS = re.compile(r"\{([^{}]*)\}")
+LINE_BREAK = re.compile(r"\r\n|[\r\n\u2028\u2029\x0b\x0c\x1c\x1d\x1e\x85]")  # 出力の行を割る文字（str.splitlines が割るもの）
 
 
 class Stop(Exception):
@@ -296,7 +300,8 @@ class Report:
         out += [f"起票の候補: {m}" for m in self.candidates]
         out.append(f"違反 {len(self.violations)} 件・必須の欄が空 {len(self.empty)} 件・未決定 {len(self.undecided)} 件・"
                    f"警告 {len(self.warnings)} 件・起票の候補 {len(self.candidates)} 件")
-        return out
+        # セルの値の改行で 1 つの行が割れると、関門（design-gate.py）が写した 2 行目から先が候補として読まれない
+        return [LINE_BREAK.sub(" ⏎ ", line) for line in out]
 
     def code(self) -> int:
         if self.violations:
@@ -426,7 +431,20 @@ class Checker:
 
     # ---- 全体
 
+    def placed(self) -> bool:
+        """`--upto` までの版のディレクトリのどれかに 5 つの表のどれかがあるか（spec-loop の `design-gate.py` と同じ見方。版の名前は git の index の綴りで読む）。"""
+        try:
+            found = self.versions.tracked(self.docs)
+            index = None if found is None else found[0].get((), set())
+            roots = [root for _, root in self.versions.find_versions(self.docs, [], index)[:self.upto]]
+        except self.versions.Unreadable as e:
+            raise Unreadable(str(e)) from None
+        return any((root / table).is_file() for root in roots for table in TABLES)
+
     def check(self) -> int:
+        if not self.placed():
+            print(f"デザインの表が無い（{DATA_DIR} に 5 つの表のどれも無い）——検査するものが無い")
+            return 0
         problems, versions, whole = self.merged()
         if problems:
             for problem in problems:
@@ -475,7 +493,8 @@ class Checker:
 
     def check_settings(self, whole, versions) -> dict:
         """設定の値（`名前`・`表示名`・`modes`（宣言の順）・`states`（足した状態）・`contrast`（基準。無ければ None））。"""
-        out: dict = {"modes": [], "states": [], "contrast": None}
+        # `*_open`: 設定の値が未決定（印）——それに頼る行の値の決まりを当てない。`contrast_given`: 項目を書いた（未決定・形の違反でも）
+        out: dict = {"modes": [], "states": [], "contrast": None, "modes_open": False, "states_open": False, "contrast_given": False}
         if SETTINGS not in whole.files:
             self.report.violations.append(f"{SETTINGS}: 設定が無い（名前・表示名を書く。init が置く）")
             return out
@@ -505,6 +524,9 @@ class Checker:
                 self.references(f"{SETTINGS} {item}", value)
             else:
                 decided[item] = value.strip()
+        out["modes_open"] = MODES_KEY in values and MODES_KEY not in decided
+        out["states_open"] = STATES_KEY in values and STATES_KEY not in decided
+        out["contrast_given"] = CONTRAST_KEY in values
         for item in SETTINGS_REQUIRED:
             if item not in values or (item in decided and not decided[item]):
                 self.report.empty.append(f"{SETTINGS} {item}")
@@ -572,7 +594,7 @@ class Checker:
             if mark:
                 if base not in raw:
                     self.report.violations.append(f"{where}: モードの値の元のトークン {base} が無い")
-                if mode not in modes[1:]:
+                if mode not in modes[1:] and not settings["modes_open"]:
                     shown = f"既定は {modes[0]}、ほかは {'・'.join(modes[1:]) or 'なし'}" if modes else "モードを宣言していない"
                     self.report.violations.append(f"{where}: モード {mode!r} は {SETTINGS} の {MODES_KEY} の既定でないモードでない（{shown}）")
                 original = decided.get(base, {})
@@ -683,13 +705,15 @@ class Checker:
 
     def check_specs(self, decided, components, tokens, settings) -> None:
         states = STATES + tuple(settings["states"])
+        open_states = settings["states_open"]  # 足した状態が未決定なら、決まった値の外の状態を違反にしない
         seen: dict[tuple[str, str, str], str] = {}
         for key, cells in decided.items():
             where = f"{SPECS} {key}"
             component = cells.get("部品ID")
             if component and component not in components:
                 self.report.violations.append(f"{where} 部品ID: {component} が {COMPONENTS} に無い")
-            self.one_of(f"{where} 状態", cells.get("状態"), states, "状態")
+            if not (open_states and cells.get("状態") not in STATES):
+                self.one_of(f"{where} 状態", cells.get("状態"), states, "状態")
             for column in TOKEN_COLUMNS:
                 name = cells.get(column)
                 if not name:
@@ -746,7 +770,7 @@ class Checker:
     def check_contrast(self, specs, tokens, settings) -> None:
         threshold = settings["contrast"]
         modes = settings["modes"]
-        computed = 0
+        computed: set[str] = set()
         for key, cells in specs.items():
             fg, bg = cells.get("文字色"), cells.get("背景色")
             if not fg or not bg or fg not in tokens or bg not in tokens:
@@ -760,12 +784,12 @@ class Checker:
                 if any(c[3] != 255 for c in colors):
                     self.report.warnings.append(f"{SPECS} {key}{shown}: 透過のある色のコントラスト比は計算しない（{values[0]} と {values[1]}）")
                     continue
-                computed += 1
+                computed.add(key)
                 ratio = contrast(colors[0][:3], colors[1][:3])
                 if threshold is not None and ratio < threshold:
                     self.report.candidates.append(f"{SPECS} {key}{shown}: 文字色 {fg}（{values[0]}）と背景色 {bg}（{values[1]}）のコントラスト比 {ratio:.2f} が基準 {threshold:g} を下回る")
-        if threshold is None and computed:
-            self.report.candidates.append(f"{SETTINGS} {CONTRAST_KEY}: 基準が無い——コントラスト比を計算できる部品の仕様の行が {computed} 件ある（基準を決める）")
+        if not settings["contrast_given"] and computed:
+            self.report.candidates.append(f"{SETTINGS} {CONTRAST_KEY}: 基準が無い——コントラスト比を計算できる部品の仕様の行が {len(computed)} 件ある（基準を決める）")
 
     def check_unused(self, rows, whole) -> None:
         referenced = set()
