@@ -151,12 +151,15 @@
   - Verifier 2: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/1618/gate-1618-verifier-2-20261129T115638Z.md`
   - `/code-review` 2: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/1618/gate-1618-code-review-2-20261129T115638Z.md`
 - 2 パス目の結果: Verifier 反証 3 件・`/code-review` 指摘 7 件（採否は下の表。直す 3 件の 2 パス目の対応——V2-R1 と CR2-1、V2-R3 と CR2-2 は同じ）
-- 狭いパス: 2 パス目の指摘対応の起点 `42ae2b959d09b22efc280d3c1ee9e3582fd26916`（指摘対応に入る直前の HEAD）。終点は指摘対応をコミットした直後に書く
+- 狭いパス: 2 パス目の指摘対応の起点 `42ae2b959d09b22efc280d3c1ee9e3582fd26916`（指摘対応に入る直前の HEAD）・終点 `2f588f2c8514819f4a0f8fbb9b152a9e4d180033`（指摘対応のコミット）。
+  `check-all.py` は件数の行の重なり（計画ファイル）を直して緑（ほかは CACHED か緑）。報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/1618/gate-1618-narrow-1-20261129T121723Z.md`
 
 ```dev-loop-gates
 周の base: 0bda6a8832e6e303a1a210882ac74143935c0f67
 関門: Verifier 1 f78f3b51369f81318b843fad004f6ac4c373209b 反証=3
 関門: /code-review 1 f78f3b51369f81318b843fad004f6ac4c373209b 指摘=10
+関門: Verifier 2 42ae2b959d09b22efc280d3c1ee9e3582fd26916 反証=3
+関門: /code-review 2 42ae2b959d09b22efc280d3c1ee9e3582fd26916 指摘=7
 ```
 
 ## 既知の限界・決着済みの論点
