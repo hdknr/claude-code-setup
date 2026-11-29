@@ -26,7 +26,9 @@
 """
 from __future__ import annotations
 
+import csv
 import importlib.util
+import io
 import json
 import os
 import random
@@ -162,7 +164,8 @@ CASES: list[tuple] = [
     ("寸法の単位: 1", base(TOK=tokens("space.x,基本,dimension,16,余白,Q-001")), 1, ["'16' は種類 dimension の形でない"], [], ()),
     ("太さの範囲: 1", base(TOK=tokens("font.x,基本,fontWeight,1001,太さ,Q-001")), 1, ["種類 fontWeight の形でない"], [], ()),
     ("ベジェの x: 1", base(TOK=tokens("ease.x,基本,cubicBezier,\"[0, 0, 1.5, 1]\",x,Q-001")), 1, ["種類 cubicBezier の形でない"], [], ()),
-    ("合成の型は空でなければ通す: 0", base(TOK=tokens("shadow.x,基本,shadow,0 1px 2px #0003,影,Q-001")), 0, ["違反 0 件"], [], ()),
+    # #1618 では合成の型を空でなければ通した——#1619 で DTCG と同じ鍵の JSON に決めたので、CSS の形の文字列は違反（意図した変更）
+    ("合成の型の CSS の形の文字列: 1", base(TOK=tokens("shadow.x,基本,shadow,0 1px 2px #0003,影,Q-001")), 1, ["shadow.x 値: 種類 shadow の値は JSON で書く"], [], ()),
     ("意味の層に値そのもの: 警告", base(TOK=tokens("color.y,意味,color,#123456,y,Q-001")), 0, ["警告: requirements/design/data/tokens.csv color.y: 層 意味 の値は別名"], [], ()),
     # ---- モード
     ("モードの正しい例: 0", base(SET=DARK, TOK=tokens("color.text.on-primary@ダーク,意味,color,{color.gray.900},暗い時の文字,Q-001",
@@ -257,6 +260,55 @@ CASES: list[tuple] = [
      ["起票の候補: requirements/design/data/components.csv CMP-001 目的: TBD ⏎ 会で決める"], [], ()),
     ("消した Q&A を指す: 警告", base(**{"v2/removed.csv": "種類,対象,理由\nQ&A,Q-002,使わない\n",
                                      D + "data/rules.csv": csv_of(RUL_HEAD, RULES + ["RUL-002,原則,全体,簡潔に,人,Q-002"])}), 0, ["removed.csv で消した Q&A Q-002 を指す"], [], ()),
+]
+
+def row_of(*cells: str) -> str:
+    buffer = io.StringIO()
+    csv.writer(buffer, lineterminator="").writerow(cells)
+    return buffer.getvalue()
+
+
+def comp(name: str, kind: str, value) -> str:
+    return row_of(name, "基本", kind, value if isinstance(value, str) else json.dumps(value, ensure_ascii=False), "合成", "Q-001")
+
+
+COMPOSITES = [
+    comp("border.default", "border", {"color": "{color.gray.900}", "width": "1px", "style": "solid"}),
+    comp("border.dashed", "border", {"color": "#cccccc", "width": "2px", "style": {"dashArray": ["4px", "{space.2}"], "lineCap": "round"}}),
+    comp("border.alias", "border", "{border.default}"),
+    comp("shadow.one", "shadow", {"color": "#00000033", "offsetX": "0px", "offsetY": "2px", "blur": "4px", "spread": "0px"}),
+    comp("shadow.two", "shadow", [{"color": "#00000033", "offsetX": "0px", "offsetY": "2px", "blur": "4px", "spread": "0px", "inset": True}]),
+    comp("type.body", "typography", {"fontFamily": "Noto Sans JP", "fontSize": "16px", "fontWeight": "regular", "letterSpacing": "0px", "lineHeight": 1.5}),
+    comp("type.head", "typography", {"fontFamily": ["Noto Sans JP", "sans-serif"], "fontSize": "{space.2}", "fontWeight": 700, "letterSpacing": "0px", "lineHeight": 1.2}),
+    comp("motion.in", "transition", {"duration": "{motion.fast}", "delay": "0ms", "timingFunction": [0, 0, 0.58, 1]}),
+    comp("fade.out", "gradient", [{"color": "#ffffff", "position": 0}, {"color": "{color.gray.900}", "position": 1}]),
+    comp("stroke.plain", "strokeStyle", "dashed"),
+]
+CASES += [
+    ("合成の型の正しい例: 0", base(TOK=tokens(*COMPOSITES)), 0, ["違反 0 件"], [], ()),
+    ("合成の型が JSON でない: 1", base(TOK=tokens(comp("border.bad", "border", "1px solid {color.gray.900}"))), 1, ["border.bad 値: 種類 border の値は JSON で書く"], [], ()),
+    ("合成の型の鍵が足りない: 1", base(TOK=tokens(comp("border.bad", "border", {"color": "#cccccc", "width": "1px"}))), 1, ["足りない: style"], [], ()),
+    ("合成の型に知らない鍵: 1", base(TOK=tokens(comp("border.bad", "border", {"color": "#cccccc", "width": "1px", "style": "solid", "radius": "2px"}))), 1, ["知らない: radius"], [], ()),
+    ("合成の型の中の値の形: 1", base(TOK=tokens(comp("border.bad", "border", {"color": "#cccccc", "width": "1pt", "style": "solid"}))), 1, ["値.width: \"1pt\" は種類 dimension の形でない"], [], ()),
+    ("合成の型の中の別名の行き先が無い: 1", base(TOK=tokens(comp("border.bad", "border", {"color": "{color.nope}", "width": "1px", "style": "solid"}))), 1, ["border.bad 値: 別名の行き先 color.nope が"], [], ()),
+    ("合成の型の中の別名の種類が違う: 1", base(TOK=tokens(comp("border.bad", "border", {"color": "{space.2}", "width": "1px", "style": "solid"}))), 1, ["別名の行き先 space.2 の種類 dimension が、そこに要る種類 color と違う"], [], ()),
+    ("グループと重なるトークン: 1", base(TOK=tokens("color.blue,基本,color,#0000ff,青,Q-001")), 1, ["tokens.csv color.blue: トークン color.blue.600 のグループの道筋と重なる"], [], ()),
+    ("CSS の名前が重なる: 1", base(TOK=tokens("space-2,基本,dimension,9px,余白,Q-001")), 1, ["space-2・space.2 は描画キットの CSS の名前 --space-2 が重なる"], [], ()),
+    ("typography の CSS の名前が重なる: 1", base(TOK=tokens(COMPOSITES[5], "type.body-font-size,基本,dimension,9px,大きさ,Q-001")), 1, ["CSS の名前 --type-body-font-size が重なる"], [], ()),
+    ("モードの名前に /: 1", base(SET=DARK.replace("ライト、ダーク", "ライト、ダーク/夜")), 1, ["モードの名前に空白・@・{}・.・/・\\ を使わない（ダーク/夜）"], [], ()),
+    # ---- #1619 の 1 パス目の関門の指摘（検査が通して生成器が作れない形）
+    ("大文字小文字だけ違うモード: 1", base(SET=DARK.replace("ライト、ダーク", "ライト、Dark、dark")), 1, ["大文字小文字・Unicode の正規化だけ違うモードがある"], [], ()),
+    ("数の桁が多すぎる: 1", base(TOK=tokens("n.big,基本,number," + "9" * 400 + ",大きい,Q-001")), 1, ["n.big 値:", "は種類 number の形でない"], [], ()),
+    ("fontFamily に改行: 1", base(TOK=tokens(row_of("font.nl", "基本", "fontFamily", "Foo\nBar", "改行", "Q-001"))), 1, ["font.nl 値:"], [], ()),
+    ("fontFamily が , だけ: 1", base(TOK=tokens(row_of("font.comma", "基本", "fontFamily", ",", "空", "Q-001"))), 1, ["font.comma 値:"], [], ()),
+    ("合成の型の JSON の文字列の別名: 1", base(TOK=tokens(COMPOSITES[9], comp("stroke.alias", "strokeStyle", '"{stroke.plain}"'))), 1, ["stroke.alias 値: 別名はセルの全体を {} で包んで書く"], [], ()),
+    # ---- #1619 の 2 パス目の関門の指摘
+    ("cubicBezier に nan: 1", base(TOK=tokens('ease.nan,基本,cubicBezier,"[0, nan, 0.58, 1]",nan,Q-001')), 1, ["ease.nan 値:"], [], ()),
+    ("cubicBezier に inf: 1", base(TOK=tokens('ease.inf,基本,cubicBezier,"[0, inf, 1, 1]",inf,Q-001')), 1, ["ease.inf 値:"], [], ()),
+    ("cubicBezier に _: 1", base(TOK=tokens('ease.us,基本,cubicBezier,"[0, 0, 0.5_8, 1]",_,Q-001')), 1, ["ease.us 値:"], [], ()),
+    ("cubicBezier に指数の数: 0", base(TOK=tokens('ease.exp,基本,cubicBezier,"[0, 0, 1, 1e-3]",指数,Q-001')), 0, ["違反 0 件"], [], ()),
+    ("cubicBezier に指数で inf: 1", base(TOK=tokens('ease.big,基本,cubicBezier,"[0, 0, 1, 1e999]",大きい,Q-001')), 1, ["ease.big 値:"], [], ()),
+    ("合成の型の cubicBezier に 1e999: 1", base(TOK=tokens(comp("motion.t", "transition", '{"duration": "1ms", "delay": "0ms", "timingFunction": [0, 1e999, 1, 1]}'))), 1, ["motion.t 値.timingFunction:"], [], ()),
 ]
 CASE_NAMES = [c[0] for c in CASES]
 assert len(set(CASE_NAMES)) == len(CASE_NAMES), "試料の名前が重なる"
@@ -482,6 +534,16 @@ def compare_refs(tree: str, review: str, spec_loop_md: str, mod) -> list[str]:
     chars = ("".join(re.findall(r"`([^`]+)`", forbidden.group(1))) + (" " if "空白" in forbidden.group(1) else "")) if forbidden else ""
     if not chars or any(mod.MODE_NAME.fullmatch(f"a{c}b") for c in chars):
         problems.append(f"モードの名前の禁止の文字（原本 {chars}）を本体の MODE_NAME が拒まない")
+    composite = section(tree, "### 合成の型")
+    for kind in mod.COMPOSITE_KEYS:
+        row = next((l for l in composite.splitlines() if l.startswith(f"| `{kind}` |")), "")
+        keys = dict(re.findall(r"`([A-Za-z]+)`: ([A-Za-z]+)", row))
+        optional = {k: v for k, v in keys.items() if k in mod.COMPOSITE_OPTIONAL.get(kind, {})}
+        if {k: v for k, v in keys.items() if k not in optional} != mod.COMPOSITE_KEYS[kind]:
+            problems.append(f"合成の型 {kind} の鍵: 原本 {keys} と本体 {mod.COMPOSITE_KEYS[kind]}")
+    stroke = next((l for l in composite.splitlines() if l.startswith("| `strokeStyle` |")), "")
+    if tuple(re.findall(r"`([a-z]+)`", stroke.split("のどれか")[0])) != mod.STROKE_STYLES:
+        problems.append("strokeStyle の文字列が原本と違う")
     checks = section(review, "**検査の名前**")
     if tuple(first_cells(checks)) != mod.MACHINE_CHECKS:
         problems.append(f"検査の名前: 原本 {first_cells(checks)} と本体 {mod.MACHINE_CHECKS}")
@@ -507,7 +569,8 @@ def test_copies() -> list[str]:
                           (tree.replace("鍵。`PAT-` と数字", "鍵。`PTN-` と数字"), "鍵の頭"),
                           (tree.replace("**3 桁以上の数字**", "**4 桁以上の数字**"), "鍵の桁"),
                           (tree.replace("（1 以上 21 以下の数。", "（1 以上 20 以下の数。"), "基準の範囲"),
-                          (tree.replace("名前に空白・`@`・`{}`・`.` を使わない", "名前に空白・`@`・`{}`・`.`・`#` を使わない"), "モードの名前")):
+                          (tree.replace("名前に空白・`@`・`{}`・`.`・`/`・`\\`・制御文字を使わない", "名前に空白・`@`・`{}`・`.`・`/`・`\\`・`#`・制御文字を使わない"), "モードの名前"),
+                          (tree.replace("| `border` | 物。`color`: color・`width`: dimension・`style`: strokeStyle |", "| `border` | 物。`color`: color・`width`: dimension |"), "合成の型の鍵")):
         if broken == tree or not compare_refs(broken, review, spec_loop_md, mod):
             failures.append(f"原本の{label}を崩しても突き合わせが落ちない")
     if not compare_refs(tree, review.replace("| `読み上げ` | 部品の仕様の", "| `音声` | 部品の仕様の"), spec_loop_md, mod):
@@ -577,7 +640,26 @@ MUTATIONS = [
     ("別名の行き先を見ない", "        if target not in raw:", "        if False:", ["別名の行き先が無い: 1"]),
     ("循環を見ない", "                if name is not None and name in seen:", "                if False:", ["別名が循環: 1", "モードの循環: 1"]),
     ("別名の先の種類を見ない", "        if kind and other and kind != other:", "        if False:", ["別名の先と種類が違う: 1"]),
-    ("値の形を見ない", "        if not ok:\n            self.report.violations.append(f\"{where} 値:", "        if False:\n            self.report.violations.append(f\"{where} 値:", ["色の形: 1", "寸法の単位: 1"]),
+    ("値の形を見ない", "        if not simple_ok(kind, value):\n            self.report.violations.append(f\"{where} 値:", "        if False:\n            self.report.violations.append(f\"{where} 値:", ["色の形: 1", "寸法の単位: 1"]),
+    # ---- 合成の型と生成物に書けない名前（#1619）
+    ("合成の型を JSON として読まない", "            elif cells.get(\"種類\") in COMPOSITE_TYPES:\n                self.check_composite(", "            elif False:\n                self.check_composite(", ["合成の型が JSON でない: 1", "合成の型の鍵が足りない: 1"]),
+    ("合成の型の JSON を別名と読む", "    if kind in COMPOSITE_TYPES:\n        try:", "    if False:\n        try:", ["合成の型の正しい例: 0"]),
+    ("合成の型の鍵を見ない", "    if missing or extra:", "    if False:", ["合成の型の鍵が足りない: 1", "合成の型に知らない鍵: 1"]),
+    ("合成の型の中の値の形を見ない", "    if not ok:\n        problems.append(f\"{where}: {json.dumps(value", "    if False:\n        problems.append(f\"{where}: {json.dumps(value", ["合成の型の中の値の形: 1"]),
+    ("合成の型の中の別名の行き先を見ない", "            elif target not in raw:\n                self.report.violations.append(f\"{where} 値: 別名の行き先 {target} が {TOKENS} に無い\")\n            else:\n                other",
+     "            elif False:\n                self.report.violations.append(f\"{where} 値: 別名の行き先 {target} が {TOKENS} に無い\")\n            else:\n                other", ["合成の型の中の別名の行き先が無い: 1"]),
+    ("合成の型の中の別名の種類を見ない", "                if other and other != sub:", "                if False:", ["合成の型の中の別名の種類が違う: 1"]),
+    ("グループと重なるトークンを通す", "                if prefix in known:", "                if False:", ["グループと重なるトークン: 1"]),
+    ("CSS の名前の重なりを通す", "            if len(same) > 1:", "            if False:", ["CSS の名前が重なる: 1", "typography の CSS の名前が重なる: 1"]),
+    ("大文字小文字だけ違うモードを通す", "        elif len({unicodedata.normalize(\"NFC\", m).casefold() for m in modes}) != len(modes):", "        elif False:", ["大文字小文字だけ違うモード: 1"]),
+    ("有限の数かを見ない", "        return math.isfinite(float(re.sub(", "        return True or math.isfinite(float(re.sub(", ["数の桁が多すぎる: 1"]),
+    ("fontFamily の名前を読まない", "        return families_ok(value)\n    return True", "        return bool(value.strip())\n    return True", ["fontFamily に改行: 1", "fontFamily が , だけ: 1"]),
+    ("合成の型の JSON の文字列の別名を通す", "        if isinstance(data, str) and ALIAS.fullmatch(data):\n            self.report.violations.append(", "        if False:\n            self.report.violations.append(", ["合成の型の JSON の文字列の別名: 1"]),
+    ("cubicBezier のセルの数の形を見ない", "        if not parts or not all(re.fullmatch(BEZIER_NUMBER, p) for p in parts):", "        if not parts:", ["cubicBezier に nan: 1", "cubicBezier に _: 1"]),
+    ("cubicBezier のセルに指数を書かせない", "BEZIER_NUMBER = NUMBER + r\"(?:[eE][+-]?[0-9]+)?\"", "BEZIER_NUMBER = NUMBER", ["cubicBezier に指数の数: 0"]),
+    ("cubicBezier の y が有限かを見ない", "    return (isinstance(numbers, list) and len(numbers) == 4 and all(is_number(n) for n in numbers)",
+     "    return (isinstance(numbers, list) and len(numbers) == 4 and all(isinstance(n, (int, float)) for n in numbers)", ["cubicBezier に inf: 1", "合成の型の cubicBezier に 1e999: 1"]),
+    ("typography の項目の名前を数えない", "                for prop in TYPOGRAPHY_CSS:\n                    by_css", "                for prop in ():\n                    by_css", ["typography の CSS の名前が重なる: 1"]),
     ("既定のモードの行を通す", "                if mode not in modes[1:] and not settings[\"modes_open\"]:", "                if mode not in modes and not settings[\"modes_open\"]:", ["既定のモードの行: 1"]),
     ("未決定のモードでもモードの行を当てる", "                if mode not in modes[1:] and not settings[\"modes_open\"]:", "                if mode not in modes[1:]:", ["未決定のモードに頼るモードの行: 3"]),
     ("未決定の追加の状態でも状態を当てる", "            if not (open_states and cells.get(\"状態\") not in STATES):", "            if True:", ["未決定の追加の状態に頼る状態: 3"]),

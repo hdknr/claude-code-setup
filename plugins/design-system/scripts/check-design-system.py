@@ -36,7 +36,12 @@ screen-spec の語彙（項目の種類・`web-spa` の「誰が決めるか」�
 - 未決定の印（spec-loop の `find_markers`）のあるセル・設定の値・散文の行を 3 にし、Q&A の番号を添えていないものを起票の候補に出す。印のあるセルは値の決まりに当てない。
   設定の `モード`・`追加の状態` が未決定なら、それに頼る値（モードの行のモード・決まった値の外の状態）も決まりに当てない
 - 出力の行を割る文字（セルの値の改行）は `⏎` にして 1 行に保つ（関門が行ごとに写す）
-- トークン: 別名（値の全体を `{}` で包んだ名前）の行き先が無い・別名にモードを書く・別名が循環する・別名の先と `種類` が違う・`種類` と値の形が合わない（単純な型だけ）を違反にする
+- トークン: 別名（値の全体を `{}` で包んだ名前）の行き先が無い・別名にモードを書く・別名が循環する・別名の先と `種類` が違う・`種類` と値の形が合わない（単純な型）を違反にする
+- 合成の型（`COMPOSITE_KEYS`・`strokeStyle`）: 値が JSON で読めない・型ごとの鍵が足りないか知らない鍵がある・中の値の形が違う・中の別名の行き先が無いか、そこに要る種類と違う・別名にモードを書く、を違反にする（#1619）
+- 生成物に書けない名前: グループの道筋と重なるトークン（`a.b` と `a.b.c`）・描画キットの CSS の名前（`.` を `-` にしたもの）が重なるトークン（`a.b-c` と `a-b.c`）を違反にする（#1619）。
+  モードの名前に `/`・`\\`・制御文字を使う・大文字小文字と Unicode の正規化だけ違うモードを並べると違反（生成器のファイルの名前になる）。
+  単純な型の数（`number`・`dimension`・`duration`）が有限の数でない（桁が多すぎる）・`fontFamily` に空の名前か行を割る文字がある・合成の型のセルを JSON の文字列の別名で書く、も違反
+- 検査が 0 か 3 を返したら、生成器（`build-outputs.py`）は作れる——生成器が自分で止まるのは名前が決まらないときと、置き場所の印の決まり（`references/outputs.md`）だけ
 - モードの行（`<トークン>@<モード>`）: 元のトークンが無い・モードが `settings.csv` の `モード` に無いか既定（最初）のモード・元と `層` か `種類` が違うを違反にする
 - 部品: `名前` の形と重なりを見る。部品の仕様: `部品ID` が無い・`文字色`・`背景色`・`枠線`・`ほかのトークン` が無いトークンを指す・`文字色`・`背景色` の `種類` が `color` でない・
   同じ部品・バリエーション・状態の行が 2 つ、を違反にする
@@ -54,7 +59,7 @@ screen-spec の語彙（項目の種類・`web-spa` の「誰が決めるか」�
 
 | 守らないもの | なぜ |
 | --- | --- |
-| **合成の型（`border`・`shadow`・`typography`・`transition`・`gradient`・`strokeStyle`）の値の形** | 1 つのセルに書く形を決めていない（生成物の子の Issue で DTCG に書くときに決める）。空でないことだけを見る |
+| **合成の型の中の値の意味**（影の色と背景の組み合わせ・文字の大きさと行の高さの釣り合い） | 判断であって一意に決まらない。形（鍵・中の値の形・別名の行き先と種類）だけを見る |
 | **透過のある色（`#RGBA`・`#RRGGBBAA` で不透明でない）のコントラスト比** | 下の色が決まらないと計算できない。警告にして計算しない |
 | **セルの中身の意味**（目的が合うか・読み上げの文が WCAG に合うか・規則の文が守られているか） | 判断であって一意に決まらない——判定役（`references/review.md` の「判定役」）が見る |
 | **印を使わずに書いた未決定**（「あとで決める」） | 言い回しは列挙しきれない。spec-loop の `check-spec-exit.py` と同じ限界 |
@@ -70,9 +75,11 @@ import csv
 import importlib.util
 import io
 import json
+import math
 import os
 import re
 import sys
+import unicodedata
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -118,7 +125,7 @@ MAY_BE_EMPTY = {
 SEGMENT = r"[a-z0-9]+(?:-[a-z0-9]+)*"
 TOKEN_NAME = re.compile(rf"{SEGMENT}(?:\.{SEGMENT})*")
 MODE_MARK = "@"  # 既定でないモードの値の行の鍵: `<トークン>@<モード>`
-MODE_NAME = re.compile(r"[^\s@{}.,、]+")
+MODE_NAME = re.compile(r"[^\s@{}.,、/\\\x00-\x1f\x7f]+")  # モードの名前はファイルの名前にもなる（生成器の `<名前>.<モード>.tokens.json`。#1619）
 DS_NAME = re.compile(SEGMENT)  # 設定の `名前`
 COMPONENT_NAME = re.compile(r"[A-Za-z][A-Za-z0-9]*")
 ID_DIGITS = 3
@@ -130,6 +137,19 @@ COMPONENT_LAYER = "部品"
 SIMPLE_TYPES = ("color", "dimension", "fontFamily", "fontWeight", "duration", "cubicBezier", "number")
 COMPOSITE_TYPES = ("strokeStyle", "border", "transition", "shadow", "gradient", "typography")
 TYPES = SIMPLE_TYPES + COMPOSITE_TYPES
+# 合成の型のセルは DTCG の `$value` と同じ鍵の JSON（#1619）。鍵 → 中の値の種類。中の値は単純な型のセルと同じ文字列の形か別名
+COMPOSITE_KEYS = {
+    "border": {"color": "color", "width": "dimension", "style": "strokeStyle"},
+    "transition": {"duration": "duration", "delay": "duration", "timingFunction": "cubicBezier"},
+    "shadow": {"color": "color", "offsetX": "dimension", "offsetY": "dimension", "blur": "dimension", "spread": "dimension"},
+    "typography": {"fontFamily": "fontFamily", "fontSize": "dimension", "fontWeight": "fontWeight", "letterSpacing": "dimension", "lineHeight": "number"},
+    "gradient": {"color": "color", "position": "number"},  # 1 つの止まりの鍵（gradient は止まりの配列）
+}
+COMPOSITE_OPTIONAL = {"shadow": {"inset": "boolean"}}
+STROKE_STYLES = ("solid", "dashed", "dotted", "double", "groove", "ridge", "outset", "inset")
+LINE_CAPS = ("round", "butt", "square")
+CSS_SEP = "-"
+TYPOGRAPHY_CSS = ("font-family", "font-size", "font-weight", "letter-spacing", "line-height")  # 描画キットが typography のトークンを分ける名前  # 描画キットの CSS の名前は `--<トークンの . を - にした名前>`（生成器が使う。重なれば違反）
 COLOR = "color"
 STATES = ("通常", "ホバー", "フォーカス", "押下", "無効", "エラー", "読み込み中", "選択")
 REQUIRED_STATES = ("フォーカス", "無効")
@@ -156,6 +176,7 @@ SCREEN_SPEC_ITEMS = ("パス", "種類", "ディープリンク・別タブ", "�
 # ---- 値の形（単純な型）
 HEX = re.compile(r"#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})")
 NUMBER = r"-?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)"
+BEZIER_NUMBER = NUMBER + r"(?:[eE][+-]?[0-9]+)?"  # cubicBezier のセルの数は JSON の数と同じく指数を書いてよい（`1e-3`。有限かは bezier_ok が見る）
 VALUE_SHAPES = {
     "color": HEX,
     "dimension": re.compile(rf"{NUMBER}(?:px|rem)"),
@@ -284,6 +305,159 @@ def contrast(a: tuple[int, int, int], b: tuple[int, int, int]) -> float:
     return (hi + 0.05) / (lo + 0.05)
 
 
+def parse_composite(kind: str, value: str):
+    """合成の型のセルを読む——`strokeStyle` は決まった文字列をそのまま書いてよく、ほかは JSON。読めなければ `ValueError`。"""
+    if kind == "strokeStyle" and value in STROKE_STYLES:
+        return value
+    return json.loads(value)
+
+
+def cell_alias(kind: str | None, value: str) -> str | None:
+    """セルの値が別名なら行き先。合成の型のセルは、JSON として読めれば別名でない（`{"color": …}` も `{}` で包んだ形なので）。"""
+    match = ALIAS.fullmatch(value)
+    if match is None:
+        return None
+    if kind in COMPOSITE_TYPES:
+        try:
+            parse_composite(kind, value)
+        except ValueError:
+            return match.group(1)
+        return None
+    return match.group(1)
+
+
+def simple_ok(kind: str, value: str) -> bool:
+    """単純な型のセルの値の形（`references/tree.md` の「トークン」の表）。"""
+    if kind in VALUE_SHAPES:
+        if VALUE_SHAPES[kind].fullmatch(value) is None:
+            return False
+        if kind == "color":
+            return True
+        return math.isfinite(float(re.sub(r"[a-z]+$", "", value)))  # 桁の多すぎる数（`9` を 400 個）は DTCG・CSS に書けない
+    if kind == "fontWeight":
+        return value in FONT_WEIGHTS or (re.fullmatch(r"[0-9]+", value) is not None and 1 <= int(value) <= 1000)
+    if kind == "cubicBezier":
+        parts = [p.strip() for p in value.strip()[1:-1].split(",")] if value.strip().startswith("[") and value.strip().endswith("]") else []
+        if not parts or not all(re.fullmatch(BEZIER_NUMBER, p) for p in parts):  # `nan`・`inf`・`0.5_8` は数の形でない（float は受ける）
+            return False
+        return bezier_ok([float(p) for p in parts])
+    if kind == "fontFamily":
+        return families_ok(value)
+    return True
+
+
+def font_families(value: str) -> list[str]:
+    """fontFamily のセル（`,` で区切った名前。名前を `"`・`'` で囲んでよい）を名前の並びに。生成器（`build-outputs.py`）も読み込む。"""
+    names, current, quote = [], "", None
+    for ch in value:
+        if quote:
+            if ch == quote:
+                quote = None
+            else:
+                current += ch
+        elif ch in "\"'" and not current.strip():
+            quote, current = ch, ""
+        elif ch == ",":
+            names.append(current.strip())
+            current = ""
+        else:
+            current += ch
+    names.append(current.strip())
+    return names
+
+
+def families_ok(value) -> bool:
+    """名前が 1 つ以上あり、どれも空でなく、行を割る文字・制御文字を含まない（CSS の文字列と DTCG に書ける）。"""
+    names = font_families(value) if isinstance(value, str) else value
+    return (isinstance(names, list) and bool(names)
+            and all(isinstance(n, str) and n.strip() and not re.search(r"[\x00-\x1f\x7f\u2028\u2029\x85]", n) for n in names))
+
+
+def bezier_ok(numbers: object) -> bool:
+    return (isinstance(numbers, list) and len(numbers) == 4 and all(is_number(n) for n in numbers)
+            and 0 <= numbers[0] <= 1 and 0 <= numbers[2] <= 1)
+
+
+def is_number(value: object) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and value == value and value not in (float("inf"), float("-inf"))
+
+
+def sub_value(kind: str, value: object, problems: list[str], aliases: list[tuple[str, str]], where: str) -> None:
+    """合成の型の中の 1 つの値。文字列の別名（`{…}`）は `aliases` に (行き先, 要る種類) で足し、行き先は呼ぶ側が見る。"""
+    if isinstance(value, str) and ALIAS.fullmatch(value):
+        aliases.append((ALIAS.fullmatch(value).group(1), kind))
+        return
+    ok = True
+    if kind in ("color", "dimension", "duration"):
+        ok = isinstance(value, str) and simple_ok(kind, value)
+    elif kind == "number":
+        ok = is_number(value)  # JSON の数（`json.loads` は桁の多すぎる小数を inf にする——is_number が落とす）
+    elif kind == "fontWeight":
+        ok = (isinstance(value, str) and value in FONT_WEIGHTS) or (isinstance(value, int) and not isinstance(value, bool) and 1 <= value <= 1000)
+    elif kind == "fontFamily":
+        ok = families_ok(value)
+    elif kind == "cubicBezier":
+        ok = bezier_ok(value)
+    elif kind == "boolean":
+        ok = isinstance(value, bool)
+    elif kind == "strokeStyle":
+        composite_value("strokeStyle", value, problems, aliases, where)
+        return
+    if not ok:
+        problems.append(f"{where}: {json.dumps(value, ensure_ascii=False)} は種類 {kind} の形でない")
+
+
+def keyed(kind: str, data: object, problems: list[str], aliases: list[tuple[str, str]], where: str) -> None:
+    keys, optional = COMPOSITE_KEYS[kind], COMPOSITE_OPTIONAL.get(kind, {})
+    if not isinstance(data, dict):
+        problems.append(f"{where}: 種類 {kind} は鍵 {'・'.join(keys)} の JSON の物で書く")
+        return
+    missing = [k for k in keys if k not in data]
+    extra = [k for k in data if k not in keys and k not in optional]
+    if missing or extra:
+        problems.append(f"{where}: 種類 {kind} の鍵は {'・'.join(keys)}{'（任意: ' + '・'.join(optional) + '）' if optional else ''}"
+                        f"（足りない: {'・'.join(missing) or 'なし'}、知らない: {'・'.join(extra) or 'なし'}）")
+    for key, sub in {**keys, **optional}.items():
+        if key in data:
+            sub_value(sub, data[key], problems, aliases, f"{where}.{key}")
+    if kind == "gradient" and is_number(data.get("position")) and not 0 <= data["position"] <= 1:
+        problems.append(f"{where}.position: 0 以上 1 以下にする")
+
+
+def composite_value(kind: str, data: object, problems: list[str], aliases: list[tuple[str, str]], where: str) -> None:
+    """合成の型の値（JSON を読んだもの）の形。`references/tree.md` の「合成の型」の写し。"""
+    if isinstance(data, str) and ALIAS.fullmatch(data):
+        aliases.append((ALIAS.fullmatch(data).group(1), kind))
+        return
+    if kind == "strokeStyle":
+        if isinstance(data, str):
+            if data not in STROKE_STYLES:
+                problems.append(f"{where}: strokeStyle の文字列は {'・'.join(STROKE_STYLES)} のどれか")
+            return
+        if not isinstance(data, dict) or set(data) != {"dashArray", "lineCap"}:
+            problems.append(f"{where}: strokeStyle は {'・'.join(STROKE_STYLES)} のどれかか、鍵 dashArray・lineCap の物で書く")
+            return
+        if not isinstance(data["dashArray"], list) or not data["dashArray"]:
+            problems.append(f"{where}.dashArray: dimension の配列（空でない）にする")
+        else:
+            for i, item in enumerate(data["dashArray"]):
+                sub_value("dimension", item, problems, aliases, f"{where}.dashArray[{i}]")
+        if data["lineCap"] not in LINE_CAPS:
+            problems.append(f"{where}.lineCap: {'・'.join(LINE_CAPS)} のどれか")
+        return
+    if kind in ("shadow", "gradient"):
+        if kind == "gradient" and not isinstance(data, list):
+            problems.append(f"{where}: gradient は止まり（鍵 color・position の物）の配列で書く")
+            return
+        items = data if isinstance(data, list) else [data]
+        if not items:
+            problems.append(f"{where}: 空の配列にしない")
+        for i, item in enumerate(items):
+            keyed(kind, item, problems, aliases, f"{where}[{i}]" if isinstance(data, list) else where)
+        return
+    keyed(kind, data, problems, aliases, where)
+
+
 class Report:
     def __init__(self) -> None:
         self.violations: list[str] = []
@@ -331,6 +505,11 @@ class Checker:
         self.report = Report()
         self.all_qa: dict[str, dict[str, str]] = {}
         self.removed: set[str] = set()
+        # 検査した全体（生成器 `build-outputs.py` が読む。表が無い・重ね合わせが決まりに反するなら None のまま）
+        self.whole = None
+        self.version_list: list = []
+        self.settings: dict = {}
+        self.rows: dict = {}
 
     # ---- 読む
 
@@ -470,6 +649,7 @@ class Checker:
             for key, decided in rows[path].items():
                 self.check_key(path, key, settings)
                 self.basis(path, key, decided.get("根拠"), rule_ids)
+        self.whole, self.version_list, self.settings, self.rows = whole, versions, settings, rows
         tokens = self.check_tokens(rows[TOKENS], whole.tables[TOKENS], settings)
         self.check_components(rows[COMPONENTS])
         self.check_specs(rows[SPECS], whole.tables[COMPONENTS], tokens, settings)
@@ -538,9 +718,12 @@ class Checker:
         modes = split(decided.get(MODES_KEY))
         bad = [m for m in modes if not MODE_NAME.fullmatch(m)]
         if bad:
-            self.report.violations.append(f"{SETTINGS} {MODES_KEY}: モードの名前に空白・@・{{}}・. を使わない（{'・'.join(bad)}）")
+            self.report.violations.append(f"{SETTINGS} {MODES_KEY}: モードの名前に空白・@・{{}}・.・/・\\ を使わない（{'・'.join(bad)}）")
         if len(set(modes)) != len(modes):
             self.report.violations.append(f"{SETTINGS} {MODES_KEY}: 同じモードが 2 つある")
+        elif len({unicodedata.normalize("NFC", m).casefold() for m in modes}) != len(modes):
+            # 大文字小文字を区別しない FS（macOS・Windows の既定）では、生成器のモードごとのファイルが同じファイルになる（#1619）
+            self.report.violations.append(f"{SETTINGS} {MODES_KEY}: 大文字小文字・Unicode の正規化だけ違うモードがある（{'・'.join(modes)}）")
         out["modes"] = modes
         states = split(decided.get(STATES_KEY))
         fixed = [s for s in states if s in STATES]
@@ -605,9 +788,11 @@ class Checker:
             value = cells.get("値")
             if value is None:
                 continue
-            target = self.alias(value)
+            target = cell_alias(cells.get("種類"), value)
             if target is not None:
                 self.check_alias(where, cells, target, decided, raw)
+            elif cells.get("種類") in COMPOSITE_TYPES:
+                self.check_composite(where, cells["種類"], value, decided, raw)
             elif "{" in value or "}" in value:
                 self.report.violations.append(f"{where} 値: 別名は値の全体を {{}} で包む（{value!r}）")
             else:
@@ -615,7 +800,53 @@ class Checker:
                 if cells.get("層") in ALIAS_LAYERS:
                     self.report.warnings.append(f"{where}: 層 {cells['層']} の値は別名（{{…}}）を書くのを基本にする")
         self.check_cycles(decided, modes)
+        self.check_writable(raw)
         return decided
+
+    def check_writable(self, raw: dict[str, dict[str, str]]) -> None:
+        """生成物に書けない名前——グループの道筋と重なるトークン（DTCG ではトークンは子を持てない）と、描画キットの CSS の名前が重なるトークン（#1619）。"""
+        names = sorted(k for k in raw if MODE_MARK not in k and TOKEN_NAME.fullmatch(k))
+        known = set(names)
+        for name in names:
+            parts = name.split(".")
+            for depth in range(1, len(parts)):
+                prefix = ".".join(parts[:depth])
+                if prefix in known:
+                    self.report.violations.append(f"{TOKENS} {prefix}: トークン {name} のグループの道筋と重なる（DTCG ではトークンは子を持てない——名前を変える）")
+        by_css: dict[str, list[str]] = {}
+        for name in names:
+            by_css.setdefault(name.replace(".", CSS_SEP), []).append(name)
+            if (raw[name].get("種類") or "").strip() == "typography":  # typography は項目ごとの名前（`--<名前>-font-size` など）にする
+                for prop in TYPOGRAPHY_CSS:
+                    by_css.setdefault(name.replace(".", CSS_SEP) + CSS_SEP + prop, []).append(f"{name}（{prop}）")
+        for css, same in by_css.items():
+            if len(same) > 1:
+                self.report.violations.append(f"{TOKENS}: {'・'.join(same)} は描画キットの CSS の名前 --{css} が重なる（名前を変える）")
+
+    def check_composite(self, where: str, kind: str, value: str, decided, raw) -> None:
+        """合成の型のセル——DTCG の `$value` と同じ鍵の JSON（`references/tree.md` の「合成の型」）。中の値は単純な型の形か別名。"""
+        try:
+            data = parse_composite(kind, value)
+        except ValueError:
+            self.report.violations.append(f"{where} 値: 種類 {kind} の値は JSON で書く（references/tree.md の「合成の型」）: {value!r}")
+            return
+        if isinstance(data, str) and ALIAS.fullmatch(data):
+            self.report.violations.append(f"{where} 値: 別名はセルの全体を {{}} で包んで書く（JSON の文字列 {value!r} にしない——循環の検査が辿れない）")
+            return
+        problems: list[str] = []
+        aliases: list[tuple[str, str]] = []
+        composite_value(kind, data, problems, aliases, "値")
+        for problem in problems:
+            self.report.violations.append(f"{where} {problem}")
+        for target, sub in aliases:
+            if MODE_MARK in target:
+                self.report.violations.append(f"{where} 値: 別名にモードを書かない（{{{target}}}）")
+            elif target not in raw:
+                self.report.violations.append(f"{where} 値: 別名の行き先 {target} が {TOKENS} に無い")
+            else:
+                other = decided.get(target, {}).get("種類")
+                if other and other != sub:
+                    self.report.violations.append(f"{where} 値: 別名の行き先 {target} の種類 {other} が、そこに要る種類 {sub} と違う")
 
     @staticmethod
     def alias(value: str) -> str | None:
@@ -636,19 +867,7 @@ class Checker:
     def check_value(self, where: str, kind: str | None, value: str) -> None:
         if kind not in SIMPLE_TYPES:
             return
-        ok = True
-        if kind in VALUE_SHAPES:
-            ok = VALUE_SHAPES[kind].fullmatch(value) is not None
-        elif kind == "fontWeight":
-            ok = value in FONT_WEIGHTS or (re.fullmatch(r"[0-9]+", value) is not None and 1 <= int(value) <= 1000)
-        elif kind == "cubicBezier":
-            parts = value.strip()[1:-1].split(",") if value.strip().startswith("[") and value.strip().endswith("]") else []
-            try:
-                numbers = [float(p) for p in parts]
-            except ValueError:
-                numbers = []
-            ok = len(numbers) == 4 and 0 <= numbers[0] <= 1 and 0 <= numbers[2] <= 1
-        if not ok:
+        if not simple_ok(kind, value):
             self.report.violations.append(f"{where} 値: {value!r} は種類 {kind} の形でない（references/tree.md の「トークン」）")
 
     def check_cycles(self, decided: dict[str, dict[str, str]], modes: list[str]) -> None:
@@ -659,7 +878,7 @@ class Checker:
                 cells = decided.get(f"{name}{MODE_MARK}{mode}") if mode else None
                 cells = cells if cells is not None else decided.get(name, {})
                 value = cells.get("値")
-                return self.alias(value) if value else None
+                return cell_alias(cells.get("種類"), value) if value else None
             for start in sorted(k for k in decided if MODE_MARK not in k):
                 seen: list[str] = []
                 name: str | None = start
@@ -682,7 +901,7 @@ class Checker:
             cells = cells if cells is not None else decided.get(name)
             if cells is None or not cells.get("値"):
                 return None
-            target = self.alias(cells["値"])
+            target = cell_alias(cells.get("種類"), cells["値"])
             if target is None:
                 return cells["値"]
             name = target

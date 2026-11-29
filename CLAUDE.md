@@ -333,14 +333,18 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
       雛形の読み方は dev-loop の `references/profile-template.md`）。設定の読み方と spec-loop の見つけ方は `check-infra-profile.py`、層の読み出しとリンクは spec-loop の `external-profile.py` を読み込む——写さない。
       決まりの原本は `references/layers.md`、守る／守らないは docstring を正とする。テストは `scripts/test-profile-layers.py`）
   - `design-system/` - デザインシステムを spec-loop の決め方（Q&A 表・レビュー会・承認・版）で作るプラグイン（#1613。親 #1609。**spec-loop の決まりに従い、spec-loop は design-system に依存しない**。
-    デザインシステムは見た目と振る舞いのルールで、UI プロファイル（実装の方式。screen-spec の外部の profile）とは別の概念。**いまは設計の原本（`references/`）と、`init` のスキル・書き込み・機械の検査まで（#1618）で、生成物・サイト・判定役・引き渡しはまだ持たない**——入れる順は `README.md` の「子の Issue」）
+    デザインシステムは見た目と振る舞いのルールで、UI プロファイル（実装の方式。screen-spec の外部の profile）とは別の概念。**いまは設計の原本（`references/`）と、`init` のスキル・書き込み・機械の検査（#1618）と、生成物の生成器（#1619）までで、サイト・判定役・引き渡しはまだ持たない**——入れる順は `README.md` の「子の Issue」）
     - `references/` - **設計の原本**（spec-loop との境目・使う段と使わない段・spec-loop に要る口は `spec-loop.md`、ガイドのリポジトリ（世界観を説明する文書が、デザインシステム・UI プロファイル・基盤の profile を任意の構成要素として持つ）の木・5 つの表の列・profile と並べる形は `tree.md`、
       生成物（索引・DTCG のトークン・描画キット・ドキュメントのサイト）とコミットと鮮度は `outputs.md`、1 周・機械の検査・判定役は `review.md`、UI プロファイルへの引き渡しの Issue は `handoff.md`）。spec-loop の決まりは写さず指す
     - `scripts/check-design-system.py` - **機械の検査**（#1618）——作業中の版までを spec-loop の重ね方（`merge-versions.py` の `merge`。**読み込む——写さない**）で重ねた全体の 5 つの表・設定・散文に当て、
-      表の形・`根拠`・トークンの別名（行き先・循環・`種類`）と値の形・モードの行（`<トークン>@<モード>`）・部品の仕様とパターンと規則の参照を違反（1）に、未決定の印と必須の欄の空を 3 にし、
+      表の形・`根拠`・トークンの別名（行き先・循環・`種類`）と値の形（合成の型は DTCG と同じ鍵の JSON——#1619）・生成物に書けない名前（グループと重なる・CSS の名前が重なる——#1619）・モードの行（`<トークン>@<モード>`）・部品の仕様とパターンと規則の参照を違反（1）に、未決定の印と必須の欄の空を 3 にし、
       コントラスト比（`settings.csv` の `コントラスト比の基準`。モードごと）・`フォーカス`・`無効` の行・`キーボード操作`・`読み上げ` の空・使われない部品と部品の層のトークン・検査の名前を持たない `機械` の規則を起票の候補に出す。
       **終了コードは screen-spec の `check-screens.py` と同じ形で、spec-loop の関門（`design-gate.py`）が子のプロセスで呼ぶ**。**ファイルを書かず、Q&A の番号を振らない**。
       定数は `references/tree.md`・`review.md`・`spec-loop.md` の写しで、screen-spec の語彙（項目の種類・`web-spa` の「誰が決めるか」）も写し（screen-spec を読み込まない）。守る／守らないは docstring を正とする。テストは `scripts/test-check-design-system.py`
+    - `scripts/build-outputs.py` - **生成器**（#1619）——`check-design-system.py` を読み込んで先に当て（**違反（1）なら 1 つも書かない、未決定と必須の欄の空（3）だけなら作る**）、
+      最新の版を重ねた全体から、ガイドのリポジトリの根に索引（`spec-profile/<名前>/`。spec-loop の外部の profile の形で、層 `部品`・`パターン`・`規則`・`参照`。`リンク` の版は散文はファイル・表は行を最後に置いた版——spec-loop の `list_files`・`read_rows` で読む）・
+      DTCG 2025.10 のトークン（`tokens/<名前>.tokens.json` とモードごとのファイル）・描画キット（`kit/kit.css`・`kit/kit.js`。外を読まない・大域の名前は `DesignSystemKit` だけ）を作る。`--check` は書かずに比べる（古ければ 3）。
+      **印 `spec-profile/<名前>/.design-system` の無い同じ名前のディレクトリ（中身あり）と、印に並んでいない同じ名前のファイルは上書きせずに 5 で止まる**。未決定のセルの出し方・決まりの原本は `references/outputs.md`、守る／守らないは docstring を正とする。テストは `scripts/test-build-outputs.py`
     - `scripts/write-design.py` - `init` のスキルが呼ぶ書き込み（#1618。`hint`・`init`）——作業中の版の `requirements/design/` に設定（`名前`・`表示名`・`モード`）・5 つの表（見出し行だけ）・散文の雛形（`templates/principles.md`）を置く。
       **置き済み・版が無い・書けないときは 1 つも書かない**。表の列と設定は `check-design-system.py` を読み込む（写さない）。守る／守らないは docstring を正とする。テストは `scripts/test-write-design.py`
     - `skills/init/` - `/design-system:init`（#1618）。置く値を利用者と決め、上のスクリプトで置いて検査が通ることを確かめる。**Q&A 表を書かず、番号を振らない**。共有の `references/` と `scripts/` を `../../` で指すので、**素のスキルとしては張れない**
@@ -570,6 +574,10 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
     **一時ディレクトリに design-system と本物の spec-loop の写しを並べて `python3 -I` で走らせ**、`references/review.md` の「機械の検査」の行ごとに崩した正本で違反・未決定・起票の候補が出ることと、
     実行の前後で一時ディレクトリの全部が変わらないこと（Q&A の番号を振らない・`__pycache__` を書かない）を見る。**本体の定数が `references/` の原本と、screen-spec の語彙の写しが screen-spec の定数と、
     表の置き場所と鍵が spec-loop の `DESIGN_TABLES` と一致すること**（崩す陽性対照つき）と、**コントラスト比の性質（標準ライブラリの `random`。seed は出力に出す。性質を破る変異で落ちる陽性対照つき）**も見る
+  - `test-build-outputs.py` - design-system の生成器（#1619）の回帰テスト（変異テストを含む）。**本体は `plugins/design-system/scripts/build-outputs.py`**。
+    **一時ディレクトリに design-system と本物の spec-loop の写しを並べて `python3 -I` で走らせ**、作る・`--check`・置き場所の印の決まり（5）・検査の違反で書かないこと・未決定のセルの出し方・単位ごとのリンクの版を見る。
+    **索引は一時の git リポジトリにコミットしてタグを付け、本物の spec-loop の `external-profile.py check` が 4 層とも 0 を返すこと**（リンクを切った陽性対照で 1）、描画キットは `node` があれば偽の DOM で走らせる（無ければ「走らせていない」と言う）。
+    **同じ入力から同じバイトと DTCG の往復（標準ライブラリの `random` で生成した表。seed は出力に出す。性質を破る変異で落ちる陽性対照つき）**と、本体の定数が `references/outputs.md` と一致することも見る
   - `test-write-design.py` - design-system の `init` の書き込みと雛形（#1618）の回帰テスト（変異テストを含む）。**本体は `plugins/design-system/scripts/write-design.py` と `templates/`**。
     **一時ディレクトリに design-system と本物の spec-loop の写しを並べ、スキルの手順をスクリプトで再現する**（`hint` → `init` → `check-design-system.py` → spec-loop の `design-gate.py`）。
     書くのが 7 つだけ・Q&A 表を書き換えない・置いた直後に検査も関門も 0・書けないとき（置き済み・版・置き場所・引数・spec-loop・重ね合わせ）に 1 つも書かないことと、雛形の名前が `references/tree.md` と合うことを見る

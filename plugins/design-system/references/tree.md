@@ -66,7 +66,7 @@
 | --- | --- |
 | `名前` | 必須。デザインシステムの名前。英小文字・数字・`-`（`acme-ds`）。生成物の `spec-profile/<名前>/` と `tokens/<名前>.tokens.json` の名前になる。**最初の版で決め、変えない**（使う側が名前で名指す。検査は版の生の `settings.csv` を比べる） |
 | `表示名` | 必須。サイトの題などに出す名前 |
-| `モード` | 任意。ライト・ダーク・高コントラストなどのモードの名前を `、` で区切り、最初を既定にする（`ライト、ダーク`）。名前に空白・`@`・`{}`・`.` を使わない。書き方は下の「モード」 |
+| `モード` | 任意。ライト・ダーク・高コントラストなどのモードの名前を `、` で区切り、最初を既定にする（`ライト、ダーク`）。名前に空白・`@`・`{}`・`.`・`/`・`\`・制御文字を使わない（生成物のファイルの名前になる——`references/outputs.md` の「トークン」）。書き方は下の「モード」 |
 | `追加の状態` | 任意。部品の仕様の `状態` の決まった値に足す状態を `、` で区切る（`展開、折りたたみ`）。足した状態は全部の部品で使える。決まった値と同じ名前は足さない |
 | `コントラスト比の基準` | 任意。部品の仕様の文字色と背景色のコントラスト比の基準（1 以上 21 以下の数。WCAG の AA の本文なら `4.5`）。検査はこれを下回る行を起票の候補に出す。無ければ、計算できる行があるとき基準を訊く候補を 1 件出す（`references/review.md` の「機械の検査」） |
 
@@ -80,7 +80,7 @@
 - 別名（`{…}`）にモードを書かない——別名はモードごとに、そのモードの行をたどって解く（`color.text.primary@ダーク` の値が `{color.gray.100}` なら、ダークでは `color.gray.100@ダーク` があればそれ、無ければ `color.gray.100`）。
 - 部品の仕様の `文字色` などはモードを書かない素の名前で指す。コントラスト比はモードごとに計算する。
 - 理由: 見出し行は版の間で変えられないので、モードごとに列を足すと後からモードを足せない。鍵を変えないので spec-loop の登録（`merge-versions.py` の `DESIGN_TABLES`）はそのままで済む。
-  `@` は DTCG の名前の文字ではないので、生成器（#1619）がモードごとのファイルに分けられる。DTCG でのモードの書き方は生成物の子の Issue で決める（`references/outputs.md`）。
+  `@` は DTCG の名前の文字ではないので、生成器がモードごとのファイルに分けられる（`references/outputs.md` の「トークン」。#1619）。
 
 ## 表
 
@@ -104,8 +104,8 @@
 | --- | --- |
 | `トークン` | 鍵。英小文字・数字・`-` の語を `.` で区切った名前（`color.text.primary`・`color.blue.600`）。DTCG のグループの道筋になる。既定でないモードの値の行は `<トークン>@<モード>`（上の「モード」） |
 | `層` | `基本`・`意味`・`部品` のどれか（primitive・semantic・component）。`意味` と `部品` の層は値に別名（下）を書くのを基本にする（値そのものを書くと検査の警告） |
-| `種類` | DTCG の型の名前のまま。単純な型 `color`・`dimension`・`fontFamily`・`fontWeight`・`duration`・`cubicBezier`・`number` と、合成の型 `strokeStyle`・`border`・`transition`・`shadow`・`gradient`・`typography` |
-| `値` | 値そのもの（`#0055ff`・`16px`）か、別のトークンへの別名（値の全体を `{}` で包んだ名前。`{color.blue.600}`）。別名の先は在り、`種類` が同じで、循環しない。単純な型の値の形は下の表 |
+| `種類` | DTCG の型の名前のまま。単純な型 `color`・`dimension`・`fontFamily`・`fontWeight`・`duration`・`cubicBezier`・`number` と、合成の型 `strokeStyle`・`border`・`transition`・`shadow`・`gradient`・`typography`（下の「合成の型」） |
+| `値` | 値そのもの（`#0055ff`・`16px`）か、別のトークンへの別名（値の全体を `{}` で包んだ名前。`{color.blue.600}`）。別名の先は在り、`種類` が同じで、循環しない。単純な型の値の形は下の表、合成の型は下の「合成の型」 |
 | `説明` | 何に使うか |
 | `根拠` | 上の決まり |
 
@@ -121,7 +121,25 @@
 | `fontFamily` | 空でない文字列 |
 | `cubicBezier` | `[x1, y1, x2, y2]`（x は 0 以上 1 以下） |
 
-合成の型の値を 1 つのセルにどう書くかは決めていない（下の「決めていないこと」）——検査は空でないことだけを見る。
+- **トークンの名前は生成物に書ける形にする**（#1619）——グループの道筋と重ならない（`color.text` と `color.text.primary` を両方置かない。DTCG ではトークンは子を持てない）、
+  `.` を `-` にした名前が重ならない（`a.b-c` と `a-b.c`。描画キットの CSS の名前になる。`typography` は `-font-size` などを足した名前も）。どちらも検査の違反。
+
+### 合成の型
+
+**合成の型の `値` は、DTCG の `$value` と同じ鍵の JSON を 1 つのセルに書く**（#1619 で決めた）。中の値は、上の単純な型のセルと同じ文字列の形（`"1px"`・`"#ccc"`）か、別名の文字列（`"{color.gray.300}"`）。
+`number`・`cubicBezier`・`fontWeight` の数は JSON の数で書く（`1.5`・`[0, 0, 0.58, 1]`・`700`）。セルの全体を別名にしてもよい（`{border.default}`）。生成器が DTCG の形に直す（`references/outputs.md` の「トークン」）。
+
+| 種類 | JSON の形（鍵: 中の値の種類） |
+| --- | --- |
+| `border` | 物。`color`: color・`width`: dimension・`style`: strokeStyle |
+| `transition` | 物。`duration`: duration・`delay`: duration・`timingFunction`: cubicBezier |
+| `shadow` | 物か、物の配列（空でない）。`color`: color・`offsetX`: dimension・`offsetY`: dimension・`blur`: dimension・`spread`: dimension、任意で `inset`: boolean（`true` か `false`） |
+| `gradient` | 物の配列（空でない）。`color`: color・`position`: number（0 以上 1 以下） |
+| `typography` | 物。`fontFamily`: fontFamily（文字列か文字列の配列）・`fontSize`: dimension・`fontWeight`: fontWeight・`letterSpacing`: dimension・`lineHeight`: number |
+| `strokeStyle` | 文字列 `solid`・`dashed`・`dotted`・`double`・`groove`・`ridge`・`outset`・`inset` のどれか（セルにはそのまま `dashed` と書く。JSON の中では `"dashed"`）か、物。`dashArray`: dimension の配列（空でない）・`lineCap`: `round`・`butt`・`square` |
+
+- 鍵は全部書き、ほかの鍵を足さない。中の別名の先は在り、そこに要る種類と同じ `種類` を持つ。どれも検査の違反（`references/review.md` の「機械の検査」）。
+- CSV では JSON の `"` を重ねる（`"{""color"": ""{color.gray.300}"", ""width"": ""1px"", ""style"": ""solid""}"`）——表計算の道具で書けばそのまま入る。
 
 ### 部品（`components.csv`）
 
@@ -208,7 +226,7 @@ screen-spec の初期値は基盤の profile 自身の `profile.csv` の層 `画
 | 決まり | 理由 |
 | --- | --- |
 | **`spec-profile/` の下の名前を重ねない**——`settings.csv` の `名前` は、手で書く profile の名前と違うものにする | 生成器は `spec-profile/<名前>/` を丸ごと作り直す |
-| **生成器は自分の印のある `spec-profile/<名前>/` だけを書き、`--check` もそこだけを比べる。印の無いディレクトリが同じ名前で在れば、書かずに止める** | 手で書いた profile を上書きしない（spec-loop の `build-proposal.py` の印 `.build-proposal` と同じ考え方。印の名前は生成物の子の Issue で決める） |
+| **生成器は自分の印のある `spec-profile/<名前>/` だけを書き、`--check` もそこだけを比べる。印の無いディレクトリが同じ名前で在れば、書かずに止める** | 手で書いた profile を上書きしない（spec-loop の `build-proposal.py` の印 `.build-proposal` と同じ考え方。印は `.design-system`——`references/outputs.md` の「生成器」） |
 | **タグの接頭辞を、版を出すものごとに分ける**——デザインシステムは spec-loop の決まりで `release-v<n>`、ほかは `ui-v<n>`・`infra-v<n>` など。**束（下の「ガイドラインとして一括で渡す」）では、基盤・アーキテクチャ・開発の進め方・画面の層は 1 つの系列（`guide-v<n>` など）になる**——screen-spec は画面の層を基盤の profile と同じタグで読む（screen-spec の `references/profiles.md` の「基盤の profile から引く初期値」）ので、画面の層だけ別の系列にすると届かない | 版を別々に出せる。platform-spec の版の差分は、設定のタグと同じ名前の形（接頭辞・区切り・末尾が同じ）のタグだけを新しい版の候補にする（platform-spec の `scripts/check-profile-diff.py` の `name_shape`）ので、接頭辞の違うタグは混ざらない |
 | 1 つのタグで全部を出してもよい——UI プロファイルの設定のタグを `release-v<n>` にする | 版を揃えたいとき。デザインシステムを上げるたびに UI プロファイルも同じタグになる |
 | **手で書く profile の本文はガイドの文書に書く** | 本文は人が読む世界観の一部で、ガイドのサイトに載る。`spec-profile/` の層の表は `リンク` で指すだけ（上の「ガイドのリポジトリ」） |
@@ -243,12 +261,22 @@ screen-spec の初期値は基盤の profile 自身の `profile.csv` の層 `画
 - **UI プロファイルが同じリポジトリのデザインシステムを名指す**形（#1612）は、別のリポジトリを名指すときと同じ書き方にする——リポジトリを分けたくなったときに書き換えずに済む。
 - リポジトリの CI は、デザインシステムの検査と生成物の `--check` に加えて、手で書く profile の層の表とリンクを確かめる（spec-loop の `external-profile.py` のリンクの検査）。雛形の CI（#1610）で決める。
 
+## 0.2.0 からの移行（0.3.0。#1619）
+
+0.3.0 で検査が受け付ける形を狭めた（版が 0.x なので minor で上げた——このリポジトリの `CLAUDE.md` の「プラグインの更新」）。0.2.0 で 0 か 3 だった表が 1 になったら、次のとおり書き直す:
+
+| 1 になる表 | 書き直し方 |
+| --- | --- |
+| 合成の型の `値` を自由な文字列で書いた（`0 1px 2px #0003`） | 上の「合成の型」の JSON にする（`[{"color": "#00000033", "offsetX": "0px", "offsetY": "1px", "blur": "2px", "spread": "0px"}]`）。`strokeStyle` の決まった文字列（`dashed`）はそのままでよい |
+| トークンの名前がグループの道筋と重なる（`color.text` と `color.text.primary`）・`.` を `-` にした名前が重なる | 片方の名前を変え（`color.text.default`）、別名と部品の仕様の参照も同じ名前に直す。v2 以降なら古い名前の行を `removed.csv` の種類 `トークン` で消す |
+| モードの名前に `/`・`\`・制御文字を使った・大文字小文字だけ違うモードを並べた | `settings.csv` の `モード` と `<トークン>@<モード>` の行の名前を揃えて変える |
+| 数（`number`・`dimension`・`duration`）の桁が多すぎて有限の数にならない・`fontFamily` に空の名前（`,` だけ）か改行がある | 値を直す |
+
 ## 決めていないこと
 
 | 事項 | どこで決めるか |
 | --- | --- |
-| アイコン・画像・フォントのファイルの置き場所 | 生成物の子の Issue |
-| 合成の型（`border`・`shadow`・`typography` など）の値を 1 つのセルにどう書くか | 生成物の子の Issue（DTCG に書くとき） |
+| アイコン・画像・フォントのファイルの置き場所——生成物は表から作るものだけで、ファイルを置く表の列が無い（#1619 で、この段の生成物に含めないと決めた） | 使う必要が出た Issue（フォントを描画キットに埋め込むかは #1614） |
 
 #1618 で決めたもの: テーマ・モード（上の「モード」——鍵にモードを入れる）、`状態` の語彙を足す方法（`settings.csv` の `追加の状態`）、
-機械の検査の基準の値の置き場所（`settings.csv` の `コントラスト比の基準`）。
+機械の検査の基準の値の置き場所（`settings.csv` の `コントラスト比の基準`）。#1619 で決めたもの: 合成の型のセルの形（上の「合成の型」）、生成器の印の名前（`spec-profile/<名前>/.design-system`——`references/outputs.md` の「生成器」）。
