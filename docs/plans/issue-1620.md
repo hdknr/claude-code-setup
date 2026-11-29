@@ -144,12 +144,12 @@ dev-loop の `check-spec-writeback.py`・`formal-sync.py`（`touched`・`rerun`�
 | 項目 | 書くもの |
 | --- | --- |
 | 旧 | 周の base `6da3812872d1e0c55d63d0fc3d42b165b701dcf3`（`git archive` でリポジトリの外に取り出す） |
-| 新 | `46eabc203debc3b229225a1d8f23626154bd3072`（`git archive` で取り出す。その後のコミットは計画ファイルだけ） |
+| 新 | `e348bcae`（`git archive` で取り出す。その後のコミットは計画ファイルだけ）。前に `46eabc20` でも同じ入力で回した（違い 0 件。その後のコミット `e348bcae` は文書と計画だけで回し直した） |
 | 入力の出どころ | 生成——seed 0〜59 で正本の git リポジトリを 60 件作る（`docs/` の下に版 1〜3・画面の表の有無・仕様のケースの有無・形式検査のモデルの記録の有無・drawio の有無・`removed.csv`・`暫定反映`・形に合わない版の名前 `v02`。`CLAUDE.md` は 無い／ほかの行だけ／フェンスの中に `正本のディレクトリ:`／行頭でない `- 正本のディレクトリ:`／`正本の根: x` の 5 つから。サインオフとリリースのタグの有無・タグの後の直し）。各正本に 15 の入口を旧と新の両方で当てる——計 900 組。旧の終了コードは 0・1・2・3 が混ざる（記録の `CODES` の行） |
 | 比べる出力 | 正本のディレクトリを自分で決める入口の全部——spec-loop の `check-signoff.py`・`build-proposal.py`・`check-frozen.py`・`formal-baseline.py target`・`scaffold.py --dry-run`・`scaffold-estimate.py list`・`autopilot-check.py` の `screen_spec_state`・`intake-code.py rows --dry-run`・`review-meeting.py notes`・`render-diagrams.py --check`・`rework-metrics.py`・`init-mkdocs.py`（`--dry-run` と書く形）、dev-loop の `check-spec-writeback.py`・`formal-sync.py` の `find_models`・`base_models`——の終了コード・標準出力と標準エラー・正本の中で足された／変わったファイル（`init-mkdocs.py` は書いた木の全部） |
 | 正規化した項目 | (1) 正本の根と取り出した木のパス（旧と新で場所が違う）。(2) 7〜40 桁の 16 進（git の SHA——同じ seed でもコミットの時刻で違う）。ほかは正規化しない |
 | 回した場所 | リポジトリの外（scratchpad） |
-| 結果 | 900 組のうち違い **0 件**。**入力に入れなかった形**: `CLAUDE.md` が UTF-8 で読めない・ディレクトリ——新はこれを「正本のディレクトリの名前を決められない」として判定していない側で止める（旧は `CLAUDE.md` を読まない）。下の「マージ前の判断」 |
+| 結果 | 900 組のうち違い **0 件**（`e348bcae`・`46eabc20` の両方）。**陽性対照（著者）**: 新の写しの `merge-versions.py` の `CANON_DIR_DEFAULT` を `"doc"` にする変異で、seed 0〜2 の 45 組のうち 37 組が違った（spec-loop の 12 の入口で違いが出る。dev-loop の 2 本は写しを持つので変わらない——変異が原本だけに入るため）。**入力に入れなかった形**: `CLAUDE.md` が UTF-8 で読めない・ディレクトリ——新はこれを「正本のディレクトリの名前を決められない」として判定していない側で止める（旧は `CLAUDE.md` を読まない）。下の「マージ前の判断」 |
 
 ### 承認済みの変更の一覧
 
@@ -157,7 +157,8 @@ dev-loop の `check-spec-writeback.py`・`formal-sync.py`（`touched`・`rerun`�
 
 ## マージ前の判断（線: マージ前の判断 = 推奨で決めて起票（後退・未達を含む））
 
-（関門の後に書く）
+- **（著者が関門の前に見つけたもの）`CLAUDE.md` が UTF-8 で読めない・ディレクトリの正本で、正本のディレクトリを自分で決める入口が判定していない側（2 など）で止まる**——旧は `CLAUDE.md` を読まないので通っていた
+  （示したもの: `printf '\xff\xfe' > CLAUDE.md` の正本で `check-frozen.py --repo` が旧 0・新 2）。推奨で決めた穴 H3 の帰結で、止まる向きの変化。受入基準 6・12 に当たるかは関門の判定を待つ（関門の後に推奨を書く）
 
 ## 未解決の判断・確認待ち
 
@@ -166,7 +167,11 @@ dev-loop の `check-spec-writeback.py`・`formal-sync.py`（`touched`・`rerun`�
 ## 関門の進捗（再開点）
 
 - 割り目（手順 4・6）: 割らない（cruise の周——訊かない）
-- 手順 4: 未着手
+- 手順 4: 済み（実装 `6d897769`・`46eabc20`・`e348bcae`。`check-all.py` は `e348bcae` で緑——109 本中 19 本を回し 90 本は CACHED、その前の回で 105 本の回帰テストが OK）
+- 1 パス目: Verifier と `/code-review` に `e348bcae`（の後の計画ファイルだけのコミット）を渡す。1 パス目の指摘対応の起点: （関門に渡す時点の HEAD を書く）
+- 関門の報告のファイル（1 パス目）: Verifier `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/1620/gate-1620-verifier-1-20261129T080753Z.md`・
+  `/code-review` `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/1620/gate-1620-code-review-1-20261129T080753Z.md`
+- 交絡を潰した手順: 差分テストの陽性対照（上の「差分テスト」の結果）。双子の正本のテストは、行を外した対照で全部の入口が違う結果になることを見る（`test-canon-dir.py`）
 
 ## 既知の限界・決着済みの論点
 
