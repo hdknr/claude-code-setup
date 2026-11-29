@@ -33,10 +33,11 @@ usage: python3 build-outputs.py <正本のディレクトリ> [--check] [--spec-
 - `spec-profile/<名前>/` の中の作らないファイル・ディレクトリと、前の印が並べて今は作らないファイルを消す（モードを減らしたとき）
 - 索引は spec-loop の外部の profile の形（`profile.csv` と層ごとの表。先頭の 3 列は `ID,要約,リンク`）。`リンク` は、散文の頁（`<ID>.md`）があればそのファイルを最後に置いた版、
   無ければその行を最後に置いた版の表——版ごとの置き場所は spec-loop の `merge-versions.py` の `list_files`・`read_rows` で読む（写さない）
-- DTCG は 2025.10 の形——`.` の入れ子・`$type`・`$value`（色は `colorSpace`・`components`・`alpha`・`hex`、寸法と時間は `value`・`unit`）・`$description`。別名は `{…}` のまま。
+- 数は丸めない（色の成分だけ小数 4 桁）。DTCG は 2025.10 の形——`.` の入れ子・`$type`・`$value`（色は `colorSpace`・`components`・`alpha`・`hex`、寸法と時間は `value`・`unit`）・`$description`。別名は `{…}` のまま。
   モードごとに全部のトークンを持つファイルを作り、そのモードの行で置き換える（別名はファイルの中で解ける）
 - 未決定の印のあるセル: 索引はそのまま写す。DTCG は対応する欄にセルの文字列をそのまま書き、`$extensions` の `design-system` の `未決定` に列の名前を並べる。
-  描画キットは CSS の宣言を書かず（トークンと列を名指す注釈だけ。セルの文字列は書かない）、描き方は要素に `data-ds-undecided` を付けてその列の見た目を当てない
+  描画キットは CSS の宣言を書かず（トークンと列を名指す注釈だけ。セルの文字列は書かない）、描き方は、部品の仕様のセルに印があるか、列が指すトークン（別名の先も）の種類か値が
+  どれかのモードで未決定なら、要素に `data-ds-undecided` を付けてその列の見た目を当てない。必須の欄の空も未決定と同じに扱う
 - 描画キット: 外を読まない（`url(`・`@import`・ネットワーク）・大域の名前は `DesignSystemKit` だけ・描く先は渡された要素だけ・表に無い部品・状態は誤りを示す要素を返す・
   HTML に埋め込んでも閉じない（JS の文字列の `<` と行の区切りの文字は `\\u` で書き、CSS の文字列の `<` は `\\3c ` で書く）
 - ファイルを書くのは生成物だけ（spec-loop と検査を読み込むときの `__pycache__` も書かない）
@@ -62,6 +63,7 @@ import json
 import os
 import re
 import sys
+from decimal import Decimal
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -127,11 +129,23 @@ def json_bytes(data) -> bytes:
     return (json.dumps(data, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
 
 
-def num(text_or_number) -> int | float:
-    """数の文字列か数を、整数なら int・そうでなければ float（小数 4 桁まで）に。"""
-    value = float(text_or_number)
+def component(value: float) -> int | float:
+    """色の成分（0〜1）を小数 4 桁まで。整数なら int。丸めるのは色の成分だけ（16 進の 1 段は 1/255 ≒ 0.0039 で、4 桁で元の 16 進に戻る）。"""
     rounded = round(value, 4)
     return int(rounded) if rounded == int(rounded) else rounded
+
+
+def exact(value) -> int | float:
+    """数の文字列（検査を通った形）か JSON の数を、丸めずに数に。整数の形なら int。"""
+    if isinstance(value, (int, float)):
+        return value
+    text = value.strip()
+    return int(text) if re.fullmatch(r"-?[0-9]+", text) else float(text)
+
+
+def decimal_text(value) -> str:
+    """数を CSS に書く文字列に——文字列ならそのまま、数なら JSON の書き方（`0.58`・`1`）。"""
+    return value.strip() if isinstance(value, str) else json.dumps(value)
 
 
 def css_name(token: str) -> str:
@@ -139,7 +153,7 @@ def css_name(token: str) -> str:
 
 
 def css_string(text: str) -> str:
-    out = text.replace("\\", "\\\\").replace('"', '\\"').replace("<", "\\3c ")
+    out = text.replace("\\", "\\\\").replace('"', '\\"').replace("<", "\\3c ").replace("\n", "\\a ").replace("\r", "\\d ")
     return f'"{out}"'
 
 
@@ -186,7 +200,7 @@ class Builder:
 
     def link(self, table: str, key: str, files_last, rows_last) -> str:
         prose = f"{self.chk.DESIGN_DIR}{key}.md"
-        if prose in self.whole.files and prose in files_last:
+        if self.chk.PROSE_ID.fullmatch(key) and prose in self.whole.files and prose in files_last:
             return f"{self.docs.name}/v{files_last[prose]}/{prose}"
         return f"{self.docs.name}/v{rows_last[(table, key)]}/{table}"
 
@@ -243,21 +257,21 @@ class Builder:
             return value
         if kind == "color":
             r, g, b, a = chk.hex_rgba(value)
-            return {"colorSpace": "srgb", "components": [num(r / 255), num(g / 255), num(b / 255)], "alpha": num(a / 255),
+            return {"colorSpace": "srgb", "components": [component(r / 255), component(g / 255), component(b / 255)], "alpha": component(a / 255),
                     "hex": "#%02x%02x%02x" % (r, g, b)}
         if kind in ("dimension", "duration"):
             match = re.fullmatch(r"(-?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+))([a-z]+)", value)
-            return {"value": num(match.group(1)), "unit": match.group(2)}
+            return {"value": exact(match.group(1)), "unit": match.group(2)}
         if kind == "number":
-            return num(value)
+            return exact(value)
         if kind == "fontWeight":
             return int(value) if isinstance(value, int) or re.fullmatch(r"[0-9]+", str(value)) else value
         if kind == "fontFamily":
             families = families_of(value)
             return families[0] if len(families) == 1 else families
         if kind == "cubicBezier":
-            numbers = value if isinstance(value, list) else [float(p) for p in value.strip()[1:-1].split(",")]
-            return [num(n) for n in numbers]
+            numbers = value if isinstance(value, list) else [p.strip() for p in value.strip()[1:-1].split(",")]
+            return [exact(n) for n in numbers]
         return value  # boolean・strokeStyle の文字列
 
     def dtcg_composite(self, kind: str, data):
@@ -282,7 +296,7 @@ class Builder:
         tree: dict = {}
         for key, raw, decided in self.token_rows(mode):
             token: dict = {}
-            open_columns = open_cells(decided, ("種類", "値")) + [c for c in ("説明",) if c not in decided]
+            open_columns = open_cells(decided, ("種類", "値", "説明"))
             kind = decided.get("種類")
             token["$type"] = raw["種類"] if "種類" in open_columns else kind
             if "値" in open_columns or "種類" in open_columns:
@@ -291,7 +305,7 @@ class Builder:
                 token["$value"] = self.dtcg_composite(kind, self.chk.parse_composite(kind, decided["値"]))
             else:
                 token["$value"] = self.dtcg_simple(kind, decided["値"])
-            description = raw["説明"] if "説明" not in decided else decided["説明"]
+            description = raw["説明"] if "説明" in open_columns else decided["説明"]
             if description:
                 token["$description"] = description
             if open_columns:
@@ -312,14 +326,14 @@ class Builder:
         if kind in ("color", "dimension", "duration"):
             return value
         if kind == "number":
-            return str(num(value))
+            return decimal_text(value)
         if kind == "fontWeight":
             return str(FONT_WEIGHT_NUMBERS[value]) if isinstance(value, str) and value in FONT_WEIGHT_NUMBERS else str(int(value))
         if kind == "fontFamily":
             return ", ".join(f if f in GENERIC_FAMILIES else css_string(f) for f in families_of(value))
         if kind == "cubicBezier":
-            numbers = value if isinstance(value, list) else [float(p) for p in value.strip()[1:-1].split(",")]
-            return "cubic-bezier(" + ", ".join(str(num(n)) for n in numbers) + ")"
+            numbers = value if isinstance(value, list) else [p.strip() for p in value.strip()[1:-1].split(",")]
+            return "cubic-bezier(" + ", ".join(decimal_text(n) for n in numbers) + ")"
         if kind == "strokeStyle":
             return value if isinstance(value, str) else None
         return None
@@ -355,7 +369,7 @@ class Builder:
                     stops.append(self.css_simple(kind, item))
                     continue
                 position = item["position"]
-                shown = f"calc({self.css_simple('number', position)} * 100%)" if isinstance(position, str) else f"{num(position * 100)}%"
+                shown = f"calc({self.css_simple('number', position)} * 100%)" if isinstance(position, str) else f"{decimal_text(exact(str(Decimal(str(position)) * 100)))}%"
                 stops.append(f"{self.css_simple('color', item['color'])} {shown}")
             return ", ".join(stops)
         return None
@@ -415,13 +429,38 @@ class Builder:
         ]
         return ("\n".join(out) + "\n").encode("utf-8")
 
-    def spec_styles(self, decided: dict[str, str], kinds: dict[str, str | None]) -> list[list[str]]:
+    def token_open(self, name: str) -> bool:
+        """トークン（別名の先も辿る）の種類か値が、どれかのモードで未決定か空か——描き方はその列の見た目を当てない。"""
+        for mode in [None] + self.other_modes:
+            rows = {key: decided for key, _, decided in self.token_rows(mode)}
+            seen: set[str] = set()
+            current: str | None = name
+            while current is not None and current not in seen:
+                seen.add(current)
+                cells = rows.get(current)
+                if cells is None:
+                    break
+                if open_cells(cells, ("種類", "値")):
+                    return True
+                current = self.chk.cell_alias(cells.get("種類"), cells["値"])
+        return False
+
+    def spec_styles(self, decided: dict[str, str], kinds: dict[str, str | None], open_columns: list[str]) -> list[list[str]]:
+        """部品の仕様の行の見た目。指すトークンが未決定なら、その列を `open_columns` に足して見た目を当てない。"""
         styles = []
+
+        def usable(column: str, token: str) -> bool:
+            if self.token_open(token):
+                if column not in open_columns:
+                    open_columns.append(column)
+                return False
+            return True
+
         for column, prop in (("文字色", "color"), ("背景色", "background-color")):
-            if decided.get(column):
+            if decided.get(column) and usable(column, decided[column]):
                 styles.append([prop, f"var({css_name(decided[column])})"])
         border = decided.get("枠線")
-        if border:
+        if border and usable("枠線", border):
             kind = kinds.get(border)
             if kind == "border":
                 styles.append(["border", f"var({css_name(border)})"])
@@ -430,6 +469,8 @@ class Builder:
             elif kind == "strokeStyle":
                 styles.append(["border-style", f"var({css_name(border)})"])
         for other in self.chk.split(decided.get(self.chk.OTHER_TOKENS)):
+            if not usable(self.chk.OTHER_TOKENS, other):
+                continue
             kind = kinds.get(other)
             if kind == "shadow":
                 styles.append(["box-shadow", f"var({css_name(other)})"])
@@ -449,8 +490,9 @@ class Builder:
         for key, raw in self.raw[chk.SPECS].items():
             decided = self.rows[chk.SPECS][key]
             open_columns = [c for c in chk.COLUMNS[chk.SPECS] if c not in decided]
+            styles = self.spec_styles(decided, kinds, open_columns)
             specs.append({"component": raw["部品ID"], "variation": raw["バリエーション"], "state": raw["状態"],
-                          "styles": self.spec_styles(decided, kinds), "undecided": open_columns})
+                          "styles": styles, "undecided": open_columns})
         return {"components": components, "specs": specs}
 
     def kit_js(self) -> bytes:
@@ -476,17 +518,12 @@ def open_cells(decided: dict[str, str], columns: tuple[str, ...]) -> list[str]:
     return [c for c in columns if not decided.get(c)]
 
 
+CHK = None  # `main` が読み込んだ検査（`families_of` が読み方を借りる）
+
+
 def families_of(value) -> list[str]:
-    """fontFamily の値（`,` で区切った文字列か、文字列の配列）を名前の並びに。名前を囲む引用符は外す。"""
-    items = value if isinstance(value, list) else next(csv.reader([value], skipinitialspace=True))
-    out = []
-    for item in items:
-        item = item.strip()
-        if len(item) >= 2 and item[0] == item[-1] and item[0] in "'\"":
-            item = item[1:-1]
-        if item:
-            out.append(item)
-    return out
+    """fontFamily の値（`,` で区切った文字列か、文字列の配列）を名前の並びに——読み方は検査の `font_families`（写さない）。"""
+    return list(value) if isinstance(value, list) else CHK.font_families(value)
 
 
 KIT_JS_TEMPLATE = """/* 描画キットの描き方（design-system の build-outputs.py が component-specs.csv から作る。手で直さない）。外を読まない・大域の名前は {{GLOBAL}} だけ */
@@ -679,8 +716,9 @@ def main(argv: list[str]) -> int:
     if not docs.is_dir():
         print(f"{docs}: ディレクトリが無い——判定していない", file=sys.stderr)
         return 2
+    global CHK
     try:
-        chk = _load("check_design_system", HERE / "check-design-system.py")
+        chk = CHK = _load("check_design_system", HERE / "check-design-system.py")
     except (OSError, SyntaxError, ImportError) as e:
         print(f"{HERE / 'check-design-system.py'}: 検査を読み込めない（{e}）——判定していない", file=sys.stderr)
         return 2

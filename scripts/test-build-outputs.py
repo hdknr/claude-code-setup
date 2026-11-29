@@ -576,6 +576,51 @@ def s_kit(script: str | None = None) -> list[str]:
     return p
 
 
+MORE_FILES = T.base(
+    TOK=T.tokens(row("n.tiny", "基本", "number", "0.00004", "小さい数", "Q-001"), row("d.half", "基本", "dimension", "0.03125rem", "半分", "Q-001"),
+                 row("color.undecided", "基本", "color", "未定（Q-002）", "決めていない色", "Q-001"), row("color.nodesc", "基本", "color", "#123456", "", "Q-001"),
+                 row("color.via", "基本", "color", "{color.undecided}", "未定を指す", "Q-001"),
+                 row("font.quoted", "基本", "fontFamily", "\"A, B\", serif", "引用符の中の ,", "Q-001")),
+    CS=T.specs("CS-004,CMP-001,primary,選択,color.via,color.button.bg,,,Enter で押す,button,Q-001"),
+    **{"v1/requirements/design/RUL-001.md": "# 規則の頁\n\n本文（Q-001）\n"},
+)
+
+
+def kit_data(repo: Path) -> dict:
+    text = (repo / "kit/kit.js").read_text(encoding="utf-8")
+    return json.loads(re.search(r"^  var DATA = (.*);$", text, re.M).group(1))
+
+
+def s_more(script: str | None = None) -> list[str]:
+    """1 パス目の関門の指摘（#1619）: 数を丸めない・空の説明・未決定を指すトークン・規則の散文・引用符の中の ,。"""
+    p = []
+    c = Case(script, MORE_FILES)
+    try:
+        proc = c.run()
+        if proc.returncode != 0:
+            return [f"作る: {say(proc)}"]
+        light = tokens_json(c.repo)
+        if (at(light, "n.tiny") or {}).get("$value") != 4e-05 or (at(light, "d.half") or {}).get("$value") != {"value": 0.03125, "unit": "rem"}:
+            p.append(f"数を丸めた: {at(light, 'n.tiny')} {at(light, 'd.half')}")
+        css = (c.repo / "kit/kit.css").read_text(encoding="utf-8")
+        if "--n-tiny: 0.00004;" not in css or "--d-half: 0.03125rem;" not in css or '--font-quoted: "A, B", serif;' not in css:
+            p.append("CSS の数か fontFamily がセルと違う")
+        if (at(light, "font.quoted") or {}).get("$value") != ["A, B", "serif"]:
+            p.append(f"引用符の中の , で割った: {at(light, 'font.quoted')}")
+        nodesc = at(light, "color.nodesc") or {}
+        if "$description" in nodesc or nodesc.get("$extensions") != {"design-system": {"未決定": ["説明"]}}:
+            p.append(f"空の説明を未決定に並べない: {nodesc}")
+        spec = next((s for s in kit_data(c.repo)["specs"] if s["state"] == "選択"), {})
+        if "文字色" not in spec.get("undecided", []) or any(prop == "color" for prop, _ in spec.get("styles", [])):
+            p.append(f"未決定のトークンを指す列に見た目を当てた: {spec}")
+        rules = (c.repo / GEN / "rules.csv").read_text(encoding="utf-8")
+        if f"{CANON}/v1/requirements/design/data/rules.csv" not in rules or "RUL-001.md" in rules:
+            p.append(f"規則の行が散文を指した: {rules!r}")
+    finally:
+        c.close()
+    return p
+
+
 # ---- 原本との突き合わせ（A11）
 
 def compare_refs(text: str, mod, chk) -> list[str]:
@@ -671,8 +716,9 @@ def rand_composite(rng: random.Random, kind: str, chk):
     return data
 
 
-def random_files(rng: random.Random, chk) -> tuple[dict[str, str], dict[str, tuple[str, str]], list[str]]:
-    """(正本のファイル, トークン → (種類, 既定のモードのセル), モード)。"""
+def random_files(rng: random.Random, chk) -> tuple[dict[str, str], dict[str, tuple[str, str]], list[str], dict]:
+    """(正本のファイル, トークン → (種類, 既定のモードのセル), モード, (モード, トークン) → そのモードの行のセル)。
+    どの例にも成分が 128 を超える色（`r.fixed`）を 1 つ置く——成分の割り方を誤る変異が、例の色の偶然に依らず見えるように。"""
     names: list[str] = []
     size = rng.randint(3, 14)
     while len(names) < size:
@@ -683,11 +729,14 @@ def random_files(rng: random.Random, chk) -> tuple[dict[str, str], dict[str, tup
             continue
         names.append(name)
     modes = rng.choice([[], ["ライト", "ダーク"], ["既定", "夜", "高コントラスト"]])
-    rows, cells = [], {}
+    names = ["r.fixed"] + [n for n in names if n != "r.fixed" and not n.startswith("r.fixed.")]
+    rows, cells, mode_cells = [], {}, {}
     for i, name in enumerate(names):
-        kind = rng.choice(chk.SIMPLE_TYPES + chk.COMPOSITE_TYPES)
+        kind = "color" if name == "r.fixed" else rng.choice(chk.SIMPLE_TYPES + chk.COMPOSITE_TYPES)
         same = [n for n in names[:i] if cells[n][0] == kind]
-        if same and rng.random() < 0.35:
+        if name == "r.fixed":
+            value = "#80ff7f"
+        elif same and rng.random() < 0.35:
             value = "{" + rng.choice(same) + "}"
         elif kind in chk.COMPOSITE_TYPES:
             data = rand_composite(rng, kind, chk)
@@ -698,9 +747,24 @@ def random_files(rng: random.Random, chk) -> tuple[dict[str, str], dict[str, tup
         rows.append(row(name, "基本", kind, value, rng.choice(["説明", "説明, 「引用」\"と\"", "Ünïcødé ✓"]), "Q-001"))
         for mode in modes[1:]:
             if kind == "color" and rng.random() < 0.5:
-                rows.append(row(f"{name}@{mode}", "基本", kind, rand_simple(rng, kind), f"{mode}の値", "Q-001"))
+                mode_cells[(mode, name)] = rand_simple(rng, kind)
+                rows.append(row(f"{name}@{mode}", "基本", kind, mode_cells[(mode, name)], f"{mode}の値", "Q-001"))
     settings = "項目,値\n名前,acme-ds\n表示名,ACME\n" + (f"モード,{'、'.join(modes)}\n" if modes else "") + "コントラスト比の基準,4.5\n"
-    return T.base(TOK=T.tokens(*rows), SET=settings), cells, modes
+    return T.base(TOK=T.tokens(*rows), SET=settings), cells, modes, mode_cells
+
+
+def components_of(cell: str) -> list:
+    """16 進のセルから、DTCG の `components` と `alpha` を本体とは別に作る（0〜1 を小数 4 桁。整数なら int）。"""
+    digits = cell[1:].lower()
+    if len(digits) in (3, 4):
+        digits = "".join(ch * 2 for ch in digits)
+    digits += "ff" if len(digits) == 6 else ""
+
+    def four(c: int):
+        text = f"{c / 255:.4f}".rstrip("0").rstrip(".")
+        return int(text) if "." not in text else float(text)
+    channels = [int(digits[i:i + 2], 16) for i in range(0, 8, 2)]
+    return [[four(c) for c in channels[:3]], four(channels[3])]
 
 
 def hex_back(value: dict) -> tuple[str, int]:
@@ -721,7 +785,7 @@ def test_properties(script: str | None = None, seed: int | None = None, examples
     chk = load(PLUGIN / "scripts" / "check-design-system.py", "check_design_system_r")
     failures = []
     for n in range(examples):
-        files, cells, modes = random_files(rng, chk)
+        files, cells, modes, mode_cells = random_files(rng, chk)
         first = Case(script, files)
         second = Case(script, files)
         try:
@@ -743,11 +807,13 @@ def test_properties(script: str | None = None, seed: int | None = None, examples
                         break
                     value = token["$value"]
                     if isinstance(value, str) and value.startswith("{"):
-                        if not (at(tree, value[1:-1]) or {}).get("$value"):
+                        if "$value" not in (at(tree, value[1:-1]) or {}):
                             failures.append(f"test_dtcg_roundtrip_A7 例 {n}（seed {seed}）: {name} の別名 {value} がファイルの中で解けない")
-                    elif kind == "color" and mode is None:
-                        if hex_back(value) != expand(cell) or value["hex"] != expand(cell)[0]:
-                            failures.append(f"test_dtcg_roundtrip_A7 例 {n}（seed {seed}）: {name} {cell} → {value}")
+                    elif kind == "color":
+                        cell = mode_cells.get((mode, name), cell)
+                        want = components_of(cell)
+                        if hex_back(value) != expand(cell) or value["hex"] != expand(cell)[0] or [value["components"], value["alpha"]] != want:
+                            failures.append(f"test_dtcg_roundtrip_A7 例 {n}（seed {seed}）: {name}（モード {mode}） {cell} → {value}（成分の期待 {want}）")
                 if failures:
                     break
             if failures:
@@ -761,7 +827,8 @@ def test_properties(script: str | None = None, seed: int | None = None, examples
 
 # ---- 変異
 
-SCENARIOS = {"basic": s_basic, "violation": s_violation, "protect": s_protect, "stale": s_stale, "links": s_links, "codes": s_codes, "kit": s_kit}
+SCENARIOS = {"basic": s_basic, "violation": s_violation, "protect": s_protect, "stale": s_stale, "links": s_links, "codes": s_codes, "kit": s_kit,
+             "more": s_more}
 MUTATIONS = [
     ("違反でも作る", "    if code == 1:\n        print(\"検査の違反がある", "    if code == 99:\n        print(\"検査の違反がある", ["violation"]),
     ("印の無いディレクトリに書く", "            if entries:\n                raise Stop(", "            if False:\n                raise Stop(", ["protect"]),
@@ -772,16 +839,20 @@ MUTATIONS = [
     ("余分なファイルを古いと言わない", "    stale += [f\"{rel}: 生成器のディレクトリの中の作らないもの\" for rel in extra]", "    stale += []", ["stale"]),
     ("前の印のファイルを古いと言わない", "    stale += [f\"{rel}: 前の印が並べたが、今は作らない\" for rel in listed if rel not in outputs and (out_root / rel).exists()]", "    stale += []", ["stale"]),
     ("表のリンクを表のファイルの最後の版にする", "        return f\"{self.docs.name}/v{rows_last[(table, key)]}/{table}\"", "        return f\"{self.docs.name}/v{files_last[table]}/{table}\"", ["links"]),
-    ("散文の頁を指さない", "        if prose in self.whole.files and prose in files_last:", "        if False:", ["links"]),
+    ("散文の頁を指さない", "        if self.chk.PROSE_ID.fullmatch(key) and prose in self.whole.files and prose in files_last:", "        if False:", ["links"]),
     ("モードの行で置き換えない", "                chosen = f\"{key}{mark}{mode}\"", "                chosen = key", ["basic"]),
     ("未決定の列を並べない", "                token[\"$extensions\"] = {EXTENSION: {UNDECIDED: open_columns}}", "                pass", ["basic"]),
     ("CSS の既定でないモードを違う値だけにする", "            out += self.css_block(mode)", "            out += [l for l in self.css_block(mode) if l not in self.css_block(self.default_mode)]", ["basic"]),
     ("JS の < を埋め込みのまま", "    return text.replace(\"<\", \"\\\\u003c\")", "    return text.replace(\"<\", \"<\")", ["kit"]),
     ("CSS の文字列の < を埋め込みのまま", ".replace(\"<\", \"\\\\3c \")", ".replace(\"<\", \"<\")", ["kit"]),
-    ("dimension の単位を落とす", "            return {\"value\": num(match.group(1)), \"unit\": match.group(2)}", "            return {\"value\": num(match.group(1))}", ["basic"]),
+    ("dimension の単位を落とす", "            return {\"value\": exact(match.group(1)), \"unit\": match.group(2)}", "            return {\"value\": exact(match.group(1))}", ["basic"]),
     ("名前が未定でも作る", "    if not builder.name:", "    if False:", ["codes"]),
     ("正本のディレクトリの名前を見ない", "    if canon != docs.name:", "    if False:", ["codes"]),
     ("__pycache__ を書く", "sys.dont_write_bytecode = True  # 検査と", "sys.dont_write_bytecode = False  # 検査と", ["basic"]),
+    ("数を色の成分と同じく丸める", "            return {\"value\": exact(match.group(1)), \"unit\": match.group(2)}", "            return {\"value\": component(exact(match.group(1))), \"unit\": match.group(2)}", ["more"]),
+    ("空の説明を未決定に並べない", "            open_columns = open_cells(decided, (\"種類\", \"値\", \"説明\"))", "            open_columns = open_cells(decided, (\"種類\", \"値\"))", ["more"]),
+    ("未決定のトークンを指す列に見た目を当てる", "            if self.token_open(token):", "            if False:", ["more"]),
+    ("規則の行も散文を指す", "        if self.chk.PROSE_ID.fullmatch(key) and prose in self.whole.files", "        if prose in self.whole.files", ["more"]),
 ]
 NODE_MUTATIONS = [
     ("表に無い部品の仕様を既定で描く", "    if (spec === null) {", "    if (false) {", ["kit"]),
@@ -790,7 +861,7 @@ NODE_MUTATIONS = [
 PROPERTY_MUTATIONS = [
     ("作るたびに違うバイト", "    return (json.dumps(data, ensure_ascii=False, indent=2) + \"\\n\").encode(\"utf-8\")",
      "    return (json.dumps(data, ensure_ascii=False, indent=2) + str(os.getpid()) + \"\\n\").encode(\"utf-8\")"),
-    ("色の成分の割り方を誤る", "num(g / 255)", "num(g / 256)"),
+    ("色の成分の割り方を誤る", "component(g / 255)", "component(g / 256)"),
 ]
 
 

@@ -296,6 +296,12 @@ CASES += [
     ("CSS の名前が重なる: 1", base(TOK=tokens("space-2,基本,dimension,9px,余白,Q-001")), 1, ["space-2・space.2 は描画キットの CSS の名前 --space-2 が重なる"], [], ()),
     ("typography の CSS の名前が重なる: 1", base(TOK=tokens(COMPOSITES[5], "type.body-font-size,基本,dimension,9px,大きさ,Q-001")), 1, ["CSS の名前 --type-body-font-size が重なる"], [], ()),
     ("モードの名前に /: 1", base(SET=DARK.replace("ライト、ダーク", "ライト、ダーク/夜")), 1, ["モードの名前に空白・@・{}・.・/・\\ を使わない（ダーク/夜）"], [], ()),
+    # ---- #1619 の 1 パス目の関門の指摘（検査が通して生成器が作れない形）
+    ("大文字小文字だけ違うモード: 1", base(SET=DARK.replace("ライト、ダーク", "ライト、Dark、dark")), 1, ["大文字小文字・Unicode の正規化だけ違うモードがある"], [], ()),
+    ("数の桁が多すぎる: 1", base(TOK=tokens("n.big,基本,number," + "9" * 400 + ",大きい,Q-001")), 1, ["n.big 値:", "は種類 number の形でない"], [], ()),
+    ("fontFamily に改行: 1", base(TOK=tokens(row_of("font.nl", "基本", "fontFamily", "Foo\nBar", "改行", "Q-001"))), 1, ["font.nl 値:"], [], ()),
+    ("fontFamily が , だけ: 1", base(TOK=tokens(row_of("font.comma", "基本", "fontFamily", ",", "空", "Q-001"))), 1, ["font.comma 値:"], [], ()),
+    ("合成の型の JSON の文字列の別名: 1", base(TOK=tokens(COMPOSITES[9], comp("stroke.alias", "strokeStyle", '"{stroke.plain}"'))), 1, ["stroke.alias 値: 別名はセルの全体を {} で包んで書く"], [], ()),
 ]
 CASE_NAMES = [c[0] for c in CASES]
 assert len(set(CASE_NAMES)) == len(CASE_NAMES), "試料の名前が重なる"
@@ -638,6 +644,10 @@ MUTATIONS = [
     ("合成の型の中の別名の種類を見ない", "                if other and other != sub:", "                if False:", ["合成の型の中の別名の種類が違う: 1"]),
     ("グループと重なるトークンを通す", "                if prefix in known:", "                if False:", ["グループと重なるトークン: 1"]),
     ("CSS の名前の重なりを通す", "            if len(same) > 1:", "            if False:", ["CSS の名前が重なる: 1", "typography の CSS の名前が重なる: 1"]),
+    ("大文字小文字だけ違うモードを通す", "        elif len({unicodedata.normalize(\"NFC\", m).casefold() for m in modes}) != len(modes):", "        elif False:", ["大文字小文字だけ違うモード: 1"]),
+    ("有限の数かを見ない", "        return math.isfinite(float(re.sub(", "        return True or math.isfinite(float(re.sub(", ["数の桁が多すぎる: 1"]),
+    ("fontFamily の名前を読まない", "        return families_ok(value)\n    return True", "        return bool(value.strip())\n    return True", ["fontFamily に改行: 1", "fontFamily が , だけ: 1"]),
+    ("合成の型の JSON の文字列の別名を通す", "        if isinstance(data, str) and ALIAS.fullmatch(data):\n            self.report.violations.append(", "        if False:\n            self.report.violations.append(", ["合成の型の JSON の文字列の別名: 1"]),
     ("typography の項目の名前を数えない", "                for prop in TYPOGRAPHY_CSS:\n                    by_css", "                for prop in ():\n                    by_css", ["typography の CSS の名前が重なる: 1"]),
     ("既定のモードの行を通す", "                if mode not in modes[1:] and not settings[\"modes_open\"]:", "                if mode not in modes and not settings[\"modes_open\"]:", ["既定のモードの行: 1"]),
     ("未決定のモードでもモードの行を当てる", "                if mode not in modes[1:] and not settings[\"modes_open\"]:", "                if mode not in modes[1:]:", ["未決定のモードに頼るモードの行: 3"]),

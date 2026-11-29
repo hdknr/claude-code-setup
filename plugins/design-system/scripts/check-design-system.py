@@ -39,7 +39,8 @@ screen-spec の語彙（項目の種類・`web-spa` の「誰が決めるか」�
 - トークン: 別名（値の全体を `{}` で包んだ名前）の行き先が無い・別名にモードを書く・別名が循環する・別名の先と `種類` が違う・`種類` と値の形が合わない（単純な型）を違反にする
 - 合成の型（`COMPOSITE_KEYS`・`strokeStyle`）: 値が JSON で読めない・型ごとの鍵が足りないか知らない鍵がある・中の値の形が違う・中の別名の行き先が無いか、そこに要る種類と違う・別名にモードを書く、を違反にする（#1619）
 - 生成物に書けない名前: グループの道筋と重なるトークン（`a.b` と `a.b.c`）・描画キットの CSS の名前（`.` を `-` にしたもの）が重なるトークン（`a.b-c` と `a-b.c`）を違反にする（#1619）。
-  モードの名前に `/`・`\\`・制御文字を使えば違反（生成器のファイルの名前になる）
+  モードの名前に `/`・`\\`・制御文字を使う・大文字小文字と Unicode の正規化だけ違うモードを並べると違反（生成器のファイルの名前になる）。
+  単純な型の数（`number`・`dimension`・`duration`）が有限の数でない（桁が多すぎる）・`fontFamily` に空の名前か行を割る文字がある・合成の型のセルを JSON の文字列の別名で書く、も違反
 - 検査が 0 か 3 を返したら、生成器（`build-outputs.py`）は作れる——生成器が自分で止まるのは名前が決まらないときと、置き場所の印の決まり（`references/outputs.md`）だけ
 - モードの行（`<トークン>@<モード>`）: 元のトークンが無い・モードが `settings.csv` の `モード` に無いか既定（最初）のモード・元と `層` か `種類` が違うを違反にする
 - 部品: `名前` の形と重なりを見る。部品の仕様: `部品ID` が無い・`文字色`・`背景色`・`枠線`・`ほかのトークン` が無いトークンを指す・`文字色`・`背景色` の `種類` が `color` でない・
@@ -74,9 +75,11 @@ import csv
 import importlib.util
 import io
 import json
+import math
 import os
 import re
 import sys
+import unicodedata
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -325,7 +328,11 @@ def cell_alias(kind: str | None, value: str) -> str | None:
 def simple_ok(kind: str, value: str) -> bool:
     """単純な型のセルの値の形（`references/tree.md` の「トークン」の表）。"""
     if kind in VALUE_SHAPES:
-        return VALUE_SHAPES[kind].fullmatch(value) is not None
+        if VALUE_SHAPES[kind].fullmatch(value) is None:
+            return False
+        if kind == "color":
+            return True
+        return math.isfinite(float(re.sub(r"[a-z]+$", "", value)))  # 桁の多すぎる数（`9` を 400 個）は DTCG・CSS に書けない
     if kind == "fontWeight":
         return value in FONT_WEIGHTS or (re.fullmatch(r"[0-9]+", value) is not None and 1 <= int(value) <= 1000)
     if kind == "cubicBezier":
@@ -336,8 +343,35 @@ def simple_ok(kind: str, value: str) -> bool:
             return False
         return bezier_ok(numbers)
     if kind == "fontFamily":
-        return bool(value.strip())
+        return families_ok(value)
     return True
+
+
+def font_families(value: str) -> list[str]:
+    """fontFamily のセル（`,` で区切った名前。名前を `"`・`'` で囲んでよい）を名前の並びに。生成器（`build-outputs.py`）も読み込む。"""
+    names, current, quote = [], "", None
+    for ch in value:
+        if quote:
+            if ch == quote:
+                quote = None
+            else:
+                current += ch
+        elif ch in "\"'" and not current.strip():
+            quote, current = ch, ""
+        elif ch == ",":
+            names.append(current.strip())
+            current = ""
+        else:
+            current += ch
+    names.append(current.strip())
+    return names
+
+
+def families_ok(value) -> bool:
+    """名前が 1 つ以上あり、どれも空でなく、行を割る文字・制御文字を含まない（CSS の文字列と DTCG に書ける）。"""
+    names = font_families(value) if isinstance(value, str) else value
+    return (isinstance(names, list) and bool(names)
+            and all(isinstance(n, str) and n.strip() and not re.search(r"[\x00-\x1f\x7f\u2028\u2029\x85]", n) for n in names))
 
 
 def bezier_ok(numbers: object) -> bool:
@@ -358,12 +392,11 @@ def sub_value(kind: str, value: object, problems: list[str], aliases: list[tuple
     if kind in ("color", "dimension", "duration"):
         ok = isinstance(value, str) and simple_ok(kind, value)
     elif kind == "number":
-        ok = is_number(value)
+        ok = is_number(value)  # JSON の数（`json.loads` は桁の多すぎる小数を inf にする——is_number が落とす）
     elif kind == "fontWeight":
         ok = (isinstance(value, str) and value in FONT_WEIGHTS) or (isinstance(value, int) and not isinstance(value, bool) and 1 <= value <= 1000)
     elif kind == "fontFamily":
-        ok = (isinstance(value, str) and bool(value.strip())) or (
-            isinstance(value, list) and bool(value) and all(isinstance(v, str) and v.strip() for v in value))
+        ok = families_ok(value)
     elif kind == "cubicBezier":
         ok = bezier_ok(value)
     elif kind == "boolean":
@@ -689,6 +722,9 @@ class Checker:
             self.report.violations.append(f"{SETTINGS} {MODES_KEY}: モードの名前に空白・@・{{}}・.・/・\\ を使わない（{'・'.join(bad)}）")
         if len(set(modes)) != len(modes):
             self.report.violations.append(f"{SETTINGS} {MODES_KEY}: 同じモードが 2 つある")
+        elif len({unicodedata.normalize("NFC", m).casefold() for m in modes}) != len(modes):
+            # 大文字小文字を区別しない FS（macOS・Windows の既定）では、生成器のモードごとのファイルが同じファイルになる（#1619）
+            self.report.violations.append(f"{SETTINGS} {MODES_KEY}: 大文字小文字・Unicode の正規化だけ違うモードがある（{'・'.join(modes)}）")
         out["modes"] = modes
         states = split(decided.get(STATES_KEY))
         fixed = [s for s in states if s in STATES]
@@ -794,6 +830,9 @@ class Checker:
             data = parse_composite(kind, value)
         except ValueError:
             self.report.violations.append(f"{where} 値: 種類 {kind} の値は JSON で書く（references/tree.md の「合成の型」）: {value!r}")
+            return
+        if isinstance(data, str) and ALIAS.fullmatch(data):
+            self.report.violations.append(f"{where} 値: 別名はセルの全体を {{}} で包んで書く（JSON の文字列 {value!r} にしない——循環の検査が辿れない）")
             return
         problems: list[str] = []
         aliases: list[tuple[str, str]] = []
