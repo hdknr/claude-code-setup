@@ -566,6 +566,10 @@ jobs:
       - name: design-system のドキュメントの頁の生成器とフックのテスト（#1611）
         run: python3 scripts/test-build-site.py
 
+      # 本体は plugins/design-system/scripts/domain-rules.py（本物の spec-loop と並べ、profile は一時の git リポジトリにタグを付けて作る。本物の build-outputs.py の索引にも当てる）。
+      - name: design-system の Domain Checker の照合先の一覧のテスト（#1605）
+        run: python3 scripts/test-domain-rules.py
+
       # 本体は plugins/design-system/scripts/check-design-review.py と check-design-system.py の指摘の表の候補（本物の spec-loop と並べ、関門 design-gate.py まで回す）。
       - name: design-system のレビューの記録の検査と抜ける条件のテスト（#1621）
         run: python3 scripts/test-check-design-review.py
