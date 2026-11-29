@@ -9,6 +9,7 @@ usage: python3 check-design-review.py {check|exit} <正本のディレクトリ>
 
 - 記録はガイドのリポジトリの根の `design-review/`（正本のディレクトリの隣）——作業中の版（`--version` で名指しもできる）の `v<n>.csv`（実行の記録）と `v<n>-findings.csv`（指摘の表）。
 - `check`——2 つの表の形を見る。`exit`——形に加えて、`check-design-system.py` を読み込んでいまの表に当て直し、抜ける条件を全部見る。
+- 作業中の版は、正本のディレクトリの版のうち番号が最大のもの。版の名前は git の index の綴りで読む（`check-design-system.py` の `Checker.placed()`・spec-loop の `merge-versions.py` と同じ）。
 - spec-loop は `check-design-system.py` と同じ順で見つけ、版の範囲を確かめる（Q&A の番号の形・反映した状態・版の見つけ方を spec-loop から読む）。
 - **ファイルを 1 つも書かない。Q&A の番号を振らない**（spec-loop を読み込むときの `__pycache__` も書かない）。標準ライブラリだけを使う。
 
@@ -286,7 +287,11 @@ def main(argv: list[str]) -> int:
         return 4
     problems: list[str] = []
     try:
-        versions = checker.versions.find_versions(docs, problems, None)
+        # 版の名前は git の index の綴りで読む（`Checker.placed()`・spec-loop の `merge-versions.py` と同じ。#276）——
+        # 大文字小文字を区別しない FS でディスクの上だけ `V2/` になった版を数え落とさない
+        found = checker.versions.tracked(docs)
+        index = None if found is None else found[0].get((), set())
+        versions = checker.versions.find_versions(docs, problems, index)
     except checker.versions.Unreadable as e:
         print(f"{e}——判定していない", file=sys.stderr)
         return 2

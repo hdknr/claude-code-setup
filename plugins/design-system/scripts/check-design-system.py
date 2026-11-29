@@ -53,7 +53,7 @@ screen-spec の語彙（項目の種類・`web-spa` の「誰が決めるか」�
   （基準の項目を書いていないときだけ。数えるのは計算できた部品の仕様の行）・部品に `フォーカス`・`無効` の状態の行が無い・`キーボード操作`・`読み上げ` が空・どの部品の仕様からも参照されない `部品` の層のトークン・どのパターンからも使われない部品・
   `確かめ方` が `機械` なのに検査の名前（`MACHINE_CHECKS`）を持たない規則
 - 判定役の指摘の表（作業中の版の `design-review/v<n>-findings.csv`。正本のディレクトリの隣。#1621）があれば、`振り分け` が共有か内部の Q&A 表の候補で `Q&A` が空の行を起票の候補に出し
-  （起票する表と、番号をその行の `Q&A` の列に書くことを添える）、`Q&A` に番号のある行は `根拠` と同じに Q&A 表に照らす（無ければ違反・反映していなければ警告）。表が無ければ何も見ない。
+  （起票する表と、番号をその行の `Q&A` の列に書くことを添える）、`Q&A` に番号のある行は Q&A 表に照らす（無ければ `根拠` と同じに違反・`状態` が反映した状態でなければ——未回答も——警告）。表が無ければ何も見ない。
   読めない表・見出しの違う表・列の数の違う行は警告にして飛ばす（形は `check-design-review.py` が見る）。デザインの表が無い・表の形の違反で止まったときは見ない。
   候補の行が名指す行番号は、レコードが始まる物理的な行（セルの中の改行で数えずれない）。空行は飛ばす
 - spec-loop が見つからない・版が範囲の外なら、検査の前に 4 で止める（名指しした spec-loop が spec-loop でなければ、ほかを探さずに止める）
@@ -1108,7 +1108,11 @@ class Checker:
             if not number:
                 self.report.candidates.append(f"{where}: {QA_TABLES[cell['振り分け']]}に起票し、起票した番号をこの行の Q&A の列に書く——{cell['案'] or cell['指摘']}")
             elif self.qa_shape.fullmatch(number):
-                self.reference(where, number)
+                row = self.all_qa.get(number)
+                if row is None:
+                    self.reference(where, number)  # 無い番号は違反（`removed.csv` で消した番号は警告）——`根拠` と同じ
+                elif row.get("状態") not in self.qa.REFLECTED:
+                    self.report.warnings.append(f"{where}: Q&A {number} はまだ反映していない（状態 {row.get('状態')}。反映を確かめる）")
             else:
                 self.report.warnings.append(f"{where}: Q&A の列 {number!r} は Q&A の番号の形でない（形は check-design-review.py が見る）")
 

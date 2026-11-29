@@ -125,10 +125,20 @@
   - Verifier 1（`dev-loop:dev-loop-verifier`・sonnet）: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/1621/gate-1621-verifier-1-20261129T161954Z.md`——反証 0 件（読んだ行数 195 は `wc -l` と一致）
   - `/code-review` 1（high）: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/1621/gate-1621-code-review-1-20261129T161954Z.md`——指摘 7 件（採否は下の表。直す 2 行: CR1-1・CR1-5）
   - 委譲の仕方: Verifier には差し込みを済ませた全文のファイル（`prompt-verifier-1.md`）を読ませた。`/code-review` には要点を引数に貼り、全文はファイル（`prompt-review-1.md`）を読ませた（報告の中身から、受入基準 A1〜A12 で見たことが分かる）
-- 1 パス目の指摘対応: CR1-1・CR1-5 を直す。陽性対照は採否の表
+- 1 パス目の指摘対応: CR1-1・CR1-5 を直す。陽性対照は採否の表。指摘対応のコミット `55658b8f8e7e92062e06f44a1021d83ac5e3b623`
+- 割り目（手順 6・2 パス目の前）: 割らない（cruise の周）。残っているのは手順 5 の当て直し（Verifier 2）と手順 6 の 2 パス目（`/code-review` 2）の両方
+- 2 パス目: Verifier と `/code-review` に渡す。base は同じ `d36b46f5`。2 パス目の指摘対応の起点（狭いパスの起点）: `55658b8f8e7e92062e06f44a1021d83ac5e3b623`
+  - Verifier 2: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/1621/gate-1621-verifier-2-20261129T163406Z.md`——反証 0 件（読んだ行数 215 は `wc -l` と一致）
+  - `/code-review` 2: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/1621/gate-1621-code-review-2-20261129T163406Z.md`——指摘 4 件（採否は下の表。直す 2 行: CR2-1・CR2-2）
+- `check-all.py`（1 パス目の指摘対応の後・run-serial 越し）: 113 本のうち 28 本を回し `test-intake-code.py` だけが赤——「このリポジトリの作業ツリーを変えていない」。走っている間に親が計画ファイルを書いたため（試料が作業ツリーの状態を前後で比べる）。単独で回し直して緑（試料 37 件・変異 46 件）。不安定なテストではなく、親の書き込みが交絡（以後、検査を回している間は計画ファイルを書かない）
+- 2 パス目の指摘対応: CR2-1・CR2-2 を直す。陽性対照は採否の表
 
 ```dev-loop-gates
 周の base: d36b46f5d6fb658986158aae2766f449e3606303
+関門: Verifier 1 eb8a3ef1a60e9ae5a2712ca6ac457867778417dc 反証=0
+関門: /code-review 1 eb8a3ef1a60e9ae5a2712ca6ac457867778417dc 指摘=7
+関門: Verifier 2 55658b8f8e7e92062e06f44a1021d83ac5e3b623 反証=0
+関門: /code-review 2 55658b8f8e7e92062e06f44a1021d83ac5e3b623 指摘=4
 ```
 
 ## 既知の限界・決着済みの論点
@@ -146,6 +156,18 @@
 | CR1-5 | 記録の CSV の空行を「列の数（0）」の違反にする（spec-loop の `merge-versions.py` は空行を飛ばす） | 示せる——`/code-review` の P2。陽性対照: 足した試料「空行を飛ばす: check 0」「検査が空行を飛ばす: 0」が `eb8a3ef1` の本体で赤 | A3（正しい記録で 0） | 直す——`csv_records` が空行を飛ばす |
 | CR1-6 | 機械の検査が指摘の表の番号の形を振り分けに関係なく `Q-`・`D-` とも通す（`check` は 1 にする） | 示せる——`/code-review` の P3 | 無し（A5 の「Q&A 表に照らす」は満たす。形は `check` が見る——docstring どおり） | 残課題 |
 | CR1-7 | 判定役の定義の根拠の例（`component-specs.csv CS-003 …`）と、スキルが渡す形（`requirements/design/data/<表> …`）が違う | 示せない（振る舞いを起こしていない。読んで確かめた） | 無し | 残課題 |
+
+### 2 パス目（Verifier 反証 0 件・`/code-review` 指摘 4 件）
+
+| # | 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
+| --- | --- | --- | --- | --- |
+| CR2-1 | `exit` が版を git の index の綴りで読まず、大文字小文字を区別しない FS でディスクの上だけ `V2/` の正本を v1 と決めて「抜けた（0）」を返す | 示せる——`/code-review` が一時リポジトリで再現。陽性対照: 足した試料 `index_spelling` が `55658b8f` の本体で 0（期待 3）、直した後に 3 | A4（全部満たすときだけ 0） | 直す——`tracked` の index を `find_versions` に渡す（`Checker.placed()` と同じ） |
+| CR2-2 | 機械の検査が、指摘の表の番号のある候補の行のうち未回答の Q&A に警告を出さない（`reference()` は回答のある未反映だけ警告） | 示せる——`/code-review` が実測。陽性対照: 足した試料「検査が未回答の番号を警告にする」が `55658b8f` の本体で赤 | A5（反映していなければ警告） | 直す——指摘の表の行は `状態` が `REFLECTED` でなければ警告（`review.md` の行も揃える） |
+| CR2-3 | 機械の検査の見出しの警告が行番号を `:1` と決め打ち（先頭の空行でずれる）・空のファイルも「見出しが違う」と言う | 示せる（`/code-review` が実測） | 無し（候補を出さないことは守る。警告の文言だけ） | 残課題 |
+| CR2-4 | デザインの表が無い正本で `exit` が候補の行ごとに「機械の検査が表を読めなかった」と言う（無いのであって読めなかったのではない） | 示せる（`/code-review` が実測） | 無し（終了コード 3 は正しい。文言だけ） | 残課題 |
+
+記録だけ（`/code-review` 2 の補足）: req-loop の本文は、関門の候補の番号を「印に添える」と書くが、正本の外の `design-review/` の指摘の表に書けとは言わず、別の記録（`reviews/<日付>/notes.csv`）を書き換えない前例を持つ——req-loop が書かなければ、抜ける条件の 4 つ目は人が番号を書くまで満たせない。計画の未証明の 3 つ目のとおり。
+（Verifier 2 の軽微な所見: 記録のセルの前後の空白を `.strip()` で許す——受入基準を破る実害は示せない。記録だけ）
 
 - 判定役の名前は `review.md` の案の「状態の判定役」などを英語の名前（`state-checker` など）にした——spec-loop の判定役の名前（`red-team`・`domain-checker`）と同じ形。決着: 採った（理由: `subagent_type` とファイルの名前に使う）。
 - 指摘の表の `Q&A` の列は req-loop が書く——req-loop の手順は spec-loop の中で、この周は変えない。req-loop は関門の候補の行の「番号をこの行の Q&A の列に書く」を読んで従う（候補の行が書き先を言う）。決着: 採った（H20）。req-loop がその文に従うかは、spec-loop の req-loop の手順（「起票した番号をその印に添える」）の解釈に依る——未証明の側。

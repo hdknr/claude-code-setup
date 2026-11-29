@@ -131,6 +131,8 @@ CASES = [
     ("検査が無い番号を違反にする: 1", {}, GOOD_RUNS, FIND_HEAD + SHARED_DONE.replace(",Q-001", ",Q-009"), ["checker"], 1,
      ["違反: design-review/v1-findings.csv:2（state-checker の指摘）: Q&A Q-009 が Q&A 表に無い"], []),
     ("検査が反映していない番号を警告にする: 0", {}, GOOD_RUNS, FIND_HEAD + SHARED_DONE.replace(",Q-001", ",Q-003"), ["checker"], 0, ["警告: design-review/v1-findings.csv:2", "反映していない"], []),
+    ("検査が未回答の番号を警告にする: 0", {}, GOOD_RUNS, FIND_HEAD + SHARED_DONE.replace(",Q-001", ",Q-002"), ["checker"], 0,
+     ["警告: design-review/v1-findings.csv:2（state-checker の指摘）: Q&A Q-002 はまだ反映していない（状態 確認中"], []),
     ("検査が見出しの違う表を警告にして飛ばす: 0", {}, GOOD_RUNS, "回,判定役,確かめたか,振り分け,指摘,根拠,質問,Q&A\n" + SHARED_NEW, ["checker"], 0,
      ["見出し行が決まり", "起票の候補 0 件"], []),
     ("検査が作業中でない版の表を見ない: 0", {"v2/requirements/design/principles.md": "# ACME の原則\n\n主ボタンは 1 つ（Q-001）\n"},
@@ -144,6 +146,43 @@ CASES = [
 ]
 CASE_NAMES = [c[0] for c in CASES]
 assert len(set(CASE_NAMES)) == len(CASE_NAMES)
+
+
+def case_insensitive_fs(where: Path) -> bool:
+    probe = where / "case-probe-a"
+    probe.write_text("", encoding="utf-8")
+    try:
+        return (where / "case-probe-A").exists()
+    finally:
+        probe.unlink()
+
+
+def index_spelling(scripts: dict[str, str] | None = None) -> tuple[bool | None, str]:
+    """git の index では `v2/`、ディスクの上では `V2/` の正本で、`exit` が作業中の版を v2 と決める（v2 の記録が無いので 3）。
+    大文字小文字を区別する FS では、この形を作れないので走らせない（None）。"""
+    with tempfile.TemporaryDirectory() as t:
+        tmp = Path(t)
+        if not case_insensitive_fs(tmp):
+            return None, "大文字小文字を区別する FS なので、index の綴りの試料は走らせていない"
+        plugins = T.stage(tmp)
+        for script, text in (scripts or {}).items():
+            (plugins / "design-system" / "scripts" / script).write_text(text, encoding="utf-8")
+        canon = T.write_canon(tmp, T.base(**{"v2/requirements/design/principles.md": "# ACME の原則\n\n主ボタンは 1 つ（Q-001）\n"}))
+        review = tmp / "repo" / "design-review"
+        review.mkdir()
+        (review / "v1.csv").write_text(GOOD_RUNS, encoding="utf-8")
+        (review / "v1-findings.csv").write_text(GOOD_FINDINGS, encoding="utf-8")
+        env = {**T.clean_env(tmp), "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
+        for command in (["git", "init", "-q"], ["git", "add", "-A"]):
+            subprocess.run(command, cwd=tmp / "repo", env=env, check=True, capture_output=True)
+        (canon / "v2").rename(canon / "v2-tmp")
+        (canon / "v2-tmp").rename(canon / "V2")
+        proc = subprocess.run([sys.executable, "-I", str(plugins / "design-system" / "scripts" / TARGET), "exit", str(canon)],
+                              capture_output=True, text=True, env=env, timeout=120)
+        out = proc.stdout + proc.stderr
+        if proc.returncode != 3 or "v2.csv" not in out:
+            return False, f"index の綴り（ディスクの上は V2）: 終了コード {proc.returncode}（期待 3・v2 の記録が無い）\n{out[-800:]}"
+        return True, "index の綴り"
 
 
 def run_case(case: tuple, scripts: dict[str, str] | None = None) -> tuple[bool, str]:
@@ -307,8 +346,12 @@ MUTATIONS = [
     (CHECKER, "検査が退けた行も候補にする", '            if cell["振り分け"] not in CANDIDATES:\n                continue', '            if cell["振り分け"] == NO_TRIAGE:\n                continue',
      ["検査が退けた行と起票済みの行を出さない: 0"]),
     (CHECKER, "検査が番号の空いた候補を出さない", "            if not number:\n                self.report.candidates", "            if False:\n                self.report.candidates", ["検査が共有の候補を出す: 0"]),
-    (CHECKER, "検査が候補の番号を Q&A 表に照らさない", "            elif self.qa_shape.fullmatch(number):\n                self.reference(where, number)",
-     "            elif False:\n                self.reference(where, number)", ["検査が無い番号を違反にする: 1"]),
+    (CHECKER, "検査が候補の番号を Q&A 表に照らさない", "            elif self.qa_shape.fullmatch(number):\n                row = self.all_qa.get(number)",
+     "            elif False:\n                row = self.all_qa.get(number)", ["検査が無い番号を違反にする: 1"]),
+    (CHECKER, "検査が無い番号を違反にしない", "                if row is None:\n                    self.reference(where, number)", "                if row is None:\n                    pass",
+     ["検査が無い番号を違反にする: 1"]),
+    (CHECKER, "検査が反映していない番号を警告にしない", '                elif row.get("状態") not in self.qa.REFLECTED:', "                elif False:",
+     ["検査が未回答の番号を警告にする: 0", "検査が反映していない番号を警告にする: 0"]),
     (CHECKER, "検査が作業中でない版の表を見る", "        _, path = review_paths(self.docs, numbers[-1])", "        _, path = review_paths(self.docs, numbers[0])", ["検査が作業中でない版の表を見ない: 0"]),
     (CHECKER, "行番号をレコードの順で数える", "        start = reader.line_num + 1", "        start += 1",
      ["検査の候補の行番号がセルの中の改行でずれない: 0", "セルの中の改行で行番号がずれない: check 1"]),
@@ -331,7 +374,16 @@ def test_mutations() -> list[str]:
                 failures.append(f"変異 {label}: 名指しした試料 {n!r} が無い")
         if not any(not run_case(by_name[n], {script: source.replace(old, new)})[0] for n in names if n in by_name):
             failures.append(f"変異 {label}: 名指しした試料（{'・'.join(names)}）がどれも落ちない")
-    print(f"  変異: {len(MUTATIONS)} 本")
+    old = "        found = checker.versions.tracked(docs)\n        index = None if found is None else found[0].get((), set())\n        versions = checker.versions.find_versions(docs, problems, index)"
+    if sources[TARGET].count(old) != 1:
+        failures.append(f"変異 版の名前を index の綴りで読まない: 壊す箇所が {TARGET} に {sources[TARGET].count(old)} 回")
+    else:
+        ok, message = index_spelling({TARGET: sources[TARGET].replace(old, "        versions = checker.versions.find_versions(docs, problems, None)")})
+        if ok is None:
+            print(f"  変異 版の名前を index の綴りで読まない: 当てていない（{message}）")
+        elif ok:
+            failures.append("変異 版の名前を index の綴りで読まない: index の綴りの試料が落ちない")
+    print(f"  変異: {len(MUTATIONS) + 1} 本（index の綴りの 1 本は大文字小文字を区別しない FS でだけ当てる）")
     return failures
 
 
@@ -342,6 +394,11 @@ def main() -> int:
         if not ok:
             failures.append(message)
     print(f"  試料: {len(CASES)} 件")
+    ok, message = index_spelling()
+    if ok is None:
+        print(f"  {message}")
+    elif not ok:
+        failures.append(message)
     failures += test_copies()
     failures += test_mutations()
     if failures:
