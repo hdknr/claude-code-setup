@@ -131,7 +131,8 @@
   - Verifier 2: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/1621/gate-1621-verifier-2-20261129T163406Z.md`——反証 0 件（読んだ行数 215 は `wc -l` と一致）
   - `/code-review` 2: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/1621/gate-1621-code-review-2-20261129T163406Z.md`——指摘 4 件（採否は下の表。直す 2 行: CR2-1・CR2-2）
 - `check-all.py`（1 パス目の指摘対応の後・run-serial 越し）: 113 本のうち 28 本を回し `test-intake-code.py` だけが赤——「このリポジトリの作業ツリーを変えていない」。走っている間に親が計画ファイルを書いたため（試料が作業ツリーの状態を前後で比べる）。単独で回し直して緑（試料 37 件・変異 46 件）。不安定なテストではなく、親の書き込みが交絡（以後、検査を回している間は計画ファイルを書かない）
-- 2 パス目の指摘対応: CR2-1・CR2-2 を直す。陽性対照は採否の表
+- 2 パス目の指摘対応: CR2-1・CR2-2 を直す。陽性対照は採否の表。指摘対応のコミット `93c6e340edef65bfd384b658247a44b3935b645c`
+- 狭いパス: 2 パス目の指摘対応の起点 `55658b8f8e7e92062e06f44a1021d83ac5e3b623`・終点 `93c6e340edef65bfd384b658247a44b3935b645c`。報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/1621/gate-1621-narrow-1-20261129T165437Z.md`
 
 ```dev-loop-gates
 周の base: d36b46f5d6fb658986158aae2766f449e3606303
