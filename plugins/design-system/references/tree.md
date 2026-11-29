@@ -1,7 +1,7 @@
 # ガイドのリポジトリの木と表
 
 デザインシステムを含めるガイドのリポジトリに何を置くかの原本である（#1613）。表の列・鍵の形・語彙・設定の項目は #1618 で確定させた。
-`scripts/check-design-system.py`（検査）の定数はこの原本の写しで、`scripts/write-design.py`（`init` の書き込み）はそれを読み込む——写しのずれはこのプラグインを置いているリポジトリの `scripts/test-check-design-system.py` が見る。
+`scripts/check-design-system.py`（検査）の定数はこの原本の写しで、`scripts/write-design.py`（`init` の書き込み）はそれを読み込む——写しのずれはこのプラグインを置いているリポジトリのテスト（`test-check-design-system.py`）が見る。
 
 ## ガイドのリポジトリ
 
