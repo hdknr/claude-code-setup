@@ -41,9 +41,9 @@ design-system の検査と判定役は**起票の候補**を出すだけで、Q&
 
 | 下限（この版を含む） | 上限（この版を含まない） |
 | --- | --- |
-| `0.138.1` | `1.0.0` |
+| `0.142.0` | `1.0.0` |
 
-- 下限はこの原本を書いた時点の版である。**表を行の単位で重ねる登録（下の「spec-loop に要る口」の 1）が入った版に上げる**——その前の spec-loop では、表はファイルの単位で重なる。
+- 下限は、表を行の単位で重ねる登録（下の「spec-loop に要る口」の 1）・「見た目」の線（2）・レビュー会の資料の口（4）が入った spec-loop の版である（#1617）——その前の spec-loop では、表はファイルの単位で重なる。
 - 上限は spec-loop が安定版を宣言するまで（screen-spec と同じ）。
 - スクリプト（子の Issue）は、検査の前に spec-loop の `.claude-plugin/plugin.json` の `version` を比べ、範囲の外なら止める（4）。
 
@@ -62,6 +62,9 @@ screen-spec の `references/spec-loop.md` の「spec-loop の見つけ方」と�
 
 screen-spec を足したときも、spec-loop に中身を知らない口を足した（spec-loop の `references/tree.md` の「画面の表」・spec-loop の `scripts/screen-gate.py`（#1097）・`init-mkdocs.py --hook`（#1098））。
 design-system でも次の口が要る。**どれも spec-loop の側の Issue で入れる**——この原本は形の案を置くだけで、決めるのはその Issue である。
+**1・2・4 は #1617 で入った**——形の原本は spec-loop の `references/versions.md` の「行の単位で重ねる表」（5 つの表・種類・連鎖）、`references/spec-scope.md` の「見た目」（表に列のある決定は見た目でない）、
+`scripts/qa-to-pptx.py` の `--no-appearance-note`・`--link-label` である。部品を消したら、その部品を指す部品の仕様の行も消したものとして扱う（画面と項目の前例と同じ。`使う部品`・`対象` のような複数の値のセルは連鎖させない）。
+下の表の 1・2・4 の「案」の欄は、入れる前に書いた案のまま残す。
 
 | # | 口 | 要る理由 | 案 |
 | --- | --- | --- | --- |

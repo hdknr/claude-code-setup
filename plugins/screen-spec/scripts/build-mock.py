@@ -408,7 +408,8 @@ def build(docs: Path, upto: int | None, spec_loop: Path, spec_loop_version: str,
 
     # ---- 差分の印（前の版から・基準の時点から）
     diff_versions = load_diff(spec_loop)
-    row_tables = checker.versions.ROW_TABLES
+    # 画面の 3 つの表だけ——spec-loop の一覧にはデザインの表も載る（#1617）。それを画面の表として回さない
+    row_tables = {path: checker.versions.ROW_TABLES[path] for path in names}
     numbers = Numbers(checker)
     diffs = []
     if number > 1:

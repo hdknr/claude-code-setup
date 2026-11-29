@@ -134,6 +134,15 @@ V2S = (SIGNED_R[:-3] + SCREENS_V1 + [("c",), ("t", R1), ("t", B1)]
        + [("w", "docs/v2/removed.csv", "種類,対象,理由\n画面,S-002,詳細を一覧に統合した\n") if s[:2] == ("w", "docs/v2/removed.csv") else s for s in V2_CHANGES]
        + SCREENS_V2 + [("c",), ("t", "signoff/v2/req-1"), ("t", "signoff/v2/budget-1")])
 
+# デザインの表（行の単位で重ねる。#1617）の比較: v1 に部品 2・部品の仕様 1 を置いて承認し、v2 で部品 CMP-002 を消し（指す仕様 CS-002 が連鎖で消える）、トークンを足す
+DESIGN_DIR = "requirements/design/data/"
+DESIGN_V1 = [("w", f"docs/v1/{DESIGN_DIR}components.csv", "部品ID,名前\nCMP-001,Button\nCMP-002,Table\n"),
+             ("w", f"docs/v1/{DESIGN_DIR}component-specs.csv", "番号,部品ID\nCS-002,CMP-002\n")]
+V2D = (SIGNED_R[:-3] + DESIGN_V1 + [("c",), ("t", R1), ("t", B1)]
+       + [("w", "docs/v2/removed.csv", "種類,対象,理由\n部品,CMP-002,表は使わない\n") if s[:2] == ("w", "docs/v2/removed.csv") else s for s in V2_CHANGES]
+       + [("w", f"docs/v2/{DESIGN_DIR}tokens.csv", "トークン,値\ncolor.blue.600,#0055ff\n"),
+          ("c",), ("t", "signoff/v2/req-1"), ("t", "signoff/v2/budget-1")])
+
 
 # 基盤要件（#950）の試料: 根拠は BASE の Q&A（Q-001 が反映済み・Q-005 が確認中）を指す
 INFRA = "docs/v1/shared/infra.csv"
@@ -471,6 +480,12 @@ CASES: list[tuple[str, list[tuple[str, ...]], bool, Callable[[Result], bool]]] =
         ("w", "docs/v2/proposal/01-change.md", "## 変更の背景\n\n画面だけ。\n"), ("w", f"docs/v2/{SCREENS_DIR}screens.csv", "画面ID,画面名\nS-002,詳細（改）\n"),
         ("c",), ("t", "signoff/v2/req-1"), ("t", "signoff/v2/budget-1")], False,
      lambda r: made(r) and "（前の版からの変更はありません）" not in r.text and "| S-002 | 変更 | 詳細（改） | — |" in r.text),
+    # デザインの表（#1617）——表のある種類だけを載せる（画面の種類も、表の無いパターン・規則も載らない）。連鎖で消えた仕様の行に消した部品の理由
+    ("デザインの表の変更を比較に載せる", V2D, False,
+     lambda r: made(r) and "| 部品 | 0 | 0 | 1 |" in r.text and "| 部品の仕様 | 0 | 0 | 1 |" in r.text and "| トークン | 1 | 0 | 0 |" in r.text
+     and "### 部品" in r.text and "| CMP-002 | 削除 | — | 表は使わない |" in r.text
+     and "| CS-002 | 削除 | — | 部品 CMP-002 を消した: 表は使わない |" in r.text and "| color.blue.600 | 追加 | — | — |" in r.text
+     and "| 画面 |" not in r.text and "| パターン |" not in r.text and "| 規則 |" not in r.text),
     ("画面の表を持たない正本は比較に画面を載せない", V2C, False,
      lambda r: made(r) and (lambda part: "### 画面" not in part and "### 項目" not in part and "### 遷移" not in part
                             and "| 画面 |" not in part and "| 項目 |" not in part and "| 遷移 |" not in part

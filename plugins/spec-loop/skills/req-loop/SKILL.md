@@ -5,8 +5,8 @@ description: "要求確定のループを 1 周（= レビュー会 1 回分）�
 
 # req-loop スキル
 
-<!-- skill-version: 0.141.0 -->
-> **このスキルの版: 0.141.0**（プラグイン `spec-loop`）。
+<!-- skill-version: 0.142.0 -->
+> **このスキルの版: 0.142.0**（プラグイン `spec-loop`）。
 > 手元で読まれている版がリポジトリの最新より古いなら、
 > `/plugin marketplace update` → `/plugin update spec-loop@claude-code-setup` の順に実行し、
 > Claude Code を再起動する（[#63](https://github.com/hdknr/claude-code-setup/issues/63)）。
@@ -362,6 +362,8 @@ python3 <このスキルの base ディレクトリ>/../../scripts/qa-to-pptx.py
 表紙・今回の会で決めたい問（`--focus` を渡したとき）・一覧・1 問 1 枚の順に並ぶ。`--links` を渡した質問の頁には、最後にモックへのリンクが載る。
 `--groups` を渡すと、一覧と 1 問 1 枚が画面ごと（続けてテーマごと）のまとまりの順に並び、まとまりごとに区切りの 1 枚が入る。
 `--groups` か `--links` を渡すと、表紙に「確かめるのは項目・操作・遷移で、見た目（色・余白・フォント）は確かめる対象ではない」が載る（生成したモックの見出しにも同じ文がある）。
+表に列のある見た目の決定（デザインの表のトークンの値など）を確かめる会では `--no-appearance-note` で載せず、リンクの先がモックでなければ `--link-label <ラベル>` でリンクのラベルを変える
+（`../../references/spec-scope.md` の「見た目」）。
 何を守り何を守らないかは、スクリプトの docstring を正とする。
 出力先は `../../references/tree.md` の「スライドの置き場所」に従う。
 

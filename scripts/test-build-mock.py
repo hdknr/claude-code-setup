@@ -19,6 +19,8 @@
 4. **#1096 の受入基準のうち、埋め込みと出力で決まるもの**——前の版からの差分の印と根拠（`--upto 1` と `--upto 2` が別のモック）・基準の時点（タグ・SHA・
    その時点に v2 が無い）からの差分の印と根拠・消したものと理由・レビュー会の進め方（「質問 → 画面」の逆引き）・未回答の注記（推奨なしを含む）・
    未反映の警告（共有と内部の層。反映済みにした陰性対照）を、テストが独立に重ねた表と突き合わせる。`--since` の止まる形（解決できない・git の外・値が無い）。
+5. **デザインの表（spec-loop の行の単位で重ねる表の一覧に載る `requirements/design/data/`。#1617）がある正本でも作れ、画面の表だけを埋め込み・印に使う**
+   （前の版からと基準の時点からの両方。陽性対照: 一覧の表を全部回す変異で止まる）。
 
 **手元で回す部分**（`--browser`）は、ヘッドレスの Chrome（`SCREEN_SPEC_CHROME`、無ければ macOS の既定の場所か `PATH` の `google-chrome`・`chromium`）と
 `node`（組み込みの WebSocket で DevTools のプロトコルを話す。依存は足さない）で、生成したモックを `file://` で開き、ネットワークを切って次を踏む:
@@ -202,6 +204,19 @@ def v1_only() -> dict[str, str]:
     return {k: v for k, v in base_files().items() if not k.startswith("docs/v2/")}
 
 
+# デザインの表（#1617）——spec-loop の行の単位で重ねる表の一覧に載るが、画面の表ではない。v2 で部品を足し、1 つを消す（指す部品の仕様も連鎖で消える）。
+# 生成器はこれを画面の表として回さない——埋め込みと差分の印は画面の 3 つの表だけ（`case_problems` が表と突き合わせる）
+DESIGN_DATA = "requirements/design/data/"
+DESIGN_V1 = {"docs/v1/" + DESIGN_DATA + "components.csv": "部品ID,名前,根拠\nCMP-001,Button,Q-R-001\nCMP-002,Table,Q-R-001\n",
+             "docs/v1/" + DESIGN_DATA + "component-specs.csv": "番号,部品ID,状態,根拠\nCS-001,CMP-001,通常,Q-R-001\nCS-002,CMP-002,通常,Q-R-001\n",
+             "docs/v1/" + DESIGN_DATA + "tokens.csv": "トークン,値,根拠\ncolor.blue.600,#0055ff,Q-R-001\n"}
+
+
+def with_design(files: dict[str, str]) -> dict[str, str]:
+    return with_(files, {**DESIGN_V1, "docs/v2/" + DESIGN_DATA + "components.csv": "部品ID,名前,根拠\nCMP-003,Dialog,Q-R-001\n",
+                         "docs/v2/removed.csv": files["docs/v2/removed.csv"] + "部品,CMP-002,使わない\n"})
+
+
 # (名前, 正本のファイル, 準備, 引数, 終了コード, 出力の場所（docs の親から）か None, 出力（標準出力と標準エラー）に在る文字列)
 # 準備: "git"（全部コミットしてタグ）／ "dirty"（コミットの後で docs を変える）／ "nogit"（git の外）／ "pathcol"（本体の列にパスを足した写し）／
 #       ("version", "<版>")（spec-loop の写しの版を変える）／ ("since", <基準の時点の正本>)（基準の時点の正本をコミットしてタグ review-1 を付け、
@@ -252,6 +267,10 @@ CASES: list[tuple[str, dict, object, list[str], int, str | None, str]] = [
     ("since-readded", with_(base_files(), {"docs/v3/" + DATA + "transitions.csv": T_HEAD}),
      ("since", with_(base_files(), {"docs/v3/" + DATA + "transitions.csv": T_HEAD + "T-015,S-003,I-032,,,S-001,,F-001\n"})),
      ["--since", "review-1"], 0, "build/mock/v3/index.html", "書いた:"),
+    # デザインの表と画面の表の両方がある正本（#1617）——前の版からの印も基準の時点からの印も、画面の表だけで作る
+    ("design-tables", with_design(base_files()), "git", [], 0, "build/mock/v2/index.html", "書いた:"),
+    ("design-tables-since", with_design(after_review()), ("since", with_(base_files(), DESIGN_V1)), ["--since", "review-1"], 0,
+     "build/mock/v2/index.html", "書いた:"),
     ("reflected", with_(base_files(), {"docs/v1/shared/qa.csv": QA_V1.replace("A,理由,A,—,確認中,", "A,理由,A,requirements/screens/data/screen-items.csv,反映済み,"),
                                        "docs/v1/spec/qa-dev.csv": QA_DEV_V1.replace("A,理由,A,—,確認中,", "A,理由,A,spec/x.md,反映済み,")}),
      "git", [], 0, "build/mock/v2/index.html", "書いた:"),
@@ -699,6 +718,10 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("描き方のファイルのコミットを書かない", '    out = f"コミット {last}" if last else "コミットが無い"\n', '    out = "コミットが無い"\n', "good"),
     # ---- #1096
     ("前の版との差分を出さない", "    if number > 1:\n        try:\n", "    if False:\n        try:\n", "good"),
+    ("一覧の表を全部画面の表として回す", "    row_tables = {path: checker.versions.ROW_TABLES[path] for path in names}\n",
+     "    row_tables = checker.versions.ROW_TABLES\n", "design-tables"),
+    ("基準の時点の比べだけ一覧の表を全部回す", "        for path, (row_kind, _, _) in row_tables.items():\n",
+     "        for path, (row_kind, _, _) in checker.versions.ROW_TABLES.items():\n", "design-tables-since"),
     ("基準の時点を無視する", "    if since is not None:\n", "    if False:\n", "since"),
     ("その時点に無い版で止まる", "                problems, found, whole, _ = versions_module.merge(target, None)  # その時点にはまだ v<n> が無い\n",
      "                raise\n", "since-before-v2"),
