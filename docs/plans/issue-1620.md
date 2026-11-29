@@ -144,12 +144,12 @@ dev-loop の `check-spec-writeback.py`・`formal-sync.py`（`touched`・`rerun`�
 | 項目 | 書くもの |
 | --- | --- |
 | 旧 | 周の base `6da3812872d1e0c55d63d0fc3d42b165b701dcf3`（`git archive` でリポジトリの外に取り出す） |
-| 新 | `52cb4f56`（1 パス目の指摘対応の後。`git archive` で取り出す。その後のコミットは計画ファイルだけ）。前に `e348bcae`・`46eabc20` でも回した（どちらも違い 0 件。`CLAUDE.md` の 5 通りだけ） |
-| 入力の出どころ | 生成——seed 0〜59 で正本の git リポジトリを 60 件作る（`docs/` の下に版 1〜3・画面の表の有無・仕様のケースの有無・形式検査のモデルの記録の有無・drawio の有無・`removed.csv`・`暫定反映`・形に合わない版の名前 `v02`。`CLAUDE.md` は 無い／ほかの行だけ／フェンスの中に `正本のディレクトリ:`／行頭でない `- 正本のディレクトリ:`／`正本の根: x`／UTF-8 で読めない（`# Caf\xe9`）／ディレクトリ の 7 つから（後の 2 つは 1 パス目の指摘 CR1-1 の後に足した）。サインオフとリリースのタグの有無・タグの後の直し）。各正本に 15 の入口を旧と新の両方で当てる——計 900 組。旧の終了コードは 0・1・2・3 が混ざる（記録の `CODES` の行） |
+| 新 | `700212eaf6315088644e7bdd4865d2638777be1e`（2 パス目の指摘対応の後。`git archive` で取り出す。その後のコミットは計画ファイルだけ）。前に `52cb4f56`・`e348bcae`・`46eabc20` でも回した（どれも違い 0 件。ただし `CLAUDE.md` は 5 通りだけ——下の訂正） |
+| 入力の出どころ | 生成——seed 0〜59 で正本の git リポジトリを 60 件作る（`docs/` の下に版 1〜3・画面の表の有無・仕様のケースの有無・形式検査のモデルの記録の有無・drawio の有無・`removed.csv`・`暫定反映`・形に合わない版の名前 `v02`。`CLAUDE.md` は 無い／ほかの行だけ／フェンスの中に `正本のディレクトリ:`／行頭でない `- 正本のディレクトリ:`／`正本の根: x`／UTF-8 で読めない（`# Caf\xe9`）／ディレクトリ／cp932 で鍵の無い本文 の 8 つから（後の 3 つは 2 パス目の指摘 V2-R3 の後に足した。60 件での数は 7・8・6・10・10・7・4・8）。サインオフとリリースのタグの有無・タグの後の直し）。各正本に 15 の入口を旧と新の両方で当てる——計 900 組。旧の終了コードは 0・1・2・3 が混ざる（記録の `CODES` の行） |
 | 比べる出力 | 正本のディレクトリを自分で決める入口の全部——spec-loop の `check-signoff.py`・`build-proposal.py`・`check-frozen.py`・`formal-baseline.py target`・`scaffold.py --dry-run`・`scaffold-estimate.py list`・`autopilot-check.py` の `screen_spec_state`・`intake-code.py rows --dry-run`・`review-meeting.py notes`・`render-diagrams.py --check`・`rework-metrics.py`・`init-mkdocs.py`（`--dry-run` と書く形）、dev-loop の `check-spec-writeback.py`・`formal-sync.py` の `find_models`・`base_models`——の終了コード・標準出力と標準エラー・正本の中で足された／変わったファイル（`init-mkdocs.py` は書いた木の全部） |
 | 正規化した項目 | (1) 正本の根と取り出した木のパス（旧と新で場所が違う）。(2) 7〜40 桁の 16 進（git の SHA——同じ seed でもコミットの時刻で違う）。ほかは正規化しない |
 | 回した場所 | リポジトリの外（scratchpad） |
-| 結果 | 900 組のうち違い **0 件**（`52cb4f56`。7 通りの `CLAUDE.md`）。**陽性対照（著者）**: 新の写しの `merge-versions.py` の `CANON_DIR_DEFAULT` を `"doc"` にする変異で、seed 0〜2 の 45 組のうち 37 組が違った（spec-loop の 12 の入口で違いが出る。dev-loop の 2 本は写しを持つので変わらない——変異が原本だけに入るため）。`e348bcae` は UTF-8 で読めない・ディレクトリの `CLAUDE.md` で止まった（CR1-1。入力に入れていなかった）——`52cb4f56` はその 2 通りでも旧と同じ |
+| 結果 | 900 組のうち違い **0 件**（`700212ea`。8 通りの `CLAUDE.md`）。**訂正**: 前の記録は `52cb4f56` の回を「7 通り」と書いたが、本体に通りを足す編集は背景で走らせたコマンドの中で失敗しており、その回も 5 通りだった（V2-R3）。**陽性対照（著者）**: 新の写しの `merge-versions.py` の `CANON_DIR_DEFAULT` を `"doc"` にする変異で、seed 0〜2 の 45 組のうち 37 組が違った（spec-loop の 12 の入口で違いが出る。dev-loop の 2 本は写しを持つので変わらない——変異が原本だけに入るため）。`e348bcae` は UTF-8 で読めない・ディレクトリの `CLAUDE.md` で止まった（CR1-1。その回の入力に入れていなかった）——`700212ea` はその 2 通りと cp932 の本文でも旧と同じ |
 
 ### 承認済みの変更の一覧
 
@@ -175,6 +175,8 @@ dev-loop の `check-spec-writeback.py`・`formal-sync.py`（`touched`・`rerun`�
 - 1 パス目: Verifier と `/code-review` に `e348bcae`（の後の計画ファイルだけのコミット）を渡す。1 パス目の指摘対応の起点: `364be4230d3b335ab1f61538ba2959221faba0fa`（1 パス目の関門に渡した時点の HEAD）
 - 1 パス目の結果: Verifier 反証 1 件・`/code-review` 指摘 6 件（採否は下の表。直すのは 4 件）。指摘対応 `52cb4f56`。`check-all.py` 緑（68 本を回し、ほかは CACHED）。差分テストを `52cb4f56` で回し直した（違い 0 件）
 - 2 パス目: Verifier と `/code-review` に `52cb4f56` の後の計画ファイルだけのコミットを渡す（手順 5 の当て直しと手順 6 の 2 パス目の両方）。base は同じ `6da38128`
+- 2 パス目の結果: Verifier 反証 3 件（直す 2）・`/code-review` 指摘 8 件（直す 2）。指摘対応 `d450b1e0`・`700212ea`。`check-all.py` 緑（68 本を回し、ほかは CACHED）。差分テストを `700212ea` で回し直した（違い 0 件）
+- 狭いパス: `cff7a3ab` → `700212ea` に別ティアの Verifier を 1 回。報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/1620/gate-1620-narrow-1-20261129T095717Z.md`
 - 関門の報告のファイル（2 パス目）: Verifier `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/1620/gate-1620-verifier-2-20261129T090728Z.md`・
   `/code-review` `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/1620/gate-1620-code-review-2-20261129T090728Z.md`
 - 関門の報告のファイル（1 パス目）: Verifier `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/1620/gate-1620-verifier-1-20261129T080753Z.md`・
@@ -190,8 +192,17 @@ dev-loop の `check-spec-writeback.py`・`formal-sync.py`（`touched`・`rerun`�
 | V2-R1 | Verifier: CR1-1 の直しが、cp932・UTF-16 で書いた `正本のディレクトリ: ds` の行を持つ `CLAUDE.md` を黙って `docs` と読む穴を作った（`e348bcae` までは拒否していた） | 示せる——`canon_dir` が `cp932 docs`・`utf-16 docs`（Verifier の出力。著者も再現） | 9 | 直す——UTF-8 で読めないときは、UTF-16・cp932・EUC-JP で読んだ本文に鍵の語があれば拒否（原本と写し）。試料 4 件を足した。直す前（その分岐を外す変異）は赤 `cp932 で書いた行は拒否: 'docs' ≠ '拒否'` ほか、直した後は緑 |
 | V2-R2 | Verifier: 名前の形が YAML の型（`null`・`true`・`123`）を通し、`init-mkdocs.py` が `docs_dir: null` と書きうる | 示せない（走らせた出力ではない——この環境に PyYAML・MkDocs が無いと Verifier が書いている） | 無し（示せないので） | 残課題 |
 | V2-R3 | Verifier: 差分テストの入力が CR1-1 の分岐（UTF-8 で読めない・ディレクトリの `CLAUDE.md`）を踏まない | 示せる——差分テストの本体の `CLAUDE_VARIANTS` は 5 通りのままだった（著者が足したつもりの編集は、背景で走らせたコマンドの中で失敗していた——記録の「7 通り」は誤り） | 12（差分テストの入力が受入基準 6 の形を覆わない） | 直す——本体に UTF-8 で読めない・ディレクトリ・cp932 で鍵の無い `CLAUDE.md` の 3 通りを足して回し直し、記録を書き直す |
+| CR2-1 | /code-review 2: V2-R1 の直しはファイル全体をほかの符号化で読めたときしか効かず、cp932・EUC-JP の行の後に UTF-8 が混ざる・BOM の無い UTF-16-BE・末尾が欠けた UTF-16 で `正本のディレクトリ: ds` を黙って `docs` と読む | 示せる——混ざった試料で `d450b1e0` の `canon_dir` が `docs`（/code-review の出力。著者も再現） | 9 | 直す——鍵の語を UTF-8・cp932・EUC-JP・UTF-16-LE・UTF-16-BE にしたバイト列がファイルのどこかにあれば拒否（原本と写し）。試料 4 件を足した。直す前（`d450b1e0`）は `docs`、直した後は拒否 |
+| CR2-2 | /code-review 2: 差分テストの記録が `d450b1e0` の後を書いていない（「新」が `52cb4f56`・「7 通り」）。受入基準 9 の文言も H2 で狭めた形に直っていない | 示せる（記録と本体・コミットの時刻の食い違い） | 12 | 直す——最後の終点で 60 件を回し直して記録を書き直す。**受入基準 9 の文言は直さない**——受入基準を書き換えられるのは人間だけで、狭めた名前の形は 9 が挙げる形を全部含む（9 の文言どおりに拒否する）ので食い違いは無い |
+| CR2-3 | /code-review 2: `init-mkdocs.py` が `mkdocs.yml` の在る正本でも `canon_dir` を読み、行が 2 本ある `CLAUDE.md` では `--hook` の登録まで 2 で止まる | 示せない（行が 2 本ある `CLAUDE.md` はこの周の前には意味を持たない形で、受入基準 9 のとおり止まる側に倒れる） | 無し | 残課題 |
+| CR2-4 | /code-review 2: spec-loop を使わないリポジトリでも `CLAUDE.md` が権限で読めない・symlink のループなら dev-loop の 2 本が 2 | 示せる（自分を指す symlink の試料。まれな形） | 無し（9 のとおり止まる側。6 は読める正本の話） | 残課題 |
+| CR2-5 | /code-review 2: 複数行の HTML コメントの中の `正本のディレクトリ:` の行も読む（`.claude/dev-loop.md` の読み方と食い違う） | 示せる（試料） | 無し（決まり——コードフェンスの外の行頭——のとおりの読み方） | 残課題 |
+| CR2-6 | /code-review 2: `design-gate.py --upto` が版の数より大きくても、デザインの表が無ければ黙って 0（`screen-gate.py` の写しで同じ形） | 示せる（試料） | 無し（1 のとおり表が無ければ 0） | 残課題 |
+| CR2-7 | /code-review 2: `CLAUDE.md` の `test-canon-dir.py` の項の入口の数が古い（spec-loop の 12 → 14） | 示せる（文言） | 無し | 残課題 |
+| CR2-8 | /code-review 2: `check-frozen.py` の `DOCS = "docs"` が読む側の無い定数になった | 示せない（いまの挙動は変わらない） | 無し | 残課題 |
 
-- 狭いパスの起点: `cff7a3ab821a2f5a4917b65abdd2a8090d1dbb85`（2 パス目の指摘対応を始める直前の HEAD）。終点: （指摘対応のコミットの直後に書く）
+- 狭いパスの起点: `cff7a3ab821a2f5a4917b65abdd2a8090d1dbb85`（2 パス目の指摘対応を始める直前の HEAD）。終点: `700212eaf6315088644e7bdd4865d2638777be1e`（V2-R1 の直し `d450b1e0` と CR2-1 の直し）。
+  **順序の注記**: V2-R1 の直し `d450b1e0` は `/code-review` 2 パス目を起こす前にコミットしたので、`/code-review` 2 パス目はそれを含む木（終点 `d450b1e0`）を見た。狭いパスは起点から終点までの両方の直しに当てる
 
 ### 1 パス目の指摘の採否（線: 直す線 = 既定）
 
@@ -215,6 +226,7 @@ dev-loop の `check-spec-writeback.py`・`formal-sync.py`（`touched`・`rerun`�
 関門: Verifier 1 0ea902a1 反証=1
 関門: /code-review 1 0ea902a1 指摘=6
 関門: Verifier 2 cff7a3ab 反証=3
+関門: /code-review 2 d450b1e0 指摘=8
 ```
 
 ## 手順 8 の記録
