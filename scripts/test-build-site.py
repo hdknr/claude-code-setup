@@ -295,6 +295,10 @@ def s_at(script: str | None = None) -> list[str]:
         proc = case.run("--at", "signoff/v2/req-1")
         if proc.returncode != 0 or "#0044ee" not in case.pages().get("tokens.md", ""):
             failures.append(f"タグの後に作業ツリーの正本のディレクトリの名前を変えると、--at で作れない（A6）: {say(proc)}")
+        (case.repo / "CLAUDE.md").write_text("# ガイド\n\n正本のディレクトリ: ds2\n正本のディレクトリ: ds3\n", encoding="utf-8")
+        proc = case.run("--at", "signoff/v2/req-1")
+        if proc.returncode != 0 or "#0044ee" not in case.pages().get("tokens.md", ""):
+            failures.append(f"作業ツリーの CLAUDE.md の行が 2 本だと --at で作れない（A6）: {say(proc)}")
     finally:
         case.close()
     return failures
@@ -336,13 +340,15 @@ def s_protect(script: str | None = None) -> list[str]:
 
 
 def s_profiles(script: str | None = None) -> list[str]:
-    """手で書く profile の層の表の頁（A14）。"""
+    """手で書く profile の層の表の頁（A14）と、表示名・見本のラベル・profile の頁の D-（A12）。"""
     failures = []
-    case = Case(script, {**v1_files(), **v2_changes()})
+    labeled = {**v1_files(SET=T.DARK.replace("表示名,ACME", "表示名,ACME（D-001）")), **v2_changes()}
+    labeled[V2 + "components.csv"] = T.CMP_HEAD + "CMP-001,Button,ボタン（D-001）,ボタン,操作を起こす（変えた）,主操作,画面の移動,Q-003\n"
+    case = Case(script, labeled)
     try:
         case.put({"docs/guide/ui.md": "# 画面\n\n## 確認ダイアログ\n\n消す前。\n",
-                  "spec-profile/acme-ui/profile.csv": "層,形式の版,ファイル,重ねる先\n画面,1,screens.csv,web-spa\n",
-                  "spec-profile/acme-ui/screens.csv": "ID,要約,リンク,既定\nUI-001,確認,docs/guide/ui.md#確認ダイアログ,モーダル\n"
+                  "spec-profile/acme-ui/profile.csv": "層,形式の版,ファイル,重ねる先\n画面（D-001）,1,screens.csv,web-spa（D-002）\n",
+                  "spec-profile/acme-ui/screens.csv": "ID,要約,リンク,既定（D-003）\nUI-001,確認,docs/guide/ui.md#確認ダイアログ,モーダル\n"
                                                       "UI-002,切れ,docs/guide/none.md,\nUI-003,節が無い,docs/guide/ui.md#無い節,\n"
                                                       "UI-004,内部（D-001 で決めた）,docs/guide/ui.md,D-001\n"},
                  base=case.repo)
@@ -354,14 +360,17 @@ def s_profiles(script: str | None = None) -> list[str]:
         if proc.returncode != 0:
             return [f"作れない: {say(proc)}"]
         index, layer = pages.get("profiles/acme-ui/index.md", ""), pages.get("profiles/acme-ui/layer-1.md", "")
-        if "`ui-v1` の時点" not in index or "| ID | 要約 | リンク | 既定 |" not in layer or "モーダル" not in layer:
+        if "`ui-v1` の時点" not in index or "| ID | 要約 | リンク | 既定 |" not in layer or "モーダル" not in layer or "の層 画面\n" not in layer:
             failures.append("profile の頁の状態か、層の表の列が違う")
         if "[docs/guide/ui.md#確認ダイアログ](../../../guide/ui.md#確認ダイアログ)" not in layer:
             failures.append("ガイドの文書へのリンクがサイトの頁を指していない")
         if "⚠️ 切れたリンク `docs/guide/none.md`（ファイルがその時点に無い）" not in layer or "⚠️ 切れたリンク `docs/guide/ui.md#無い節`" not in layer:
             failures.append("切れたリンク（ファイル・節）に印が無い")
-        if "D-001" in layer or "内部" not in layer:
-            failures.append("手で書く profile の層の表の頁に D- の番号が出た（A12）")
+        if "D-00" in layer or "D-00" in index or "内部" not in layer or "[画面](layer-1.md)" not in index:
+            failures.append("手で書く profile の頁（入口の表・層の題・見出し・行）に D- の番号が出た（A12）")
+        leaked = [name for name, text in pages.items() if "D-001" in text]
+        if leaked or "# ACME のデザインシステム" not in pages.get("index.md", "") or 'data-ds-label="ボタン"' not in pages.get("components/CMP-001.md", ""):
+            failures.append(f"表示名・見本のラベルに D- の番号が出た（A12）: {leaked}")
         if "acme-ui" not in pages.get("index.md", ""):
             failures.append("入口の頁に手で書く profile が無い")
         if "spec-profile/acme-ds" in "\n".join(pages):
@@ -370,10 +379,15 @@ def s_profiles(script: str | None = None) -> list[str]:
         proc = case.run()
         if proc.returncode != 0 or "作業中（`ui-v1` から変えた）" not in case.pages().get("profiles/acme-ui/index.md", ""):
             failures.append(f"系列のタグから変えた profile を作業中と示さない: {say(proc)}")
-        (case.repo / "CLAUDE.md").write_text(f"# ガイド\n\n正本のディレクトリ: {CANON}\n\n例:\n\n```text\nprofile のタグ: acme-ui ui-v\n```\n", encoding="utf-8")
-        proc = case.run()
-        if proc.returncode != 0 or "タグの系列が宣言されていない" not in case.pages().get("profiles/acme-ui/index.md", ""):
-            failures.append(f"系列の宣言が無い（コードフェンスの中の例だけ）ことを書かない: {say(proc)}")
+        examples = {"3 本の柵": "```text\nprofile のタグ: acme-ui ui-v\n```\n",
+                    "入れ子の柵": "````markdown\n```text\nprofile のタグ: acme-ui ui-v\n```\n````\n",
+                    "情報文字列つきの行": "```\n```text\nprofile のタグ: acme-ui ui-v\n```\n",
+                    "HTML コメント": "<!--\nprofile のタグ: acme-ui ui-v\n-->\n"}
+        for label, example in examples.items():
+            (case.repo / "CLAUDE.md").write_text(f"# ガイド\n\n正本のディレクトリ: {CANON}\n\n例:\n\n{example}", encoding="utf-8")
+            proc = case.run()
+            if proc.returncode != 0 or "タグの系列が宣言されていない" not in case.pages().get("profiles/acme-ui/index.md", ""):
+                failures.append(f"系列の宣言が無い（{label}の中の例だけ）ことを書かない: {say(proc)}")
     finally:
         case.close()
     return failures
@@ -677,7 +691,13 @@ MUTATIONS = [
     ("見出しの id を照らさない", "        if anchor and not ({anchor, unquote(anchor)} & html_ids(page)):", "        if False:", ["anchors"]),
     ("--at でも作業ツリーの CLAUDE.md で名前を決める", "                name = vm.canon_dir(src_root)  # その時点", "                name = vm.canon_dir(root)  # その時点", ["at"]),
     ("profile の頁で D- を外さない", "                body.append([esc(self.clean(rid)), esc(self.clean(row[1]))", "                body.append([esc(rid), esc(row[1])", ["profiles"]),
-    ("フェンスの中の宣言を読む", "            if fence is not None:\n                continue  # コードフェンス", "            if False:\n                continue  # コードフェンス", ["profiles"]),
+    ("フェンスの中の宣言を読む", "                continue  # コードフェンスの中の例は宣言でない", "                pass  # コードフェンスの中の例は宣言でない", ["profiles"]),
+    ("入口の題で D- を外さない", "        lines = self.head(f\"{esc(self.clean(self.display))} のデザインシステム\")", "        lines = self.head(f\"{esc(self.display)} のデザインシステム\")", ["profiles"]),
+    ("見本のラベルで D- を外さない", "        label = self.clean(component.get(\"表示名\", \"\")) or name", "        label = component.get(\"表示名\", \"\").strip() or name", ["profiles"]),
+    ("profile の入口の表で D- を外さない", "f\"[{esc(self.clean(layer))}]({rel(sub, page)})\"", "f\"[{esc(layer)}]({rel(sub, page)})\"", ["profiles"]),
+    ("柵の長さを見ない", "and len(mark.group(1)) >= fence[1] and not mark.group(2).strip():", ":", ["profiles"]),
+    ("HTML コメントを飛ばさない", "            if \"<!--\" in line and \"-->\" not in line.split(\"<!--\", 1)[1]:\n                comment = True", "            if False:\n                comment = True", ["profiles"]),
+    ("--at でも作業ツリーの CLAUDE.md を読む", "    if not at:  # --at では", "    if True:  # --at では", ["at"]),
     ("違反でも作る", "        if code == 1:\n            raise Stop(1,", "        if code == 99:\n            raise Stop(1,", ["codes"]),
 ]
 

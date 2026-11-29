@@ -381,7 +381,7 @@ class Site:
 
     def samples(self, page: str, specs: list[tuple[str, dict[str, str]]], component: dict[str, str]) -> list[str]:
         name = component.get("名前", "").strip()
-        label = component.get("表示名", "").strip() or name
+        label = self.clean(component.get("表示名", "")) or name
         if not specs or not name:
             return ["この部品の仕様の行が無いので、見本を描かない。", ""]
         cells = []
@@ -542,14 +542,24 @@ class Site:
             text = (self.src_root / "CLAUDE.md").read_text(encoding="utf-8-sig")
         except (OSError, UnicodeDecodeError):
             return found
-        fence = None
+        fence: tuple[str, int] | None = None
+        comment = False
         for line in text.splitlines():
-            mark = re.match(r" {0,3}(`{3,}|~{3,})", line)
-            if mark:
-                fence = mark.group(1)[0] if fence is None else (None if mark.group(1)[0] == fence else fence)
+            mark = re.match(r" {0,3}(`{3,}|~{3,})(.*)$", line)
+            if fence is None and not comment and mark and not (mark.group(1)[0] == "`" and "`" in mark.group(2)):
+                fence = (mark.group(1)[0], len(mark.group(1)))
                 continue
             if fence is not None:
+                # 閉じは同じ文字・開きの長さ以上・情報文字列なし（CommonMark）。中の短い柵や情報文字列つきの行では閉じない
+                if mark and mark.group(1)[0] == fence[0] and len(mark.group(1)) >= fence[1] and not mark.group(2).strip():
+                    fence = None
                 continue  # コードフェンスの中の例は宣言でない
+            if comment:
+                comment = "-->" not in line
+                continue  # HTML コメントの中の例も宣言でない
+            if "<!--" in line and "-->" not in line.split("<!--", 1)[1]:
+                comment = True
+                continue
             m = re.fullmatch(rf" {{0,3}}{re.escape(TAG_SERIES_KEY)}\s*(\S+)\s+(\S+)\s*", line)
             if m:
                 found[m.group(1)] = m.group(2)
@@ -653,7 +663,7 @@ class Site:
                     continue
                 layer, version, file, over = (c.strip() for c in row)
                 sub = f"{PROFILES_DIR}/{name}/layer-{i}.md"
-                body.append([f"[{esc(layer)}]({rel(sub, page)})", esc(version), f"`{esc(file)}`", esc(over)])
+                body.append([f"[{esc(self.clean(layer))}]({rel(sub, page)})", esc(self.clean(version)), f"`{esc(self.clean(file))}`", esc(self.clean(over))])
                 self.layer_page(entry, name, layer, version, file, sub, state)
             lines += self.table(["層", "形式の版", "ファイル", "重ねる先"], body) if body else ["層の行が無い。", ""]
             self.pages[page] = "\n".join(lines)
@@ -664,7 +674,7 @@ class Site:
         return self.builder_module.MARKER
 
     def layer_page(self, entry: Path, name: str, layer: str, version: str, file: str, page: str, state: str) -> None:
-        lines = self.head(f"profile: {esc(name)} の層 {esc(layer)}") + [f"**{state}**。形式の版 `{esc(version)}`。先頭の 3 列のほかは、使う側のプラグインが意味を持つ列で、そのまま出す。", ""]
+        lines = self.head(f"profile: {esc(name)} の層 {esc(self.clean(layer))}") + [f"**{state}**。形式の版 `{esc(self.clean(version))}`。先頭の 3 列のほかは、使う側のプラグインが意味を持つ列で、そのまま出す。", ""]
         rel_file = self.ep._safe_rel(file) if file and not file.startswith("/") else None
         matched: list[Path] = []
         if rel_file:
@@ -696,7 +706,7 @@ class Site:
                 rid = row[0].strip()
                 body.append([esc(self.clean(rid)), esc(self.clean(row[1])), self.link_cell(row[2], rid, page, f"spec-profile/{name}/{r} の {rid}")]
                             + [esc(self.clean(c)) for c in row[3:len(head)]])
-            lines += self.table([esc(h) for h in head], body) if body else ["行が無い。", ""]
+            lines += self.table([esc(self.clean(h)) for h in head], body) if body else ["行が無い。", ""]
         self.pages[page] = "\n".join(lines)
 
     def index_checks(self, outputs: dict[str, bytes]) -> None:
@@ -720,7 +730,7 @@ class Site:
         count = lambda path: len(self.raw[path])
         undecided = sum(len(self.undecided(p, self.raw[p])) for p in self.chk.TABLES)
         changed = sum(len(self.latest.get(kind, {})) for kind in self.kinds.values())
-        lines = self.head(f"{esc(self.display)} のデザインシステム")
+        lines = self.head(f"{esc(self.clean(self.display))} のデザインシステム")
         lines += ["レビュー会と承認で人が読む頁である。表と Q&A で決めたことを、この頁から辿って確かめる。", ""]
         lines += [f"- [トークン]({TOKENS_PAGE})——{count(self.chk.TOKENS)} 行",
                   f"- [部品]({COMPONENTS_PAGE})——{count(self.chk.COMPONENTS)} 個（部品の仕様 {count(self.chk.SPECS)} 行）",
@@ -808,12 +818,14 @@ def generate(root: Path, canon: Path | None = None, *, at: str | None = None, do
         ep = _load("external_profile", scripts / "external-profile.py")
     except (OSError, SyntaxError, ImportError) as e:
         raise Stop(2, f"{scripts}: spec-loop のスクリプトを読み込めない（{e}）——判定していない") from None
-    try:
-        name = vm.canon_dir(root)
-    except vm.CanonDirError as e:
-        raise Stop(2, f"{e}——判定していない") from None
-    if canon is not None and canon.resolve().name != name:
-        raise Stop(2, f"{canon}: 正本のディレクトリの名前が {root / 'CLAUDE.md'} の行（{name}）と違う——判定していない")
+    name = None
+    if not at:  # --at では作業ツリーの CLAUDE.md を読まない（その時点の木の行で決める——下）
+        try:
+            name = vm.canon_dir(root)
+        except vm.CanonDirError as e:
+            raise Stop(2, f"{e}——判定していない") from None
+        if canon is not None and canon.resolve().name != name:
+            raise Stop(2, f"{canon}: 正本のディレクトリの名前が {root / 'CLAUDE.md'} の行（{name}）と違う——判定していない")
     env = ep._child_env()
     tmp = None
     result = Result()
