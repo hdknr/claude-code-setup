@@ -177,6 +177,10 @@ def make_canon(root: Path, env: dict[str, str], directory: str, claude_md: str |
     qa = root / directory / "v1" / "shared" / "qa.csv"
     qa.write_text(qa.read_text(encoding="utf-8").replace("業務部", "営業部", 1), encoding="utf-8")
     git(root, env, "commit", "-q", "-am", "v1 を直す")
+    # 取り込みの段（`intake-code.py rows`）が正本を重ねるところまで進むための、空の候補とスナップショットの印（追跡しない）
+    (root / "candidates.json").write_text('{"candidates": [], "findings": []}', encoding="utf-8")
+    (root / "build" / "snap").mkdir(parents=True)
+    (root / "build" / "snap" / ".intake-source.json").write_text('{"label": "試料"}', encoding="utf-8")
     return base
 
 
@@ -213,7 +217,7 @@ def entries(scripts: Path, dev: Path) -> list[tuple[str, callable]]:
         ("scaffold.py --dry-run", lambda root, base: (py + [str(scripts / "scaffold.py"), "--repo", str(root), "--dry-run"], root)),
         ("scaffold-estimate.py list", lambda root, base: (py + [str(scripts / "scaffold-estimate.py"), "list", "--repo", str(root)], root)),
         ("autopilot-check.py の画面の表の点検", inline(autopilot)),
-        ("intake-code.py rows", lambda root, base: (py + [str(scripts / "intake-code.py"), "rows", str(root), str(root / "none.json"),
+        ("intake-code.py rows", lambda root, base: (py + [str(scripts / "intake-code.py"), "rows", str(root), str(root / "candidates.json"),
                                                          str(root / "build" / "snap"), "--dry-run"], root)),
         ("review-meeting.py notes", lambda root, base: (py + [str(scripts / "review-meeting.py"), "notes", str(root),
                                                              str(root / "reviews" / "2026-01-01")], root)),

@@ -87,6 +87,7 @@ HEADER_CHANGED = plus(GOOD, **{"v2__requirements__design__data__components.csv":
                                "v2__spec__rules.md": "# 業務ルール\n\n受注は登録できる。v2\n"})
 # 画面の表の見出し行を版の間で変えた正本（重ね合わせが決まりに反する）。デザインの表は無い——重ね合わせもしないので 0
 SCREENS_BROKEN = screen_gate_test.HEADER_CHANGED
+PROSE_BROKEN = plus(SCREENS_BROKEN, **{"v1__requirements__design__button.md": "# Button\n\n角の丸み\n"})
 TOKENS_V2 = plus(GOOD, **{"v2__requirements__design__data__tokens.csv": "トークン,値,根拠\ncolor.primary,#0055aa,Q-R-002\n",
                           "v2__spec__rules.md": "# 業務ルール\n\n受注は登録できる。v2\n"})
 
@@ -142,6 +143,7 @@ CASES = [
     Case("画面の表だけの正本はデザインの表でない: 何も出さずに 0", "fake:1", SCREENS_ONLY, 0, empty=True),
     Case("散文だけの design/ はデザインの表でない: 何も出さずに 0", "alone", PROSE_ONLY, 0, empty=True),
     Case("デザインの表が無ければ重ね合わせもしない（画面の表の誤りがあっても 0）", "alone", SCREENS_BROKEN, 0, empty=True),
+    Case("散文だけの design/ も表と見ないので重ね合わせない（画面の表の誤りがあっても 0）", "alone", PROSE_BROKEN, 0, empty=True),
     Case("デザインの表があって design-system が無い: 4", "alone", GOOD, 4, "デザインの表があるのに design-system が見つからない"),
     Case("検査を持たない本物の design-system は見つからない側: 4", "sibling-real", GOOD, 4, "見つからない"),
     Case("デザインの表の未定: design-system が無くても 1（4 より強い）", "alone", UNDECIDED, 1,
@@ -276,7 +278,7 @@ MUTATIONS = [
      "    return True", "デザインの表が無ければ重ね合わせもしない（画面の表の誤りがあっても 0）"),
     ("表の無い design/ もデザインの表と見る", "    return any((root / table).is_file() for table in TABLES)",
      "    return any((root / table).is_file() for table in TABLES) or (root / DESIGN_DIR).is_dir()",
-     "散文だけの design/ はデザインの表でない: 何も出さずに 0"),
+     "散文だけの design/ も表と見ないので重ね合わせない（画面の表の誤りがあっても 0）"),
     ("画面の表もデザインの表と読む", "TABLES = tuple(versions.DESIGN_TABLES)", "TABLES = tuple(versions.ALL_ROW_TABLES)",
      "画面の表だけの正本はデザインの表でない: 何も出さずに 0"),
     ("重ね合わせの誤りを見ない", "    if problems:\n        return EXIT_FAIL, problems",
