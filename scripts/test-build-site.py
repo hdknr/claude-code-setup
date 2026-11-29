@@ -1,0 +1,754 @@
+#!/usr/bin/env python3
+"""`build-site.py`（design-system のサイトの頁の生成器と MkDocs のフックの本体。#1611）と、ガイドに写す薄いフックの回帰テスト。
+
+    python3 scripts/test-build-site.py                    # CI で回す部分（MkDocs は使わない）
+    python3 scripts/test-build-site.py --mkdocs <mkdocs>  # 手元で回す部分（本物の `mkdocs build --strict`。CI からは呼ばない）
+
+**本体はプラグインの中にある**（`plugins/design-system/scripts/build-site.py`・`plugins/design-system/templates/mkdocs/design_system_pages.py`）。
+検査（`check-design-system.py`）・生成器（`build-outputs.py`）と spec-loop のスクリプトを読み込むので、一時ディレクトリに `plugins/design-system/`（本体）と
+`plugins/spec-loop/`（本物の spec-loop の `.claude-plugin/` と `scripts/` の写し）を並べ、`python3 -I` で走らせる。
+試料の表は `test-check-design-system.py` の `base()` を読み込んで使う（写さない）。
+
+見るもの（計画ファイル `docs/plans/issue-1611.md` の受入基準 A1〜A14）:
+
+1. **頁と値**——作った頁の一覧・トークンの頁の値（値を変えると頁が変わる陽性対照）・全部の頁の頭の版と出どころと生成器の版（A1・A11）。
+2. **変更の印**——v2 で変えたトークン・部品に印と根拠の Q&A の番号、変えていない行に無い。同じ表を v1 だけに置くと印が無い（陽性対照。A2）。
+3. **未決定と未反映**——`⚠️ ` のセルと頁の頭の一覧、未決定の無い試料で出ない（A3）。`D-` の番号と行が出ない（A12）。
+4. **3 つの版と状態**——v3 を重ねた全体と作業中、`release-v3` でリリース済み（A4）。**変更履歴**——追加・変更・削除と消した理由（A5）。
+5. **タグの時点**——`--at` の頁に作業ツリーの変更と未追跡の版が入らない（`--at` なしの頁に入る陽性対照。A6）。
+6. **書く場所**——`build/design-system/` のほかを変えない・印の無いディレクトリで 5（A10）。
+7. **手で書く profile**——系列のタグでの状態・宣言なし・切れたリンクの印・後ろの列（A14）。
+8. **フック**——偽の MkDocs の `File` で本体と薄いフックを呼ぶ: 既定で差し込む・`gh-deploy` で差し込まない・`public` で差し込む・`off` で差し込まない・
+   ガイドのファイルとぶつかれば差し込まない・プラグインが見つからなければ警告（A8）。**id の照合**（日本語の見出しの id が無い HTML で警告——A9 の CI の部分）。
+9. **本体と薄いフックの定数が `references/outputs.md` と一致する**（崩すと落ちる。A13）。本体にデプロイ・送信の呼び出しが無い（A8）。
+10. `--mkdocs`: 本物の `mkdocs build --strict` が通り（A1）、作った HTML の相対の `href`・`src` が全部 `site/` の中のファイルに当たり（A7）、
+    既定の slugify では日本語の見出しへのリンクで警告して落ち、`pymdownx.slugs.slugify(case="lower")` で通る（A9）。
+
+**このテストは実環境を触らない。** 試料はすべて一時ディレクトリに書き、`HOME` を一時ディレクトリにし、`CLAUDE_CONFIG_DIR`・`DESIGN_SYSTEM_*` を外す。
+git は `GIT_CONFIG_GLOBAL=/dev/null`・`GIT_CONFIG_NOSYSTEM=1` で走らせる。
+
+**変異テストを含む。** 本体を 1 箇所ずつ壊し、名指しした試料が落ちることを確かめる（壊す箇所が本体にちょうど 1 回現れることを先に見る）。
+"""
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+REAL_REPO = Path(__file__).resolve().parent.parent
+PLUGIN = REAL_REPO / "plugins" / "design-system"
+SPEC_LOOP = REAL_REPO / "plugins" / "spec-loop"
+TARGET = "build-site.py"
+TEMPLATE = PLUGIN / "templates" / "mkdocs" / "design_system_pages.py"
+OUTPUTS_MD = PLUGIN / "references" / "outputs.md"
+CANON = "design-system"
+
+
+def load(path: Path, name: str):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+T = load(REAL_REPO / "scripts" / "test-check-design-system.py", "test_check_design_system_site")
+V2 = "v2/requirements/design/data/"
+V3 = "v3/requirements/design/data/"
+UNDECIDED = "color.undecided,基本,color,未定（Q-002）,決めていない色,Q-001"
+
+
+def v1_files(**over) -> dict[str, str]:
+    files = T.base(**{"TOK": T.tokens(UNDECIDED), "SET": T.DARK, **over})
+    files["v1/requirements/design/CMP-001.md"] = "# ボタン\n\n押すもの（Q-001・D-001）\n"
+    return files
+
+
+def v2_changes() -> dict[str, str]:
+    """v2: トークン color.blue.600 と部品 CMP-001 を変える（根拠 Q-003。CMP-001 は D-001 も持つ）。"""
+    return {V2 + "tokens.csv": T.TOK_HEAD + "color.blue.600,基本,color,#0044ee,主の青（変えた）,Q-003\n",
+            V2 + "components.csv": T.CMP_HEAD + "CMP-001,Button,ボタン,ボタン,操作を起こす（変えた）,主操作,画面の移動,Q-003、D-001\n"}
+
+
+def clean_env(home: Path) -> dict[str, str]:
+    drop = ("CLAUDE_CONFIG_DIR", "DESIGN_SYSTEM_SPEC_LOOP", "DESIGN_SYSTEM_PLUGIN", "DESIGN_SYSTEM_PAGES", "DESIGN_SYSTEM_AT", "SPEC_PROFILE_CLONE",
+            "PYTHONDONTWRITEBYTECODE", "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")
+    env = {k: v for k, v in os.environ.items() if k not in drop}
+    env.update({"HOME": str(home), "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"})
+    return env
+
+
+class Case:
+    """1 つの試料の一時ディレクトリ（プラグインの写しと、git のガイドのリポジトリ）。"""
+
+    def __init__(self, script: str | None, files: dict[str, str], *, line: bool = True, commit: bool = True) -> None:
+        self.dir = tempfile.TemporaryDirectory()
+        self.tmp = Path(self.dir.name)
+        self.plugins = self.tmp / "plugins"
+        shutil.copytree(PLUGIN, self.plugins / "design-system", ignore=shutil.ignore_patterns("__pycache__"))
+        (self.plugins / "spec-loop").mkdir(parents=True)
+        for part in (".claude-plugin", "scripts"):
+            shutil.copytree(SPEC_LOOP / part, self.plugins / "spec-loop" / part, ignore=shutil.ignore_patterns("__pycache__"))
+        if script is not None:
+            (self.plugins / "design-system" / "scripts" / TARGET).write_text(script, encoding="utf-8")
+        self.repo = self.tmp / "repo"
+        self.canon = self.repo / CANON
+        self.canon.mkdir(parents=True)
+        self.env = clean_env(self.tmp)
+        if line:
+            (self.repo / "CLAUDE.md").write_text(f"# ガイド\n\n正本のディレクトリ: {CANON}\n", encoding="utf-8")
+        self.put(files)
+        self.git("init", "-q")
+        if commit:
+            self.commit("v1")
+
+    def put(self, files: dict[str, str], base: Path | None = None) -> None:
+        for path, text in files.items():
+            target = (base or self.canon) / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(text, encoding="utf-8")
+
+    def git(self, *args: str) -> subprocess.CompletedProcess:
+        return subprocess.run(["git", "-C", str(self.repo), *args], capture_output=True, text=True, env=self.env, timeout=60)
+
+    def commit(self, message: str) -> None:
+        self.git("add", "-A")
+        self.git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", message)
+
+    def run(self, *args: str) -> subprocess.CompletedProcess:
+        return subprocess.run([sys.executable, "-I", str(self.plugins / "design-system" / "scripts" / TARGET), str(self.canon), *args],
+                              capture_output=True, text=True, env=self.env, timeout=240)
+
+    def pages(self) -> dict[str, str]:
+        out = self.repo / "build" / "design-system"
+        return {p.relative_to(out).as_posix(): p.read_text(encoding="utf-8") for p in sorted(out.rglob("*.md"))} if out.is_dir() else {}
+
+    def close(self) -> None:
+        self.dir.cleanup()
+
+
+def say(proc: subprocess.CompletedProcess) -> str:
+    return f"{proc.returncode} {(proc.stdout + proc.stderr)[-600:]}"
+
+
+def row_of(page: str, key: str) -> str:
+    return next((line for line in page.splitlines() if line.startswith("|") and f"`{key}`" in line), "")
+
+
+# ---- 試料
+
+def s_basic(script: str | None = None) -> list[str]:
+    """頁・値・印・未決定・未反映・D-・頭（A1・A2・A3・A11・A12）。"""
+    failures = []
+    case = Case(script, {**v1_files(), **v2_changes()})
+    try:
+        proc = case.run()
+        if proc.returncode != 0:
+            return [f"作れない: {say(proc)}"]
+        pages = case.pages()
+        expected = {"index.md", "tokens.md", "components.md", "components/CMP-001.md", "patterns.md", "patterns/PAT-001.md", "rules.md", "changes.md", "qa.md"}
+        if set(pages) != expected:
+            failures.append(f"頁の一覧が違う: {sorted(pages)}")
+        if not (case.repo / "build/design-system/kit/kit.js").is_file() or not (case.repo / "build/design-system/kit/kit.css").is_file():
+            failures.append("描画キットを頁の隣に置いていない")
+        version = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"]
+        for name, text in pages.items():
+            if "**v2（作業中）**" not in text or "表の出どころ: 作業ツリー（HEAD " not in text or f"design-system {version}" not in text:
+                failures.append(f"{name}: 頭に版・状態・出どころ・生成器の版が無い")
+            if "D-001" in text:
+                failures.append(f"{name}: 内部の層の番号 D-001 が出た")
+        tokens = pages.get("tokens.md", "")
+        blue = row_of(tokens, "color.blue.600")
+        if "#0044ee" not in blue or "🔶 v2 で変更" not in blue or "[Q-003](qa.md#Q-003)" not in blue:
+            failures.append(f"変えたトークンに値・印・根拠の番号が無い: {blue}")
+        if "⚠️ 未反映" not in blue:
+            failures.append("回答があって反映していない Q-003 の行に未反映の印が無い")
+        if "🔶" in row_of(tokens, "color.white") or "🔶" in row_of(tokens, "color.button.bg"):
+            failures.append("変えていないトークンに印が付いた")
+        if "background:#0044ee" not in row_of(tokens, "color.button.bg"):
+            failures.append("別名のトークンの見本が解いた値で描かれていない")
+        undecided = row_of(tokens, "color.undecided")
+        if "⚠️ 未定" not in undecided or "background:" in undecided:
+            failures.append(f"未決定のセルに ⚠️ が無いか、見本を描いた: {undecided}")
+        if "未決定のセルが 1 個ある" not in tokens:
+            failures.append("トークンの頁の頭に未決定の一覧が無い")
+        components = pages.get("components.md", "")
+        if "🔶 v2 で変更（根拠: [Q-003](qa.md#Q-003)）" not in components:
+            failures.append("変えた部品に印と根拠の番号が無い")
+        page = pages.get("components/CMP-001.md", "")
+        if "data-ds-sample=\"Button\"" not in page or "../kit/kit.js" not in page or "data-ds-mode=\"ダーク\"" not in page:
+            failures.append("部品の頁に描画キットの見本が無い")
+        if "押すもの（Q-001）" not in page:
+            failures.append("部品の頁に散文が無いか、D- の番号を外した後の区切りが残る")
+        if "🔶" in pages.get("patterns.md", "") or "🔶" in pages.get("rules.md", ""):
+            failures.append("変えていないパターン・規則に印が付いた")
+        qa = pages.get("qa.md", "")
+        if '<a id="Q-001"></a>Q-001' not in qa or "D-001" in qa:
+            failures.append("Q&A の頁に共有の行の錨が無いか、内部の層が出た")
+        # 陽性対照: 値を変えるとトークンの頁が変わる
+        case.put({V2 + "tokens.csv": T.TOK_HEAD + "color.blue.600,基本,color,#0033dd,主の青（変えた）,Q-003\n"})
+        proc = case.run()
+        again = case.pages().get("tokens.md", "")
+        if proc.returncode != 0 or "#0033dd" not in row_of(again, "color.blue.600") or "#0044ee" in again:
+            failures.append(f"表の値を変えてもトークンの頁が変わらない: {say(proc)}")
+    finally:
+        case.close()
+    # 陽性対照: 同じ表を v1 だけに置くと印が無い（印は内容ではなく差分から付く）
+    flat = v1_files(TOK=T.tokens(UNDECIDED, replace={"color.blue.600": "color.blue.600,基本,color,#0044ee,主の青（変えた）,Q-003"}))
+    case = Case(script, flat)
+    try:
+        proc = case.run()
+        pages = case.pages()
+        if proc.returncode != 0 or any("🔶" in t for t in pages.values()):
+            failures.append(f"v1 だけの正本で変更の印が付いた: {say(proc)}")
+    finally:
+        case.close()
+    # 未決定の無い試料では ⚠️ の一覧が出ない
+    case = Case(script, v1_files(TOK=T.tokens()))
+    try:
+        proc = case.run()
+        if proc.returncode != 0 or "未決定のセルが" in case.pages().get("tokens.md", "x"):
+            failures.append(f"未決定の無い表で未決定の一覧が出た: {say(proc)}")
+    finally:
+        case.close()
+    return failures
+
+
+def s_three(script: str | None = None) -> list[str]:
+    """v1・v2・作業中の v3 の重ねた全体と状態（A4）。"""
+    failures = []
+    v3 = {V3 + "components.csv": T.CMP_HEAD + "CMP-002,TextField,入力欄,入力,文字を入れる,入力,表示,Q-001\n"}
+    case = Case(script, {**v1_files(), **v2_changes(), **v3})
+    try:
+        proc = case.run()
+        pages = case.pages()
+        if proc.returncode != 0:
+            return [f"作れない: {say(proc)}"]
+        if "components/CMP-002.md" not in pages or "#0044ee" not in pages.get("tokens.md", ""):
+            failures.append("v3 を重ねた全体（v2 の値と v3 の行）になっていない")
+        if not all("**v3（作業中）**" in t for t in pages.values()):
+            failures.append("作業中と示さない頁がある")
+        case.git("tag", "release-v3")
+        proc = case.run()
+        pages = case.pages()
+        if proc.returncode != 0 or not all("**v3（リリース済み）**" in t and "`release-v3` のタグがある" in t for t in pages.values()):
+            failures.append(f"release-v3 を付けてもリリース済みと示さない頁がある: {say(proc)}")
+    finally:
+        case.close()
+    return failures
+
+
+def s_changes(script: str | None = None) -> list[str]:
+    """変更履歴の追加・変更・削除と理由（A5）。"""
+    failures = []
+    v2 = {**v2_changes(), V2 + "patterns.csv": T.PAT_HEAD + "PAT-002,入力の確かめ,入れた後,CMP-001,すぐ出す,ダイアログの実体,Q-001\n",
+          "v2/removed.csv": "種類,対象,理由\n規則,RUL-002,別の規則にまとめた\n"}
+    case = Case(script, {**v1_files(RUL=T.csv_of(T.RUL_HEAD, T.RULES + ["RUL-002,原則,全体,主ボタンは 1 つ,人,Q-001"])), **v2})
+    try:
+        proc = case.run()
+        page = case.pages().get("changes.md", "")
+        if proc.returncode != 0:
+            return [f"作れない: {say(proc)}"]
+        section = page.split("## v2", 1)[-1].split("## v1", 1)[0]
+        for want in ("- 追加 `PAT-002` 入力の確かめ", "- 変更 `color.blue.600`", "- 変更 `CMP-001`", "- 削除 `RUL-002`", "（理由: 別の規則にまとめた）"):
+            if want not in section:
+                failures.append(f"v2 の変更履歴に {want} が無い")
+        if "## v1（前の版が無い）" not in page or "- 追加 `RUL-001`" not in page.split("## v1", 1)[-1]:
+            failures.append("v1 の変更履歴（全部が追加）が無い")
+    finally:
+        case.close()
+    return failures
+
+
+def s_at(script: str | None = None) -> list[str]:
+    """サインオフのタグの時点から作ると作業ツリーの変更が入らない（A6）。"""
+    failures = []
+    case = Case(script, {**v1_files(), **v2_changes()})
+    try:
+        case.git("tag", "signoff/v2/req-1")
+        case.put({V2 + "tokens.csv": T.TOK_HEAD + "color.blue.600,基本,color,#abcdef,主の青（作業ツリー）,Q-003\n",
+                  V3 + "components.csv": T.CMP_HEAD + "CMP-009,Untracked,未追跡,ボタン,未追跡の行,主操作,表示,Q-001\n"})
+        proc = case.run("--at", "signoff/v2/req-1")
+        pages = case.pages()
+        joined = "\n".join(pages.values())
+        if proc.returncode != 0:
+            return [f"--at で作れない: {say(proc)}"]
+        if "#abcdef" in joined or "CMP-009" in joined or "**v3" in joined:
+            failures.append("タグの時点の頁に作業ツリーの変更か未追跡の版が入った")
+        if "#0044ee" not in pages.get("tokens.md", "") or not all("`signoff/v2/req-1`（" in t for t in pages.values()):
+            failures.append("タグの時点の値か、出どころの参照が頁に無い")
+        proc = case.run()
+        joined = "\n".join(case.pages().values())
+        if proc.returncode != 0 or "#abcdef" not in joined or "CMP-009" not in joined:
+            failures.append(f"陽性対照: --at なしの頁に作業ツリーの変更が出ない: {say(proc)}")
+        # タグの後に作業ツリーで正本のディレクトリの名前を変えても、--at はその時点の名前で作る
+        renamed = case.repo / "ds2"
+        case.canon.rename(renamed)
+        (case.repo / "CLAUDE.md").write_text("# ガイド\n\n正本のディレクトリ: ds2\n", encoding="utf-8")
+        case.canon = renamed
+        proc = case.run("--at", "signoff/v2/req-1")
+        if proc.returncode != 0 or "#0044ee" not in case.pages().get("tokens.md", ""):
+            failures.append(f"タグの後に作業ツリーの正本のディレクトリの名前を変えると、--at で作れない（A6）: {say(proc)}")
+        (case.repo / "CLAUDE.md").write_text("# ガイド\n\n正本のディレクトリ: ds2\n正本のディレクトリ: ds3\n", encoding="utf-8")
+        proc = case.run("--at", "signoff/v2/req-1")
+        if proc.returncode != 0 or "#0044ee" not in case.pages().get("tokens.md", ""):
+            failures.append(f"作業ツリーの CLAUDE.md の行が 2 本だと --at で作れない（A6）: {say(proc)}")
+    finally:
+        case.close()
+    return failures
+
+
+def snapshot(root: Path) -> dict[str, bytes | None]:
+    return {p.relative_to(root).as_posix(): (p.read_bytes() if p.is_file() and not p.is_symlink() else None)
+            for p in sorted(root.rglob("*")) if ".git" not in p.relative_to(root).parts}
+
+
+def s_protect(script: str | None = None) -> list[str]:
+    """書くのは build/design-system/ だけ・印の無いディレクトリで 5（A10）。"""
+    failures = []
+    case = Case(script, {**v1_files(), **v2_changes()})
+    try:
+        before = snapshot(case.repo)
+        proc = case.run()
+        after = {k: v for k, v in snapshot(case.repo).items() if not (k == "build" or k.startswith("build/"))}
+        if proc.returncode != 0 or after != before:
+            failures.append(f"build/design-system/ のほかを変えた: {sorted(set(after) ^ set(before))[:5]} {say(proc)}")
+        if not (case.repo / "build/design-system/.design-system-site").is_file():
+            failures.append("印を書いていない")
+        proc = case.run()
+        if proc.returncode != 0:
+            failures.append(f"印のあるディレクトリに作り直せない: {say(proc)}")
+    finally:
+        case.close()
+    case = Case(script, {**v1_files(), **v2_changes()})
+    try:
+        hand = case.repo / "build" / "design-system" / "hand.md"
+        hand.parent.mkdir(parents=True)
+        hand.write_text("手で置いた\n", encoding="utf-8")
+        proc = case.run()
+        if proc.returncode != 5 or hand.read_text(encoding="utf-8") != "手で置いた\n" or (hand.parent / "index.md").exists():
+            failures.append(f"印の無いディレクトリに書いた・5 でない: {say(proc)}")
+    finally:
+        case.close()
+    return failures
+
+
+def s_profiles(script: str | None = None) -> list[str]:
+    """手で書く profile の層の表の頁（A14）と、表示名・見本のラベル・profile の頁の D-（A12）。"""
+    failures = []
+    labeled = {**v1_files(SET=T.DARK.replace("表示名,ACME", "表示名,ACME（D-001）")), **v2_changes()}
+    labeled[V2 + "components.csv"] = T.CMP_HEAD + "CMP-001,Button,ボタン（D-001）,ボタン,操作を起こす（変えた）,主操作,画面の移動,Q-003\n"
+    case = Case(script, labeled)
+    try:
+        case.put({"docs/guide/ui.md": "# 画面\n\n## 確認ダイアログ\n\n消す前。\n",
+                  "spec-profile/acme-ui/profile.csv": "層,形式の版,ファイル,重ねる先\n画面（D-001）,1,screens.csv,web-spa（D-002）\n",
+                  "spec-profile/acme-ui/screens.csv": "ID,要約,リンク,既定（D-003）\nUI-001,確認,docs/guide/ui.md#確認ダイアログ,モーダル\n"
+                                                      "UI-002,切れ,docs/guide/none.md,\nUI-003,節が無い,docs/guide/ui.md#無い節,\n"
+                                                      "UI-004,内部（D-001 で決めた）,docs/guide/ui.md,D-001\n"},
+                 base=case.repo)
+        (case.repo / "CLAUDE.md").write_text(f"# ガイド\n\n正本のディレクトリ: {CANON}\nprofile のタグ: acme-ui ui-v\n", encoding="utf-8")
+        case.commit("profile")
+        case.git("tag", "ui-v1")
+        proc = case.run()
+        pages = case.pages()
+        if proc.returncode != 0:
+            return [f"作れない: {say(proc)}"]
+        index, layer = pages.get("profiles/acme-ui/index.md", ""), pages.get("profiles/acme-ui/layer-1.md", "")
+        if "`ui-v1` の時点" not in index or "| ID | 要約 | リンク | 既定 |" not in layer or "モーダル" not in layer or "の層 画面\n" not in layer:
+            failures.append("profile の頁の状態か、層の表の列が違う")
+        if "[docs/guide/ui.md#確認ダイアログ](../../../guide/ui.md#確認ダイアログ)" not in layer:
+            failures.append("ガイドの文書へのリンクがサイトの頁を指していない")
+        if "⚠️ 切れたリンク `docs/guide/none.md`（ファイルがその時点に無い）" not in layer or "⚠️ 切れたリンク `docs/guide/ui.md#無い節`" not in layer:
+            failures.append("切れたリンク（ファイル・節）に印が無い")
+        if "D-00" in layer or "D-00" in index or "内部" not in layer or "[画面](layer-1.md)" not in index:
+            failures.append("手で書く profile の頁（入口の表・層の題・見出し・行）に D- の番号が出た（A12）")
+        leaked = [name for name, text in pages.items() if "D-001" in text]
+        if leaked or "# ACME のデザインシステム" not in pages.get("index.md", "") or 'data-ds-label="ボタン"' not in pages.get("components/CMP-001.md", ""):
+            failures.append(f"表示名・見本のラベルに D- の番号が出た（A12）: {leaked}")
+        if "acme-ui" not in pages.get("index.md", ""):
+            failures.append("入口の頁に手で書く profile が無い")
+        if "spec-profile/acme-ds" in "\n".join(pages):
+            failures.append("生成した索引を手で書く profile として描いた")
+        case.put({"spec-profile/acme-ui/screens.csv": "ID,要約,リンク,既定\nUI-001,確認（変えた）,docs/guide/ui.md#確認ダイアログ,モーダル\n"}, base=case.repo)
+        proc = case.run()
+        if proc.returncode != 0 or "作業中（`ui-v1` から変えた）" not in case.pages().get("profiles/acme-ui/index.md", ""):
+            failures.append(f"系列のタグから変えた profile を作業中と示さない: {say(proc)}")
+        examples = {"3 本の柵": "```text\nprofile のタグ: acme-ui ui-v\n```\n",
+                    "入れ子の柵": "````markdown\n```text\nprofile のタグ: acme-ui ui-v\n```\n````\n",
+                    "情報文字列つきの行": "```\n```text\nprofile のタグ: acme-ui ui-v\n```\n",
+                    "HTML コメント": "<!--\nprofile のタグ: acme-ui ui-v\n-->\n"}
+        # 陽性対照: 行の途中のインラインコードの `<!--` は HTML コメントを開かず、後ろの本物の宣言を読む
+        (case.repo / "CLAUDE.md").write_text(f"# ガイド\n\n正本のディレクトリ: {CANON}\n\nメモ `<!--` は注釈\nprofile のタグ: acme-ui ui-v\n", encoding="utf-8")
+        proc = case.run()
+        if proc.returncode != 0 or "作業中（`ui-v1` から変えた）" not in case.pages().get("profiles/acme-ui/index.md", ""):
+            failures.append(f"インラインコードの <!-- の後ろの本物の宣言を読まない（A14）: {say(proc)}")
+        for label, example in examples.items():
+            (case.repo / "CLAUDE.md").write_text(f"# ガイド\n\n正本のディレクトリ: {CANON}\n\n例:\n\n{example}", encoding="utf-8")
+            proc = case.run()
+            if proc.returncode != 0 or "タグの系列が宣言されていない" not in case.pages().get("profiles/acme-ui/index.md", ""):
+                failures.append(f"系列の宣言が無い（{label}の中の例だけ）ことを書かない: {say(proc)}")
+    finally:
+        case.close()
+    return failures
+
+
+def s_codes(script: str | None = None) -> list[str]:
+    """終了コード（1・2・4）。"""
+    failures = []
+    bad = v1_files(CMP=T.csv_of(T.CMP_HEAD, ["CMP-001,Button,ボタン,ボタン,操作を起こす,主操作,画面の移動,Q-999"]))
+    case = Case(script, bad)
+    try:
+        proc = case.run()
+        if proc.returncode != 1 or (case.repo / "build").exists():
+            failures.append(f"検査の違反で 1 でないか、書いた: {say(proc)}")
+        proc = case.run("--at", "no-such-tag")
+        if proc.returncode != 2:
+            failures.append(f"解決できない参照で 2 でない: {say(proc)}")
+        env = dict(case.env)
+        shutil.rmtree(case.plugins / "spec-loop")
+        proc = case.run()
+        if proc.returncode != 4:
+            failures.append(f"spec-loop が無くて 4 でない: {say(proc)}")
+    finally:
+        case.close()
+    case = Case(script, v1_files(), line=False)
+    try:
+        proc = case.run()
+        if proc.returncode != 2:
+            failures.append(f"正本のディレクトリの名前が CLAUDE.md の行と違って 2 でない: {say(proc)}")
+    finally:
+        case.close()
+    return failures
+
+
+FAKE_MKDOCS = '''
+import os
+class File:
+    def __init__(self, path, src_dir, dest_dir, use_directory_urls):
+        self.src_uri = path
+        self.abs_src_path = os.path.join(src_dir, path) if src_dir else None
+        self.abs_dest_path = os.path.join(dest_dir, path[:-3] + ".html" if path.endswith(".md") else path)
+    @classmethod
+    def generated(cls, config, src_uri, content=None, **kw):
+        f = cls(src_uri, "", config["site_dir"], config["use_directory_urls"])
+        f.content = content
+        return f
+'''
+
+DRIVER = r'''
+import importlib.util, json, logging, os, sys
+sys.path.insert(0, sys.argv[1])
+sys.dont_write_bytecode = True
+class Files(list):
+    def get_file_from_path(self, path):
+        return next((f for f in self if f.src_uri == path), None)
+from mkdocs.structure.files import File
+warnings = []
+class H(logging.Handler):
+    def emit(self, record):
+        if record.levelno >= logging.WARNING:
+            warnings.append(record.getMessage())
+logging.getLogger("mkdocs").addHandler(H())
+logging.getLogger("mkdocs").setLevel(logging.INFO)
+spec = importlib.util.spec_from_file_location("hook", sys.argv[2])
+hook = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(hook)
+root = sys.argv[3]
+config = {"config_file_path": os.path.join(root, "mkdocs.yml"), "docs_dir": os.path.join(root, "docs"), "site_dir": os.path.join(root, "site"),
+          "use_directory_urls": False}
+files = Files([File(p, os.path.join(root, "docs"), config["site_dir"], False) for p in sys.argv[5:]])
+if hasattr(hook, "on_startup"):
+    hook.on_startup(command=sys.argv[4], dirty=False)
+    out = hook.on_files(files, config=config)
+else:
+    out = hook.on_files(files, config=config, command=sys.argv[4])
+print(json.dumps({"added": [f.src_uri for f in out if f.src_uri.startswith("design-system/")],
+                  "notice": [getattr(f, "content", None) for f in out if getattr(f, "content", None)], "warnings": warnings}, ensure_ascii=False))
+'''
+
+
+def drive(case: Case, hook: Path, command: str, extra_env: dict[str, str], guide_files: tuple[str, ...] = ()) -> dict:
+    fake = case.tmp / "fake"
+    (fake / "mkdocs" / "structure").mkdir(parents=True, exist_ok=True)
+    for init in (fake / "mkdocs" / "__init__.py", fake / "mkdocs" / "structure" / "__init__.py"):
+        init.write_text("", encoding="utf-8")
+    (fake / "mkdocs" / "structure" / "files.py").write_text(FAKE_MKDOCS, encoding="utf-8")
+    (case.tmp / "driver.py").write_text(DRIVER, encoding="utf-8")
+    env = {**case.env, "DESIGN_SYSTEM_SPEC_LOOP": str(case.plugins / "spec-loop"), **extra_env}
+    proc = subprocess.run([sys.executable, "-I", str(case.tmp / "driver.py"), str(fake), str(hook), str(case.repo), command, *guide_files],
+                          capture_output=True, text=True, env=env, timeout=240)
+    try:
+        return json.loads(proc.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        return {"error": say(proc)}
+
+
+def s_hook(script: str | None = None) -> list[str]:
+    """フックの差し込み・既定は非公開・ぶつかり・見つからない（A8）。"""
+    failures = []
+    case = Case(script, {**v1_files(), **v2_changes()})
+    try:
+        body = case.plugins / "design-system" / "scripts" / TARGET
+        got = drive(case, body, "build", {})
+        if "design-system/index.md" not in got.get("added", []) or "design-system/kit/kit.js" not in got.get("added", []) or got.get("warnings"):
+            failures.append(f"build で差し込まない: {got}")
+        got = drive(case, body, "serve", {})
+        if "design-system/tokens.md" not in got.get("added", []):
+            failures.append(f"serve で差し込まない: {got}")
+        got = drive(case, body, "gh-deploy", {})
+        if got.get("added") != [] or "error" in got:
+            failures.append(f"gh-deploy で差し込んだ（既定は非公開）: {got}")
+        got = drive(case, body, "gh-deploy", {"DESIGN_SYSTEM_PAGES": "public"})
+        if "design-system/index.md" not in got.get("added", []):
+            failures.append(f"DESIGN_SYSTEM_PAGES=public の gh-deploy で差し込まない: {got}")
+        got = drive(case, body, "build", {"DESIGN_SYSTEM_PAGES": "off"})
+        if got.get("added") != [] or "error" in got:
+            failures.append(f"DESIGN_SYSTEM_PAGES=off で差し込んだ: {got}")
+        got = drive(case, body, "build", {}, ("design-system/index.md",))
+        if got.get("added") != ["design-system/index.md"] or not got.get("warnings"):
+            failures.append(f"ガイドのファイルとぶつかっても差し込んだか、警告しない: {got}")
+        thin = TEMPLATE
+        got = drive(case, thin, "build", {"DESIGN_SYSTEM_PLUGIN": str(case.plugins / "design-system")})
+        if "design-system/index.md" not in got.get("added", []):
+            failures.append(f"薄いフックが本体に渡さない: {got}")
+        got = drive(case, thin, "gh-deploy", {"DESIGN_SYSTEM_PLUGIN": str(case.plugins / "design-system")})
+        if got.get("added") != []:
+            failures.append(f"薄いフックが gh-deploy の命令を本体に渡さない: {got}")
+        got = drive(case, thin, "build", {"DESIGN_SYSTEM_PLUGIN": str(case.plugins / "spec-loop")})
+        if got.get("added") != [] or not any("design-system のプラグインの根でない" in w for w in got.get("warnings", [])):
+            failures.append(f"薄いフックが design-system でない根を名指されて警告しない: {got}")
+        case.put({V2 + "components.csv": T.CMP_HEAD + "CMP-001,Button,ボタン,ボタン,操作を起こす,主操作,画面の移動,Q-999\n"})
+        got = drive(case, body, "build", {})
+        if not got.get("warnings") or not got.get("notice"):
+            failures.append(f"作れないときに警告と注意書きの頁を出さない: {got}")
+    finally:
+        case.close()
+    return failures
+
+
+def s_anchors(script: str | None = None) -> list[str]:
+    """id の照合（A9 の CI の部分）。"""
+    failures = []
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / TARGET
+        path.write_text(script if script is not None else (PLUGIN / "scripts" / TARGET).read_text(encoding="utf-8"), encoding="utf-8")
+        mod = load(path, "build_site_anchors")
+    checks = [("p の UI-001", "docs/guide/ui.md#確認ダイアログ", "guide/ui.md", "確認ダイアログ"),
+              ("p の UI-002", "docs/guide/ui.md#%E7%A2%BA%E8%AA%8D", "guide/ui.md", "%E7%A2%BA%E8%AA%8D")]
+    github = '<h2 id="確認ダイアログ">確認ダイアログ</h2><h2 id="確認">確認</h2>'
+    default = '<h2 id="_1">確認ダイアログ</h2><h2 id="_2">確認</h2>'
+    if mod.missing_anchors(checks, {"guide/ui.md": github}):
+        failures.append("GitHub と同じ id の頁で警告した")
+    problems = mod.missing_anchors(checks, {"guide/ui.md": default})
+    if len(problems) != 2 or "slugify" not in problems[0]:
+        failures.append(f"既定の slugify の id の頁で警告しない（陽性対照）: {problems}")
+    if len(mod.missing_anchors(checks, {"guide/ui.md": None})) != 2:
+        failures.append("頁が無いのに警告しない")
+    return failures
+
+
+def section(text: str, heading: str) -> str:
+    at = text.find(heading)
+    if at < 0:
+        return ""
+    rest = text[at + len(heading):]
+    end = re.search(r"^## ", rest, re.MULTILINE)
+    return rest[:end.start()] if end else rest
+
+
+def copy_failures(text: str) -> list[str]:
+    failures = []
+    mod = load(PLUGIN / "scripts" / TARGET, "build_site_copies")
+    hook = load(TEMPLATE, "design_system_pages_copies")
+    values = {"SITE_DIR": mod.SITE_DIR, "WORK_DIR": mod.WORK_DIR, "SITE_MARKER": mod.SITE_MARKER, "ENV_PAGES": mod.ENV_PAGES, "ENV_AT": mod.ENV_AT,
+              "TAG_SERIES_KEY": mod.TAG_SERIES_KEY, "PAGES_OFF": mod.PAGES_OFF, "PAGES_PUBLIC": mod.PAGES_PUBLIC, "ENV(フック)": hook.ENV,
+              "IMPL(フック)": hook.IMPL, "INDEX": mod.INDEX_PAGE, "TOKENS": mod.TOKENS_PAGE, "COMPONENTS": mod.COMPONENTS_PAGE, "PATTERNS": mod.PATTERNS_PAGE,
+              "RULES": mod.RULES_PAGE, "CHANGES": mod.CHANGES_PAGE, "QA": mod.QA_PAGE, "PROFILES": mod.PROFILES_DIR, "COMPONENT_DIR": mod.COMPONENT_DIR + "/<部品ID>.md",
+              "PATTERN_DIR": mod.PATTERN_DIR + "/<パターンID>.md", "DEPLOY": mod.DEPLOY_COMMANDS[0], "UNREFLECTED": mod.UNREFLECTED_MARK}
+    for label, value in values.items():
+        if f"`{value}`" not in text and f"`{value}/`" not in text and f"`mkdocs {value}`" not in text:
+            failures.append(f"原本の「ドキュメントのサイト」に {label} の `{value}` が無い（写しがずれた）")
+    if f"`{mod.RELEASE_TAG.format('<n>')}`" not in text or f"`{mod.CHANGED_MARK} v<n> で変更`" not in text:
+        failures.append("原本に release-v<n> か変更の印が無い")
+    if hook.NAME != "design-system" or hook.IMPL != f"scripts/{TARGET}":
+        failures.append("薄いフックの名前か本体の場所が違う")
+    return failures
+
+
+def test_copies() -> list[str]:
+    """本体と薄いフックの定数が `references/outputs.md` の「ドキュメントのサイト」と一致する（A13）。本体にデプロイ・送信が無い（A8）。"""
+    text = section(OUTPUTS_MD.read_text(encoding="utf-8"), "## ドキュメントのサイト")
+    failures = copy_failures(text)
+    mod = load(PLUGIN / "scripts" / TARGET, "build_site_copies2")
+    if not copy_failures(text.replace(f"`{mod.SITE_MARKER}`", "")):
+        failures.append("陽性対照: 原本から印の名前を消しても突き合わせが落ちない")
+    for path in (PLUGIN / "scripts" / TARGET, TEMPLATE):
+        source = path.read_text(encoding="utf-8")
+        for word in ("urllib.request", "http.client", "import socket", "ghp_import", "ghp-import", '"push"', "gh_deploy"):
+            if word in source:
+                failures.append(f"{path.name} がデプロイ・送信の手段 {word} を持つ")
+    return failures
+
+
+# ---- 手元の本物の MkDocs
+
+MKDOCS_YML = """site_name: ガイド
+use_directory_urls: false
+theme:
+  name: mkdocs
+plugins:
+  - search
+{slug}hooks:
+  - hooks/design_system_pages.py
+"""
+SLUG = "markdown_extensions:\n  - toc:\n      slugify: !!python/object/apply:pymdownx.slugs.slugify {kwds: {case: lower}}\n"
+
+
+def relative_refs(site: Path, pages: list[Path]) -> list[str]:
+    broken = []
+    for page in pages:
+        text = page.read_text(encoding="utf-8")
+        for ref in re.findall(r'(?:href|src)="([^"#?]+)', text):
+            if re.match(r"[A-Za-z][A-Za-z0-9+.-]*:", ref) or ref.startswith("/"):
+                continue
+            target = (page.parent / ref).resolve()
+            if not target.exists() or site.resolve() not in [target, *target.parents]:
+                broken.append(f"{page.relative_to(site)} → {ref}")
+    return broken
+
+
+def real_mkdocs(mkdocs: str) -> int:
+    failures = []
+    case = Case(None, {**v1_files(), **v2_changes()})
+    try:
+        case.put({"docs/index.md": "# ガイド\n\n[デザインシステム](design-system/index.md)\n",
+                  "docs/guide/ui.md": "# 画面\n\n## 確認ダイアログ\n\n消す前。\n\n## Button の使い方\n\n主操作。\n",
+                  "spec-profile/acme-ui/profile.csv": "層,形式の版,ファイル,重ねる先\n画面,1,screens.csv,web-spa\n",
+                  "spec-profile/acme-ui/screens.csv": "ID,要約,リンク\nUI-001,確認,docs/guide/ui.md#確認ダイアログ\nUI-002,ボタン,docs/guide/ui.md#button-の使い方\n"},
+                 base=case.repo)
+        (case.repo / "hooks").mkdir()
+        shutil.copy(TEMPLATE, case.repo / "hooks" / TEMPLATE.name)
+        env = {**case.env, "DESIGN_SYSTEM_PLUGIN": str(case.plugins / "design-system"), "DESIGN_SYSTEM_SPEC_LOOP": str(case.plugins / "spec-loop")}
+        out_index = subprocess.run([sys.executable, "-I", str(case.plugins / "design-system" / "scripts" / "build-outputs.py"), str(case.canon)],
+                                   capture_output=True, text=True, env=env, timeout=240)
+        if out_index.returncode != 0:
+            failures.append(f"索引を作れない: {say(out_index)}")
+        for slug, expect in ((SLUG, 0), ("", 1)):
+            (case.repo / "mkdocs.yml").write_text(MKDOCS_YML.format(slug=slug), encoding="utf-8")
+            proc = subprocess.run([mkdocs, "build", "--strict"], cwd=case.repo, capture_output=True, text=True, env=env, timeout=600)
+            log = proc.stdout + proc.stderr
+            label = "pymdownx の slugify" if slug else "既定の slugify"
+            if (proc.returncode == 0) != (expect == 0):
+                failures.append(f"{label}: mkdocs build --strict の終了 {proc.returncode}（期待 {'0' if expect == 0 else '非 0'}）: {log[-800:]}")
+                continue
+            if expect:
+                if "確認ダイアログ" not in log or "slugify" not in log:
+                    failures.append(f"{label}: 落ちた理由が見出しの id の食い違いでない: {log[-800:]}")
+                print(f"  --mkdocs: {label} は落ちた（陽性対照）")
+                continue
+            site = case.repo / "site"
+            pages = sorted((site / "design-system").rglob("*.html"))
+            if len(pages) < 9:
+                failures.append(f"{label}: 差し込んだ頁が足りない（{len(pages)}）")
+            broken = relative_refs(site, pages)
+            if broken:
+                failures.append(f"{label}: file:// で辿れない相対の参照: {broken[:5]}")
+            tokens = (site / "design-system" / "tokens.html").read_text(encoding="utf-8")
+            if "#0044ee" not in tokens:
+                failures.append(f"{label}: トークンの頁に表の値が無い")
+            print(f"  --mkdocs: {label} で通った（頁 {len(pages)}・相対の参照の切れ {len(broken)}）")
+    finally:
+        case.close()
+    if failures:
+        print(f"NG: {len(failures)} 件")
+        for f in failures:
+            print(f"- {f}")
+        return 1
+    print("OK: 本物の mkdocs build --strict（手元）")
+    return 0
+
+
+# ---- 変異
+
+SCENARIOS = {"basic": s_basic, "three": s_three, "changes": s_changes, "at": s_at, "protect": s_protect, "profiles": s_profiles,
+             "codes": s_codes, "hook": s_hook, "anchors": s_anchors}
+MUTATIONS = [
+    ("変えた行に印を付けない", "        if status:\n            basis =", "        if False:\n            basis =", ["basic"]),
+    ("v1 だけでも印を付ける", "        latest = self.diffs[self.n] if self.n > 1 else None", "        latest = self.diffs[self.n]", ["basic"]),
+    ("未決定のセルに ⚠️ を付けない", "        return f\"{UNDECIDED_MARK} {out}\" if marked else out", "        return out", ["basic"]),
+    ("D- の番号を外さない", "        if not self.internal_re.search(text):\n            return text.strip()", "        if True:\n            return text.strip()", ["basic"]),
+    ("未反映を付けない", "        if late:\n", "        if False:\n", ["basic"]),
+    ("--at でも作業ツリーから作る", "            src_root, at_info = tmp, (at, sha)", "            src_root, at_info = root, (at, sha)", ["at"]),
+    ("リリースのタグを見ない", "        if proc.returncode == 0:\n            return True", "        if False:\n            return True", ["three"]),
+    ("変更履歴に削除を出さない", "                for c in changes:\n                    text", "                for c in [c for c in changes if c.status != self.dv.REMOVED]:\n                    text", ["changes"]),
+    ("印の無いディレクトリに書く", "        if any(out.iterdir()) and not (out / SITE_MARKER).is_file():", "        if False:", ["protect"]),
+    ("gh-deploy でも差し込む", "    if command in DEPLOY_COMMANDS and switch != PAGES_PUBLIC:", "    if False:", ["hook"]),
+    ("off でも差し込む", "    if switch == PAGES_OFF:", "    if False:", ["hook"]),
+    ("ぶつかっても差し込む", "    if taken:\n", "    if False:\n", ["hook"]),
+    ("系列のタグから変えたかを見ない", "        return f\"作業中（`{tag}` から変えた）\" if changed else f\"`{tag}` の時点\"", "        return f\"`{tag}` の時点\"", ["profiles"]),
+    ("切れたリンクに印を付けない", "        if broken:\n            return", "        if False:\n            return", ["profiles"]),
+    ("見出しの id を照らさない", "        if anchor and not ({anchor, unquote(anchor)} & html_ids(page)):", "        if False:", ["anchors"]),
+    ("--at でも作業ツリーの CLAUDE.md で名前を決める", "                name = vm.canon_dir(src_root)  # その時点", "                name = vm.canon_dir(root)  # その時点", ["at"]),
+    ("profile の頁で D- を外さない", "                body.append([esc(self.clean(rid)), esc(self.clean(row[1]))", "                body.append([esc(rid), esc(row[1])", ["profiles"]),
+    ("フェンスの中の宣言を読む", "                continue  # コードフェンスの中の例は宣言でない", "                pass  # コードフェンスの中の例は宣言でない", ["profiles"]),
+    ("入口の題で D- を外さない", "        lines = self.head(f\"{esc(self.clean(self.display))} のデザインシステム\")", "        lines = self.head(f\"{esc(self.display)} のデザインシステム\")", ["profiles"]),
+    ("見本のラベルで D- を外さない", "        label = self.clean(component.get(\"表示名\", \"\")) or name", "        label = component.get(\"表示名\", \"\").strip() or name", ["profiles"]),
+    ("profile の入口の表で D- を外さない", "f\"[{esc(self.clean(layer))}]({rel(sub, page)})\"", "f\"[{esc(layer)}]({rel(sub, page)})\"", ["profiles"]),
+    ("柵の長さを見ない", "and len(mark.group(1)) >= fence[1] and not mark.group(2).strip():", ":", ["profiles"]),
+    ("HTML コメントを飛ばさない", "            if opener and \"-->\" not in opener.group(1):\n                comment = True", "            if False:\n                comment = True", ["profiles"]),
+    ("行の途中の <!-- でもコメントを開く", "            opener = re.match(r\" {0,3}<!--(.*)$\", line)", "            opener = re.search(r\"<!--(.*)$\", line)", ["profiles"]),
+    ("--at でも作業ツリーの CLAUDE.md を読む", "    if not at:  # --at では", "    if True:  # --at では", ["at"]),
+    ("違反でも作る", "        if code == 1:\n            raise Stop(1,", "        if code == 99:\n            raise Stop(1,", ["codes"]),
+]
+
+
+def test_mutations() -> list[str]:
+    failures = []
+    source = (PLUGIN / "scripts" / TARGET).read_text(encoding="utf-8")
+    for label, old, new, names in MUTATIONS:
+        if source.count(old) != 1:
+            failures.append(f"変異 {label}: 壊す箇所が本体に {source.count(old)} 回")
+            continue
+        mutated = source.replace(old, new)
+        if not any(SCENARIOS[n](mutated) for n in names):
+            failures.append(f"変異 {label}: 名指しした試料（{'・'.join(names)}）がどれも落ちない")
+    print(f"  変異: {len(MUTATIONS)} 本")
+    return failures
+
+
+def main(argv: list[str]) -> int:
+    if argv[:1] == ["--mkdocs"]:
+        if len(argv) != 2:
+            print("usage: python3 scripts/test-build-site.py --mkdocs <mkdocs の実行ファイル>", file=sys.stderr)
+            return 2
+        if shutil.which(argv[1]) is None and not Path(argv[1]).is_file():
+            print(f"手元で回せない（mkdocs: {argv[1]} が無い）——回していない")
+            return 3
+        return real_mkdocs(argv[1])
+    if argv:
+        print(__doc__.splitlines()[2] if __doc__ else "usage", file=sys.stderr)
+        return 2
+    failures = []
+    for name, scenario in SCENARIOS.items():
+        found = scenario()
+        failures += [f"{name}: {f}" for f in found]
+        print(f"  試料 {name}: {'OK' if not found else f'NG {len(found)} 件'}")
+    failures += test_copies()
+    failures += test_mutations()
+    if failures:
+        print(f"NG: {len(failures)} 件")
+        for f in failures:
+            print(f"- {f}")
+        return 1
+    print("OK: build-site.py とガイドに写す薄いフックの回帰テスト")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
