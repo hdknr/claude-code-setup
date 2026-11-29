@@ -62,8 +62,8 @@ screen-spec の `references/spec-loop.md` の「spec-loop の見つけ方」と�
 
 screen-spec を足したときも、spec-loop に中身を知らない口を足した（spec-loop の `references/tree.md` の「画面の表」・spec-loop の `scripts/screen-gate.py`（#1097）・`init-mkdocs.py --hook`（#1098））。
 design-system でも次の口が要る。**どれも spec-loop の側の Issue で入れる**——この原本は形の案を置くだけで、決めるのはその Issue である。
-**1・2・4 は #1617 で入った**——形の原本は spec-loop の `references/versions.md` の「行の単位で重ねる表」（5 つの表・種類・連鎖）、`references/spec-scope.md` の「見た目」（表に列のある決定は見た目でない）、
-`scripts/qa-to-pptx.py` の `--no-appearance-note`・`--link-label` である。部品を消したら、その部品を指す部品の仕様の行も消したものとして扱う（画面と項目の前例と同じ。`使う部品`・`対象` のような複数の値のセルは連鎖させない）。
+**1・2・4 は #1617 で入った**——形の原本は spec-loop の `references/versions.md` の「行の単位で重ねる表」（5 つの表・種類・連鎖）、spec-loop の `references/spec-scope.md` の「見た目」（表に列のある決定は見た目でない）、
+spec-loop の `scripts/qa-to-pptx.py` の `--no-appearance-note`・`--link-label` である。部品を消したら、その部品を指す部品の仕様の行も消したものとして扱う（画面と項目の前例と同じ。`使う部品`・`対象` のような複数の値のセルは連鎖させない）。
 下の表の 1・2・4 の「案」の欄は、入れる前に書いた案のまま残す。
 
 | # | 口 | 要る理由 | 案 |

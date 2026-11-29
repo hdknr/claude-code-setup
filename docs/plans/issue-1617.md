@@ -22,17 +22,28 @@ design-system を patch（原本の下限と決めたことを書き戻す。0.1
 - `plugins/spec-loop/scripts/merge-versions.py` — 5 つの表の登録（種類・鍵・親を指す列）、連鎖を種類ごとに（`ROW_PARENTS`）、画面の種類の一覧（`SCREEN_ROW_KINDS`）
 - `plugins/spec-loop/scripts/diff-versions.py` — 連鎖で消えた行の理由を親の種類で
 - `plugins/spec-loop/scripts/screen-gate.py` — 一覧の表を画面の種類で絞る
-- `plugins/spec-loop/scripts/check-signoff.py`・`plugins/spec-loop/scripts/build-proposal.py` — 画面の表の意味で書いた説明（コメント・docstring）を一般化する。必要なら絞る
+- `plugins/spec-loop/scripts/check-signoff.py` — 画面の表の意味で書いた説明（コメント・docstring）を一般化する
+- `plugins/spec-loop/scripts/build-proposal.py` — 同上（変数の名前も）
 - `plugins/spec-loop/scripts/qa-to-pptx.py` — `--no-appearance-note`・`--link-label`
 - `plugins/spec-loop/references/versions.md` — 行の単位で重ねる表の一覧・重ねるもの・削除の種類・版の差分・連鎖
 - `plugins/spec-loop/references/spec-scope.md` — 「見た目」の線（表に列のある決定は見た目でない）・振り分けの例・注記を出さない口
 - `plugins/spec-loop/skills/req-loop/SKILL.md` — 注記を出さない口・ラベルの口の 1 文と版の 2 行
 - `plugins/spec-loop/skills/*/SKILL.md` — 版の 2 行
-- `plugins/spec-loop/.claude-plugin/plugin.json`・`plugins/screen-spec/.claude-plugin/plugin.json`・`plugins/design-system/.claude-plugin/plugin.json`・`.claude-plugin/marketplace.json`
+- `plugins/spec-loop/.claude-plugin/plugin.json`
+- `plugins/screen-spec/.claude-plugin/plugin.json`
+- `plugins/design-system/.claude-plugin/plugin.json`
+- `.claude-plugin/marketplace.json`
 - `plugins/screen-spec/scripts/build-mock.py` — 一覧の表を画面の 3 つに絞る
 - `plugins/screen-spec/skills/*/SKILL.md` — 版の 2 行
-- `plugins/design-system/references/spec-loop.md`・`plugins/design-system/references/tree.md` — 対応する spec-loop の版の下限・口 1・2・4 が入ったこと・連鎖を決めたこと
-- `scripts/test-merge-versions.py`・`scripts/test-diff-versions.py`・`scripts/test-screen-gate.py`・`scripts/test-qa-to-pptx.py`・`scripts/test-build-mock.py`・`scripts/test-check-signoff.py`・`scripts/test-build-proposal.py` — 試料・変異・原本の照合
+- `plugins/design-system/references/spec-loop.md` — 対応する spec-loop の版の下限・口 1・2・4 が入ったこと
+- `plugins/design-system/references/tree.md` — 連鎖を決めたこと（「決めていないこと」の行を外す）
+- `scripts/test-merge-versions.py` — 試料・変異・原本の照合・spec-loop がデザインシステムのプラグインの名前を持たない見張り
+- `scripts/test-diff-versions.py` — 試料・変異
+- `scripts/test-screen-gate.py` — 試料・変異
+- `scripts/test-qa-to-pptx.py` — 試料・変異・spec-scope.md の注記の文と口の照合
+- `scripts/test-build-mock.py` — 試料・変異
+- `scripts/test-check-signoff.py` — 試料
+- `scripts/test-build-proposal.py` — 試料
 - `CLAUDE.md` — `qa-to-pptx.py` と `merge-versions.py` の項に 1 句ずつ
 - `docs/plans/issue-1617.md`
 
@@ -120,3 +131,7 @@ design-system を patch（原本の下限と決めたことを書き戻す。0.1
 
 - `パターン` の `使う部品`・`規則` の `対象` は連鎖させない（採らなかった: 複数の値のセルの一部を消すのは行の削除ではなく書き換えで、重ね合わせが行の中身を書き換えると、置いた版の行と重ねた全体の行が食い違う）。指す先が消えた参照の検査は design-system の側（#1618）。
 - `diff-versions.py` の題の列は画面だけ（採らなかった: 部品・パターンの `名前` を題にするのは範囲の外。鍵で「どれが変わったか」は出る）。
+
+## 手順 8 の記録
+
+- この周の起票: 0 件（cruise の不在の周。推奨で決めた判断の確認の Issue は親が立てる——子は起票しない）
