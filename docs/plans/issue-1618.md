@@ -145,12 +145,12 @@
 - 1 パス目: Verifier と `/code-review` に渡す。1 パス目の指摘対応の起点: `54847b0d120760335d07a01aaacfef0446be7d79`（1 パス目の関門に渡す時点の成果物の HEAD。この後の計画ファイルだけのコミットを関門に渡す）
   - Verifier 1: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/1618/gate-1618-verifier-1-20261129T112722Z.md`
   - `/code-review` 1: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/1618/gate-1618-code-review-1-20261129T112722Z.md`
-- 1 パス目の結果: Verifier 反証 3 件・`/code-review` 指摘 10 件（採否は下の表。直すのは 7 件——V1-R1 と CR1-1 は同じ）。指摘対応 `d26900ba`（直す前に赤・直した後に緑の試料と変異を足した）。`check-all.py` 緑（26 本を回し、85 本は CACHED）
+- 1 パス目の結果: Verifier 反証 3 件・`/code-review` 指摘 10 件（採否は下の表。直す 7 件の 1 パス目の対応——V1-R1 と CR1-1 は同じ）。指摘対応 `d26900ba`（直す前に赤・直した後に緑の試料と変異を足した）。`check-all.py` 緑（26 本を回し、85 本は CACHED）
 - 割り目（手順 6・2 パス目の前）: 割らない（cruise の周）。残っているのは手順 5 の当て直し（Verifier 2）と手順 6 の 2 パス目（`/code-review` 2）の両方
 - 2 パス目: Verifier と `/code-review` に `d26900ba` の後の計画ファイルだけのコミットを渡す。base は同じ `0bda6a88`
   - Verifier 2: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/1618/gate-1618-verifier-2-20261129T115638Z.md`
   - `/code-review` 2: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/1618/gate-1618-code-review-2-20261129T115638Z.md`
-- 2 パス目の結果: Verifier 反証 3 件・`/code-review` 指摘 7 件（採否は下の表。直すのは 3 件——V2-R1 と CR2-1、V2-R3 と CR2-2 は同じ）
+- 2 パス目の結果: Verifier 反証 3 件・`/code-review` 指摘 7 件（採否は下の表。直す 3 件の 2 パス目の対応——V2-R1 と CR2-1、V2-R3 と CR2-2 は同じ）
 - 狭いパス: 2 パス目の指摘対応の起点 `42ae2b959d09b22efc280d3c1ee9e3582fd26916`（指摘対応に入る直前の HEAD）。終点は指摘対応をコミットした直後に書く
 
 ```dev-loop-gates

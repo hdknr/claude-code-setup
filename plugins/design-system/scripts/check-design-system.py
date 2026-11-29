@@ -526,7 +526,8 @@ class Checker:
                 decided[item] = value.strip()
         out["modes_open"] = MODES_KEY in values and MODES_KEY not in decided
         out["states_open"] = STATES_KEY in values and STATES_KEY not in decided
-        out["contrast_given"] = CONTRAST_KEY in values
+        # 項目を書いたと読むのは、値が空でないか未決定の印のとき——空の値は基準が無いのと同じ（V2-R3）
+        out["contrast_given"] = CONTRAST_KEY in values and (CONTRAST_KEY not in decided or bool(decided[CONTRAST_KEY]))
         for item in SETTINGS_REQUIRED:
             if item not in values or (item in decided and not decided[item]):
                 self.report.empty.append(f"{SETTINGS} {item}")

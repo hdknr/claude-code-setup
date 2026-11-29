@@ -18,7 +18,7 @@ spec-loop の見つけ方と版の範囲は `check-design-system.py` を読み�
 - 0: 書いた（`hint` は出した）
 - 1: 重ね合わせが spec-loop の決まりに反する——書かない
 - 2: 引数の誤り・正本のディレクトリが無い・読めない・想定外の例外——書かない
-- 3: 今の正本の状態では書けない——版が無い・置き済み（重ねた全体か作業中の版に、5 つの表・`settings.csv`・散文の雛形のどれかが在る）・置き場所に書けない。書かない。
+- 3: 今の正本の状態では書けない——版が無い・置き済み（重ねた全体か作業中の版の `requirements/design/` にファイルが在る）・置き場所に書けない。書かない。
   書いている途中で OS が拒んだ（権限など）ときも、置いた分を戻して 3（戻しきれなければ残ったものを名指して 2）
 - 4: spec-loop が見つからない・版が対応の範囲の外（`check-design-system.py` と同じ）——書かない
 
@@ -26,7 +26,7 @@ spec-loop の見つけ方と版の範囲は `check-design-system.py` を読み�
 
 - Q&A 表を読むだけで書かない——Q&A の番号を振らない（番号は spec-loop の req-loop が振る）
 - 書くのは作業中の版（いちばん大きい `v<n>`）の `requirements/design/` の中だけ。版が 1 つも無ければ何も書かない（3。版を作るのは spec-loop）
-- `init` は、重ねた全体か作業中の版に、5 つの表・`settings.csv`・散文の雛形のどれかが在れば何も書かない（3）
+- `init` は、重ねた全体か作業中の版の `requirements/design/` にファイルが 1 つでも在れば（5 つの表・`settings.csv`・散文の雛形のほか、前からある散文も）何も書かない（3）
 - `--name` は英小文字・数字・`-` の名前、`--display-name` は空でない 1 行、`--modes` は `、` で区切った重ならないモードの名前（空白・`@`・`{}`・`.` を含まない）だけを受ける（受けなければ 2 で何も書かない）。
   どれも spec-loop の未決定の印（`find_markers`）と Q&A の番号の形に当たる値は受けない（置いた直後の検査が 3 か違反になる）
 - 表の見出し行は `check-design-system.py` の `COLUMNS` のまま書く（置いた直後の正本に検査が 0 を返す）
@@ -133,6 +133,7 @@ class Canon:
             raise ValueError(f"UTF-8 にできない値がある（{e}）") from None
         written: list[Path] = []
         made: list[Path] = []  # 作ったディレクトリ（戻すときに空なら消す）
+        current: Path | None = None  # 書いている途中のファイル（一時のファイルを作った後の rename の失敗で、その一時のファイルを残さない）
         try:
             for path, body in data.items():
                 target = self.root / path
@@ -140,19 +141,22 @@ class Canon:
                     if self.root in parent.parents and not parent.exists():
                         parent.mkdir()
                         made.append(parent)
+                current = target
                 temporary = target.with_name(f".{target.name}.write-design")
                 temporary.write_bytes(body)
                 temporary.replace(target)
                 written.append(target)
+                current = None
                 print(f"書いた: {target}", flush=True)
         except OSError as e:
-            self.undo(written, made, e)
+            self.undo(written, made, current, e)
 
     @staticmethod
-    def undo(written: list[Path], made: list[Path], error: OSError) -> None:
-        """途中で書けなかったら、置いた分（置き済みでないことを確かめたファイルだけ）と一時のファイルと作ったディレクトリを戻す。"""
+    def undo(written: list[Path], made: list[Path], current: Path | None, error: OSError) -> None:
+        """途中で書けなかったら、置いた分（置き済みでないことを確かめたファイルだけ）と一時のファイル（書いている途中のものも）と作ったディレクトリを戻す。"""
         left = []
-        for target in written + [w.with_name(f".{w.name}.write-design") for w in written]:
+        pending = [current] if current is not None else []
+        for target in written + [w.with_name(f".{w.name}.write-design") for w in written + pending]:
             try:
                 target.unlink(missing_ok=True)
             except OSError:
@@ -177,6 +181,16 @@ def targets() -> list[str]:
     return [*checks.TABLES, checks.SETTINGS, PROSE]
 
 
+def placed_files(canon: "Canon") -> list[str]:
+    """置き済みのもの——対象のどれかと、重ねた全体か作業中の版の `requirements/design/` のほかのファイル（前からある散文など。在れば置いた直後の検査が 0 にならない——CR2-3）。"""
+    there = [path for path in targets() if canon.placed(path)]
+    there += sorted({path for path in canon.whole.files if path.startswith(checks.DESIGN_DIR)} - set(there))
+    working = canon.root / checks.DESIGN_DIR
+    if working.is_dir():
+        there += sorted(str(p.relative_to(canon.root)) for p in working.rglob("*") if p.is_file() and str(p.relative_to(canon.root)) not in there)
+    return there
+
+
 def hint(canon: Canon) -> int:
     repo = canon.docs.resolve().parent
     try:
@@ -188,7 +202,7 @@ def hint(canon: Canon) -> int:
         print(f"正本のディレクトリの行（{repo / 'CLAUDE.md'}）: {name}" + ("" if same else
               f"——渡した {canon.docs.resolve().name} と違う（ガイドのリポジトリなら CLAUDE.md に「正本のディレクトリ: {canon.docs.resolve().name}」を書く）"))
     print(f"作業中の版: v{canon.number}（{canon.root}）")
-    there = [path for path in targets() if canon.placed(path)]
+    there = placed_files(canon)
     print("置き済み: " + ("、".join(there) if there else "なし"))
     if checks.SETTINGS in canon.whole.files:
         try:
@@ -216,7 +230,7 @@ def init(canon: Canon, name: str, display: str, modes: str | None) -> int:
             raise ValueError(f"{flag} {value!r} に Q&A の番号の形が入る——検査が Q&A 表を引く。番号に見えない値にする")
     if modes is not None and (not mode_list or any(not checks.MODE_NAME.fullmatch(m) for m in mode_list) or len(set(mode_list)) != len(mode_list)):
         raise ValueError(f"--modes {modes!r} は、空白・@・{{}}・. を含まない重ならないモードの名前を 、 で区切ったものでない（例: ライト、ダーク）")
-    there = [path for path in targets() if canon.placed(path)]
+    there = placed_files(canon)
     if there:
         raise Refused("置き済み——init は何も書かない: " + "、".join(there))
     files = {path: table(checks.COLUMNS[path], []) for path in checks.TABLES}

@@ -81,8 +81,9 @@ def canon(tmp: Path, files: dict[str, str], line: bool = True) -> Path:
     return root
 
 
-def snapshot(root: Path) -> dict[str, bytes]:
-    return {str(p.relative_to(root)): p.read_bytes() for p in sorted(root.rglob("*")) if p.is_file()}
+def snapshot(root: Path) -> dict[str, bytes | None]:
+    """ファイルはバイト、ディレクトリは None（作ったディレクトリが残るのも見る）。"""
+    return {str(p.relative_to(root)): (p.read_bytes() if p.is_file() else None) for p in sorted(root.rglob("*"))}
 
 
 def run(plugins: Path, script: str, args: list[str], env: dict[str, str], flags: tuple = ("-I",)) -> subprocess.CompletedProcess:
@@ -111,7 +112,7 @@ def scenario_init(script: str | None = None) -> list[str]:
             problems.append(f"init: {proc.returncode}（期待 0）{proc.stdout[-400:]}{proc.stderr[-400:]}")
             return problems
         after = snapshot(tmp)
-        added = sorted(k for k in after if k not in before)
+        added = sorted(k for k in after if k not in before and after[k] is not None)  # ディレクトリは数えない
         changed = sorted(k for k in before if after.get(k) != before[k])
         expected = sorted(f"repo/{CANON}/v1/{p}" for p in WRITTEN)
         if added != expected or changed:
@@ -160,6 +161,8 @@ REFUSALS = [
     ("表示名が印に当たる: 2", {"v1/" + QA: QA_BODY}, ["init", "{root}", "--name", "acme-ds", "--display-name", "TODO App"], 2, "未決定の印", True, None),
     ("表示名に Q&A の番号: 2", {"v1/" + QA: QA_BODY}, ["init", "{root}", "--name", "acme-ds", "--display-name", "ACME Q-001"], 2, "Q&A の番号", True, None),
     ("モードが印に当たる: 2", {"v1/" + QA: QA_BODY}, ["init", "{root}", *INIT, "--modes", "ライト、TBD"], 2, "未決定の印", True, None),
+    ("散文が前からある: 3", {"v1/" + QA: QA_BODY, "v1/" + D + "CMP-001.md": "# ボタン\n"}, ["init", "{root}", *INIT], 3, "置き済み", True, None),
+    ("前の版に散文: 3", {"v1/" + QA: QA_BODY, "v1/" + D + "notes.md": "# メモ\n", "v2/README.md": "版 2\n"}, ["init", "{root}", *INIT], 3, "置き済み", True, None),
     ("hint は行が無いと言う: 0", {"v1/" + QA: QA_BODY}, ["hint", "{root}"], 0, "と違う", False, None),
 ]
 
@@ -224,6 +227,54 @@ def scenario_rollback(script: str | None = None) -> list[str]:
     return problems
 
 
+# OS の拒否を差し込んで main を呼ぶ（rename の失敗・戻しの失敗は権限では作れない形があるので、Path のメソッドを差し替える）
+INJECT = """
+import pathlib, runpy, sys
+fail_replace, fail_unlink = sys.argv[1], sys.argv[2]
+real_replace, real_unlink = pathlib.Path.replace, pathlib.Path.unlink
+def replace(self, target):
+    if pathlib.Path(target).name == fail_replace:
+        raise PermissionError(1, "差し込んだ拒否", str(target))
+    return real_replace(self, target)
+def unlink(self, missing_ok=False):
+    if self.name == fail_unlink:
+        raise PermissionError(1, "差し込んだ拒否", str(self))
+    return real_unlink(self, missing_ok=missing_ok)
+pathlib.Path.replace, pathlib.Path.unlink = replace, unlink
+sys.argv = [sys.argv[3]] + sys.argv[4:]
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
+
+
+def scenario_injected(script: str | None = None) -> list[str]:
+    """rename の失敗で、失敗したファイルの一時ファイルも作ったディレクトリも戻して 3（V2-R1・CR2-1）。戻しきれなければ名指して 2。"""
+    problems = []
+    for label, existing, fail_replace, fail_unlink, code, text in (
+            ("既にあるディレクトリで rename が拒まれる", True, "settings.csv", "-", 3, "書いた分を戻した"),
+            ("ディレクトリから作って rename が拒まれる", False, "principles.md", "-", 3, "書いた分を戻した"),
+            ("戻しの消去も拒まれる", False, "settings.csv", "tokens.csv", 2, "戻せなかったものが残る")):
+        with tempfile.TemporaryDirectory() as t:
+            tmp = Path(t)
+            plugins = stage(tmp, script)
+            root = canon(tmp, {"v1/" + QA: QA_BODY})
+            if existing:
+                (root / "v1" / D / "data").mkdir(parents=True)
+            runner = tmp / "inject.py"
+            runner.write_text(INJECT, encoding="utf-8")
+            before = snapshot(root)
+            proc = subprocess.run([sys.executable, "-I", str(runner), fail_replace, fail_unlink, str(plugins / "design-system" / "scripts" / TARGET),
+                                   "init", str(root), *INIT], capture_output=True, text=True, env=clean_env(tmp), timeout=120)
+            after = snapshot(root)
+            out = proc.stdout + proc.stderr
+            if proc.returncode != code or text not in out:
+                problems.append(f"{label}: {proc.returncode}（期待 {code}・{text!r}）{out[-400:]}")
+            elif code == 3 and before != after:
+                problems.append(f"{label}: 戻したのに残った {sorted(set(after) - set(before))}")
+            elif code == 2 and "tokens.csv" not in proc.stderr:
+                problems.append(f"{label}: 残ったものを名指していない {proc.stderr[-300:]}")
+    return problems
+
+
 def test_template() -> list[str]:
     problems = []
     tree = (PLUGIN / "references" / "tree.md").read_text(encoding="utf-8")
@@ -248,7 +299,9 @@ MUTATIONS = [
     ("見出し行を欠く", "    files = {path: table(checks.COLUMNS[path], []) for path in checks.TABLES}",
      "    files = {path: table(checks.COLUMNS[path][:-1], []) for path in checks.TABLES}", "init"),
     ("モードを書かない", "    if mode_list:\n        settings.append(", "    if False:\n        settings.append(", "init"),
-    ("途中で拒まれても戻さない", "        except OSError as e:\n            self.undo(written, made, e)", "        except OSError as e:\n            raise", "rollback"),
+    ("途中で拒まれても戻さない", "        except OSError as e:\n            self.undo(written, made, current, e)", "        except OSError as e:\n            raise", "rollback"),
+    ("書いている途中の一時のファイルを戻さない", "        pending = [current] if current is not None else []", "        pending = []", "injected"),
+    ("前からある散文を置き済みと見ない", "    there += sorted({path for path in canon.whole.files if path.startswith(checks.DESIGN_DIR)} - set(there))\n", "", "前の版に散文: 3"),
     ("印に当たる値を受ける", "        if canon.spec_exit.find_markers(value):", "        if False:", "名前が印に当たる: 2"),
     ("Q&A の番号の形を受ける", "        if any(shape.search(value) for shape in shapes):", "        if False:", "表示名に Q&A の番号: 2"),
 ]
@@ -268,7 +321,9 @@ def test_mutations() -> list[str]:
         elif target == "working":
             caught = bool(scenario_working_version(mutated))
         elif target == "rollback":
-            caught = bool(scenario_rollback(mutated))
+            caught = bool(scenario_rollback(mutated)) or bool(scenario_injected(mutated))
+        elif target == "injected":
+            caught = bool(scenario_injected(mutated))
         else:
             caught = not run_refusal(refusals[target], mutated)[0]
         if not caught:
@@ -278,7 +333,7 @@ def test_mutations() -> list[str]:
 
 
 def main() -> int:
-    failures = scenario_init() + scenario_working_version() + scenario_rollback()
+    failures = scenario_init() + scenario_working_version() + scenario_rollback() + scenario_injected()
     for case in REFUSALS:
         ok, message = run_refusal(case)
         if not ok:
