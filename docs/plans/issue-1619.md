@@ -143,6 +143,9 @@
   当て直しの報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/1619/gate-1619-redo-1-20261129T144437Z.md`
 - 当て直しの結果: 反証 0 件。N-R1・N-R2 の陽性対照を当て直しの Verifier が走らせ直し、起点 `b34e1c6a` で赤・終点 `3ba88b32` で緑。後退は見つからない（指数の数・大文字小文字の往復を起点と終点で同じ入力で比べた）。
   区別する FS の手のファイルの試料はこの Mac では走らない（CI の Linux で回る）。記録だけの参考 2 件（`recase` の「印に並んだものだけ消す」を落とす試料が無い——区別しない FS では等価変異。`1e-400` の DTCG が 0.0——N-R4 と同型）
+- PR #1652。PR 側の CI の 1 回目（先端 `eed7075a`）で `spec-loop-tables` の `test-build-outputs.py` が赤——変異 2 本（「印と大文字小文字を畳まずに照らす」「前の大文字小文字の名前を残す」）が、
+  大文字小文字を区別する FS（CI の Linux）では等価で落ちない（区別しない FS でだけ振る舞いが変わる）。テストの直し: 変異を FS で分け（区別しない FS でだけ当てる 2 本と、区別する FS でだけ当てる 1 本「印のファイルと同じファイルかを見ない」——`case_sensitive_hand_file` が落とす）、
+  当てていない変異を出力で名指す。本体は変えていない。手元（macOS）で `test-build-outputs.py` が OK（変異 31 本）
 - 交絡を潰した手順: CR1-7・CR1-10・CR1-8・CR1-3 の陽性対照は、同じ試料（`more`）を指摘対応の前の本体（`4b8bc4b6` の `build-outputs.py`）と後の本体で走らせ、前で赤（5 件）・後で緑（実験の設定は本体だけを変えた）。
 
 ```dev-loop-gates

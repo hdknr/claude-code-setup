@@ -668,15 +668,19 @@ def s_pass2(script: str | None = None) -> list[str]:
     return p
 
 
-def case_sensitive_hand_file(script: str | None) -> list[str]:
-    """大文字小文字を区別する FS（CI の Linux）で、印が `Dark` を並べていても、手で書いた `dark` のファイルは上書きせずに 5。区別しない FS では同じファイルなので走らせない。"""
+def case_insensitive_fs() -> bool:
+    """一時ディレクトリの FS が大文字小文字を区別しないか（`a` を書いて `A` で開けるか）。"""
     probe = Path(tempfile.mkdtemp())
     try:
         (probe / "a").write_text("1", encoding="utf-8")
-        sensitive = not (probe / "A").exists()
+        return (probe / "A").exists()
     finally:
         shutil.rmtree(probe)
-    if not sensitive:
+
+
+def case_sensitive_hand_file(script: str | None) -> list[str]:
+    """大文字小文字を区別する FS（CI の Linux）で、印が `Dark` を並べていても、手で書いた `dark` のファイルは上書きせずに 5。区別しない FS では同じファイルなので走らせない。"""
+    if case_insensitive_fs():
         print("  大文字小文字を区別する FS の手のファイル: この FS は区別しない——走らせていない（CI の Linux で回る）")
         return []
     p = []
@@ -932,9 +936,17 @@ MUTATIONS = [
     ("先頭の 0 の長い数を int で読む", "    return int(Decimal(text)) if re.fullmatch(", "    return int(text) if re.fullmatch(", ["pass2"]),
     ("合成の型の中の別名を辿らない", "                    todo += [t for t, _ in aliases]", "                    pass", ["pass2"]),
     ("ほかのトークンの列の一部に見た目を当てる", "            others = []\n", "            pass\n", ["pass2"]),
+    ("規則の行も散文を指す", "        if self.chk.PROSE_ID.fullmatch(key) and prose in self.whole.files", "        if prose in self.whole.files", ["more"]),
+]
+# 大文字小文字を区別しない FS（macOS の既定）でだけ振る舞いが変わる変異——区別する FS（CI の Linux）では等価
+FOLD_MUTATIONS = [
     ("印と大文字小文字を畳まずに照らす", "        if path.exists() and rel not in listed and not ours_by_case(out_root, rel, listed):", "        if path.exists() and rel not in listed:", ["pass2"]),
     ("前の大文字小文字の名前を残す", "        recase(out_root, rel, listed)\n", "", ["pass2"]),
-    ("規則の行も散文を指す", "        if self.chk.PROSE_ID.fullmatch(key) and prose in self.whole.files", "        if prose in self.whole.files", ["more"]),
+]
+# 区別する FS でだけ振る舞いが変わる変異——区別しない FS では 2 つの名前が同じファイルなので等価
+SENSITIVE_MUTATIONS = [
+    ("印のファイルと同じファイルかを見ない", "                if os.path.samefile(out_root / other, out_root / rel):\n                    return True",
+     "                return True", ["pass2"]),
 ]
 NODE_MUTATIONS = [
     ("表に無い部品の仕様を既定で描く", "    if (spec === null) {", "    if (false) {", ["kit"]),
@@ -950,9 +962,12 @@ PROPERTY_MUTATIONS = [
 def test_mutations() -> list[str]:
     failures = []
     source = (PLUGIN / "scripts" / TARGET).read_text(encoding="utf-8")
-    mutations = MUTATIONS + (NODE_MUTATIONS if NODE else [])
+    insensitive = case_insensitive_fs()
+    mutations = MUTATIONS + (NODE_MUTATIONS if NODE else []) + (FOLD_MUTATIONS if insensitive else SENSITIVE_MUTATIONS)
     if not NODE:
         print(f"  変異: node が無いので描画キットの振る舞いの変異 {len(NODE_MUTATIONS)} 本は当てていない")
+    skipped = SENSITIVE_MUTATIONS if insensitive else FOLD_MUTATIONS
+    print(f"  変異: この FS は大文字小文字を{'区別しない' if insensitive else '区別する'}——そこで等価な変異 {len(skipped)} 本（{'・'.join(m[0] for m in skipped)}）は当てていない")
     for label, old, new, names in mutations:
         if source.count(old) != 1:
             failures.append(f"変異 {label}: 壊す箇所が本体に {source.count(old)} 回")
