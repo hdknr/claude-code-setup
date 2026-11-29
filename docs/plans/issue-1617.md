@@ -129,8 +129,13 @@ design-system を patch（原本の下限と決めたことを書き戻す。0.1
 
 - 割り目（手順 4）: 割らない（cruise の周。訊かない）
 - 1 パス目の指摘対応の起点: `41dfcf2a44ce1e1597230ce95ddca6b5656b4af6`（1 パス目の関門に渡した時点の HEAD）
-- Verifier 1 パス目: 起動（2026-11-29T04:23:40Z）。報告のファイル: `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/gate-1617-verifier-1-20261129T042340Z.md`
-- /code-review 1 パス目: 起動。報告のファイル: `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/gate-1617-code-review-1-20261129T042340Z.md`
+- Verifier 1 パス目: 終点 41dfcf2a（＋計画だけの 6ab9a5fd）。**反証 1 件**（V1-1）。未確認と書いた項目あり（build-mock・build-proposal のテスト・版の検査を走らせていない）——2 パス目に当てさせる。報告のファイル: `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/gate-1617-verifier-1-20261129T042340Z.md`（呼び出しの結果は「報告を届けずに終わった」の形、ファイルに終わりの印つきの報告）
+- /code-review 1 パス目: 終点 6ab9a5fd（成果物は 41dfcf2a と同じ）。**指摘 8 件**（CR1-1〜CR1-8）。報告のファイル: `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/gate-1617-code-review-1-20261129T045448Z.md`
+  （その前に受入基準を渡さずに /code-review を 1 度起こしてしまった——背景で走った。関門には数えない。報告は届いていない）
+- 手順 4 への差し戻し: 1 パス目の採否の表で「直す」の 6 件を直した（192cf3fd）。V1-1 は直せず、満たしていない受入基準として推奨に回す
+- 割り目（2 パス目の前）: 割らない（cruise の周。訊かない）。残っているのは Verifier の当て直し（2 パス目）と /code-review 2 パス目の両方
+- Verifier 2 パス目: 起動（2026-11-29T05:13:36Z）。報告のファイル: `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/gate-1617-verifier-2-20261129T051336Z.md`
+- /code-review 2 パス目: 起動。報告のファイル: `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/gate-1617-code-review-2-20261129T051336Z.md`
 - 交絡を潰した手順: 差分テストの陽性対照——新の写しの `ROW_PARENTS` から遷移を外した変異（遷移の連鎖を外す）を同じ 400 seed に当て、7 件の入力で違いを検出した（変異の無い新では 0 件）。
 
 ## 既知の限界・決着済みの論点
