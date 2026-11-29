@@ -144,12 +144,12 @@ dev-loop の `check-spec-writeback.py`・`formal-sync.py`（`touched`・`rerun`�
 | 項目 | 書くもの |
 | --- | --- |
 | 旧 | 周の base `6da3812872d1e0c55d63d0fc3d42b165b701dcf3`（`git archive` でリポジトリの外に取り出す） |
-| 新 | `e348bcae`（`git archive` で取り出す。その後のコミットは計画ファイルだけ）。前に `46eabc20` でも同じ入力で回した（違い 0 件。その後のコミット `e348bcae` は文書と計画だけで回し直した） |
-| 入力の出どころ | 生成——seed 0〜59 で正本の git リポジトリを 60 件作る（`docs/` の下に版 1〜3・画面の表の有無・仕様のケースの有無・形式検査のモデルの記録の有無・drawio の有無・`removed.csv`・`暫定反映`・形に合わない版の名前 `v02`。`CLAUDE.md` は 無い／ほかの行だけ／フェンスの中に `正本のディレクトリ:`／行頭でない `- 正本のディレクトリ:`／`正本の根: x` の 5 つから。サインオフとリリースのタグの有無・タグの後の直し）。各正本に 15 の入口を旧と新の両方で当てる——計 900 組。旧の終了コードは 0・1・2・3 が混ざる（記録の `CODES` の行） |
+| 新 | `52cb4f56`（1 パス目の指摘対応の後。`git archive` で取り出す。その後のコミットは計画ファイルだけ）。前に `e348bcae`・`46eabc20` でも回した（どちらも違い 0 件。`CLAUDE.md` の 5 通りだけ） |
+| 入力の出どころ | 生成——seed 0〜59 で正本の git リポジトリを 60 件作る（`docs/` の下に版 1〜3・画面の表の有無・仕様のケースの有無・形式検査のモデルの記録の有無・drawio の有無・`removed.csv`・`暫定反映`・形に合わない版の名前 `v02`。`CLAUDE.md` は 無い／ほかの行だけ／フェンスの中に `正本のディレクトリ:`／行頭でない `- 正本のディレクトリ:`／`正本の根: x`／UTF-8 で読めない（`# Caf\xe9`）／ディレクトリ の 7 つから（後の 2 つは 1 パス目の指摘 CR1-1 の後に足した）。サインオフとリリースのタグの有無・タグの後の直し）。各正本に 15 の入口を旧と新の両方で当てる——計 900 組。旧の終了コードは 0・1・2・3 が混ざる（記録の `CODES` の行） |
 | 比べる出力 | 正本のディレクトリを自分で決める入口の全部——spec-loop の `check-signoff.py`・`build-proposal.py`・`check-frozen.py`・`formal-baseline.py target`・`scaffold.py --dry-run`・`scaffold-estimate.py list`・`autopilot-check.py` の `screen_spec_state`・`intake-code.py rows --dry-run`・`review-meeting.py notes`・`render-diagrams.py --check`・`rework-metrics.py`・`init-mkdocs.py`（`--dry-run` と書く形）、dev-loop の `check-spec-writeback.py`・`formal-sync.py` の `find_models`・`base_models`——の終了コード・標準出力と標準エラー・正本の中で足された／変わったファイル（`init-mkdocs.py` は書いた木の全部） |
 | 正規化した項目 | (1) 正本の根と取り出した木のパス（旧と新で場所が違う）。(2) 7〜40 桁の 16 進（git の SHA——同じ seed でもコミットの時刻で違う）。ほかは正規化しない |
 | 回した場所 | リポジトリの外（scratchpad） |
-| 結果 | 900 組のうち違い **0 件**（`e348bcae`・`46eabc20` の両方）。**陽性対照（著者）**: 新の写しの `merge-versions.py` の `CANON_DIR_DEFAULT` を `"doc"` にする変異で、seed 0〜2 の 45 組のうち 37 組が違った（spec-loop の 12 の入口で違いが出る。dev-loop の 2 本は写しを持つので変わらない——変異が原本だけに入るため）。**入力に入れなかった形**: `CLAUDE.md` が UTF-8 で読めない・ディレクトリ——新はこれを「正本のディレクトリの名前を決められない」として判定していない側で止める（旧は `CLAUDE.md` を読まない）。下の「マージ前の判断」 |
+| 結果 | 900 組のうち違い **0 件**（`52cb4f56`。7 通りの `CLAUDE.md`）。**陽性対照（著者）**: 新の写しの `merge-versions.py` の `CANON_DIR_DEFAULT` を `"doc"` にする変異で、seed 0〜2 の 45 組のうち 37 組が違った（spec-loop の 12 の入口で違いが出る。dev-loop の 2 本は写しを持つので変わらない——変異が原本だけに入るため）。`e348bcae` は UTF-8 で読めない・ディレクトリの `CLAUDE.md` で止まった（CR1-1。入力に入れていなかった）——`52cb4f56` はその 2 通りでも旧と同じ |
 
 ### 承認済みの変更の一覧
 
@@ -173,6 +173,10 @@ dev-loop の `check-spec-writeback.py`・`formal-sync.py`（`touched`・`rerun`�
 - 割り目（手順 4・6）: 割らない（cruise の周——訊かない）
 - 手順 4: 済み（実装 `6d897769`・`46eabc20`・`e348bcae`。`check-all.py` は `e348bcae` で緑——109 本中 19 本を回し 90 本は CACHED、その前の回で 105 本の回帰テストが OK）
 - 1 パス目: Verifier と `/code-review` に `e348bcae`（の後の計画ファイルだけのコミット）を渡す。1 パス目の指摘対応の起点: `364be4230d3b335ab1f61538ba2959221faba0fa`（1 パス目の関門に渡した時点の HEAD）
+- 1 パス目の結果: Verifier 反証 1 件・`/code-review` 指摘 6 件（採否は下の表。直すのは 4 件）。指摘対応 `52cb4f56`。`check-all.py` 緑（68 本を回し、ほかは CACHED）。差分テストを `52cb4f56` で回し直した（違い 0 件）
+- 2 パス目: Verifier と `/code-review` に `52cb4f56` の後の計画ファイルだけのコミットを渡す（手順 5 の当て直しと手順 6 の 2 パス目の両方）。base は同じ `6da38128`
+- 関門の報告のファイル（2 パス目）: Verifier `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/1620/gate-1620-verifier-2-20261129T090728Z.md`・
+  `/code-review` `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/1620/gate-1620-code-review-2-20261129T090728Z.md`
 - 関門の報告のファイル（1 パス目）: Verifier `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/1620/gate-1620-verifier-1-20261129T080753Z.md`・
   `/code-review` `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/1620/gate-1620-code-review-1-20261129T080753Z.md`
 - 交絡を潰した手順: 差分テストの陽性対照（上の「差分テスト」の結果）。双子の正本のテストは、行を外した対照で全部の入口が違う結果になることを見る（`test-canon-dir.py`）
