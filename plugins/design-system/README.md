@@ -8,7 +8,7 @@
 
 design-system は spec-loop の決まりに従い、**spec-loop は design-system に依存しません**。
 
-いまは設計の原本と、`init` のスキル・書き込み・機械の検査（#1618）と、生成物（索引・DTCG のトークン・描画キット）の生成器（#1619）と、レビューのスキル・判定役・レビューの記録の検査（#1621）と、ガイドのサイトに差し込むドキュメントの頁の生成器とフック（#1611）までです（引き渡しはまだありません——下の「子の Issue」）。
+いまは設計の原本と、`init` のスキル・書き込み・機械の検査（#1618）と、生成物（索引・DTCG のトークン・描画キット）の生成器（#1619）と、レビューのスキル・判定役・レビューの記録の検査（#1621）と、ガイドのサイトに差し込むドキュメントの頁の生成器とフック（#1611）と、索引の層 `規則` を Domain Checker の照合先の一覧にして出すスクリプト（#1605）までです（引き渡しはまだありません——下の「子の Issue」）。
 
 ## 中身
 
@@ -21,6 +21,7 @@ design-system は spec-loop の決まりに従い、**spec-loop は design-syste
 | `references/handoff.md` | UI プロファイルへの引き渡しの Issue（単位・本文・印） |
 | `scripts/check-design-system.py` | 機械の検査——spec-loop の重ね方で重ねた全体の表・設定・散文に当て、違反と起票の候補を出す（`references/review.md` の「機械の検査」）。spec-loop の関門（`design-gate.py`）が子のプロセスで呼ぶ |
 | `scripts/build-outputs.py` | 生成器——検査を先に当て、索引（`spec-profile/<名前>/`）・DTCG のトークン（`tokens/`）・描画キット（`kit/`）をガイドのリポジトリの根に作る。`--check` は書かずに比べる（`references/outputs.md` の「生成器」） |
+| `scripts/domain-rules.py` | 照合先の一覧——名指したタグの時点の索引の層 `規則` を、spec-review の Domain Checker の照合先の一覧（Markdown）にして標準出力に出す。読むだけ（`references/outputs.md` の「規則の層（#1605）」） |
 | `scripts/build-site.py` | ドキュメントの頁の生成器と MkDocs のフックの本体——最新の版を重ねた全体から、トークン・部品（描画キットの見本）・パターン・規則・変更履歴・Q&A・手で書く profile の層の表の頁を `build/design-system/` に作り、ガイドのサイトの `design-system/` に差し込む。変更の印・未決定と未反映の飾り・版と出どころ。`--at` でタグの時点から作る（`references/outputs.md` の「ドキュメントのサイト」） |
 | `templates/mkdocs/design_system_pages.py` | ガイドの `hooks/` に写して `mkdocs.yml` の `hooks:` に登録する薄いフック（design-system を探して本体に渡すだけ） |
 | `scripts/write-design.py` | `init` のスキルが呼ぶ書き込み（`hint`・`init`）——作業中の版の `requirements/design/` に設定・5 つの表・散文の雛形を置く |
@@ -42,7 +43,7 @@ design-system は spec-loop の決まりに従い、**spec-loop は design-syste
 | --- | --- | --- |
 | 1 | spec-loop: 5 つの表を行の単位で重ねる登録と、「見た目」の線と、レビュー会の資料の注記とリンクの文（`references/spec-loop.md` の「spec-loop に要る口」の 1・2・4） | #1617 |
 | 2 | design-system: `init` のスキルと書き込み、表の形の確定、機械の検査（`references/tree.md`・`references/review.md` の「機械の検査」）。既存の UI の棚卸しを起こせるかもここで決める（`references/spec-loop.md` の「既存の UI の棚卸し」） | #1618 |
-| 3 | design-system: 生成物——索引・DTCG のトークン・描画キットと `--check`（`references/outputs.md`）。索引の層 `規則` は #1605、層 `参照` は #1607 が使う側として確定させる | #1619（#1605・#1607 はこの段の後） |
+| 3 | design-system: 生成物——索引・DTCG のトークン・描画キットと `--check`（`references/outputs.md`）。索引の層 `規則` は #1605（Domain Checker の照合先の一覧を出す `scripts/domain-rules.py` も）、層 `参照` は #1607 が使う側として確定させる | #1619（#1605・#1607 はこの段の後。#1605 は入った） |
 | 4 | design-system: ドキュメントのサイト | #1611 |
 | 5 | spec-loop: 関門と、正本の根のディレクトリの名前を変える口（`references/spec-loop.md` の「spec-loop に要る口」の 3・5）。名前を変える口は dev-loop の 2 本（正本を探す側）も読む | #1620 |
 | 6 | design-system: レビューのスキルと判定役（`references/review.md` の「判定役」） | #1621 |
