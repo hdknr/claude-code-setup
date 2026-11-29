@@ -21,6 +21,7 @@ usage: python3 check-design-review.py {check|exit} <正本のディレクトリ>
 
 **守ること**:
 
+- 行番号は、レコードが始まる物理的な行（セルの中の改行で数えずれない）。どのセルも空白だけの行（空行）は飛ばす（spec-loop の `merge-versions.py` と同じ。読み方は `check-design-system.py` の `csv_records`）
 - 実行の記録: 見出し行が決まり（`RUN_COLUMNS`）と同じ・行の列の数が見出しと同じ・`回` が 1 から 1 ずつ上がる整数（先頭に 0 を付けない）・`日付` が在る日の `YYYY-MM-DD`・
   `機械の検査` が `0`〜`4` のどれか・`判定役` が `、` で区切った判定役の名前（`JUDGES`）で、空でなく同じ名前を 2 度書かない。外れれば違反
 - 指摘の表（無ければ見ない）: 見出し行・列の数・`回` が実行の記録に在る・`判定役` が判定役の名前で、その回の実行の記録の `判定役` に並ぶ・`確かめたか` が `確かめた`／`確かめられない`・
@@ -77,7 +78,7 @@ def _load(name: str, path: Path):
     return module
 
 
-def read_table(path: Path, shown: str) -> list[list[str]]:
+def read_table(path: Path, shown: str, records) -> list[tuple[int, list[str]]]:
     try:
         data = path.read_bytes()
     except OSError as e:
@@ -87,11 +88,11 @@ def read_table(path: Path, shown: str) -> list[list[str]]:
     except UnicodeDecodeError:
         raise Unreadable(f"{shown}: UTF-8 で読めない") from None
     try:
-        rows = list(csv.reader(io.StringIO(text, newline="")))
+        rows = records(text)
     except csv.Error as e:
         raise Unreadable(f"{shown}: CSV として読めない（{e}）") from None
     if not rows:
-        raise Unreadable(f"{shown}: 空のファイル（見出し行も無い）")
+        raise Unreadable(f"{shown}: 空のファイル（見出し行も無い。空行だけのときも）")
     return rows
 
 
@@ -118,12 +119,13 @@ class Review:
         self.findings: list[tuple[int, dict[str, str]]] = []  # (行, セル)
 
     def table(self, path: Path, shown: str, columns: list[str]) -> list[tuple[int, dict[str, str]]] | None:
-        rows = read_table(path, shown)
-        if rows[0] != columns:
-            self.violations.append(f"{shown}:1: 見出し行が決まり（{','.join(columns)}）と違う: {','.join(rows[0])}")
+        rows = read_table(path, shown, self.chk.csv_records)
+        head_line, head = rows[0]
+        if head != columns:
+            self.violations.append(f"{shown}:{head_line}: 見出し行が決まり（{','.join(columns)}）と違う: {','.join(head)}")
             return None
         out = []
-        for line, row in enumerate(rows[1:], start=2):
+        for line, row in rows[1:]:
             if len(row) != len(columns):
                 self.violations.append(f"{shown}:{line}: 列の数（{len(row)}）が見出し（{len(columns)}）と違う")
                 continue

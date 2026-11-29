@@ -54,7 +54,8 @@ screen-spec の語彙（項目の種類・`web-spa` の「誰が決めるか」�
   `確かめ方` が `機械` なのに検査の名前（`MACHINE_CHECKS`）を持たない規則
 - 判定役の指摘の表（作業中の版の `design-review/v<n>-findings.csv`。正本のディレクトリの隣。#1621）があれば、`振り分け` が共有か内部の Q&A 表の候補で `Q&A` が空の行を起票の候補に出し
   （起票する表と、番号をその行の `Q&A` の列に書くことを添える）、`Q&A` に番号のある行は `根拠` と同じに Q&A 表に照らす（無ければ違反・反映していなければ警告）。表が無ければ何も見ない。
-  読めない表・見出しの違う表・列の数の違う行は警告にして飛ばす（形は `check-design-review.py` が見る）。デザインの表が無い・表の形の違反で止まったときは見ない
+  読めない表・見出しの違う表・列の数の違う行は警告にして飛ばす（形は `check-design-review.py` が見る）。デザインの表が無い・表の形の違反で止まったときは見ない。
+  候補の行が名指す行番号は、レコードが始まる物理的な行（セルの中の改行で数えずれない）。空行は飛ばす
 - spec-loop が見つからない・版が範囲の外なら、検査の前に 4 で止める（名指しした spec-loop が spec-loop でなければ、ほかを探さずに止める）
 - ファイルを書かない（spec-loop を読み込むときの `__pycache__` も書かない）
 
@@ -202,6 +203,19 @@ TRIAGES = (SHARED_CANDIDATE, INTERNAL_CANDIDATE, REJECT, NO_TRIAGE)
 CANDIDATES = (SHARED_CANDIDATE, INTERNAL_CANDIDATE)
 CHECK_CODES = ("0", "1", "2", "3", "4")  # 実行の記録の `機械の検査`
 QA_TABLES = {SHARED_CANDIDATE: "共有の Q&A 表（shared/qa.csv）", INTERNAL_CANDIDATE: "内部の Q&A 表（spec/qa-dev.csv）"}
+
+
+def csv_records(text: str) -> list[tuple[int, list[str]]]:
+    """CSV のレコードを (レコードが始まる物理的な行, セル) で返す（セルの中の改行で行番号がずれないように）。
+    どのセルも空白だけの行（空行）は飛ばす（spec-loop の `merge-versions.py` と同じ）。読めなければ `csv.Error`。"""
+    reader = csv.reader(io.StringIO(text, newline=""))
+    out = []
+    start = 1
+    for row in reader:
+        if any(cell.strip() for cell in row):
+            out.append((start, row))
+        start = reader.line_num + 1
+    return out
 
 
 def review_paths(docs: Path, version: int) -> tuple[Path, Path]:
@@ -1075,14 +1089,14 @@ class Checker:
             return
         shown = f"{REVIEW_DIR}/{path.name}"
         try:
-            rows = list(csv.reader(io.StringIO(path.read_bytes().decode("utf-8-sig"), newline="")))
+            rows = csv_records(path.read_bytes().decode("utf-8-sig"))
         except (OSError, UnicodeDecodeError, csv.Error) as e:
             self.report.warnings.append(f"{shown}: 読めない（{e}）——判定役の指摘の候補を見ていない")
             return
-        if not rows or rows[0] != FINDINGS_COLUMNS:
+        if not rows or rows[0][1] != FINDINGS_COLUMNS:
             self.report.warnings.append(f"{shown}:1: 見出し行が決まり（{','.join(FINDINGS_COLUMNS)}）と違う——判定役の指摘の候補を見ていない")
             return
-        for line, row in enumerate(rows[1:], start=2):
+        for line, row in rows[1:]:
             if len(row) != len(FINDINGS_COLUMNS):
                 self.report.warnings.append(f"{shown}:{line}: 列の数が見出しと違う——この行の候補を見ていない")
                 continue

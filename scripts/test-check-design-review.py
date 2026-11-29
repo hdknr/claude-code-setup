@@ -58,6 +58,8 @@ INTERNAL_NEW = "1,accessibility-checker,確かめた,内部の Q&A 表の候補,
 REJECT = "1,rule-checker,確かめた,退ける,規則と合わない,requirements/design/data/rules.csv RUL-001,機械の検査がもう見ている,\n"
 UNCONFIRMED = "1,rule-checker,確かめられない,-,照合先が無い,照合先を渡されなかった,-,\n"
 GOOD_FINDINGS = FIND_HEAD + SHARED_DONE + REJECT
+# 案のセルが 4 行にまたがる行（見出しが 1 行目、この行が 2〜5 行目、次の行は 6 行目から）
+MULTILINE = '1,rule-checker,確かめた,退ける,規則と合わない,requirements/design/data/rules.csv RUL-001,"機械の検査が\nもう\n見ている\n理由",\n'
 
 
 def qa_state(state: str, number: str = "Q-001") -> str:
@@ -100,6 +102,9 @@ CASES = [
     ("内部の候補に Q-: 1", {}, GOOD_RUNS, FIND_HEAD + INTERNAL_NEW.replace(",\n", ",Q-001\n"), ["check"], 1, ["内部の Q&A 表の番号の形"], []),
     ("作業中の版（v2）の記録を見る: check 2", {"v2/requirements/design/principles.md": "# ACME の原則\n\n主ボタンは 1 つ（Q-001）\n"},
      None, None, ["check"], 2, ["v2.csv: 実行の記録が無い"], []),
+    ("セルの中の改行で行番号がずれない: check 1", {}, GOOD_RUNS, FIND_HEAD + MULTILINE + REJECT.replace("退ける", "仕様を直す"), ["check"], 1,
+     ["v1-findings.csv:6: 振り分け '仕様を直す'"], ["v1-findings.csv:3"]),
+    ("空行を飛ばす: check 0", {}, GOOD_RUNS + "\n", FIND_HEAD + REJECT + "\n" + SHARED_DONE, ["check"], 0, ["実行の記録 1 回・指摘 2 件"], ["違反:"]),
     # ---- exit: 抜ける条件
     ("全部満たす: exit 0", {}, GOOD_RUNS, GOOD_FINDINGS, ["exit"], 0, ["レビューを抜けた"], ["抜けていない"]),
     ("暫定反映も反映: exit 0", {"QA": qa_state("暫定反映")}, GOOD_RUNS, GOOD_FINDINGS, ["exit"], 0, ["レビューを抜けた"], []),
@@ -130,6 +135,10 @@ CASES = [
      ["見出し行が決まり", "起票の候補 0 件"], []),
     ("検査が作業中でない版の表を見ない: 0", {"v2/requirements/design/principles.md": "# ACME の原則\n\n主ボタンは 1 つ（Q-001）\n"},
      GOOD_RUNS, FIND_HEAD + SHARED_NEW, ["checker"], 0, ["起票の候補 0 件"], ["design-review"]),
+    ("検査の候補の行番号がセルの中の改行でずれない: 0", {}, GOOD_RUNS, FIND_HEAD + MULTILINE + SHARED_NEW, ["checker"], 0,
+     ["起票の候補: design-review/v1-findings.csv:6（state-checker の指摘）"], ["v1-findings.csv:3"]),
+    ("検査が空行を飛ばす: 0", {}, GOOD_RUNS, FIND_HEAD + REJECT + "\n" + SHARED_NEW, ["checker"], 0,
+     ["起票の候補: design-review/v1-findings.csv:4（state-checker の指摘）"], ["列の数が見出しと違う"]),
     ("関門が候補の行を写す: 0", {}, GOOD_RUNS, FIND_HEAD + SHARED_NEW, ["gate"], 0,
      ["design-system: 起票の候補: design-review/v1-findings.csv:2（state-checker の指摘）"], []),
 ]
@@ -265,7 +274,7 @@ MUTATIONS = [
     (TARGET, "実行の記録の判定役の名前を見ない", "                if name not in chk.JUDGES:", "                if False:", ["知らない判定役（実行の記録）: 1"]),
     (TARGET, "判定役の重なりを見ない", "if len(set(judges)) != len(judges):", "if False:", ["判定役を 2 度: 1"]),
     (TARGET, "空の判定役を見ない", "            if not judges:\n", "            if False:\n", ["判定役が空: 1"]),
-    (TARGET, "見出し行を見ない", "        if rows[0] != columns:", "        if False:", ["実行の記録の見出し: 1", "指摘の表の見出し: 1"]),
+    (TARGET, "見出し行を見ない", "        if head != columns:", "        if False:", ["実行の記録の見出し: 1", "指摘の表の見出し: 1"]),
     (TARGET, "列の数を見ない", "            if len(row) != len(columns):", "            if False:", ["実行の記録の列の数: 1", "指摘の表の列の数: 1"]),
     (TARGET, "指摘の回の行き先を見ない", 'if cell["回"] not in runs:', "if False:", ["回が実行の記録に無い: 1"]),
     (TARGET, "指摘の判定役の名前を見ない", '            if cell["判定役"] not in chk.JUDGES:', "            if False:", ["知らない判定役（指摘の表）: 1"]),
@@ -301,7 +310,10 @@ MUTATIONS = [
     (CHECKER, "検査が候補の番号を Q&A 表に照らさない", "            elif self.qa_shape.fullmatch(number):\n                self.reference(where, number)",
      "            elif False:\n                self.reference(where, number)", ["検査が無い番号を違反にする: 1"]),
     (CHECKER, "検査が作業中でない版の表を見る", "        _, path = review_paths(self.docs, numbers[-1])", "        _, path = review_paths(self.docs, numbers[0])", ["検査が作業中でない版の表を見ない: 0"]),
-    (CHECKER, "検査が見出しを見ずに候補を出す", "        if not rows or rows[0] != FINDINGS_COLUMNS:", "        if not rows:", ["検査が見出しの違う表を警告にして飛ばす: 0"]),
+    (CHECKER, "行番号をレコードの順で数える", "        start = reader.line_num + 1", "        start += 1",
+     ["検査の候補の行番号がセルの中の改行でずれない: 0", "セルの中の改行で行番号がずれない: check 1"]),
+    (CHECKER, "空行を飛ばさない", "        if any(cell.strip() for cell in row):", "        if True:", ["空行を飛ばす: check 0", "検査が空行を飛ばす: 0"]),
+    (CHECKER, "検査が見出しを見ずに候補を出す", "        if not rows or rows[0][1] != FINDINGS_COLUMNS:", "        if not rows:", ["検査が見出しの違う表を警告にして飛ばす: 0"]),
 ]
 
 

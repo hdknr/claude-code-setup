@@ -119,6 +119,13 @@
 ## 関門の進捗（再開点）
 
 - 割り目（手順 4）: 割らない（cruise の周）。
+- 実装の歯止め: `check-all.py`（run-serial 越し）で 113 本が緑（失敗 0）。PR だけの歯止め（`check-version-bump.py`・`check-description-sync.py`——`Skip-description-sync:` の trailer つき・`check-plan-scope.py`・`check-plan-counts.py`）も緑。
+- 参考（受入基準ではない）: `state-checker.md` を汎用の体（sonnet）に読ませ、欠陥を 3 つ仕込んだ表に当てた 1 回——3 つとも挙げた（報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/1621/gate-1621-smoke-state-checker.md`）。
+- 1 パス目: Verifier と `/code-review` に渡す。base `d36b46f5`。1 パス目の指摘対応の起点: `eb8a3ef1a60e9ae5a2712ca6ac457867778417dc`（1 パス目の関門に渡す時点の成果物の HEAD）
+  - Verifier 1（`dev-loop:dev-loop-verifier`・sonnet）: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/1621/gate-1621-verifier-1-20261129T161954Z.md`——反証 0 件（読んだ行数 195 は `wc -l` と一致）
+  - `/code-review` 1（high）: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/1621/gate-1621-code-review-1-20261129T161954Z.md`——指摘 7 件（採否は下の表。直す 2 行: CR1-1・CR1-5）
+  - 委譲の仕方: Verifier には差し込みを済ませた全文のファイル（`prompt-verifier-1.md`）を読ませた。`/code-review` には要点を引数に貼り、全文はファイル（`prompt-review-1.md`）を読ませた（報告の中身から、受入基準 A1〜A12 で見たことが分かる）
+- 1 パス目の指摘対応: CR1-1・CR1-5 を直す。陽性対照は採否の表
 
 ```dev-loop-gates
 周の base: d36b46f5d6fb658986158aae2766f449e3606303
@@ -127,6 +134,18 @@
 ## 既知の限界・決着済みの論点
 
 直す線は既定——「示せる」かつ「破る受入基準がある」行だけ直す。
+
+### 1 パス目（Verifier 反証 0 件・`/code-review` 指摘 7 件）
+
+| # | 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
+| --- | --- | --- | --- | --- |
+| CR1-1 | 候補の行・違反の行が名指す行番号が CSV のレコードの順で、`案` のセルが複数行だと物理的な行とずれる（req-loop が違う行に番号を書く） | 示せる——`/code-review` の P10。陽性対照: 足した試料「検査の候補の行番号がセルの中の改行でずれない」「セルの中の改行で行番号がずれない: check 1」が `eb8a3ef1` の本体で赤 | A5（番号の書き先を添える） | 直す——`csv_records`（`reader.line_num` でレコードの始まりの行）を両方のスクリプトで使う |
+| CR1-2 | 指摘の表の `Q&A` が Q&A 表に無いと機械の検査が違反（1）にし、生成器（`build-outputs.py`）と関門が止まる。記録を正本の外に置いた（H21）のに、検査の終了コードに混ざる | 示せる——`/code-review` の P1・P5 | 無し（A5 は「無ければ違反」と書いている——基準どおりの振る舞い） | 残課題（線は既定。受入基準は周の途中で変えない。PR コメントに推奨「警告にとどめる——`exit` の条件が止める」と書く） |
+| CR1-3 | スキルの手順 2 は検査の 1 を「表の形が壊れている」と読むが、CR1-2 の経路では直すのは記録 | 示せる（CR1-2 と同じ試料で、スキルの文） | 無し | 残課題（CR1-2 と一緒に直すもの） |
+| CR1-4 | 原本の「スクリプト」が `check` の終了コード 4 と版の誤りの 2 を書いていない（docstring にはある） | 示せる——`/code-review` の P4 | 無し（A3・A12 は `review.md` の終了コードの列挙を言わない） | 残課題 |
+| CR1-5 | 記録の CSV の空行を「列の数（0）」の違反にする（spec-loop の `merge-versions.py` は空行を飛ばす） | 示せる——`/code-review` の P2。陽性対照: 足した試料「空行を飛ばす: check 0」「検査が空行を飛ばす: 0」が `eb8a3ef1` の本体で赤 | A3（正しい記録で 0） | 直す——`csv_records` が空行を飛ばす |
+| CR1-6 | 機械の検査が指摘の表の番号の形を振り分けに関係なく `Q-`・`D-` とも通す（`check` は 1 にする） | 示せる——`/code-review` の P3 | 無し（A5 の「Q&A 表に照らす」は満たす。形は `check` が見る——docstring どおり） | 残課題 |
+| CR1-7 | 判定役の定義の根拠の例（`component-specs.csv CS-003 …`）と、スキルが渡す形（`requirements/design/data/<表> …`）が違う | 示せない（振る舞いを起こしていない。読んで確かめた） | 無し | 残課題 |
 
 - 判定役の名前は `review.md` の案の「状態の判定役」などを英語の名前（`state-checker` など）にした——spec-loop の判定役の名前（`red-team`・`domain-checker`）と同じ形。決着: 採った（理由: `subagent_type` とファイルの名前に使う）。
 - 指摘の表の `Q&A` の列は req-loop が書く——req-loop の手順は spec-loop の中で、この周は変えない。req-loop は関門の候補の行の「番号をこの行の Q&A の列に書く」を読んで従う（候補の行が書き先を言う）。決着: 採った（H20）。req-loop がその文に従うかは、spec-loop の req-loop の手順（「起票した番号をその印に添える」）の解釈に依る——未証明の側。
