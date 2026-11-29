@@ -153,6 +153,8 @@ build-mock を判別しているのは試料 22 件（正本の試料 16・`--si
 - /code-review 2 パス目: 終点 c2c091e2。**指摘 5 件**（CR2-1〜CR2-5）。報告のファイル: `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/gate-1617-code-review-2-20261129T051336Z.md`
 - 2 パス目の指摘対応の起点: c2c091e2 以降の計画ファイルのコミット。**成果物を直した行は 0 件**（CR2-1・CR2-2 は直せない——満たしていない受入基準として推奨に回す。CR2-3・CR2-4 は計画の記録と差分テストの本体（リポジトリの外）で直した。CR2-5 は残課題）
 - 狭いパス: 該当なし（2 パス目で成果物を直した行が 0 件）
+- PR: #1634。PR 側の CI は 7b5d3dc4 で全部緑（deploy は PR では skipping）
+- 外部レビュー: 該当なし（`.claude/dev-loop.md` に `外部レビュー:` の宣言が無い——`external-reviews.py` が 3）
 - 交絡を潰した手順: 差分テストの陽性対照——新の写しの `ROW_PARENTS` から遷移を外した変異（遷移の連鎖を外す）を同じ 400 seed に当て、7 件の入力で違いを検出した（変異の無い新では 0 件）。
 
 ## 既知の限界・決着済みの論点
