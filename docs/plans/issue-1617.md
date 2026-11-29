@@ -115,7 +115,10 @@ design-system を patch（原本の下限と決めたことを書き戻す。0.1
 | 比べる出力 | `merge-versions.py`（全部・`--upto 1`）の終了コード・標準出力・標準エラー・書いた木のバイト、`diff-versions.py`（作業中の版と各版）の終了コードと出力、`screen-gate.py` の終了コードと出力、`qa-to-pptx.py`（口なし・`--links`・`--groups`・両方・`--focus`）の終了コードと PPTX のバイト、screen-spec の `build-mock.py`（`--since` を含む）の終了コードと出力と HTML。**組を 2 つ回す**——旧（base の spec-loop と screen-spec）と新（192cf3fd の両方）、旧と組（base の screen-spec と 192cf3fd の spec-loop——古い screen-spec と組む経路。CR1-1） |
 | 正規化した項目 | (1) 取り出した木と作業ディレクトリのパス（旧と新で取り出した場所が違う——比べる前に同じ文字列に置き換える）。(2) **`removed.csv` の種類が決まりに無いときの文言が並べる種類の一覧**（登録する種類が増えるので、旧の一覧と新の一覧は必ず違う——その 1 行の種類の一覧の部分だけを置き換え、終了コードと名指す場所（ファイル:行）・残りの文言は比べる）。**これは関係の無い違いではなく、表を登録しない正本でも変わる出力である**（1 パス目の Verifier の反証 V1-1）——外して回した結果を下に並べ、満たしていない受入基準として推奨に回した。(3) プラグインの版の文字列（plugin.json の `version`。モックが生成器の版を書く——版を上げる決まりで必ず変わり、振る舞いではない）。ほかは正規化しない |
 | 回した場所 | リポジトリの外（scratchpad） |
-| 結果 | 192cf3fd: 旧と新 422 件で違い **0 件**（`p2.out`）・旧と組 422 件で違い **0 件**（`p2combo.out`）・正規化 (2) を外すと旧と新で **37 件**（`p2nonorm.out`。正規化 (2) だけで消えるので、違いはその 1 行だけ）。陽性対照: 新の写しの `ROW_PARENTS` から遷移を外す変異で 416 件中 7 件（著者、685d05ce の時点）・qa-to-pptx の既定のラベルを変える変異で違いを検出（Verifier 1 パス目）・組の spec-loop に `ROW_TABLES = ALL_ROW_TABLES` を入れる変異で 17 件（Verifier 2 パス目）。本体はリポジトリの外に置き、残さない（一度きりの検証） |
+| 結果 | 192cf3fd: 旧と新 422 件で違い **0 件**（`p2.out`）・旧と組 422 件で違い **0 件**（`p2combo.out`）・正規化 (2) を外すと旧と新で **37 件**（`p2nonorm.out`。正規化 (2) だけで消えるので、違いはその 1 行だけ）。陽性対照: 新の写しの `ROW_PARENTS` から遷移を外す変異で 416 件中 7 件（著者、685d05ce の時点）・qa-to-pptx の既定のラベルを変える変異で違いを検出（Verifier 1 パス目）・組の spec-loop に `ROW_TABLES = ALL_ROW_TABLES` を入れる変異で 17 件（Verifier 2 パス目）。本体はリポジトリの外に置き、残さない（一度きりの検証）。
+**比べた範囲（2 パス目の指摘 CR2-3・CR2-4）**: 比べたのは上の 5 本の出力だけで、`check-signoff.py`・`build-proposal.py`・`scaffold.py`・`review-meeting.py`・screen-spec の `check-screens.py`・`mkdocs-pages.py`・`write-screens.py`・`survey-input-contract.py` は比べていない。
+build-mock を判別しているのは試料 22 件（正本の試料 16・`--since` 6）だけで、生成した 400 件は画面の表の見出しが screen-spec の決まりと合わず、旧も新も同じ文言で断る。
+**生成器に CR2-1・CR2-2 の形（removed.csv の `ファイル` の行がデザインの表のパスを名指す・`requirements/Design/data/tokens.csv` を置く）を混ぜて回すと、422 件のうち 95 件で違い、95 件ともその形を含む入力だった（含まない入力で違ったのは 0 件。`cr2.out`）**——違いは上の「マージ前の判断」の (b)・(c) |
 
 ### 承認済みの変更の一覧
 
