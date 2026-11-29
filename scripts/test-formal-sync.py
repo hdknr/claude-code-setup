@@ -437,6 +437,8 @@ def main() -> int:
         body = root / "dev-loop" / "formal-sync.py"
         body.parent.mkdir()
         shutil.copyfile(BODY, body)
+        # 正本のディレクトリの名前（#1620）は同じ場所の check-spec-writeback.py の canon_dir を読む
+        shutil.copyfile(BODY.parent / "check-spec-writeback.py", body.parent / "check-spec-writeback.py")
         fake = root / "fake-tlc"
         fake.write_text(FAKE_TLC, encoding="utf-8")
         fake.chmod(0o755)
@@ -450,6 +452,7 @@ def main() -> int:
             check(f"壊す箇所がちょうど 1 回: {name}", source.count(before) == 1, f"{source.count(before)} 回: {before!r}")
             mutated = root / "mutated" / "formal-sync.py"
             mutated.parent.mkdir(exist_ok=True)
+            shutil.copyfile(BODY.parent / "check-spec-writeback.py", mutated.parent / "check-spec-writeback.py")
             mutated.write_text(source.replace(before, after), encoding="utf-8")
             case = CASES[killer]
             check(f"変異の前は期待どおり: {name}", as_expected(case, run_case(body, spec, root / "orig", fake, env, case)))

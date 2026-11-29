@@ -88,7 +88,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("未追跡を見ない", '"--untracked-files=all", ', '"--untracked-files=no", ', "未追跡のファイル"),
     ("版の外まで比べる", 'diff = git(repo, "diff", "--name-status", sha, "HEAD", "--", path)',
      'diff = git(repo, "diff", "--name-status", sha, "HEAD")', "直していない"),
-    ("どの版も v1 と比べる", 'path = f"{DOCS}/v{number}/"', 'path = f"{DOCS}/v1/"', "2 つ目の版だけ直す"),
+    ("どの版も v1 と比べる", 'path = f"{root}/v{number}/"', 'path = f"{root}/v1/"', "2 つ目の版だけ直す"),
     ("空の版を判定する", "            if not [line for line in files.stdout.splitlines() if line]:",
      "            if False:", "タグの時点に版が無い"),
     ("根で走らせない", "        repo = Path(top.stdout.strip())\n", "", "サブディレクトリから"),

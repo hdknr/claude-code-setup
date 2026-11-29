@@ -130,9 +130,13 @@ class Stop(Exception):
 # ---------------------------------------------------------------- 共通
 
 def merged(root: Path):
-    docs = root / "docs"
+    try:
+        name = mv.canon_dir(root)  # 正本のディレクトリの名前（#1620）
+    except mv.CanonDirError as e:
+        raise Stop(str(e)) from None
+    docs = root / name
     if not docs.is_dir():
-        raise Stop(f"{docs}: 正本の docs/ が無い")
+        raise Stop(f"{docs}: 正本の {name}/ が無い")
     try:
         problems, versions, _, canon = mv.merge(docs)
     except mv.Unreadable as e:

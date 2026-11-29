@@ -2,6 +2,7 @@
 
 **このファイルは、対象リポジトリに spec-loop の形式検査のモデル（`docs/v<n>/spec/formal/<対象>/README.md`）があるときに読む**（`SKILL.md` 手順 3・6 から指している）。
 正本が別のリポジトリにあるなら、その写しの根を `--canon` で渡す（読み方は `scripts/formal-sync.py` の docstring を正とする）。
+**`docs` は正本のディレクトリの既定の名前である**——正本の `CLAUDE.md` に `正本のディレクトリ: <名前>` の行があれば、その名前の下のモデルを探す（#1620。読み方は同じ場所の `check-spec-writeback.py` の `canon_dir`。決まりは spec-loop の `references/versions.md` の「正本のディレクトリ」）。
 **モデルの無いリポジトリでは読まなくてよい**——`formal-sync.py check` は何も求めずに 0 を返す。
 **ここに書いてある `（必須）` は、`SKILL.md` に書いてあるのと同じ重さで効く。**
 

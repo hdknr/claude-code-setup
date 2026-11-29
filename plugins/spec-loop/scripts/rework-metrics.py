@@ -123,8 +123,12 @@ def _load(name: str, filename: str):
 rebuild = _load("rebuild_scope", "rebuild-scope.py")
 qa = rebuild.qa
 
-# 正本リポジトリの Q&A 表の置き場所（`references/versions.md` の「重ねるもの」）。版の番号で重ねる
-TABLE = re.compile(r"docs/v([1-9][0-9]*)/(?:shared/qa\.csv|spec/qa-dev\.csv)")
+# 正本リポジトリの Q&A 表の置き場所（`references/versions.md` の「重ねるもの」）。版の番号で重ねる。正本のディレクトリの名前は
+# 正本の `CLAUDE.md` から読む（#1620。`merge-versions.py` の `canon_dir`）
+def table_pattern(name: str) -> re.Pattern[str]:
+    return re.compile(re.escape(name) + r"/v([1-9][0-9]*)/(?:shared/qa\.csv|spec/qa-dev\.csv)")
+
+
 # `回答` の先頭の選択肢のラベル（`A（業務部が回答）`・`B`）。`check-qa-csv.py` の `OPTION_LABEL` を読む
 LABEL = re.compile(rf"({qa.OPTION_LABEL})(?:（|\(|\s|$)")
 # 前の形（spec-loop 0.17.0 まで）の Q&A 表の見出し——推奨の 2 列が無い（`references/tree.md` の「Q&A 表を移す」）
@@ -197,13 +201,19 @@ class History:
         except Bad:
             raise Bad(f"{repo}: git のリポジトリでない（--spec-repo に正本リポジトリを渡す）")
         self.repo = Path(top)
+        versions = rebuild.scaffold.versions
+        try:
+            self.docs = versions.canon_dir(self.repo)  # 正本のディレクトリの名前（#1620）
+        except versions.CanonDirError as e:
+            raise Bad(str(e)) from None
+        self.table = table_pattern(self.docs)
         try:
             self.tip = git(self.repo, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}").strip()
         except Bad:
             raise Bad(f"--ref {ref!r} が解決できない")
         self.tip_date = git(self.repo, "log", "-1", "--format=%cs", self.tip).strip()
         log = git(self.repo, "log", "--first-parent", "--reverse", "--format=%H%x09%cs", self.tip, "--",
-                  "docs/v*/shared/qa.csv", "docs/v*/spec/qa-dev.csv")
+                  f"{self.docs}/v*/shared/qa.csv", f"{self.docs}/v*/spec/qa-dev.csv")
         self.commits = [tuple(line.split("\t", 1)) for line in log.splitlines() if line.strip()]
         self.provisional: set[str] = set()  # どこかの時点で暫定反映だった No
         self.events: dict[str, list[tuple[str, str]]] = {}  # No → [(種類, 1 行の説明)]
@@ -211,7 +221,7 @@ class History:
         tables: dict[str, dict[str, dict[str, str]]] = {}  # パス → 表（読めないコミットでは前の時点のまま）
         before: dict[str, dict[str, str]] = {}
         for sha, date in self.commits:
-            paths = [p for p in git(self.repo, "ls-tree", "-r", "--name-only", sha, "--", "docs").splitlines() if TABLE.fullmatch(p)]
+            paths = [p for p in git(self.repo, "ls-tree", "-r", "--name-only", sha, "--", self.docs).splitlines() if self.table.fullmatch(p)]
             current: dict[str, dict[str, dict[str, str]]] = {}
             for path in paths:
                 parsed = parse_table(git(self.repo, "show", f"{sha}:{path}"))
@@ -239,12 +249,11 @@ class History:
             before = view
         self.still = {no for no, row in before.items() if qa.is_provisional(row)}
 
-    @staticmethod
-    def overlay(tables: dict[str, dict[str, dict[str, str]]]) -> dict[str, dict[str, str]]:
+    def overlay(self, tables: dict[str, dict[str, dict[str, str]]]) -> dict[str, dict[str, str]]:
         """同じ No は版の大きいほうの行が効く。"""
         view: dict[str, tuple[int, dict[str, str]]] = {}
         for path, rows in tables.items():
-            version = int(TABLE.fullmatch(path).group(1))
+            version = int(self.table.fullmatch(path).group(1))
             for no, row in rows.items():
                 if no not in view or view[no][0] < version:
                     view[no] = (version, row)
@@ -402,7 +411,7 @@ def main(argv: list[str]) -> int:
     out: list[str] = []
     bad: list[str] = list(history.unreadable)
     if not history.commits:  # 正本リポジトリでないリポジトリを渡すと、黙って 0 件と出る
-        bad.append(f"{history.repo} の {args.ref}: Q&A 表（docs/v<n>/shared/qa.csv・docs/v<n>/spec/qa-dev.csv）を変えたコミットが無い——--spec-repo が正本リポジトリかを確かめる")
+        bad.append(f"{history.repo} の {args.ref}: Q&A 表（{history.docs}/v<n>/shared/qa.csv・{history.docs}/v<n>/spec/qa-dev.csv）を変えたコミットが無い——--spec-repo が正本リポジトリかを確かめる")
 
     # 1. 仮回答と、確かめたときに回答が変わった数
     nos = sorted(history.provisional, key=lambda n: qa.number_order(n) if rebuild.is_number(n) else (True, 99, 0))

@@ -159,7 +159,11 @@ def _target(repo: Path) -> tuple[int, list[str]]:
         return 2, [f"{repo}: git の作業ツリーでない。リリースのタグを確かめられないので判定していない"]
     root = Path(top.stdout.strip())
     problems: list[str] = []
-    docs = root / frozen.DOCS
+    try:
+        name = versions.canon_dir(root)  # 正本のディレクトリの名前（#1620）
+    except versions.CanonDirError as e:
+        return 2, [f"{e}。判定していない"]
+    docs = root / name
     found = versions.find_versions(docs, problems) if docs.is_dir() else []
     if problems:
         return 2, problems + ["版の決まりに反する（references/versions.md）。判定していない"]
@@ -184,11 +188,11 @@ def _target(repo: Path) -> tuple[int, list[str]]:
                        "取っていないタグを「リリースしていない」と読まないため判定していない"]
         names += remote_tags(asked.stdout)
     released = {n for n, _ in frozen.releases(names)}
-    where = f"{frozen.DOCS}/v{number}/{versions.FORMAL_DIR}"
+    where = f"{name}/v{number}/{versions.FORMAL_DIR}"
     if number in released:
         return 3, [f"作業中の版 v{number} はリリース済み（release-v{number}）。{where} には書かない",
-                   f"次の版（{frozen.DOCS}/v{number + 1}/）を作ってから呼び直す（references/versions.md）"]
-    saved = where if number == 1 else f"build/merged/{versions.FORMAL_DIR}（merge-versions.py docs build/merged が作る）"
+                   f"次の版（{name}/v{number + 1}/）を作ってから呼び直す（references/versions.md）"]
+    saved = where if number == 1 else f"build/merged/{versions.FORMAL_DIR}（merge-versions.py {name} build/merged が作る）"
     return 0, [f"版: v{number}", f"書く場所: {where}<対象>/", f"保存したモデルを探す場所: {saved}"]
 
 

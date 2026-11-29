@@ -20,6 +20,8 @@ spec-loop → dev-loop は仕様からコードへの向きのずれを何重に
     - **同じリポジトリ**: `docs/v<数字>/` の下に `shared/`・`requirements/`・`spec/` のどれかがあり、**どれかの版の `shared/qa.csv` の見出しの行が
       spec-loop の Q&A 表の形（`COLUMNS` の先頭 3 つで始まる）**——版ごとの API 仕様（`docs/v1/spec/openapi.yaml`）だけのリポジトリを正本と取り違えない。
       **作業中の版は番号が最大のもの**（`spec-gap.md` の「差し戻す」と同じ。出力に名前を出すだけ）。
+      **`docs` は正本のディレクトリの既定の名前**——リポジトリの根の `CLAUDE.md` の `正本のディレクトリ: <名前>` の行があれば、その名前の下を見る（#1620。
+      読み方は spec-loop の `scripts/merge-versions.py` の `canon_dir` の写しの `canon_dir`。行が 2 本以上・名前の形が違う・`CLAUDE.md` が権限で読めない・UTF-8 で読めないのに行があれば 2。行が無ければ、UTF-8 で読めない `CLAUDE.md` でも `docs`）。
     - **別のリポジトリ**: `.claude/dev-loop.md` の行頭の `仕様の正本: <owner>/<repo>`（コードフェンスと HTML コメントの中は数えない。
       読み方は同じ場所の `check-unattended-env.py` の `visible_lines`・`read_dev_loop_md` を読み込む——写さない）か、
       リポジトリの根の `scaffold-source.txt`（spec-loop プラグインの `tree.md` の「Red テストを CI で走らせ続ける」。写した元の正本を名指す）。
@@ -39,7 +41,7 @@ spec-loop → dev-loop は仕様からコードへの向きのずれを何重に
 
 - **0**: 正本が無い。または、申告が 1 本で値が決まったもので、`変える` なら残すものがあり、緑のケースの一覧から載った行が減っていない（値が `spec-loop の Issue` なら減っていてもよい）
 - **1**: 正本があるのに——申告が無い・2 本以上・値が決まったものでない／`変える` なのに残すものが無い／`spec-loop の Issue` 以外の値で、緑のケースの一覧から載った組が減った
-- **2**: 判定できない——git が失敗した・正本があるのに計画ファイルが見つからない・読めない・`変える` なのに Issue の番号が取れない（**緑ではない**）
+- **2**: 判定できない——git が失敗した・正本があるのに計画ファイルが見つからない・読めない・`変える` なのに Issue の番号が取れない・正本のディレクトリの名前を決められない（**緑ではない**）
 
 ## 何を守り、何を守らないか
 
@@ -47,6 +49,7 @@ spec-loop → dev-loop は仕様からコードへの向きのずれを何重に
 
 - **正本があれば、申告が 1 本で決まった値でない限り 0 にしない**——行が無い・別の値・2 本以上・フェンスの中だけ、のどれも 1
 - **正本があるのに計画が見つからなければ 0 にしない**（2）
+- **正本のディレクトリの名前を変えた正本（`正本のディレクトリ: <名前>`）を「正本が無い」と読まない**——名前を決められなければ 0 にしない（2）
 - **正本が無ければ、申告の有無に依らず 0**——`docs/` があるだけ・`docs/v1-notes/` のような名前・版のディレクトリに `shared/`・`requirements/`・`spec/` が無い・
   どの版にも spec-loop の形の `shared/qa.csv` が無い（`docs/v1/spec/openapi.yaml` だけ）・`.claude/dev-loop.md` の HTML コメントの中の `仕様の正本:`、は正本ではない
 - **`変える` の周は、計画の `正本に起票する行:` が無いか、列の数・起票元 `開発（#<この Issue>）`・回答 `未回答`・状態 `確認中` のどれかで合わなければ 1**——
@@ -133,9 +136,78 @@ def is_qa_table(path: Path) -> bool:
     return [c.strip() for c in head[:3]] == COLUMNS[:3]
 
 
+# 正本のディレクトリの名前（#1620）——spec-loop の `scripts/merge-versions.py` の `canon_dir` の写し（dev-loop から spec-loop を相対パスで
+# 指せないので写す。このリポジトリの `scripts/test-canon-dir.py` が同じ試料で原本と突き合わせる。`formal-sync.py` はこの写しを読む）
+CANON_DIR_DEFAULT = "docs"
+CANON_DIR_KEY = "正本のディレクトリ:"
+CANON_DIR_FILE = "CLAUDE.md"
+CANON_DIR_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+CANON_DIR_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+
+
+class CanonDirError(Exception):
+    """正本のディレクトリの名前を決められない（`CLAUDE.md` が読めない・UTF-8 で読めないのに行がある・行が 2 本以上・名前の形が違う）。黙って `docs` を読まない。
+    `CLAUDE.md` が無い・ディレクトリ・UTF-8 で読めないが行が無いときは `docs`（拒否しない）。"""
+
+
+# UTF-8 で読めない `CLAUDE.md` に鍵がありうるかを見る符号化（日本語の文書で使われるもの）。ファイル全体を読めなくても（符号化が混ざっていても）
+# 見つかるように、鍵の語をそれぞれの符号化にしたバイト列がファイルのどこかにあるかで見る（#1620 の /code-review 2 パス目）
+CANON_DIR_OTHER_ENCODINGS = ("utf-8", "cp932", "euc_jp", "utf-16-le", "utf-16-be")
+
+
+def key_bytes_present(data: bytes) -> bool:
+    """`data` のどこかに、鍵の語（`正本のディレクトリ`）をどれかの符号化にしたバイト列があるか。"""
+    word = CANON_DIR_KEY[:-1]
+    return any(word.encode(encoding) in data for encoding in CANON_DIR_OTHER_ENCODINGS)
+
+
+def canon_dir(repo: Path) -> str:
+    """リポジトリの根 `repo` の、正本のディレクトリの名前。`CLAUDE.md` が無いか行が無ければ `docs`。決められなければ `CanonDirError`。"""
+    path = Path(repo) / CANON_DIR_FILE
+    try:
+        data = path.read_bytes()
+    except (FileNotFoundError, IsADirectoryError):
+        return CANON_DIR_DEFAULT
+    except OSError as e:
+        raise CanonDirError(f"{path}: 読めない（{e.strerror}）——正本のディレクトリの名前（`{CANON_DIR_KEY}` の行）を決められない") from None
+    # UTF-8 で読めない `CLAUDE.md` は、行があるときだけ止める——行が無ければ既定（spec-loop を使わないリポジトリの `CLAUDE.md` で止めない。#1620 の /code-review 1 パス目）
+    try:
+        text, undecodable = data.decode("utf-8-sig"), False
+    except UnicodeDecodeError:
+        text, undecodable = data.decode("utf-8-sig", errors="replace"), True
+    values = []
+    fence = None
+    for line in text.splitlines():
+        m = CANON_DIR_FENCE.fullmatch(line)
+        if fence is None:
+            if m and not (m.group(1)[0] == "`" and "`" in m.group(2)):
+                fence = (m.group(1)[0], len(m.group(1)))
+                continue
+        else:
+            if m and m.group(1)[0] == fence[0] and len(m.group(1)) >= fence[1] and not m.group(2).strip():
+                fence = None
+            continue
+        for key in (CANON_DIR_KEY, CANON_DIR_KEY[:-1] + "："):
+            if line.startswith(key):
+                values.append(line[len(key):].strip())
+                break
+    if undecodable and (values or key_bytes_present(data)):
+        # UTF-8 で読めず、鍵がありうる（UTF-8 の行か、どれかの符号化の鍵の語のバイト列）——黙って `docs` を読まない（#1620 の 2 パス目）
+        raise CanonDirError(f"{path}: UTF-8 として読めない（`{CANON_DIR_KEY}` の行がありうる）——正本のディレクトリの名前を決められない。UTF-8 で書き直す")
+    if not values:
+        return CANON_DIR_DEFAULT
+    if len(values) >= 2:
+        raise CanonDirError(f"{path}: `{CANON_DIR_KEY}` の行が {len(values)} 本ある——1 本だけ書く（spec-loop の references/versions.md の「正本のディレクトリ」）")
+    name = values[0]
+    if not CANON_DIR_NAME.fullmatch(name):
+        raise CanonDirError(f"{path}: `{CANON_DIR_KEY} {name}` は正本のディレクトリの名前にならない——リポジトリの根の直下の 1 つのディレクトリの名前"
+                            "（英数字で始まり、英数字・`.`・`_`・`-` だけ）を書く（spec-loop の references/versions.md の「正本のディレクトリ」）")
+    return name
+
+
 def working_version(root: Path) -> int | None:
-    """同じリポジトリの正本の作業中の版（番号が最大のもの）。正本でなければ None。"""
-    docs = root / "docs"
+    """同じリポジトリの正本の作業中の版（番号が最大のもの）。正本でなければ None。正本のディレクトリの名前を決められなければ `CanonDirError`。"""
+    docs = root / canon_dir(root)
     if not docs.is_dir():
         return None
     found = []
@@ -313,7 +385,12 @@ def main(argv=None) -> int:
         print(f"git で差分を取れなかった（base: {opts.base}）——判定していない（緑ではない）。")
         return 2
     root = Path(top.strip())
-    version = working_version(root)
+    try:
+        name = canon_dir(root)
+        version = working_version(root)
+    except CanonDirError as e:
+        print(f"{e}——判定していない（緑ではない）。")
+        return 2
     separate = None if version is not None else separate_canonical(root)
     plan = find_plan(root, opts.plan)
     plan_text = None
@@ -327,7 +404,7 @@ def main(argv=None) -> int:
     tracked = plan is not None and git("ls-files", "--error-unmatch", "--", str(plan))[0] == 0
     code, reason = judge(version=version, separate=separate, plan_text=plan_text, issue=issue_number(plan),
                          green=green, plan_tracked=tracked)
-    where = f"同じリポジトリ（docs/v{version}/）" if version is not None else (f"別のリポジトリ（{separate}）" if separate else "無い")
+    where = f"同じリポジトリ（{name}/v{version}/）" if version is not None else (f"別のリポジトリ（{separate}）" if separate else "無い")
     print(f"正本: {where} / 計画: {plan if plan else '(見つからない)'} / 差分: {len(paths)} ファイル")
     print(reason)
     if code == 1:

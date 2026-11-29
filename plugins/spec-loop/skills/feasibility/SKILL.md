@@ -5,8 +5,8 @@ description: "実現性・コストのループを 1 回分進める。要求・
 
 # feasibility スキル
 
-<!-- skill-version: 0.142.0 -->
-> **このスキルの版: 0.142.0**（プラグイン `spec-loop`）。
+<!-- skill-version: 0.143.0 -->
+> **このスキルの版: 0.143.0**（プラグイン `spec-loop`）。
 > 手元で読まれている版がリポジトリの最新より古いなら、
 > `/plugin marketplace update` → `/plugin update spec-loop@claude-code-setup` の順に実行し、
 > Claude Code を再起動する（[#63](https://github.com/hdknr/claude-code-setup/issues/63)）。
@@ -31,6 +31,8 @@ description: "実現性・コストのループを 1 回分進める。要求・
 - `../../references/qa-csv.md` — Q&A 表の列・起票元・状態（費用付きの質問の書き方を含む）
 - `../../references/signoff-tags.md` — 予算責任者の合意のタグの命名と、記録のしかた
 - `../../references/writing-style.md` — 正本に書く文書の文章の記法（太字の見出し 1 行と一文ずつの箇条）と、前の書き方の正本を移す手順
+
+**本文とコマンドの行の `docs` は正本のディレクトリである**——正本の `CLAUDE.md` に `正本のディレクトリ: <名前>` の行があれば、その名前に読み替える（#1620。決まりは `../../references/versions.md` の「正本のディレクトリ」）。
 
 ## 守ること
 

@@ -172,6 +172,76 @@ class Unreadable(Exception):
     """入力が読めない（中身を検査していない）。"""
 
 
+# 正本のディレクトリの名前（#1620。決まりの原本は `references/versions.md` の「正本のディレクトリ」）。正本の `CLAUDE.md` の
+# コードフェンスの外の行 `正本のディレクトリ: <名前>`（コロンは全角も）で変え、無ければ `docs`。正本のディレクトリを自分で決めるスクリプトは `canon_dir` で読む——写さない
+# （dev-loop の `check-spec-writeback.py` だけが写しを持ち、このリポジトリの `scripts/test-canon-dir.py` が同じ試料で突き合わせる）
+CANON_DIR_DEFAULT = "docs"
+CANON_DIR_KEY = "正本のディレクトリ:"
+CANON_DIR_FILE = "CLAUDE.md"
+CANON_DIR_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+CANON_DIR_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+
+
+class CanonDirError(Exception):
+    """正本のディレクトリの名前を決められない（`CLAUDE.md` が読めない・UTF-8 で読めないのに行がある・行が 2 本以上・名前の形が違う）。黙って `docs` を読まない。
+    `CLAUDE.md` が無い・ディレクトリ・UTF-8 で読めないが行が無いときは `docs`（拒否しない）。"""
+
+
+# UTF-8 で読めない `CLAUDE.md` に鍵がありうるかを見る符号化（日本語の文書で使われるもの）。ファイル全体を読めなくても（符号化が混ざっていても）
+# 見つかるように、鍵の語をそれぞれの符号化にしたバイト列がファイルのどこかにあるかで見る（#1620 の /code-review 2 パス目）
+CANON_DIR_OTHER_ENCODINGS = ("utf-8", "cp932", "euc_jp", "utf-16-le", "utf-16-be")
+
+
+def key_bytes_present(data: bytes) -> bool:
+    """`data` のどこかに、鍵の語（`正本のディレクトリ`）をどれかの符号化にしたバイト列があるか。"""
+    word = CANON_DIR_KEY[:-1]
+    return any(word.encode(encoding) in data for encoding in CANON_DIR_OTHER_ENCODINGS)
+
+
+def canon_dir(repo: Path) -> str:
+    """正本リポジトリの根 `repo` の、正本のディレクトリ（版 `v<n>` を置く、リポジトリの根の直下のディレクトリ）の名前。`CLAUDE.md` が無いか行が無ければ `docs`。決められなければ `CanonDirError`。"""
+    path = Path(repo) / CANON_DIR_FILE
+    try:
+        data = path.read_bytes()
+    except (FileNotFoundError, IsADirectoryError):
+        return CANON_DIR_DEFAULT
+    except OSError as e:
+        raise CanonDirError(f"{path}: 読めない（{e.strerror}）——正本のディレクトリの名前（`{CANON_DIR_KEY}` の行）を決められない") from None
+    # UTF-8 で読めない `CLAUDE.md` は、行があるときだけ止める——行が無ければ既定（spec-loop を使わないリポジトリの `CLAUDE.md` で止めない。#1620 の /code-review 1 パス目）
+    try:
+        text, undecodable = data.decode("utf-8-sig"), False
+    except UnicodeDecodeError:
+        text, undecodable = data.decode("utf-8-sig", errors="replace"), True
+    values = []
+    fence = None  # 開いているフェンスの (文字, 長さ)
+    for line in text.splitlines():
+        m = CANON_DIR_FENCE.fullmatch(line)
+        if fence is None:
+            if m and not (m.group(1)[0] == "`" and "`" in m.group(2)):
+                fence = (m.group(1)[0], len(m.group(1)))
+                continue
+        else:
+            if m and m.group(1)[0] == fence[0] and len(m.group(1)) >= fence[1] and not m.group(2).strip():
+                fence = None
+            continue
+        for key in (CANON_DIR_KEY, CANON_DIR_KEY[:-1] + "："):
+            if line.startswith(key):
+                values.append(line[len(key):].strip())
+                break
+    if undecodable and (values or key_bytes_present(data)):
+        # UTF-8 で読めず、鍵がありうる（UTF-8 の行か、どれかの符号化の鍵の語のバイト列）——黙って `docs` を読まない（#1620 の 2 パス目）
+        raise CanonDirError(f"{path}: UTF-8 として読めない（`{CANON_DIR_KEY}` の行がありうる）——正本のディレクトリの名前を決められない。UTF-8 で書き直す")
+    if not values:
+        return CANON_DIR_DEFAULT
+    if len(values) > 1:
+        raise CanonDirError(f"{path}: `{CANON_DIR_KEY}` の行が {len(values)} 本ある——1 本だけ書く（references/versions.md の「正本のディレクトリ」）")
+    name = values[0]
+    if not CANON_DIR_NAME.fullmatch(name):
+        raise CanonDirError(f"{path}: `{CANON_DIR_KEY} {name}` は正本のディレクトリの名前にならない——リポジトリの根の直下の 1 つのディレクトリの名前"
+                        "（英数字で始まり、英数字・`.`・`_`・`-` だけ）を書く（references/versions.md の「正本のディレクトリ」）")
+    return name
+
+
 def read_text(path: Path) -> str:
     try:
         return path.read_text(encoding="utf-8-sig")

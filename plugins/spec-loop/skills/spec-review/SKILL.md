@@ -5,8 +5,8 @@ description: "仕様レビューのループを 1 回分進める。確定した
 
 # spec-review スキル
 
-<!-- skill-version: 0.142.0 -->
-> **このスキルの版: 0.142.0**（プラグイン `spec-loop`）。
+<!-- skill-version: 0.143.0 -->
+> **このスキルの版: 0.143.0**（プラグイン `spec-loop`）。
 > 手元で読まれている版がリポジトリの最新より古いなら、
 > `/plugin marketplace update` → `/plugin update spec-loop@claude-code-setup` の順に実行し、
 > Claude Code を再起動する（[#63](https://github.com/hdknr/claude-code-setup/issues/63)）。
@@ -35,6 +35,8 @@ description: "仕様レビューのループを 1 回分進める。確定した
 **始める前に `../../references/spec-exit.md` と `../../references/spec-scope.md` を読む。** このスキルの判定と振り分けはすべて、そこに照らして行う。
 
 **利用者に運用の決まり（質問の層・レビューの流れ・抜ける条件・回し直し・上限・暫定の回答）を説明するときは、`../../references/operations.md`（利用者向けの要約）から読む**——要約なので、決まりの原本は要約が指す先を正とする。
+
+**本文とコマンドの行の `docs` は正本のディレクトリである**——正本の `CLAUDE.md` に `正本のディレクトリ: <名前>` の行があれば、その名前に読み替える（#1620。決まりは `../../references/versions.md` の「正本のディレクトリ」）。
 
 ## 守ること
 

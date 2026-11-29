@@ -9,7 +9,7 @@ usage:
 **周の手順の原本は `references/formal-sync.md` である**（このスキルと同じ場所にある）。ここにあるのは、機械で決まる部分の決まりだけ。
 cwd は周の worktree（実装のリポジトリ）。`--spec-loop` は spec-loop プラグインの base ディレクトリ（`scripts/check-formal-rerun.py` を持つ）で、
 **記録の読み方（`formal-baseline.py` の `read_records`・`parse_mapping`）・TLC の呼び方と判定（`check-formal-rerun.py` の `rerun`）はそこから読み込む——写さない。**
-`--canon` は spec-loop の正本の根（既定は実装のリポジトリの根。正本が別のリポジトリなら、その写しの根）——モデルは `<canon>/docs/v<n>/spec/formal/<対象>/README.md`
+`--canon` は spec-loop の正本の根（既定は実装のリポジトリの根。正本が別のリポジトリなら、その写しの根）——モデルは `<canon>/docs/v<n>/spec/formal/<対象>/README.md`（`docs` は正本のディレクトリの既定の名前——`<canon>/CLAUDE.md` の `正本のディレクトリ: <名前>` の行があればその名前。#1620。読み方は同じ場所の `check-spec-writeback.py` の `canon_dir`。決められなければ 2）
 （同じ対象が 2 つ以上の版にあれば番号が最大の版）、TLC の呼び方は `<canon>/CLAUDE.md` の `TLC の呼び方:` の行。
 
 ## touched — 周が触れたモデル
@@ -131,7 +131,11 @@ WRITEBACK_KEY = "正本に起票する行:"
 SYNC_ITEMS = ("実装の対応", "対応を確かめたコミット")
 COMPARED_ITEMS = ("モデルのファイル", "陽性対照のファイル", "実装の対応")
 VERSION = re.compile(r"v([1-9][0-9]*)")
-BASE_README = re.compile(r"docs/v([1-9][0-9]*)/spec/formal/([^/]+)/README\.md")
+# 正本のディレクトリの名前（#1620）は同じ場所の `check-spec-writeback.py` の `canon_dir`（spec-loop の `merge-versions.py` の写し）を読む——写さない
+def base_readme(name: str) -> re.Pattern[str]:
+    return re.compile(re.escape(name) + r"/v([1-9][0-9]*)/spec/formal/([^/]+)/README\.md")
+
+
 DEFINITION = re.compile(r"(?:LOCAL\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*(?:\([^)]*\))?\s*==")
 PLAN_LINE = re.compile(r"^(?:[-*]\s+)?" + re.escape(LINE_KEY) + r"\s*(\S+)\s+(.+?)\s*$")
 # `check-spec-writeback.py` の DECLARE・ROW_LINE と同じ形（前置きの `- `・`* ` を許す）
@@ -150,6 +154,17 @@ class Unjudged(Exception):
     """判定できない（終了コード 2）。"""
 
 
+def canon_dir(repo: Path) -> str:
+    """正本のディレクトリの名前（`check-spec-writeback.py` の `canon_dir` を読む）。決められなければ Unjudged——黙って `docs` を読まない。"""
+    spec = importlib.util.spec_from_file_location("check_spec_writeback", Path(__file__).resolve().parent / "check-spec-writeback.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    try:
+        return module.canon_dir(repo)
+    except module.CanonDirError as e:
+        raise Unjudged(str(e)) from None
+
+
 def git(*args: str) -> str:
     proc = subprocess.run(["git", *args], capture_output=True, text=True)
     if proc.returncode != 0:
@@ -164,7 +179,7 @@ def repo_root() -> Path:
 def find_models(canon: Path) -> dict[str, Path]:
     """対象の名前 → 記録を持つディレクトリ（同じ対象は番号が最大の版）。"""
     found: dict[str, tuple[int, Path]] = {}
-    docs = canon / "docs"
+    docs = canon / canon_dir(canon)
     if not docs.is_dir():
         return {}
     for version in sorted(docs.iterdir()):  # 順を決めておく——iterdir の順は OS で違い、同じ対象の版の選び方を順に頼らせない
@@ -186,8 +201,10 @@ def base_models(base: str, canon: Path | None) -> dict[str, str]:
     if canon is not None and canon.resolve() != root.resolve():
         return {}
     found: dict[str, tuple[int, str]] = {}
-    for path in git("ls-tree", "-r", "--name-only", "-z", base, "--", "docs").split("\0"):
-        m = BASE_README.fullmatch(path)
+    name = canon_dir(root)
+    pattern = base_readme(name)
+    for path in git("ls-tree", "-r", "--name-only", "-z", base, "--", name).split("\0"):
+        m = pattern.fullmatch(path)
         if m:
             number = int(m.group(1))
             if m.group(2) not in found or found[m.group(2)][0] < number:
@@ -257,7 +274,7 @@ def touched(base: str, spec_loop: Path | None, canon: Path | None) -> tuple[list
     changed = changed_files(base)
     at_base = base_models(base, canon)
     if not models and not at_base:
-        return [], [f"形式検査のモデルが無い（{(canon or root) / 'docs'}/v<n>/spec/formal/<対象>/README.md）——何も求めない"]
+        return [], [f"形式検査のモデルが無い（{(canon or root) / canon_dir(canon or root)}/v<n>/spec/formal/<対象>/README.md）——何も求めない"]
     module = load_spec_loop(spec_loop)
     hits, notes = [], []
     unmapped = []

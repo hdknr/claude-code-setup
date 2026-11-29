@@ -262,7 +262,7 @@ CASES = [
 # (名前, 壊す箇所, 置き換え, 落ちるはずの試料)
 MUTATIONS = [
     ("first-parent で読まない", '"log", "--first-parent", "--reverse"', '"log", "--reverse"', "全部"),
-    ("Q&A 表を触らないコミットも読む", '"--format=%H%x09%cs", self.tip, "--",\n                  "docs/v*/shared/qa.csv", "docs/v*/spec/qa-dev.csv")',
+    ("Q&A 表を触らないコミットも読む", '"--format=%H%x09%cs", self.tip, "--",\n                  f"{self.docs}/v*/shared/qa.csv", f"{self.docs}/v*/spec/qa-dev.csv")',
      '"--format=%H%x09%cs", self.tip)', "全部"),
     ("新しい順に読む", '"--first-parent", "--reverse",', '"--first-parent",', "全部"),
     ("回答の列全体で比べる", 'kind = "見分けられない" if a is None or b is None else ("変わった" if a != b else "同じ")',

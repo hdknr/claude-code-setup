@@ -5,8 +5,8 @@ description: "仕様レビューをせずに、今の仕様から形式検査の
 
 # formal-baseline スキル
 
-<!-- skill-version: 0.142.0 -->
-> **このスキルの版: 0.142.0**（プラグイン `spec-loop`）。
+<!-- skill-version: 0.143.0 -->
+> **このスキルの版: 0.143.0**（プラグイン `spec-loop`）。
 > 手元で読まれている版がリポジトリの最新より古いなら、
 > `/plugin marketplace update` → `/plugin update spec-loop@claude-code-setup` の順に実行し、
 > Claude Code を再起動する（[#63](https://github.com/hdknr/claude-code-setup/issues/63)）。
@@ -25,6 +25,8 @@ spec-review は、レビューで Formal Checker を呼ぶたびにモデルを�
 **置き場所・記録の項目・形は `../../references/tree.md` の「形式検査のモデル」を、形式検査の対象の選び方は `../../references/spec-exit.md` の「改修の性質で選ぶ」を、
 記録の表の行は `../../references/spec-exit.md` の「実行の上限と記録」を正とする。**
 **判定役への渡し方とモデルの残し方は、spec-review の `SKILL.md`（`../spec-review/SKILL.md`）の手順 3 を正とする**——このスキルは写しを持たず、そこを指す。
+
+**本文とコマンドの行の `docs` は正本のディレクトリである**——正本の `CLAUDE.md` に `正本のディレクトリ: <名前>` の行があれば、その名前に読み替える（#1620。決まりは `../../references/versions.md` の「正本のディレクトリ」）。
 
 ## 守ること
 

@@ -39,13 +39,16 @@ CI で走らせるなら、タグを取得できるよう履歴をすべて取�
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import re
 import subprocess
 import sys
 from pathlib import Path
 
 RELEASE = re.compile(r"release-v([1-9][0-9]*)")
+# 正本のディレクトリの既定。`check` は正本の `CLAUDE.md` の `正本のディレクトリ:` の行から読む（#1620。`merge-versions.py` の `canon_dir`）
 DOCS = "docs"
+HERE = Path(__file__).resolve().parent
 
 
 class Unjudged(Exception):
@@ -64,6 +67,17 @@ def releases(names: list[str]) -> list[tuple[int, str]]:
     return sorted((int(m.group(1)), name) for name in names if (m := RELEASE.fullmatch(name)))
 
 
+def canon_dir(repo: Path) -> str:
+    """正本のディレクトリの名前（`merge-versions.py` の `canon_dir` を読む——写さない）。決められなければ Unjudged。"""
+    spec = importlib.util.spec_from_file_location("merge_versions", HERE / "merge-versions.py")
+    versions = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(versions)
+    try:
+        return versions.canon_dir(repo)
+    except versions.CanonDirError as e:
+        raise Unjudged(f"{e}。判定していない") from None
+
+
 def check(repo: Path, only: int | None = None) -> tuple[int, list[str]]:
     """`only` を渡せば、`release-v<only>` だけを確かめる（他の版のタグは見ない。`scaffold.py` が前の版の凍結を見るため）。"""
     try:
@@ -72,6 +86,7 @@ def check(repo: Path, only: int | None = None) -> tuple[int, list[str]]:
             raise Unjudged(f"{repo}: git の作業ツリーでない。判定していない")
         # パス指定（`docs/v1/`）は cwd から解決されるので、サブディレクトリを渡されても根で走らせる
         repo = Path(top.stdout.strip())
+        root = canon_dir(repo)
         head = git(repo, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
         if head.returncode != 0:
             raise Unjudged("HEAD が無い（コミットが 1 つも無い）。判定していない")
@@ -91,7 +106,7 @@ def check(repo: Path, only: int | None = None) -> tuple[int, list[str]]:
 
         changed: list[str] = []
         for number, tag in found:
-            path = f"{DOCS}/v{number}/"
+            path = f"{root}/v{number}/"
             commit = git(repo, "rev-parse", "--verify", "--quiet", f"refs/tags/{tag}^{{commit}}")
             if commit.returncode != 0:
                 raise Unjudged(f"タグ {tag} がコミットを指していない。判定していない")

@@ -52,7 +52,7 @@
 12. **行の単位で重ねるデザインの表**（#1617）——`requirements/design/data/` の 5 つの表が行の単位で重なる（陽性対照: 一覧から外す変異でファイルの単位に戻る）・
    置き換えは前の位置に・`removed.csv` の 5 種類で消える・部品を消すと部品の仕様も消える（パターン・規則の複数の値のセルは連鎖させない）・
    **種類をまたいで連鎖しない**（画面と部品が同じ文字列の鍵を持つ試料で、片方を消してももう片方を指す行は残る）・見出し行の誤りの文言は表の親の種類で言う。
-   **spec-loop のプラグインがデザインシステムのプラグインの名前（`design-system`・`design_system`）を持たない**（植えると見つかる陽性対照つき）。
+   **spec-loop のプラグインがデザインシステムのプラグインの名前（`design-system`・`design_system`）を持たない**（植えると見つかる陽性対照つき。例外は関門の `scripts/design-gate.py` だけ——#1620）。
 
 **このテストは実環境を触らない。** 試料はすべて一時ディレクトリに書く。
 
@@ -1340,9 +1340,9 @@ def check_reference() -> None:
 
 
 # spec-loop のプラグインに現れてはならない、デザインシステムのプラグインの名前（#1617。spec-loop はそのプラグインに依存しない——
-# 表のパスと種類だけを持つ）。関門の口（#1620）を入れるときだけ例外を足す
+# 表のパスと種類だけを持つ）。例外はデザインの表があるときだけそのプラグインを探す関門（#1620）の 1 つだけ
 DESIGN_SYSTEM_NAMES = re.compile(r"design[-_]system", re.IGNORECASE)
-DESIGN_SYSTEM_ALLOWED: tuple[str, ...] = ()
+DESIGN_SYSTEM_ALLOWED: tuple[str, ...] = ("scripts/design-gate.py",)
 
 
 def design_system_mentions(plugin: Path) -> list[str]:
@@ -1364,7 +1364,11 @@ def design_system_mentions(plugin: Path) -> list[str]:
 
 def check_design_system_name(tmp: Path) -> None:
     hits = design_system_mentions(SCRIPTS.parent)
-    check("spec-loop のプラグインがデザインシステムのプラグインの名前を持つ", not hits, ", ".join(hits))
+    check("spec-loop のプラグインがデザインシステムのプラグインの名前を持つ（design-gate.py の外）", not hits, ", ".join(hits))
+    # 例外が空振りしていない: 関門は名前を持つ（持たなくなったら例外を外す）
+    gate = SCRIPTS / "design-gate.py"
+    check("design-gate.py がデザインシステムのプラグインの名前を持たない（例外が空振り）",
+          gate.is_file() and bool(DESIGN_SYSTEM_NAMES.search(gate.read_text(encoding="utf-8"))))
     # 陽性対照: 写しの references/ に名前を植えると見つかる（見張りが空振りしていない）
     planted = tmp / "planted-spec-loop"
     assert_in_tmp(planted)

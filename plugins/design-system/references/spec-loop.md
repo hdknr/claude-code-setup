@@ -41,9 +41,10 @@ design-system の検査と判定役は**起票の候補**を出すだけで、Q&
 
 | 下限（この版を含む） | 上限（この版を含まない） |
 | --- | --- |
-| `0.142.0` | `1.0.0` |
+| `0.143.0` | `1.0.0` |
 
-- 下限は、表を行の単位で重ねる登録（下の「spec-loop に要る口」の 1）・「見た目」の線（2）・レビュー会の資料の口（4）が入った spec-loop の版である（#1617）——その前の spec-loop では、表はファイルの単位で重なる。
+- 下限は、関門（下の「spec-loop に要る口」の 3）と正本のディレクトリの名前を変える口（5）が入った spec-loop の版である（#1620）——その前の spec-loop では、
+  デザインシステムの正本を `docs/` の外に置けず、関門も無い。表を行の単位で重ねる登録（1）・「見た目」の線（2）・レビュー会の資料の口（4）は 0.142.0 で入った（#1617）——その前の spec-loop では、表はファイルの単位で重なる。
 - 上限は spec-loop が安定版を宣言するまで（screen-spec と同じ）。
 - スクリプト（子の Issue）は、検査の前に spec-loop の `.claude-plugin/plugin.json` の `version` を比べ、範囲の外なら止める（4）。
 
@@ -64,7 +65,10 @@ screen-spec を足したときも、spec-loop に中身を知らない口を足�
 design-system でも次の口が要る。**どれも spec-loop の側の Issue で入れる**——この原本は形の案を置くだけで、決めるのはその Issue である。
 **1・2・4 は #1617 で入った**——形の原本は spec-loop の `references/versions.md` の「行の単位で重ねる表」（5 つの表・種類・連鎖）、spec-loop の `references/spec-scope.md` の「見た目」（表に列のある決定は見た目でない）、
 spec-loop の `scripts/qa-to-pptx.py` の `--no-appearance-note`・`--link-label` である。部品を消したら、その部品を指す部品の仕様の行も消したものとして扱う（画面と項目の前例と同じ。`使う部品`・`対象` のような複数の値のセルは連鎖させない）。
-下の表の 1・2・4 の「案」の欄は、入れる前に書いた案のまま残す。
+**3・5 は #1620 で入った**——関門は spec-loop の `scripts/design-gate.py`（検査は `check-design-system.py <正本のディレクトリ> [--upto <n>] --spec-loop <spec-loop の根>` を子のプロセスで呼び、0・1/3・2・4 を読み替える。見つけ方は引数 `--design-system`・環境変数 `SPEC_LOOP_DESIGN_SYSTEM`・隣・キャッシュの記録の順。req-loop とサインオフの前の確かめが呼ぶ）、
+正本のディレクトリの名前は正本の `CLAUDE.md` の `正本のディレクトリ: <名前>` の行（既定 `docs`。形の原本は spec-loop の `references/versions.md` の「正本のディレクトリ」。dev-loop の `check-spec-writeback.py`・`formal-sync.py` も読む）。
+ガイドのリポジトリは `正本のディレクトリ: design-system` と書いて、正本の版を `design-system/v<n>/` に置く。
+下の表の 1〜5 の「案」の欄は、入れる前に書いた案のまま残す。
 
 | # | 口 | 要る理由 | 案 |
 | --- | --- | --- | --- |
@@ -83,5 +87,5 @@ spec-loop の `scripts/qa-to-pptx.py` の `--no-appearance-note`・`--link-label
 
 ## 依存の向き
 
-- spec-loop の `scripts/`・`references/` は design-system の名前を持たない（上の 3 の関門だけが例外になる見込み）。
+- spec-loop の `scripts/`・`references/` は design-system の名前を持たない（上の 3 の関門（spec-loop の `scripts/design-gate.py`）だけが例外——spec-loop の側のテストが見る）。
 - design-system は screen-spec・platform-spec を読み込まない。screen-spec が design-system の生成物を読む向きはある（`references/outputs.md` の「使う側」）が、それも生成物を git で読むだけで、design-system のスクリプトを読み込まない。

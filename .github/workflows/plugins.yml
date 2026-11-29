@@ -545,6 +545,14 @@ jobs:
       - name: spec-loop の画面の表の関門のテスト（#1097）
         run: python3 scripts/test-screen-gate.py
 
+      # 本体は plugins/spec-loop/scripts/ にある（デザインシステムの表の関門。表の検査は偽物を隣に置く・名指す）。
+      - name: spec-loop のデザインシステムの表の関門のテスト（#1620）
+        run: python3 scripts/test-design-gate.py
+
+      # 本体は plugins/spec-loop/scripts/merge-versions.py の canon_dir と、dev-loop の check-spec-writeback.py の写し。
+      - name: 正本のディレクトリの名前を変えた正本のテスト（#1620）
+        run: python3 scripts/test-canon-dir.py
+
       # 本体は plugins/screen-spec/scripts/ にある（init・add のスキルが呼ぶ。spec-loop の重ね方を読み込むので、本物の spec-loop と並べて回す）。
       - name: screen-spec の init・add の書き込みと雛形のテスト（#1093）
         run: python3 scripts/test-write-screens.py

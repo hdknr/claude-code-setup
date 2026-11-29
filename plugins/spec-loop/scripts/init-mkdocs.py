@@ -19,6 +19,9 @@
   spec-loop のフック（`hooks/spec_loop_pages.py`）が MkDocs のイベントを渡す。**`mkdocs.yml` は書き換えない**。設定が在っても登録だけはする。
   **登録も「在れば変えない」**——同じ名前が在れば写さず、中身が違えばそう言う（新しくするなら消してから登録し直す）。名前は英字で始まる
   `[A-Za-z0-9_]` の `.py` だけを受ける（spec-loop のフックが読み込む名前）。決まりは `references/tree.md` の「ドキュメントのツール」。
+- **正本のディレクトリの名前を変えた正本では**（正本の `CLAUDE.md` の `正本のディレクトリ: <名前>` の行。#1620。`references/versions.md` の「正本のディレクトリ」）、
+  雛形の `docs/` の下のファイルを `<名前>/` の下に写し、`mkdocs.yml` の `docs_dir: docs` の行を `docs_dir: <名前>` にして写す（ほかの行は変えない）。
+  行の無い正本の出力は変えない。名前を決められなければ（行が 2 本以上・形が違う・`CLAUDE.md` が読めない）2 で、何も写さない。
 - **登録が在る根では**（`--hook` を渡したときと、`hooks/spec_loop_plugins/` に登録が在るとき）、フックが登録の口を持たない（前の版の写し）・
   `mkdocs.yml` がフックを指していないなら、登録したフックが呼ばれないことを言う（直さない）。**登録の無い根の出力は変えない。**
 
@@ -31,6 +34,7 @@ from __future__ import annotations
 
 import argparse
 import errno
+import importlib.util
 import os
 import re
 import sys
@@ -39,6 +43,9 @@ from pathlib import Path
 
 TEMPLATE = Path(__file__).resolve().parent.parent / "templates" / "mkdocs"
 CONFIG = "mkdocs.yml"
+# 正本のディレクトリの既定の名前と、雛形の `mkdocs.yml` の行（#1620。名前を変えた正本では、この行だけを直して写す）
+DOCS = "docs"
+DOCS_DIR_LINE = b"docs_dir: docs\n"
 # MkDocs が設定として読む名前（この順に探す）。どれかが在れば、プロジェクトの設定が先にある
 CONFIG_NAMES = ("mkdocs.yml", "mkdocs.yaml")
 # 雛形の中の名前 → 行き先の名前（書いていないものは同じ名前）
@@ -56,16 +63,39 @@ UMASK = os.umask(0)
 os.umask(UMASK)
 
 
-def template_files() -> list[tuple[Path, str]]:
+def template_files(docs: str = DOCS) -> list[tuple[Path, str]]:
     """(雛形のファイル, 根からの行き先) を名前の順に。ただし `mkdocs.yml` は最後に
-    （途中で失敗したとき、「設定が在るので何も写さない」で再実行が止まらないように）。"""
+    （途中で失敗したとき、「設定が在るので何も写さない」で再実行が止まらないように）。`docs` は正本のディレクトリの名前（#1620）で、
+    雛形の `docs/` の下のファイルはその下に写す。"""
     files = []
     for path in sorted(TEMPLATE.rglob("*")):
         if path.is_dir() or "__pycache__" in path.parts:
             continue
         rel = path.relative_to(TEMPLATE).as_posix()
-        files.append((path, RENAMES.get(rel, rel)))
+        rel = RENAMES.get(rel, rel)
+        if rel.startswith(DOCS + "/"):
+            rel = docs + rel[len(DOCS):]
+        files.append((path, rel))
     return sorted(files, key=lambda item: item[1] == CONFIG)
+
+
+def canon_dir(root: Path) -> str:
+    """正本のディレクトリの名前（同じ場所の `merge-versions.py` の `canon_dir` を読む——写さない。#1620）。決められなければ ValueError（理由つき）。"""
+    spec = importlib.util.spec_from_file_location("merge_versions", Path(__file__).resolve().parent / "merge-versions.py")
+    versions = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(versions)
+    try:
+        return versions.canon_dir(root)
+    except versions.CanonDirError as e:
+        raise ValueError(str(e)) from None
+
+
+def template_bytes(source: Path, rel: str, docs: str) -> bytes:
+    """写す中身。`mkdocs.yml` だけ、正本のディレクトリの名前が既定でなければ `docs_dir` の行を直す。"""
+    data = source.read_bytes()
+    if rel == CONFIG and docs != DOCS:
+        data = data.replace(DOCS_DIR_LINE, f"docs_dir: {docs}\n".encode("utf-8"), 1)
+    return data
 
 
 def missing_ignores(dest: Path, source: Path) -> list[str]:
@@ -219,7 +249,12 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{source}: フックのファイルが読めない（{e.strerror}）。何も写さない", file=sys.stderr)
             return 2
     try:
-        files = template_files()
+        docs = canon_dir(root)
+    except ValueError as e:
+        print(f"{e}。何も写さない", file=sys.stderr)
+        return 2
+    try:
+        files = template_files(docs)
     except OSError as e:
         print(f"{TEMPLATE}: 雛形が読めない（{e.strerror}）", file=sys.stderr)
         return 2
@@ -245,7 +280,7 @@ def main(argv: list[str] | None = None) -> int:
             continue
         if not args.dry_run:
             try:
-                data = source.read_bytes()
+                data = template_bytes(source, rel, docs)
                 # 親の名前がファイル・壊れたリンクなら mkdir は FileExistsError を出す——下の「既にある」と混ぜない
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 if not place(dest, data):

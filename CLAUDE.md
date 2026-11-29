@@ -31,7 +31,7 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
       （#996。周が PR の前に素の 1 行で呼ぶ——どのリポジトリでも。このリポジトリの CI では `scripts/check-plan-scope.py` が判定の関数を読み込んで当てる。
       宣言の書き方・Verifier の包ごとの表・不在の周の扱いは `references/dependencies.md`、守る／守らないは docstring を正とする。テストは `scripts/test-check-deps-declared.py`）
     - `skills/dev-loop/scripts/check-spec-writeback.py` - **spec-loop の正本があるリポジトリで、計画に `仕様の振る舞い:` の申告が無い・`変える` なのに正本に起票する行（`正本に起票する行:`）が計画に無い・緑のケースの一覧から載った行を外したか指紋を変えた周を赤くする**
-      （#1001。周が PR の前に素の 1 行で呼ぶ——どのリポジトリでも。正本が無ければ何も求めずに 0。
+      （#1001。周が PR の前に素の 1 行で呼ぶ——どのリポジトリでも。正本が無ければ何も求めずに 0。**正本のディレクトリの名前（spec-loop の `merge-versions.py` の `canon_dir`）の写しを持ち、`formal-sync.py` もそれを読む**——#1620。
       申告の値・変える周が残すもの・正本が別リポジトリのとき・Red テストが赤になったときの扱いは `references/spec-writeback.md`、守る／守らないは docstring を正とする。テストは `scripts/test-check-spec-writeback.py`）
     - `skills/dev-loop/scripts/formal-sync.py` - **spec-loop の形式検査のモデルの記録の `実装の対応` のファイルに周が触れたら、モデルを今のコードに当てて走らせ直し、PR の前に計画の再検査の行を見る**
       （#1178。`touched`・`rerun`・`check`。`rerun` は周が書いたコードのモデル（対応の行為の定義だけを書き直した写し）と保存したモデルを TLC で走らせ、反例を既定でコードの不具合にし、対応の行為のほかを変えた写しは判定できなかったにする。
@@ -122,6 +122,9 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
       **画面の表があるのに screen-spec が見つからなければ 4 で止まる**。画面の表が無ければ何も出さずに 0（spec-loop は screen-spec に依存しない）。
       抜ける条件 1（`check-spec-exit.py --docs`）・scaffold の関門（`scaffold.py`）・`autopilot-check.py` が読み込み、req-loop・spec-review・サインオフの前の確かめが CLI で呼ぶ。
       screen-spec の見つけ方は screen-spec の spec-loop の見つけ方と同じ形の写し。守る／守らないは docstring を正とする。テストは `scripts/test-screen-gate.py`
+    - `scripts/design-gate.py` - **デザインシステムの表の関門**（#1620。design-system の `references/spec-loop.md` の口 3）——デザインの表（`requirements/design/data/` の 5 つ。`merge-versions.py` の `DESIGN_TABLES`）があれば、その未決定の印と design-system の検査（`check-design-system.py`。**子のプロセスで呼び、読み込まない**）の結果を入れ、
+      **デザインの表があるのに design-system が見つからなければ 4 で止まる**。表が無ければ何も出さずに 0。形と見つけ方は `screen-gate.py` の写し。**spec-loop で design-system の名前を持つのはこれだけ**（`test-merge-versions.py` が見る）。
+      req-loop（手順 3・4）とサインオフの前の確かめ（`references/signoff-tags.md`）が CLI で呼ぶ。守る／守らないは docstring を正とする。テストは `scripts/test-design-gate.py`
     - `scripts/profile-gate.py` - **外部の profile の関門**（#1457）——基盤要件の表の `profile の行` に値があれば、platform-spec の版の差分（`check-profile-diff.py`。**子のプロセスで呼び、読み込まない**）を入れ、
       **起票の候補が残れば 1、値があるのに platform-spec が見つからなければ 4 で止まる**。値が無ければ platform-spec を探さず、何も出さずに 0（spec-loop は platform-spec に依存しない。
       **spec-loop のスクリプトで platform-spec の名前を持つのはこれだけ**——`test-check-infra-csv.py` が見る）。`scaffold.py`（書く生成と `--dry-run`）・`build-proposal.py`（要求確定のタグの時点の `docs/`）が読み込み、feasibility が CLI で呼ぶ。
@@ -234,7 +237,9 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
       `check` はスキルが書いた分け方（`build/scaffold-estimate.json`。`red`・`acceptance`・`neither`）の形と網羅を確かめて件数と割合を数え、どちらにもできないケースを名指しする。**どれに分けるかは判断でスキルが決め、機械は決めない。
       止める割合の線は決めていない**（理由は `references/spec-ir.md` の「書き起こす前の見積もり」）。ケースの数え方は `scaffold.py` の `spec_case_rows` を読み込む——写さない。何も書かない。守る／守らないは docstring を正とする。テストは `scripts/test-scaffold-estimate.py`）
     - `scripts/merge-versions.py` - バージョンアップの版（`docs/v<n>/`。v2 以降は差分だけ）を重ねて、ある版の時点の全体を作る
-      （#261。決まりは `references/versions.md`。**印 `.merged-versions` の無い出力先は消さない**。**行の単位で重ねる表は画面の表とデザインの表（`requirements/design/data/` の 5 つ。#1617）で、連鎖は親の種類ごと（`ROW_PARENTS`）。`ROW_TABLES` は画面の表だけのまま（古い screen-spec の生成器が全部を画面の表として回す）で、全部は `ALL_ROW_TABLES`**。
+      （#261。決まりは `references/versions.md`。**印 `.merged-versions` の無い出力先は消さない**。
+      **正本のディレクトリの名前（既定 `docs`。正本の `CLAUDE.md` の `正本のディレクトリ: <名前>`）を読む `canon_dir` もここに 1 つだけ置き、正本のディレクトリを自分で決めるスクリプトはそれを読む**——#1620。
+      dev-loop の `check-spec-writeback.py` だけが写しを持ち、`scripts/test-canon-dir.py` が突き合わせる。**行の単位で重ねる表は画面の表とデザインの表（`requirements/design/data/` の 5 つ。#1617）で、連鎖は親の種類ごと（`ROW_PARENTS`）。`ROW_TABLES` は画面の表だけのまま（古い screen-spec の生成器が全部を画面の表として回す）で、全部は `ALL_ROW_TABLES`**。
       `scaffold.py` と `check-signoff.py` もここの関数で重ね・版を見つける——写しを作らない。
       テストは `scripts/test-merge-versions.py`）
     - `scripts/diff-versions.py` - ある版が前の版から何を足し・変え・消したかを、**前の版の時点の全体との比較**で出す
@@ -549,6 +554,12 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
     #1092 の受入基準の陽性対照・陰性対照・実行の前後で正本が変わらないこと（Q&A の番号を振らない）と、**本体の定数が `plugins/screen-spec/references/` の原本と一致すること**を見る。
     spec-loop の版の範囲は写しの `plugin.json` を書き換えて、プラグインのキャッシュの形は一時の設定のディレクトリ（`CLAUDE_CONFIG_DIR`）に作って当てる——利用者の `~/.claude` は読まない。
     **外部の profile（#1458）は試料ごとに一時の本物の git リポジトリ（タグつき）で作り、案件の `CLAUDE.md` の行か `SPEC_PROFILE_CLONE` で指す**（利用者の値は外す）。**既定の答えの候補（#1459）は、リンク先の本文の目印が出力に出ないことを、目印を要約に置くと出る陽性対照と並べて見る**
+  - `test-design-gate.py` - spec-loop のデザインシステムの表の関門（#1620）の回帰テスト（変異テストを含む）。**本体は `plugins/spec-loop/scripts/` にある**。
+    **design-system の検査はまだ無い**（#1618）ので、受けた引数を出して決めた終了コードで終わる偽の design-system を隣に置く・名指す・キャッシュの記録に書く（一時の `CLAUDE_CONFIG_DIR`）。
+    検査を持たない本物の design-system の写しは見つからない側（4）。**陽性対照: 同じ未定のデザインの表で、画面の関門は 0**
+  - `test-canon-dir.py` - 正本のディレクトリの名前（#1620）の回帰テスト。**原本（spec-loop の `merge-versions.py` の `canon_dir`）と dev-loop の写しを同じ試料で突き合わせ**（写しを崩す陽性対照つき）、
+    同じ中身を `docs/`（行なし）と `design-system/`（行あり）に置いた双子の正本で、正本のディレクトリを自分で決める入口の全部（spec-loop の 12・dev-loop の 2）が同じ結果を返すことを見る。
+    **陽性対照: 行を外した `design-system/` の正本ではどの入口も違う結果になる**。一時ディレクトリの git リポジトリで、`HOME`・`GIT_CONFIG_GLOBAL` を差し替える
   - `test-screen-gate.py` - spec-loop の画面の表の関門（#1097）と、それを条件 1 に入れる `check-spec-exit.py` の回帰テスト（変異テストを含む）。
     **本体は `plugins/spec-loop/scripts/` にある**。**一時ディレクトリに本物の spec-loop の写しを置き、隣に本物の screen-spec の写しを置く・置かない・偽物を名指す**で当て、
     正本の試料は `test-check-screens.py` の `base()` を読み込む。**陽性対照: 同じ「未定」の正本で、画面の関門を当てない条件 1 は 0**。プラグインのキャッシュの形は一時の `CLAUDE_CONFIG_DIR` に作る——利用者の `~/.claude` は読まない
