@@ -168,7 +168,7 @@ dev-loop の `check-spec-writeback.py`・`formal-sync.py`（`touched`・`rerun`�
 
 - 割り目（手順 4・6）: 割らない（cruise の周——訊かない）
 - 手順 4: 済み（実装 `6d897769`・`46eabc20`・`e348bcae`。`check-all.py` は `e348bcae` で緑——109 本中 19 本を回し 90 本は CACHED、その前の回で 105 本の回帰テストが OK）
-- 1 パス目: Verifier と `/code-review` に `e348bcae`（の後の計画ファイルだけのコミット）を渡す。1 パス目の指摘対応の起点: （関門に渡す時点の HEAD を書く）
+- 1 パス目: Verifier と `/code-review` に `e348bcae`（の後の計画ファイルだけのコミット）を渡す。1 パス目の指摘対応の起点: `364be4230d3b335ab1f61538ba2959221faba0fa`（1 パス目の関門に渡した時点の HEAD）
 - 関門の報告のファイル（1 パス目）: Verifier `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/1620/gate-1620-verifier-1-20261129T080753Z.md`・
   `/code-review` `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/1620/gate-1620-code-review-1-20261129T080753Z.md`
 - 交絡を潰した手順: 差分テストの陽性対照（上の「差分テスト」の結果）。双子の正本のテストは、行を外した対照で全部の入口が違う結果になることを見る（`test-canon-dir.py`）
