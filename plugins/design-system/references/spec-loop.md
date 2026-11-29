@@ -25,10 +25,10 @@ design-system は表の形と検査・生成・引き渡しを持つ（`referenc
 | spec-loop の段 | ガイドのリポジトリで | 理由 |
 | --- | --- | --- |
 | req-loop（Q&A 表・レビュー会・回答の反映） | **使う** | design-system の検査が出す起票の候補に番号を振り、レビュー会で回答をもらう（`references/review.md` の「1 周」） |
-| 2 つのサインオフ・照合 | **使う** | 承認の運用（記事の「誰が変更を承認するか」。記事は `README.md` の「出所」）。比べる範囲に表が入る（`requirements/` の中——`references/tree.md`）。予算側のタグ（`budget-<k>`）が何に合意するか（feasibility を使わない正本で）は下の「決めていないこと」 |
+| 2 つのサインオフ・照合 | **使う** | 承認の運用（記事の「誰が変更を承認するか」。記事は `README.md` の「出所」）。比べる範囲に表が入る（`requirements/` の中——`references/tree.md`）。予算側のタグ（`budget-<k>`）が何に合意するか（feasibility を使わない正本で）は下の「予算側のタグ」 |
 | リリースのタグと凍結 | **使う** | 使う側が名指すのは `release-v<n>`（`references/outputs.md` の「使う側が読む時点」） |
-| spec-review | **使わない**（design-system が自分のレビューを持つ。利用者が #1613 の D4 で選んだ「spec-review も通す」を、この形で代えた——利用者に確かめた。`references/review.md` の「判定役」） | 抜ける条件（`spec/` のチェックリスト・テストケース・形式検査）と中間表現が、デザインシステムの表に合わない。部品の状態とアクセシビリティは design-system の判定役が突く（`references/review.md` の「判定役」） |
-| feasibility・proposal | 使わない（使ってもよい） | デザインシステムの成果物は提案書ではなくドキュメントのサイト（`references/outputs.md`）。ただし照合（`check-signoff.py`）は要求確定と予算の 2 つのタグを求める——予算側のタグが何に合意するかは下の「決めていないこと」 |
+| spec-review | **使わない**（design-system が自分のレビュー（`skills/review/`）を持つ。利用者が #1613 の D4 で選んだ「spec-review も通す」を、この形で代えた——利用者に確かめた。`references/review.md` の「判定役」） | 抜ける条件（`spec/` のチェックリスト・テストケース・形式検査）と中間表現が、デザインシステムの表に合わない。部品の状態とアクセシビリティは design-system の判定役が突く（`references/review.md` の「判定役」） |
+| feasibility・proposal | 使わない（使ってもよい） | デザインシステムの成果物は提案書ではなくドキュメントのサイト（`references/outputs.md`）。ただし照合（`check-signoff.py`）は要求確定と予算の 2 つのタグを求める——予算側のタグが何に合意するかは下の「予算側のタグ」 |
 | scaffold | **使わない** | 引き渡しの相手は UI プロファイルのリポジトリで、design-system が自分で作る（`references/handoff.md`） |
 | autopilot | 使わない | 回すのは spec-review と feasibility で、上のとおり使わない |
 
@@ -78,11 +78,16 @@ spec-loop の `scripts/qa-to-pptx.py` の `--no-appearance-note`・`--link-label
 | 4 | **レビュー会の資料** | 質問の頁に、生成したサイトの該当の頁を載せる `qa-to-pptx.py --links`・`--groups`（JSON を外から受ける）に design-system が JSON を渡す。**ただし今の `qa-to-pptx.py` は `--links` か `--groups` を渡すと表紙に「見た目は確かめる対象ではない」（`APPEARANCE_NOTE`）を必ず出す**——デザインシステムの会では見た目が範囲の中なので逆を伝える。注記を出さない口が要り、2 の「見た目」の線と一緒に決める（同じ子の Issue で入れる——`README.md` の「子の Issue」の段 1）。**リンクの段落の文も「モック: <リンク>」に固定されている**（`qa-to-pptx.py` の `--links`）——サイトの頁を渡すと「モック」と出るので、ラベルを変える口も要る。`review-meeting.py groups` は画面の表の逆引きなので使わない |
 | 5 | **正本の根のディレクトリの名前** | 利用者の求め（#1613。2026-11-27）——ガイドのリポジトリでは、根の `docs/` がデザインシステムの正本だと名前から分からない。**design-system を使う前提になる**——デザインシステムを置くリポジトリは組織のガイドのリポジトリで（`references/tree.md` の「ガイドのリポジトリ」）、直下の `docs/` がガイドの MkDocs の文書なので、正本の版を `docs/v<n>/` に置くとガイドの文書に混ざる | 正本の根のディレクトリの名前（既定 `docs`）を、正本の `CLAUDE.md` の行などで変えられるようにする。**今は `docs` を決め打ちしている**——spec-loop の `scripts/` の 8 本（`check-signoff.py`・`scaffold.py`・`check-frozen.py` の `DOCS = "docs"`、`autopilot-check.py`・`intake-code.py`・`review-meeting.py`・`render-diagrams.py` の `root / "docs"`、`rework-metrics.py` の `ls-tree … -- docs` と 127 行の正規表現 `TABLE`）・MkDocs の雛形の `docs_dir: docs`・screen-spec の `build-mock.py`・**dev-loop の 2 本**（`check-spec-writeback.py` の `root / "docs"`、`formal-sync.py` の `canon / "docs"` と `ls-tree … -- docs` と 134 行の正規表現 `BASE_README`——製品のリポジトリの周が正本を探す側で、名前を変えても `docs/` を探し続けると正本もモデルも「無い」と読んで黙って 0 を返す）・spec-loop の `references/` の決まり（`versions.md` の「版は `docs/` 直下の `v<n>`」ほか）。この一覧は 2026-11-27 の main で数えたもので、子の Issue は着手の時点で数え直す（パスの文字列・正規表現の中の `docs/` も含めて）。名前は設定から読み、design-system の名前を spec-loop に持ち込まない。dev-loop の 2 本も同じ設定を読む（dev-loop の側の子 Issue）。**名前の候補は `design-system/`**——根の `design/` は spec-loop が `design/sources.csv`（デザインの正本の参照。spec-loop の `references/tree.md` の「デザインの正本の参照」）に使っている。入るまでは `docs/` |
 
-## 決めていないこと
+## 予算側のタグ
 
-| 事項 | どこで決めるか |
-| --- | --- |
-| feasibility を使わない正本で、予算側のサインオフのタグ（`budget-<k>`。spec-loop の `references/signoff-tags.md` では範囲・開発費・運用費・期間の合意）が何に合意するか——照合は 2 つのタグを求める | レビューのスキルの子の Issue（承認の運用を決めるところ） |
+feasibility を使わない正本で、予算側のサインオフのタグ（`signoff/v<n>/budget-<k>`。spec-loop の `references/signoff-tags.md` では範囲・開発費・運用費・期間の合意）が何に合意するかを #1621 で決めた。
+spec-loop の照合（`check-signoff.py`）は要求確定と予算の 2 つのタグを求め、2 つのタグの時点の `shared/`・`requirements/`・`spec/` が同じかを見る——タグの名前と照合は spec-loop のまま変えない。
+
+- **予算側のタグは、その版を配って使う側に移す費用を持つ人の合意である**——ガイドの運用の責任者（UI プロファイルの持ち主の代表など。関係者の表を置くなら、その表で `合意` に `予算` を持つ関係者）が、
+  **その版の範囲**（前の版から変わったトークン・部品・パターン・規則——spec-loop の `scripts/diff-versions.py` が出す版の差分）と、**移す費用**（変わった部品ごとの UI プロファイルへの引き渡しの Issue——`references/handoff.md`——の数と、使う側が版を上げる時期）に合意する。
+- 金額と期間の見積りは置かない——feasibility を使わない（上の「spec-loop のどの段を使うか」）。合意する人が読むのは、要求確定のタグと同じく、タグの時点から作ったドキュメントのサイト（`references/outputs.md`）と版の差分である。
+- 要求確定のタグ（`req-<k>`）は、デザインシステムの決定者（`references/review.md` の「誰が決めるか」）が、表の値と振る舞いを決めたことの合意である。2 つのタグを同じ人が付けてもよい（小さい組織で、決定者が運用も持つとき）——そのときも 2 つのタグを付ける（照合が 2 つを求める）。
+- 照合が 2 つのタグの中身の食い違いを言ったら、spec-loop の決まりのとおり両方を取り直す（spec-loop の `references/signoff-tags.md`）。
 
 ## 既存の UI の棚卸し
 

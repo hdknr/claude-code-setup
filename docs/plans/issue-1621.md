@@ -1,0 +1,136 @@
+# Issue #1621: design-system: レビューのスキルと判定役
+
+**不在の周（cruise #1632 の子。`/dev-loop:cruise 1632 --absent`）。** 線の出所: 利用者の確認（起動時・2026-11-29T03:30:40Z）。
+確かめた線: 直す線 = 既定 / 仕様の穴 = 推奨で決めて起票 / マージ = 関門を通ればマージ（配布の確認あり。マージは親がする）/ 周の途中の課題 = 外に出す /
+マージ前の判断 = 推奨で決めて起票（後退・未達を含む）/ 実機確認: 線なし（止まる）。
+子は PR を作り（`Fixes #1621`）、PR 側の CI を見るところまで。台帳は書かない。割り目では訊かない（cruise の周）。確認の Issue は親が立てる。
+確認の Issue #1635・#1636・#1639〜#1642・#1644〜#1651・#1653〜#1664 は閉じない・閉じるキーワードで指さない。
+
+直す線: 既定（出所: cruise の確かめた線）。
+
+版の上げ方: design-system を minor（レビューのスキル・判定役・記録の検査を足し、検査の出力に候補の出どころを足す。0.x なので minor。0.3.0 → 0.4.0）。spec-loop・dev-loop・screen-spec は触らない。
+**マージの直前に上げ直すときは、main の先端の design-system の版から minor で 1 つ上げる**（`plugin.json`・`marketplace.json`・`skills/init/SKILL.md` と `skills/review/SKILL.md` の 2 行ずつ）。
+
+## 周の在り処
+
+- ブランチ: `issue/1621-design-system-review`
+- worktree: `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1621`
+- 起点: `d36b46f5`（`origin/main`）
+- 周の base: `origin/main` → `d36b46f5d6fb658986158aae2766f449e3606303`
+
+## 前の周から引き継ぐ前提
+
+- #1618（PR #1643）: `check-design-system.py`（0/1/2/3/4。起票の候補の行 `起票の候補: `）・表の形。
+- #1619（PR #1652）: 生成器。`check-design-system.py` の `Checker` を読み込んで使う形。
+- #1620（PR #1638）: spec-loop の関門 `design-gate.py`（検査の出力の行を `design-system: ` を前に付けて写す。req-loop がその `起票の候補: ` を読む）・正本のディレクトリの名前。
+
+## 変更範囲
+
+触る:
+
+- `plugins/design-system/agents/state-checker.md` — 新規。状態の判定役
+- `plugins/design-system/agents/accessibility-checker.md` — 新規。アクセシビリティの判定役
+- `plugins/design-system/agents/rule-checker.md` — 新規。規則の判定役
+- `plugins/design-system/skills/review/SKILL.md` — 新規。レビューのスキル
+- `plugins/design-system/scripts/check-design-review.py` — 新規。記録の形の検査（`check`）と抜ける条件（`exit`）
+- `plugins/design-system/scripts/check-design-system.py` — 記録の定数（`references/review.md` の写し）と、指摘の表の候補を起票の候補に出す・番号を Q&A 表に照らす部分
+- `plugins/design-system/references/review.md` — 1 周・判定役の確定・レビューの記録・抜ける条件・形式検査を使わない・スクリプト・機械の検査の表の行
+- `plugins/design-system/references/spec-loop.md` — 「決めていないこと」を「予算側のタグ」に（下の推奨で決めた穴）
+- `plugins/design-system/README.md` — 中身の表・状態
+- `plugins/design-system/skills/init/SKILL.md` — 版の 2 行
+- `plugins/design-system/.claude-plugin/plugin.json` — 版・description
+- `.claude-plugin/marketplace.json` — 版・description
+- `scripts/test-check-design-review.py` — 新規
+- `scripts/check-all.py` — 新しいテストの登録
+- `.github/workflows/plugins.yml` — 新しいテストの登録
+- `CLAUDE.md` — design-system の項（判定役・スキル・スクリプト・テスト）
+- `docs/plans/issue-1621.md`
+
+触らない:
+
+- spec-loop（`design-gate.py`・`check-findings-csv.py`・req-loop を含む）——読み込むだけ。spec-loop は design-system に依存しない。req-loop が判定役の候補を読む経路は、既存の関門の出力（`起票の候補: `）を使い、spec-loop に口を足さない
+- screen-spec・platform-spec・dev-loop
+- ドキュメントのサイト（#1611）・引き渡し（#1622）・`references/handoff.md`
+- 判定役を呼ぶ eval（`claude` を起こして課金する。CI から呼ばない）
+
+依存の追加・更新: なし
+仕様の振る舞い: 該当なし（spec-loop の正本ではない）
+差分テスト: なし（機能の追加。`check-design-system.py` に足した分は指摘の表があるときだけ働き、無いときの出力は既存の回帰テスト `test-check-design-system.py` の範囲のまま——「振る舞いを変えない」を受入基準に置かない）
+
+## 複製の数
+
+- 記録の列・判定役の名前・振り分けの値・置き場所: 原本 `references/review.md`、写し `check-design-system.py` の定数（`check-design-review.py` は読み込む）——複製 2。判定役の名前は `agents/*.md` のファイルの名前と `skills/review/SKILL.md` の `subagent_type` にも現れる（4 箇所）。テストが全部を突き合わせる。
+- 抜ける条件: 原本 `references/review.md` の「レビューを抜ける条件」、写し `check-design-review.py` の docstring と実装、要約 `skills/review/SKILL.md` の description・`CLAUDE.md`——複製 4。テストは実装を試料で見る（文の突き合わせはしない）。
+- 分けない理由: #1618・#1619 と同じ（決まりは人が読む原本、判定はスクリプト、要約は起点で読まれる）。
+
+## 推奨で決めた仕様の穴（線: 仕様の穴 = 推奨で決めて起票）
+
+| # | 穴 | 選択肢 | 推奨（決めた値） | 理由 |
+| --- | --- | --- | --- | --- |
+| H19 | 判定役の数と名前（`review.md` の「判定役の案」） | (a) 案の 3 体（`state-checker`・`accessibility-checker`・`rule-checker`） (b) 状態とアクセシビリティの 2 体（規則は人が見る） (c) 1 体にまとめる | (a) | 案のまま。規則の判定役は spec-loop の Domain Checker に当たり、社内規約・既存の製品との食い違いは状態・アクセシビリティの観点と別の照合先を引く。観点を分けると盲点を共有しにくい |
+| H20 | 判定役の候補を req-loop に渡す経路（`review.md` の「1 周」の 3・4） | (a) 記録の指摘の表に候補を書き、`check-design-system.py` が `Q&A` の空いた候補の行を `起票の候補: ` に出す（spec-loop の関門が写すので、req-loop の今の手順がそのまま読む。起票したら番号をその行の `Q&A` の列に書く） (b) spec-loop の req-loop に判定役の候補を読む口を足す (c) スキルの報告で利用者に渡し、手で req-loop に渡してもらう | (a) | spec-loop に口を足さない（spec-loop は design-system に依存しない）。req-loop は関門の出力の候補を 1 件ずつ起票して番号を印に添える手順を既に持つ。候補が起票されたかが記録に残り、抜ける条件で数えられる |
+| H21 | 記録の置き場所と形（`review.md` の「判定役の報告と指摘の記録の形」） | (a) ガイドのリポジトリの根の `design-review/v<n>.csv`（実行の記録）・`v<n>-findings.csv`（指摘の表）。spec-review の記録と同じ考え方で、正本のディレクトリの外 (b) 正本の版の中（`design-system/v<n>/review/`） (c) 記録を持たない | (a)。列は `review.md` の「レビューの記録」 | 正本の版の中に置くと、版の重ね合わせとサインオフの照合に混ざる（spec-review が `spec-review/` を `docs/` の外に置くのと同じ理由）。記録が無いと抜ける条件を機械で判定できない |
+| H22 | spec-loop の指摘の表（`check-findings-csv.py`）を読み込むか | (a) 読み込まず、design-system が自分の表の形と検査を持つ (b) spec-loop の検査を判定役と区分で引数を取る形に直して読み込む | (a) | spec-loop の検査は判定役の名前・6 つの区分（`仕様を直す`・`実装に渡す` を含む）を決め打ちにし、`回` を spec-review の記録に結ぶ。直すと spec-loop が design-system の判定役を知ることになる |
+| H23 | 振り分けの区分 | (a) `共有の Q&A 表の候補`・`内部の Q&A 表の候補`・`退ける`（と `確かめられない` の行の `-`） (b) spec-loop の 6 つの区分のまま | (a) | 表の値を決めるのは決定者で、レビューのスキルは表を直さない（`仕様を直す` に当たる区分が無い）。範囲の外・実装に渡すは、デザインシステムの表の外の話なので退ける（理由を書く） |
+| H24 | レビューを抜ける条件（`review.md` の「機械の検査が 0 で、最後のレビューの指摘が全部振り分け済み、の形を基にする」） | (a) 機械の検査が 0・記録の形・最後の回で 3 体が報告し `確かめられない` が無い・候補が全部起票されて反映された（`REFLECTED`） (b) (a) に加えて最後の回の指摘が 0 件 (c) 基のまま（機械の検査 0・最後の回が全部振り分け済み） | (a) | (b) は判定役が毎回何かを挙げうるので終わらない（dev-loop の関門の実測と同じ）。(c) は候補を起票しないまま抜けられる。`暫定反映` は spec-loop の条件 1 と同じく反映に数え、サインオフの照合が止める |
+| H25 | 形式検査（部品の状態の遷移）を使うか | (a) 今は使わない（遷移を表に持たないので、モデルが表の外の決めごとになる） (b) 状態の判定役が TLC で遷移を書き起こす | (a) | 部品の仕様の表は状態ごとの行で、遷移の列が無い。遷移を表に持たせるときに決め直す |
+| H26 | 予算側のサインオフのタグ（`budget-<k>`）が何に合意するか（`spec-loop.md` の「決めていないこと」） | (a) その版を配って使う側に移す費用を持つ人（ガイドの運用の責任者・UI プロファイルの持ち主の代表）が、その版の範囲（版の差分）と移す費用（引き渡しの Issue の数と使う側が版を上げる時期）に合意する。金額は置かない (b) 決定者が 2 つのタグを形だけ付ける (c) spec-loop の照合を 1 つのタグで通す口を足す | (a)。2 つのタグを同じ人が付けてもよい | 照合が 2 つのタグを求める形を変えずに、予算側のタグに中身を持たせる。(c) は spec-loop を変える。(b) は承認の意味が無い |
+| H27 | 判定役を呼べない・機械の検査が 1 のときのスキルの振る舞い | (a) 黙って飛ばさずに止まる（1 は表の形を直すのが先） (b) 呼べた判定役だけで記録する | (a) | 飛ばした回を記録すると抜ける条件の「3 体が報告」を偽で満たす経路になる |
+
+## 不変条件と経路（受入基準）
+
+入口（この周の成果物を呼ぶ・読むもの）: `check-design-review.py check`・`exit`・`check-design-system.py`（spec-loop の `design-gate.py` が子のプロセスで呼び、req-loop がその出力を読む）・判定役の定義（`Agent` の `subagent_type` が `design-system:<名前>`）・レビューのスキル（`/design-system:review`）・`check-plugin-versions.py`（全プラグインの `agents/`）。
+
+| # | 不変条件 | 破りうる経路 | 守り方 |
+| --- | --- | --- | --- |
+| A1 | 判定役 3 体が design-system の `agents/` にあり、`tools:` が `Read, Grep, Glob, Bash` の許可リストで `model:` を持たない | 定義の追加・変更 | `check-plugin-versions.py`（既存の歯止め）と、新しいテストの突き合わせ（崩す陽性対照つき） |
+| A2 | 判定役の名前が原本（`review.md`）・`agents/` のファイルと frontmatter の `name`・スキルの `subagent_type`（名前空間つき）・本体の `JUDGES` で一致する | どれか 1 つの変更 | テストの突き合わせ（崩す陽性対照つき） |
+| A3 | 記録の形の検査（`check`）が `review.md` の「レビューの記録」の列と値の決まりの全部を違反（1）にし、正しい記録・指摘の表の無い記録で 0、実行の記録が無ければ 2 | `check` | テストの試料（列と値ごとに 1 つずつ崩す）と変異 |
+| A4 | 抜ける条件（`exit`）が 4 つの条件を全部満たすときだけ 0、どれかを満たさなければ 3 で、満たさない条件を全部出す。記録の形の違反は 1・版の名指しの誤りは 2・spec-loop が見つからなければ 4 | `exit` | テストの試料（条件ごとに崩す・全部満たす・`暫定反映`・前の回の `確かめられない` の陽性対照）と変異 |
+| A5 | 機械の検査が、作業中の版の指摘の表の `Q&A` の空いた候補の行を、起票する表と番号の書き先を添えて `起票の候補: ` に出す（終了コードは変えない）。番号のある行は Q&A 表に照らす（無ければ違反・反映していなければ警告）。退けた行・作業中でない版の表・見出しの違う表からは出さない | `check-design-system.py`・spec-loop の `design-gate.py` | テストの試料（本物の `design-gate.py` が行を写すこと）と変異 |
+| A6 | 2 つのスクリプトがファイルを書かない（`__pycache__` も）・Q&A の番号を振らない | どの呼び出しも | テストのどの試料でも実行の前後で一時ディレクトリの全部のバイトが同じ |
+| A7 | 本体の定数（記録の列・置き場所・`機械の検査`・`確かめたか`・`振り分け` の値）が `review.md` と一致する | 原本と写し | テストの突き合わせ（崩す陽性対照つき） |
+| A8 | 予算側のタグの決定が `spec-loop.md` の「予算側のタグ」に書かれ、「決めていないこと」から外れ、`review.md` の「1 周」の 7 がそこを指す。ほかの原本に古い指し先（`spec-loop.md` の「決めていないこと」）が残らない | 原本 | grep と `check-skill-pointers.py` |
+| A9 | レビューのスキルが、機械の検査 → 重ねた全体 → 判定役（別ティア・名前空間つき・ツールの確かめ）→ 振り分け → 記録 → `check` → `exit` の手順を持ち、Q&A 表・表・散文を書かず、番号を振らず、commit せず、`exit` が 0 のときだけ抜けたと言う。指し先が実在する | スキル | `check-skill-pointers.py`・読む |
+| A10 | 版が 4 箇所（`plugin.json`・`marketplace.json`・2 つの `SKILL.md`）で 0.4.0、description の JSON 2 箇所が同じ | 版と説明 | `check-plugin-versions.py`・`check-version-bump.py`・`check-description-sync.py` |
+| A11 | スクリプトがリポジトリの外で単体で動く（`python3 -I`） | 呼び出し | テストが写したプラグインを `-I` で走らせる |
+| A12 | `CLAUDE.md`・`README.md` の記述が実物と食い違わない | 文書 | 読む・`check-duplicate-counts.py` |
+
+### 必須要件の掛け算
+
+- 受入基準を Verifier と `/code-review` の両方に渡す × 1 パス目と 2 パス目 = 4 つの受け渡し（2 パス目が「該当なし」なら 2 つ）。
+
+### 証明できないもの（未証明）
+
+- 判定役が実際の表に対して有用な指摘（状態の抜け・WCAG の不足・規則との食い違い）を返すか——判定役の定義はこの版を配るまでプラグインのキャッシュに無く、名前空間つきの `subagent_type` で起こせない。`claude` を起こす eval は CI から呼ばない。人のレビューに回す。
+- レビューのスキルを通しで回したときの振る舞い（判定役を別ティアで起こし、振り分けて記録する）——同じ理由で、配る前のスキルを `/design-system:review` で起こせない。
+- req-loop が判定役の候補の行（「起票した番号をこの行の Q&A の列に書く」）に従って番号を指摘の表に書くか——req-loop はスキル（LLM の手順）で、関門の出力の候補を起票して番号を印に添える手順は持つが、指摘の表の列に書くことは req-loop の本文に無い。テストは候補の行が関門の出力に写るところまでを見る。
+
+### 生成物の該当判定
+
+この周の成果物に生成物は無い（記録はガイドのリポジトリが持つ）。このリポジトリの生成物（図・`skill-metrics.py` の生成ブロック）は触らない——`skill-metrics.py --check` と `check-diagram-freshness.py` は `check-all.py` で回る。
+
+プロパティテスト: なし（記録の形の検査と抜ける条件は、列ごとの決まった値と行どうしの参照・回の連番で、往復・冪等性・等価性・数値の境界の型を持たない。値の組は試料で列ごとに崩して網羅する）
+
+## 未解決の判断・確認待ち
+
+- 推奨で決めた穴 H19〜H27（PR コメントに選択肢・推奨・理由。確認の Issue は親が立てる）。
+
+## 関門の進捗（再開点）
+
+- 割り目（手順 4）: 割らない（cruise の周）。
+
+```dev-loop-gates
+周の base: d36b46f5d6fb658986158aae2766f449e3606303
+```
+
+## 既知の限界・決着済みの論点
+
+直す線は既定——「示せる」かつ「破る受入基準がある」行だけ直す。
+
+- 判定役の名前は `review.md` の案の「状態の判定役」などを英語の名前（`state-checker` など）にした——spec-loop の判定役の名前（`red-team`・`domain-checker`）と同じ形。決着: 採った（理由: `subagent_type` とファイルの名前に使う）。
+- 指摘の表の `Q&A` の列は req-loop が書く——req-loop の手順は spec-loop の中で、この周は変えない。req-loop は関門の候補の行の「番号をこの行の Q&A の列に書く」を読んで従う（候補の行が書き先を言う）。決着: 採った（H20）。req-loop がその文に従うかは、spec-loop の req-loop の手順（「起票した番号をその印に添える」）の解釈に依る——未証明の側。
+
+## 手順 8（経験の還元）
+
+- この周の起票: 0 件（不在の周で、周の中では起票しない。推奨で決めた穴 H19〜H27 の確認の Issue は親が立てる）
