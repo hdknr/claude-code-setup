@@ -3,7 +3,7 @@
 
 usage: python3 check-design-system.py <正本のディレクトリ> [--upto <n>] [--spec-loop <spec-loop のプラグインの根>]
 
-**決まりの正は `references/tree.md`（置き場所・設定・表の列・鍵・語彙・散文）と `references/review.md`（機械の検査と終了コード）と
+**決まりの正は `references/tree.md`（置き場所・設定・表の列・鍵・語彙・散文）と `references/review.md`（機械の検査と終了コード・判定役の名前・レビューの記録の列と値）と
 `references/spec-loop.md`（spec-loop の版の範囲と見つけ方）である**（このプラグインの中にある）。下の定数はその写しで、
 **写しがずれていないかは、このプラグインを置いているリポジトリの `scripts/test-check-design-system.py` が突き合わせる。**
 screen-spec の語彙（項目の種類・`web-spa` の「誰が決めるか」の項目）も写しで、同じテストが screen-spec の `check-screens.py` の定数と突き合わせる
@@ -52,6 +52,10 @@ screen-spec の語彙（項目の種類・`web-spa` の「誰が決めるか」�
 - 起票の候補（終了コードを変えない）: コントラスト比が `コントラスト比の基準` を下回る部品の仕様の行（モードごと）・基準が無いときに基準を訊く 1 件・
   （基準の項目を書いていないときだけ。数えるのは計算できた部品の仕様の行）・部品に `フォーカス`・`無効` の状態の行が無い・`キーボード操作`・`読み上げ` が空・どの部品の仕様からも参照されない `部品` の層のトークン・どのパターンからも使われない部品・
   `確かめ方` が `機械` なのに検査の名前（`MACHINE_CHECKS`）を持たない規則
+- 判定役の指摘の表（作業中の版の `design-review/v<n>-findings.csv`。正本のディレクトリの隣。#1621）があれば、`振り分け` が共有か内部の Q&A 表の候補で `Q&A` が空の行を起票の候補に出し
+  （起票する表と、番号をその行の `Q&A` の列に書くことを添える）、`Q&A` に番号のある行は Q&A 表に照らす（無ければ `根拠` と同じに違反・`状態` が反映した状態でなければ——未回答も——警告）。表が無ければ何も見ない。
+  読めない表・見出しの違う表・列の数の違う行は警告にして飛ばす（形は `check-design-review.py` が見る）。デザインの表が無い・表の形の違反で止まったときは見ない。
+  候補の行が名指す行番号は、レコードが始まる物理的な行（セルの中の改行で数えずれない）。空行は飛ばす
 - spec-loop が見つからない・版が範囲の外なら、検査の前に 4 で止める（名指しした spec-loop が spec-loop でなければ、ほかを探さずに止める）
 - ファイルを書かない（spec-loop を読み込むときの `__pycache__` も書かない）
 
@@ -187,6 +191,37 @@ FONT_WEIGHTS = ("thin", "hairline", "extra-light", "ultra-light", "light", "norm
                 "demi-bold", "bold", "extra-bold", "ultra-bold", "black", "heavy", "extra-black", "ultra-black")
 ALIAS = re.compile(r"\{([^{}]*)\}")
 LINE_BREAK = re.compile(r"\r\n|[\r\n\u2028\u2029\x0b\x0c\x1c\x1d\x1e\x85]")  # 出力の行を割る文字（str.splitlines が割るもの）
+
+# ---- `references/review.md` の「判定役」と「レビューの記録」の写し（#1621。`check-design-review.py` はここを読み込む——写さない）
+REVIEW_DIR = "design-review"  # ガイドのリポジトリの根（正本のディレクトリの隣）
+RUN_COLUMNS = ["回", "日付", "機械の検査", "判定役"]
+FINDINGS_COLUMNS = ["回", "判定役", "確かめたか", "振り分け", "指摘", "根拠", "案", "Q&A"]
+JUDGES = ("state-checker", "accessibility-checker", "rule-checker")
+CONFIRMED, UNCONFIRMED = "確かめた", "確かめられない"
+SHARED_CANDIDATE, INTERNAL_CANDIDATE, REJECT, NO_TRIAGE = "共有の Q&A 表の候補", "内部の Q&A 表の候補", "退ける", "-"
+TRIAGES = (SHARED_CANDIDATE, INTERNAL_CANDIDATE, REJECT, NO_TRIAGE)
+CANDIDATES = (SHARED_CANDIDATE, INTERNAL_CANDIDATE)
+CHECK_CODES = ("0", "1", "2", "3", "4")  # 実行の記録の `機械の検査`
+QA_TABLES = {SHARED_CANDIDATE: "共有の Q&A 表（shared/qa.csv）", INTERNAL_CANDIDATE: "内部の Q&A 表（spec/qa-dev.csv）"}
+
+
+def csv_records(text: str) -> list[tuple[int, list[str]]]:
+    """CSV のレコードを (レコードが始まる物理的な行, セル) で返す（セルの中の改行で行番号がずれないように）。
+    どのセルも空白だけの行（空行）は飛ばす（spec-loop の `merge-versions.py` と同じ）。読めなければ `csv.Error`。"""
+    reader = csv.reader(io.StringIO(text, newline=""))
+    out = []
+    start = 1
+    for row in reader:
+        if any(cell.strip() for cell in row):
+            out.append((start, row))
+        start = reader.line_num + 1
+    return out
+
+
+def review_paths(docs: Path, version: int) -> tuple[Path, Path]:
+    """作業中の版 `version` のレビューの記録（実行の記録・指摘の表）。置き場所は正本のディレクトリの隣の `design-review/`。"""
+    root = docs.resolve().parent / REVIEW_DIR
+    return root / f"v{version}.csv", root / f"v{version}-findings.csv"
 
 
 class Stop(Exception):
@@ -658,6 +693,7 @@ class Checker:
         self.check_contrast(rows[SPECS], tokens, settings)
         self.check_unused(rows, whole)
         self.check_prose(whole)
+        self.check_findings(versions)
         return self.finish()
 
     def check_key(self, path: str, key: str, settings: dict) -> None:
@@ -1039,6 +1075,46 @@ class Checker:
                 where = f"{path}:{number}"
                 self.marked(where, line)
                 self.references(where, line)
+
+    # ---- 判定役の指摘の表（#1621）
+
+    def check_findings(self, versions) -> None:
+        """作業中の版の指摘の表（`references/review.md` の「レビューの記録」）の候補の行を起票の候補に出し、`Q&A` の番号を Q&A 表に照らす。
+        形は `check-design-review.py` が見る——ここは読めない表・見出しの違う表・列の数の違う行を警告にして飛ばす。"""
+        numbers = [number for number, _ in versions][:self.upto]
+        if not numbers:
+            return
+        _, path = review_paths(self.docs, numbers[-1])
+        if not path.is_file():
+            return
+        shown = f"{REVIEW_DIR}/{path.name}"
+        try:
+            rows = csv_records(path.read_bytes().decode("utf-8-sig"))
+        except (OSError, UnicodeDecodeError, csv.Error) as e:
+            self.report.warnings.append(f"{shown}: 読めない（{e}）——判定役の指摘の候補を見ていない")
+            return
+        if not rows or rows[0][1] != FINDINGS_COLUMNS:
+            self.report.warnings.append(f"{shown}:1: 見出し行が決まり（{','.join(FINDINGS_COLUMNS)}）と違う——判定役の指摘の候補を見ていない")
+            return
+        for line, row in rows[1:]:
+            if len(row) != len(FINDINGS_COLUMNS):
+                self.report.warnings.append(f"{shown}:{line}: 列の数が見出しと違う——この行の候補を見ていない")
+                continue
+            cell = {name: value.strip() for name, value in zip(FINDINGS_COLUMNS, row)}
+            if cell["振り分け"] not in CANDIDATES:
+                continue
+            where = f"{shown}:{line}（{cell['判定役']} の指摘）"
+            number = cell["Q&A"]
+            if not number:
+                self.report.candidates.append(f"{where}: {QA_TABLES[cell['振り分け']]}に起票し、起票した番号をこの行の Q&A の列に書く——{cell['案'] or cell['指摘']}")
+            elif self.qa_shape.fullmatch(number):
+                row = self.all_qa.get(number)
+                if row is None:
+                    self.reference(where, number)  # 無い番号は違反（`removed.csv` で消した番号は警告）——`根拠` と同じ
+                elif row.get("状態") not in self.qa.REFLECTED:
+                    self.report.warnings.append(f"{where}: Q&A {number} はまだ反映していない（状態 {row.get('状態')}。反映を確かめる）")
+            else:
+                self.report.warnings.append(f"{where}: Q&A の列 {number!r} は Q&A の番号の形でない（形は check-design-review.py が見る）")
 
     def finish(self) -> int:
         for line in self.report.lines():

@@ -333,12 +333,13 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
       雛形の読み方は dev-loop の `references/profile-template.md`）。設定の読み方と spec-loop の見つけ方は `check-infra-profile.py`、層の読み出しとリンクは spec-loop の `external-profile.py` を読み込む——写さない。
       決まりの原本は `references/layers.md`、守る／守らないは docstring を正とする。テストは `scripts/test-profile-layers.py`）
   - `design-system/` - デザインシステムを spec-loop の決め方（Q&A 表・レビュー会・承認・版）で作るプラグイン（#1613。親 #1609。**spec-loop の決まりに従い、spec-loop は design-system に依存しない**。
-    デザインシステムは見た目と振る舞いのルールで、UI プロファイル（実装の方式。screen-spec の外部の profile）とは別の概念。**いまは設計の原本（`references/`）と、`init` のスキル・書き込み・機械の検査（#1618）と、生成物の生成器（#1619）までで、サイト・判定役・引き渡しはまだ持たない**——入れる順は `README.md` の「子の Issue」）
+    デザインシステムは見た目と振る舞いのルールで、UI プロファイル（実装の方式。screen-spec の外部の profile）とは別の概念。**いまは設計の原本（`references/`）と、`init` のスキル・書き込み・機械の検査（#1618）と、生成物の生成器（#1619）と、レビューのスキル・判定役・レビューの記録の検査（#1621）までで、サイト・引き渡しはまだ持たない**——入れる順は `README.md` の「子の Issue」）
     - `references/` - **設計の原本**（spec-loop との境目・使う段と使わない段・spec-loop に要る口は `spec-loop.md`、ガイドのリポジトリ（世界観を説明する文書が、デザインシステム・UI プロファイル・基盤の profile を任意の構成要素として持つ）の木・5 つの表の列・profile と並べる形は `tree.md`、
-      生成物（索引・DTCG のトークン・描画キット・ドキュメントのサイト）とコミットと鮮度は `outputs.md`、1 周・機械の検査・判定役は `review.md`、UI プロファイルへの引き渡しの Issue は `handoff.md`）。spec-loop の決まりは写さず指す
+      生成物（索引・DTCG のトークン・描画キット・ドキュメントのサイト）とコミットと鮮度は `outputs.md`、1 周・機械の検査・判定役・レビューの記録・レビューを抜ける条件・形式検査を使わないことは `review.md`、UI プロファイルへの引き渡しの Issue は `handoff.md`、feasibility を使わない正本で予算側のサインオフのタグが何に合意するか（その版の範囲と使う側に移す費用）は `spec-loop.md` の「予算側のタグ」）。spec-loop の決まりは写さず指す
     - `scripts/check-design-system.py` - **機械の検査**（#1618）——作業中の版までを spec-loop の重ね方（`merge-versions.py` の `merge`。**読み込む——写さない**）で重ねた全体の 5 つの表・設定・散文に当て、
       表の形・`根拠`・トークンの別名（行き先・循環・`種類`）と値の形（合成の型は DTCG と同じ鍵の JSON——#1619）・生成物に書けない名前（グループと重なる・CSS の名前が重なる——#1619）・モードの行（`<トークン>@<モード>`）・部品の仕様とパターンと規則の参照を違反（1）に、未決定の印と必須の欄の空を 3 にし、
       コントラスト比（`settings.csv` の `コントラスト比の基準`。モードごと）・`フォーカス`・`無効` の行・`キーボード操作`・`読み上げ` の空・使われない部品と部品の層のトークン・検査の名前を持たない `機械` の規則を起票の候補に出す。
+      **作業中の版の判定役の指摘の表（ガイドのリポジトリの根の `design-review/v<n>-findings.csv`。#1621）の、`Q&A` の空いた候補の行も起票の候補に出し（起票する表と、番号をその行に書くことを添える——spec-loop の関門が写すので req-loop が読む）、番号のある行は Q&A 表に照らす**。
       **終了コードは screen-spec の `check-screens.py` と同じ形で、spec-loop の関門（`design-gate.py`）が子のプロセスで呼ぶ**。**ファイルを書かず、Q&A の番号を振らない**。
       定数は `references/tree.md`・`review.md`・`spec-loop.md` の写しで、screen-spec の語彙（項目の種類・`web-spa` の「誰が決めるか」）も写し（screen-spec を読み込まない）。守る／守らないは docstring を正とする。テストは `scripts/test-check-design-system.py`
     - `scripts/build-outputs.py` - **生成器**（#1619）——`check-design-system.py` を読み込んで先に当て（**違反（1）なら 1 つも書かない、未決定と必須の欄の空（3）だけなら作る**）、
@@ -347,6 +348,9 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
       **印 `spec-profile/<名前>/.design-system` の無い同じ名前のディレクトリ（中身あり）と、印に並んでいない同じ名前のファイルは上書きせずに 5 で止まる**。未決定のセルの出し方・決まりの原本は `references/outputs.md`、守る／守らないは docstring を正とする。テストは `scripts/test-build-outputs.py`
     - `scripts/write-design.py` - `init` のスキルが呼ぶ書き込み（#1618。`hint`・`init`）——作業中の版の `requirements/design/` に設定（`名前`・`表示名`・`モード`）・5 つの表（見出し行だけ）・散文の雛形（`templates/principles.md`）を置く。
       **置き済み・版が無い・書けないときは 1 つも書かない**。表の列と設定は `check-design-system.py` を読み込む（写さない）。守る／守らないは docstring を正とする。テストは `scripts/test-write-design.py`
+    - `scripts/check-design-review.py` - **レビューの記録の検査と抜ける条件**（#1621）——ガイドのリポジトリの根の `design-review/v<n>.csv`（実行の記録）・`v<n>-findings.csv`（指摘の表）の形を見て（`check`）、`check-design-system.py` を読み込んでいまの表に当て直し、抜ける条件（機械の検査が 0・最後の回で 3 つの判定役が報告し `確かめられない` が無い・候補が全部起票されて反映された）を判定する（`exit`。満たさない条件を全部出す）。**指摘が 0 件になるまで回すことは求めない**。列・判定役の名前・振り分けの値は `check-design-system.py` の定数を読み込む（写さない）。**ファイルを書かず、Q&A の番号を振らない**。spec-loop の指摘の表（`check-findings-csv.py`）は判定役と区分を決め打ちにしているので読み込まない。決まりの原本は `references/review.md`、守る／守らないは docstring を正とする。テストは `scripts/test-check-design-review.py`
+    - `agents/` - **判定役 3 体**（#1621）——`state-checker`（状態とバリエーションの抜け・矛盾、パターンとの食い違い）・`accessibility-checker`（キーボード操作・読み上げ・フォーカス・動きを WCAG に照らし、コントラスト比の例外を見る）・`rule-checker`（`確かめ方` が `判定役` の規則と、社内規約・既存の製品との食い違い）。**書き込みツールを持たず `model` を書かない**——`check-plugin-versions.py` が全プラグインの `agents/` で見る
+    - `skills/review/` - `/design-system:review`（#1621）。機械の検査を当て、判定役を名前空間つきの `subagent_type` と別のティアで呼び、指摘を振り分けてレビューの記録に足し、抜ける条件をスクリプトで確かめる。**表・散文・Q&A 表を書かず、番号を振らず、commit しない**。共有の `references/`・`scripts/`・`agents/` を `../../` で指すので、**素のスキルとしては張れない**
     - `skills/init/` - `/design-system:init`（#1618）。置く値を利用者と決め、上のスクリプトで置いて検査が通ることを確かめる。**Q&A 表を書かず、番号を振らない**。共有の `references/` と `scripts/` を `../../` で指すので、**素のスキルとしては張れない**
     - `templates/` - 散文の雛形（`principles.md`。`init` が表示名を差し込んで置く）
 - `scripts/` - CI から呼ぶチェックスクリプト（標準ライブラリのみ・ローカルでも実行可）
@@ -578,6 +582,9 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
     **一時ディレクトリに design-system と本物の spec-loop の写しを並べて `python3 -I` で走らせ**、作る・`--check`・置き場所の印の決まり（5）・検査の違反で書かないこと・未決定のセルの出し方・単位ごとのリンクの版を見る。
     **索引は一時の git リポジトリにコミットしてタグを付け、本物の spec-loop の `external-profile.py check` が 4 層とも 0 を返すこと**（リンクを切った陽性対照で 1）、描画キットは `node` があれば偽の DOM で走らせる（無ければ「走らせていない」と言う）。
     **同じ入力から同じバイトと DTCG の往復（標準ライブラリの `random` で生成した表。seed は出力に出す。性質を破る変異で落ちる陽性対照つき）**と、本体の定数が `references/outputs.md` と一致することも見る
+  - `test-check-design-review.py` - design-system のレビューの記録の検査と抜ける条件（#1621）と、`check-design-system.py` が指摘の表の候補を出す部分の回帰テスト（変異テストを含む）。**本体は `plugins/design-system/scripts/`**。
+    **一時ディレクトリに design-system と本物の spec-loop の写しを並べて `python3 -I` で走らせ**（試料の正本は `test-check-design-system.py` の `base()` を読み込む）、記録の列と値ごとに崩した記録で違反、抜ける条件を 1 つずつ崩して 3（全部満たして 0・`暫定反映`・前の回の `確かめられない` の陽性対照つき）、
+    検査が候補の行を出して spec-loop の本物の `design-gate.py` がその行を写すこと・実行の前後で一時ディレクトリの全部が変わらないことを見る。**本体の定数が `references/review.md` と、判定役の名前が `agents/` の定義とレビューのスキルの `subagent_type` と一致すること**（崩す陽性対照つき）も見る
   - `test-write-design.py` - design-system の `init` の書き込みと雛形（#1618）の回帰テスト（変異テストを含む）。**本体は `plugins/design-system/scripts/write-design.py` と `templates/`**。
     **一時ディレクトリに design-system と本物の spec-loop の写しを並べ、スキルの手順をスクリプトで再現する**（`hint` → `init` → `check-design-system.py` → spec-loop の `design-gate.py`）。
     書くのが 7 つだけ・Q&A 表を書き換えない・置いた直後に検査も関門も 0・書けないとき（置き済み・版・置き場所・引数・spec-loop・重ね合わせ）に 1 つも書かないことと、雛形の名前が `references/tree.md` と合うことを見る
