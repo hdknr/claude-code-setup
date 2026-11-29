@@ -19,6 +19,9 @@
 4. **#1096 の受入基準のうち、埋め込みと出力で決まるもの**——前の版からの差分の印と根拠（`--upto 1` と `--upto 2` が別のモック）・基準の時点（タグ・SHA・
    その時点に v2 が無い）からの差分の印と根拠・消したものと理由・レビュー会の進め方（「質問 → 画面」の逆引き）・未回答の注記（推奨なしを含む）・
    未反映の警告（共有と内部の層。反映済みにした陰性対照）を、テストが独立に重ねた表と突き合わせる。`--since` の止まる形（解決できない・git の外・値が無い）。
+5. **デザインの表（spec-loop の行の単位で重ねる表の一覧に載る `requirements/design/data/`。#1617）がある正本でも作れ、画面の表だけを埋め込み・印に使う**
+   （前の版からと基準の時点からの両方）。**古い生成器（spec-loop の `ROW_TABLES` の全部を画面の表として回す 0.13.0 以前の形）と今の spec-loop を組んでも作れる**
+   ——`ROW_TABLES` は画面の表の 3 つだけで、デザインの表は `ALL_ROW_TABLES` にだけ載る（陽性対照: spec-loop の写しの `ROW_TABLES` にデザインの表を混ぜると、表の無い v2 の正本でも止まる）。
 
 **手元で回す部分**（`--browser`）は、ヘッドレスの Chrome（`SCREEN_SPEC_CHROME`、無ければ macOS の既定の場所か `PATH` の `google-chrome`・`chromium`）と
 `node`（組み込みの WebSocket で DevTools のプロトコルを話す。依存は足さない）で、生成したモックを `file://` で開き、ネットワークを切って次を踏む:
@@ -202,6 +205,19 @@ def v1_only() -> dict[str, str]:
     return {k: v for k, v in base_files().items() if not k.startswith("docs/v2/")}
 
 
+# デザインの表（#1617）——spec-loop の行の単位で重ねる表の一覧に載るが、画面の表ではない。v2 で部品を足し、1 つを消す（指す部品の仕様も連鎖で消える）。
+# 生成器はこれを画面の表として回さない——埋め込みと差分の印は画面の 3 つの表だけ（`case_problems` が表と突き合わせる）
+DESIGN_DATA = "requirements/design/data/"
+DESIGN_V1 = {"docs/v1/" + DESIGN_DATA + "components.csv": "部品ID,名前,根拠\nCMP-001,Button,Q-R-001\nCMP-002,Table,Q-R-001\n",
+             "docs/v1/" + DESIGN_DATA + "component-specs.csv": "番号,部品ID,状態,根拠\nCS-001,CMP-001,通常,Q-R-001\nCS-002,CMP-002,通常,Q-R-001\n",
+             "docs/v1/" + DESIGN_DATA + "tokens.csv": "トークン,値,根拠\ncolor.blue.600,#0055ff,Q-R-001\n"}
+
+
+def with_design(files: dict[str, str]) -> dict[str, str]:
+    return with_(files, {**DESIGN_V1, "docs/v2/" + DESIGN_DATA + "components.csv": "部品ID,名前,根拠\nCMP-003,Dialog,Q-R-001\n",
+                         "docs/v2/removed.csv": files["docs/v2/removed.csv"] + "部品,CMP-002,使わない\n"})
+
+
 # (名前, 正本のファイル, 準備, 引数, 終了コード, 出力の場所（docs の親から）か None, 出力（標準出力と標準エラー）に在る文字列)
 # 準備: "git"（全部コミットしてタグ）／ "dirty"（コミットの後で docs を変える）／ "nogit"（git の外）／ "pathcol"（本体の列にパスを足した写し）／
 #       ("version", "<版>")（spec-loop の写しの版を変える）／ ("since", <基準の時点の正本>)（基準の時点の正本をコミットしてタグ review-1 を付け、
@@ -252,6 +268,10 @@ CASES: list[tuple[str, dict, object, list[str], int, str | None, str]] = [
     ("since-readded", with_(base_files(), {"docs/v3/" + DATA + "transitions.csv": T_HEAD}),
      ("since", with_(base_files(), {"docs/v3/" + DATA + "transitions.csv": T_HEAD + "T-015,S-003,I-032,,,S-001,,F-001\n"})),
      ["--since", "review-1"], 0, "build/mock/v3/index.html", "書いた:"),
+    # デザインの表と画面の表の両方がある正本（#1617）——前の版からの印も基準の時点からの印も、画面の表だけで作る
+    ("design-tables", with_design(base_files()), "git", [], 0, "build/mock/v2/index.html", "書いた:"),
+    ("design-tables-since", with_design(after_review()), ("since", with_(base_files(), DESIGN_V1)), ["--since", "review-1"], 0,
+     "build/mock/v2/index.html", "書いた:"),
     ("reflected", with_(base_files(), {"docs/v1/shared/qa.csv": QA_V1.replace("A,理由,A,—,確認中,", "A,理由,A,requirements/screens/data/screen-items.csv,反映済み,"),
                                        "docs/v1/spec/qa-dev.csv": QA_DEV_V1.replace("A,理由,A,—,確認中,", "A,理由,A,spec/x.md,反映済み,")}),
      "git", [], 0, "build/mock/v2/index.html", "書いた:"),
@@ -1274,6 +1294,29 @@ def main() -> int:
             case = next(c for c in CASES if c[0] == killer)
             result = run_cases(mutated, root / "spec-loop", tmp_path / f"mutwork{index}", only=killer)[killer]
             check(f"変異が生き残った: {name}（{killer} で殺せるはず）", bool(case_problems(case, result)), result["out"][-300:])
+
+        # 古い screen-spec（0.13.0 以前）と組む（#1617 の /code-review 1 パス目）——その生成器は spec-loop の `ROW_TABLES` の全部を画面の表として回す。
+        # `ROW_TABLES` が画面の表の 3 つだけ（デザインの表は `ALL_ROW_TABLES`）なら、デザインの表のある正本でも、表の無い v2 の正本でも作れる。
+        # 陽性対照: spec-loop の写しの `ROW_TABLES` にデザインの表を混ぜると、表の無い v2 の正本（good）でも止まる
+        legacy_line = ("    row_tables = {path: checker.versions.ROW_TABLES[path] for path in names}\n", "    row_tables = checker.versions.ROW_TABLES\n")
+        merged_line = ("ALL_ROW_TABLES = {**ROW_TABLES, **DESIGN_TABLES}\n", "ALL_ROW_TABLES = {**ROW_TABLES, **DESIGN_TABLES}\nROW_TABLES = ALL_ROW_TABLES\n")
+        spec_source = (SPEC_LOOP / "scripts" / "merge-versions.py").read_text(encoding="utf-8")
+        check("古い生成器の形を作れない（本体の行が 1 回現れない）", source.count(legacy_line[0]) == 1 and spec_source.count(merged_line[0]) == 1)
+        for label, mix in (("古い生成器と今の spec-loop", False), ("古い生成器と ROW_TABLES にデザインの表を混ぜた spec-loop", True)):
+            root = tmp_path / ("legacy-mixed" if mix else "legacy") / "plugins"
+            legacy = copy_plugin(PLUGIN, root / "screen-spec")
+            (legacy / "scripts" / TARGET).write_text(source.replace(legacy_line[0], legacy_line[1]), encoding="utf-8")
+            spec_copy = copy_spec_loop(root / "spec-loop")
+            if mix:
+                (spec_copy / "scripts" / "merge-versions.py").write_text(spec_source.replace(merged_line[0], merged_line[1]), encoding="utf-8")
+            for name in ("good", "design-tables", "since", "design-tables-since"):
+                case = next(c for c in CASES if c[0] == name)
+                result = run_cases(legacy, spec_copy, tmp_path / f"legacy-work-{int(mix)}-{name}", only=name)[name]
+                problems = case_problems(case, result)
+                if mix:
+                    check(f"{label}: {name} で止まらない（陽性対照が空振り）", bool(problems), result["out"][-300:])
+                else:
+                    check(f"{label}: {name} が期待どおりでない", not problems, "; ".join(problems) + f" ／ {result['out'][-300:]}")
 
         problems = oo_problems(plugin, tmp_path)
         check("-OO の引数なしで使い方の誤り（2）にならない", not problems, "; ".join(problems))

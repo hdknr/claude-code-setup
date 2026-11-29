@@ -71,7 +71,7 @@ usage: python3 check-signoff.py [--repo <正本リポジトリ>] [--version <n>]
 | **合意が要る関係者がそろったか** | 報告するだけで、照合を止めない——誰が承認したかは人が判断する（前からのタグは軽量で注釈を持たない。`references/signoff-tags.md` の「合意が要る関係者」） |
 | **比べる範囲の外**（`feasibility/`・`proposal/`・`spec/qa-dev.csv`・`spec/formal/`） | 予算の合意・決裁の側と開発者の内部が書くもの、仕様から書き起こした写し。2 つの承認の間で変わってよい |
 | **綴りだけ違う `spec/Formal/`** | 形式検査のモデルと見なさず、ふつうの仕様のファイルとして比べる（`is_formal` は綴りどおりの名前だけを見る） |
-| **画面の表（`requirements/screens/data/`）の行の単位の比べ** | 承認が見た中身はファイルのバイトで比べる（ほかの `requirements/` のファイルと同じ）。行の単位で重ねるのは重ね合わせと版の差分（`references/versions.md`） |
+| **行の単位で重ねる表（画面の表 `requirements/screens/data/`・デザインの表 `requirements/design/data/`）の行の単位の比べ** | 承認が見た中身はファイルのバイトで比べる（ほかの `requirements/` のファイルと同じ）。行の単位で重ねるのは重ね合わせと版の差分（`references/versions.md`） |
 | **タグの時点の版の並びが決まりに反するか** | 照合するのは比べる場所の中身だけ。版の並びは作業ツリーで `merge-versions.py` が見る |
 """
 
@@ -294,7 +294,7 @@ def provisional_rows(repo: Path, commit: str, tag: str, version: int,
             rows = [row for row in removed[path] or []
                     if row[1] == REMOVED_QA and not qa.is_internal_number(row[2])]
             # 種類 `ファイル` の行は、版のファイルの一覧を作らずに判定できる形（構造ファイルと行の単位で重ねる表を消す・2 度消す）だけを見る（#348・#1091）。
-            # 画面・項目・遷移の行も 2 度消すだけを見る（#1091）。
+            # 行の単位で重ねる表の種類（画面・項目・遷移・トークン・部品・部品の仕様・パターン・規則）の行も 2 度消すだけを見る（#1091・#1617）。
             # 置いたものは空・在るものは行の対象そのものとして渡す——「置きつつ消す」「前の版までに無い」は判定しない
             files = [row for row in removed[path] or [] if row[1] == REMOVED_FILE]
             screens = [row for row in removed[path] or [] if row[1] in versions.ROW_KINDS]

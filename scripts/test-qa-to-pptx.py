@@ -32,6 +32,9 @@
    まとまりの中は渡した順。`--links` と一緒に渡しても、リンクは同じ質問の頁に付く。表紙には `--groups` か `--links` を渡したときだけ見た目の注記が載る。
    読めない・オブジェクトでない・載る行が漏れる・2 つのまとまりに入る・載らない番号・空のまとまり・空の名前・文字列でない番号・2 度書いた・値の無い `--groups` は 2 で、
    既存の出力に触らない。
+11. **`--link-label` と `--no-appearance-note`**（#1617）——`--link-label` はリンクの段落のラベルだけを変え（前後の空白は外す）、行き先とほかの段落・枚は同じ。
+   `--no-appearance-note` は `--links`・`--groups` と一緒に渡したとき表紙の注記だけを消す。対の口が無い・空のラベル（XML に書けない文字を外した後で）・2 度書いた・値の無いラベルは 2 で、既存の出力に触らない。
+   **渡さなければ前と同じバイト**は、周の差分テスト（周の base の版との比べ。計画ファイル）が当てる。
 
 **見ないもの**: PowerPoint・LibreOffice で開けること（CI に無い。周の検証で手で当てる）、
 文字がはみ出さないこと（本体の docstring の「守らないもの」）。
@@ -126,6 +129,18 @@ GROUPS_REJECTED = [
     '{"a": ["Q-005", "Q-002", "Q-006", "Q-003", "Q-004", "Q-008", 1]}',                  # 文字列でない番号
 ]
 NOTE = "確かめるのは項目・操作・遷移で、見た目（色・余白・フォント）は確かめる対象ではない"
+# `--link-label`・`--no-appearance-note` の拒む形（#1617）。`{links}`・`{groups}` は正しい JSON のパスに置き換える
+OPTION_REJECTED = [
+    ["--link-label", "サイト"],                                          # --links が無い
+    ["--groups", "{groups}", "--link-label", "サイト"],                  # --links が無い（--groups だけ）
+    ["--links", "{links}", "--link-label", "  "],                        # 空のラベル
+    ["--links", "{links}", "--link-label", "\x01 "],                    # XML に書けない文字を外すと空
+    ["--links", "{links}", "--link-label", "a", "--link-label", "b"],    # 2 度書いた
+    ["--links", "{links}", "--link-label"],                              # 値が無い
+    ["--no-appearance-note"],                                            # --links も --groups も無い
+    ["--focus", "Q-002", "--no-appearance-note"],                        # --focus だけ
+    ["--links", "{links}", "--no-appearance-note", "--no-appearance-note"],  # 2 度書いた
+]
 # 内部の層の表（qa-dev.csv）——資料に載せない（#330）
 INTERNAL_ROWS = [["D-001", "仕様レビュー", "ワーカーを分けるか", "A: 分ける / B: 分けない", "B", "費用", "未回答", "—", "確認中", ""]]
 
@@ -457,6 +472,14 @@ def observe(mod, base: Path, *, cross_clock: bool = True) -> dict:
             obs["groups_order"] = [sl[0] for sl in gslides[2:] if sl]
             obs["groups_counts"] = [sl[1] for sl in gslides[2:] if sl and not sl[0].startswith("Q-")]
             obs["groups_links"] = links_of(grouped) if not gproblems else gproblems
+            gunnoted = base / "grouped-unnoted.pptx"
+            try:
+                obs["groups_nonote_rc"] = run(mod, str(good), str(gunnoted), "--subtitle", "2026-10-13", "--groups", str(groups_file),
+                                              "--no-appearance-note")
+            except Exception as e:  # noqa: BLE001
+                obs["groups_nonote_rc"] = f"例外: {type(e).__name__}"
+            obs["groups_nonote_absent"] = (obs["groups_nonote_rc"] == 0 and gunnoted.exists()
+                                           and not any(NOTE in p for sl in slide_paragraphs(gunnoted)[0] for p in sl))
         # `--links` を渡さなければ、ハイパーリンクも外を指す関係も無い（#1100）
         obs["no_links_plain"] = links_of(out) == {"<external>": 0}
         # `--links`（#1100）——渡した質問の頁の最後に段落とハイパーリンク。ほかは --links 無しと同じ
@@ -478,6 +501,34 @@ def observe(mod, base: Path, *, cross_clock: bool = True) -> dict:
                 stripped[0] = stripped[0][:-2]
             obs["links_rest_same"] = stripped == slides
             obs["links_last"] = sorted(sl[-1] for sl in lslides if sl and sl[-1].startswith("モック: "))
+            # `--link-label`（#1617）——段落のラベルだけが変わり、リンクの行き先とほかの段落・枚は `--links` だけのときと同じ
+            labeled = base / "labeled.pptx"
+            try:
+                obs["label_rc"] = run(mod, str(good), str(labeled), "--subtitle", "2026-10-13", "--links", str(links_file),
+                                      "--link-label", " サイトの頁 ")
+            except Exception as e:  # noqa: BLE001
+                obs["label_rc"] = f"例外: {type(e).__name__}"
+            if obs["label_rc"] == 0 and labeled.exists():
+                bslides, bproblems = slide_paragraphs(labeled)
+                obs["label_last"] = sorted(sl[-1] for sl in bslides if sl and sl[-1].startswith("サイトの頁: "))
+                relabeled = [[("モック: " + p[len("サイトの頁: "):]) if p.startswith("サイトの頁: ") else p for p in sl] for sl in bslides]
+                obs["label_rest_same"] = not bproblems and relabeled == lslides
+                def targets(found: dict) -> dict:  # 頁ごとの (行き先, 種類)——段落の文字（ラベルを含む）は外して比べる
+                    return {k: [tuple(link[1:]) for link in v] if k != "<external>" else v for k, v in found.items()}
+                obs["label_targets"] = targets(links_of(labeled)) == targets(links_of(linked)) if not bproblems else bproblems
+            # `--no-appearance-note`（#1617）——`--links`・`--groups` と一緒に渡すと表紙の注記だけが消える
+            unnoted = base / "unnoted.pptx"
+            try:
+                obs["nonote_rc"] = run(mod, str(good), str(unnoted), "--subtitle", "2026-10-13", "--links", str(links_file),
+                                       "--no-appearance-note")
+            except Exception as e:  # noqa: BLE001
+                obs["nonote_rc"] = f"例外: {type(e).__name__}"
+            if obs["nonote_rc"] == 0 and unnoted.exists():
+                nslides, nproblems = slide_paragraphs(unnoted)
+                expected = [list(sl) for sl in lslides]
+                if expected and expected[0][-2:] == ["", NOTE]:
+                    expected[0] = expected[0][:-2]
+                obs["nonote_same_but_cover"] = not nproblems and nslides == expected and not any(NOTE in p for sl in nslides for p in sl)
         # 決定性: 作り直してバイトを比べる。どちらの枝も zip の時刻の刻みをまたいでから作り直す（zip の時刻を固定していないと、
         # どちらの枝でもここで違う）。実時計で待つ枝（`cross_clock`）は、`shifted_clock` が進めない時計を読む変異のため（#1372）。
         # 待つのは本物の本体と `CLOCK_MUTATIONS` だけ（#1369）——1 回 2.1 秒を約 70 回待って、テストの時間のほぼ全部だった
@@ -552,6 +603,18 @@ def observe(mod, base: Path, *, cross_clock: bool = True) -> dict:
     obs["groups_twice"] = (run(mod, str(good), str(twice), "--groups", str(ok_groups), "--groups", str(ok_groups)),
                            twice.read_bytes() == b"OLD")
     obs["groups_no_value_rc"] = run(mod, str(good), str(base / "x.pptx"), "--groups")
+    # `--link-label`・`--no-appearance-note` で拒む形は 2 で、既存の出力に触らない（#1617）——対の口が無い・空のラベル・2 度書いた・値の無いラベル
+    rejected = []
+    for n, extra in enumerate(OPTION_REJECTED):
+        target = base / f"option-kept-{n}.pptx"
+        target.write_bytes(b"OLD")
+        args = [a.replace("{links}", str(ok_links)).replace("{groups}", str(ok_groups)) for a in extra]
+        try:
+            rc = run(mod, str(good), str(target), *args)
+        except Exception as e:  # noqa: BLE001
+            rc = f"例外: {type(e).__name__}"
+        rejected.append((tuple(extra), rc, target.read_bytes() == b"OLD"))
+    obs["option_rejected"] = rejected
 
     bad = write_csv(base / "bad.csv", ROWS + [["Q-006", "未知の起票元", "q", "A: x", "A", "r", "未回答", "—", "確認中", ""]])
 
@@ -566,6 +629,9 @@ def observe(mod, base: Path, *, cross_clock: bool = True) -> dict:
     kept.write_bytes(b"OLD")
     obs["bad_rc"] = run(mod, str(bad), str(kept))
     obs["bad_kept"] = kept.read_bytes() == b"OLD"
+    # 対の口の無い `--link-label`・`--no-appearance-note` は、列検査を通らない表でも引数の誤り（2）——表を読む前に断る（#1617 の /code-review 1 パス目）
+    obs["bad_option_rc"] = (run(mod, str(bad), str(kept), "--link-label", "サイト"), run(mod, str(bad), str(kept), "--no-appearance-note"),
+                            kept.read_bytes() == b"OLD")
 
     # 例外は観測として残す（**変異が別の理由で落ちたのを「殺せた」と数えない**ため、
     # 1 つの観測の例外で残りの観測を止めない）
@@ -629,6 +695,9 @@ EXPECTED = {
     "groups_rc": 0, "groups_problems": [], "groups_cover_note": True, "groups_index": GROUPS_INDEX, "groups_order": GROUPS_ORDER,
     "groups_counts": ["質問 2 件", "質問 4 件"], "groups_links": LINKS_EXPECTED,
     "groups_rejected": [(b, 2, True) for b in GROUPS_REJECTED + [None]], "groups_twice": (2, True), "groups_no_value_rc": 2,
+    "label_rc": 0, "label_last": sorted(f"サイトの頁: {v.replace(chr(1), '')}" for v in LINKS.values()), "label_rest_same": True,
+    "label_targets": True, "nonote_rc": 0, "nonote_same_but_cover": True, "groups_nonote_rc": 0, "groups_nonote_absent": True,
+    "option_rejected": [(tuple(e), 2, True) for e in OPTION_REJECTED], "bad_option_rc": (2, 2, True),
 }
 
 # 判別の本体を壊す（資料の側には写しが無いので、本体を壊せば資料が変わる）
@@ -684,8 +753,8 @@ MUTATIONS: list[tuple[str, str, str]] = [
      "    return [by_no[n] for n in numbers], None",
      "    return [by_no[n] for n in numbers if n in by_no], None"),
     ("値の無い --focus を通す", "            if value is None:\n                return None\n", ""),
-    ("2 度目の --focus で上書きする", '            if a in ("--focus", "--links", "--groups") and opts[a] is not None:',
-     '            if a in ("--links", "--groups") and opts[a] is not None:'),
+    ("2 度目の --focus で上書きする", '            if a in ("--focus", "--links", "--groups", "--link-label") and opts[a] is not None:',
+     '            if a in ("--links", "--groups", "--link-label") and opts[a] is not None:'),
     ("--focus で暫定を見分けない", 'tag = "（暫定）" if qa.is_provisional(row) else ""', 'tag = ""'),
     # `--links`（#1100）
     ("リンクの段落を載せない", "    if link is not None:\n        body += [paragraph(", "    if False:\n        body += [paragraph("),
@@ -703,12 +772,12 @@ MUTATIONS: list[tuple[str, str, str]] = [
     ("空のリンクを通す", "    if empty:\n        return {}", "    if False:\n        return {}"),
     ("制御文字を外す前に空かを見る", 'not INVALID_XML.sub("", v).strip()]', "not v.strip()]"),
     ("--links の値を捨てる", 'links = None if opts["--links"] is None else Path(opts["--links"])', "links = None"),
-    ("2 度目の --links で上書きする", '            if a in ("--focus", "--links", "--groups") and opts[a] is not None:',
-     '            if a in ("--focus", "--groups") and opts[a] is not None:'),
+    ("2 度目の --links で上書きする", '            if a in ("--focus", "--links", "--groups", "--link-label") and opts[a] is not None:',
+     '            if a in ("--focus", "--groups", "--link-label") and opts[a] is not None:'),
     # `--groups` と表紙の見た目の注記（#1082）
     ("--groups の値を捨てる", 'groups = None if opts["--groups"] is None else Path(opts["--groups"])', "groups = None"),
-    ("2 度目の --groups で上書きする", '            if a in ("--focus", "--links", "--groups") and opts[a] is not None:',
-     '            if a in ("--focus", "--links") and opts[a] is not None:'),
+    ("2 度目の --groups で上書きする", '            if a in ("--focus", "--links", "--groups", "--link-label") and opts[a] is not None:',
+     '            if a in ("--focus", "--links", "--link-label") and opts[a] is not None:'),
     ("--groups のオブジェクトでない JSON を通す", "    if not isinstance(data, dict):\n        return [], f\"--groups の",
      "    if False:\n        return [], f\"--groups の"),
     ("まとまりから漏れた行を通す", "    if missing:\n        return [], f\"--groups のどのまとまりにも無い",
@@ -725,8 +794,23 @@ MUTATIONS: list[tuple[str, str, str]] = [
     ("まとまりの中を表の順に並べる", "            members.append(by_no[number])\n        out.append((name.strip(), members))",
      "            members.append(by_no[number])\n        out.append((name.strip(), sorted(members, key=rows.index)))"),
     ("表紙に見た目の注記を出さない", "    if note:\n        body += [paragraph", "    if False:\n        body += [paragraph"),
-    ("--links だけでは注記を出さない", "    note = links is not None or groups is not None", "    note = groups is not None"),
-    ("いつも注記を出す", "    note = links is not None or groups is not None", "    note = True"),
+    ("--links だけでは注記を出さない", "    note = (links is not None or groups is not None) and appearance_note",
+     "    note = groups is not None and appearance_note"),
+    ("いつも注記を出す", "    note = (links is not None or groups is not None) and appearance_note", "    note = True"),
+    # `--no-appearance-note`・`--link-label`（#1617）
+    ("注記を消す口を効かせない", "    note = (links is not None or groups is not None) and appearance_note",
+     "    note = links is not None or groups is not None"),
+    ("ラベルを渡しても既定のまま", 'link_paragraph(f"{label}: {link}", 1600, LINK_REL_ID)', 'link_paragraph(f"モック: {link}", 1600, LINK_REL_ID)'),
+    ("ラベルの前後の空白を残す", "LINK_LABEL if label is None else label.strip(), not no_note)", "LINK_LABEL if label is None else label, not no_note)"),
+    ("対の口の無いラベルを通す", "    if label is not None and links_path is None:", "    if False:"),
+    ("空のラベルを通す", '    if label is not None and not INVALID_XML.sub("", label).strip():', "    if False:"),
+    ("空白だけのラベルを通す", '    if label is not None and not INVALID_XML.sub("", label).strip():',
+     '    if label is not None and not INVALID_XML.sub("", label):'),
+    ("対の口の無い注記の口を通す", "    if no_note and links_path is None and groups_path is None:", "    if False:"),
+    ("--groups だけでは注記の口を通さない", "    if no_note and links_path is None and groups_path is None:", "    if no_note and links_path is None:"),
+    ("2 度目の --no-appearance-note を通す", "            if no_note:\n                return None", "            if False:\n                return None"),
+    ("2 度目の --link-label で上書きする", '            if a in ("--focus", "--links", "--groups", "--link-label") and opts[a] is not None:',
+     '            if a in ("--focus", "--links", "--groups") and opts[a] is not None:'),
     ("出力先の親を作らない", "    out.parent.mkdir(parents=True, exist_ok=True)\n", ""),
     # 太字の行（#965）——外すと `**` が文字のまま残る・中に `**` があっても 1 つと読むと 2 つの太字の行が化ける
     ("太字の行を太字にしない", "            bold = MARKDOWN_BOLD_LINE.fullmatch(content)\n",
@@ -810,6 +894,13 @@ def main() -> int:
         # 決定性の観測の陽性対照の前提: 本物の本体の 2 回の生成は、実時計で zip の時刻の刻みをまたいでいる（#1369）
         check(f"本物の本体の決定性の観測は zip の時刻の刻みをまたぐ（実際: {obs.get('crossed_clock')!r}）",
               obs.get("crossed_clock") is True)
+
+        # 注記の文と口の原本（`references/spec-scope.md` の「見た目」。#1082・#1617）——本体の写しと原本が食い違わない・原本が口を名指す
+        scope = (REAL_REPO / "plugins" / "spec-loop" / "references" / "spec-scope.md").read_text(encoding="utf-8")
+        check("spec-scope.md の「見た目」に注記の文（本体の APPEARANCE_NOTE）がある", f"「{load(SCRIPT).APPEARANCE_NOTE}」" in scope)
+        check("spec-scope.md の「見た目」が注記を出さない口とラベルの口を名指す",
+              "`qa-to-pptx.py --no-appearance-note`" in scope and "`--link-label`" in scope)
+        check("spec-scope.md の「見た目」が表に列のある決定を見た目から外す", "**表に列のある決定は見た目ではない**" in scope)
 
         print("\n確認中が 0 件・一覧が 2 枚に割れる")
         mod = load(SCRIPT)

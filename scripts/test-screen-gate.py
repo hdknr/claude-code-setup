@@ -18,6 +18,8 @@
 5. **ファイルを書かない**——正本・走らせた場所・プラグインの写し（`__pycache__` を含む。`-B` を付けずに走らせる）。
 6. **req-loop が読む起票の候補**（#1100）——画面の表のセル・散文の仕様書に Q&A の番号を添えていない未決定の印があれば、出力に
    `screen-spec: 起票の候補: <場所>: <値>` の行が出る（本物の screen-spec）。**陰性対照: 番号を添えた印（`未定（Q-R-002）`）は起票の候補に出ない**。
+7. **デザインの表だけの正本を画面の表のある正本と読まない**（#1617）——spec-loop の行の単位で重ねる表の一覧に載るデザインの表（`requirements/design/data/`）
+   だけがある正本で、未決定の印を置いても画面の関門は何も出さずに 0、条件 1 も `--docs` なしで 0（陽性対照: 一覧の表を全部画面の表と読む変異で赤になる）。
 
 **このテストは実環境を触らない。** 試料はすべて一時ディレクトリに書き、`HOME` を一時ディレクトリにし、`CLAUDE_CONFIG_DIR`・`SPEC_LOOP_SCREEN_SPEC`・
 `SCREEN_SPEC_SPEC_LOOP`・`PYTHONDONTWRITEBYTECODE` を外す（試料が名指すときだけ一時ディレクトリの値を渡す）。
@@ -108,6 +110,9 @@ REMOVED_NOTE = plus(NONE, **{"v1__requirements__screens__note.md": "# メモ\n\n
                              "v2__spec__rules.md": "# 業務ルール\n\n受注は登録できる。v2\n"})
 WIREFRAME_ONLY = plus(NONE, **{"v1__requirements__screens__wireframes__order-list.drawio": "<mxfile>未定</mxfile>\n"})
 PROSE_ONLY = plus(NONE, **{"v1__requirements__screens__order-list.md": "# S-001 受注一覧\n\n並び方は未定\n"})
+# デザインの表だけ（#1617）——spec-loop の行の単位で重ねる表の一覧に載るが、画面の表ではない。未決定の印を置いても画面の関門は数えない
+DESIGN_ONLY = plus(NONE, **{"v1__requirements__design__data__components.csv": "部品ID,名前,根拠\nCMP-001,Button,未定（Q-R-002）\n",
+                            "v1__requirements__design__data__component-specs.csv": "番号,部品ID,状態,根拠\nCS-001,CMP-001,通常,Q-R-002\n"})
 UNNUMBERED = changed(t.S, "受注を探す", "未定")
 UNNUMBERED_PROSE = changed(t.LIST_MD, "## 3. レイアウト\n\n<!-- screen-spec: 表 -->", "## 3. レイアウト\n\n<!-- screen-spec: 表 -->\n\n並び方は 未定")
 HEADER_CHANGED = plus(GOOD, **{"v2__requirements__screens__data__screens.csv": t.S_HEAD.replace(",根拠\n", ",根拠,備考\n")
@@ -174,6 +179,7 @@ CASES = [
     Case("画面の表を removed.csv で消した: 何も出さずに 0", "alone", REMOVED_NOTE, 0, empty=True),
     Case("ワイヤーフレームだけの screens/ は画面の表でない: 何も出さずに 0", "alone", WIREFRAME_ONLY, 0, empty=True),
     Case("散文だけの screens/ は画面の表でない: 何も出さずに 0", "alone", PROSE_ONLY, 0, empty=True),
+    Case("デザインの表だけの正本は画面の表でない: 何も出さずに 0", "alone", DESIGN_ONLY, 0, empty=True),
     Case("画面の表があって screen-spec が無い: 4", "alone", GOOD, 4, "画面の表があるのに screen-spec が見つからない"),
     Case("画面の表の未定: 1（screen-spec あり）", "sibling", UNDECIDED, 1, "requirements/screens/data/screens.csv:2: 未決定の印 未定"),
     Case("画面の表の未定: screen-spec が無くても 1（4 より強い）", "alone", UNDECIDED, 1, "screen-spec が見つからない"),
@@ -210,6 +216,7 @@ CASES = [
     Case("条件 1: 画面の表が無い正本は --docs なしで 0", "alone", NONE, 0, "条件 1 を満たす", script="exit"),
     Case("条件 1: 画面の表が無い正本は --docs ありで 0（出力は --docs なしと同じ）", "alone", NONE, 0, "条件 1 を満たす", script="exit-docs"),
     Case("条件 1: ワイヤーフレームだけの screens/ は --docs なしでも 0", "alone", WIREFRAME_ONLY, 0, "条件 1 を満たす", script="exit"),
+    Case("条件 1: デザインの表だけの正本は --docs なしでも 0", "alone", DESIGN_ONLY, 0, "条件 1 を満たす", script="exit"),
     Case("条件 1: 画面の表があるのに --docs が無い: 2", "sibling", GOOD, 2, "画面の表があるのに --docs が無い", script="exit"),
     Case("条件 1: 画面の表があって screen-spec が無い: 2", "alone", GOOD, 2, "screen-spec が見つからない", script="exit-docs"),
     Case("条件 1: 正しい表と本物の screen-spec: 0", "sibling", GOOD, 0, "画面の関門を通る", script="exit-docs"),
@@ -327,6 +334,8 @@ MUTATIONS = [
     ("表の無い screens/ も画面の表と見る", GATE, "    return any((root / table).is_file() for table in TABLES)",
      "    return any((root / table).is_file() for table in TABLES) or (root / SCREENS_DIR).is_dir()",
      "条件 1: ワイヤーフレームだけの screens/ は --docs なしでも 0"),
+    ("一覧の表を全部画面の表と読む", GATE, "TABLES = tuple(versions.ROW_TABLES)", "TABLES = tuple(versions.ALL_ROW_TABLES)",
+     "デザインの表だけの正本は画面の表でない: 何も出さずに 0"),
     ("重ね合わせの誤りを見ない", GATE, "    if problems:\n        return EXIT_FAIL, problems",
      "    if False:\n        return EXIT_FAIL, problems", "版の間で画面の表の見出し行が違う: 1（重ね合わせ）"),
     ("screen-spec の出力を写さない", GATE, '    lines = [f"screen-spec: {line}" for line in (proc.stdout + proc.stderr).splitlines()]',

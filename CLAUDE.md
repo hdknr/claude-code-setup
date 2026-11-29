@@ -106,7 +106,7 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
       **見つからない・タグが無い・形式の版が範囲の外は 4（判定できなかった）、求めた層が無いのは 3（無い）**。層の中身（先頭 3 列 `ID,要約,リンク` より後ろ）は解釈しない。決まりの原本は `references/external-profile.md`、守る／守らないは docstring を正とする。テストは `scripts/test-external-profile.py`）
     - `scripts/qa-to-pptx.py` - Q&A 表からレビュー会用の PPTX を作る（**標準ライブラリのみ**。
       列の定数は `check-qa-csv.py` から読み込む——写しを増やさない。**`--links` で質問ごとのリンク（画面の表から作るモックの `#screen=`）を外から受けて質問の頁に載せ、
-      渡さなければ前と同じバイト**——#1100。**`--groups` で質問のまとめ方（画面ごと・テーマ）を外から受けて並べ、`--groups`・`--links` のときは表紙に見た目の注記**——#1082。テストは
+      渡さなければ前と同じバイト**——#1100。**`--groups` で質問のまとめ方（画面ごと・テーマ）を外から受けて並べ、`--groups`・`--links` のときは表紙に見た目の注記**——#1082。**注記は `--no-appearance-note` で出さず、リンクのラベル（既定 `モック`）は `--link-label` で変える**——#1617。テストは
       `scripts/test-qa-to-pptx.py`）
     - `scripts/review-meeting.py` - **モックと Q&A 表で進めるレビュー会の機械で決まる部分**（#1082）——会の記録（`reviews/<日付>/notes.csv`。版の外で、サインオフで比べない）を読んで回答の候補と指摘を出し（`notes`。**何も書かない**——回答は req-loop が利用者に確かめてから書く）、
       指摘の振り分け（`triage.json`）を検査して `確認中`・`未回答` の行として起票し（`rows`。**指摘を 1 件も落とさない**・起票元にレビュー会の日付・質問の文に対象の番号）、資料に載る質問を画面の表の逆引きで画面ごとにまとめる（`groups`。`qa-to-pptx.py --groups` に渡す）。
@@ -234,7 +234,7 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
       `check` はスキルが書いた分け方（`build/scaffold-estimate.json`。`red`・`acceptance`・`neither`）の形と網羅を確かめて件数と割合を数え、どちらにもできないケースを名指しする。**どれに分けるかは判断でスキルが決め、機械は決めない。
       止める割合の線は決めていない**（理由は `references/spec-ir.md` の「書き起こす前の見積もり」）。ケースの数え方は `scaffold.py` の `spec_case_rows` を読み込む——写さない。何も書かない。守る／守らないは docstring を正とする。テストは `scripts/test-scaffold-estimate.py`）
     - `scripts/merge-versions.py` - バージョンアップの版（`docs/v<n>/`。v2 以降は差分だけ）を重ねて、ある版の時点の全体を作る
-      （#261。決まりは `references/versions.md`。**印 `.merged-versions` の無い出力先は消さない**。
+      （#261。決まりは `references/versions.md`。**印 `.merged-versions` の無い出力先は消さない**。**行の単位で重ねる表は画面の表とデザインの表（`requirements/design/data/` の 5 つ。#1617）で、連鎖は親の種類ごと（`ROW_PARENTS`）。`ROW_TABLES` は画面の表だけのまま（古い screen-spec の生成器が全部を画面の表として回す）で、全部は `ALL_ROW_TABLES`**。
       `scaffold.py` と `check-signoff.py` もここの関数で重ね・版を見つける——写しを作らない。
       テストは `scripts/test-merge-versions.py`）
     - `scripts/diff-versions.py` - ある版が前の版から何を足し・変え・消したかを、**前の版の時点の全体との比較**で出す

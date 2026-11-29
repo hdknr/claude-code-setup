@@ -10,6 +10,8 @@
    `removed.csv` の理由が付く。**出力の全行を期待値と突き合わせる。**
    **行の単位で重ねる画面の表（#1091）は画面・項目・遷移の行の単位で出す**——v2 に画面を 1 つ足すとその 1 画面だけが追加、
    画面を消すと連鎖で消えた項目・遷移も削除（消した画面の理由を添える）。表の無い正本では種類の行そのものを出さない（上の期待値のまま）。
+   **デザインの表（#1617）も種類（トークン・部品・部品の仕様・パターン・規則）ごとに鍵の単位で出し、表のある種類だけを出す**——部品を消して連鎖で消えた
+   部品の仕様の削除には、消した部品の理由を添える（親の種類の理由だけを見る）。
 2. **同じ中身を置き直しただけのものは変更に数えない。**
 3. **v1 は前の版が無いので全部が追加。**
 4. **比べる相手は直前の版の時点の全体**——3 版あるとき、v3 の差分に v2 の変更・削除は出ず、`--version 2` の差分に v3 は出ない。
@@ -124,6 +126,26 @@ SCREENS_DROP_EXPECTED = V2_EXPECTED + """画面: 追加 0・変更 1・削除 1
   削除 T-001（理由: 画面 S-002 を消した: 詳細を一覧に統合した）
   削除 T-002（理由: 画面 S-002 を消した: 詳細を一覧に統合した）
 """
+# 行の単位で重ねるデザインの表（#1617）。v1 に部品 2・部品の仕様 2・トークン 1。v2 で部品 CMP-001 を消し（指す仕様 CS-001 が連鎖で消える）、
+# トークンを 1 つ変え、規則の表を初めて置く。パターンの表はどちらの版にも無い——その種類の行は出ない。画面の表も無い——画面・項目・遷移の行は出ない
+DD = "requirements/design/data/"
+DESIGN_V1 = {
+    f"v1/{DD}components.csv": "部品ID,名前,表示名,根拠\nCMP-001,Button,ボタン,Q-001\nX-9,Dialog,ダイアログ,Q-001\n",
+    f"v1/{DD}component-specs.csv": "番号,部品ID,状態,根拠\nCS-001,CMP-001,通常,Q-001\nCS-002,X-9,通常,Q-001\n",
+    f"v1/{DD}tokens.csv": "トークン,値,根拠\ncolor.blue.600,#0055ff,Q-001\n",
+}
+DESIGN_DROP = {**V1, **V2, **DESIGN_V1, f"v2/{DD}tokens.csv": "トークン,値,根拠\ncolor.blue.600,#0044ee,Q-004\n",
+               f"v2/{DD}rules.csv": "規則ID,対象,規則,根拠\nRUL-001,全体,です・ます,Q-004\n",
+               "v2/removed.csv": V2["v2/removed.csv"] + "部品,CMP-001,ボタンを統合した\n"}
+DESIGN_DROP_EXPECTED = V2_EXPECTED + """トークン: 追加 0・変更 1・削除 0
+  変更 color.blue.600
+部品: 追加 0・変更 0・削除 1
+  削除 CMP-001（理由: ボタンを統合した）
+部品の仕様: 追加 0・変更 0・削除 1
+  削除 CS-001（理由: 部品 CMP-001 を消した: ボタンを統合した）
+規則: 追加 1・変更 0・削除 0
+  追加 RUL-001
+"""
 V3 = {
     # v3 は v2 で変えた b.md をさらに変え、v2 で足した F-003 を消す
     "v3/requirements/b.md": "b3\n",
@@ -158,6 +180,11 @@ CASES: list[tuple[str, dict | None, list[str], Callable[[Result], bool]]] = [
     # 画面の表（#1091）——1 画面足すと、その 1 画面だけが追加。表は「ファイル」に出ない
     ("画面を 1 つ足すとその画面だけが追加", SCREENS_ADD, [], lambda r: r.code == 0 and r.output == SCREENS_ADD_EXPECTED),
     ("画面を消すと項目と遷移も削除", SCREENS_DROP, [], lambda r: r.code == 0 and r.output == SCREENS_DROP_EXPECTED),
+    # デザインの表（#1617）——種類ごとに鍵の単位で出る・表のある種類だけ・連鎖で消えた仕様の行に消した部品の理由
+    ("デザインの表は種類ごとに鍵の単位で出る", DESIGN_DROP, [], lambda r: r.code == 0 and r.output == DESIGN_DROP_EXPECTED),
+    ("v1 のデザインの表は全部が追加", DESIGN_DROP, ["--version", "1"],
+     lambda r: r.code == 0 and "部品: 追加 2・変更 0・削除 0\n  追加 CMP-001\n  追加 X-9\n" in r.output
+     and "部品の仕様: 追加 2・変更 0・削除 0" in r.output and "規則:" not in r.output and "パターン:" not in r.output),
     ("v1 の画面は全部が追加", SCREENS_ADD, ["--version", "1"],
      lambda r: r.code == 0 and "画面: 追加 3・変更 0・削除 0\n  追加 S-001 一覧\n" in r.output and "遷移: 追加 3・変更 0・削除 0" in r.output),
     ("v3 は v2 の時点と比べる", {**V1, **V2, **V3}, [],
@@ -224,7 +251,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
      "            diff.changes[kind] = []", "画面を 1 つ足すとその画面だけが追加"),
     ("表が無くても画面の種類を出す", "        if path in before.headers or path in now.headers:", "        if True:",
      "3 種の追加・変更・削除"),
-    ("連鎖で消えた行に理由を添えない", "            if not change.reason and refs.get(kind):", "            if False:",
+    ("連鎖で消えた行に理由を添えない", "            if not change.reason and parent is not None and refs.get(kind):", "            if False:",
      "画面を消すと項目と遷移も削除"),
     ("画面の名前を添えない", '        return value.get("画面名", "").strip()', '        return ""', "画面を 1 つ足すとその画面だけが追加"),
     ("ファイルを比べない", "    diff.changes[merge_versions.KIND_FILE] = compare_maps(compared_files(before), compared_files(now))",

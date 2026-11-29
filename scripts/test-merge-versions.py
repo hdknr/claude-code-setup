@@ -44,11 +44,15 @@
    書いている途中の想定外の例外でも書きかけを残さない。前の出力を消そうとして上がった例外も入口が 2 にする
    （トレースバックの 1 にしない）。`-OO`（docstring が無い）で引数なしに呼んでも使い方の誤りとして 2（#286）。
 6. **リポジトリの外で単体で動く**——プラグインの `scripts/` を一時ディレクトリに写し、`python3 -I` で走らせる。
-7. **決まりの写しがずれていない**——本体の定数が `references/versions.md` と一致する。**行の単位で重ねる表の一覧（パス・種類・鍵の列・画面を指す列）も**（#1091）。
+7. **決まりの写しがずれていない**——本体の定数が `references/versions.md` と一致する。**行の単位で重ねる表の一覧（パス・種類・鍵の列・親を指す列・親の種類）も**（#1091・#1617）。
 10. **行の単位で重ねる画面の表**（#1091）——v2 に `screens.csv` の行を 1 つだけ置くと v1 の画面が残る（陽性対照: 一覧から外す変異で、
    ファイルの単位で重なって v1 の画面が消える）・置き換えは前の位置に・画面を消すと項目と遷移も消える・表の形の誤りは 1。
 11. **成果物の表はファイルの単位で重なる**（#1090）——v2 に v1 の行を 1 つ外した `features.csv` を置くと、重ねた表は v2 の表そのもの
    （外した行は残らない。陽性対照: 行の単位で重ねる表の一覧に `features.csv` を足す変異で、外した行が残る）。
+12. **行の単位で重ねるデザインの表**（#1617）——`requirements/design/data/` の 5 つの表が行の単位で重なる（陽性対照: 一覧から外す変異でファイルの単位に戻る）・
+   置き換えは前の位置に・`removed.csv` の 5 種類で消える・部品を消すと部品の仕様も消える（パターン・規則の複数の値のセルは連鎖させない）・
+   **種類をまたいで連鎖しない**（画面と部品が同じ文字列の鍵を持つ試料で、片方を消してももう片方を指す行は残る）・見出し行の誤りの文言は表の親の種類で言う。
+   **spec-loop のプラグインがデザインシステムのプラグインの名前（`design-system`・`design_system`）を持たない**（植えると見つかる陽性対照つき）。
 
 **このテストは実環境を触らない。** 試料はすべて一時ディレクトリに書く。
 
@@ -185,6 +189,47 @@ def keys(r: "Result", name: str) -> list[str]:
     return [line.split(",")[0] for line in r.text(SD + name).splitlines()[1:]]
 
 
+# 行の単位で重ねるデザインの表（#1617）。v1 にトークン 2・部品 2・部品の仕様 3（CMP-001 に 2 行）・パターン 1・規則 1
+DD = "requirements/design/data/"
+TOKENS_HEAD = "トークン,層,種類,値,説明,根拠\n"
+COMPONENTS_HEAD = "部品ID,名前,表示名,根拠\n"
+SPECS_HEAD = "番号,部品ID,バリエーション,状態,根拠\n"
+PATTERNS_HEAD = "パターンID,名前,使う部品,根拠\n"
+RULES_HEAD = "規則ID,区分,対象,規則,根拠\n"
+DESIGN_V1 = {
+    f"v1/{DD}tokens.csv": TOKENS_HEAD + "color.blue.600,基本,color,#0055ff,青,Q-001\ncolor.text.primary,意味,color,{color.blue.600},本文,Q-001\n",
+    f"v1/{DD}components.csv": COMPONENTS_HEAD + "CMP-001,Button,ボタン,Q-001\nCMP-002,DataTable,表,Q-002\n",
+    f"v1/{DD}component-specs.csv": SPECS_HEAD + "CS-001,CMP-001,primary,通常,Q-001\nCS-002,CMP-001,primary,無効,Q-001\n"
+                                   "CS-003,CMP-002,標準,通常,Q-002\n",
+    f"v1/{DD}patterns.csv": PATTERNS_HEAD + "PAT-001,確認ダイアログ,CMP-001,Q-001\n",
+    f"v1/{DD}rules.csv": RULES_HEAD + "RUL-001,使い方,CMP-001,主ボタンは 1 つ,Q-001\n",
+}
+
+
+def with_design(*removed: str, **v2: str) -> dict[str, str]:
+    """MAIN と v1 のデザインの表に、v2 の表（キーワードはファイル名の `-` を `_` にしたもの）と removed.csv の行を足す。"""
+    tree = {**MAIN, **DESIGN_V1, **{f"v2/{DD}{name.replace('_', '-')}.csv": text for name, text in v2.items()}}
+    if removed:
+        tree["v2/removed.csv"] = REMOVED_HEAD + "ファイル,requirements/b.md,要件から外した\n" + "".join(removed)
+    return tree
+
+
+def dkeys(r: "Result", name: str) -> list[str]:
+    return [line.split(",")[0] for line in r.text(DD + name).splitlines()[1:]]
+
+
+# 種類をまたいで連鎖しないことを見る試料（#1617）——画面と部品が同じ文字列の鍵 X-1 を持ち、項目と部品の仕様がそれを指す
+CROSS = {**MAIN, f"v1/{SD}screens.csv": SCREENS_HEAD + "X-1,一覧,list,Q-001\n",
+         f"v1/{SD}screen-items.csv": ITEMS_HEAD + "I-001,X-1,名前,Q-001\n",
+         f"v1/{DD}components.csv": COMPONENTS_HEAD + "X-1,Button,ボタン,Q-001\n",
+         f"v1/{DD}component-specs.csv": SPECS_HEAD + "CS-001,X-1,primary,通常,Q-001\n"}
+
+
+def cross(removed: str, **v2: str) -> dict[str, str]:
+    return {**CROSS, **{f"v2/{path}": text for path, text in v2.items()},
+            "v2/removed.csv": REMOVED_HEAD + "ファイル,requirements/b.md,要件から外した\n" + removed}
+
+
 class Result:
     def __init__(self, code: int, output: str, tree: dict[str, bytes] | None, preexisting: str | None = None,
                  again: dict[str, bytes] | None = None, docs_intact: bool = True, leftover: list[str] | None = None,
@@ -317,6 +362,45 @@ CASES: list[tuple[str, dict, str, list[str], Callable[[Result], bool]]] = [
      lambda r: refused(r, "同じ版で置きつつ消している: S-004")),
     ("画面の表の綴り違い", {**MAIN, **SCREENS_V1, f"v2/{SD}Screens.csv": SCREENS_HEAD + "S-004,設定,setting,Q-003\n"}, "none", [],
      lambda r: refused(r, "requirements/screens/data/screens.csv と大文字小文字・Unicode の正規化だけ違う名前は置かない")),
+    # 行の単位で重ねるデザインの表（#1617）。1 つ目は受入基準 1 の陽性対照の相手——一覧から外すとファイルの単位で重なり、v1 の行が消える
+    ("デザインの表を行の単位で重ねる",
+     with_design(tokens=TOKENS_HEAD + "color.red.600,基本,color,#ff0000,赤,Q-003\n", components=COMPONENTS_HEAD + "CMP-003,Dialog,ダイアログ,Q-003\n",
+                 component_specs=SPECS_HEAD + "CS-004,CMP-003,標準,通常,Q-003\n", patterns=PATTERNS_HEAD + "PAT-002,一覧の送り方,CMP-002,Q-003\n",
+                 rules=RULES_HEAD + "RUL-002,文言,全体,です・ます,Q-003\n"),
+     "none", [],
+     lambda r: main_case(r) and dkeys(r, "tokens.csv") == ["color.blue.600", "color.text.primary", "color.red.600"]
+     and dkeys(r, "components.csv") == ["CMP-001", "CMP-002", "CMP-003"] and dkeys(r, "component-specs.csv") == ["CS-001", "CS-002", "CS-003", "CS-004"]
+     and dkeys(r, "patterns.csv") == ["PAT-001", "PAT-002"] and dkeys(r, "rules.csv") == ["RUL-001", "RUL-002"]
+     and r.text(DD + "tokens.csv").startswith(TOKENS_HEAD) and "{color.blue.600}" in r.text(DD + "tokens.csv")),
+    ("デザインの表の置き換えは前の位置に", with_design(components=COMPONENTS_HEAD + "CMP-003,Dialog,ダイアログ,Q-003\nCMP-001,Button v2,ボタン,Q-003\n"),
+     "none", [], lambda r: made(r) and dkeys(r, "components.csv") == ["CMP-001", "CMP-002", "CMP-003"]
+     and "CMP-001,Button v2,ボタン,Q-003" in r.text(DD + "components.csv") and "CMP-001,Button,ボタン" not in r.text(DD + "components.csv")),
+    ("--upto 1 は v1 のデザインの表だけ", with_design(components=COMPONENTS_HEAD + "CMP-003,Dialog,ダイアログ,Q-003\n"), "none", ["--upto", "1"],
+     lambda r: made(r) and dkeys(r, "components.csv") == ["CMP-001", "CMP-002"]),
+    # 部品を消すと、その部品を指す部品の仕様の行も消える（#1617 で決めた——画面と項目の前例と同じ）。複数の値のセル（使う部品・対象）は連鎖させない
+    ("部品を消すと部品の仕様も消える", with_design("部品,CMP-001,ボタンを統合した\n"), "none", [],
+     lambda r: main_case(r) and dkeys(r, "components.csv") == ["CMP-002"] and dkeys(r, "component-specs.csv") == ["CS-003"]
+     and dkeys(r, "patterns.csv") == ["PAT-001"] and dkeys(r, "rules.csv") == ["RUL-001"] and dkeys(r, "tokens.csv") == ["color.blue.600", "color.text.primary"]),
+    ("デザインの表の行を種類ごとに消す", with_design("トークン,color.blue.600,x\n", "部品の仕様,CS-002,x\n", "パターン,PAT-001,x\n", "規則,RUL-001,x\n"),
+     "none", [], lambda r: made(r) and dkeys(r, "tokens.csv") == ["color.text.primary"] and dkeys(r, "component-specs.csv") == ["CS-001", "CS-003"]
+     and dkeys(r, "components.csv") == ["CMP-001", "CMP-002"] and dkeys(r, "patterns.csv") == [] and dkeys(r, "rules.csv") == []),
+    ("消した部品を指す部品の仕様を同じ版で置く", with_design("部品,CMP-002,x\n", component_specs=SPECS_HEAD + "CS-004,CMP-002,標準,ホバー,Q-003\n"),
+     "none", [], lambda r: refused(r, "同じ版で消した部品 CMP-002 を指す部品の仕様 CS-004 を置いている（部品を消すと、指す部品の仕様も消える）")),
+    # 種類をまたいで連鎖しない（#1617）——部品 X-1 を消しても画面 X-1 を指す項目は残り、画面 X-1 を消しても部品 X-1 を指す仕様は残る
+    ("部品を消しても同じ文字列の画面の項目は残る", cross("部品,X-1,x\n"), "none", [],
+     lambda r: made(r) and keys(r, "screen-items.csv") == ["I-001"] and dkeys(r, "component-specs.csv") == []),
+    ("画面を消しても同じ文字列の部品の仕様は残る", cross("画面,X-1,x\n"), "none", [],
+     lambda r: made(r) and keys(r, "screen-items.csv") == [] and dkeys(r, "component-specs.csv") == ["CS-001"]),
+    ("部品を消した版で同じ文字列の画面を指す項目を置ける", cross("部品,X-1,x\n", **{f"{SD}screen-items.csv": ITEMS_HEAD + "I-002,X-1,電話,Q-003\n"}),
+     "none", [], lambda r: made(r) and keys(r, "screen-items.csv") == ["I-001", "I-002"]),
+    ("部品の仕様の表に部品を指す列が無い", {**MAIN, f"v1/{DD}component-specs.csv": "番号,状態,根拠\nCS-001,通常,Q-001\n"}, "none", [],
+     lambda r: refused(r, "見出し行に 部品ID の列が無い（行の鍵・部品を指す列。references/versions.md）")),
+    ("トークンの表に鍵の列が無い", {**MAIN, f"v1/{DD}tokens.csv": "層,値\n基本,#000\n"}, "none", [],
+     lambda r: refused(r, "見出し行に トークン の列が無い（行の鍵。references/versions.md）")),
+    ("無い部品を消す", with_design("部品,CMP-009,x\n"), "none", [], lambda r: refused(r, "前の版までに無いものを消そうとしている: 部品 CMP-009")),
+    ("デザインの表をファイルとして消す", with_design(f"ファイル,{DD}rules.csv,x\n"), "none", [], lambda r: refused(r, "はファイルとしては消せない")),
+    ("デザインの表の見出しが前の版と違う", with_design(patterns="パターンID,名前,根拠\nPAT-002,x,Q-003\n"), "none", [],
+     lambda r: refused(r, "見出し行が前の版と違う")),
     ("3 つ目の版を順に重ねる", {**MAIN, "v3/requirements/a.md": "A3\n", "v3/requirements/b.md": "B3\n"}, "none", [],
      lambda r: made(r) and r.text("requirements/a.md") == "A3\n" and r.text("requirements/b.md") == "B3\n"),
     ("--upto 1 は v1 だけ", MAIN, "none", ["--upto", "1"],
@@ -610,7 +694,18 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
      "            table = self.tables.setdefault(path, {})\n            [table.pop(k, None) for k in rows]\n            table.update(rows)\n",
      "画面の表の置き換えは前の位置に"),
     ("画面を消しても項目・遷移を消さない", "                rows.pop(key)\n", "                rows.get(key)\n", "画面を消すと項目と遷移も消える"),
-    ("画面を指す列の片方だけ見る", "dropped for ref in refs)]:", "dropped for ref in refs[:1])]:", "画面を消すと項目と遷移も消える"),
+    ("画面を指す列の片方だけ見る", "row[ref] in gone for ref in refs)]:", "row[ref] in gone for ref in refs[:1])]:", "画面を消すと項目と遷移も消える"),
+    # デザインの表（#1617）
+    ("デザインの表をファイルの単位で重ねる", '    DESIGN_DATA + "components.csv": (KIND_COMPONENT, "部品ID", ()),\n', "", "デザインの表を行の単位で重ねる"),
+    ("デザインの表を全部の一覧に足さない", "ALL_ROW_TABLES = {**ROW_TABLES, **DESIGN_TABLES}", "ALL_ROW_TABLES = dict(ROW_TABLES)", "デザインの表を行の単位で重ねる"),
+    ("部品を消しても仕様を消さない", "KIND_COMPONENT_SPEC: KIND_COMPONENT}", "}", "部品を消すと部品の仕様も消える"),
+    ("連鎖を種類で分けない", "            gone = dropped.get(ROW_PARENTS.get(kind), set())\n",
+     "            gone = set().union(*dropped.values())\n", "部品を消しても同じ文字列の画面の項目は残る"),
+    ("置きつつ消すの連鎖を種類で分けない", "            gone = dropped.get(parent, set())\n",
+     "            gone = set().union(*dropped.values())\n", "部品を消した版で同じ文字列の画面を指す項目を置ける"),
+    ("見出しの誤りの親を画面に決め打つ", "ROW_PARENTS.get(kind, kind if kind in ROW_PARENTS.values() else None))", "KIND_SCREEN)",
+     "部品の仕様の表に部品を指す列が無い"),
+    ("連鎖の無い表にも親を指す列を言う", '+ (f"・{family}を指す列" if family else "")', '+ f"・{family}を指す列"', "トークンの表に鍵の列が無い"),
     ("消した画面を指す行を置くのを見ない", "                if hit is not None:\n", "                if False:\n", "消した画面を指す項目を同じ版で置く"),
     ("画面の表の見出しの違いを見ない", "if path in self.headers and read[0] != self.headers[path]:", "if False:", "画面の表の見出しが前の版と違う"),
     ("画面の表の鍵の列を見ない", "    if missing:\n", "    if False:\n", "遷移の表に画面を指す列が無い"),
@@ -1209,13 +1304,30 @@ def check_reference() -> None:
           "**" + "・".join(f"`{path}`" for path in module.STRUCTURED) + " はファイルとしては消せない**" in text)
     check("重ねる置き場所が versions.md と違う",
           "（" + "・".join(f"`{a}/`" for a in module.AREAS) + "）" in text)
-    # 行の単位で重ねる表の一覧（#1091 の受入基準 4）——パス・種類・鍵の列・画面を指す列
+    # 行の単位で重ねる表の一覧（#1091 の受入基準 4・#1617）——パス・種類・鍵の列・親を指す列・親の種類
     rows_section = text.split("### 行の単位で重ねる表", 1)[1].split("\n### ", 1)[0]
-    listed = {}
-    for path, kind, key, refs in re.findall(r"^\| `([^`]+)` \| `([^`]+)` \| `([^`]+)` \| ([^|]+) \|$", rows_section, re.M):
+    listed, parents = {}, {}
+    for path, kind, key, refs, parent in re.findall(r"^\| `([^`]+)` \| `([^`]+)` \| `([^`]+)` \| ([^|]+) \| ([^|]+) \|$", rows_section, re.M):
         listed[path] = (kind, key, tuple(re.findall(r"`([^`]+)`", refs)))
-    check("行の単位で重ねる表の一覧が versions.md と違う", listed == module.ROW_TABLES, f"{listed} vs {module.ROW_TABLES}")
+        named = re.findall(r"`([^`]+)`", parent)
+        if named:
+            parents[kind] = named[0]
+    check("行の単位で重ねる表の一覧が versions.md と違う", listed == module.ALL_ROW_TABLES, f"{listed} vs {module.ALL_ROW_TABLES}")
+    # `ROW_TABLES` は画面の表の 3 つだけ（screen-spec 0.13.0 以前の生成器が全部を画面の表として回す。#1617 の /code-review 1 パス目）
+    check("ROW_TABLES に画面の表のほかが載っている（古い screen-spec の生成器が止まる）",
+          list(module.ROW_TABLES) == [p for p in module.ALL_ROW_TABLES if p.startswith(module.SCREENS_DATA)]
+          and all(p.startswith(module.SCREENS_DATA) for p in module.ROW_TABLES))
+    check("ALL_ROW_TABLES が画面の表とデザインの表を合わせたものでない",
+          module.ALL_ROW_TABLES == {**module.ROW_TABLES, **module.DESIGN_TABLES} and all(p.startswith(module.DESIGN_DATA) for p in module.DESIGN_TABLES))
+    check("連鎖の親の種類が versions.md と違う", parents == module.ROW_PARENTS, f"{parents} vs {module.ROW_PARENTS}")
+    check("親を指す列を持つ表と、親の種類を持つ表が食い違う",
+          {kind for kind, _, refs in module.ALL_ROW_TABLES.values() if refs} == set(module.ROW_PARENTS))
+    check("連鎖の親の種類が一覧の種類に無い", all(p in module.ROW_KINDS for p in module.ROW_PARENTS.values()))
     check("行の単位で重ねる表の種類が removed.csv の種類に無い", all(k in module.KINDS for k in module.ROW_KINDS))
+    check("画面の表の種類（SCREEN_ROW_KINDS）が requirements/screens/data/ の表の種類と違う",
+          module.SCREEN_ROW_KINDS == [kind for path, (kind, _, _) in module.ALL_ROW_TABLES.items() if path.startswith(module.SCREENS_DATA)])
+    check("versions.md が、画面の表だけの ROW_TABLES と全部の ALL_ROW_TABLES を名指さない",
+          "`ROW_TABLES`" in rows_section and "`ALL_ROW_TABLES`" in rows_section)
     check("出力先の印が versions.md と違う", f"（`{module.MARKER}`）" in text)
     check("removed.csv の名前が versions.md と違う", f"### 削除（`{module.REMOVED}`）" in text)
     # 形式検査のモデルの判別（#908）。照合・差分・仕様書・未決定の印の 4 本が読む 1 箇所なので、ここで真理値を当てる
@@ -1227,10 +1339,47 @@ def check_reference() -> None:
         check(f"is_formal({path!r}) が {expected} でない", module.is_formal(path) is expected)
 
 
+# spec-loop のプラグインに現れてはならない、デザインシステムのプラグインの名前（#1617。spec-loop はそのプラグインに依存しない——
+# 表のパスと種類だけを持つ）。関門の口（#1620）を入れるときだけ例外を足す
+DESIGN_SYSTEM_NAMES = re.compile(r"design[-_]system", re.IGNORECASE)
+DESIGN_SYSTEM_ALLOWED: tuple[str, ...] = ()
+
+
+def design_system_mentions(plugin: Path) -> list[str]:
+    """spec-loop のプラグインのテキストのファイルのうち、デザインシステムのプラグインの名前を持つ所（相対パス:行）。docstring・コメントも数える。"""
+    hits = []
+    for path in sorted(plugin.rglob("*")):
+        if not path.is_file() or "__pycache__" in path.parts:
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (UnicodeDecodeError, OSError):
+            continue
+        rel = path.relative_to(plugin).as_posix()
+        if rel in DESIGN_SYSTEM_ALLOWED:
+            continue
+        hits.extend(f"{rel}:{n}" for n, line in enumerate(text.splitlines(), start=1) if DESIGN_SYSTEM_NAMES.search(line))
+    return hits
+
+
+def check_design_system_name(tmp: Path) -> None:
+    hits = design_system_mentions(SCRIPTS.parent)
+    check("spec-loop のプラグインがデザインシステムのプラグインの名前を持つ", not hits, ", ".join(hits))
+    # 陽性対照: 写しの references/ に名前を植えると見つかる（見張りが空振りしていない）
+    planted = tmp / "planted-spec-loop"
+    assert_in_tmp(planted)
+    shutil.copytree(SCRIPTS.parent / "references", planted / "references")
+    with (planted / "references" / "versions.md").open("a", encoding="utf-8") as f:
+        f.write("\n表を書くのは plugins/design-system である\n")
+    check("デザインシステムのプラグインの名前を植えても見つからない（見張りが空振り）",
+          [h.split(":")[0] for h in design_system_mentions(planted)] == ["references/versions.md"])
+
+
 def main() -> int:
     check_reference()
     with tempfile.TemporaryDirectory(prefix="merge-versions-test-") as tmp:
         tmp_path = Path(tmp)
+        check_design_system_name(tmp_path)
         case_insensitive(tmp_path)
         if os.environ.get(REQUIRE_CASE_FOLD) == "1" and not FOLDS[0]:
             check(f"{REQUIRE_CASE_FOLD}=1 なのに一時ディレクトリ（{tmp_path}）が大文字小文字を区別する（区別しない FS の試料を走らせていない）", False)

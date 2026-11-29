@@ -347,8 +347,8 @@ def changes_section(diff, tag: str) -> list[str]:
     out = [f"## 前の版（v{diff.version - 1}）からの変更", ""]
     out += [f"> `{tag}` の時点の、v{diff.version - 1} までの全体と v{diff.version} までの全体の比較。"
             "同じ中身を置き直しただけのものは載らない。", ""]
-    # 画面の表（画面・項目・遷移。行の単位で重ねる。#1091）は、どちらかの版の全体に表があるときだけ載せる（#1152）。
-    # 表の無い正本は `diff.changes` に画面の種類を持たないので、出力は今と同じバイトのまま
+    # 行の単位で重ねる表（画面・項目・遷移と、デザインの表のトークン・部品・部品の仕様・パターン・規則。#1091・#1617）は、
+    # どちらかの版の全体に表があるときだけ載せる（#1152）。表の無い正本は `diff.changes` にその種類を持たないので、出力は今と同じバイトのまま
     row_kinds = [k for k in diffs.ROW_KINDS if k in diff.changes]
     shown = [*diffs.SHARED_KINDS, *row_kinds]
     out += table(["種類", *diffs.STATUSES], [[k, *(str(diff.count(k, s)) for s in diffs.STATUSES)] for k in shown])
@@ -377,7 +377,7 @@ def changes_section(diff, tag: str) -> list[str]:
         out.append("")
     for kind in row_kinds:
         if diff.changes[kind]:
-            # 鍵（画面ID・番号）・変化・題（画面だけ画面名）・削除の理由。項目・遷移の中身の列は出さない
+            # 鍵（画面ID・番号・部品ID など）・変化・題（画面だけ画面名）・削除の理由。ほかの列の中身は出さない
             out += [f"### {kind}", ""]
             out += table(["鍵", "変化", "題", "削除の理由"],
                          [[c.key, c.status, diffs.label(kind, c) or "—", c.reason or "—"] for c in diff.changes[kind]])
@@ -388,8 +388,8 @@ def changes_section(diff, tag: str) -> list[str]:
 def changes_material(diff, tag: str) -> dict:
     """前の版からの変更を `--pptx` の既定のデザインに渡す形にする（#1289）。`changes_section` と同じ表の値（見出しの行・変化の語・削除の理由）。"""
     qa_kind, feature_kind, file_kind = diffs.SHARED_KINDS
-    screen_kinds = [k for k in diffs.ROW_KINDS if diff.changes.get(k) is not None]
-    listed = [*diffs.SHARED_KINDS, *screen_kinds]
+    table_kinds = [k for k in diffs.ROW_KINDS if diff.changes.get(k) is not None]  # 表がある行の単位の種類（画面・デザイン。#1617）
+    listed = [*diffs.SHARED_KINDS, *table_kinds]
 
     def reason(c) -> str:
         return c.reason or "—"
@@ -409,10 +409,14 @@ def changes_material(diff, tag: str) -> dict:
                         [[c.key, c.status, diffs.label(feature_kind, c) or "—", reason(c)] for c in diff.changes[feature_kind]]))
     if diff.changes[file_kind]:
         details.append((file_kind, ["パス", "変化", "削除の理由"], [[c.key, c.status, reason(c)] for c in diff.changes[file_kind]]))
-    for kind in screen_kinds:
+    for kind in table_kinds:
         if diff.changes[kind]:
+            # 既定のデザインは鍵の列を落とす（`proposal-pptx.py` の `change_slides`）。題を持たないデザインの表の種類は、鍵を題に入れる——
+            # 入れないと「変化」の列しか残らず、どのトークン・部品が変わったか分からない（#1617 の /code-review 1 パス目）。
+            # 画面の表の種類は今のまま（表を登録しない正本の生成物を変えない）
+            untitled = kind not in diffs.merge_versions.SCREEN_ROW_KINDS
             details.append((kind, ["鍵", "変化", "題", "削除の理由"],
-                            [[c.key, c.status, diffs.label(kind, c) or "—", reason(c)] for c in diff.changes[kind]]))
+                            [[c.key, c.status, diffs.label(kind, c) or (c.key if untitled else "—"), reason(c)] for c in diff.changes[kind]]))
     return {"title": f"前の版（v{diff.version - 1}）からの変更", "tag": tag,
             "summary": (["種類", *diffs.STATUSES], [[k, *(str(diff.count(k, st)) for st in diffs.STATUSES)] for k in listed]),
             "details": details}
