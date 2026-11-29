@@ -123,9 +123,11 @@ design-system を patch（原本の下限と決めたことを書き戻す。0.1
 
 ## 関門の進捗（再開点）
 
-- 割り目: 割らない（cruise の周）
-- 関門: まだ
-- 交絡を潰した手順: （差分テストの陽性対照を書く）
+- 割り目（手順 4）: 割らない（cruise の周。訊かない）
+- 1 パス目の指摘対応の起点: `41dfcf2a44ce1e1597230ce95ddca6b5656b4af6`（1 パス目の関門に渡した時点の HEAD）
+- Verifier 1 パス目: 起動（2026-11-29T04:23:40Z）。報告のファイル: `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/gate-1617-verifier-1-20261129T042340Z.md`
+- /code-review 1 パス目: 起動。報告のファイル: `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/gate-1617-code-review-1-20261129T042340Z.md`
+- 交絡を潰した手順: 差分テストの陽性対照——新の写しの `ROW_PARENTS` から遷移を外した変異（遷移の連鎖を外す）を同じ 400 seed に当て、7 件の入力で違いを検出した（変異の無い新では 0 件）。
 
 ## 既知の限界・決着済みの論点
 
