@@ -561,6 +561,11 @@ jobs:
       - name: design-system の生成器（索引・DTCG のトークン・描画キット）のテスト（#1619）
         run: python3 scripts/test-build-outputs.py
 
+      # 本体は plugins/design-system/scripts/build-site.py と templates/mkdocs/design_system_pages.py（本物の spec-loop と並べ、フックは偽の MkDocs の File で呼ぶ。
+      # mkdocs build は CI に無いので回さない——本物の mkdocs build --strict は --mkdocs で手元で回し、結果を PR に貼る）。
+      - name: design-system のドキュメントの頁の生成器とフックのテスト（#1611）
+        run: python3 scripts/test-build-site.py
+
       # 本体は plugins/design-system/scripts/check-design-review.py と check-design-system.py の指摘の表の候補（本物の spec-loop と並べ、関門 design-gate.py まで回す）。
       - name: design-system のレビューの記録の検査と抜ける条件のテスト（#1621）
         run: python3 scripts/test-check-design-review.py

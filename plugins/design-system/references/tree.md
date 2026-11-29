@@ -39,7 +39,7 @@
 │   └── <束の名前>/                 # 手で書く——基盤・画面などの層（下の「モノレポで共存させる」）
 ├── tokens/                         # 生成物（コミット）——DTCG のトークン
 ├── kit/                            # 生成物（コミット）——描画キット
-└── build/design-system/            # 生成物（コミットしない）——ガイドのサイトに差し込む頁の作業場所
+└── build/design-system/            # 生成物（コミットしない）——ガイドのサイトに差し込む頁の作業場所（`scripts/build-site.py`。印 `.design-system-site`）
 ```
 
 含めない構成要素の行は木に現れない（デザインシステムだけのガイドなら `spec-profile/` の下は `<デザインシステムの名前>/` だけ）。
@@ -49,7 +49,7 @@
   **ガイドのリポジトリの `CLAUDE.md` に `正本のディレクトリ: design-system` の行を書き、正本の版を `design-system/v<n>/` に置く**——design-system を使う前提である（口 5。#1620 で入った——`references/spec-loop.md` の「spec-loop に要る口」）。
 - **spec-loop の MkDocs の雛形は使わない**——ガイドに `mkdocs.yml` が在れば spec-loop の `init-mkdocs.py` は何も写さない（その docstring）。
   `--hook` の登録だけはするが、登録を呼ぶ spec-loop のフック（`hooks/spec_loop_pages.py`）が写らないので、登録しても呼ばれない（screen-spec はこの口で頁を足す——screen-spec の `references/mkdocs.md`）。
-  design-system がガイドのサイトに頁を差し込む形（ガイドの `mkdocs.yml` の `hooks:` に登録するフックなど）は #1611 で決める。
+  design-system はガイドの `mkdocs.yml` の `hooks:` に利用者が登録する薄いフックで頁を差し込む（#1611。`references/outputs.md` の「ドキュメントのサイト」の「差し込み方」）。
 - **ガイドの文書は design-system の外**——design-system は読まず、書き換えない。手で書く profile の本文もガイドの文書に書き、層の表の `リンク` で指す（spec-loop の `references/external-profile.md` の「`リンク` の書き方」）。
 - **版の中のディレクトリの名前にプラグインの名前を入れない**（`requirements/design/`）——spec-loop に表を行の単位で登録すると、spec-loop の `merge-versions.py` と `versions.md` が表のパスを持つ（今ある `requirements/screens/data/` と同じ。`references/spec-loop.md` の「spec-loop に要る口」の 1）。
   パスに `design-system` を入れると、spec-loop が design-system の名前を持つことになる（`references/spec-loop.md` の「依存の向き」）。正本の根の名前（`design-system/`）は spec-loop の設定から読むので、spec-loop に名前を持ち込まない。

@@ -1,0 +1,963 @@
+#!/usr/bin/env python3
+"""ガイドの MkDocs のサイトに差し込む、人間がレビューするデザインシステムの頁を作る（#1611）。MkDocs のフックの本体も兼ねる。
+
+usage: python3 build-site.py <正本のディレクトリ> [--at <参照>] [--docs-dir <ガイドの docs_dir>] [--directory-urls] [--spec-loop <spec-loop のプラグインの根>]
+
+**決まりの正は `references/outputs.md` の「ドキュメントのサイト」である**（このプラグインの中にある）。下の定数はその写しで、
+**写しがずれていないかは、このプラグインを置いているリポジトリの `scripts/test-build-site.py` が突き合わせる。**
+
+- **頁は最新の版（作業中の版を含む）を重ねた全体から作る**——検査（同じ場所の `check-design-system.py`）を先に当て、違反（1）なら作らない。
+  描画キットと索引は `build-outputs.py` の `Builder` で作り（写さない）、版の差分は spec-loop の `diff-versions.py` の `compare` で取る（写さない）。
+- **書く先はガイドのリポジトリの根の `build/design-system/` だけ**（印 `.design-system-site`。コミットしない）。ガイドの文書・`mkdocs.yml`・正本・コミットした生成物を書き換えない。
+- **`--at <参照>` はその時点の木を `git archive` で一時ディレクトリに写して作る**——作業ツリーの変更も未追跡のファイルも入らない（承認はサインオフのタグの時点の頁で行う）。
+- MkDocs のフックとしては、ガイドに写した薄いフック（`templates/mkdocs/design_system_pages.py`）が `on_files`・`on_post_build` を渡す。
+- 標準ライブラリだけを使う（`File` は MkDocs のもの——フックのときにだけ読み込む）。
+
+終了コード（CLI）:
+
+- 0: 作った。未決定の印があっても 0
+- 1: 作らない——検査の違反・デザインの表が無い・設定の `名前` が決まっていない・その時点に正本のディレクトリが無い
+- 2: 判定していない——引数の誤り・正本のディレクトリが無い・読めない・正本のディレクトリの名前が `CLAUDE.md` の行と違う・参照を解決できない・想定外の例外
+- 4: 検査の前に止めた——spec-loop が見つからない・版が範囲の外（検査と同じ）
+- 5: 書かない——`build/design-system/` が印の無い中身のあるディレクトリ・ディレクトリでない・シンボリックリンク
+
+**守ること**:
+
+- 検査が 1・2・4 なら作らない（何も書かない）
+- 書くのは `build/design-system/` だけ。印の無い中身のあるディレクトリ・ディレクトリでないもの・シンボリックリンクなら 1 つも書かずに 5。印があれば中身を消して作り直す
+- 全部の頁の頭に、版・作業中かリリース済みか（`release-v<n>` のタグの有無）・表の出どころ（作業ツリーと HEAD か、参照と SHA）・生成器の版を書く
+- 最新の版が前の版から足した・変えた行に印と、行の `根拠` の共有の Q&A の番号を付ける。v1 だけなら付けない
+- 未決定の印のあるセルの頭に `⚠️ ` を付け、頁の頭に未決定のセルを並べる。根拠の Q&A に回答があって反映していない行に `⚠️ 未反映` を付ける。色の見本は未決定なら描かない
+- 内部の層（`D-`）の Q&A の行を出さず、どのセルからも `D-` の番号を外す
+- 部品の見本は描画キット（`Builder` が作る `kit.css`・`kit.js` を頁の隣に置く）で描き、外を読まない
+- 手で書く profile（`spec-profile/<名前>/` のうち生成器の印の無いもの）は層の表の先頭の 3 列だけを決まった形で描き、後ろの列はそのまま。切れたリンク（ファイルが無い・GitHub の見出しの id に無い節）に印を付ける。
+  作業中かは `CLAUDE.md` の `profile のタグ: <名前> <接頭辞>` の系列の最新のタグと比べ、宣言が無ければそう書く
+- フック: `DESIGN_SYSTEM_PAGES=off` なら差し込まない。`mkdocs gh-deploy` では `DESIGN_SYSTEM_PAGES=public` のときだけ差し込む。デプロイ・送信をしない
+- フック: ビルドの後に、索引（生成した索引と手で書く profile）の各行のリンクがサイトの頁と見出しの id に当たるかを確かめ、当たらなければ警告する（`--strict` で落ちる）
+- フック: サイトの同じ場所にガイドのファイルが在れば差し込まずに警告する。作れなければ警告と注意書きの頁 1 枚（黙って空にしない）
+
+**守らないもの**:
+
+| 守らないもの | なぜ |
+| --- | --- |
+| **散文の頁の中の相対のリンク・画像** | 書き換えずに出す——サイトの頁の場所から解けないと `--strict` で落ちる。散文はリンクを書かない形で書く |
+| **前回のレビュー会の時点からの差分の印** | 前の版からの差分だけを付ける（Issue 本文の括弧の形は受入基準に無い） |
+| **MkDocs の 1.6 のほかの版での `File` の作り方** | 確かめたのは 1.6 だけ（`File(src_uri, src_dir, dest_dir, use_directory_urls)`・`File.generated`） |
+| **検索が `file://` で効くか** | ガイドの `mkdocs.yml` のテーマとプラグインが決める。実測は `references/outputs.md` |
+| **頁の見た目**（テーマ・描画キットの部品の形） | 描画キットは参照の実装で、表の色・枠・影・文字の組をそのまま当てるだけ |
+"""
+
+from __future__ import annotations
+
+import contextlib
+import csv
+import fnmatch
+import html
+import html.parser
+import importlib.util
+import io
+import json
+import logging
+import os
+import posixpath
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+from pathlib import Path
+from urllib.parse import unquote
+
+HERE = Path(__file__).resolve().parent
+PLUGIN_ROOT = HERE.parent
+sys.dont_write_bytecode = True  # 検査と spec-loop を読み込むときに `__pycache__` を書かない
+
+log = logging.getLogger("mkdocs.hooks.design_system_pages")
+
+# ---- `references/outputs.md` の「ドキュメントのサイト」の写し
+SITE_DIR = "design-system"  # サイトの中の置き場所
+WORK_DIR = "build/design-system"  # ガイドのリポジトリの根からの作業場所（コミットしない）
+SITE_MARKER = ".design-system-site"
+INDEX_PAGE, TOKENS_PAGE, COMPONENTS_PAGE, PATTERNS_PAGE, RULES_PAGE, CHANGES_PAGE, QA_PAGE = (
+    "index.md", "tokens.md", "components.md", "patterns.md", "rules.md", "changes.md", "qa.md")
+COMPONENT_DIR, PATTERN_DIR, PROFILES_DIR = "components", "patterns", "profiles"
+UNDECIDED_MARK = "⚠️"
+UNREFLECTED_MARK = "⚠️ 未反映"
+CHANGED_MARK = "🔶"
+RELEASE_TAG = "release-v{}"
+TAG_SERIES_KEY = "profile のタグ:"  # ガイドの `CLAUDE.md` の行: `profile のタグ: <名前> <接頭辞>`
+ENV_PAGES = "DESIGN_SYSTEM_PAGES"
+ENV_AT = "DESIGN_SYSTEM_AT"
+PAGES_OFF, PAGES_PUBLIC = "off", "public"
+DEPLOY_COMMANDS = ("gh-deploy",)
+
+MARKER_TEXT = "# design-system のサイトの頁の作業場所の印（build-site.py が書く。手で書かない）\n# このディレクトリの全部を生成器が作り直す\n"
+
+
+def _load(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class Stop(Exception):
+    def __init__(self, code: int, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+class Result:
+    def __init__(self) -> None:
+        self.root: Path | None = None
+        self.files: list[str] = []  # `build/design-system/` からのパス（印を除く）
+        self.checks: list[tuple[str, str, str, str]] = []  # (どの索引の行か, リンク, サイトの中の src_uri, 節)
+        self.report = ""
+
+
+# ---- 小さな道具
+
+def git(root: Path, *args: str, env=None) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", "-C", str(root), *args], capture_output=True, env=env, timeout=120)
+
+
+def esc(text: str) -> str:
+    """表のセルに入れる文字列——HTML の特別な文字・`|`・改行を書き換える。"""
+    text = html.escape(text.strip(), quote=False).replace("|", "&#124;")
+    return re.sub(r"\r\n|[\r\n]", "<br>", text)
+
+
+def rel(target: str, page: str) -> str:
+    """頁（`build/design-system/` からのパス）から、同じ所の別の頁へのリンク。"""
+    return posixpath.relpath(target, posixpath.dirname(page) or ".")
+
+
+def shift_headings(text: str) -> str:
+    """散文の見出しを 1 段下げる（頁の題の下に入れる）。コードフェンスの中は変えない。"""
+    out, fence = [], None
+    for line in text.splitlines():
+        m = re.match(r" {0,3}(`{3,}|~{3,})", line)
+        if m:
+            if fence is None:
+                fence = m.group(1)[0]
+            elif m.group(1)[0] == fence:
+                fence = None
+        if fence is None and re.match(r" {0,3}#{1,5}(?:[ \t]|$)", line):
+            line = "#" + line.lstrip(" ")
+        out.append(line)
+    return "\n".join(out)
+
+
+class IdParser(html.parser.HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.ids: set[str] = set()
+
+    def handle_starttag(self, tag, attrs) -> None:
+        for name, value in attrs:
+            if name == "id" and value is not None:
+                self.ids.add(value)
+
+
+def html_ids(text: str) -> set[str]:
+    parser = IdParser()
+    parser.feed(text)
+    return parser.ids
+
+
+def missing_anchors(checks: list[tuple[str, str, str, str]], pages: dict[str, str | None]) -> list[str]:
+    """索引の行のリンクがサイトの頁と見出しの id に当たらないもの。`pages` はサイトの中の src_uri → 頁の HTML（無ければ None）。"""
+    problems = []
+    for where, link, target, anchor in checks:
+        page = pages.get(target)
+        if page is None:
+            problems.append(f"{where} のリンク {link}: サイトに頁 {target} が無い")
+            continue
+        if anchor and not ({anchor, unquote(anchor)} & html_ids(page)):
+            problems.append(f"{where} のリンク {link}: サイトの頁 {target} に見出しの id #{unquote(anchor)} が無い"
+                            "（ガイドの mkdocs.yml の toc の slugify を pymdownx.slugs.slugify(case=\"lower\") にして GitHub と揃える——references/outputs.md）")
+    return problems
+
+
+# ---- 頁を作る
+
+class Site:
+    def __init__(self, chk, checker, builder, dv, vm, ep, *, root: Path, src_root: Path, canon: Path, at: tuple[str, str] | None,
+                 docs_dir: str, directory_urls: bool) -> None:
+        self.chk, self.checker, self.builder, self.dv, self.vm, self.ep = chk, checker, builder, dv, vm, ep
+        self.root, self.src_root, self.canon, self.at = root, src_root, canon, at
+        self.docs_dir = docs_dir.strip("/")
+        self.directory_urls = directory_urls
+        self.whole = checker.whole
+        self.raw = {path: self.whole.tables[path] for path in chk.TABLES}
+        self.settings = checker.settings
+        self.name = builder.name
+        self.display = self.display_name() or self.name
+        self.modes = self.settings.get("modes") or []
+        self.n = len(checker.version_list)
+        qa = checker.qa
+        self.qa_mod = qa
+        self.shared = {no: row for no, row in self.whole.qa.items() if not qa.is_internal_number(no)}
+        all_qa = {**self.whole.qa, **self.whole.internal}
+        self.unreflected = {no for no, row in all_qa.items() if not qa.is_internal_number(no)
+                            and row.get("回答", "").strip() not in ("", qa.NO_ANSWER) and row.get("状態") not in qa.REFLECTED}
+        internal = re.sub(r"\(\?P<[^>]+>", "(?:", qa.INTERNAL_NUMBER.pattern)
+        shared = re.sub(r"\(\?P<[^>]+>", "(?:", qa.NUMBER.pattern)
+        self.internal_re = re.compile(rf"(?<![A-Za-z0-9-]){internal}(?![0-9])")
+        self.shared_re = re.compile(rf"(?<![A-Za-z0-9-]){shared}(?![0-9])")
+        self.kinds = {path: kind for path, (kind, _, _) in vm.DESIGN_TABLES.items()}
+        self.diffs = {}
+        for k in range(1, self.n + 1):
+            problems, diff = dv.compare(canon, k)
+            if problems:
+                raise Stop(1, f"v{k} の差分を取れない: {problems[0]}")
+            self.diffs[k] = diff
+        latest = self.diffs[self.n] if self.n > 1 else None
+        self.latest: dict[str, dict[str, str]] = {}
+        if latest is not None:
+            for kind, changes in latest.changes.items():
+                self.latest[kind] = {c.key: c.status for c in changes if c.status != dv.REMOVED}
+        self.released = self.release_state()
+        self.checks: list[tuple[str, str, str, str]] = []
+        self.pages: dict[str, str] = {}
+
+    # ---- 頁の頭
+
+    def display_name(self) -> str:
+        """設定の `表示名`（未決定の印があれば使わない）。"""
+        data = self.whole.files.get(self.chk.SETTINGS)
+        if data is None:
+            return ""
+        try:
+            rows = list(csv.reader(io.StringIO(data.decode("utf-8-sig"), newline="")))
+        except (UnicodeDecodeError, csv.Error):
+            return ""
+        for row in rows[1:]:
+            if len(row) == 2 and row[0].strip() == self.chk.DISPLAY_KEY and not self.checker.spec_exit.find_markers(row[1]):
+                return row[1].strip()
+        return ""
+
+    def release_state(self) -> bool | None:
+        tag = RELEASE_TAG.format(self.n)
+        proc = git(self.root, "rev-parse", "-q", "--verify", f"refs/tags/{tag}", env=self.ep._child_env())
+        if proc.returncode == 0:
+            return True
+        inside = git(self.root, "rev-parse", "--is-inside-work-tree", env=self.ep._child_env())
+        return False if inside.returncode == 0 and inside.stdout.strip() == b"true" else None
+
+    def source(self) -> str:
+        if self.at is not None:
+            return f"`{self.at[0]}`（{self.at[1][:12]}）の時点の木"
+        head = git(self.root, "rev-parse", "HEAD", env=self.ep._child_env())
+        sha = head.stdout.decode().strip()[:12] if head.returncode == 0 else ""
+        return f"作業ツリー（HEAD {sha}）" if sha else "作業ツリー（git の HEAD を読めない）"
+
+    def generator(self) -> str:
+        try:
+            version = json.loads((PLUGIN_ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8")).get("version", "?")
+        except (OSError, ValueError):
+            version = "?"
+        return f"design-system {version}（`build-site.py`）"
+
+    def head(self, title: str) -> list[str]:
+        tag = RELEASE_TAG.format(self.n)
+        if self.released:
+            state = f"**v{self.n}（リリース済み）**——`{tag}` のタグがある。"
+        else:
+            why = "" if self.released is False else "（git の作業ツリーでないのでタグを確かめられない）"
+            state = f"**v{self.n}（作業中）**{why}——承認前の内容である。案件から参照するのは `release-v<n>` のタグの時点である。"
+        return [f"# {title}", "", f"> {esc(self.display)}（`{self.name}`）の {state}",
+                f"> 表の出どころ: {self.source()}・v1〜v{self.n} を重ねた全体・生成器: {self.generator()}", ""]
+
+    # ---- セル
+
+    def clean(self, text: str) -> str:
+        if not self.internal_re.search(text):
+            return text.strip()
+        text = self.internal_re.sub("\0", text)
+        text = re.sub(r"[、・,]\s*\0|\0\s*[、・,]", "", text)
+        text = re.sub(r"[（(]\s*\0\s*[）)]", "", text)
+        return text.replace("\0", "").strip()
+
+    def qa_links(self, text: str, page: str) -> str:
+        def one(m: re.Match) -> str:
+            no = m.group(0)
+            return f"[{no}]({rel(QA_PAGE, page)}#{no})" if no in self.shared else no
+        return self.shared_re.sub(one, text)
+
+    def cell(self, text: str, page: str) -> str:
+        marked = bool(self.checker.spec_exit.find_markers(text))
+        out = self.qa_links(esc(self.clean(text)), page)
+        return f"{UNDECIDED_MARK} {out}" if marked else out
+
+    def undecided(self, path: str, rows: dict[str, dict[str, str]]) -> list[str]:
+        found = []
+        for key, row in rows.items():
+            for column in self.chk.COLUMNS[path]:
+                if self.checker.spec_exit.find_markers(row.get(column, "")):
+                    found.append(f"`{esc(key)}` の {column}")
+        return found
+
+    def undecided_block(self, entries: list[str]) -> list[str]:
+        if not entries:
+            return []
+        return [f"> {UNDECIDED_MARK} **未決定のセルが {len(entries)} 個ある**——決まった値ではない（{UNDECIDED_MARK} の付いたセル）。", ">",
+                *[f"> - {e}" for e in entries], ""]
+
+    def numbers(self, text: str) -> list[str]:
+        return list(dict.fromkeys(self.shared_re.findall(self.clean(text))))
+
+    def marks(self, path: str, key: str, row: dict[str, str], page: str) -> str:
+        out = []
+        status = self.latest.get(self.kinds[path], {}).get(key)
+        if status:
+            basis = [no for no in self.numbers(row.get("根拠", "")) if no in self.shared]
+            refs = "・".join(self.qa_links(no, page) for no in basis)
+            out.append(f"{CHANGED_MARK} v{self.n} で{status}" + (f"（根拠: {refs}）" if refs else "（根拠の Q&A なし）"))
+        late = [no for column in self.chk.COLUMNS[path] for no in self.numbers(row.get(column, "")) if no in self.unreflected]
+        if late:
+            out.append(f"{UNREFLECTED_MARK} " + "・".join(self.qa_links(no, page) for no in dict.fromkeys(late)))
+        return "<br>".join(out)
+
+    def table(self, head: list[str], rows: list[list[str]]) -> list[str]:
+        return ["| " + " | ".join(head) + " |", "|" + "---|" * len(head), *["| " + " | ".join(r) + " |" for r in rows], ""]
+
+    # ---- トークン
+
+    def swatch(self, key: str) -> str:
+        name, _, mode = key.partition(self.chk.MODE_MARK)
+        decided = self.checker.rows[self.chk.TOKENS]
+        row = decided.get(key, {})
+        if row.get("種類") != self.chk.COLOR:
+            alias = self.chk.cell_alias(row.get("種類"), row.get("値", "")) if row.get("値") else None
+            if alias:
+                value = self.checker.resolve(decided, name, mode or None)
+                return f"= {esc(value)}" if value is not None else ""
+            return ""
+        value = self.checker.resolve(decided, name, mode or None)
+        if value is None or not self.chk.HEX.fullmatch(value):
+            return ""
+        box = f'<span style="display:inline-block;width:1.6em;height:1em;vertical-align:middle;border:1px solid #8888;background:{value}"></span>'
+        return box + (f" {value}" if value != row.get("値") else "")
+
+    def tokens_page(self) -> None:
+        page = TOKENS_PAGE
+        path = self.chk.TOKENS
+        rows = self.raw[path]
+        lines = self.head("トークン") + self.undecided_block(self.undecided(path, rows))
+        lines += ["表（`tokens.csv`）の行から作った。`@<モード>` の行は既定でないモードの値である。", ""]
+        by_layer: dict[str, list[str]] = {}
+        for key, row in rows.items():
+            by_layer.setdefault(row.get("層", "").strip(), []).append(key)
+        for layer in list(self.chk.LAYERS) + [l for l in by_layer if l not in self.chk.LAYERS]:
+            keys = by_layer.get(layer)
+            if not keys:
+                continue
+            lines += [f"## {esc(layer) or '（層が空）'}", ""]
+            body = [[self.marks(path, k, rows[k], page), f"`{esc(k)}`", self.cell(rows[k].get("種類", ""), page), self.cell(rows[k].get("値", ""), page),
+                     self.swatch(k), self.cell(rows[k].get("説明", ""), page), self.cell(rows[k].get("根拠", ""), page)] for k in keys]
+            lines += self.table(["印", "トークン", "種類", "値", "見本・解いた値", "説明", "根拠"], body)
+        self.pages[page] = "\n".join(lines)
+
+    # ---- 部品
+
+    def ids_linked(self, text: str, page: str) -> str:
+        out = self.cell(text, page)
+
+        def one(m: re.Match) -> str:
+            ident = m.group(0)
+            if ident in self.raw[self.chk.COMPONENTS]:
+                return f"[{ident}]({rel(f'{COMPONENT_DIR}/{ident}.md', page)})"
+            if ident in self.raw[self.chk.PATTERNS]:
+                return f"[{ident}]({rel(f'{PATTERN_DIR}/{ident}.md', page)})"
+            return ident
+        return re.sub(r"(?<![A-Za-z0-9\[/-])(?:CMP|PAT)-[0-9]{3,}(?![0-9])", one, out)
+
+    def kit_path(self, page: str, file: str) -> str:
+        """頁の HTML の場所から `kit/` のファイルへの相対のパス（生の HTML なので MkDocs は書き換えない）。"""
+        depth = page.count("/") + (1 if self.directory_urls and posixpath.basename(page) != INDEX_PAGE else 0)
+        return "../" * depth + f"kit/{file}"
+
+    def samples(self, page: str, specs: list[tuple[str, dict[str, str]]], component: dict[str, str]) -> list[str]:
+        name = component.get("名前", "").strip()
+        label = component.get("表示名", "").strip() or name
+        if not specs or not name:
+            return ["この部品の仕様の行が無いので、見本を描かない。", ""]
+        cells = []
+        for key, spec in specs:
+            open_ = [c for c in self.chk.COLUMNS[self.chk.SPECS] if self.checker.spec_exit.find_markers(spec.get(c, ""))]
+            note = f"（{UNDECIDED_MARK} 未決定の列は描かない）" if open_ else ""
+            attrs = {"data-ds-sample": name, "data-ds-variation": spec.get("バリエーション", "").strip(), "data-ds-state": spec.get("状態", "").strip(),
+                     "data-ds-label": label}
+            attr = " ".join(f'{k}="{html.escape(v, quote=True)}"' for k, v in attrs.items())
+            caption = html.escape(f"{key} {attrs['data-ds-variation']}・{attrs['data-ds-state']}{note}", quote=False)
+            cells.append(f'<div style="display:inline-block;margin:0 1em 1em 0;vertical-align:top"><div {attr}></div><br><small>{caption}</small></div>')
+        groups = self.modes or [None]
+        out = [f'<link rel="stylesheet" href="{self.kit_path(page, "kit.css")}">', '<div class="ds-samples">']
+        for mode in groups:
+            mode_attr = f' data-ds-mode="{html.escape(mode, quote=True)}"' if mode else ""
+            heading = f"<p><strong>モード: {html.escape(mode, quote=False)}</strong></p>" if mode else ""
+            out.append(f'<div{mode_attr} style="padding:0.5em">{heading}' + "".join(cells) + "</div>")
+        out += ["</div>", f'<script src="{self.kit_path(page, "kit.js")}"></script>',
+                "<script>document.querySelectorAll('[data-ds-sample]').forEach(function (el) { if (el.childNodes.length) return; "
+                "DesignSystemKit.render(el, el.getAttribute('data-ds-sample'), {variation: el.getAttribute('data-ds-variation'), "
+                "state: el.getAttribute('data-ds-state'), label: el.getAttribute('data-ds-label')}); });</script>", ""]
+        return out
+
+    def prose(self, ident: str) -> list[str]:
+        data = self.whole.files.get(f"{self.chk.DESIGN_DIR}{ident}.md")
+        if data is None:
+            return []
+        text = data.decode("utf-8-sig", "replace")
+        return ["## 説明（散文）", "", shift_headings(self.clean_prose(text)), ""]
+
+    def clean_prose(self, text: str) -> str:
+        return "\n".join(self.clean(line) if self.internal_re.search(line) else line for line in text.splitlines())
+
+    def row_table(self, path: str, key: str, row: dict[str, str], page: str) -> list[str]:
+        body = [[column, self.ids_linked(row.get(column, ""), page)] for column in self.chk.COLUMNS[path]]
+        return self.table(["項目", "内容"], body)
+
+    def components_pages(self) -> None:
+        path, specs_path = self.chk.COMPONENTS, self.chk.SPECS
+        rows, specs = self.raw[path], self.raw[specs_path]
+        page = COMPONENTS_PAGE
+        entries = self.undecided(path, rows) + self.undecided(specs_path, specs)
+        lines = self.head("部品") + self.undecided_block(entries)
+        body = []
+        for key, row in rows.items():
+            mine = [k for k, s in specs.items() if s.get("部品ID", "").strip() == key]
+            mark = self.marks(path, key, row, page)
+            changed = [k for k in mine if self.latest.get(self.kinds[specs_path], {}).get(k)]
+            if changed:
+                mark = "<br>".join(x for x in (mark, f"{CHANGED_MARK} v{self.n} で部品の仕様を変えた（{'・'.join(changed)}）") if x)
+            body.append([mark, f"[{key}]({rel(f'{COMPONENT_DIR}/{key}.md', page)})", self.cell(row.get("名前", ""), page), self.cell(row.get("表示名", ""), page),
+                         self.cell(row.get("項目の種類", ""), page), self.cell(row.get("目的", ""), page)])
+        lines += self.table(["印", "部品ID", "名前", "表示名", "項目の種類", "目的"], body)
+        self.pages[page] = "\n".join(lines)
+        for key, row in rows.items():
+            sub = f"{COMPONENT_DIR}/{key}.md"
+            mine = [(k, s) for k, s in specs.items() if s.get("部品ID", "").strip() == key]
+            title = f"{key} {self.clean(row.get('表示名', '')) or self.clean(row.get('名前', ''))}"
+            lines = self.head(esc(title)) + self.undecided_block(self.undecided(path, {key: row}) + self.undecided(specs_path, dict(mine)))
+            mark = self.marks(path, key, row, sub)
+            lines += ([mark, ""] if mark else []) + ["## 表の行", ""] + self.row_table(path, key, row, sub)
+            lines += ["## 部品の仕様", ""]
+            columns = [c for c in self.chk.COLUMNS[specs_path] if c != "部品ID"]
+            spec_rows = [[self.marks(specs_path, k, s, sub)] + [self.ids_linked(s.get(c, ""), sub) for c in columns] for k, s in mine]
+            lines += self.table(["印"] + columns, spec_rows) if spec_rows else ["この部品の仕様の行は無い。", ""]
+            lines += ["## 見本（描画キット）", ""] + self.samples(sub, mine, row)
+            lines += self.prose(key)
+            self.pages[sub] = "\n".join(lines)
+
+    def patterns_pages(self) -> None:
+        path = self.chk.PATTERNS
+        rows = self.raw[path]
+        page = PATTERNS_PAGE
+        lines = self.head("パターン") + self.undecided_block(self.undecided(path, rows))
+        body = [[self.marks(path, k, r, page), f"[{k}]({rel(f'{PATTERN_DIR}/{k}.md', page)})", self.cell(r.get("名前", ""), page),
+                 self.cell(r.get("場面", ""), page), self.ids_linked(r.get("使う部品", ""), page)] for k, r in rows.items()]
+        lines += self.table(["印", "パターンID", "名前", "場面", "使う部品"], body)
+        self.pages[page] = "\n".join(lines)
+        for key, row in rows.items():
+            sub = f"{PATTERN_DIR}/{key}.md"
+            lines = self.head(esc(f"{key} {self.clean(row.get('名前', ''))}")) + self.undecided_block(self.undecided(path, {key: row}))
+            mark = self.marks(path, key, row, sub)
+            lines += ([mark, ""] if mark else []) + ["## 表の行", ""] + self.row_table(path, key, row, sub) + self.prose(key)
+            self.pages[sub] = "\n".join(lines)
+
+    def rules_page(self) -> None:
+        path = self.chk.RULES
+        rows = self.raw[path]
+        page = RULES_PAGE
+        lines = self.head("規則") + self.undecided_block(self.undecided(path, rows))
+        for key, row in rows.items():
+            lines += [f"### {key}", ""]
+            mark = self.marks(path, key, row, page)
+            lines += ([mark, ""] if mark else [])
+            columns = [c for c in self.chk.COLUMNS[path] if c != "規則ID"]
+            lines += self.table(columns, [[self.ids_linked(row.get(c, ""), page) for c in columns]])
+        if not rows:
+            lines += ["規則の行は無い。", ""]
+        self.pages[page] = "\n".join(lines)
+
+    # ---- 変更履歴と Q&A
+
+    def label(self, kind: str, change) -> str:
+        value = change.after if change.after is not None else change.before
+        if not isinstance(value, dict):
+            return ""
+        if kind == self.kinds[self.chk.SPECS]:
+            return esc(self.clean(" ".join(value.get(c, "") for c in ("部品ID", "バリエーション", "状態"))))
+        for column in ("表示名", "名前", "規則", "説明", "質問"):
+            if value.get(column):
+                return esc(self.clean(value[column]))
+        return ""
+
+    def changes_page(self) -> None:
+        page = CHANGES_PAGE
+        lines = self.head("変更履歴") + ["各版が前の版の時点の全体から足した・変えた・消したもの（spec-loop の `diff-versions.py` で取った）。v1 は前の版が無いので全部が追加である。", ""]
+        shown = [kind for kind in self.kinds.values()] + [self.vm.KIND_QA, self.vm.KIND_FILE]
+        for k in range(self.n, 0, -1):
+            diff = self.diffs[k]
+            lines += [f"## v{k}" + ("（前の版が無い）" if k == 1 else f"（v{k - 1} の時点との比較）"), ""]
+            any_change = False
+            for kind in shown:
+                changes = diff.changes.get(kind, [])
+                if kind == self.vm.KIND_FILE:
+                    changes = [c for c in changes if c.key.startswith(self.chk.DESIGN_DIR) and not c.key.startswith(self.chk.DATA_DIR)]
+                if not changes:
+                    continue
+                any_change = True
+                counts = "・".join(f"{s} {sum(1 for c in changes if c.status == s)}" for s in self.dv.STATUSES)
+                lines += [f"### {kind}（{counts}）", ""]
+                for c in changes:
+                    text = self.label(kind, c)
+                    line = f"- {c.status} `{esc(self.clean(c.key))}`" + (f" {text}" if text else "")
+                    if c.status == self.dv.REMOVED:
+                        line += f"（理由: {esc(self.clean(c.reason or '')) or '書かれていない'}）"
+                    lines.append(line)
+                lines.append("")
+            if not any_change:
+                lines += ["この版で変わったものは無い。", ""]
+        self.pages[page] = "\n".join(lines)
+
+    def qa_page(self) -> None:
+        page = QA_PAGE
+        lines = self.head("Q&A") + ["重ねた全体の共有の Q&A 表（`shared/qa.csv`）。内部の層（`D-`）は出さない。", ""]
+        columns = ["質問", "選択肢", "推奨", "回答", "状態", "反映先"]
+        body = []
+        for no, row in self.shared.items():
+            mark = UNREFLECTED_MARK if no in self.unreflected else ""
+            body.append([mark, f'<a id="{html.escape(no, quote=True)}"></a>{esc(no)}', *[self.cell(row.get(c, ""), page) for c in columns]])
+        lines += self.table(["印", "No", *columns], body) if body else ["共有の Q&A の行は無い。", ""]
+        self.pages[page] = "\n".join(lines)
+
+    # ---- 手で書く profile
+
+    def series(self) -> dict[str, str]:
+        found: dict[str, str] = {}
+        try:
+            text = (self.src_root / "CLAUDE.md").read_text(encoding="utf-8-sig")
+        except (OSError, UnicodeDecodeError):
+            return found
+        for line in text.splitlines():
+            m = re.fullmatch(rf"\s*{re.escape(TAG_SERIES_KEY)}\s*(\S+)\s+(\S+)\s*", line)
+            if m:
+                found[m.group(1)] = m.group(2)
+        return found
+
+    def profile_state(self, name: str, prefix: str | None) -> str:
+        if prefix is None:
+            return f"タグの系列が宣言されていない（ガイドの `CLAUDE.md` に `{TAG_SERIES_KEY} {name} <接頭辞>` の行が無い）——作業中かを示せない"
+        env = self.ep._child_env()
+        proc = git(self.root, "tag", "--list", f"{prefix}*", env=env)
+        tags = [t for t in proc.stdout.decode().split() if re.fullmatch(rf"{re.escape(prefix)}[0-9]+", t)] if proc.returncode == 0 else []
+        if not tags:
+            return f"作業中（系列 `{prefix}` のタグが無い）"
+        tag = max(tags, key=lambda t: int(t[len(prefix):]))
+        where = f"spec-profile/{name}"
+        if self.at is not None:
+            changed = git(self.root, "diff", "--quiet", tag, self.at[1], "--", where, env=env).returncode != 0
+        else:
+            changed = (git(self.root, "diff", "--quiet", tag, "--", where, env=env).returncode != 0
+                       or bool(git(self.root, "ls-files", "--others", "--exclude-standard", "--", where, env=env).stdout.strip()))
+        return f"作業中（`{tag}` から変えた）" if changed else f"`{tag}` の時点"
+
+    def site_target(self, path: str, anchor: str, rid: str) -> tuple[str, str] | None:
+        """リポジトリの根からのパスが、サイトのどの頁（src_uri）と節に当たるか。サイトの外なら None。"""
+        docs = self.docs_dir + "/"
+        if self.docs_dir and path.startswith(docs):
+            return path[len(docs):], anchor
+        prefix = re.match(rf"{re.escape(self.canon.name)}/v[1-9][0-9]*/{re.escape(self.chk.DESIGN_DIR)}(.*)", path)
+        if not prefix:
+            return None
+        rest = prefix.group(1)
+        stem = posixpath.splitext(posixpath.basename(rest))[0]
+        if "/" not in rest and rest.endswith(".md") and self.chk.PROSE_ID.fullmatch(stem):
+            return f"{SITE_DIR}/{COMPONENT_DIR if stem.startswith('CMP-') else PATTERN_DIR}/{stem}.md", anchor
+        table = self.chk.DESIGN_DIR + rest
+        if table == self.chk.COMPONENTS and rid in self.raw[table]:
+            return f"{SITE_DIR}/{COMPONENT_DIR}/{rid}.md", anchor
+        if table == self.chk.PATTERNS and rid in self.raw[table]:
+            return f"{SITE_DIR}/{PATTERN_DIR}/{rid}.md", anchor
+        if table == self.chk.RULES and rid in self.raw[table]:
+            return f"{SITE_DIR}/{RULES_PAGE}", anchor or rid.lower()
+        if table == self.chk.TOKENS:
+            return f"{SITE_DIR}/{TOKENS_PAGE}", anchor
+        return None
+
+    def link_cell(self, link: str, rid: str, page: str, where: str) -> str:
+        link = link.strip()
+        if not link:
+            return ""
+        if self.ep.SCHEME_RE.match(link):
+            return f"[{esc(link)}](<{link}>)" if not re.search(r"[\s<>]", link) else esc(link)
+        raw_path, _, raw_anchor = link.partition("#")
+        path = self.ep._safe_rel(unquote(raw_path).lstrip("/")) if raw_path.strip("/") else None
+        anchor = unquote(raw_anchor)
+        broken = None
+        if path is None:
+            broken = "リポジトリの中のファイルを指していない"
+        elif not (self.src_root / path).exists():
+            broken = "ファイルがその時点に無い"
+        elif anchor and path.endswith(".md") and (self.src_root / path).is_file():
+            text = (self.src_root / path).read_bytes().decode("utf-8", "replace").removeprefix("﻿")
+            if not ({raw_anchor, anchor} & self.ep.heading_ids(text)):
+                broken = f"節 #{anchor} が {path} の見出しに無い"
+        if broken:
+            return f"{UNDECIDED_MARK} 切れたリンク `{esc(link)}`（{esc(broken)}）"
+        target = self.site_target(path, anchor, rid)
+        if target is None:
+            return f"`{esc(link)}`（サイトの外）"
+        src, anchor = target
+        self.checks.append((where, link, src, anchor))
+        href = posixpath.relpath(src, posixpath.dirname(f"{SITE_DIR}/{page}"))
+        return f"[{esc(link)}]({href}{'#' + anchor if anchor else ''})"
+
+    def profile_pages(self) -> list[tuple[str, str, str]]:
+        base = self.src_root / self.ep.PROFILE_ROOT
+        made = []
+        series = self.series()
+        for entry in sorted(base.iterdir()) if base.is_dir() else []:
+            if not entry.is_dir() or entry.is_symlink() or (entry / self.builder_marker()).exists():
+                continue
+            name = entry.name
+            page = f"{PROFILES_DIR}/{name}/index.md"
+            state = self.profile_state(name, series.get(name))
+            lines = self.head(f"profile: {esc(name)}") + [f"手で書く profile（`spec-profile/{esc(name)}/`）。**{state}**。本文はガイドの文書に人が書き、層の表の `リンク` がそこを指す。", ""]
+            try:
+                profile = list(csv.reader(io.StringIO((entry / self.ep.PROFILE_FILE).read_bytes().decode("utf-8-sig"), newline="")))
+            except (OSError, UnicodeDecodeError, csv.Error) as e:
+                lines += [f"{UNDECIDED_MARK} `{self.ep.PROFILE_FILE}` を読めない（{esc(str(e))}）。", ""]
+                self.pages[page] = "\n".join(lines)
+                made.append((name, page, state))
+                continue
+            if not profile or tuple(profile[0]) != tuple(self.ep.PROFILE_COLUMNS):
+                lines += [f"{UNDECIDED_MARK} `{self.ep.PROFILE_FILE}` の見出しが `{','.join(self.ep.PROFILE_COLUMNS)}` でない。", ""]
+                self.pages[page] = "\n".join(lines)
+                made.append((name, page, state))
+                continue
+            body = []
+            for i, row in enumerate(profile[1:], start=1):
+                if len(row) != len(self.ep.PROFILE_COLUMNS):
+                    body.append([f"{UNDECIDED_MARK} {i} 行目の列の数が違う", "", "", ""])
+                    continue
+                layer, version, file, over = (c.strip() for c in row)
+                sub = f"{PROFILES_DIR}/{name}/layer-{i}.md"
+                body.append([f"[{esc(layer)}]({rel(sub, page)})", esc(version), f"`{esc(file)}`", esc(over)])
+                self.layer_page(entry, name, layer, version, file, sub, state)
+            lines += self.table(["層", "形式の版", "ファイル", "重ねる先"], body) if body else ["層の行が無い。", ""]
+            self.pages[page] = "\n".join(lines)
+            made.append((name, page, state))
+        return made
+
+    def builder_marker(self) -> str:
+        return self.builder_module.MARKER
+
+    def layer_page(self, entry: Path, name: str, layer: str, version: str, file: str, page: str, state: str) -> None:
+        lines = self.head(f"profile: {esc(name)} の層 {esc(layer)}") + [f"**{state}**。形式の版 `{esc(version)}`。先頭の 3 列のほかは、使う側のプラグインが意味を持つ列で、そのまま出す。", ""]
+        rel_file = self.ep._safe_rel(file) if file and not file.startswith("/") else None
+        matched: list[Path] = []
+        if rel_file:
+            pattern = rel_file
+            for p in sorted(entry.rglob("*")):
+                r = p.relative_to(entry).as_posix()
+                if p.is_file() and r.count("/") == pattern.count("/") and fnmatch.fnmatchcase(r, pattern):
+                    matched.append(p)
+        if not matched:
+            lines += [f"{UNDECIDED_MARK} `ファイル` `{esc(file)}` に当たるファイルが無い。", ""]
+            self.pages[page] = "\n".join(lines)
+            return
+        for path in matched:
+            r = path.relative_to(entry).as_posix()
+            try:
+                rows = list(csv.reader(io.StringIO(path.read_bytes().decode("utf-8-sig"), newline="")))
+            except (OSError, UnicodeDecodeError, csv.Error) as e:
+                lines += [f"{UNDECIDED_MARK} `{esc(r)}` を読めない（{esc(str(e))}）。", ""]
+                continue
+            if not rows or tuple(rows[0][:3]) != tuple(self.ep.LAYER_HEAD):
+                lines += [f"{UNDECIDED_MARK} `{esc(r)}` の先頭の列が `{','.join(self.ep.LAYER_HEAD)}` でない。", ""]
+                continue
+            head = rows[0]
+            if len(matched) > 1:
+                lines += [f"## {esc(r)}", ""]
+            body = []
+            for row in rows[1:]:
+                row = row + [""] * (len(head) - len(row))
+                rid = row[0].strip()
+                body.append([esc(rid), esc(row[1]), self.link_cell(row[2], rid, page, f"spec-profile/{name}/{r} の {rid}")] + [esc(c) for c in row[3:len(head)]])
+            lines += self.table([esc(h) for h in head], body) if body else ["行が無い。", ""]
+        self.pages[page] = "\n".join(lines)
+
+    def index_checks(self, outputs: dict[str, bytes]) -> None:
+        """生成した索引（`spec-profile/<名前>/`）の各行のリンクがサイトのどこに当たるか（ビルドの後に確かめる）。"""
+        base = f"{self.ep.PROFILE_ROOT}/{self.name}/"
+        for _, filename, _, _, _ in self.builder_module.LAYERS:
+            data = outputs.get(base + filename)
+            if data is None:
+                continue
+            for row in list(csv.reader(io.StringIO(data.decode("utf-8"), newline="")))[1:]:
+                rid, link = row[0], row[2]
+                path, _, anchor = link.partition("#")
+                target = self.site_target(path, unquote(anchor), rid)
+                if target is not None:
+                    self.checks.append((f"{base}{filename} の {rid}", link, target[0], target[1]))
+
+    # ---- 入口の頁
+
+    def index_page(self, profiles: list[tuple[str, str, str]]) -> None:
+        page = INDEX_PAGE
+        count = lambda path: len(self.raw[path])
+        undecided = sum(len(self.undecided(p, self.raw[p])) for p in self.chk.TABLES)
+        changed = sum(len(self.latest.get(kind, {})) for kind in self.kinds.values())
+        lines = self.head(f"{esc(self.display)} のデザインシステム")
+        lines += ["レビュー会と承認で人が読む頁である。表と Q&A で決めたことを、この頁から辿って確かめる。", ""]
+        lines += [f"- [トークン]({TOKENS_PAGE})——{count(self.chk.TOKENS)} 行",
+                  f"- [部品]({COMPONENTS_PAGE})——{count(self.chk.COMPONENTS)} 個（部品の仕様 {count(self.chk.SPECS)} 行）",
+                  f"- [パターン]({PATTERNS_PAGE})——{count(self.chk.PATTERNS)} 個",
+                  f"- [規則]({RULES_PAGE})——{count(self.chk.RULES)} 行",
+                  f"- [変更履歴]({CHANGES_PAGE})——v1〜v{self.n}",
+                  f"- [Q&A]({QA_PAGE})——共有の Q&A {len(self.shared)} 行（回答があって反映していない {len(self.unreflected & set(self.shared))} 行）", ""]
+        lines += [f"- {UNDECIDED_MARK} 未決定のセル: {undecided} 個" if undecided else "- 未決定のセル: 無い",
+                  f"- {CHANGED_MARK} v{self.n} で足した・変えた行: {changed} 行" if self.n > 1 else "- 前の版が無い（v1）ので、変更の印は付けない", ""]
+        if profiles:
+            lines += ["## 手で書く profile", ""] + [f"- [{esc(n)}]({p})——{s}" for n, p, s in profiles] + [""]
+        self.pages[page] = "\n".join(lines)
+
+    def build(self, outputs: dict[str, bytes]) -> dict[str, str]:
+        self.tokens_page()
+        self.components_pages()
+        self.patterns_pages()
+        self.rules_page()
+        self.changes_page()
+        self.qa_page()
+        profiles = self.profile_pages()
+        self.index_page(profiles)
+        self.index_checks(outputs)
+        return {p: text.rstrip("\n") + "\n" for p, text in self.pages.items()}
+
+
+# ---- 作る
+
+def extract(root: Path, at: str, env) -> tuple[Path, str]:
+    proc = git(root, "rev-parse", "-q", "--verify", f"{at}^{{commit}}", env=env)
+    if proc.returncode != 0:
+        raise Stop(2, f"参照 {at} を解決できない（{root} の git で）——判定していない")
+    sha = proc.stdout.decode().strip()
+    archive = git(root, "archive", "--format=tar", sha, env=env)
+    if archive.returncode != 0:
+        raise Stop(2, f"{at} の時点の木を取り出せない（{archive.stderr.decode(errors='replace').strip()}）——判定していない")
+    tmp = Path(tempfile.mkdtemp(prefix="design-system-site-"))
+    with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as tar:
+        tar.extractall(tmp, filter="data")
+    return tmp, sha
+
+
+def prepare(out: Path) -> None:
+    for parent in [out.parent, out]:
+        if parent.is_symlink():
+            raise Stop(5, f"{parent}: シンボリックリンク——書かない")
+    if out.exists():
+        if not out.is_dir():
+            raise Stop(5, f"{out}: ディレクトリでない——書かない")
+        if any(out.iterdir()) and not (out / SITE_MARKER).is_file():
+            raise Stop(5, f"{out}: 印（{SITE_MARKER}）の無いディレクトリに中身がある——手で置いたものを消さないよう、書かない")
+
+
+def write(out: Path, files: dict[str, bytes]) -> None:
+    if out.exists():
+        shutil.rmtree(out)
+    out.mkdir(parents=True)
+    (out / SITE_MARKER).write_text(MARKER_TEXT, encoding="utf-8")
+    for path, data in sorted(files.items()):
+        target = out / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+
+
+def generate(root: Path, canon: Path | None = None, *, at: str | None = None, docs_dir: str = "docs", directory_urls: bool = False,
+             named: str | None = None) -> Result:
+    """`build/design-system/` に頁を作る。止まるときは Stop（終了コードつき）。"""
+    root = root.resolve()
+    try:
+        chk = _load("check_design_system", HERE / "check-design-system.py")
+        bo = _load("build_outputs", HERE / "build-outputs.py")
+    except (OSError, SyntaxError, ImportError) as e:
+        raise Stop(2, f"{HERE}: 検査か生成器を読み込めない（{e}）——判定していない") from None
+    bo.CHK = chk
+    probe = canon if canon is not None else root
+    try:
+        spec_loop = chk.find_spec_loop(named, probe)
+        shown = chk.check_version(spec_loop)
+    except chk.Stop as e:
+        raise Stop(4, f"止めた: {e}") from None
+    scripts = spec_loop / "scripts"
+    try:
+        vm = _load("merge_versions", scripts / "merge-versions.py")
+        dv = _load("diff_versions", scripts / "diff-versions.py")
+        ep = _load("external_profile", scripts / "external-profile.py")
+    except (OSError, SyntaxError, ImportError) as e:
+        raise Stop(2, f"{scripts}: spec-loop のスクリプトを読み込めない（{e}）——判定していない") from None
+    try:
+        name = vm.canon_dir(root)
+    except vm.CanonDirError as e:
+        raise Stop(2, f"{e}——判定していない") from None
+    if canon is not None and canon.resolve().name != name:
+        raise Stop(2, f"{canon}: 正本のディレクトリの名前が {root / 'CLAUDE.md'} の行（{name}）と違う——判定していない")
+    env = ep._child_env()
+    tmp = None
+    result = Result()
+    result.root = root
+    try:
+        at_info = None
+        src_root = root
+        if at:
+            tmp, sha = extract(root, at, env)
+            src_root, at_info = tmp, (at, sha)
+        src_canon = src_root / name
+        if not src_canon.is_dir():
+            raise Stop(1, f"{src_canon}: 正本のディレクトリが無い——作るものが無い")
+        checker = chk.Checker(spec_loop, src_canon, None)
+        buffer = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(buffer):
+                code = checker.check()
+        except chk.Unreadable as e:
+            raise Stop(2, f"{e}——判定していない") from None
+        result.report = f"spec-loop {shown}（{spec_loop}）の決まりで検査した\n" + buffer.getvalue()
+        if code == 1:
+            raise Stop(1, "検査の違反がある——頁を作らない（check-design-system.py の出力を見る）")
+        if checker.whole is None:
+            raise Stop(1, "デザインの表が無い——作るものが無い")
+        builder = bo.Builder(chk, checker, src_canon)
+        if not builder.name:
+            raise Stop(1, f"{chk.SETTINGS} の {chk.NAME_KEY} が決まっていない——頁を作らない")
+        outputs = builder.build()
+        site = Site(chk, checker, builder, dv, vm, ep, root=root, src_root=src_root, canon=src_canon, at=at_info, docs_dir=docs_dir,
+                    directory_urls=directory_urls)
+        site.builder_module = bo
+        pages = site.build(outputs)
+        files = {p: t.encode("utf-8") for p, t in pages.items()}
+        files[bo.KIT_CSS] = outputs[bo.KIT_CSS]
+        files[bo.KIT_JS] = outputs[bo.KIT_JS]
+        out = root / WORK_DIR
+        prepare(out)
+        write(out, files)
+        result.files = sorted(files)
+        result.checks = site.checks
+        return result
+    except chk.Unreadable as e:
+        raise Stop(2, f"{e}——判定していない") from None
+    except vm.Unreadable as e:
+        raise Stop(2, f"{e}——判定していない") from None
+    finally:
+        if tmp is not None:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+# ---- MkDocs のフック（ガイドに写した薄いフックが渡す）
+
+_state: dict = {"checks": [], "site": None, "files": None}
+
+
+def notice(reason: str) -> str:
+    return f"# デザインシステム\n\n> {UNDECIDED_MARK} デザインシステムの頁を作れない——{esc(reason)}\n"
+
+
+def on_files(files, *, config, command: str | None = None):
+    _state.update(checks=[], site=None, files=None)
+    switch = os.environ.get(ENV_PAGES, "").strip()
+    if switch == PAGES_OFF:
+        log.info("design-system: %s=%s なので頁を差し込まない", ENV_PAGES, PAGES_OFF)
+        return files
+    if command in DEPLOY_COMMANDS and switch != PAGES_PUBLIC:
+        log.info("design-system: mkdocs %s では頁を差し込まない（既定は非公開。差し込むなら %s=%s）", command, ENV_PAGES, PAGES_PUBLIC)
+        return files
+    from mkdocs.structure.files import File  # noqa: PLC0415 — ビルドのときにだけ読み込む
+    root = Path(config["config_file_path"]).resolve().parent
+    docs_dir = os.path.relpath(Path(config["docs_dir"]).resolve(), root).replace(os.sep, "/")
+    taken = [f.src_uri for f in files if f.src_uri == SITE_DIR or f.src_uri.startswith(SITE_DIR + "/")]
+    if taken:
+        log.warning("design-system: サイトの %s/ にガイドのファイルが在る（%s）——頁を差し込まない", SITE_DIR, taken[0])
+        return files
+    try:
+        result = generate(root, at=os.environ.get(ENV_AT) or None, docs_dir=docs_dir, directory_urls=bool(config["use_directory_urls"]))
+    except Stop as e:
+        log.warning("design-system: 頁を作れない（%s）", e)
+        if hasattr(File, "generated"):
+            files.append(File.generated(config, f"{SITE_DIR}/{INDEX_PAGE}", content=notice(str(e))))
+        return files
+    for line in result.report.splitlines():
+        log.debug("design-system: %s", line)
+    src = str(root / Path(WORK_DIR).parent)
+    for path in result.files:
+        files.append(File(f"{SITE_DIR}/{path}", src, config["site_dir"], config["use_directory_urls"]))
+    _state.update(checks=result.checks, site=config["site_dir"], files=files)
+    return files
+
+
+def on_post_build(*, config):
+    files = _state.get("files")
+    if files is None:
+        return
+    pages: dict[str, str | None] = {}
+    for _, _, target, _ in _state["checks"]:
+        if target in pages:
+            continue
+        found = files.get_file_from_path(target)
+        if found is None:
+            pages[target] = None
+            continue
+        try:
+            pages[target] = Path(found.abs_dest_path).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            pages[target] = None
+    for problem in missing_anchors(_state["checks"], pages):
+        log.warning("design-system: %s", problem)
+
+
+# ---- CLI
+
+def main(argv: list[str]) -> int:
+    args = list(argv)
+    opts: dict[str, str | None] = {"--at": None, "--docs-dir": None, "--spec-loop": None}
+    directory_urls = False
+    try:
+        for flag in opts:
+            while flag in args:
+                at = args.index(flag)
+                if at + 1 >= len(args) or opts[flag] is not None:
+                    raise ValueError(f"{flag} には値を 1 つ渡す")
+                opts[flag] = args[at + 1]
+                del args[at:at + 2]
+        if "--directory-urls" in args:
+            directory_urls = True
+            args.remove("--directory-urls")
+        if len(args) != 1 or args[0].startswith("-"):
+            raise ValueError(__doc__.splitlines()[2] if __doc__ else f"usage: python3 {Path(__file__).name} …")
+    except ValueError as e:
+        print(e, file=sys.stderr)
+        return 2
+    canon = Path(args[0])
+    if not canon.is_dir():
+        print(f"{canon}: ディレクトリが無い——判定していない", file=sys.stderr)
+        return 2
+    try:
+        result = generate(canon.resolve().parent, canon, at=opts["--at"], docs_dir=opts["--docs-dir"] or "docs", directory_urls=directory_urls,
+                          named=opts["--spec-loop"])
+    except Stop as e:
+        print(e, file=sys.stderr if e.code in (2, 4, 5) else sys.stdout)
+        return e.code
+    print(result.report, end="")
+    print(f"作った: {len(result.files)} 個の頁とファイル——{result.root / WORK_DIR}（サイトの {SITE_DIR}/ に差し込む）")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except Exception as e:  # noqa: BLE001 — 想定外の例外を 0 や 1 にしない
+        print(f"想定外の例外で判定していない: {type(e).__name__}: {e}", file=sys.stderr)
+        sys.exit(2)

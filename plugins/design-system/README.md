@@ -8,7 +8,7 @@
 
 design-system は spec-loop の決まりに従い、**spec-loop は design-system に依存しません**。
 
-いまは設計の原本と、`init` のスキル・書き込み・機械の検査（#1618）と、生成物（索引・DTCG のトークン・描画キット）の生成器（#1619）と、レビューのスキル・判定役・レビューの記録の検査（#1621）までです（サイト・引き渡しはまだありません——下の「子の Issue」）。
+いまは設計の原本と、`init` のスキル・書き込み・機械の検査（#1618）と、生成物（索引・DTCG のトークン・描画キット）の生成器（#1619）と、レビューのスキル・判定役・レビューの記録の検査（#1621）と、ガイドのサイトに差し込むドキュメントの頁の生成器とフック（#1611）までです（引き渡しはまだありません——下の「子の Issue」）。
 
 ## 中身
 
@@ -21,12 +21,14 @@ design-system は spec-loop の決まりに従い、**spec-loop は design-syste
 | `references/handoff.md` | UI プロファイルへの引き渡しの Issue（単位・本文・印） |
 | `scripts/check-design-system.py` | 機械の検査——spec-loop の重ね方で重ねた全体の表・設定・散文に当て、違反と起票の候補を出す（`references/review.md` の「機械の検査」）。spec-loop の関門（`design-gate.py`）が子のプロセスで呼ぶ |
 | `scripts/build-outputs.py` | 生成器——検査を先に当て、索引（`spec-profile/<名前>/`）・DTCG のトークン（`tokens/`）・描画キット（`kit/`）をガイドのリポジトリの根に作る。`--check` は書かずに比べる（`references/outputs.md` の「生成器」） |
+| `scripts/build-site.py` | ドキュメントの頁の生成器と MkDocs のフックの本体——最新の版を重ねた全体から、トークン・部品（描画キットの見本）・パターン・規則・変更履歴・Q&A・手で書く profile の層の表の頁を `build/design-system/` に作り、ガイドのサイトの `design-system/` に差し込む。変更の印・未決定と未反映の飾り・版と出どころ。`--at` でタグの時点から作る（`references/outputs.md` の「ドキュメントのサイト」） |
+| `templates/mkdocs/design_system_pages.py` | ガイドの `hooks/` に写して `mkdocs.yml` の `hooks:` に登録する薄いフック（design-system を探して本体に渡すだけ） |
 | `scripts/write-design.py` | `init` のスキルが呼ぶ書き込み（`hint`・`init`）——作業中の版の `requirements/design/` に設定・5 つの表・散文の雛形を置く |
 | `scripts/check-design-review.py` | レビューの記録（`design-review/v<n>.csv`・`v<n>-findings.csv`）の形の検査（`check`）と、レビューを抜ける条件の判定（`exit`。機械の検査を読み込んで当て直す）（`references/review.md` の「スクリプト」） |
 | `agents/` | 判定役 3 体——`state-checker`（状態）・`accessibility-checker`（アクセシビリティ）・`rule-checker`（規則）。書き込みツールを持たず、`model` を書かない（`references/review.md` の「判定役」） |
 | `skills/review/` | `/design-system:review`——検査を当て、判定役に突かせ、指摘を振り分けて記録に足し、抜ける条件を確かめる。起票の候補は検査が出し、番号は req-loop が振る |
 | `skills/init/` | `/design-system:init`——置く値（名前・表示名・モード）を利用者と決め、上のスクリプトで置いて検査が通ることを確かめる |
-| `templates/` | 散文の雛形（`principles.md`） |
+| `templates/` | 散文の雛形（`principles.md`）と、ガイドに写す MkDocs のフック（`mkdocs/`） |
 
 ## 出所
 
