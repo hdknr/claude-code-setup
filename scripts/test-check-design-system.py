@@ -302,6 +302,11 @@ CASES += [
     ("fontFamily に改行: 1", base(TOK=tokens(row_of("font.nl", "基本", "fontFamily", "Foo\nBar", "改行", "Q-001"))), 1, ["font.nl 値:"], [], ()),
     ("fontFamily が , だけ: 1", base(TOK=tokens(row_of("font.comma", "基本", "fontFamily", ",", "空", "Q-001"))), 1, ["font.comma 値:"], [], ()),
     ("合成の型の JSON の文字列の別名: 1", base(TOK=tokens(COMPOSITES[9], comp("stroke.alias", "strokeStyle", '"{stroke.plain}"'))), 1, ["stroke.alias 値: 別名はセルの全体を {} で包んで書く"], [], ()),
+    # ---- #1619 の 2 パス目の関門の指摘
+    ("cubicBezier に nan: 1", base(TOK=tokens('ease.nan,基本,cubicBezier,"[0, nan, 0.58, 1]",nan,Q-001')), 1, ["ease.nan 値:"], [], ()),
+    ("cubicBezier に inf: 1", base(TOK=tokens('ease.inf,基本,cubicBezier,"[0, inf, 1, 1]",inf,Q-001')), 1, ["ease.inf 値:"], [], ()),
+    ("cubicBezier に _: 1", base(TOK=tokens('ease.us,基本,cubicBezier,"[0, 0, 0.5_8, 1]",_,Q-001')), 1, ["ease.us 値:"], [], ()),
+    ("合成の型の cubicBezier に 1e999: 1", base(TOK=tokens(comp("motion.t", "transition", '{"duration": "1ms", "delay": "0ms", "timingFunction": [0, 1e999, 1, 1]}'))), 1, ["motion.t 値.timingFunction:"], [], ()),
 ]
 CASE_NAMES = [c[0] for c in CASES]
 assert len(set(CASE_NAMES)) == len(CASE_NAMES), "試料の名前が重なる"
@@ -648,6 +653,9 @@ MUTATIONS = [
     ("有限の数かを見ない", "        return math.isfinite(float(re.sub(", "        return True or math.isfinite(float(re.sub(", ["数の桁が多すぎる: 1"]),
     ("fontFamily の名前を読まない", "        return families_ok(value)\n    return True", "        return bool(value.strip())\n    return True", ["fontFamily に改行: 1", "fontFamily が , だけ: 1"]),
     ("合成の型の JSON の文字列の別名を通す", "        if isinstance(data, str) and ALIAS.fullmatch(data):\n            self.report.violations.append(", "        if False:\n            self.report.violations.append(", ["合成の型の JSON の文字列の別名: 1"]),
+    ("cubicBezier のセルの数の形を見ない", "        if not parts or not all(re.fullmatch(NUMBER, p) for p in parts):", "        if not parts:", ["cubicBezier に nan: 1", "cubicBezier に _: 1"]),
+    ("cubicBezier の y が有限かを見ない", "    return (isinstance(numbers, list) and len(numbers) == 4 and all(is_number(n) for n in numbers)",
+     "    return (isinstance(numbers, list) and len(numbers) == 4 and all(isinstance(n, (int, float)) for n in numbers)", ["cubicBezier に inf: 1", "合成の型の cubicBezier に 1e999: 1"]),
     ("typography の項目の名前を数えない", "                for prop in TYPOGRAPHY_CSS:\n                    by_css", "                for prop in ():\n                    by_css", ["typography の CSS の名前が重なる: 1"]),
     ("既定のモードの行を通す", "                if mode not in modes[1:] and not settings[\"modes_open\"]:", "                if mode not in modes and not settings[\"modes_open\"]:", ["既定のモードの行: 1"]),
     ("未決定のモードでもモードの行を当てる", "                if mode not in modes[1:] and not settings[\"modes_open\"]:", "                if mode not in modes[1:]:", ["未決定のモードに頼るモードの行: 3"]),

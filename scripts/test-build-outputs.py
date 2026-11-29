@@ -621,6 +621,52 @@ def s_more(script: str | None = None) -> list[str]:
     return p
 
 
+PASS2_FILES = T.base(
+    TOK=T.tokens(row("n.zeros", "基本", "number", "0" * 4400 + "1", "先頭の 0", "Q-001"),
+                 row("color.undecided", "基本", "color", "未定（Q-002）", "決めていない色", "Q-001"),
+                 row("font.undecided", "基本", "fontFamily", "未定（Q-002）", "決めていない字", "Q-001"),
+                 row("border.u", "基本", "border", {"color": "{color.undecided}", "width": "1px", "style": "solid"}, "未定を中で指す枠", "Q-001"),
+                 row("type.u", "基本", "typography", {"fontFamily": "{font.undecided}", "fontSize": "16px", "fontWeight": 400, "letterSpacing": "0px", "lineHeight": 1.5}, "未定を中で指す字", "Q-001"),
+                 EXTRA[1]),
+    CS=T.specs("CS-004,CMP-001,primary,選択,color.button.fg,color.button.bg,border.u,shadow.card、type.u,Enter で押す,button,Q-001"),
+)
+
+
+def s_pass2(script: str | None = None) -> list[str]:
+    """2 パス目の関門の指摘（#1619）: 先頭に 0 を並べた長い数・合成の型の中の未決定・ほかのトークンの列の全部を外す・モードの大文字小文字を変える。"""
+    p = []
+    c = Case(script, PASS2_FILES)
+    try:
+        proc = c.run()
+        if proc.returncode != 0:
+            return [f"作る: {say(proc)}"]
+        if (at(tokens_json(c.repo), "n.zeros") or {}).get("$value") != 1:
+            p.append(f"先頭の 0 の数: {at(tokens_json(c.repo), 'n.zeros')}")
+        spec = next((s for s in kit_data(c.repo)["specs"] if s["state"] == "選択"), {})
+        props = [prop for prop, _ in spec.get("styles", [])]
+        if not {"枠線", "ほかのトークン"} <= set(spec.get("undecided", [])) or "border" in props or "box-shadow" in props or "font-family" in props:
+            p.append(f"合成の型の中の未決定を辿らないか、ほかのトークンの列の一部に見た目を当てた: {spec}")
+    finally:
+        c.close()
+    c = Case(script, T.base(TOK=T.tokens(row("color.gray.900@Dark", "基本", "color", "#eeeeee", "濃い灰（ダーク）", "Q-001")),
+                            SET=T.DARK.replace("ライト、ダーク", "ライト、Dark")))
+    try:
+        first = c.run()
+        settings = c.canon / "v1/requirements/design/settings.csv"
+        settings.write_text(settings.read_text(encoding="utf-8").replace("ライト、Dark", "ライト、dark"), encoding="utf-8")
+        tokens = c.canon / "v1/requirements/design/data/tokens.csv"
+        tokens.write_text(tokens.read_text(encoding="utf-8").replace("@Dark", "@dark"), encoding="utf-8")
+        second, check = c.run(), c.run("--check")
+        if first.returncode != 0 or second.returncode != 0 or check.returncode != 0:
+            p.append(f"モードの大文字小文字を変えて作り直す: {first.returncode} {say(second)} / --check {say(check)}")
+        names = sorted(x.name for x in (c.repo / "tokens").iterdir())
+        if [n.lower() for n in names] != sorted([f"{NAME}.dark.tokens.json", f"{NAME}.tokens.json"]):
+            p.append(f"モードの大文字小文字を変えた後の tokens/: {names}")
+    finally:
+        c.close()
+    return p
+
+
 # ---- 原本との突き合わせ（A11）
 
 def compare_refs(text: str, mod, chk) -> list[str]:
@@ -828,16 +874,16 @@ def test_properties(script: str | None = None, seed: int | None = None, examples
 # ---- 変異
 
 SCENARIOS = {"basic": s_basic, "violation": s_violation, "protect": s_protect, "stale": s_stale, "links": s_links, "codes": s_codes, "kit": s_kit,
-             "more": s_more}
+             "more": s_more, "pass2": s_pass2}
 MUTATIONS = [
     ("違反でも作る", "    if code == 1:\n        print(\"検査の違反がある", "    if code == 99:\n        print(\"検査の違反がある", ["violation"]),
     ("印の無いディレクトリに書く", "            if entries:\n                raise Stop(", "            if False:\n                raise Stop(", ["protect"]),
-    ("印に無いファイルに書く", "        if path.exists() and rel not in listed:", "        if False:", ["protect"]),
+    ("印に無いファイルに書く", "        if path.exists() and rel not in listed and fold(rel) not in folded:", "        if False:", ["protect"]),
     ("印の中身を確かめない", "        if not OUTSIDE.fullmatch(line):", "        if False:", ["protect"]),
     ("シンボリックリンクに書く", "        if path.is_symlink() or (path.exists() and not path.is_dir()):\n            raise Stop(f\"{path}: ディレクトリでない",
      "        if False:\n            raise Stop(f\"{path}: ディレクトリでない", ["protect"]),
     ("余分なファイルを古いと言わない", "    stale += [f\"{rel}: 生成器のディレクトリの中の作らないもの\" for rel in extra]", "    stale += []", ["stale"]),
-    ("前の印のファイルを古いと言わない", "    stale += [f\"{rel}: 前の印が並べたが、今は作らない\" for rel in listed if rel not in outputs and (out_root / rel).exists()]", "    stale += []", ["stale"]),
+    ("前の印のファイルを古いと言わない", "    stale += [f\"{rel}: 前の印が並べたが、今は作らない\" for rel in listed\n", "    stale += [f\"{rel}: 前の印が並べたが、今は作らない\" for rel in []\n", ["stale"]),
     ("表のリンクを表のファイルの最後の版にする", "        return f\"{self.docs.name}/v{rows_last[(table, key)]}/{table}\"", "        return f\"{self.docs.name}/v{files_last[table]}/{table}\"", ["links"]),
     ("散文の頁を指さない", "        if self.chk.PROSE_ID.fullmatch(key) and prose in self.whole.files and prose in files_last:", "        if False:", ["links"]),
     ("モードの行で置き換えない", "                chosen = f\"{key}{mark}{mode}\"", "                chosen = key", ["basic"]),
@@ -852,6 +898,10 @@ MUTATIONS = [
     ("数を色の成分と同じく丸める", "            return {\"value\": exact(match.group(1)), \"unit\": match.group(2)}", "            return {\"value\": component(exact(match.group(1))), \"unit\": match.group(2)}", ["more"]),
     ("空の説明を未決定に並べない", "            open_columns = open_cells(decided, (\"種類\", \"値\", \"説明\"))", "            open_columns = open_cells(decided, (\"種類\", \"値\"))", ["more"]),
     ("未決定のトークンを指す列に見た目を当てる", "            if self.token_open(token):", "            if False:", ["more"]),
+    ("先頭の 0 の長い数を int で読む", "    return int(Decimal(text)) if re.fullmatch(", "    return int(text) if re.fullmatch(", ["pass2"]),
+    ("合成の型の中の別名を辿らない", "                    todo += [t for t, _ in aliases]", "                    pass", ["pass2"]),
+    ("ほかのトークンの列の一部に見た目を当てる", "            others = []\n", "            pass\n", ["pass2"]),
+    ("印と大文字小文字を畳まずに照らす", "        if path.exists() and rel not in listed and fold(rel) not in folded:", "        if path.exists() and rel not in listed:", ["pass2"]),
     ("規則の行も散文を指す", "        if self.chk.PROSE_ID.fullmatch(key) and prose in self.whole.files", "        if prose in self.whole.files", ["more"]),
 ]
 NODE_MUTATIONS = [

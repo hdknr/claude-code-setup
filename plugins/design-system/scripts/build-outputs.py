@@ -36,7 +36,7 @@ usage: python3 build-outputs.py <正本のディレクトリ> [--check] [--spec-
 - 数は丸めない（色の成分だけ小数 4 桁）。DTCG は 2025.10 の形——`.` の入れ子・`$type`・`$value`（色は `colorSpace`・`components`・`alpha`・`hex`、寸法と時間は `value`・`unit`）・`$description`。別名は `{…}` のまま。
   モードごとに全部のトークンを持つファイルを作り、そのモードの行で置き換える（別名はファイルの中で解ける）
 - 未決定の印のあるセル: 索引はそのまま写す。DTCG は対応する欄にセルの文字列をそのまま書き、`$extensions` の `design-system` の `未決定` に列の名前を並べる。
-  描画キットは CSS の宣言を書かず（トークンと列を名指す注釈だけ。セルの文字列は書かない）、描き方は、部品の仕様のセルに印があるか、列が指すトークン（別名の先も）の種類か値が
+  描画キットは CSS の宣言を書かず（トークンと列を名指す注釈だけ。セルの文字列は書かない）、描き方は、部品の仕様のセルに印があるか、列が指すトークン（別名の先と合成の型の中の別名も）の種類か値が
   どれかのモードで未決定なら、要素に `data-ds-undecided` を付けてその列の見た目を当てない。必須の欄の空も未決定と同じに扱う
 - 描画キット: 外を読まない（`url(`・`@import`・ネットワーク）・大域の名前は `DesignSystemKit` だけ・描く先は渡された要素だけ・表に無い部品・状態は誤りを示す要素を返す・
   HTML に埋め込んでも閉じない（JS の文字列の `<` と行の区切りの文字は `\\u` で書き、CSS の文字列の `<` は `\\3c ` で書く）
@@ -63,6 +63,7 @@ import json
 import os
 import re
 import sys
+import unicodedata
 from decimal import Decimal
 from pathlib import Path
 
@@ -140,7 +141,8 @@ def exact(value) -> int | float:
     if isinstance(value, (int, float)):
         return value
     text = value.strip()
-    return int(text) if re.fullmatch(r"-?[0-9]+", text) else float(text)
+    # 整数は Decimal を通して読む——先頭に 0 を並べた長い数字（`000…01`）で int() の桁の上限に当たらない（値の桁は検査が有限に抑える）
+    return int(Decimal(text)) if re.fullmatch(r"-?[0-9]+", text) else float(text)
 
 
 def decimal_text(value) -> str:
@@ -430,19 +432,29 @@ class Builder:
         return ("\n".join(out) + "\n").encode("utf-8")
 
     def token_open(self, name: str) -> bool:
-        """トークン（別名の先も辿る）の種類か値が、どれかのモードで未決定か空か——描き方はその列の見た目を当てない。"""
+        """トークン（別名の先と、合成の型の中の別名も辿る）の種類か値が、どれかのモードで未決定か空か——描き方はその列の見た目を当てない。"""
+        chk = self.chk
         for mode in [None] + self.other_modes:
             rows = {key: decided for key, _, decided in self.token_rows(mode)}
             seen: set[str] = set()
-            current: str | None = name
-            while current is not None and current not in seen:
+            todo = [name]
+            while todo:
+                current = todo.pop()
+                if current in seen:
+                    continue
                 seen.add(current)
                 cells = rows.get(current)
                 if cells is None:
-                    break
+                    continue
                 if open_cells(cells, ("種類", "値")):
                     return True
-                current = self.chk.cell_alias(cells.get("種類"), cells["値"])
+                target = chk.cell_alias(cells["種類"], cells["値"])
+                if target is not None:
+                    todo.append(target)
+                elif cells["種類"] in chk.COMPOSITE_TYPES:
+                    aliases: list[tuple[str, str]] = []
+                    chk.composite_value(cells["種類"], chk.parse_composite(cells["種類"], cells["値"]), [], aliases, "")
+                    todo += [t for t, _ in aliases]
         return False
 
     def spec_styles(self, decided: dict[str, str], kinds: dict[str, str | None], open_columns: list[str]) -> list[list[str]]:
@@ -468,9 +480,10 @@ class Builder:
                 styles.append(["border", f"1px solid var({css_name(border)})"])
             elif kind == "strokeStyle":
                 styles.append(["border-style", f"var({css_name(border)})"])
-        for other in self.chk.split(decided.get(self.chk.OTHER_TOKENS)):
-            if not usable(self.chk.OTHER_TOKENS, other):
-                continue
+        others = self.chk.split(decided.get(self.chk.OTHER_TOKENS))
+        if not all([usable(self.chk.OTHER_TOKENS, other) for other in others]):  # 1 つでも未決定なら、その列の見た目を全部当てない
+            others = []
+        for other in others:
             kind = kinds.get(other)
             if kind == "shadow":
                 styles.append(["box-shadow", f"var({css_name(other)})"])
@@ -624,13 +637,15 @@ def plan(out_root: Path, name: str, outputs: dict[str, bytes]) -> tuple[list[str
                 extra.append(rel)
             elif path.is_dir() and not any(o.startswith(rel + "/") for o in outputs):
                 extra.append(rel + "/")
+    folded = {fold(r) for r in listed}
     for rel in outputs:
         if rel.startswith(f"{PROFILE_DIR}/{name}/"):
             continue
         path = out_root / rel
         if path.is_symlink() or (path.exists() and not path.is_file()):
             raise Stop(f"{path}: ファイルでない（シンボリックリンクなど）——書かない")
-        if path.exists() and rel not in listed:
+        # 大文字小文字を区別しない FS では、前に書いた `Dark` のファイルが `dark` の名前でも開く——畳んだ名前で印と照らす
+        if path.exists() and rel not in listed and fold(rel) not in folded:
             raise Stop(f"{path}: 印に並んでいない同じ名前のファイルがある——上書きしない（手で書いたものなら名前を変えるか片づける）")
     for rel in listed:
         path = out_root / rel
@@ -654,7 +669,7 @@ def write(out_root: Path, name: str, outputs: dict[str, bytes], listed: list[str
     changed = sum(1 for rel, data in outputs.items() if before.get(rel) != data)
     removed = 0
     for rel in listed:
-        if rel not in outputs and (out_root / rel).is_file():
+        if rel not in outputs and (out_root / rel).is_file() and not same_as_output(out_root, rel, outputs):
             (out_root / rel).unlink()
             removed += 1
     for rel in sorted(extra, key=len, reverse=True):
@@ -668,6 +683,21 @@ def write(out_root: Path, name: str, outputs: dict[str, bytes], listed: list[str
             path.rmdir()
             removed += 1
     return changed, removed
+
+
+def fold(rel: str) -> str:
+    return unicodedata.normalize("NFC", rel).casefold()
+
+
+def same_as_output(out_root: Path, rel: str, outputs: dict[str, bytes]) -> bool:
+    """前の印のファイルが、今回の生成物と同じファイルか（大文字小文字を区別しない FS で名前の大文字小文字だけが変わったとき）。"""
+    for other in outputs:
+        if other != rel and fold(other) == fold(rel) and (out_root / other).exists():
+            try:
+                return os.path.samefile(out_root / rel, out_root / other)
+            except OSError:
+                return False
+    return False
 
 
 def put(path: Path, data: bytes) -> None:
@@ -685,7 +715,8 @@ def compare(out_root: Path, outputs: dict[str, bytes], listed: list[str], extra:
             stale.append(f"{rel}: 無い")
         elif path.read_bytes() != data:
             stale.append(f"{rel}: 今の表から作るものと違う")
-    stale += [f"{rel}: 前の印が並べたが、今は作らない" for rel in listed if rel not in outputs and (out_root / rel).exists()]
+    stale += [f"{rel}: 前の印が並べたが、今は作らない" for rel in listed
+              if rel not in outputs and (out_root / rel).exists() and not same_as_output(out_root, rel, outputs)]
     stale += [f"{rel}: 生成器のディレクトリの中の作らないもの" for rel in extra]
     return stale
 

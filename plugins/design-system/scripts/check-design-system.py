@@ -336,12 +336,10 @@ def simple_ok(kind: str, value: str) -> bool:
     if kind == "fontWeight":
         return value in FONT_WEIGHTS or (re.fullmatch(r"[0-9]+", value) is not None and 1 <= int(value) <= 1000)
     if kind == "cubicBezier":
-        parts = value.strip()[1:-1].split(",") if value.strip().startswith("[") and value.strip().endswith("]") else []
-        try:
-            numbers = [float(p) for p in parts]
-        except ValueError:
+        parts = [p.strip() for p in value.strip()[1:-1].split(",")] if value.strip().startswith("[") and value.strip().endswith("]") else []
+        if not parts or not all(re.fullmatch(NUMBER, p) for p in parts):  # `nan`・`inf`・`0.5_8` は数の形でない（float は受ける）
             return False
-        return bezier_ok(numbers)
+        return bezier_ok([float(p) for p in parts])
     if kind == "fontFamily":
         return families_ok(value)
     return True
@@ -375,7 +373,7 @@ def families_ok(value) -> bool:
 
 
 def bezier_ok(numbers: object) -> bool:
-    return (isinstance(numbers, list) and len(numbers) == 4 and all(isinstance(n, (int, float)) and not isinstance(n, bool) for n in numbers)
+    return (isinstance(numbers, list) and len(numbers) == 4 and all(is_number(n) for n in numbers)
             and 0 <= numbers[0] <= 1 and 0 <= numbers[2] <= 1)
 
 
