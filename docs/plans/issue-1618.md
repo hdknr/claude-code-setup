@@ -139,6 +139,12 @@
 ## 関門の進捗（再開点）
 
 - 割り目（手順 4）: 割らない（cruise の周）。
+- 実装の歯止め: `check-all.py`（run-serial 越し）で 111 本のうち 108 本が緑・3 本が赤。`check-skill-pointers.py`・`check-plan-counts.py` は指し先と件数の行を直して `54847b0d` で個別に緑。
+  `test-intake-code.py` の赤は「このリポジトリの作業ツリーを変えていない」——**回している間に著者が作業ツリーの文書を直したため**（交絡。テストが実リポジトリの `git status` を前後で比べる）。
+  作業ツリーを触らずに単独で回し直して緑（試料 37 件・変異 46 件）。
+- 1 パス目: Verifier と `/code-review` に渡す。1 パス目の指摘対応の起点: `54847b0d120760335d07a01aaacfef0446be7d79`（1 パス目の関門に渡す時点の成果物の HEAD。この後の計画ファイルだけのコミットを関門に渡す）
+  - Verifier 1: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/1618/gate-1618-verifier-1-20261129T112722Z.md`
+  - `/code-review` 1: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/1618/gate-1618-code-review-1-20261129T112722Z.md`
 
 ```dev-loop-gates
 周の base: 0bda6a8832e6e303a1a210882ac74143935c0f67
