@@ -637,15 +637,14 @@ def plan(out_root: Path, name: str, outputs: dict[str, bytes]) -> tuple[list[str
                 extra.append(rel)
             elif path.is_dir() and not any(o.startswith(rel + "/") for o in outputs):
                 extra.append(rel + "/")
-    folded = {fold(r) for r in listed}
     for rel in outputs:
         if rel.startswith(f"{PROFILE_DIR}/{name}/"):
             continue
         path = out_root / rel
         if path.is_symlink() or (path.exists() and not path.is_file()):
             raise Stop(f"{path}: ファイルでない（シンボリックリンクなど）——書かない")
-        # 大文字小文字を区別しない FS では、前に書いた `Dark` のファイルが `dark` の名前でも開く——畳んだ名前で印と照らす
-        if path.exists() and rel not in listed and fold(rel) not in folded:
+        # 大文字小文字を区別しない FS では、前に書いた `Dark` のファイルが `dark` の名前でも開く——印のファイルと同じファイルなら自分のもの
+        if path.exists() and rel not in listed and not ours_by_case(out_root, rel, listed):
             raise Stop(f"{path}: 印に並んでいない同じ名前のファイルがある——上書きしない（手で書いたものなら名前を変えるか片づける）")
     for rel in listed:
         path = out_root / rel
@@ -664,6 +663,7 @@ def write(out_root: Path, name: str, outputs: dict[str, bytes], listed: list[str
         put(out_root / marker_rel, first)
     for rel, data in outputs.items():
         path = out_root / rel
+        recase(out_root, rel, listed)
         if not (path.is_file() and path.read_bytes() == data):
             put(path, data)
     changed = sum(1 for rel, data in outputs.items() if before.get(rel) != data)
@@ -687,6 +687,29 @@ def write(out_root: Path, name: str, outputs: dict[str, bytes], listed: list[str
 
 def fold(rel: str) -> str:
     return unicodedata.normalize("NFC", rel).casefold()
+
+
+def ours_by_case(out_root: Path, rel: str, listed: list[str]) -> bool:
+    """`rel` で開くファイルが、印に並んだ大文字小文字だけ違う名前のファイルと同じファイルか（区別する FS では別のファイルなので False——手のファイルを守る）。"""
+    for other in listed:
+        if other != rel and fold(other) == fold(rel) and (out_root / other).exists():
+            try:
+                if os.path.samefile(out_root / other, out_root / rel):
+                    return True
+            except OSError:
+                pass
+    return False
+
+
+def recase(out_root: Path, rel: str, listed: list[str]) -> None:
+    """印に並んだ、大文字小文字だけ違う名前の前のファイルを先に消す——区別しない FS で名前の大文字小文字を今の名前にする（消さずに書くと前の名前のまま残る）。"""
+    parent = (out_root / rel).parent
+    if not parent.is_dir():
+        return
+    for entry in os.listdir(parent):
+        old = (Path(rel).parent / entry).as_posix()
+        if entry != Path(rel).name and fold(entry) == fold(Path(rel).name) and old in listed and (parent / entry).is_file():
+            (parent / entry).unlink()
 
 
 def same_as_output(out_root: Path, rel: str, outputs: dict[str, bytes]) -> bool:

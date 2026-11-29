@@ -176,6 +176,7 @@ SCREEN_SPEC_ITEMS = ("パス", "種類", "ディープリンク・別タブ", "�
 # ---- 値の形（単純な型）
 HEX = re.compile(r"#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})")
 NUMBER = r"-?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)"
+BEZIER_NUMBER = NUMBER + r"(?:[eE][+-]?[0-9]+)?"  # cubicBezier のセルの数は JSON の数と同じく指数を書いてよい（`1e-3`。有限かは bezier_ok が見る）
 VALUE_SHAPES = {
     "color": HEX,
     "dimension": re.compile(rf"{NUMBER}(?:px|rem)"),
@@ -337,7 +338,7 @@ def simple_ok(kind: str, value: str) -> bool:
         return value in FONT_WEIGHTS or (re.fullmatch(r"[0-9]+", value) is not None and 1 <= int(value) <= 1000)
     if kind == "cubicBezier":
         parts = [p.strip() for p in value.strip()[1:-1].split(",")] if value.strip().startswith("[") and value.strip().endswith("]") else []
-        if not parts or not all(re.fullmatch(NUMBER, p) for p in parts):  # `nan`・`inf`・`0.5_8` は数の形でない（float は受ける）
+        if not parts or not all(re.fullmatch(BEZIER_NUMBER, p) for p in parts):  # `nan`・`inf`・`0.5_8` は数の形でない（float は受ける）
             return False
         return bezier_ok([float(p) for p in parts])
     if kind == "fontFamily":

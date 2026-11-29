@@ -660,8 +660,39 @@ def s_pass2(script: str | None = None) -> list[str]:
         if first.returncode != 0 or second.returncode != 0 or check.returncode != 0:
             p.append(f"モードの大文字小文字を変えて作り直す: {first.returncode} {say(second)} / --check {say(check)}")
         names = sorted(x.name for x in (c.repo / "tokens").iterdir())
-        if [n.lower() for n in names] != sorted([f"{NAME}.dark.tokens.json", f"{NAME}.tokens.json"]):
+        if names != sorted([f"{NAME}.dark.tokens.json", f"{NAME}.tokens.json"]):  # 大文字小文字まで今の名前（区別しない FS でも前の `Dark` を残さない）
             p.append(f"モードの大文字小文字を変えた後の tokens/: {names}")
+    finally:
+        c.close()
+    p += case_sensitive_hand_file(script)
+    return p
+
+
+def case_sensitive_hand_file(script: str | None) -> list[str]:
+    """大文字小文字を区別する FS（CI の Linux）で、印が `Dark` を並べていても、手で書いた `dark` のファイルは上書きせずに 5。区別しない FS では同じファイルなので走らせない。"""
+    probe = Path(tempfile.mkdtemp())
+    try:
+        (probe / "a").write_text("1", encoding="utf-8")
+        sensitive = not (probe / "A").exists()
+    finally:
+        shutil.rmtree(probe)
+    if not sensitive:
+        print("  大文字小文字を区別する FS の手のファイル: この FS は区別しない——走らせていない（CI の Linux で回る）")
+        return []
+    p = []
+    c = Case(script, T.base(TOK=T.tokens(row("color.gray.900@Dark", "基本", "color", "#eeeeee", "濃い灰（ダーク）", "Q-001")),
+                            SET=T.DARK.replace("ライト、ダーク", "ライト、Dark")))
+    try:
+        c.run()
+        hand = c.repo / "tokens" / f"{NAME}.dark.tokens.json"
+        hand.write_text("手\n", encoding="utf-8")
+        settings = c.canon / "v1/requirements/design/settings.csv"
+        settings.write_text(settings.read_text(encoding="utf-8").replace("ライト、Dark", "ライト、dark"), encoding="utf-8")
+        tokens = c.canon / "v1/requirements/design/data/tokens.csv"
+        tokens.write_text(tokens.read_text(encoding="utf-8").replace("@Dark", "@dark"), encoding="utf-8")
+        proc = c.run()
+        if proc.returncode != 5 or hand.read_text(encoding="utf-8") != "手\n":
+            p.append(f"区別する FS で手の dark のファイルを上書きした: {say(proc)}")
     finally:
         c.close()
     return p
@@ -878,7 +909,7 @@ SCENARIOS = {"basic": s_basic, "violation": s_violation, "protect": s_protect, "
 MUTATIONS = [
     ("違反でも作る", "    if code == 1:\n        print(\"検査の違反がある", "    if code == 99:\n        print(\"検査の違反がある", ["violation"]),
     ("印の無いディレクトリに書く", "            if entries:\n                raise Stop(", "            if False:\n                raise Stop(", ["protect"]),
-    ("印に無いファイルに書く", "        if path.exists() and rel not in listed and fold(rel) not in folded:", "        if False:", ["protect"]),
+    ("印に無いファイルに書く", "        if path.exists() and rel not in listed and not ours_by_case(out_root, rel, listed):", "        if False:", ["protect"]),
     ("印の中身を確かめない", "        if not OUTSIDE.fullmatch(line):", "        if False:", ["protect"]),
     ("シンボリックリンクに書く", "        if path.is_symlink() or (path.exists() and not path.is_dir()):\n            raise Stop(f\"{path}: ディレクトリでない",
      "        if False:\n            raise Stop(f\"{path}: ディレクトリでない", ["protect"]),
@@ -901,7 +932,8 @@ MUTATIONS = [
     ("先頭の 0 の長い数を int で読む", "    return int(Decimal(text)) if re.fullmatch(", "    return int(text) if re.fullmatch(", ["pass2"]),
     ("合成の型の中の別名を辿らない", "                    todo += [t for t, _ in aliases]", "                    pass", ["pass2"]),
     ("ほかのトークンの列の一部に見た目を当てる", "            others = []\n", "            pass\n", ["pass2"]),
-    ("印と大文字小文字を畳まずに照らす", "        if path.exists() and rel not in listed and fold(rel) not in folded:", "        if path.exists() and rel not in listed:", ["pass2"]),
+    ("印と大文字小文字を畳まずに照らす", "        if path.exists() and rel not in listed and not ours_by_case(out_root, rel, listed):", "        if path.exists() and rel not in listed:", ["pass2"]),
+    ("前の大文字小文字の名前を残す", "        recase(out_root, rel, listed)\n", "", ["pass2"]),
     ("規則の行も散文を指す", "        if self.chk.PROSE_ID.fullmatch(key) and prose in self.whole.files", "        if prose in self.whole.files", ["more"]),
 ]
 NODE_MUTATIONS = [

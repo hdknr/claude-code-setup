@@ -135,12 +135,20 @@
 - 2 パス目: Verifier と `/code-review` に渡す。base は同じ `ec2cf532`。2 パス目の指摘対応の起点（狭いパスの起点）: `211ff2bc765fbc0f4afcd2adf632c73493bb1570`
   - Verifier 2: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/1619/gate-1619-verifier-2-20261129T141504Z.md`
   - `/code-review` 2: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/1619/gate-1619-code-review-2-20261129T141504Z.md`
+- 2 パス目の結果: Verifier 反証 2 件・`/code-review` 指摘 8 件（採否は下の表。直す 5 行——重なりは V2-1/CR2-2・V2-2/CR2-1。残課題 3 行）
+- 狭いパス: 2 パス目の指摘対応の起点 `211ff2bc765fbc0f4afcd2adf632c73493bb1570`・終点 `b34e1c6a92aaa2f945e5c6cd152ce066e2ceeeac`（指摘対応のコミット）。`check-all.py`（run-serial 越し）緑（91 本は CACHED、ほかは緑）。
+  報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/1619/gate-1619-narrow-1-20261129T143003Z.md`
+- 狭いパスの結果: 反証 3 件と参考 1 件（N-R1〜N-R4。下の表）。受入基準を直に破る反証は 0 件と Verifier は書いたが、N-R1 は後退、N-R2 は A3・A4 の穴なので、
+  線の「直してからマージする」で周が直して 1 回だけ当て直す。当て直しの起点 `b34e1c6a92aaa2f945e5c6cd152ce066e2ceeeac`（直す前の HEAD）
 - 交絡を潰した手順: CR1-7・CR1-10・CR1-8・CR1-3 の陽性対照は、同じ試料（`more`）を指摘対応の前の本体（`4b8bc4b6` の `build-outputs.py`）と後の本体で走らせ、前で赤（5 件）・後で緑（実験の設定は本体だけを変えた）。
 
 ```dev-loop-gates
 周の base: ec2cf53209b12750cfc48f3598954de5b16a5860
 関門: Verifier 1 4b8bc4b600232a3581e1ffc2ff2c48c2cd818d71 反証=4
 関門: /code-review 1 4b8bc4b600232a3581e1ffc2ff2c48c2cd818d71 指摘=10
+関門: Verifier 2 211ff2bc765fbc0f4afcd2adf632c73493bb1570 反証=2
+関門: /code-review 2 211ff2bc765fbc0f4afcd2adf632c73493bb1570 指摘=8
+関門: 狭いパス 211ff2bc765fbc0f4afcd2adf632c73493bb1570 b34e1c6a92aaa2f945e5c6cd152ce066e2ceeeac 反証=3
 ```
 
 ## 既知の限界・決着済みの論点
@@ -175,6 +183,17 @@
 | CR2-6 | Windows でファイルの名前に使えない `: ? " * < > \|` をモードの名前に通す | 示せない——Windows で走らせていない（/code-review も未確認と書く） | 無し | 残課題 |
 | CR2-7 | 引用符で囲んだ総称の名前（`"serif"`）から引用符を外し、CSS で総称のファミリになる・閉じていない引用符を 1 つの名前として通す | 示せる（/code-review が実測） | 無し（DTCG の値は同じ。CSS の意味だけが変わる） | 残課題 |
 | CR2-8 | fontWeight の 4301 桁以上の数字で検査が想定外の例外（2）——base（#1618）からある行 | 示せる | 無し（この周の前からある） | 残課題 |
+
+### 狭いパス（反証 3 件と参考 1 件）
+
+`マージ前の判断 = 推奨で決めて起票（後退・未達を含む）` の線で、`references/found-lines.md` の「振り分け」に掛けた。
+
+| # | 指摘 | 実物で失敗を示せるか | 振り分け | 推奨と後退の分け方 |
+| --- | --- | --- | --- | --- |
+| N-R1 | cubicBezier のセルの指数の数（`[0, 0, 1, 1e-3]`）が、2 パス目の直しで通らなくなった（JSON の中では通る——食い違い） | 示せる——`simple_ok` が起点 `211ff2bc` で True・終点 `b34e1c6a` で False（Verifier が実測） | 直す（その周が持ち込んだ後退） | 直してからマージする。後退の分け方の 1（直して、陽性対照と当て直しで消えたことを示す）。陽性対照: 試料「cubicBezier に指数の数: 0」が `b34e1c6a` の検査で赤・直した後に緑 |
+| N-R2 | 大文字小文字を区別しない FS でモードの名前の大文字小文字を変えると、ファイルの名前が前の大文字小文字のまま残る（テストが `.lower()` で覆っていた）。区別する FS では、印の `Dark` と畳んで同じ手の `dark` を上書きしうる（コード読解） | 示せる——macOS で `tokens/` が `acme-ds.Dark.tokens.json` のまま（Verifier が実測）。区別する FS の上書きは示せない（この Mac で走らせられない） | 直す（受入基準 A3・A4。CR2-4 の直しの穴） | 直してからマージする。前の名前のファイルを先に消してから書き、印と同じファイルのときだけ自分のものと読む。陽性対照: 試料 `pass2` が `b34e1c6a` の本体で赤（`Dark` が残る）・直した後に緑。区別する FS の手のファイルの試料は CI の Linux で回る（手元は「走らせていない」） |
+| N-R3 | 著者の変異をすり抜ける行——shadow・gradient の中の別名の未決定・モードだけの未決定・`compare` の `same_as_output`・2^53 を超える整数を守る試料が無い（本体は正しい。陽性対照つき） | 示せる（試料の穴） | 記録だけ（試料の穴） | — |
+| N-R4 | 400 桁の 0 の小数（`0.000…01`）が DTCG で 0.0 に潰れる（この差分の外） | 示せる | 記録だけ（実際の利用でまず起きない形） | — |
 
 記録だけ（/code-review の補足）: `kit_js` が `{{DATA}}` を差し込んだ後に `{{GLOBAL}}` を置き換える（バリエーションのセルに `{{GLOBAL}}` と書くと書き換わる）——まれな書き方・破る受入基準なし。
 
