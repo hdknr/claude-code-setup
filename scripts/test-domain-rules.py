@@ -169,9 +169,9 @@ def P(tag: str) -> list[str]:
     return [REPO, NAME, tag, "--project", "{project}"]
 
 
-LINE_002 = f"- RUL-002（対象: CMP-001、PAT-001）: エラーの文言は直し方まで書く——本文: {REPO}@ok:{TABLE}"
-SECTIONS = ("## 原則\n\n- RUL-001（対象: 全体）: 1 画面に主ボタンは 1 つまで——本文: " + f"{REPO}@ok:{TABLE}" + "\n\n## 文言\n\n" + LINE_002
-            + "\n\n## アクセシビリティ\n\n- RUL-003（対象: CMP-001）: フォーカスを見えるようにする")
+LINE_002 = f"- RUL-002（文言・対象: CMP-001、PAT-001）: エラーの文言は直し方まで書く——本文: {REPO}@ok:{TABLE}"
+SECTIONS = ("## 原則\n\n- RUL-001（原則・対象: 全体）: 1 画面に主ボタンは 1 つまで——本文: " + f"{REPO}@ok:{TABLE}" + "\n\n## 文言\n\n" + LINE_002
+            + "\n\n## アクセシビリティ\n\n- RUL-003（アクセシビリティ・対象: CMP-001）: フォーカスを見えるようにする")
 
 # (名前, 引数, 期待する終了コード, 含むべき文字列（標準出力と標準エラー）, 標準出力に含んではならない文字列, cwd を案件の根にするか)
 CASES: list[tuple[str, list[str], int, str, str, bool]] = [
@@ -188,14 +188,17 @@ CASES: list[tuple[str, list[str], int, str, str, bool]] = [
     ("符号化した改行", P("encnl"), 4, "RUL-002 の リンク が百分率で符号化した改行を含む", "RUL-", False),
     ("形式の版が範囲の外", P("fmt2"), 4, "受け付ける範囲（1 以上 2 未満）の外", "RUL-", False),
     ("層が無い", P("nolayer"), 3, "規則の層が無い", "RUL-", False),
-    ("符号化したリンク", P("encoded"), 0, f"- RUL-004（対象: 全体）: 画面の名前は名詞にする——本文: {REPO}@encoded:design-system/a b.md#手順", "a%20b", False),
-    ("正規化したリンク", P("dotted"), 0, f"- RUL-004（対象: 全体）: 画面の名前は名詞にする——本文: {REPO}@dotted:{TABLE}", "x/..", False),
+    ("符号化したリンク", P("encoded"), 0, f"- RUL-004（文言・対象: 全体）: 画面の名前は名詞にする——本文: {REPO}@encoded:design-system/a b.md#手順", "a%20b", False),
+    ("正規化したリンク", P("dotted"), 0, f"- RUL-004（文言・対象: 全体）: 画面の名前は名詞にする——本文: {REPO}@dotted:{TABLE}", "x/..", False),
     ("タグが無い", P("v9"), 4, "タグ v9 が無い", "RUL-", False),
     ("引数の clone", [REPO, NAME, "ok", "--clone", "{clone}", "--project", "{bare}"], 0, "出所: 引数 --clone", "", False),
     ("clone が見つからない", [REPO, NAME, "ok", "--project", "{bare}"], 4, "手元の clone が見つからない", "RUL-", False),
     ("案件の根の既定は今のディレクトリ", [REPO, NAME, "ok"], 0, "CLAUDE.md の `外部の profile の clone:` の行", "", True),
     ("案件の根を名指す", [REPO, NAME, "ok", "--project", "{project}"], 0, "CLAUDE.md の `外部の profile の clone:` の行", "", False),
     ("リポジトリの形", ["guide", NAME, "ok"], 2, "`<持ち主>/<リポジトリ>` の形", "", False),
+    ("名前の形", [REPO, "a/b", "ok", "--project", "{project}"], 2, "デザインシステムの名前は", "", False),
+    ("名前が ..", [REPO, "..", "ok", "--project", "{project}"], 2, "デザインシステムの名前は", "", False),
+    ("タグの形", [REPO, NAME, "a..b", "--project", "{project}"], 2, "タグの名前が git の参照の名前に使えない形", "", False),
     ("引数が足りない", [REPO, NAME], 2, "usage:", "", False),
 ]
 
@@ -253,9 +256,9 @@ def test_real_index() -> list[str]:
             return subprocess.run([sys.executable, "-I", str(plugins / "design-system" / "scripts" / TARGET), REPO, NAME, tag, "--clone", str(repo),
                                    "--project", str(tmp)], capture_output=True, text=True, env=env, timeout=120)
         good = run("release-v1")
-        want = [f"- RUL-001（対象: 全体）: 文字と背景のコントラストを保つ——本文: {REPO}@release-v1:{TABLE}",
-                f"- RUL-002（対象: CMP-001、PAT-001）: エラーの文言は直し方まで書く——本文: {REPO}@release-v1:{TABLE}",
-                f"- RUL-003（対象: PAT-001）: 消す前に確認ダイアログを出す——本文: {REPO}@release-v1:{TABLE}"]
+        want = [f"- RUL-001（アクセシビリティ・対象: 全体）: 文字と背景のコントラストを保つ——本文: {REPO}@release-v1:{TABLE}",
+                f"- RUL-002（文言・対象: CMP-001、PAT-001）: エラーの文言は直し方まで書く——本文: {REPO}@release-v1:{TABLE}",
+                f"- RUL-003（使い方・対象: PAT-001）: 消す前に確認ダイアログを出す——本文: {REPO}@release-v1:{TABLE}"]
         if good.returncode != 0 or any(w not in good.stdout for w in want):
             failures.append(f"本物の生成器の索引: {good.returncode} {(good.stdout + good.stderr)[-700:]!r}")
         elif not (good.stdout.index("## 使い方") < good.stdout.index("## 文言") < good.stdout.index("## アクセシビリティ")):
@@ -266,6 +269,23 @@ def test_real_index() -> list[str]:
         broken = run("release-v2")
         if broken.returncode != 1 or broken.stdout.count("（リンクが切れている: ファイルがその時点に無い）") != 3:
             failures.append(f"本物の生成器の索引の陽性対照（表を消す）: {broken.returncode} {(broken.stdout + broken.stderr)[-500:]!r}（期待 1 と 3 行の印）")
+    # 作る側が原本の「改行を含めない」を守る: 改行を含む規則の文では表の検査が違反にし、生成器は作らない（1）
+    with tempfile.TemporaryDirectory(prefix=TMP_PREFIX) as d:
+        tmp = Path(d)
+        env = clean_env(tmp)
+        plugins = stage(tmp)
+        canon = tmp / "repo" / CANON
+        canon.mkdir(parents=True)
+        (canon.parent / "CLAUDE.md").write_text(f"# ガイド\n\n正本のディレクトリ: {CANON}\n", encoding="utf-8")
+        bad = T.base(RUL=T.csv_of(T.RUL_HEAD, rules_rows + ['RUL-004,文言,全体,"エラーの文言は\n直し方まで書く",人,Q-001']))
+        for rel, text in bad.items():
+            target = canon / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(text, encoding="utf-8")
+        built = subprocess.run([sys.executable, "-I", str(plugins / "design-system" / "scripts" / "build-outputs.py"), str(canon)],
+                               capture_output=True, text=True, env=env, timeout=180)
+        if built.returncode != 1 or "RUL-004 規則: 改行を含む" not in built.stdout + built.stderr or (canon.parent / "spec-profile").exists():
+            failures.append(f"改行を含む規則の文で作る側が止まらない: {built.returncode} {(built.stdout + built.stderr)[-500:]!r}")
     print("  本物の生成器の索引: release-v1・release-v2")
     return failures
 
@@ -414,12 +434,15 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
     ("符号化した改行を通す", '            if column == "リンク" and has_newline(unquote(value)):', "            if False:", ["符号化した改行"]),
     ("形式の版の範囲を広げる", 'FORMAT_RANGE = ("1", "2")', 'FORMAT_RANGE = ("1", "3")', ["形式の版が範囲の外"]),
     ("節を語彙の順にしない", "    for kind in KINDS:", "    for kind in reversed(KINDS):", ["節の順"]),
-    ("行に対象を載せない", "（対象: {SEPARATOR.join(targets(row['対象']))}）", "", ["照合先の一覧"]),
+    ("行に対象を載せない", "・対象: {SEPARATOR.join(targets(row['対象']))}）", "）", ["照合先の一覧"]),
+    ("行に区分を載せない", "（{kind}・対象: ", "（対象: ", ["照合先の一覧"]),
     ("読み方を載せない", 'f"本文は手元の clone のタグの時点を読む: `git -C {shlex.quote(str(clone))} show {commit}:<パス>`（タグ {tag} のコミット）。",', "", ["読み方"]),
     ("正規化しない", '    raw, sharp, anchor = link.partition("#")', '    raw, sharp, anchor = link.partition("#"); safe_rel = (lambda path: path)', ["正規化したリンク"]),
     ("符号化を戻さない", "            path = decoded", "            pass", ["符号化したリンク"]),
     ("切れたリンクの印を付けない", "            if rid in broken:\n", "            if False:\n", ["切れたリンク"]),
     ("切れたリンクで 0", "    return 1 if broken else 0", "    return 0", ["切れたリンク"]),
+    ("名前の形を見ない", "        if not NAME_RE.fullmatch(args[1]) or args[1] in (\".\", \"..\"):", "        if False:", ["名前の形", "名前が .."]),
+    ("タグの形を見ない", "        if subprocess.run([\"git\", \"check-ref-format\"", "        if False and subprocess.run([\"git\", \"check-ref-format\"", ["タグの形"]),
     ("引数の clone を渡さない", "ext.find_clone(repo, clone_arg, project)", "ext.find_clone(repo, None, project)", ["引数の clone"]),
     ("案件の根を渡さない", "ext.find_clone(repo, clone_arg, project)", "ext.find_clone(repo, clone_arg, None)", ["案件の根を名指す"]),
     ("__pycache__ を書く", "sys.dont_write_bytecode = True  # 読み込む", "sys.dont_write_bytecode = False  # 読み込む", ["読むだけ"]),

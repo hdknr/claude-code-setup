@@ -18,7 +18,7 @@ usage: python3 domain-rules.py <持ち主>/<リポジトリ> <デザインシス
 
 - 0: 出した（切れたリンクも無い）
 - 1: 出したが切れたリンクがある（出力にその行を印つきで残す）
-- 2: 判定していない——引数の誤り・案件の根が無い・想定外の例外
+- 2: 判定していない——引数の誤り（リポジトリ・名前・タグの形を含む）・案件の根が無い・想定外の例外
 - 3: 無い——profile に層 `規則` が無い（何も出さない）
 - 4: 止めた（判定できなかった。何も出さない）——spec-loop が見つからない・版が範囲の外・clone が見つからない・タグが無い・profile が読めない・
   層の形式の版が範囲の外・層の表の形が違う（見出し・`区分` の語彙の外・`対象` が空・`要約` が空・改行）
@@ -35,10 +35,11 @@ usage: python3 domain-rules.py <持ち主>/<リポジトリ> <デザインシス
 - `リンク` が百分率で符号化した改行を含めば 4（参照は符号化を戻して出すので）
 - 形式の版の範囲は `1` 以上 `2` 未満（範囲の外は spec-loop の `read_layer` が止める）
 - 一覧を `区分` の語彙の順の節に分け、節の中は層の行の順に並べる
-- 行ごとに ID・対象・要約・本文の参照（`<持ち主>/<リポジトリ>@<タグ>:<パス>`）を載せ、タグの時点の本文を読むコマンドを載せる
+- 行ごとに ID・区分・対象・要約・本文の参照（`<持ち主>/<リポジトリ>@<タグ>:<パス>`）を載せ、タグの時点の本文を読むコマンドを載せる
 - 本文の参照のパスは `check_links` と同じ `_safe_rel` で正規化し、百分率の符号化を戻した名前がタグの時点に在れば戻した名前で出す
 - 切れたリンクの行は一覧に残して理由を書き、1
 - 引数 `--clone`・`--project` を外部の profile の探し方に渡す
+- リポジトリ（`<持ち主>/<リポジトリ>`）・名前（`/`・`\\` を含まず `.`・`..` でない）・タグ（git の参照の名前に使える形）の形の誤りは、clone を探す前に 2
 
 **守らないもの**:
 
@@ -58,6 +59,7 @@ import importlib.util
 import io
 import re
 import shlex
+import subprocess
 import sys
 from pathlib import Path
 from urllib.parse import unquote
@@ -74,6 +76,7 @@ SEPARATOR = "、"
 FORMAT_RANGE = ("1", "2")  # (下限（含む）, 上限（含まない）)
 SCHEME_RE = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*:")
 REPO_RE = re.compile(r"[^/\s]+/[^/\s]+")
+NAME_RE = re.compile(r"[^/\\\s]+")
 
 
 class Missing(Exception):
@@ -166,7 +169,7 @@ def render(repo: str, name: str, tag: str, clone: Path, commit: str, layer, brok
             continue
         lines += ["", f"## {kind}", ""]
         for rid, row in rows:
-            line = (f"- {rid}（対象: {SEPARATOR.join(targets(row['対象']))}）: {row['要約'].strip()}"
+            line = (f"- {rid}（{kind}・対象: {SEPARATOR.join(targets(row['対象']))}）: {row['要約'].strip()}"
                     f"——本文: {reference(repo, tag, row['リンク'], files, safe_rel)}")
             if rid in broken:
                 line += f"（リンクが切れている: {broken[rid]}）"
@@ -190,6 +193,10 @@ def main(argv: list[str]) -> int:
                              f"usage: python3 {Path(__file__).name} …（-OO で docstring が無く、使い方を出せない）")
         if not REPO_RE.fullmatch(args[0]):
             raise ValueError(f"リポジトリは `<持ち主>/<リポジトリ>` の形で渡す: {args[0]!r}")
+        if not NAME_RE.fullmatch(args[1]) or args[1] in (".", ".."):
+            raise ValueError(f"デザインシステムの名前は `spec-profile/` の下のディレクトリの名前で渡す（`/`・`\\` を含まず、`.`・`..` でない）: {args[1]!r}")
+        if subprocess.run(["git", "check-ref-format", f"refs/tags/{args[2]}"], capture_output=True).returncode != 0:
+            raise ValueError(f"タグの名前が git の参照の名前に使えない形: {args[2]!r}")
     except ValueError as e:
         print(e, file=sys.stderr)
         return 2

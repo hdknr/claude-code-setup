@@ -192,6 +192,7 @@ CASES: list[tuple] = [
     ("規則の対象が無い: 1", base(RUL=csv_of(RUL_HEAD, RULES + ["RUL-002,使い方,PAT-009,主は 1 つ,人,Q-001"])), 1, ["対象: PAT-009 は"], [], ()),
     ("規則の区分: 1", base(RUL=csv_of(RUL_HEAD, RULES + ["RUL-002,方針,全体,簡潔に,人,Q-001"])), 1, ["区分 '方針'"], [], ()),
     ("規則の確かめ方の語彙: 1", base(RUL=csv_of(RUL_HEAD, RULES + ["RUL-002,原則,全体,簡潔に,目視,Q-001"])), 1, ["確かめ方 '目視'"], [], ()),
+    ("規則のセルの改行: 1", base(RUL=csv_of(RUL_HEAD, RULES + ['RUL-002,文言,全体,"エラーの文言は\n直し方まで書く",人,Q-001'])), 1, ["RUL-002 規則: 改行を含む"], [], ()),
     # ---- 散文
     ("散文の ID が表に無い: 1", base(**{D + "CMP-009.md": "# CMP-009\n"}), 1, ["CMP-009.md: CMP-009 が"], [], ()),
     ("散文の ID が表に在る: 0", base(**{D + "CMP-001.md": "# ボタン\n\n説明（Q-001）\n"}), 0, ["違反 0 件"], [], ()),
@@ -683,6 +684,7 @@ MUTATIONS = [
     ("件数をモードで重ねる", "                computed.add(key)", "                computed.add(f\"{key}{mode}\")", ["基準が無いときの件数は行の数（モードで重ねない）"]),
     ("機械の規則を全部通す", "                if check.strip() not in MACHINE_CHECKS:", "                if False:", ["素の 機械 の規則: 候補", "知らない検査の名前: 候補"]),
     ("規則の対象を見ない", "                if target != WHOLE and target not in components and target not in patterns:", "                if False:", ["規則の対象が無い: 1"]),
+    ("規則のセルの改行を通す", "                if value and LINE_BREAK.search(value):  # 索引の層", "                if False:  # 索引の層", ["規則のセルの改行: 1"]),
     ("パターンの使う部品を見ない", "                if component not in components:\n                    self.report.violations.append(f\"{where} 使う部品:",
      "                if False:\n                    self.report.violations.append(f\"{where} 使う部品:", ["パターンの使う部品が無い: 1"]),
     ("散文の ID を見ない", "            if PROSE_ID.fullmatch(stem) and stem not in known:", "            if False:", ["散文の ID が表に無い: 1"]),

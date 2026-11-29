@@ -54,6 +54,11 @@
 - `.github/workflows/plugins.yml` — 新しいテストの登録
 - `CLAUDE.md` — design-system の項（スクリプトとテスト）
 - `docs/plans/issue-1605.md`
+- **1 パス目の指摘対応で広げた（CR1-1。作る側が原本の「改行を含めない」を守らず、正しいリリースで読む側が 4 で止まった）**:
+  - `plugins/design-system/scripts/check-design-system.py` — 規則の行のセルの改行を違反にする（docstring の守ること 1 行）
+  - `scripts/test-check-design-system.py` — その試料と変異
+  - `plugins/design-system/references/tree.md` — 「規則」に「どのセルも改行を含めない」
+  - `plugins/design-system/references/review.md` — 「機械の検査」の表に 1 行
 
 触らない:
 
@@ -90,6 +95,11 @@ main へのマージ = GitHub Pages の再ビルド（`docs/` は触らないが
 | A6 | 依存の向き——design-system の本体は screen-spec・platform-spec を読み込まず、spec-loop は変えない | 本体の読み込み・この周の差分 | 読み込むのは spec-loop の `external-profile.py` と同じ場所の `check-design-system.py` だけ | テストが本体の読み込み先を見る（screen-spec・platform-spec の名前を植えた陽性対照で落ちる）。spec-loop の差分は `git diff <base> -- plugins/spec-loop` が空 |
 | A7 | 登録と版——`check-all.py`・`plugins.yml` にテストがあり、design-system の版が 3 種類で揃って上がる | 登録漏れ・版の据え置き | `test-check-all.py`・`check-plugin-versions.py`・`check-version-bump.py` | `check-all.py` が緑・PR 側の CI |
 
+**1 パス目の指摘対応で広げた経路（手順 4 の「範囲を広げたら、受入基準も広げる」。既存の行は消さない）**:
+A1 の破りうる経路に「作る側の表の検査が、原本の形式の版 1 の行の制約（改行を含めない）を守らない」を足す——守り方は `check-design-system.py` が規則の行のセルの改行を違反にし、生成器は違反なら作らない。証明は `test-check-design-system.py` の試料「規則のセルの改行: 1」と、`test-domain-rules.py` の本物の生成器で改行を含む規則の文が 1 で索引を作らないこと。
+この検査は spec-loop の関門（`design-gate.py`）・`build-site.py`・`check-design-review.py` も読み込むので、改行を含む規則の行はそこでも違反（関門は 1）になる——形式の版 1 の索引に書けない行を承認させないための、意図した変化。
+新たな未証明: なし。生成物の該当: なし（変わらず）。
+
 組み合わせ（必須要件の掛け算）: A1〜A7 を Verifier と `/code-review` の両方に、1 パス目と 2 パス目（あれば）に渡す——4 つの受け渡し。
 
 **この環境では証明できないもの（未証明）**: なし——Domain Checker が一覧を読んで実際に照合に使うか（spec-review の実走）は受入基準に無い（spec-review は正本の `CLAUDE.md` の照合先のパスを今のまま読む）。
@@ -100,8 +110,11 @@ main へのマージ = GitHub Pages の再ビルド（`docs/` は触らないが
 
 ## 関門の進捗（再開点）
 
-- 割り目（手順 4）: 割らない（cruise の周）
-- まだ関門に渡していない
+- 割り目（手順 4）: 割らない（cruise の周。訊かず、/clear も案内しない）
+- 実装のコミット: `d59795540ae2ae1258e98680381f166665620f10`（`check-all.py` 115 本——1 回目は件数の行が無く `check-plan-counts.py` だけ落ちた。足して 2 回目で緑）
+- 1 パス目の指摘対応の起点: `d59795540ae2ae1258e98680381f166665620f10`（1 パス目の 2 つの関門に渡した時点の HEAD）
+- Verifier 1 パス目: 起動（`dev-loop:dev-loop-verifier`・sonnet）。報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/gate-1605-verifier-1-20261129T215628Z.md`
+- /code-review 1 パス目: 起動。報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/gate-1605-code-review-1-20261129T215628Z.md`
 
 ```dev-loop-gates
 周の base: 63acd0be2d9e196ceeadc1f73e4bc62ec20eed33
@@ -112,6 +125,7 @@ main へのマージ = GitHub Pages の再ビルド（`docs/` は触らないが
 
 | 論点 | 決着 | 理由 |
 | --- | --- | --- |
+| 1 パス目の採否の表（下の「1 パス目の採否」） | 直す 3 件（CR1-1+CR1-2・CR1-6・CR1-10）・残課題 6 件 | 既定の線——「示せる」かつ「受入基準を破る」行だけ直す |
 | H1〜H6（上の「推奨で決めた仕様の穴」） | 採った（推奨の値） | 上の表 |
 | 層の名前を Issue の仮の `デザイン` にしない | 採った: 層の名前は #1619 が作っている `規則` のまま | 作る側がもう `規則` で作っており、Issue の名前は「仮に」 |
 | `区分` が未決定の印のセル（作業中の版の索引）で 4 になる | 採った（止める） | 使う側が名指すのは `release-v<n>` のタグだけ（`outputs.md` の「使う側が読む時点」）。リリースのタグには未決定の印が無い（spec-loop の関門が止める） |
@@ -119,3 +133,20 @@ main へのマージ = GitHub Pages の再ビルド（`docs/` は触らないが
 ## 手順 8 の記録
 
 - この周の起票: 0 件（不在の周で、周の中では起票しない。推奨で決めた穴 H1〜H6 の確認の Issue は親が立てる。起票の承認は不在のため訊いていない）
+
+## 1 パス目の採否
+
+Verifier 1 パス目: 反証 0 件（ただし「とくに見てほしいこと」の 5——docstring の変異の主張——は独立に当てず「未確認」）。/code-review 1 パス目: 指摘 10 件。
+
+| # | 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
+| --- | --- | --- | --- | --- |
+| CR1-1 | 作る側（`check-design-system.py`・`build-outputs.py`）が規則の文の改行を通し、正しいリリースでも `domain-rules.py` が 4 で止まる | 示せる——直す前: 改行を含む規則で `build-outputs.py` が 0（scratchpad の `pc1605/demo.py before`）。直した後: 1 と「RUL-004 規則: 改行を含む」（`after`） | A1（作る側が原本の形と一致する）・A2（本物の生成器の索引から 0） | 直す |
+| CR1-2 | A1 の照合が列名と語彙だけで、作る側が行の制約を守るかを見ない | 示せる（CR1-1 と同じ実物） | A1 | 直す（CR1-1 と一緒に——本物の生成器の試料に改行を含む規則で 1 を足した） |
+| CR1-3 | 読み方のコマンドがタグのコミットと clone を指すことを試料が確かめない（`show HEAD` の変異が生き残る） | 示せる（変異が生き残る） | 無し——本体の振る舞いは正しい。試料の穴 | 残課題 |
+| CR1-4 | A3 の「リポジトリの外」「節が見出しに無い」の試料が無い | 示せる（試料が無い。手で当てると振る舞いは正しい） | 無し——試料の穴 | 残課題 |
+| CR1-5 | 改行の試料が 要約 の U+2028 だけ | 示せる（変異が生き残る） | 無し——本体はどの列も見ている。試料の穴 | 残課題 |
+| CR1-6 | 名前・タグの形の誤りが 2 でなく 4 | 示せる——直す前: `a/b`・`a..b` で 4。直した後: 2 | A4（引数の誤りは 2） | 直す |
+| CR1-7 | 規則が 0 行でも見出しだけの一覧を出して 0 | 示せる | 無し——受入基準に無い | 残課題 |
+| CR1-8 | 参照の `<パス>` に `#節` や空白があると、前置きのコマンドにそのまま入れられない | 示せる（手で作った profile） | 無し——作る側の規則の行のリンクは節も空白も持たない（`rules.csv` を指す） | 残課題 |
+| CR1-9 | CLAUDE.md の design-system の要約文（「いまは …」）に #1605 が入っていない | 示せる | 無し | 残課題 |
+| CR1-10 | A2 は行ごとに `区分` を求めるが、行に区分が無い（節の見出しだけ） | 示せる——直す前: `RUL-001（対象: 全体）`。直した後: `RUL-001（原則・対象: 全体）` | A2 | 直す |

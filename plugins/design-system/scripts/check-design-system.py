@@ -46,6 +46,7 @@ screen-spec の語彙（項目の種類・`web-spa` の「誰が決めるか」�
 - 部品: `名前` の形と重なりを見る。部品の仕様: `部品ID` が無い・`文字色`・`背景色`・`枠線`・`ほかのトークン` が無いトークンを指す・`文字色`・`背景色` の `種類` が `color` でない・
   同じ部品・バリエーション・状態の行が 2 つ、を違反にする
 - パターンの `使う部品`・規則の `対象`（`全体` のほか）が無い部品・パターンを指せば違反
+- 規則の行のどのセルも改行（出力の行を割る文字）を含めば違反——索引の層 `規則` の形式の版 1 は改行を含めない（`references/outputs.md` の「規則の層（#1605）」。読む側の `domain-rules.py` が止まる）
 - 散文（`requirements/design/` の下の `.md`）の名前が `CMP-`・`PAT-` の ID の形なら、その ID が表に在ること。行の Q&A の番号と未決定の印も見る
 - 設定（`settings.csv`）: 無い・見出し行・知らない項目・同じ項目が 2 行を違反にし、`名前`・`表示名` の空を 3 にし、`名前`・`モード`・`追加の状態`・`コントラスト比の基準` の形を見る。
   `名前` を版の途中で変えれば違反（`--upto` までの版の生の `settings.csv` を比べる）
@@ -1006,6 +1007,9 @@ class Checker:
     def check_rules(self, decided, components, patterns) -> None:
         for key, cells in decided.items():
             where = f"{RULES} {key}"
+            for column, value in cells.items():
+                if value and LINE_BREAK.search(value):  # 索引の層 `規則` は改行を含めない（#1605）
+                    self.report.violations.append(f"{where} {column}: 改行を含む（索引の層 規則 は改行を含めない——references/outputs.md の「規則の層（#1605）」）")
             self.one_of(f"{where} 区分", cells.get("区分"), RULE_KINDS, "区分")
             for target in split(cells.get("対象")):
                 if target != WHOLE and target not in components and target not in patterns:
