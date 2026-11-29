@@ -182,6 +182,7 @@ dev-loop の `check-spec-writeback.py`・`formal-sync.py`（`touched`・`rerun`�
 - 2 パス目: Verifier と `/code-review` に `52cb4f56` の後の計画ファイルだけのコミットを渡す（手順 5 の当て直しと手順 6 の 2 パス目の両方）。base は同じ `6da38128`
 - 2 パス目の結果: Verifier 反証 3 件（直す 2）・`/code-review` 指摘 8 件（直す 2）。指摘対応 `d450b1e0`・`700212ea`。`check-all.py` 緑（68 本を回し、ほかは CACHED）。差分テストを `700212ea` で回し直した（違い 0 件）
 - 狭いパス: `cff7a3ab` → `700212ea` に別ティアの Verifier を 1 回——反証 3 件（記録だけ 2・捨てる 1。上の表）。報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/1620/gate-1620-narrow-1-20261129T095717Z.md`
+- PR #1638。PR 側の CI は全部通った（20 pass・deploy は skipping）。外部レビュー: 該当なし（`.claude/dev-loop.md` に `外部レビュー:` の宣言が無い——`external-reviews.py` が 3）
 - 関門の報告のファイル（2 パス目）: Verifier `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/1620/gate-1620-verifier-2-20261129T090728Z.md`・
   `/code-review` `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/1620/gate-1620-code-review-2-20261129T090728Z.md`
 - 関門の報告のファイル（1 パス目）: Verifier `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/1620/gate-1620-verifier-1-20261129T080753Z.md`・
