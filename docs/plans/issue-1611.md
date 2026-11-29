@@ -121,6 +121,8 @@ E4 ビルドしたサイトを `file://` で開く人・E5 生成した索引（
 - Verifier 2 パス目: 反証 2 件（報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/gate-1611-verifier-2-20261129T190548Z.md`）
 - /code-review 2 パス目: 指摘 7 件。**最初の起動（報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/gate-1611-code-review-2-20261129T190548Z.md`）は対象を PR 番号と読んで `gh pr diff` で止まり、レビューしなかった（欠票）**——
   体の終わりを `SendMessage` で確かめて報告のファイルを読み、新しいパス `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/gate-1611-code-review-2-20261129T195645Z.md` で、対象を worktree のパスにして起こし直した（こちらが 2 パス目の報告）
+- PR: #1675。PR 側の CI: 1 回目は cruise-loops の test-parallel-stop.py が落ち、失敗したジョブを回し直して緑（20 pass・1 skipping。下の「不安定なテスト」）
+- 外部レビュー: 該当なし（`.claude/dev-loop.md` に `外部レビュー:` の宣言が無い——`external-reviews.py` が 3）
 - 狭いパスの起点（2 パス目の指摘対応を始める直前の HEAD）: `019fba3502e5342ce8d156fab1ac4c377be1ed08`
 - 2 パス目の指摘対応: 直す 6 行（V2-F1=CR2-1・CR2-2・V2-F2=CR2-3 の `series()`・CR2-4）を直した。狭いパスの終点: `ee9952c224c3fd1ad6facf3a31633c12a411663b`
 - 狭いパス: 反証 3 件（報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/gate-1611-narrow-1-20261129T201509Z.md`）。振り分けは下の「狭いパスの指摘の振り分け」
@@ -164,6 +166,8 @@ E4 ビルドしたサイトを `file://` で開く人・E5 生成した索引（
 | 雛形（#1610）の CI がデプロイしないこと（A8 の「雛形の既定」） | この周では生成器とフック（`gh-deploy` で差し込まない・送信の手段を持たない）まで | 雛形のリポジトリは #1610 |
 | `release-v<n>` の有無は、`--at` で作ってもリポジトリのタグで見る | 採った | リリースはタグそのものなので、作った時点のリポジトリのタグが正 |
 | 前回のレビュー会の時点からの差分の印（Issue 本文の括弧） | 採らなかった（`触らない:`） | 受入基準に無い。PR コメントの残課題に書く |
+
+不安定なテスト: test-parallel-stop.py（PR 側の CI の cruise-loops のジョブ）— 1 回目: 落ちた（`FAIL 1 本物の持ち主（期待: 止める）`。run 46307592854）／回し直し: 緑（`gh run rerun --failed` で同じジョブ）／根因: 不明（この周の差分は cruise・run-serial・parallel.md を触らない。手元の check-all.py では緑だった）
 
 ### 1 パス目の採否の表（Verifier 反証 7・/code-review 指摘 9。直す線: 既定）
 
