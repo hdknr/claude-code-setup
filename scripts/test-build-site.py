@@ -383,6 +383,11 @@ def s_profiles(script: str | None = None) -> list[str]:
                     "入れ子の柵": "````markdown\n```text\nprofile のタグ: acme-ui ui-v\n```\n````\n",
                     "情報文字列つきの行": "```\n```text\nprofile のタグ: acme-ui ui-v\n```\n",
                     "HTML コメント": "<!--\nprofile のタグ: acme-ui ui-v\n-->\n"}
+        # 陽性対照: 行の途中のインラインコードの `<!--` は HTML コメントを開かず、後ろの本物の宣言を読む
+        (case.repo / "CLAUDE.md").write_text(f"# ガイド\n\n正本のディレクトリ: {CANON}\n\nメモ `<!--` は注釈\nprofile のタグ: acme-ui ui-v\n", encoding="utf-8")
+        proc = case.run()
+        if proc.returncode != 0 or "作業中（`ui-v1` から変えた）" not in case.pages().get("profiles/acme-ui/index.md", ""):
+            failures.append(f"インラインコードの <!-- の後ろの本物の宣言を読まない（A14）: {say(proc)}")
         for label, example in examples.items():
             (case.repo / "CLAUDE.md").write_text(f"# ガイド\n\n正本のディレクトリ: {CANON}\n\n例:\n\n{example}", encoding="utf-8")
             proc = case.run()
@@ -696,7 +701,8 @@ MUTATIONS = [
     ("見本のラベルで D- を外さない", "        label = self.clean(component.get(\"表示名\", \"\")) or name", "        label = component.get(\"表示名\", \"\").strip() or name", ["profiles"]),
     ("profile の入口の表で D- を外さない", "f\"[{esc(self.clean(layer))}]({rel(sub, page)})\"", "f\"[{esc(layer)}]({rel(sub, page)})\"", ["profiles"]),
     ("柵の長さを見ない", "and len(mark.group(1)) >= fence[1] and not mark.group(2).strip():", ":", ["profiles"]),
-    ("HTML コメントを飛ばさない", "            if \"<!--\" in line and \"-->\" not in line.split(\"<!--\", 1)[1]:\n                comment = True", "            if False:\n                comment = True", ["profiles"]),
+    ("HTML コメントを飛ばさない", "            if opener and \"-->\" not in opener.group(1):\n                comment = True", "            if False:\n                comment = True", ["profiles"]),
+    ("行の途中の <!-- でもコメントを開く", "            opener = re.match(r\" {0,3}<!--(.*)$\", line)", "            opener = re.search(r\"<!--(.*)$\", line)", ["profiles"]),
     ("--at でも作業ツリーの CLAUDE.md を読む", "    if not at:  # --at では", "    if True:  # --at では", ["at"]),
     ("違反でも作る", "        if code == 1:\n            raise Stop(1,", "        if code == 99:\n            raise Stop(1,", ["codes"]),
 ]

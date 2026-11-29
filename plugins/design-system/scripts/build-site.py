@@ -557,7 +557,8 @@ class Site:
             if comment:
                 comment = "-->" not in line
                 continue  # HTML コメントの中の例も宣言でない
-            if "<!--" in line and "-->" not in line.split("<!--", 1)[1]:
+            opener = re.match(r" {0,3}<!--(.*)$", line)  # HTML のブロックとしてのコメント（行頭から開く——CommonMark）だけ。行の途中の `<!--` は開かない
+            if opener and "-->" not in opener.group(1):
                 comment = True
                 continue
             m = re.fullmatch(rf" {{0,3}}{re.escape(TAG_SERIES_KEY)}\s*(\S+)\s+(\S+)\s*", line)
