@@ -190,6 +190,8 @@
 記録だけ（`/code-review` 2 の補足）: req-loop の本文は、関門の候補の番号を「印に添える」と書くが、正本の外の `design-review/` の指摘の表に書けとは言わず、別の記録（`reviews/<日付>/notes.csv`）を書き換えない前例を持つ——req-loop が書かなければ、抜ける条件の 4 つ目は人が番号を書くまで満たせない。計画の未証明の 3 つ目のとおり。
 （Verifier 2 の軽微な所見: 記録のセルの前後の空白を `.strip()` で許す——受入基準を破る実害は示せない。記録だけ）
 
+不安定なテスト: test-token-metrics.py（PR 側の CI の build） — 1 回目: 落ちた（先端 `5197363f`。変異テストの試料の書き込みで `PermissionError: /tmp/tm-test-*/mutant-*/projects/repo-a/locked.jsonl`）／回し直し: 緑（`gh run rerun 46288301787 --failed`）／根因: 不明（この周の差分は token-metrics を触らない——`git diff d36b46f5 -- scripts/test-token-metrics.py scripts/token-metrics.py` が空。同じ中身の 1 つ前の先端 `a7a931c5` では緑）
+
 ### 狭いパス（反証 0 件・素通りした変異 2 本）
 
 採否は「人間が決める」（`SKILL.md` 手順 6）。`マージ前の判断 = 推奨で決めて起票（後退・未達を含む）` の線で、`references/found-lines.md` の「振り分け」に掛けた。
