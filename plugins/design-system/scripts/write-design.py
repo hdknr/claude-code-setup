@@ -18,7 +18,7 @@ spec-loop の見つけ方と版の範囲は `check-design-system.py` を読み�
 - 0: 書いた（`hint` は出した）
 - 1: 重ね合わせが spec-loop の決まりに反する——書かない
 - 2: 引数の誤り・正本のディレクトリが無い・読めない・想定外の例外——書かない
-- 3: 今の正本の状態では書けない——版が無い・置き済み（重ねた全体か作業中の版の `requirements/design/` にファイルが在る）・置き場所に書けない。書かない。
+- 3: 今の正本の状態では書けない——版が無い・置き済み（重ねた全体か作業中の版の `requirements/design/` に対象か散文（`.md`）が在る）・置き場所に書けない。書かない。
   書いている途中で OS が拒んだ（権限など）ときも、置いた分を戻して 3（戻しきれなければ残ったものを名指して 2）
 - 4: spec-loop が見つからない・版が対応の範囲の外（`check-design-system.py` と同じ）——書かない
 
@@ -26,7 +26,8 @@ spec-loop の見つけ方と版の範囲は `check-design-system.py` を読み�
 
 - Q&A 表を読むだけで書かない——Q&A の番号を振らない（番号は spec-loop の req-loop が振る）
 - 書くのは作業中の版（いちばん大きい `v<n>`）の `requirements/design/` の中だけ。版が 1 つも無ければ何も書かない（3。版を作るのは spec-loop）
-- `init` は、重ねた全体か作業中の版の `requirements/design/` にファイルが 1 つでも在れば（5 つの表・`settings.csv`・散文の雛形のほか、前からある散文も）何も書かない（3）
+- `init` は、重ねた全体か作業中の版の `requirements/design/` に、5 つの表・`settings.csv`・散文の雛形か、前からある散文（`.md`。検査が読む）が 1 つでも在れば何も書かない（3）。
+  検査が読まないファイル（`.gitkeep`・`.DS_Store` など）は置き済みに数えない
 - `--name` は英小文字・数字・`-` の名前、`--display-name` は空でない 1 行、`--modes` は `、` で区切った重ならないモードの名前（空白・`@`・`{}`・`.` を含まない）だけを受ける（受けなければ 2 で何も書かない）。
   どれも spec-loop の未決定の印（`find_markers`）と Q&A の番号の形に当たる値は受けない（置いた直後の検査が 3 か違反になる）
 - 表の見出し行は `check-design-system.py` の `COLUMNS` のまま書く（置いた直後の正本に検査が 0 を返す）
@@ -182,12 +183,15 @@ def targets() -> list[str]:
 
 
 def placed_files(canon: "Canon") -> list[str]:
-    """置き済みのもの——対象のどれかと、重ねた全体か作業中の版の `requirements/design/` のほかのファイル（前からある散文など。在れば置いた直後の検査が 0 にならない——CR2-3）。"""
+    """置き済みのもの——対象のどれかと、重ねた全体か作業中の版の `requirements/design/` の下の散文（`.md`。前からある散文は、置いた直後の検査が読んで 0 にならない——CR2-3）。
+    検査が読まないファイル（`.gitkeep`・`.DS_Store`・画像など）は数えない（N-F1）。"""
+    def prose(path: str) -> bool:
+        return path.startswith(checks.DESIGN_DIR) and path.endswith(".md")
     there = [path for path in targets() if canon.placed(path)]
-    there += sorted({path for path in canon.whole.files if path.startswith(checks.DESIGN_DIR)} - set(there))
+    there += sorted({path for path in canon.whole.files if prose(path)} - set(there))
     working = canon.root / checks.DESIGN_DIR
     if working.is_dir():
-        there += sorted(str(p.relative_to(canon.root)) for p in working.rglob("*") if p.is_file() and str(p.relative_to(canon.root)) not in there)
+        there += sorted(str(p.relative_to(canon.root)) for p in working.rglob("*.md") if p.is_file() and str(p.relative_to(canon.root)) not in there)
     return there
 
 

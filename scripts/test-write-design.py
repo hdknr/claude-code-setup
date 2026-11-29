@@ -275,6 +275,21 @@ def scenario_injected(script: str | None = None) -> list[str]:
     return problems
 
 
+def scenario_hidden(script: str | None = None) -> list[str]:
+    """検査が読まないファイル（`.gitkeep`・`.DS_Store`・画像）だけの requirements/design/ には書き、直後の検査が 0（N-F1）。"""
+    problems = []
+    with tempfile.TemporaryDirectory() as t:
+        tmp = Path(t)
+        plugins = stage(tmp, script)
+        root = canon(tmp, {"v1/" + QA: QA_BODY, "v1/" + D + ".gitkeep": "", "v1/" + D + ".DS_Store": "", "v1/" + D + "logo.svg": "<svg/>\n"})
+        env = clean_env(tmp)
+        proc = run(plugins, TARGET, ["init", str(root), *INIT], env)
+        check = run(plugins, "check-design-system.py", [str(root)], env)
+        if proc.returncode != 0 or check.returncode != 0:
+            problems.append(f"隠しファイルだけの requirements/design/: init {proc.returncode}・検査 {check.returncode}（期待 0・0）{proc.stderr[-300:]}")
+    return problems
+
+
 def test_template() -> list[str]:
     problems = []
     tree = (PLUGIN / "references" / "tree.md").read_text(encoding="utf-8")
@@ -301,7 +316,10 @@ MUTATIONS = [
     ("モードを書かない", "    if mode_list:\n        settings.append(", "    if False:\n        settings.append(", "init"),
     ("途中で拒まれても戻さない", "        except OSError as e:\n            self.undo(written, made, current, e)", "        except OSError as e:\n            raise", "rollback"),
     ("書いている途中の一時のファイルを戻さない", "        pending = [current] if current is not None else []", "        pending = []", "injected"),
-    ("前からある散文を置き済みと見ない", "    there += sorted({path for path in canon.whole.files if path.startswith(checks.DESIGN_DIR)} - set(there))\n", "", "前の版に散文: 3"),
+    ("前からある散文を置き済みと見ない", "    there += sorted({path for path in canon.whole.files if prose(path)} - set(there))\n", "", "前の版に散文: 3"),
+    ("散文でないファイルも置き済みに数える", "    def prose(path: str) -> bool:\n        return path.startswith(checks.DESIGN_DIR) and path.endswith(\".md\")",
+     "    def prose(path: str) -> bool:\n        return path.startswith(checks.DESIGN_DIR)", "hidden"),
+    ("作業中の版の散文でないファイルも数える", "working.rglob(\"*.md\")", "working.rglob(\"*\")", "hidden"),
     ("印に当たる値を受ける", "        if canon.spec_exit.find_markers(value):", "        if False:", "名前が印に当たる: 2"),
     ("Q&A の番号の形を受ける", "        if any(shape.search(value) for shape in shapes):", "        if False:", "表示名に Q&A の番号: 2"),
 ]
@@ -324,6 +342,8 @@ def test_mutations() -> list[str]:
             caught = bool(scenario_rollback(mutated)) or bool(scenario_injected(mutated))
         elif target == "injected":
             caught = bool(scenario_injected(mutated))
+        elif target == "hidden":
+            caught = bool(scenario_hidden(mutated))
         else:
             caught = not run_refusal(refusals[target], mutated)[0]
         if not caught:
@@ -333,7 +353,7 @@ def test_mutations() -> list[str]:
 
 
 def main() -> int:
-    failures = scenario_init() + scenario_working_version() + scenario_rollback() + scenario_injected()
+    failures = scenario_init() + scenario_working_version() + scenario_rollback() + scenario_injected() + scenario_hidden()
     for case in REFUSALS:
         ok, message = run_refusal(case)
         if not ok:
