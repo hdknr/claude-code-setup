@@ -56,6 +56,8 @@ spec-loop の側は、デザインシステムの名前を持ち込まない形�
 - `plugins/spec-loop/skills/` — `req-loop/SKILL.md` に口の 1 文、ほかは版の 2 行だけ
 - `plugins/spec-loop/.claude-plugin/plugin.json` — 版
 - `plugins/design-system/references/outputs.md` — 「#1614 で決める」を決めた先に向け直す
+- `plugins/design-system/references/tree.md` — 「決めていないこと」の表の「フォントを描画キットに埋め込むかは #1614」を決めた先に向け直す（実装の途中で広げた。文書の指し先だけで、受入基準は変えない——A8 の原本の一致の外）
+- `plugins/screen-spec/README.md` — 能力の一覧と references の表に #1614 を足す（同上）
 - `plugins/design-system/skills/` — 版の 2 行だけ
 - `plugins/design-system/.claude-plugin/plugin.json` — 版
 - `.claude-plugin/marketplace.json` — 版（と description）
@@ -147,10 +149,16 @@ UI モック自体は生成物だが commit しない（`build/` の下。#1081�
 - 割り目（手順 4）: 割らない（cruise の周）
 - 実装: `fe028d1e`。`check-all.py`（run-serial 越し）は 1 回目に `check-bold-flanking.py` だけ落ち（`design-system.md` の太字）、直して 2 回目は 29 本を回し 88 本は CACHED・失敗 0。
   `test-build-mock-design.py --browser` は 13 項目・陽性対照 5 件・失敗 0、`test-build-mock.py --browser` は 61 項目・陽性対照 21 件・失敗 0（手元の Chrome）。
-- 1 パス目の起点（1 パス目の関門に渡した時点の HEAD）: （計画ファイルのこのコミットの SHA——下の関門の記録に書く）
+- 1 パス目の起点（1 パス目の関門に渡した時点の HEAD）: `e7a8a1bad961135fb825e205189a85a17ae219a7`
 - Verifier 1 パス目: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1614-verifier-1-20261130T120258Z.md`
 - /code-review 1 パス目: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1614-code-review-1-20261130T120258Z.md`
-- 割り目（手順 6）: （該当時に書く）
+- Verifier 1 パス目（`dev-loop:dev-loop-verifier`・sonnet。v1.md 278 行を読んだと報告）: 反証 2 件（V1-1・V1-2。どちらも軽微と自己申告）。呼び出しの結果は「報告を届けずに終わった」の形で、報告のファイルに終わりの印つき
+- /code-review 1 パス目（high）: 指摘 9 件（CR-1〜CR-9。important 4・nit 5）
+- 利用上限で止まった（21:50 JST に解除）——関門の体は両方とも報告のファイルに終わりの印つきで届いていたので、取り直しは無い
+- 1 パス目の指摘対応: V1-1＝CR-8・CR-2 を直した（下の採否の表）。直す前の再現は scratchpad の `repro1614/repro.py`（CR-8: 終了コード 0 で出力に `@import url(https://example.invalid` が在る／CR-2: Chrome で I-021 が `data-ds-drawn=error`・前に「表に無い部品: 未定（Q-R-005）」）。
+  直した後は同じ再現で CR-8 は 4・出力なし、CR-2 は `tokens`（Button）・誤りの要素なし。`test-build-mock-design.py` は試料 14・変異 17 で OK、`--browser` は 14 項目・陽性対照 5・失敗 0。
+  V1-2＝CR-7 は残課題（成果物は直さない）だが、差分テストにフックの経路を足して測り直した（上の「差分テスト」の記録を書き直す）
+- 割り目（手順 6）: 割らない（cruise の周）。残っているもの: Verifier 2 パス目と /code-review 2 パス目の両方
 
 ```dev-loop-gates
 周の base: 4e2d6a4b9a559bcdbe980a38249e31d63f2fea96
@@ -160,6 +168,22 @@ UI モック自体は生成物だが commit しない（`build/` の下。#1081�
 
 - 上の H1〜H3（推奨で決めた穴）。決めた値も関門を通るが、受入基準は足さない。
 - #1606 の「モックはデザインシステムを読まずに見出し行を受け付ける」は、見出し行の受け付けについてはそのまま。描くために読むのは Issue #1614 が求めた変更である（clone の無い案件が名指すと 4）。
+
+### 1 パス目の採否の表（直す線: 既定）
+
+| # | 関門 | 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
+| --- | --- | --- | --- | --- | --- |
+| V1-1＝CR-8 | Verifier 1・/code-review 1（nit） | 埋め込む `kit.css`・`kit.js` の外を読む書き方（`url(`・`@import` など）を見ず、タグの時点のキットが外を指せばモックが外を読む | 示せる——`repro1614/repro.py` で `kit.css` の先頭に `@import url(https://example.invalid/x.css);` を足したタグを名指すと、終了コード 0 で出力に `@import url(https://example.invalid` が在る | A3（「デザインシステムで描いたモックにも … `url(` が無い」） | 直す（`KIT_EXTERNAL` の書き方が在れば 4。試料 `kit-css-external`・`kit-js-external` と変異 2 本） |
+| CR-2 | /code-review 1（important） | `部品` のセルが未決定の印（`未定（Q-R-…）`）か前後に空白を持つと、検査は通るのにモックは描画キットの誤りの要素を出す | 示せる——`repro1614/repro.py` で I-021 の `部品` を `未定（Q-R-005）` にすると、Chrome で I-021 が `data-ds-drawn=error`・前に「表に無い部品: 未定（Q-R-005）」 | A2（部品の無い項目——未決定の印のセルは値でない（検査の `cells`・`design-system.md` の「項目の部品」）——は種類の部品の見た目で描く） | 直す（前後の空白を外し、未決定の印のあるセルは部品の無い項目として描く。試料の I-020・I-031 と変異 2 本・`--browser` の I-031） |
+| CR-1 | /code-review 1（important） | 部品のある一覧の列の `<th>`・一覧の包みに `ds-part` が付き、キットの `.ds-part { display: inline-block }` で表のセルでなくなる（見出しがずれる） | 示せる（関門が Chrome で実測: 部品のある th が `inline-block` で 1 列目の上に並ぶ） | 無し——A1 は印・見た目・遷移と入力のふるまいまでで、表の配置は受入基準に無い（Issue の「画面の配置は今までどおり汎用」は方針で、手順 3 の受入基準に入れていない） | 残課題（振り分けは直す——この周が持ち込んだ利用者に見える後退。推奨は下の振り分けの表） |
+| CR-3 | /code-review 1（important） | キットの `:root` のトークンの変数が、モックの汎用の CSS の変数（`--line`・`--accent` など）と同じ名前なら上書きする（キットを後ろに置くので） | 示せない（関門は読みと書き方の例。1 段の名前のトークンの試料で走らせていない） | 無し | 残課題 |
+| CR-4 | /code-review 1（important） | `--since` の基準の時点に `部品` の列が無い案件では、部品が空の項目まで全部に「変更」の印が付く | 示せない（関門は読み。走らせていない） | 無し——差分の印は受入基準に無い | 残課題 |
+| CR-5 | /code-review 1（nit） | 索引の `名前` が未決定の印の部品（タグが `release-v<n>` でないとき）では、種類の部品の引き当てが黙って汎用に落ちる | 示せない | 無し | 残課題 |
+| CR-6 | /code-review 1（nit） | `build-mock.py` の見出し行のコメントと `check-screens.py` の `header_accepts` の docstring に「手元の clone の無い CI でも作る」が残る | 示せる（読む） | 無し | 残課題 |
+| V1-2＝CR-7 | Verifier 1・/code-review 1（nit） | 差分テストが MkDocs のフックの経路を通さず、陽性対照も新しい分岐を壊していない | 示せない（差分は出ていない） | 無し——成果物の誤りではなく測定の範囲。測り直した: フックの経路（`build` に `link` を渡す）16 件を足して 65 件・差分 0、新しい分岐を壊す陽性対照（`--mutate-branch`）で差分 28 件 | 残課題（記録を書き直した） |
+| CR-9 | /code-review 1（nit） | プロパティテストの「字句として同じ意味に戻せる」は、`<!--` を `<\!--` にしたとき u フラグの正規表現リテラルの中で構文の誤りになる形を見ない | 示せない（いまの生成器のキットに当たらない） | 無し——A3 は「HTML を閉じない」まで | 残課題（主張を「文字列と注釈の中で同じ意味」に弱める候補） |
+
+1 パス目の反証: Verifier 1 は 2 件、/code-review 1 は 9 件（重なり 2）。直す: V1-1＝CR-8・CR-2 の 2 件。
 
 ## 手順 8 の記録
 

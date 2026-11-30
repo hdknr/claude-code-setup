@@ -73,7 +73,9 @@ SETTINGS = f"項目,値\n画面IDの接頭辞,S-\nprofile,未設定\nデザイ�
 BLUE, RED = "#0055ff", "#ff0000"
 
 # 項目 → 部品（名前でも ID でも。表に無い部品も 1 つ）。空の項目は種類の部品の見た目か汎用
-PARTS = {"I-013": "Button", "I-020": "CMP-002", "I-011": "TextField", "I-060": "Nope", "I-080": "Button"}
+PARTS = {"I-013": "Button", "I-020": " CMP-002 ", "I-011": "TextField", "I-060": "Nope", "I-080": "Button",
+         "I-031": "未定（Q-R-005）"}  # 前後に空白のある値・未決定の印のあるセル（部品の無い項目として描く——検査の cells と同じ読み方。#1614 の 1 パス目 CR-2）
+EMBEDDED_PARTS = {"I-013": "Button", "I-020": "CMP-002", "I-011": "TextField", "I-060": "Nope", "I-080": "Button", "I-031": ""}
 # デザインシステムの部品: Button（ボタン）・TextField（入力、表示、一覧の列）。一覧を描く部品は無い（I-010 は汎用のまま）
 TEXTFIELD = "CMP-002,TextField,入力欄,入力、表示、一覧の列,値を入れる,入力,—,Q-001"
 TEXTFIELD_SPEC = "CS-004,CMP-002,default,通常,color.gray.900,color.white,color.blue.600,,文字を入れる,textbox,Q-001"
@@ -248,7 +250,7 @@ def good_problems(world: World, result: dict, guide: Path, module) -> list[str]:
         problems.append("デザインシステムで描く JS が汎用の描き方の JS より前に無い")
     data = TB.embedded(page)
     items = {it["番号"]: it for it in data.get("items", [])}
-    for number, part in PARTS.items():
+    for number, part in EMBEDDED_PARTS.items():
         if items.get(number, {}).get("部品") != part:
             problems.append(f"項目 {number} の 部品 が {items.get(number, {}).get('部品')!r}（期待 {part!r}）")
     if items.get("I-021", {}).get("部品") != "":
@@ -294,6 +296,8 @@ STOPS = [
     ("link-outside", "link-outside", "リポジトリの中のファイルを指していない"),
     ("kit-file-missing", "kit-file-missing", "kit/kit.js を読めない"),
     ("kit-not-utf8", "kit-not-utf8", "UTF-8 でない"),
+    ("kit-css-external", "kit-css-external", "外を読む書き方"),   # #1614 の 1 パス目 CR-8・V1-1
+    ("kit-js-external", "kit-js-external", "外を読む書き方"),
     ("settings-shape", "settings-shape", "の行を読めない"),
 ]
 
@@ -321,6 +325,12 @@ def stop_world(world: World, kind: str) -> tuple[Path, Path | None]:
                 (repo / "kit" / "kit.js").unlink()
             elif kind == "kit-not-utf8":
                 (repo / "kit" / "kit.css").write_bytes(b"/* \xff\xfe */\n")
+            elif kind == "kit-css-external":
+                path = repo / "kit" / "kit.css"
+                path.write_text("@import url(https://example.invalid/x.css);\n" + path.read_text(encoding="utf-8"), encoding="utf-8")
+            elif kind == "kit-js-external":
+                path = repo / "kit" / "kit.js"
+                path.write_text(path.read_text(encoding="utf-8") + "fetch(\"https://example.invalid/x\");\n", encoding="utf-8")
         guide = world.guide(kind, after=broken)
     return world.project(kind, files, guide), guide
 
@@ -485,6 +495,11 @@ MUTATIONS = [
     ("出どころを標準出力に出さない", '        print(f"見た目の出どころ: {info[\'見た目の出どころ\']}")\n', "        pass\n", "good"),
     ("名指さなくても描画キットの口を置く", "    kit_style = f'\\n<style id=\"design-system-kit\">{style_safe(kit.css)}</style>' if kit else \"\"\n",
      "    kit_style = f'\\n<style id=\"design-system-kit\">{style_safe(kit.css)}</style>' if kit else '<style id=\"design-system-kit\"></style>'\n", "not-named"),
+    ("キットの CSS の外を読む書き方を見ない", 'KIT_EXTERNAL = {KIT_CSS_ROW: re.compile(r"url\\(|@import", re.I),', 'KIT_EXTERNAL = {KIT_CSS_ROW: re.compile(r"(?!x)x", re.I),', "kit-css-external"),
+    ("キットの JS の外を読む書き方を見ない", "            if found:  # 埋め込むとモックが外を読む", "            if found and False:  # 埋め込むとモックが外を読む", "kit-js-external"),
+    ("未決定の印の部品も部品として描く", '"" if checker.find_markers(screens_check.mask_undecided(value)) else value', "value", "good"),
+    ("部品の前後の空白を残す", '            value = (item.get(screens_check.COMPONENT_COLUMN) or "").strip()\n',
+     '            value = item.get(screens_check.COMPONENT_COLUMN) or ""\n', "good"),
     ("設定の形が違っても名指さないと読む", "    if not isinstance(setting, tuple):\n        raise", "    if not isinstance(setting, tuple):\n        return None\n        raise", "settings-shape"),
 ]
 
@@ -604,6 +619,7 @@ STEPS = [
     {"screen": "S-001", "item": "I-011"},                  # 部品のある一覧の列（見出し）
     {"screen": "S-006", "item": "I-060"},                  # 表に無い部品——描画キットの誤りの要素
     {"screen": "S-008", "item": "I-080", "click": True},   # 描き方の差し替えの ctx.button の要素（部品 Button）。押すと遷移 T-009（→ S-001）
+    {"screen": "S-003", "item": "I-031"},                  # 部品のセルが未決定の印——部品の無いボタンとして種類の部品（Button）の見た目
 ]
 
 
@@ -665,6 +681,9 @@ def browser_rows(world: World, chrome: str, node: str, script: Path | None = Non
     r = items.get("I-080", {})
     row("描き方の差し替えの ctx.button の要素 I-080 も部品 Button で描かれ、押すと遷移する（→ S-001）",
         r.get("part") and r.get("component") == "Button" and r.get("after") == "S-001", r)
+    u = items.get("I-031", {})
+    row("部品のセルが未決定の印の項目 I-031 は、誤りの要素を出さず、部品の無いボタンとして種類の部品 Button の色で描かれる",
+        u.get("drawn") == "tokens" and u.get("tokensOf") == "Button" and not u.get("errorPart") and u.get("background") == rgb(BLUE), u)
     rb = red.get("items", {}).get("I-013", {})
     row("描画キットを変えた（主の青を赤にした）モックでは、同じボタンの色が変わる", rb.get("background") == rgb(RED) and b.get("background") == rgb(BLUE),
         {"blue": b.get("background"), "red": rb.get("background")})

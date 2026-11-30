@@ -37,18 +37,18 @@ usage: python3 build-mock.py <docs ディレクトリ> [--upto <n>] [--since <�
   （外部の profile・デザインシステムを名指した案件は、それらが足しうる列を後ろに受け付ける——`check-screens.py` の `header_accepts`。#1606）・描き方のファイルが版の中に在る。書かない
 - 2: 判定していない——引数の誤り・`docs` が無い・`--upto` の版が無い・`--since` を解決できない（git の外・その時点に `docs` が無い）・読めない・書けない・想定外の例外
 - 4: 検査の前に止めた——spec-loop が見つからない・spec-loop の版が読めない・対応の範囲の外（`check-screens.py` と同じ）・
-  名指したデザインシステムの描画キットを読めない（clone・タグ・層 `部品`・`参照`・行・ファイル・UTF-8・設定の行の形。#1614）。書かない
+  名指したデザインシステムの描画キットを読めない（clone・タグ・層 `部品`・`参照`・行・ファイル・UTF-8・外を読む書き方・設定の行の形。#1614）。書かない
 
 **守ること**:
 
 - 埋め込む画面・項目・遷移は重ねた全体の行だけ（モックにだけある画面・ボタンを作らない）
-- 外を指す読み込み（`<script src>`・`<link>`・`<img>`・`url(`）を書かない
+- 外を指す読み込み（`<script src>`・`<link>`・`<img>`・`url(`）を書かない。埋め込む描画キットが外を読む書き方（`KIT_EXTERNAL`）を持てば 4 で止める
 - 版・表の出どころ・生成器の版・描き方のファイルのコミットを HTML に書く（見える文字と `<meta>`）
 - 描き方のファイルが版の中に在れば 1 で止めて書かない（`--upto` より後の版でも）
 - 許可した列のほかを埋め込まない。どのセルからも `D-` の番号を外す。外部の profile が足した列も埋め込まない。デザインシステムの `部品` は、デザインシステムで描く案件でだけ埋め込む
 - 外部の profile・デザインシステムを名指した案件では、見出し行の後ろの足した列を受け付ける（見出し行の判定では読まない）。どちらも名指さなければ、見出し行が決まりの列と違えば今までどおり 1
 - デザインシステムを名指した案件は、描画キットを名指したタグの時点から読んで埋め込む（`<style>`・別の `<script>`。閉じる並びを崩す）。読めなければ 4 で、出力のファイルを書かない（前の出力も変えない）。汎用の描き方に落とさない
-- `部品` のある項目は描画キットがその部品に返す要素の印と見た目を移して描き（表に無い部品なら誤りの要素を項目の前に出す）、無い項目は種類を `項目の種類` に挙げる最初の部品の見た目だけを当てる（当たらなければ汎用のまま）。遷移と入力のふるまいは変えない
+- `部品` のセルは前後の空白を外し、未決定の印のあるセルは部品の無い項目として描く。`部品` のある項目は描画キットがその部品に返す要素の印と見た目を移して描き（表に無い部品なら誤りの要素を項目の前に出す）、無い項目は種類を `項目の種類` に挙げる最初の部品の見た目だけを当てる（当たらなければ汎用のまま）。遷移と入力のふるまいは変えない
 - デザインシステムで描いたモックの見出しの注記は見た目の出どころを名指し、印（見える文字と `<meta>`）にリポジトリ・名前・タグ・タグのコミットを書く。名指さない案件のモックは前と同じバイト
 - 書くのは出力の 1 ファイルだけ（正本・spec-loop・screen-spec を書かない。`__pycache__` も、正本の git の index も書かない——`--no-optional-locks`）
 - 埋め込む JSON と描き方の JS が `</script` で HTML を閉じない。描き方のファイルは 1 つずつ別の `<script>` に置く（構文の誤りがほかを巻き込まない）
@@ -70,7 +70,7 @@ usage: python3 build-mock.py <docs ディレクトリ> [--upto <n>] [--since <�
 | **前の出力**（止めたときに `build/mock/v<n>/index.html` を消さない） | 止めたことは終了コードと出力で分かる |
 | **基準の時点からの差分で、画面を消して連鎖で消えた項目・遷移の理由** | 前の版からの差分は `diff-versions.py` が画面の行の理由を添えるが、基準の時点からの差分は `removed.csv` でその行を名指しした理由だけを添える（`compare` の連鎖の理由の付け方を写さないため） |
 | **変えた根拠のうち、セルに書いていない番号** | 根拠は変わった行のセル（と消した理由）にある番号だけ。行を変えた理由の質問を `根拠` に書かなければ出ない |
-| **描画キットの中身**（部品の描き方・トークンの値・外を読むか） | design-system の生成器が作り、`--check` とタグの前の確かめが見る。ここは名指したタグの時点のバイトを、閉じる並びだけ崩して埋め込む |
+| **描画キットの中身**（部品の描き方・トークンの値） | design-system の生成器が作り、`--check` とタグの前の確かめが見る。ここは名指したタグの時点のバイトを、閉じる並びだけ崩して埋め込む。外を読むかは `KIT_EXTERNAL` の書き方だけを見る——実行のときに組み立てる URL など、字句に現れない読み方は見ない |
 | **描画キットのモード** | 既定のモードで描く（`data-ds-mode` を付けない） |
 | **フォントのファイル** | 埋め込まない。トークンの `fontFamily` の名前で、見る PC にあるフォントで描く |
 | **`TMPDIR` が git の作業ツリーの中を指すとき** | 基準の時点を取り出した一時ディレクトリが別の git の作業ツリーの中にあると、spec-loop の重ね方がその index を読む。既定の一時ディレクトリでは起きない |
@@ -129,6 +129,9 @@ KINDS_COLUMN = "項目の種類"  # 層 `部品` の列。部品の無い項目�
 # 見た目の出どころを名指す注記（原本は spec-loop の `references/spec-scope.md` の「見た目」。spec-loop の `qa-to-pptx.py --appearance-from` も同じ形）
 APPEARANCE_FROM_NOTE = "見た目は{}のもの（見た目の指摘はそちらへ）。確かめるのは項目・操作・遷移"
 DESIGN_SOURCE = "デザインシステム {repo}@{tag}（{name}）"  # 見た目の出どころ
+# 描画キットの中の、外を読む書き方——在れば読めないものとして止める（モックは外を読まない。`references/mock.md` の「デザインシステムで描く」）
+KIT_EXTERNAL = {KIT_CSS_ROW: re.compile(r"url\(|@import", re.I),
+                KIT_JS_ROW: re.compile(r"https?://|<script|<link|import\(|fetch\(|XMLHttpRequest|importScripts|\.src\b", re.I)}
 
 GIT_LOCATION = ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE")
 
@@ -463,6 +466,9 @@ def read_kit(checker, whole) -> Kit | None:
                 texts[rid] = raw.decode("utf-8")
             except UnicodeDecodeError:
                 raise screens_check.Stop(f"{design.label} の描画キットを読めない: {path} が UTF-8 でない") from None
+            found = KIT_EXTERNAL[rid].search(texts[rid])
+            if found:  # 埋め込むとモックが外を読む——汎用に落とさず止める
+                raise screens_check.Stop(f"{design.label} の描画キットを読めない: {path} が外を読む書き方（{found.group(0)!r}）を持つ")
     except screens_check.Stop:
         raise
     except (ext.Undetermined, ext.LayerMissing) as e:
@@ -603,6 +609,10 @@ def build(docs: Path, upto: int | None, spec_loop: Path, spec_loop_version: str,
                             "（リリースした版を名指す——作業中の版は承認の前の中身）")
         if info is not None:
             info["見た目の出どころ"] = kit.source
+    if kit:  # 部品のセルの前後の空白を外し、未決定の印のあるセルは部品の無い項目として描く（検査の `cells` と同じ読み方）
+        for item in data["items"]:
+            value = (item.get(screens_check.COMPONENT_COLUMN) or "").strip()
+            item[screens_check.COMPONENT_COLUMN] = "" if checker.find_markers(screens_check.mask_undecided(value)) else value
     data["provenance"] = provenance
     data["renderers"] = sorted(renderers)
     data["documents"] = document_links(versions, number, screens, out_dir, whole.files, link)
