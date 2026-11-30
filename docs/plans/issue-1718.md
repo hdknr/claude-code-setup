@@ -85,6 +85,7 @@ main へのマージで GitHub Pages の再ビルド（`docs/`）と、プラグ
   `--plugin-dir` で読ませた写しで 1 回測る（下の「実機確認」）——マーケットプレイスから入れた経路は測れない（利用者の環境のプラグインを書き換えることになる）。
 - U2: フックの出力（標準出力）が利用者の画面にどう出るか（モデルの文脈に入るだけか）。
 - U3: settings.json の `env` に書いた `DEV_LOOP_LAUNCHER_HOOK` がフックのプロセスに届くか。
+- （1 パス目の `/code-review` の指摘 3 を受けて測った）シェルで `export` した `DEV_LOOP_LAUNCHER_HOOK` がフックのプロセスに届くこと——`--plugin-dir` の写しで、値を置いた起動（`hookvar=[off]`）と置かない起動（`hookvar=[unset]`）を比べて確かめた（陽性と陰性の対照）。同じ記録で、フックが `LANG=en_US.UTF-8` を受け継ぐことも見た（UTF-8 の不具合がフックの文脈で起きる根拠）。
 
 **生成物**: 該当なし——このリポジトリの生成物（drawio の書き出し・`SKILL.md` の測定値の生成ブロック）はこの周の差分の外。`SKILL.md` は版の 2 行だけ変えるので `skill-metrics.py --check` で確かめる。
 
@@ -110,6 +111,8 @@ main へのマージで GitHub Pages の再ビルド（`docs/`）と、プラグ
 - 関門 1 パス目: Verifier（`dev-loop:dev-loop-verifier`・sonnet）と `/code-review` に渡す。**1 パス目の指摘対応の起点: a8b06eeb5bc16998354bf63e9a234c1f7ddc4a70**
   - Verifier 1 の報告のファイル: `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/gate-1718-verifier-1-20261130T055956Z.md`
   - /code-review 1 の報告のファイル: `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/gate-1718-code-review-1-20261130T055956Z.md`
+  - 1 パス目の結果: Verifier 反証 1 件・/code-review 指摘 9 件（反証と同じものを含む）。終点 33ca52608d52f53299233d977d1d50815845689b。手順 4 への差し戻しあり（UTF-8 の展開・PATH の手順）
+- 手順 6 の割り目（2 パス目の前）: 割らない（cruise の周）。残っているもの: 手順 5 の当て直し（Verifier 2）と /code-review 2 の両方
 - 反証と差し戻し: まだ
 - 交絡を潰した手順（実機確認の 1 回）: 2026-11-30T04:56Z・Claude Code 2.1.332。プラグインの写し（名前を `dev-loop-probe1718` に変え、本体を「引数と `CLAUDE_PLUGIN_ROOT` を scratchpad のファイルに足すだけ」の偽物に差し替え）を
   `claude -p --plugin-dir <写し> --model haiku --max-turns 1` で 1 回起こした。記録に `args=--session-start-hook`・`root=<写しの絶対パス>` が 1 行ずつ残った（陽性）。
@@ -118,12 +121,28 @@ main へのマージで GitHub Pages の再ビルド（`docs/`）と、プラグ
 
 ```dev-loop-gates
 周の base: 6c8f7d60c4033a6a9cd976e4e03c8e684462371c
+関門: Verifier 1 33ca52608d52f53299233d977d1d50815845689b 反証=1
+関門: /code-review 1 33ca52608d52f53299233d977d1d50815845689b 指摘=9
 ```
 
 ## 既知の限界・決着済みの論点
 
 - 案 (b) は採らない（上の「仕様の穴」の 5）。
 - フックは置き済みの古い起動口を書き直さない（受入基準 1 の「在れば何もしない」。知らせるだけ）。
+
+### 1 パス目の指摘の採否（直す線: 既定）
+
+| # | 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
+| --- | --- | --- | --- | --- |
+| V1・CR1 | UTF-8 のロケールで `$target（`・`$launcher）`・`$rc——`・`$base）` の展開が空になり、置いた場所・PATH の場所・終了コード・探した場所が壊れたバイトになる | 示せる——`LC_ALL=en_US.UTF-8 /bin/bash -c 'target=/a/b; echo "x: $target（y"'` が `x: \274\210y`。フックが `LANG=en_US.UTF-8` を受け継ぐことも実機の記録で見た | 7・8・10（置いた場所・PATH・--check と --status の読めなかった理由）、1（フックが置く起動口の中の `$base）`） | **直す**（297・345・356・417 の行と起動口の 214 の行）。起動の経路の 454 `$store_rc）`・462 `$rc——` は前からある行で受入基準に当たらない——**残課題** |
+| CR2 | `hooks/` を足すので、`マージの反映: ドキュメントとプラグインの配布` の宣言に従わない（`absent-lines.md` の照合）——cruise の線ではマージしない | 示せる——差分に `plugins/dev-loop/hooks/hooks.json` がある | 無し（マージの判断） | **残課題（マージ前の判断として親に渡す）** |
+| CR3 | シェルの環境変数がフックに届くかを測っていない | 測った——届く（`hookvar=[off]`）・置かない対照は `unset`。示せないので直す対象は無いが、公開ページと計画に測った範囲を書いた | 4（の実機の側） | 測って記録（コードは変えない） |
+| CR4 | 起動口を直に書くので、途中の失敗で印つきの壊れた起動口が残る | 示せない（容量不足・並行の起動の想定） | 無し | 残課題 |
+| CR5 | `CLAUDE_CONFIG_DIR` の違い・`--plugin-dir` で、見つけられない起動口を黙って置く | 示せない（起こりうる形） | 無し | 残課題 |
+| CR6 | 手順 3 が裸のコマンド名で、macOS の既定の PATH に `~/.local/bin` が無い | 示せる——macOS の既定の PATH（`/etc/paths`）に `~/.local/bin` は無い。置いたときの PATH の知らせが画面に出るかは U2 | 6（手順のとおりに打つと 3 で止まる） | **直す**（手順 1 の下に PATH を足す行、知らせの文を弱める） |
+| CR7 | 形の印の部分一致——将来 3 に上げると前の形と読む | 示せない（将来の形） | 無し | 残課題 |
+| CR8 | 「入れたときに走らせる口が無い」を探した範囲なしに書いている | 示せない（反例を指せない） | 無し | 残課題 |
+| CR9 | 無効は `off` だけで、`0`・`false` などは黙って無視 | 示せない（決めた仕様の範囲） | 無し | 残課題 |
 
 ## 手順 8 の記録
 

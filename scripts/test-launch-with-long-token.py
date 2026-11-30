@@ -64,6 +64,25 @@ exit 7
 """
 
 
+def utf8_locale():
+    """UTF-8 のロケールのうち、この機械の bash で「$名前（」の展開が壊れるもの（#1718）。無ければ None。
+
+    壊れない機械（ロケールが無い・libc が先頭バイトを名前の文字と読まない）では、UTF-8 の試料は判別しないので、
+    その変異は「当てられない」と言って数えない（緑とも赤とも言わない）。"""
+    for loc in ("en_US.UTF-8", "C.UTF-8", "UTF-8"):
+        try:
+            out = subprocess.run(["/bin/bash", "-c", 'x=abc; printf "%s" "$x（"'], capture_output=True, timeout=10,
+                                 env={"PATH": "/usr/bin:/bin", "LC_ALL": loc, "LANG": loc}).stdout
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if out != "abc（".encode("utf-8"):
+            return loc
+    return None
+
+
+UTF8 = utf8_locale()
+
+
 class Env:
     def __init__(self, base: Path, uname="Darwin", security=True):
         self.base = base
@@ -91,7 +110,7 @@ class Env:
         env = {**self.env, **extra}
         # 標準入力は端末にしない（端末から走らせても「対話の端末」の分岐に入らない）
         proc = subprocess.run(["/bin/bash", str(script), *args], env=env, capture_output=True, text=True,
-                              timeout=30, stdin=subprocess.DEVNULL, cwd=self.base)
+                              errors="replace", timeout=30, stdin=subprocess.DEVNULL, cwd=self.base)
         return proc.returncode, proc.stdout + proc.stderr
 
     def run_tty(self, script, *args, **extra):
@@ -113,8 +132,8 @@ class Env:
         """置いた起動口のように、実行ファイルそのものを走らせる（実行ビットが要る）。"""
         env = {**self.env, **extra}
         try:
-            proc = subprocess.run([str(program), *args], env=env, capture_output=True, text=True, timeout=30,
-                                  stdin=subprocess.DEVNULL, cwd=self.base)
+            proc = subprocess.run([str(program), *args], env=env, capture_output=True, text=True, errors="replace",
+                                  timeout=30, stdin=subprocess.DEVNULL, cwd=self.base)
         except PermissionError:
             return 126, "実行できない（実行ビットが無い）"
         return proc.returncode, proc.stdout + proc.stderr
@@ -567,6 +586,25 @@ def suite(script: Path) -> list[str]:
         target = e.base / "home" / ".local" / "bin" / "dev-loop-cruise"
         code, out = e.run(script, "--session-start-hook")
         check("フック: macOS でなければ何もしない", code == 0 and out == "" and not target.exists())
+
+    # UTF-8 のロケール（フックは利用者の LANG を受け継ぐ——#1718 の実機確認）で、変数の直後の全角文字が展開を壊さない
+    if UTF8:
+        loc = {"LC_ALL": UTF8, "LANG": UTF8}
+        tmp, e = scenario()
+        with tmp:
+            target = e.base / "home" / ".local" / "bin" / "dev-loop-cruise"
+            code, out = e.run(script, "--session-start-hook", **loc)
+            check("UTF-8: フックが置いた場所を出す", code == 0 and f"置いた: {target}（" in out)
+            e.fake("dev-loop-cruise", "#!/bin/sh\nexit 0\n")
+            code, out = e.run(script, "--check", **loc)
+            check("UTF-8: --check が PATH の起動口の場所を出す", f"（{e.bin / 'dev-loop-cruise'}）" in out)
+            code, out = e.run(script, "--check", FAKE_SEC="locked", **loc)
+            check("UTF-8: --check が読めなかった終了コードを出す", "終了コード 36——" in out)
+            code, out = e.run(script, "--status", FAKE_SEC="locked", **loc)
+            check("UTF-8: --status が読めなかった終了コードを出す", "終了コード 36——" in out)
+            e.plugin("2.30.0")
+            code, out = e.run_exec(target, "1", CLAUDE_CONFIG_DIR=str(e.base / "nowhere"), **loc)
+            check("UTF-8: 起動口が探した場所を出す", f"（{e.base / 'nowhere'}/plugins/cache/claude-code-setup/dev-loop）" in out)
     return bad
 
 
@@ -663,7 +701,14 @@ MUTATIONS = {
     "フックがシンボリックリンクを起動口と読む": ('    if [ ! -L "$target" ] && [ -e "$target" ]', '    if [ -e "$target" ]'),
     "起動口が --check を渡さない": ('--store-token | --status | --check)\n    exec', '--store-token | --status)\n    exec'),
     "起動口に形の印を書かない": ('# 起動口の形: 2（--check を渡す）', '# 起動口の形: 1'),
+    # UTF-8 のロケールでだけ判別する（LOCALE_MUTATIONS）
+    "フックの置いた場所を UTF-8 で壊す": ('置いた: ${target}（使い方', '置いた: $target（使い方'),
+    "--check の PATH の場所を UTF-8 で壊す": ('PATH にある（${launcher}）"', 'PATH にある（$launcher）"'),
+    "--check の終了コードを UTF-8 で壊す": ('終了コード ${rc}——キーチェーンのロック・アクセスの拒否など）——止まる（2）"', '終了コード $rc——キーチェーンのロック・アクセスの拒否など）——止まる（2）"'),
+    "--status の終了コードを UTF-8 で壊す": ('終了コード ${rc}——キーチェーンのロック・アクセスの拒否など）"\n        status=2', '終了コード $rc——キーチェーンのロック・アクセスの拒否など）"\n        status=2'),
+    "起動口の探した場所を UTF-8 で壊す": ('見つからない（${base}）"', '見つからない（$base）"'),
 }
+LOCALE_MUTATIONS = {k for k in MUTATIONS if k.endswith("を UTF-8 で壊す")}
 
 
 HOOKS = REAL_REPO / "plugins" / "dev-loop" / "hooks" / "hooks.json"
@@ -713,6 +758,9 @@ def main() -> int:
     src = SCRIPT.read_text(encoding="utf-8")
     with tempfile.TemporaryDirectory() as tmp:
         for name, (old, new) in MUTATIONS.items():
+            if name in LOCALE_MUTATIONS and not UTF8:
+                print(f"  --   変異「{name}」は当てられない（この機械の bash は UTF-8 で展開が壊れない——判別しない）")
+                continue
             if src.count(old) != 1:
                 print(f"  FAIL 変異「{name}」の置換元が本体に 1 つだけ無い")
                 failures.append(name)

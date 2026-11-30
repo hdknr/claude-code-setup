@@ -124,6 +124,7 @@ PAGE="https://hdknr.github.io/claude-code-setup/usage/cruise-long-lived-token/"
 LAUNCHER_MARK="# launch-with-long-token.sh --install-launcher が置いた起動口"
 # 起動口の中のこの行で、--check を受け渡す形かを見分ける（フックは前の形を書き直さず、知らせるだけ。#1718）
 LAUNCHER_FORM="# 起動口の形: 2"
+# 変数の直後に ASCII でない文字（全角の括弧・ダッシュ）を続けるときは ${名前} で囲む——UTF-8 のロケールの bash は、名前の後ろの先頭バイトを名前に巻き込み、展開が空になる（#1718）
 # 長期トークンより先に使われる認証（起動のときの検査は下の for の行。--check・--status・置いたときの点検はこの一覧）
 AUTH_NAMES="ANTHROPIC_AUTH_TOKEN ANTHROPIC_API_KEY"
 RC_FILES=".zshrc .zprofile .zshenv .bashrc .bash_profile .profile"
@@ -211,7 +212,7 @@ install_launcher() {
 base="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/cache/claude-code-setup/dev-loop"
 script=$(ls -d "$base"/*/skills/dev-loop/scripts/launch-with-long-token.sh 2>/dev/null | sort -V | tail -1)
 if [ -z "$script" ]; then
-    echo "dev-loop-cruise: dev-loop プラグインの launch-with-long-token.sh が見つからない（$base）" >&2
+    echo "dev-loop-cruise: dev-loop プラグインの launch-with-long-token.sh が見つからない（${base}）" >&2
     exit 2
 fi
 account=()
@@ -294,7 +295,7 @@ if [ "$1" = "--session-start-hook" ]; then
         echo "dev-loop: cruise の起動口を置かなかった——${msg#launch-with-long-token: }（このフックを止めるなら DEV_LOOP_LAUNCHER_HOOK=off）"
         exit 0
     fi
-    echo "dev-loop: cruise の起動口を置いた: $target（使い方: dev-loop-cruise <親 Issue> --absent。置かせないなら DEV_LOOP_LAUNCHER_HOOK=off）"
+    echo "dev-loop: cruise の起動口を置いた: ${target}（使い方: dev-loop-cruise <親 Issue> --absent。置かせないなら DEV_LOOP_LAUNCHER_HOOK=off）"
     path_note "$dir"
     install_summary
     exit 0
@@ -342,7 +343,7 @@ if [ "$1" = "--check" ]; then
             echo "  ✗ キーチェーンに $SERVICE が無い——非対話の起動・Claude Code のセッションの中では登録に進まず止まる（2）。Claude Code の外の端末で bash $0 ${ACCT}--store-token"
             reason 2
         else
-            echo "  ✗ キーチェーンの $SERVICE を読めなかった（security の終了コード $rc——キーチェーンのロック・アクセスの拒否など）——止まる（2）"
+            echo "  ✗ キーチェーンの $SERVICE を読めなかった（security の終了コード ${rc}——キーチェーンのロック・アクセスの拒否など）——止まる（2）"
             reason 2
         fi
     fi
@@ -353,7 +354,7 @@ if [ "$1" = "--check" ]; then
     fi
     launcher=$(command -v dev-loop-cruise 2>/dev/null)
     if [ -n "$launcher" ]; then
-        echo "  ✓ 起動口 dev-loop-cruise が PATH にある（$launcher）"
+        echo "  ✓ 起動口 dev-loop-cruise が PATH にある（${launcher}）"
     else
         echo "  - 起動口 dev-loop-cruise が PATH に無い（置く: bash $0 --install-launcher。置いた場所が PATH に無ければ足す）"
     fi
@@ -414,7 +415,7 @@ case "$1" in
         echo "キーチェーンに $SERVICE が無い（入れる: bash $0 ${ACCT}--store-token）"
         status=2
     elif [ "$rc" -ne 0 ]; then
-        echo "キーチェーンの $SERVICE を読めなかった（security の終了コード $rc——キーチェーンのロック・アクセスの拒否など）"
+        echo "キーチェーンの $SERVICE を読めなかった（security の終了コード ${rc}——キーチェーンのロック・アクセスの拒否など）"
         status=2
     else
         echo "キーチェーンに $SERVICE が在る（入れた記録: ${stored:-無い}）——トークンの発行日・期限ではない。有効かは起動して確かめる"

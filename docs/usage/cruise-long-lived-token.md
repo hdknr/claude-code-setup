@@ -38,6 +38,7 @@ base ディレクトリの場所は [オートクルーズ](../plugins/dev-loop-
 **次の 4 つで cruise を長期トークンで回せます**（2・3・4 は **Claude Code のセッションの外**の端末で打ちます。別のタブでよい）:
 
 1. `/plugin install dev-loop@claude-code-setup` で入れ、Claude Code を起動し直す——**入れた後の最初のセッションで、版を含まない起動口 `~/.local/bin/dev-loop-cruise` が置かれます**（下の「起動口が置かれる仕組み」）
+   - **`~/.local/bin` が PATH に無いなら足します**（macOS の既定の PATH には入っていません）——`.zshrc` に `export PATH="$HOME/.local/bin:$PATH"` を足して新しい端末を開くか、下のコマンドを `~/.local/bin/dev-loop-cruise` の絶対パスで打ちます
 2. `claude setup-token`——ブラウザでログインし、表示されたトークンを控える
 3. `dev-loop-cruise --store-token`——プロンプトにトークンを貼る（キーチェーンに入る）
 4. `dev-loop-cruise <親 Issue> --absent`
@@ -55,7 +56,7 @@ dev-loop-cruise <親 Issue> --absent      # 4
   キーチェーンのロックなど、項目が無い以外の理由で読めないときも止まります（入れ直しても直らないため）。登録が失敗したときも起動せずに止まります。
 - 置いた起動口は、呼ぶたびに**入っている dev-loop プラグインのいちばん新しい版**の起動口を探して呼ぶので、プラグインを更新しても打つコマンドは変わりません。
   `dev-loop-cruise [--account <名前>] --store-token`・`--status`・`--check` も同じです（`--account` は最初に置く）。
-- `~/.local/bin` が PATH に無ければ、置いたときにそう出ます。`.zshrc` などで PATH に足すか、`~/.local/bin/dev-loop-cruise` を絶対パスで呼んでください。
+- `~/.local/bin` が PATH に無ければ、置いたときの知らせにもそう出ます（ただしフックの知らせが画面にどう出るかは確かめていません——下の「確かめていないこと」の 4。上の 1 の PATH を先に確かめてください）。
 
 ### 起動の前に、止まる理由を見る（`--check`・`--status`）
 
@@ -84,7 +85,8 @@ Claude Code のプラグインには入れたときに走らせる口が無い�
 - **キーチェーン（トークン）に触れません。失敗してもセッションを止めません**（いつも 0 で終わります）。macOS でなければ何もしません。
 
 **フックを止めるには、Claude Code を起動するシェルの環境で `DEV_LOOP_LAUNCHER_HOOK=off` にします**（例: `.zshrc` に `export DEV_LOOP_LAUNCHER_HOOK=off`）。
-止めているときは何も書かず、何も出しません。**settings.json の `env` に書いた値がフックに届くかは確かめていません**——シェルの環境で止めてください。
+止めているときは何も書かず、何も出しません。**シェルで `export` した値がフックに届くことは、`claude -p --plugin-dir` で 1 回確かめました**（Claude Code 2.1.332・2026-11-30。値を置いた起動と置かない起動を比べた）。
+**settings.json の `env` に書いた値がフックに届くかは確かめていません**——シェルの環境で止めてください。
 
 **フックが本物の Claude Code で発火することは、確かめた範囲が限られます**（下の「確かめていないこと」の 4）。置かれていなければ、版を含む長いパスで 1 度打てば同じものが置かれます:
 
