@@ -130,6 +130,8 @@ main へのマージでプラグインの配布（`marketplace.json`）と GitHu
   起点 `555543ab4f63a14f36db5e9b7861483f0d79c1b8` の後に、その変異を区別するファイルシステムでは当てない直しを `88ad855a` で足した（C7。`check-all.py` 失敗 0）。この直しは当て直しの終点の後のコミットなので、直した差分だけに Verifier をもう 1 回当てる（2 回目の当て直し——親への報告で名指す）
 - 当て直し 2: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1610-redo-2-20261130T194500Z.md`（結果は下に）
 - 当て直し 2（`dev-loop:dev-loop-verifier`・sonnet）: 反証 0 件。区別する／しないファイルシステムを外の dmg で作って、変異が区別するほうでは等価（13 通りの入力で差 0）と確かめた。観察 1 件（O-1——`case_insensitive()` を常に False にする変異は手元でも緑。記録だけ）。委譲文 243 行を読んだと報告（親の `wc -l` は 242 行）
+- PR #1777。PR 側の CI（先端 `ff15867c`）: 20 件 pass・1 件 skipping（deploy）。`check-gates.py --absent`: 照合を通った。PR コメントに関門の結果・BLOCKED と推奨・残課題を書いた
+- 外部レビュー: 該当なし（`.claude/dev-loop.md` に `外部レビュー:` の宣言が無い。`external-reviews.py` が 3）
 
 ```dev-loop-gates
 周の base: f0e28deb0a9c613edef59ba39dd4ee94ceecc6c9
