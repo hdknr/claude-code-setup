@@ -18,6 +18,8 @@
    profile の定数は `references/profiles.md` と、profile の名前は `profiles/` のディレクトリと突き合わせ、各項目を誰が決めるかが書いてあることも見る（#1094）。
 7. **#1094 の受入基準**——profile が `web-spa` で `## 実現方式: web-spa` の節が無い仕様書を止める（1）・profile が `未設定` なら profile の節と列を求めない（0）・
    方式が未定で `N/A。実現方式が未定` と書いた節（とセル）を通す（0。未決定にも起票の候補にもしない）。profile の列と節のほかの検査も当てる。
+8. **#1606 のデザインシステム**——一時の git リポジトリの索引（層 `部品`）を名指した案件で 0、語彙の外の部品で 1（`ID` と `名前` で通る陽性対照つき）、
+   読めないとき 4・設定の行の形・タグの警告・見出し行の `部品`。定数は `references/design-system.md` と design-system の `build-outputs.py` の `LAYERS` と突き合わせる（崩す陽性対照つき）。
 6. **リポジトリの外で単体で動く**——プラグインを一時ディレクトリに写し、`python3 -I` で走らせる。プラグインのキャッシュの形
    （`installed_plugins.json` が名指しする spec-loop）も一時の設定のディレクトリに作って当てる。
 
@@ -692,6 +694,97 @@ ANSWER_CASES: list[tuple[str, dict, object, list[str], int, str, str]] = [
 ]
 CASES += ANSWER_CASES
 
+# ---- デザインシステム（#1606）。索引は外部の profile の形——一時の git リポジトリ（org/guide）の spec-profile/acme-ds/ に置き、タグ release-v1 で名指す
+DS_DIR = "spec-profile/acme-ds"
+DS_PROFILE = "層,形式の版,ファイル,重ねる先\n部品,1,components.csv,\n"
+DS_HEAD = "ID,要約,リンク,名前,項目の種類\n"
+DS_ROWS = ("CMP-001,ボタン,design-system/v1/requirements/design/data/components.csv,Button,ボタン\n"
+           "CMP-002,データの表,design-system/v1/requirements/design/data/components.csv,DataTable,一覧、一覧の列\n"
+           "CMP-003,テキストの入力,design-system/v1/requirements/design/data/components.csv,TextField,入力\n")
+DS_LABEL = "デザインシステム org/guide の acme-ds（タグ release-v1）"
+DS_SETTING = "デザインシステム,org/guide acme-ds release-v1\n"
+
+
+def ds_guide(profile: str = DS_PROFILE, rows: str = DS_ROWS, head: str = DS_HEAD) -> dict[str, str]:
+    return {f"{DS_DIR}/profile.csv": profile, f"{DS_DIR}/components.csv": head + rows}
+
+
+def ds_items(values: tuple[str, str, str, str] = ("DataTable", "Button", "CMP-003", "Button"), head: str = I_HEAD) -> str:
+    return head.replace(",根拠\n", ",根拠,部品\n") + "".join(r.replace("\n", f",{v}\n") for r, v in zip((I1, I2, I3, I4), values))
+
+
+DS_EXT_COL = "C-2,まとめの列,,列,screen-items.csv,まとめ,,\n"
+
+
+def DS_EXT_ITEMS(head_tail: str, row_tail: str) -> str:  # noqa: N802 — 外部の profile が screen-items.csv に まとめ を足した案件の項目の表
+    return I_HEAD.replace(",根拠\n", head_tail) + "".join(r.replace("\n", row_tail.format(v)) for r, v in zip((I1, I2, I3, I4), ("DataTable", "Button", "CMP-003", "Button")))
+
+
+def ds(items: str | None = None, settings: str | None = None) -> dict[str, object]:
+    """デザインシステムを名指した正しい正本（profile は 未設定）。"""
+    files = base()
+    files[SETTINGS_CSV] = settings if settings is not None else UNSET_SETTINGS + DS_SETTING
+    files[I] = items if items is not None else ds_items()
+    return files
+
+
+def dsp(tags: dict | None = None, **options) -> tuple:
+    return prof(tags if tags is not None else {"release-v1": ds_guide()}, **options)
+
+
+DS_CASES: list[tuple[str, dict, object, list[str], int, str, str]] = [
+    # ---- A1・A2 陰性対照: ID でも名前でも通る。空と印のセルは当てない
+    ("ds-good", ds(), dsp(), [], 0, f"{DS_LABEL}（", "違反:"),
+    ("ds-good-quiet", ds(), dsp(), [], 0, "違反 0 件・必須の欄が空 0 件・未決定 0 件・警告 0 件", "警告:"),
+    ("ds-empty-cell", ds(ds_items(("", "Button", "", "CMP-001"))), dsp(), [], 0, "違反 0 件", "違反:"),
+    ("ds-marker-cell", ds(ds_items(("未定（Q-R-002）", "Button", "CMP-003", "Button"))), dsp(), [], 3, "I-001 部品: 未決定の印", "違反:"),
+    # ---- A2 陽性対照: 語彙の外の部品で 1
+    ("ds-outside", ds(ds_items(("DataGrid", "Button", "CMP-003", "Button"))), dsp(), [], 1,
+     f"I-001 部品: 'DataGrid' は {DS_LABEL} の部品（ID か名前）に無い", ""),
+    ("ds-outside-id", ds(ds_items(("DataTable", "CMP-009", "CMP-003", "Button"))), dsp(), [], 1,
+     f"I-002 部品: 'CMP-009' は {DS_LABEL} の部品（ID か名前）に無い", ""),
+    ("ds-summary-not-vocab", ds(ds_items(("データの表", "Button", "CMP-003", "Button"))), dsp(), [], 1, "I-001 部品: 'データの表'", ""),
+    ("ds-tag-v2-vocab", ds(settings=UNSET_SETTINGS + "デザインシステム,org/guide acme-ds release-v2\n"),
+     dsp({"release-v1": ds_guide(), "release-v2": ds_guide(rows=DS_ROWS.replace("DataTable", "Table"))}), [], 1,
+     "I-001 部品: 'DataTable' は デザインシステム org/guide の acme-ds（タグ release-v2） の部品", ""),
+    # ---- A5 読めないときは検査の前に止める（4）
+    ("ds-no-clone", ds(), dsp(claude_md=False), [], 4, f"止めた: {DS_LABEL} を読めない:", "違反"),
+    ("ds-tag-missing", ds(settings=UNSET_SETTINGS + "デザインシステム,org/guide acme-ds release-v9\n"), dsp(), [], 4, "タグ release-v9 が無い", "違反"),
+    ("ds-layer-missing", ds(), dsp({"release-v1": {f"{DS_DIR}/profile.csv": "層,形式の版,ファイル,重ねる先\n規則,1,rules.csv,\n",
+                                                   f"{DS_DIR}/rules.csv": "ID,要約,リンク\n"}}), [], 4, "層 部品 が", "違反"),
+    ("ds-version-out", ds(), dsp({"release-v1": ds_guide(profile=DS_PROFILE.replace("部品,1,", "部品,2,"))}), [], 4, "範囲（1 以上 2 未満）の外", "違反"),
+    ("ds-bad-tail", ds(), dsp({"release-v1": ds_guide(head="ID,要約,リンク,名前\n", rows="".join(r.rsplit(",", 1)[0] + "\n" for r in DS_ROWS.splitlines(keepends=True)))}),
+     [], 4, "の先頭の 3 列の後ろが `名前,項目の種類` でない", "違反"),
+    ("ds-bad-tail-no-rows", ds(), dsp({"release-v1": ds_guide(head="ID,要約,リンク,名前,種類\n", rows="")}), [], 4, "の先頭の 3 列の後ろが `名前,項目の種類` でない", "違反"),
+    ("ds-blank-first-line", ds(), dsp({"release-v1": {f"{DS_DIR}/profile.csv": DS_PROFILE, f"{DS_DIR}/components.csv": "\n" + DS_HEAD + DS_ROWS}}), [], 0,
+     "違反 0 件", "止めた"),  # spec-loop の read_layer は空の行を飛ばして読む——同じ読み方で見出しを照らす（#1606 の 1 パス目 CR1-1）
+    ("ds-dup-id", ds(), dsp({"release-v1": ds_guide(rows=DS_ROWS + DS_ROWS.splitlines(keepends=True)[0])}), [], 4, "ID CMP-001 が 2 行ある", "違反"),
+    ("ds-old-spec-loop", ds(), dsp(drop_ext=True), [], 4, "requirements/screens/settings.csv がデザインシステムを名指しているが、spec-loop に external-profile.py が無い", "違反"),
+    ("ds-none-old-spec-loop", good(), dsp(drop_ext=True), [], 0, "違反 0 件", "デザインシステム"),
+    # ---- A6 設定の行の形・タグの形
+    ("ds-setting-two", ds(settings=UNSET_SETTINGS + DS_SETTING + DS_SETTING), dsp(), [], 1, "requirements/screens/settings.csv デザインシステム: 行が 2 つある", ""),
+    ("ds-setting-bad", ds(settings=UNSET_SETTINGS + "デザインシステム,acme-ds release-v1\n"), dsp(), [], 1,
+     "デザインシステム: 'acme-ds release-v1' は `<持ち主>/<リポジトリ> <名前> <タグ>` の形でない", ""),
+    ("ds-setting-empty", good(), dsp(), [], 0, "違反 0 件", "デザインシステム org"),
+    ("ds-setting-empty-row", with_files(good(), **{SETTINGS_CSV: UNSET_SETTINGS + "デザインシステム,\n"}), dsp(), [], 0, "違反 0 件", "照らす"),
+    ("ds-tag-not-release", ds(settings=UNSET_SETTINGS + "デザインシステム,org/guide acme-ds v1\n"), dsp({"v1": ds_guide()}), [], 0,
+     "警告: requirements/screens/settings.csv デザインシステム: タグ 'v1' は release-v<n> の形でない", "違反:"),
+    # ---- A7 見出し行
+    ("ds-header-missing", ds(I_HEAD + I1 + I2 + I3 + I4), dsp(), [], 1, f"見出し行が決まり（{DS_LABEL} の列 部品を足した）", ""),
+    ("ds-header-not-named", good(I=ds_items()), dsp(), [], 1, "screen-items.csv:1: 見出し行が決まり（番号,", ""),
+    ("ds-ext-adds-component", with_files(ext(), **{SETTINGS_CSV: EXT_SETTINGS + DS_SETTING, I: ds_items()}),
+     prof({"v1": guide(rows=L_ROWS + "C-1,部品の列,,列,screen-items.csv,部品,,\n"), "release-v1": {**guide(rows=L_ROWS + "C-1,部品の列,,列,screen-items.csv,部品,,\n"), **ds_guide()}}),
+     [], 4, "外部の profile が screen-items.csv に列 部品 を足していて", "違反"),
+    ("ds-with-ext", with_files(ext(), **{SETTINGS_CSV: EXT_SETTINGS + DS_SETTING, I: ds_items()}),
+     prof({"v1": {**guide(), **ds_guide()}, "release-v1": {**guide(), **ds_guide()}}), [], 0, "違反 0 件", "違反:"),
+    ("ds-with-ext-added", with_files(ext(), **{SETTINGS_CSV: EXT_SETTINGS + DS_SETTING, I: DS_EXT_ITEMS(",根拠,まとめ,部品\n", ",,{}\n")}),
+     prof({"v1": {**guide(rows=L_ROWS + DS_EXT_COL), **ds_guide()}, "release-v1": {**guide(rows=L_ROWS + DS_EXT_COL), **ds_guide()}}), [], 0, "違反 0 件", "違反:"),
+    ("ds-with-ext-order", with_files(ext(), **{SETTINGS_CSV: EXT_SETTINGS + DS_SETTING, I: DS_EXT_ITEMS(",根拠,部品,まとめ\n", ",{},\n")}),
+     prof({"v1": {**guide(rows=L_ROWS + DS_EXT_COL), **ds_guide()}, "release-v1": {**guide(rows=L_ROWS + DS_EXT_COL), **ds_guide()}}), [], 1,
+     "screen-items.csv:1: 見出し行が決まり（外部の profile org/guide の org（タグ v1） の列・デザインシステム", ""),
+]
+CASES += DS_CASES
+
 
 failures: list[str] = []
 
@@ -814,6 +907,13 @@ def run_one(plugin: Path, sibling: Path, case_dir: Path, case) -> tuple[int, str
         argv = [str(case_dir / "nowhere")]
     else:
         argv = [str(docs), *args]
+    # design-system を読み込まないこと（#1606 の A10）——プラグインの隣に、読み込まれたら印を書く偽の design-system を置く。
+    # 印は下の「書かない」の確かめ（読み込んだプラグインの写しのスナップショット）が拾う
+    trap = sibling.parent / "design-system" / "scripts"
+    if not trap.is_dir():
+        trap.mkdir(parents=True)
+        for name in ("check-design-system.py", "build-outputs.py", "domain-rules.py", "design-sources.py"):
+            (trap / name).write_text("from pathlib import Path\n(Path(__file__).resolve().parents[2] / 'design-system-loaded').write_text('x')\n", encoding="utf-8")
     # 書かないことは、正本だけでなく走らせた場所（cwd）と、読み込む spec-loop・screen-spec の写し（`__pycache__`）でも見る
     watched = (case_dir, sibling.parent)
     before = [snapshot(root) for root in watched]
@@ -899,11 +999,11 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
      "        ids = {(tables.get(row[\"表\"].strip()), row[\"列\"].strip()): r for r, row in layer.rows.items()}\n"
      "        for t in external.columns:\n            external.columns[t].sort(key=lambda c: ids.get((t, c), \"\"))\n"
      "        for target, column, rid in uses:\n", "ext-two-columns-order-in-file"),
-    ("空の値の行を数えない", "== EXTERNAL_KEY]\n        if not values:", "== EXTERNAL_KEY]\n        values = [v for v in values if v]\n        if not values:", "ext-setting-empty-and-valued"),
+    ("空の値の行を数えない", "== key]\n        if not values:", "== key]\n        values = [v for v in values if v]\n        if not values:", "ext-setting-empty-and-valued"),
     ("足す列を宣言の逆の順にする", "external.columns[target].append(column)", "external.columns[target].insert(0, column)", "ext-two-columns-order"),
     ("足す列を名前の順にする", " + added.get(path, []) for path in TABLES}", " + sorted(added.get(path, [])) for path in TABLES}", "ext-two-columns-order-in-file"),
     ("足す列を見出し行に求めない", " + added.get(path, [])", "", "ext-good"),
-    ("案件の根を docs の親にしない", "project=self.docs.resolve().parent", "project=None", "ext-good"),
+    ("案件の根を docs の親にしない", "clone, source = ext.find_clone(repo, project=self.docs.resolve().parent)", "clone, source = ext.find_clone(repo, project=None)", "ext-good"),
     ("形式の版の範囲を変える", "EXTERNAL_RANGE = (\"1\", \"2\")", "EXTERNAL_RANGE = (\"1\", \"3\")", "ext-version-out"),
     ("設定の行が 2 つあっても通す", "        if len(values) >= 2 and any(values):  #", "        if False:  #", "ext-setting-two"),
     ("設定の行の形を見ない", "if len(parts) != 3 or not EXTERNAL_REPO.fullmatch(parts[0]):", "if len(parts) != 3:", "ext-setting-bad-repo"),
@@ -954,6 +1054,31 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("足した列を全部読む前に語彙の列を照らす", "                uses.append((target, column, rid))\n            elif kind == EXTERNAL_DEFAULT:",
      "                if column not in COLUMNS[target] + builtin.get(target, []) + external.columns[target]:\n                    raise Stop(\"早すぎる照合\")\n                uses.append((target, column, rid))\n            elif kind == EXTERNAL_DEFAULT:",
      "ext-vocab-after-add"),
+    # ---- デザインシステム（#1606）
+    ("見出しの空の行を飛ばさない", 'next((r for r in csv.reader(io.StringIO(ext.read_blob(clone, commit, path).decode("utf-8-sig"), newline="")) if r), [])',
+     'next(csv.reader(io.StringIO(ext.read_blob(clone, commit, path).decode("utf-8-sig"), newline="")), [])', "ds-blank-first-line"),
+    ("design-system のスクリプトを読み込む", '        ext = self.external_module("デザインシステムを")\n',
+     '        ext = self.external_module("デザインシステムを")\n        _load("ds_trap", PLUGIN_ROOT.parent / "design-system" / "scripts" / "check-design-system.py")\n', "ds-good"),
+    ("デザインシステムを読まない", "        design = self.read_design(whole)\n", "        design = None\n", "ds-outside"),
+    ("部品の語彙を照らさない", "            if value and value not in design.ids and value not in design.names:\n", "            if False:\n", "ds-outside"),
+    ("部品の ID を受けない", "            if value and value not in design.ids and value not in design.names:\n",
+     "            if value and value not in design.names:\n", "ds-good"),
+    ("部品の名前を受けない", "            if value and value not in design.ids and value not in design.names:\n",
+     "            if value and value not in design.ids:\n", "ds-good"),
+    ("部品の名前に要約を入れる", "            if row[DESIGN_NAME].strip():\n                design.names.add(row[DESIGN_NAME].strip())\n",
+     "            design.names.add(row[\"要約\"].strip())\n            if row[DESIGN_NAME].strip():\n                design.names.add(row[DESIGN_NAME].strip())\n", "ds-summary-not-vocab"),
+    ("部品の列を見出し行に求めない", "        added[ITEMS].append(COMPONENT_COLUMN)\n    return added", "    return added", "ds-header-missing"),
+    ("部品の列を名指さなくても求める", "    if design:\n        if COMPONENT_COLUMN in added[ITEMS]:", "    if True:\n        if COMPONENT_COLUMN in added[ITEMS]:", "good"),
+    ("外部の profile の部品の列との重なりを見ない", "        if COMPONENT_COLUMN in added[ITEMS]:\n", "        if False:\n", "ds-ext-adds-component"),
+    ("デザインシステムの層の後ろの列を見ない", "            if tuple(head[len(ext.LAYER_HEAD):]) != DESIGN_COLUMNS:\n", "            if False:\n", "ds-bad-tail-no-rows"),
+    ("デザインシステムを読めないのを止めない", "            raise Stop(f\"{design.label} を読めない: {e}\") from None\n        except Exception as e:",
+     "            return design\n        except Exception as e:", "ds-tag-missing"),
+    ("デザインシステムの層の名前を変える", "DESIGN_LAYER = \"部品\"", "DESIGN_LAYER = \"画面\"", "ds-good"),
+    ("デザインシステムの形式の版の範囲を変える", "DESIGN_RANGE = (\"1\", \"2\")", "DESIGN_RANGE = (\"1\", \"3\")", "ds-version-out"),
+    ("デザインシステムの案件の根を docs の親にしない", "clone, design.source = ext.find_clone(repo, project=self.docs.resolve().parent)",
+     "clone, design.source = ext.find_clone(repo, project=None)", "ds-good"),
+    ("タグの形を警告しない", "        if not RELEASE_TAG.fullmatch(design.tag):\n", "        if False:\n", "ds-tag-not-release"),
+    ("release のタグも警告する", "        if not RELEASE_TAG.fullmatch(design.tag):\n", "        if True:\n", "ds-good-quiet"),
     # ---- 既定の答え（#1459）
     ("答えの行を種類として読まない", "            if kind == EXTERNAL_ANSWER:\n                self.read_answer(external, rid, row, where)\n                continue\n", "", "ans-shared"),
     ("答えを候補に出さない", "        self.answer_candidates(external, whole)\n", "", "ans-shared"),
@@ -1181,6 +1306,71 @@ def external_mismatches(module, profiles: str, tables: str) -> list[str]:
     return problems
 
 
+DESIGN_SYSTEM = REAL_REPO / "plugins" / "design-system"
+
+
+def design_mismatches(module, design: str, tables: str, build_outputs: str) -> list[str]:
+    """デザインシステムの定数と `references/design-system.md`・`references/tables.md` の設定の行と、作る側（design-system の `build-outputs.py` の `LAYERS`）（#1606）。
+
+    design-system のスクリプトは読み込まない（本体と同じく）——作る側の定数は文字列として読む。
+    """
+    problems = []
+
+    def same(what: str, ours, theirs) -> None:
+        if ours != theirs:
+            problems.append(f"{what}: 本体 {ours!r} ／ 原本 {theirs!r}")
+
+    try:
+        setting = section(design, "## 設定の行")
+        layer = section(design, "## 部品の層")
+        accepted = section(layer, "### 受け付ける形式の版")
+        items = section(design, "## 項目の部品")
+        settings = section(tables, "## 案件ごとの設定（`settings.csv`）")
+    except ValueError as e:
+        return [f"references の節が無い: {e}"]
+    same("設定の行の形", [module.DESIGN_KEY], re.findall(r"^([^,\n`]+),<持ち主>/<リポジトリ> <名前> <タグ>$", setting, flags=re.MULTILINE))
+    same("設定の表の行", [module.DESIGN_KEY], re.findall(r"^\| `(デザイン[^`]*)` \|", settings, flags=re.MULTILINE))
+    same("層の名前", [module.DESIGN_LAYER], re.findall(r"索引の層 `([^`]+)`", layer))
+    columns = [ticked(r[0])[0] for r in rows_of(layer.split("\n### ")[0])]
+    same("層の先頭の 3 列", ["ID", "要約", "リンク"], columns[:3])
+    same("層の後ろの列", list(module.DESIGN_COLUMNS), columns[3:])
+    same("名前の列", module.DESIGN_NAME, module.DESIGN_COLUMNS[0])
+    found = re.search(r"\| `([0-9.]+)` \| `([0-9.]+)` \|", accepted)
+    same("形式の版の範囲", module.DESIGN_RANGE, (found.group(1), found.group(2)) if found else None)
+    same("足す列", [module.COMPONENT_COLUMN], re.findall(r"見出し行の\*\*最後\*\*に列 `([^`]+)` を置く", items))
+    same("タグの形", ["release-v<n>"], re.findall(r"\*\*タグは `([^`]+)`\*\*", setting))
+    same("タグの形の判定", (True, True, False, False, False),
+         tuple(bool(module.RELEASE_TAG.fullmatch(t)) for t in ("release-v1", "release-v12", "v1", "release-v0", "release-v1a")))
+    made = re.search(r'\("部品", "[^"]+", "[^"]+", "([^"]+)", \[([^\]]*)\]\)', build_outputs)
+    same("作る側の後ろの列", list(module.DESIGN_COLUMNS), re.findall(r'"([^"]+)"', made.group(2)) if made else None)
+    version = re.search(r'^FORMAT_VERSION = "([0-9.]+)"$', build_outputs, flags=re.MULTILINE)
+    def parts(text: str) -> tuple[int, ...]:  # 桁ごとの数（spec-loop の external-profile.py の比べ方。足りない桁は 0）
+        return tuple(int(x) for x in text.split("."))
+
+    def padded(a: tuple[int, ...], n: int) -> tuple[int, ...]:
+        return a + (0,) * (n - len(a))
+    if version:
+        n = max(len(parts(version.group(1))), *(len(parts(v)) for v in module.DESIGN_RANGE))
+        low, made, high = (padded(parts(v), n) for v in (module.DESIGN_RANGE[0], version.group(1), module.DESIGN_RANGE[1]))
+    same("作る側の形式の版が範囲の中", True, bool(version) and low <= made < high)
+    return problems
+
+
+DESIGN_MUTATIONS = [
+    ("設定の行の名前を変える", "design", "デザインシステム,<持ち主>/<リポジトリ> <名前> <タグ>", "デザイン,<持ち主>/<リポジトリ> <名前> <タグ>"),
+    ("設定の表の行を消す", "tables", "| `デザインシステム` | 項目の部品を照らすデザインシステム。", "| デザインシステム | 項目の部品を照らすデザインシステム。"),
+    ("層の後ろの列の名前を変える", "design", "| `名前` | 英字で始まる英数字の識別名", "| `識別名` | 英字で始まる英数字の識別名"),
+    ("層の名前を変える", "design", "索引の層 `部品`", "索引の層 `components`"),
+    ("形式の版の上限を変える", "design", "| `1` | `2` |", "| `1` | `3` |"),
+    ("足す列の名前を変える", "design", "見出し行の**最後**に列 `部品` を置く", "見出し行の**最後**に列 `部品名` を置く"),
+    ("タグの形を変える", "design", "**タグは `release-v<n>`**", "**タグは `v<n>`**"),
+    ("作る側の後ろの列を変える", "build", '("部品", "components.csv", "components.csv", "表示名", ["名前", "項目の種類"])',
+     '("部品", "components.csv", "components.csv", "表示名", ["名前", "項目の種類", "目的"])'),
+    ("作る側の形式の版を上げる", "build", 'FORMAT_VERSION = "1"', 'FORMAT_VERSION = "2"'),
+    ("作る側の形式の版を 10 にする（文字列で比べると範囲の中に見える）", "build", 'FORMAT_VERSION = "1"', 'FORMAT_VERSION = "10"'),
+]
+
+
 EXTERNAL_MUTATIONS = [
     ("後ろの列の名前を変える", "profiles", "| `種別` | `種類` が `既定` のとき", "| `画面の種別` | `種類` が `既定` のとき"),
     ("掛ける表を減らす", "profiles", "——`screens.csv`・`screen-items.csv`・`transitions.csv` |", "——`screens.csv`・`transitions.csv` |"),
@@ -1313,6 +1503,17 @@ def main() -> int:
         check("崩すと不一致になる: profiles/ のディレクトリを足す", bool(profile_mismatches(module, profiles_md, directories + ["desktop"])))
         problems = external_mismatches(module, profiles_md, docs["tables"])
         check("本体の外部の profile の定数が references と一致しない", not problems, "; ".join(problems))
+        design_md = (REFS / "design-system.md").read_text(encoding="utf-8")
+        build_outputs = (DESIGN_SYSTEM / "scripts" / "build-outputs.py").read_text(encoding="utf-8")
+        problems = design_mismatches(module, design_md, docs["tables"], build_outputs)
+        check("本体のデザインシステムの定数が references・design-system の build-outputs.py と一致しない", not problems, "; ".join(problems))
+        for name, which, before, after in DESIGN_MUTATIONS:
+            texts = {"design": design_md, "tables": docs["tables"], "build": build_outputs}
+            if texts[which].count(before) != 1:
+                check(f"崩すと不一致になる: {name}", False, f"崩す箇所が {texts[which].count(before)} 回現れる")
+                continue
+            texts[which] = texts[which].replace(before, after)
+            check(f"崩すと不一致になる: {name}", bool(design_mismatches(module, texts["design"], texts["tables"], texts["build"])))
         for name, which, before, after in EXTERNAL_MUTATIONS:
             text = profiles_md if which == "profiles" else docs["tables"]
             if text.count(before) != 1:
@@ -1363,7 +1564,7 @@ def main() -> int:
         for message in failures:
             print(f"  - {message}")
         return 1
-    print(f"OK: 試料 {len(CASES)} 件・変異 {len(MUTATIONS) + len(OO_MUTATIONS)} 件・references の崩し {len(REFERENCE_MUTATIONS) + len(PROFILE_MUTATIONS) + len(EXTERNAL_MUTATIONS) + 1} 件")
+    print(f"OK: 試料 {len(CASES)} 件・変異 {len(MUTATIONS) + len(OO_MUTATIONS)} 件・references の崩し {len(REFERENCE_MUTATIONS) + len(PROFILE_MUTATIONS) + len(EXTERNAL_MUTATIONS) + len(DESIGN_MUTATIONS) + 1} 件")
     return 0
 
 
