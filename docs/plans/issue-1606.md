@@ -122,10 +122,10 @@ main へのマージ = GitHub Pages の再ビルド（CLAUDE.md の更新を含�
 | 項目 | 書くもの |
 | --- | --- |
 | 旧 | `76dfb20acf9128fe212bcb0f31f7f63ef0219a6e`（周の base。`git archive` でリポジトリの外に取り出して動かす） |
-| 新 | `a33932206fe92a259792815e4ea39881709ad942`（1 パス目の指摘対応の後。`check-all.py` 116 本で緑の木。spec-loop は両方とも旧の木のもの——この周は触らない）。1 回目は `65ea8d1d` で回した（下の「結果」） |
+| 新 | `60b87b93022d99a87a372f3842c6b25ef73ce00a`（2 パス目の指摘対応の後——3 回目。2 回目は `a33932206fe92a259792815e4ea39881709ad942`（1 パス目の指摘対応の後）。`check-all.py` 116 本で緑の木。spec-loop は両方とも旧の木のもの——この周は触らない）。1 回目は `65ea8d1d` で回した（下の「結果」） |
 | 入力の出どころ | サンプル——名指さない案件の試料（入力のどのファイルにも `外部の profile,`・`デザインシステム,` が無く、手順に `--external <値>`・`--design-system` が無く、旧の実行の後の `settings.csv` にも行が無いもの）。`test-check-screens.py` の試料 129 件（2 回目から、外部の profile のリポジトリを作る試料も、名指さないものは含める——CR1-3）・`test-write-screens.py` の試料 59 件（各手順の終了コードと出力・最後の正本の全ファイル・`check-screens.py` の結果。`<alone>`・`<old>`・`<noext>` の手順を持つ試料は除く）・`test-build-mock.py` の試料 33 件（終了コード・出力・HTML・書いたもの）・MkDocs の頁 2 件（`test-screen-spec-pages.py` の正本の試料と、作れない版を足した試料。仕様書の節の表・`docs/mocks.md`・置いたファイル・置いたモックの HTML・警告。2 回目から——CR1-3）。本体: scratchpad の `diff1606/difftest.py`（残さない——結果をここに残す） |
 | 正規化した項目 | (1) 一時ディレクトリの根（旧と新で別の場所に置くので）→ `<root>`。(2) モックの HTML の生成器の版 `screen-spec 0.13.1`／`0.14.0`（この周で版を上げる——表の中身ではない）→ `<ver>`。(3) モックの HTML の 40 桁のコミット（試料の git リポジトリを旧と新で作り直すので、コミットの時刻で変わる——表と描き方の中身ではない）→ `<sha>`。外した試し: (3) を外した 1 回目は 33 件中 18 件が違い、違いは全部この 3 種の行だった（`diff` で見た） |
-| 結果 | **2 回目（`a3393220`）: 比べた 223 件（検査 129・init と add 59・モック 33・MkDocs の頁 2）、差分 0 件。** 1 回目（`65ea8d1d`）: 比べた 217 件。差分 1 件——`test-write-screens.py` の試料 `usage`（引数の誤りで出す使い方の表示。新は `init` の行に `[--design-system <デザインシステム>|なし]` が載る）。**承認済みの変更の一覧に無い**。案件の出力（検査の結果・書いたファイル・モック）ではなく、新しい引数を案内する表示なので A4 を破らないと判断したが、一覧に無い差分なので PR コメントのマージ前の判断に名指しする（推奨: マージする）。ほかの 216 件は差分 0。1 パス目の Verifier がこれを反証にし（V1-1）、使い方の表示を周の前のバイトに戻した（`a3393220`）——2 回目で 0 件 |
+| 結果 | **3 回目（`60b87b93`）: 比べた 223 件、差分 0 件。** 2 回目（`a3393220`）: 比べた 223 件（検査 129・init と add 59・モック 33・MkDocs の頁 2）、差分 0 件。 1 回目（`65ea8d1d`）: 比べた 217 件。差分 1 件——`test-write-screens.py` の試料 `usage`（引数の誤りで出す使い方の表示。新は `init` の行に `[--design-system <デザインシステム>|なし]` が載る）。**承認済みの変更の一覧に無い**。案件の出力（検査の結果・書いたファイル・モック）ではなく、新しい引数を案内する表示なので A4 を破らないと判断したが、一覧に無い差分なので PR コメントのマージ前の判断に名指しする（推奨: マージする）。ほかの 216 件は差分 0。1 パス目の Verifier がこれを反証にし（V1-1）、使い方の表示を周の前のバイトに戻した（`a3393220`）——2 回目で 0 件 |
 | 回した場所 | リポジトリの外（scratchpad） |
 
 ### 承認済みの変更の一覧
@@ -148,7 +148,9 @@ main へのマージ = GitHub Pages の再ビルド（CLAUDE.md の更新を含�
 - Verifier 2 パス目: 反証 0 件（陽性対照: 新側の写しに変異 2 本を入れた差分テストが 34 件・96 件を検出——空振りでない）
 - /code-review 2 パス目: 起動。報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/gate-1606-code-review-2-20261130T024440Z.md`
 - /code-review 2 パス目: 指摘 6 件（CR2-1〜CR2-6。下の「2 パス目の採否」）。直す 2 件（CR2-1・CR2-2）・残課題 4 件
-- 狭いパスの起点: （このコミット——2 パス目の指摘対応を始める直前の HEAD。下の行に書く）
+- 狭いパスの起点: `6dbfe651b6406ddce97fe29a45bc2d0acb577e78`（2 パス目の指摘対応を始める直前の HEAD。指摘対応の間に取り込みはしない）
+- 狭いパスの終点: `60b87b93022d99a87a372f3842c6b25ef73ce00a`（2 パス目の指摘対応のコミット。test-write-screens・test-build-mock・test-screen-spec-pages が緑、`check-all.py` は計画ファイルの件数の語句（`check-duplicate-counts.py`）だけで落ち、計画を直した。差分テスト 3 回目 223 件・差分 0）
+- 狭いパス: 起動（`dev-loop:dev-loop-verifier`・sonnet）。報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/gate-1606-narrow-1-20261130T034500Z.md`
 - Verifier 1 パス目: 反証 1 件（V1-1。起動した agent は `dev-loop:dev-loop-verifier`——呼び出しの結果は「報告を届けずに終わった」の形で、報告は報告のファイルに終わりの印つきで在った）
 
 ```dev-loop-gates
@@ -194,7 +196,7 @@ main へのマージ = GitHub Pages の再ビルド（CLAUDE.md の更新を含�
 
 | # | 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
 | --- | --- | --- | --- | --- |
-| CR2-1 | 環境変数 `SPEC_PROFILE_CLONE` はリポジトリを問わず効く（spec-loop の探し方）ので、外部の profile とデザインシステムを別のリポジトリに置く案件で環境変数を使うと、デザインシステムを外部の profile の clone で探して 4（タグが無い）になる。`references/design-system.md` の「同じリポジトリなら clone の行は 1 つでよい」は別のリポジトリでも環境変数でよいと読める | 示せる（/code-review が本物の `build-outputs.py` の索引で再現: 4「…にタグ release-v1 が無い」） | A1（名指した案件で 0）——その置き方では読めるはずの索引を読めない | 直す——`references/design-system.md` の「設定の行」に、環境変数は 1 つの clone しか名指せないので、別のリポジトリに置く案件では使わず `CLAUDE.md` の行で探させることを書く（探し方は spec-loop の決まりのまま——写さず変えない） |
+| CR2-1 | 環境変数 `SPEC_PROFILE_CLONE` はリポジトリを問わず効く（spec-loop の探し方）ので、外部の profile とデザインシステムを別のリポジトリに置く案件で環境変数を使うと、デザインシステムを外部の profile の clone で探して 4（タグが無い）になる。`references/design-system.md` の clone の行の書き方（同じリポジトリなら 1 本でよい）は別のリポジトリでも環境変数でよいと読める | 示せる（/code-review が本物の `build-outputs.py` の索引で再現: 4「…にタグ release-v1 が無い」） | A1（名指した案件で 0）——その置き方では読めるはずの索引を読めない | 直す——`references/design-system.md` の「設定の行」に、環境変数は 1 つの clone しか名指せないので、別のリポジトリに置く案件では使わず `CLAUDE.md` の行で探させることを書く（探し方は spec-loop の決まりのまま——写さず変えない） |
 | CR2-2 | A10 の罠（偽の design-system）は `test-check-screens.py` にしか無く、`write-screens.py`・`build-mock.py`・`mkdocs-pages.py` が design-system を読み込んでもテストが赤にならない | 示せる（テストの中身） | A10（証明「screen-spec のスクリプトが design-system のスクリプトを読み込まない（テストが見る）」） | 直す——`test-write-screens.py` の罠（偽の platform-spec）に偽の design-system を足し、`test-build-mock.py`・`test-screen-spec-pages.py` の写しの隣にも置く |
 | CR2-3 | 項目の `部品` に `N/A。実現方式が未定` を書くと違反（外部の profile の語彙は外すのに）。理由がどこにも書いていない | 示せる（/code-review の当て） | 無し（A2 が外すのは空と未決定の印。決まりと実装は合っている） | 残課題 |
 | CR2-4 | `init` のスキルの frontmatter の description と JSON の description が、デザインシステムの名指しに触れていない | 示せる | 無し | 残課題（点検した——description は外部の profile にも触れておらず、詳しい手順は本文に置く形のまま。直すなら 3 箇所の点検を 1 周で） |
