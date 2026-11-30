@@ -107,7 +107,9 @@ main へのマージで GitHub Pages の再ビルド（`docs/`）と、プラグ
 - 周の在り処: ブランチ `issue/1718-cruise-launcher-hook`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1718`・
   起点 6c8f7d60・base の参照 `origin/main`・base の SHA `6c8f7d60c4033a6a9cd976e4e03c8e684462371c`
 - 手順 4 の割り目: 割らない（cruise の周）
-- 関門: まだ
+- 関門 1 パス目: Verifier（`dev-loop:dev-loop-verifier`・sonnet）と `/code-review` に渡す。**1 パス目の指摘対応の起点: a8b06eeb5bc16998354bf63e9a234c1f7ddc4a70**
+  - Verifier 1 の報告のファイル: `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/gate-1718-verifier-1-20261130T055956Z.md`
+  - /code-review 1 の報告のファイル: `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/gate-1718-code-review-1-20261130T055956Z.md`
 - 反証と差し戻し: まだ
 - 交絡を潰した手順（実機確認の 1 回）: 2026-11-30T04:56Z・Claude Code 2.1.332。プラグインの写し（名前を `dev-loop-probe1718` に変え、本体を「引数と `CLAUDE_PLUGIN_ROOT` を scratchpad のファイルに足すだけ」の偽物に差し替え）を
   `claude -p --plugin-dir <写し> --model haiku --max-turns 1` で 1 回起こした。記録に `args=--session-start-hook`・`root=<写しの絶対パス>` が 1 行ずつ残った（陽性）。
