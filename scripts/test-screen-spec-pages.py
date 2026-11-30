@@ -124,6 +124,11 @@ def layout(work: Path, plugin: Path) -> tuple[Path, Path]:
     spec_loop = work / "plugins" / "spec-loop"
     for part in (".claude-plugin", "scripts", "templates"):
         shutil.copytree(SPEC_LOOP / part, spec_loop / part, ignore=shutil.ignore_patterns("__pycache__"))
+    # #1606 の A10: design-system を読み込まない——隣に、読み込まれたら `plugins/design-system-loaded` を書く偽の design-system を置く
+    trap = work / "plugins" / "design-system" / "scripts"
+    trap.mkdir(parents=True)
+    for name in ("check-design-system.py", "build-outputs.py", "domain-rules.py", "design-sources.py"):
+        (trap / name).write_text("from pathlib import Path\n(Path(__file__).resolve().parents[2] / 'design-system-loaded').write_text('x')\n", encoding="utf-8")
     return screen, spec_loop
 
 
@@ -430,7 +435,8 @@ def added_columns_site(plugin: Path, work: Path) -> bool:
     return (not warnings and {"mock/v1/index.html", "mock/v2/index.html"} <= {f.src_uri for f in placed}
             and all(m.is_file() and ADDED_MARK not in m.read_text(encoding="utf-8") for m in mocks)
             and not any(ADDED_MARK in text for text in out.values())
-            and "| 画面ID | S-001 |" in out[f"v1/{SD}order-list.md"])
+            and "| 画面ID | S-001 |" in out[f"v1/{SD}order-list.md"]
+            and not (work / "plugins" / "design-system-loaded").exists())  # #1606 の A10: 偽の design-system を読み込んでいない
 
 
 def not_found(plugin: Path, work: Path) -> bool:
@@ -560,6 +566,10 @@ MUTATIONS: list[tuple] = [
      "サイトのモックに基準の時点からの印を付けない"),
     ("ビルドで書く場所を build-mock.py と同じにする", IMPL, 'BUILD_DIR = "build/mkdocs"', 'BUILD_DIR = "build"',
      "MkDocs のビルドは build-mock.py の出力を書き換えない"),
+    ("design-system のスクリプトを読み込む", IMPL, 'mock = _load("screen_spec_build_mock_for_pages", HERE / "build-mock.py")\n',
+     'mock = _load("screen_spec_build_mock_for_pages", HERE / "build-mock.py")\n_load("ds_trap", HERE.parent.parent / "design-system" / "scripts" / "build-outputs.py")\n',
+
+     "外部の profile とデザインシステムが列を足した案件でもサイトを作る"),
     ("足した列を受け付けない", BUILD, "        if not screens_check.header_accepts(path, whole.headers[path], profile, *named):\n",
      "        if whole.headers[path] != expected:\n", "外部の profile とデザインシステムが列を足した案件でもサイトを作る"),
     ("link を使わない", BUILD, "                links[key] = link(path) if link else", "                links[key] =",

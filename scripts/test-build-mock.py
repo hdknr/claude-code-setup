@@ -434,6 +434,12 @@ def run_one(plugin: Path, sibling: Path, case_dir: Path, case) -> dict:
         argv = [str(case_dir / "nowhere")]
     else:
         argv = [str(repo / "docs"), *[git(repo, "rev-parse", "review-1") if a == "<review-1>" else a for a in args]]
+    # #1606 の A10: design-system を読み込まない——隣に、読み込まれたら印を書く偽の design-system を置く（印は watched のスナップショットが拾う）
+    trap = sibling.parent / "design-system" / "scripts"
+    if not trap.is_dir():
+        trap.mkdir(parents=True)
+        for name in ("check-design-system.py", "build-outputs.py", "domain-rules.py", "design-sources.py"):
+            (trap / name).write_text("from pathlib import Path\n(Path(__file__).resolve().parents[2] / 'design-system-loaded').write_text('x')\n", encoding="utf-8")
     watched = (sibling.parent,)
     before = [snapshot(root) for root in watched] + [snapshot(repo, skip="build/")]
     proc = subprocess.run([sys.executable, "-I", str(script), *argv, *extra], capture_output=True, text=True, cwd=case_dir, env=env)
@@ -738,6 +744,8 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("見出し行を見ない", "        if not screens_check.header_accepts(path, whole.headers[path], profile, *named):\n", "        if False:\n", "header-differs-from-rule"),
     ("profile の列を足さずに照らす", "header_accepts(path, whole.headers[path], profile, *named)", "header_accepts(path, whole.headers[path], None, *named)", "web-spa-profile"),
     # ---- #1606: 外部の profile・デザインシステムが足した列（周の前は 1 で断っていた——下の 3 つが陽性対照）
+    ("design-system のスクリプトを読み込む", "    profile = checker.read_profile(whole)\n",
+     "    profile = checker.read_profile(whole)\n    screens_check._load(\"ds_trap\", screens_check.PLUGIN_ROOT.parent / \"design-system\" / \"scripts\" / \"build-outputs.py\")\n", "good"),
     ("足した列を受け付けない", "        if not screens_check.header_accepts(path, whole.headers[path], profile, *named):\n",
      "        if whole.headers[path] != expected:\n", "added-columns"),
     ("外部の profile の名指しを見ない", "named = (checker.named(whole, screens_check.EXTERNAL_KEY), checker.named(whole, screens_check.DESIGN_KEY))",

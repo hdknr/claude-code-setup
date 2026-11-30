@@ -529,6 +529,10 @@ def install_trap(plugins: Path, marker: Path) -> None:
     body = f"from pathlib import Path\nPath({str(marker)!r}).write_text('読み込まれた', encoding='utf-8')\n"
     for name in ("check-infra-profile.py", "__init__.py"):
         (trap / "scripts" / name).write_text(body, encoding="utf-8")
+    # #1606 の A10: design-system も読み込まない——読み込まれたら隣に `design-system-loaded` を書く偽の design-system
+    (plugins / "design-system" / "scripts").mkdir(parents=True)
+    for name in ("check-design-system.py", "build-outputs.py", "domain-rules.py", "design-sources.py"):
+        (plugins / "design-system" / "scripts" / name).write_text(f"from pathlib import Path\nPath({str(marker.with_name('design-system-loaded'))!r}).write_text('読み込まれた', encoding='utf-8')\n", encoding="utf-8")
 
 
 def platform_mismatches(module, platform) -> list[str]:
@@ -1031,6 +1035,7 @@ def main() -> int:
             ok, detail = results[case[0]]
             check(f"試料が期待どおりでない: {case[0]}", ok, detail)
         check("platform-spec を読み込んだ（偽の platform-spec が印を書いた）", not marker.exists())
+        check("design-system を読み込んだ（偽の design-system が印を書いた。#1606 の A10）", not marker.with_name("design-system-loaded").exists())
 
         templates = {"spec": (PLUGIN / "templates" / "spec.md").read_text(encoding="utf-8"),
                      "common": (PLUGIN / "templates" / "common.md").read_text(encoding="utf-8")}
