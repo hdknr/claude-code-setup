@@ -151,6 +151,7 @@ main へのマージ = GitHub Pages の再ビルド（CLAUDE.md の更新を含�
 - 狭いパスの起点: `6dbfe651b6406ddce97fe29a45bc2d0acb577e78`（2 パス目の指摘対応を始める直前の HEAD。指摘対応の間に取り込みはしない）
 - 狭いパスの終点: `60b87b93022d99a87a372f3842c6b25ef73ce00a`（2 パス目の指摘対応のコミット。test-write-screens・test-build-mock・test-screen-spec-pages が緑、`check-all.py` は計画ファイルの件数の語句（`check-duplicate-counts.py`）だけで落ち、計画を直した。差分テスト 3 回目 223 件・差分 0）
 - 狭いパス: 起動（`dev-loop:dev-loop-verifier`・sonnet）。報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/gate-1606-narrow-1-20261130T034500Z.md`
+- 狭いパス: 反証 0 件（独立の変異: `write-screens.py` に design-system を読み込む行を足すと test-write-screens.py の罠の確かめが赤——届いている。差分テストに新側の変異を入れて 2 件を検出）。後退なし。当て直し: 該当なし（直すに入った狭いパスの指摘も、満たしていない受入基準も無い）
 - Verifier 1 パス目: 反証 1 件（V1-1。起動した agent は `dev-loop:dev-loop-verifier`——呼び出しの結果は「報告を届けずに終わった」の形で、報告は報告のファイルに終わりの印つきで在った）
 
 ```dev-loop-gates
@@ -159,6 +160,19 @@ main へのマージ = GitHub Pages の再ビルド（CLAUDE.md の更新を含�
 関門: /code-review 1 00de4fa4e79bb8319a158c8be539cb2ba4cdfb8d 指摘=7
 関門: Verifier 2 0565a7cde843655979e8268098509a270a70c7a6 反証=0
 関門: /code-review 2 0565a7cde843655979e8268098509a270a70c7a6 指摘=6
+関門: 狭いパス 6dbfe651b6406ddce97fe29a45bc2d0acb577e78 60b87b93022d99a87a372f3842c6b25ef73ce00a 反証=0
+受入基準: A1 満たす
+受入基準: A2 満たす
+受入基準: A3 満たす
+受入基準: A4 満たす
+受入基準: A5 満たす
+受入基準: A6 満たす
+受入基準: A7 満たす
+受入基準: A8 満たす
+受入基準: A9 満たす
+受入基準: A10 満たす
+受入基準: A11 満たす
+マージの反映: ドキュメントとプラグインの配布
 ```
 
 ## 既知の限界・決着済みの論点
