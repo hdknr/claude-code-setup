@@ -88,6 +88,7 @@ main へのマージでプラグインの配布（`.claude/dev-loop.md` の `マ
 - 狭いパス（dev-loop:dev-loop-verifier・sonnet。`git diff 5ba84fb4 19dcca5f`）: 反証 0 件（素通りした変異と限界 2 件——N1・N2。下の「狭いパスの指摘」。直さず人間に渡す——振り分けはどれも記録だけ）。報告 `scratchpad/gate-1740-narrow-1-20261130T131914Z.md`（終わりの印つき。テンプレート 261 行と報告——`wc -l` は 260 で、最後の行の数え方の違い）
 - 外部レビュー: 該当なし（`.claude/dev-loop.md` に `外部レビュー:` の宣言が無い。`external-reviews.py` が 3）
 - PR: #1756（先端 `a3a9520b` で PR 側の CI 20 pass・1 skipping）
+- マージの直前の取り込み（2026-11-30。親の依頼）: origin/main `594c6324`（#1755、design-system）を merge（`d790802c`）。衝突なし。main の spec-loop は 0.145.0 なので版は 0.145.1 のまま（main の版から patch で 1 つ上）。同じ名前を足す並行の周のぶつかり: なし（main が足したのは `docs/plans/issue-1721.md` と design-system の `build-site.py`・`test-build-site.py`。番号・名前の重なりなし）。ローカルは `check-plugin-versions.py` と `skill-metrics.py --check` の 2 本（どちらも緑）
 - 交絡: 実験は回帰テストと、文面の突き合わせの関数を写しに当てたこと。突き合わせは base・1 パス目・HEAD の本物の文面と、崩した写しの両方で当て、出る／出ないが文面の違いだけで分かれることを見た（陽性対照）
 - 歯止め（`check-all.py`、run-serial 越し）: `960708f4` で `check-plan-counts.py` だけが落ちた（計画ファイルに件数の行が無い）——件数の行を足した
 
