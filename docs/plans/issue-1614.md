@@ -139,7 +139,7 @@ UI モック自体は生成物だが commit しない（`build/` の下。#1081�
 | 入力の出どころ | サンプル——**周の base の** `scripts/test-build-mock.py` の試料 `CASES` のうち、デザインシステムを名指さないもの 32 件（A5 の入力の空間。名指す 3 件と、本体の写しを書き換える `pathcol` の 1 件は飛ばした）を、1 つの正本（base の `make_repo` で 1 回だけ作る——コミットの SHA を揃える）に旧・新の順で走らせ、終了コード・標準出力・標準エラー・`build/` に書いたファイルを比べた。`qa-to-pptx.py` は base の `scripts/test-qa-to-pptx.py` の試料の表（`ROWS`・`LINKS`・`GROUPS`）で、`--appearance-from` を含まない引数の組 17 件（無し・`--subtitle`・`--title`・`--focus`・`--links`・`--groups`・両方・`--link-label`・`--no-appearance-note`・組み合わせ・誤りの形 6 件）の終了コード・標準出力・標準エラー・PPTX のバイト |
 | 正規化した項目 | (1) 旧・新のプラグインの根の絶対パス → `<PLUGINS>`（同じ試料を別の場所に置いたことによる違い）。(2) 版の印 `screen-spec <版>`・`spec-loop <版>`（モックの「何で作ったかの印」の生成器と spec-loop の版——このリポジトリの決まりで周ごとに版を上げるので必ず変わる。正規化を外すと、全部の試料でこの 2 行だけが違う——`good` の試料で差の行を全部読んで確かめた）。(3) `qa-to-pptx.py` の使い方の行（`usage: python3 qa-to-pptx.py …`）→ `<USAGE>`（新しい口を足したので引数の説明が変わる。終了コード・PPTX は比べる） |
 | 結果 | 比べた 65 件（build-mock の CLI 32・**MkDocs のフックの経路 16**（各側の `build-mock.py` を読み込み、`build` に仕様書のリンクをサイト向けに作る `link` を渡す——1 パス目の V1-2・CR-7 を受けて足した）・qa-to-pptx 17）・差分 0 件・一覧に無い差分 0 件。**陽性対照** 2 つ: (1) 新の写しの `STYLE` の色 1 文字と `qa-to-pptx.py` の注記の 1 文字（`--mutate-new`）で差分 33 件、(2) 新しく足した分岐を壊す——名指さないのに `kit_style` を置く（`--mutate-branch`）——で差分 28 件。どちらも 1 で終わった |
-| 回した場所 | リポジトリの外（scratchpad の `difftest1614/difftest.py`。旧は `git archive 4e2d6a4b plugins scripts` で取り出した木、作業場所はシステムの一時ディレクトリ。本体は残さない） |
+| 回した場所 | リポジトリの外（scratchpad の `difftest1614/difftest.py`。旧は `git archive c4141be4 plugins scripts` で取り出した木（取り込む前の 49 件は `git archive 4e2d6a4b` の木）、作業場所はシステムの一時ディレクトリ。本体は残さない） |
 
 ### 承認済みの変更の一覧
 
@@ -162,6 +162,10 @@ UI モック自体は生成物だが commit しない（`build/` の下。#1081�
 - 割り目（手順 6）: 割らない（cruise の周）。残っているもの: Verifier 2 パス目と /code-review 2 パス目の両方
 - Verifier 2 パス目: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1614-verifier-2-20261130T130648Z.md`
 - /code-review 2 パス目: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1614-code-review-2-20261130T130648Z.md`
+- Verifier 2 パス目（HEAD `b576e7d20472d5cc78c68fb2ea9b0b58e7c64f16` で起こした。v2.md 304 行を読んだと報告）: 反証 1 件（V2-1）
+- /code-review 2 パス目（high）: 指摘 6 件（CR2-1〜CR2-6。important 1・nit 5。CR2-1 は V2-1 と同じ）
+- check-all（main の取り込みと 1 パス目の直しの後）: 71 本を回し 46 本は CACHED・失敗 0
+- 2 パス目の指摘対応の起点（狭いパスの起点）: `b576e7d20472d5cc78c68fb2ea9b0b58e7c64f16`
 
 ```dev-loop-gates
 周の base: c4141be467abbee16035d8427895b33e0bbf51b3
@@ -180,7 +184,7 @@ UI モック自体は生成物だが commit しない（`build/` の下。#1081�
 | --- | --- | --- | --- | --- | --- |
 | V1-1＝CR-8 | Verifier 1・/code-review 1（nit） | 埋め込む `kit.css`・`kit.js` の外を読む書き方（`url(`・`@import` など）を見ず、タグの時点のキットが外を指せばモックが外を読む | 示せる——`repro1614/repro.py` で `kit.css` の先頭に `@import url(https://example.invalid/x.css);` を足したタグを名指すと、終了コード 0 で出力に `@import url(https://example.invalid` が在る | A3（「デザインシステムで描いたモックにも … `url(` が無い」） | 直す（`KIT_EXTERNAL` の書き方が在れば 4。試料 `kit-css-external`・`kit-js-external` と変異 2 本） |
 | CR-2 | /code-review 1（important） | `部品` のセルが未決定の印（`未定（Q-R-…）`）か前後に空白を持つと、検査は通るのにモックは描画キットの誤りの要素を出す | 示せる——`repro1614/repro.py` で I-021 の `部品` を `未定（Q-R-005）` にすると、Chrome で I-021 が `data-ds-drawn=error`・前に「表に無い部品: 未定（Q-R-005）」 | A2（部品の無い項目——未決定の印のセルは値でない（検査の `cells`・`design-system.md` の「項目の部品」）——は種類の部品の見た目で描く） | 直す（前後の空白を外し、未決定の印のあるセルは部品の無い項目として描く。試料の I-020・I-031 と変異 2 本・`--browser` の I-031） |
-| CR-1 | /code-review 1（important） | 部品のある一覧の列の `<th>`・一覧の包みに `ds-part` が付き、キットの `.ds-part { display: inline-block }` で表のセルでなくなる（見出しがずれる） | 示せる（関門が Chrome で実測: 部品のある th が `inline-block` で 1 列目の上に並ぶ） | 無し——A1 は印・見た目・遷移と入力のふるまいまでで、表の配置は受入基準に無い（Issue の「画面の配置は今までどおり汎用」は方針で、手順 3 の受入基準に入れていない） | 残課題（振り分けは直す——この周が持ち込んだ利用者に見える後退。推奨は下の振り分けの表） |
+| CR-1 | /code-review 1（important） | 部品のある一覧の列の `<th>`・一覧の包みに `ds-part` が付き、キットの `.ds-part { display: inline-block }` で表のセルでなくなる（見出しがずれる） | 示せる（関門が Chrome で実測: 部品のある th が `inline-block` で 1 列目の上に並ぶ） | 無し——A1 は印・見た目・遷移と入力のふるまいまでで、表の配置は受入基準に無い（Issue の「画面の配置は今までどおり汎用」は方針で、手順 3 の受入基準に入れていない） | 残課題（振り分けは直す——この周が持ち込んだ利用者に見える後退。推奨は「直してからマージする」——一覧の列の th・一覧の包みでは `display` を汎用の値に戻す。PR コメントに書く） |
 | CR-3 | /code-review 1（important） | キットの `:root` のトークンの変数が、モックの汎用の CSS の変数（`--line`・`--accent` など）と同じ名前なら上書きする（キットを後ろに置くので） | 示せない（関門は読みと書き方の例。1 段の名前のトークンの試料で走らせていない） | 無し | 残課題 |
 | CR-4 | /code-review 1（important） | `--since` の基準の時点に `部品` の列が無い案件では、部品が空の項目まで全部に「変更」の印が付く | 示せない（関門は読み。走らせていない） | 無し——差分の印は受入基準に無い | 残課題 |
 | CR-5 | /code-review 1（nit） | 索引の `名前` が未決定の印の部品（タグが `release-v<n>` でないとき）では、種類の部品の引き当てが黙って汎用に落ちる | 示せない | 無し | 残課題 |
@@ -189,6 +193,19 @@ UI モック自体は生成物だが commit しない（`build/` の下。#1081�
 | CR-9 | /code-review 1（nit） | プロパティテストの「字句として同じ意味に戻せる」は、`<!--` を `<\!--` にしたとき u フラグの正規表現リテラルの中で構文の誤りになる形を見ない | 示せない（いまの生成器のキットに当たらない） | 無し——A3 は「HTML を閉じない」まで | 残課題（主張を「文字列と注釈の中で同じ意味」に弱める候補） |
 
 1 パス目の反証: Verifier 1 は 2 件、/code-review 1 は 9 件（重なり 2）。直す: V1-1＝CR-8・CR-2 の 2 件。
+
+### 2 パス目の採否の表（直す線: 既定）
+
+| # | 関門 | 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
+| --- | --- | --- | --- | --- | --- |
+| V2-1＝CR2-1 | Verifier 2・/code-review 2（important） | `KIT_EXTERNAL` は書き方の列挙で、CSS の `image-set("https://…")`・エスケープ `\75rl(…)`・JS の `createElement("link")`＋`setAttribute("href","//…")` などを素通しし、モックが外を読む | 示せる——関門が scratchpad の `cr2probe1614/probe.py` で 3 形とも終了コード 0・出力に `example.invalid` を再現 | A3（デザインシステムで描いたモックも外を読まない） | 直す（デザインシステムで描くときだけ CSP の `<meta>` を置き、書き方に依らず外への要求を止める。列挙にも image-set・CSS のエスケープ・プロトコル相対の URL・Worker・WebSocket・EventSource・sendBeacon を足す） |
+| CR2-2 | /code-review 2（nit） | `kit-css-external`・`kit-js-external` の試料が 2 つの書き方を含み、選択肢を 1 つずつ外す変異が生き残る | 示せる（関門が 5 本の変異で実測） | 無し——テストの判別の弱さで、A3 の振る舞いそのものではない | 残課題（V2-1 の直しで足す書き方は 1 つずつの試料にする） |
+| CR2-3 | /code-review 2（nit） | 表に無い部品が一覧の列（th）に付くと、誤りの要素が th の前（tr の中）に入り、見出しの列がずれる | 示せない（関門は読みと手順。実測していない） | 無し（A1 は誤りの要素が見えることまで） | 残課題 |
+| CR2-4 | /code-review 2（nit） | 計画の差分テストの記録の「回した場所」の旧が取り込む前の SHA のまま・CR-1 の「下の振り分けの表」の指し先が無い | 示せる（読む） | 無し（周の記録） | 記録を直した（計画ファイルだけ） |
+| CR2-5 | /code-review 2（nit） | 差分テストの入力に「外部の profile だけ」「デザインシステムの行の値が空」の境目が無い | 示せない（差分は出ていない） | 無し | 残課題 |
+| CR2-6 | /code-review 2（nit） | タグの時点の `kit.js` に構文の誤りがあっても生成器は 0 で書き、ページの上の赤い 1 行で汎用に落ちる | 示せない（走らせていない） | 無し——`mock.md` の「デザインシステムで描く」が「描画キットを読み込めない…ときは、その旨を出して汎用の描き方で描く——黙って汎用にしない」と決めた振る舞いどおり | 残課題 |
+
+2 パス目の反証: Verifier 2 は 1 件、/code-review 2 は 6 件（重なり 1）。直す: V2-1＝CR2-1 の 1 件 → 狭いパスを当てる。
 
 ## 手順 8 の記録
 
