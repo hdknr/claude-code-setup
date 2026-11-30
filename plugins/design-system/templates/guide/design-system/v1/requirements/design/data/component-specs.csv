@@ -1,0 +1,8 @@
+番号,部品ID,バリエーション,状態,文字色,背景色,枠線,ほかのトークン,キーボード操作,読み上げ,根拠
+CS-001,CMP-001,primary,通常,color.button.fg,color.button.bg,,space.2,Enter・Space で押す,button,Q-001
+CS-002,CMP-001,primary,フォーカス,color.button.fg,color.button.bg,,space.2,Enter・Space で押す,button,Q-001
+CS-003,CMP-001,primary,無効,color.button.fg,color.button.bg,,space.2,なし,button。無効を伝える,RUL-005
+CS-004,CMP-002,標準,通常,color.field.fg,color.field.bg,border.field,space.2,文字を入れる,textbox。ラベルを名前にする,Q-002
+CS-005,CMP-002,標準,フォーカス,color.field.fg,color.field.bg,border.field,space.2,文字を入れる,textbox。ラベルを名前にする,Q-002
+CS-006,CMP-002,標準,エラー,color.field.fg,color.field.bg,border.field,space.2,文字を入れる,textbox。誤りの文を説明として読む,Q-002
+CS-007,CMP-002,標準,無効,color.field.fg,color.field.bg,border.field,space.2,なし,textbox。無効を伝える,RUL-005

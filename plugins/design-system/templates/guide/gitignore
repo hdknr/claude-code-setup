@@ -1,0 +1,5 @@
+# MkDocs の出力と、design-system・spec-loop の作業場所（コミットしない）
+site/
+build/
+# 雛形の CI が写した元の道具を取得する場所
+.claude-code-setup/

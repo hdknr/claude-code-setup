@@ -1,0 +1,15 @@
+トークン,層,種類,値,説明,根拠
+color.blue.600,基本,color,#0055ff,主の青,Q-001
+color.white,基本,color,#ffffff,白,Q-001
+color.gray.300,基本,color,#c4c4c4,薄い灰,Q-002
+color.gray.900,基本,color,#111111,濃い灰,Q-001
+color.text.primary,意味,color,{color.gray.900},本文の文字,Q-001
+color.text.on-primary,意味,color,{color.white},主の色の上の文字,Q-001
+color.surface.default,意味,color,{color.white},面の背景,Q-002
+color.button.bg,部品,color,{color.blue.600},主ボタンの背景,Q-001
+color.button.fg,部品,color,{color.text.on-primary},主ボタンの文字,Q-001
+color.field.fg,部品,color,{color.text.primary},入力欄の文字,Q-002
+color.field.bg,部品,color,{color.surface.default},入力欄の背景,Q-002
+border.field,部品,border,"{""color"": ""{color.gray.300}"", ""width"": ""1px"", ""style"": ""solid""}",入力欄の枠線,Q-002
+space.2,基本,dimension,8px,余白,Q-001
+motion.fast,基本,duration,150ms,速い動き,Q-001
