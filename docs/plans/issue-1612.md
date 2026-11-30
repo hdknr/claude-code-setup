@@ -148,6 +148,7 @@ main へのマージでプラグインの配布（`marketplace.json`）と GitHu
 - Verifier 2 パス目（HEAD `ae5ceef1` で起こした。成果物は `21234a99` と同じ）: 反証 0 件（記録の古さの nit 1——上の差分テストの記録の「新」の行を直した）。報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1612-verifier-2-20261130T092135Z.md`
 - /code-review 2 パス目（high）: 指摘 5 件（nit。P2-1〜P2-5）。報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1612-code-review-2-20261130T092135Z.md`（同上）
 - 2 パス目で直した行: 0 件（P2-1〜P2-5 は全部残課題）→ 狭いパス: 該当なし。
+- PR #1739（先端 `c71c96e5`）の PR 側の CI: 20 件 pass・1 件 skipping（deploy）。外部レビュー: 該当なし（`.claude/dev-loop.md` に `外部レビュー:` の宣言が無い。`external-reviews.py` が 3）。
 
 ```dev-loop-gates
 周の base: ad497946adb137d5c3d3d51b579c15d788b46761
