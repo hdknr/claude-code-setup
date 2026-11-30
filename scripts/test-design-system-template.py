@@ -16,12 +16,13 @@
    上の流れか雛形の CI のどれかが通らない。壊さない写しで全部通る（陽性対照）。
 3. **写した元**（C3）——写した README に design-system・spec-loop の版（`plugin.json`）とコミットが入り、CI の定義の `ref` がそのコミットで、置き換えの印（`{{`）が残らない。
 4. **写すスクリプトの安全**（C3・C4）——写す先が空でない・写す先がリポジトリの木の中・プラグインに未コミットの変更があるときは 3 で何も書かない。原本とプラグインは写す前後で同じ。
-   無視された（追跡していない）ファイルを写さない。置き換えない印が残る原本で 2・生成器が通らない原本で 4 になり、写す先を消す（在った空のディレクトリは空に戻す）。
+   大文字と小文字を区別しないファイルシステムでは、写す先を大文字小文字だけ違えて木の中を指しても 3。無視された（追跡していない）ファイルを写さない。置き換えない印が残る原本で 2・生成器が通らない原本で 4 になり、写す先を消す（在った空のディレクトリは空に戻す）。
 5. **雛形の CI**（C5）——写した雛形の `scripts/check-guide.py` が 0 で、雛形のリポジトリの作業ツリーと参照（タグ）を変えない。表の検査の違反で「検査」が、索引に効く列だけを変えて作り直さないと「生成物の鮮度」が落ち（出力でどちらが落ちたかを見る）、
-   リンクを切ると 1。正本のディレクトリの行を spec-loop が受け付ける書き方（全角のコロン）で書いても 0、行が 2 本なら 2（spec-loop の `canon_dir` を読む）。
+   リンクを切ると 1——鮮度に効かない手で書く profile の切れたリンクで、層の表とリンクの段が落ちる。BOM の付いた `profile.csv` で 0。正本のディレクトリの行を spec-loop が受け付ける書き方（全角のコロン）で書いても 0、行が 2 本なら 2（spec-loop の `canon_dir` を読む）。
+   git の hook の中（`GIT_INDEX_FILE` あり。stage していない変更と未追跡のファイルがある）で走らせても、作業ツリー・index・参照を変えず、`git fsck` が通る。
 6. **非公開が既定**（C6）——CI の定義にデプロイ（`deploy`・`pages`）が無く、README の始め方が非公開（`Private`）のリポジトリを作る。
 7. **本体の定数が `references/template.md` と一致する**——原本の置き場所・名前を直すファイル・置き換える印・写すときに作るもの（崩すと不一致になる陽性対照つき）。
-8. **変異テスト**——写すスクリプトを 1 箇所ずつ壊し、名指しした検査が落ちること（変異ごとに、壊す箇所が本体にちょうど 1 回現れることを先に確かめる）。
+8. **変異テスト**——写すスクリプトと雛形の CI（`check-guide.py`）を 1 箇所ずつ壊し、名指しした検査が落ちること（変異ごとに、壊す箇所が本体にちょうど 1 回現れることを先に確かめる）。
 
 **このテストは実環境を触らない。** `HOME` を一時ディレクトリにし、`CLAUDE_CONFIG_DIR`・`DESIGN_SYSTEM_SPEC_LOOP`・`SCREEN_SPEC_SPEC_LOOP`・`SPEC_PROFILE_CLONE`・`GIT_*` を子に渡さない。
 git は `GIT_CONFIG_GLOBAL=/dev/null`・`GIT_CONFIG_NOSYSTEM=1` で走らせる。ネットワークには出ない（GitHub に何もしない）。
@@ -149,7 +150,7 @@ def guide_check(src: Path, out: Path, env: dict) -> tuple[int, str]:
     return r.returncode, r.stdout + r.stderr
 
 
-def pipeline(src_edit=None, out_edit=None, component: str = "TextField") -> tuple[list[str], dict]:
+def pipeline(src_edit=None, out_edit=None, component: str = "TextField", hook: bool = False) -> tuple[list[str], dict]:
     """写す → 公開の代わり → 雛形の CI → 案件。(通らなかったもの, 観測) を返す。"""
     seen: dict = {}
     with tempfile.TemporaryDirectory(prefix=TMP_PREFIX) as d:
@@ -169,15 +170,23 @@ def pipeline(src_edit=None, out_edit=None, component: str = "TextField") -> tupl
         seen["hook"] = (out / "hooks" / "design_system_pages.py").read_bytes() if (out / "hooks" / "design_system_pages.py").is_file() else None
         seen["leftover"] = [str(p.relative_to(out)) for p in out.rglob("*") if p.is_file() and "{{" in p.read_text(encoding="utf-8", errors="replace")]
         publish(out, env, out_edit)
+        guide_env = env
+        if hook:  # git の hook の中の形——利用者がまだ stage していない変更と未追跡のファイルがあり、GIT_INDEX_FILE が本物の index を指す
+            (out / "docs" / "index.md").write_text((out / "docs" / "index.md").read_text(encoding="utf-8") + "\n追記\n", encoding="utf-8")
+            (out / "notes.txt").write_text("メモ\n", encoding="utf-8")
+            guide_env = {**env, "GIT_INDEX_FILE": str(out / ".git" / "index")}
         before = (git(out, env, "status", "--porcelain").stdout, git(out, env, "for-each-ref").stdout, snapshot(out))
-        code, text = guide_check(src, out, env)
+        code, text = guide_check(src, out, guide_env)
         seen["guide"], seen["guide_text"] = code, text
         after = (git(out, env, "status", "--porcelain").stdout, git(out, env, "for-each-ref").stdout, snapshot(out))
         problems = []
         if code != 0:
             problems.append(f"雛形の CI（check-guide.py）: {code} {text[-600:]}")
         if before != after:
-            problems.append("雛形の CI が雛形のリポジトリ（作業ツリー・参照）を変えた")
+            problems.append("雛形の CI が雛形のリポジトリ（作業ツリー・index・参照）を変えた")
+        fsck = git(out, env, "fsck", "--no-progress")
+        if fsck.returncode != 0:
+            problems.append(f"雛形の CI の後に雛形のリポジトリが壊れた: {(fsck.stdout + fsck.stderr)[-300:]}")
         problems += consumer(tmp, src, out, env, component)
     return problems, seen
 
@@ -304,6 +313,13 @@ def refusals_with(edit=None) -> list[str]:
             r = export(src, inside, env)
             if r.returncode != 3 or inside.exists():
                 failures.append(f"写す先がリポジトリの木の中（{inside.relative_to(tmp)}）: {r.returncode}")
+        folded = Path(str(src).swapcase())
+        if folded != src and folded.exists() and os.path.samefile(folded, src):  # 大文字と小文字を区別しないファイルシステム（macOS の既定）
+            r = export(src, folded / "inside-out", env)
+            if r.returncode != 3 or (src / "inside-out").exists():
+                failures.append(f"写す先がリポジトリの木の中（大文字小文字だけ違う書き方）: {r.returncode}")
+        else:
+            print("  （大文字と小文字を区別するファイルシステム——大文字小文字だけ違う書き方の試料は当てていない）")
         r = export(src, tmp / "ok-out", env)
         if r.returncode != 0:
             failures.append(f"陽性対照（空の写す先）: {r.returncode} {(r.stdout + r.stderr)[-300:]}")
@@ -354,31 +370,80 @@ def test_refusals() -> list[str]:
     return failures
 
 
-# ---- 5: 雛形の CI が検査の違反・生成物の古さ・正本のディレクトリの名前を見る（C5）
+# ---- 5: 雛形の CI が検査の違反・生成物の古さ・正本のディレクトリの名前・層の表とリンクを見る（C5）
+
+
+def hand(o: Path, link: str, bom: bool = False) -> None:
+    """手で書く profile（`spec-profile/hand/`。画面の層 1 行）を写した雛形に置く。"""
+    d = o / "spec-profile" / "hand"
+    d.mkdir(parents=True)
+    head = "\ufeff" if bom else ""
+    (d / "profile.csv").write_text(head + "層,形式の版,ファイル,重ねる先\n画面,1,screens.csv,\n", encoding="utf-8")
+    (d / "screens.csv").write_text(f"ID,要約,リンク\nL-1,標準の画面,{link}\n", encoding="utf-8")
+
+
+GUIDE_CASES = [
+    # 索引に効く列（表示名）だけを変え、生成物を作り直さない——検査は通り、鮮度だけが落ちる
+    ("生成物が古い", lambda o: replace_in(o / "design-system/v1/requirements/design/data/components.csv", "CMP-001,Button,ボタン,", "CMP-001,Button,押すボタン,"),
+     1, ["[OK] デザインシステムの検査", "[NG] 生成物の鮮度", "古い"]),
+    # 表の検査の違反（項目の種類が語彙の外）——検査が落ちる
+    ("検査の違反", lambda o: replace_in(o / "design-system/v1/requirements/design/data/components.csv", ",ボタン,ボタン,操作を起こす,", ",ボタン,押すもの,操作を起こす,"),
+     1, ["[NG] デザインシステムの検査"]),
+    # spec-loop が受け付ける書き方の CLAUDE.md（全角のコロン）——通る
+    ("全角のコロンの CLAUDE.md", lambda o: replace_in(o / "CLAUDE.md", "正本のディレクトリ: design-system", "正本のディレクトリ：design-system"),
+     0, ["[OK] 生成物の鮮度"]),
+    # 手で書く profile（UI プロファイルなど）——層の表とリンクの段だけが見る（生成物の鮮度に効かない）
+    ("手で書く profile", lambda o: hand(o, "docs/index.md"), 0, ["[OK] spec-profile/hand/ の層の表とリンク"]),
+    ("手で書く profile のリンクの切れ", lambda o: hand(o, "docs/missing.md"), 1,
+     ["[NG] spec-profile/hand/ の層の表とリンク", "[OK] 生成物の鮮度", "[OK] spec-profile/example-ds/"]),
+    ("BOM の付いた手で書く profile", lambda o: hand(o, "docs/index.md", bom=True), 0, ["[OK] spec-profile/hand/ の層の表とリンク"]),
+    # 陽性対照: 正本のディレクトリの行が 2 本——spec-loop の canon_dir が決められず 2
+    ("正本のディレクトリの行が 2 本", lambda o: replace_in(o / "CLAUDE.md", "正本のディレクトリ: design-system", "正本のディレクトリ: design-system\n\n正本のディレクトリ: docs"),
+     2, ["正本のディレクトリの名前を決められない"]),
+]
+
+
+def guide_case(name: str, src_edit=None) -> str | None:
+    """雛形の CI の試料 1 つを回し、期待と違えば理由を返す。名前 `hook の中` は git の hook の中の形。"""
+    if name == "hook の中":
+        problems, seen = pipeline(src_edit=src_edit, hook=True)
+        if seen.get("guide") != 0 or any("雛形の CI" in p or "壊れた" in p for p in problems):
+            return f"雛形の CI（hook の中）: {seen.get('guide')} {problems}"
+        return None
+    edit, code, needles = next((e, c, n) for nm, e, c, n in GUIDE_CASES if nm == name)
+    _, seen = pipeline(src_edit=src_edit, out_edit=edit)
+    text = seen.get("guide_text", "")
+    if seen.get("guide") != code or any(n not in text for n in needles):
+        return f"雛形の CI（{name}）: 終了コード {seen.get('guide')}（期待 {code}）{text[-400:]}"
+    return None
 
 
 def test_guide_ci() -> list[str]:
+    failures = [f for f in (guide_case(name) for name in [c[0] for c in GUIDE_CASES] + ["hook の中"]) if f]
+    print(f"  雛形の CI: {len(GUIDE_CASES)} 通りと hook の中（生成物が古い・検査の違反・全角のコロン・手で書く profile・リンクの切れ・BOM・行が 2 本）")
+    return failures
+
+
+GUIDE_SCRIPT = "design-system/templates/guide/scripts/check-guide.py"
+GUIDE_MUTANTS = [
+    ("hook の環境を子の git に渡す", 'env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}', "env = dict(os.environ)", "hook の中"),
+    ("BOM を外さない", 'profile_csv.open(encoding="utf-8-sig", newline="")', 'profile_csv.open(encoding="utf-8", newline="")', "BOM の付いた手で書く profile"),
+    ("層の表とリンクを見ない", "    passed &= check_profiles(spec_loop)\n", "", "手で書く profile のリンクの切れ"),
+    ("正本のディレクトリを spec-loop で決めない", "        canon = ROOT / canon_name(spec_loop)\n", '        canon = ROOT / "design-system"\n', "正本のディレクトリの行が 2 本"),
+]
+
+
+def test_guide_mutants() -> list[str]:
+    """雛形の CI（check-guide.py）を 1 箇所ずつ壊し、名指しした試料が期待と違うこと。"""
     failures: list[str] = []
-    cases = [
-        # 索引に効く列（表示名）だけを変え、生成物を作り直さない——検査は通り、鮮度だけが落ちる
-        ("生成物が古い", lambda o: replace_in(o / "design-system/v1/requirements/design/data/components.csv", "CMP-001,Button,ボタン,", "CMP-001,Button,押すボタン,"),
-         1, ["[OK] デザインシステムの検査", "[NG] 生成物の鮮度", "古い"]),
-        # 表の検査の違反（項目の種類が語彙の外）——検査が落ちる
-        ("検査の違反", lambda o: replace_in(o / "design-system/v1/requirements/design/data/components.csv", ",ボタン,ボタン,操作を起こす,", ",ボタン,押すもの,操作を起こす,"),
-         1, ["[NG] デザインシステムの検査"]),
-        # spec-loop が受け付ける書き方の CLAUDE.md（全角のコロン）——通る
-        ("全角のコロンの CLAUDE.md", lambda o: replace_in(o / "CLAUDE.md", "正本のディレクトリ: design-system", "正本のディレクトリ：design-system"),
-         0, ["[OK] 生成物の鮮度"]),
-        # 陽性対照: 正本のディレクトリの行が 2 本——spec-loop の canon_dir が決められず 2
-        ("正本のディレクトリの行が 2 本", lambda o: replace_in(o / "CLAUDE.md", "正本のディレクトリ: design-system", "正本のディレクトリ: design-system\n\n正本のディレクトリ: docs"),
-         2, ["正本のディレクトリの名前を決められない"]),
-    ]
-    for name, edit, code, needles in cases:
-        _, seen = pipeline(out_edit=edit)
-        text = seen.get("guide_text", "")
-        if seen.get("guide") != code or any(n not in text for n in needles):
-            failures.append(f"雛形の CI（{name}）: 終了コード {seen.get('guide')}（期待 {code}）{text[-400:]}")
-    print(f"  雛形の CI: {len(cases)} 通り（生成物が古い・検査の違反・全角のコロン・行が 2 本）")
+    source = (PLUGINS / GUIDE_SCRIPT).read_text(encoding="utf-8")
+    for name, old, new, case in GUIDE_MUTANTS:
+        if source.count(old) != 1:
+            failures.append(f"雛形の CI の変異 {name}: 壊す箇所が {source.count(old)} 回")
+            continue
+        if guide_case(case, src_edit=lambda p, o=old, n=new: replace_in(p / GUIDE_SCRIPT, o, n)) is None:
+            failures.append(f"雛形の CI の変異 {name}: 試料「{case}」で落ちない")
+    print(f"  雛形の CI の変異: {len(GUIDE_MUTANTS)} 本")
     return failures
 
 
@@ -434,7 +499,8 @@ MUTANTS = [
     ("写す先が空でなくても写す", "    if dest.is_symlink() or (dest.exists() and (not dest.is_dir() or any(dest.iterdir()))):\n",
      "    if dest.is_symlink() or (dest.exists() and not dest.is_dir()):\n", "refusals"),
     ("未コミットの変更を見ない", "    if dirty.stdout.strip():\n", "    if False:\n", "refusals"),
-    ("リポジトリの木の中でも写す", "    if real == top or top in real.parents:\n", "    if False:\n", "refusals"),
+    ("リポジトリの木の中でも写す", "    if inside(dest, top):\n", "    if False:\n", "refusals"),
+    ("木の中を書き方のまま比べる", "            if os.path.samefile(candidate, top):\n", "            if str(candidate) == str(top):\n", "refusals"),
     ("追跡していないファイルも写す", 'listed = git("ls-files", "-z", "--", str(source), cwd=top)', 'listed = git("ls-files", "-z", "--cached", "--others", "--", str(source), cwd=top)', "refusals"),
     ("印の残りを見ない", "            if found:\n", "            if False:\n", "refusals"),
     ("止めたときに写す先を消さない", "        for child in list(dest.iterdir()):\n", "        for child in []:\n", "refusals"),
@@ -473,12 +539,12 @@ def good_shape(seen: dict) -> bool:
 
 
 def main() -> int:
-    tests = [test_constants, test_constants_positive, test_good, test_refusals, test_guide_ci, test_breaks, test_mutants]
+    tests = [test_constants, test_constants_positive, test_good, test_refusals, test_guide_ci, test_guide_mutants, test_breaks, test_mutants]
     failures: list[str] = []
     good = True
     for test in tests:
         print(f"[{test.__name__}]")
-        if not good and test in (test_breaks, test_mutants, test_guide_ci):
+        if not good and test in (test_breaks, test_mutants, test_guide_ci, test_guide_mutants):
             got = [f"{test.__name__}: 当てられなかった——壊さない写しが通らないので、壊した写しが落ちても判別にならない"]
         else:
             try:

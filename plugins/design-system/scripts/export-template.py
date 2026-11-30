@@ -25,7 +25,7 @@ usage: python3 export-template.py <写す先>
 **守ること**:
 
 - 写す先が空でなければ、何も書かない（3）。写す先が無ければ作る
-- 写す先の実体（シンボリックリンクをたどった先）がプラグインを置いたリポジトリの木の中なら、何も書かない（3）——原本やプラグインの中に写しを置かない
+- 写す先の実体（シンボリックリンクをたどった先。実在するいちばん近い祖先から上を同じファイルかで比べ、大文字と小文字だけ違う書き方もすり抜けない）がプラグインを置いたリポジトリの木の中なら、何も書かない（3）——原本やプラグインの中に写しを置かない
 - 写すのは原本のうち git が追跡しているファイルだけ（`git ls-files`）
 - 原本とプラグインのどのファイルも書き換えない（生成器は写した先でだけ走らせ、`__pycache__` も書かない）
 - 写した元を書けない（git でない・未コミットの変更がある）なら、何も書かない（3）——写した元の無い写しを作らない
@@ -100,6 +100,21 @@ def tracked(top: Path, source: Path) -> list[Path] | None:
     return sorted((top / rel).relative_to(source) for rel in listed.stdout.split("\0") if rel)
 
 
+def inside(dest: Path, top: Path) -> bool:
+    """`dest` がリポジトリの根 `top` か、その下か。実在するいちばん近い祖先から上を `os.path.samefile` で比べる——
+    大文字と小文字を区別しないファイルシステムで、書き方だけ違うパスを別の場所と読まない。"""
+    here = dest.absolute()
+    while not here.exists() and here != here.parent:
+        here = here.parent
+    for candidate in (here, *here.resolve().parents):
+        try:
+            if os.path.samefile(candidate, top):
+                return True
+        except OSError:
+            continue
+    return False
+
+
 def target_of(rel: Path) -> Path:
     parts = list(rel.parts)
     parts[0] = RENAMES.get(parts[0], parts[0])
@@ -127,8 +142,7 @@ def main(argv: list[str]) -> int:
         print(f"写した元を書けない——何も書かない: {reason}", file=sys.stderr)
         return 3
     top = Path(git("rev-parse", "--show-toplevel", cwd=PLUGIN_ROOT).stdout.strip()).resolve()
-    real = dest.resolve()
-    if real == top or top in real.parents:
+    if inside(dest, top):
         print(f"写す先がプラグインを置いたリポジトリの木の中——何も書かない: {dest}（{top}）", file=sys.stderr)
         return 3
     files = tracked(top, source.resolve())

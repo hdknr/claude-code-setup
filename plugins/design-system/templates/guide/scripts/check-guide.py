@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import csv
 import importlib.util
+import os
 import shutil
 import subprocess
 import sys
@@ -52,15 +53,19 @@ def run(label: str, argv: list[str], ok: tuple[int, ...] = (0,)) -> bool:
 
 
 def git(repo: Path, *args: str) -> subprocess.CompletedProcess:
+    """git を `repo` で走らせる。環境の `GIT_*`（hook の中の `GIT_INDEX_FILE` など）を子に渡さず、hook を走らせない——
+    一時のリポジトリの操作が、このリポジトリの index や利用者の hook に届かないように。"""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     return subprocess.run(["git", "-C", str(repo), "-c", "user.name=check", "-c", "user.email=check@example.invalid",
-                           "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", *args], capture_output=True, text=True)
+                           "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", "-c", f"core.hooksPath={os.devnull}", *args],
+                          capture_output=True, text=True, env=env)
 
 
 def layers(profile_csv: Path) -> list[str]:
     """`profile.csv` の層ごとに `<層>=<版>,<上限>`——範囲は書いてある版を必ず含む（範囲を見ないため。docstring の 3）。
     読めない行は版をそのまま渡し、spec-loop の検査に止めさせる。"""
     out = []
-    with profile_csv.open(encoding="utf-8", newline="") as f:
+    with profile_csv.open(encoding="utf-8-sig", newline="") as f:  # 表計算の道具が付ける BOM を外す（spec-loop の読み手と同じ）
         for row in csv.DictReader(f):
             layer, version = (row.get("層") or "").strip(), (row.get("形式の版") or "").strip()
             head = version.split(".")[0]
