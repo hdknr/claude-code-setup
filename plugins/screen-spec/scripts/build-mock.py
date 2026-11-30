@@ -23,6 +23,11 @@ usage: python3 build-mock.py <docs ディレクトリ> [--upto <n>] [--since <�
   消したものを一覧に並べる。
 - **レビュー会の進め方・未回答・未反映**（#1096）: 共有の層の Q&A のうち `反映済み` でない行を並べて「質問 → 画面」の逆引きで飛ばし、
   未回答の質問に掛かる項目・遷移に「推奨案（X）で描いている」と出し、画面に掛かる行に回答の未反映が残っていれば警告する（モックは作る）。
+- **デザインシステムで描く**（#1614）: `settings.csv` がデザインシステムを名指していれば、その描画キット（索引の層 `参照` の行 `kit-css`・`kit-js` が指す
+  `kit/kit.css`・`kit/kit.js`）を手元の clone の名指したタグの時点から読んで埋め込み、`部品` のある項目をその部品の描き方で、無い項目を種類の部品の見た目（トークン）で描く。
+  見出しの注記を見た目の出どころを名指す文にし、何で作ったかの印にデザインシステムを足し、書いたら標準出力に `見た目の出どころ: <出どころ>` を出す。
+  **読めなければ書かずに 4**。design-system のスクリプトは読み込まない（読むのは spec-loop の `external-profile.py` で、clone の `git cat-file` だけ）。
+  名指さない案件のモックは前と同じバイト。
 - 標準ライブラリだけを使う。
 
 終了コード:
@@ -31,7 +36,8 @@ usage: python3 build-mock.py <docs ディレクトリ> [--upto <n>] [--since <�
 - 1: 決まりに反する——重ね合わせ（基準の時点の重ね合わせを含む）が spec-loop の決まりに反する・3 つの表が揃っていない・見出し行が決まりと違う
   （外部の profile・デザインシステムを名指した案件は、それらが足しうる列を後ろに受け付ける——`check-screens.py` の `header_accepts`。#1606）・描き方のファイルが版の中に在る。書かない
 - 2: 判定していない——引数の誤り・`docs` が無い・`--upto` の版が無い・`--since` を解決できない（git の外・その時点に `docs` が無い）・読めない・書けない・想定外の例外
-- 4: 検査の前に止めた——spec-loop が見つからない・spec-loop の版が読めない・対応の範囲の外（`check-screens.py` と同じ）
+- 4: 検査の前に止めた——spec-loop が見つからない・spec-loop の版が読めない・対応の範囲の外（`check-screens.py` と同じ）・
+  名指したデザインシステムの描画キットを読めない（clone・タグ・層 `部品`・`参照`・行・ファイル・UTF-8・設定の行の形。#1614）。書かない
 
 **守ること**:
 
@@ -39,8 +45,11 @@ usage: python3 build-mock.py <docs ディレクトリ> [--upto <n>] [--since <�
 - 外を指す読み込み（`<script src>`・`<link>`・`<img>`・`url(`）を書かない
 - 版・表の出どころ・生成器の版・描き方のファイルのコミットを HTML に書く（見える文字と `<meta>`）
 - 描き方のファイルが版の中に在れば 1 で止めて書かない（`--upto` より後の版でも）
-- 許可した列のほかを埋め込まない。どのセルからも `D-` の番号を外す。外部の profile・デザインシステムが足した列（`部品` など）も埋め込まない
-- 外部の profile・デザインシステムを名指した案件では、見出し行の後ろの足した列を受け付け、それらを読まない（手元の clone を求めない）。どちらも名指さなければ、見出し行が決まりの列と違えば今までどおり 1
+- 許可した列のほかを埋め込まない。どのセルからも `D-` の番号を外す。外部の profile が足した列も埋め込まない。デザインシステムの `部品` は、デザインシステムで描く案件でだけ埋め込む
+- 外部の profile・デザインシステムを名指した案件では、見出し行の後ろの足した列を受け付ける（見出し行の判定では読まない）。どちらも名指さなければ、見出し行が決まりの列と違えば今までどおり 1
+- デザインシステムを名指した案件は、描画キットを名指したタグの時点から読んで埋め込む（`<style>`・別の `<script>`。閉じる並びを崩す）。読めなければ 4 で、出力のファイルを書かない（前の出力も変えない）。汎用の描き方に落とさない
+- `部品` のある項目は描画キットがその部品に返す要素の印と見た目を移して描き（表に無い部品なら誤りの要素を項目の前に出す）、無い項目は種類を `項目の種類` に挙げる最初の部品の見た目だけを当てる（当たらなければ汎用のまま）。遷移と入力のふるまいは変えない
+- デザインシステムで描いたモックの見出しの注記は見た目の出どころを名指し、印（見える文字と `<meta>`）にリポジトリ・名前・タグ・タグのコミットを書く。名指さない案件のモックは前と同じバイト
 - 書くのは出力の 1 ファイルだけ（正本・spec-loop・screen-spec を書かない。`__pycache__` も、正本の git の index も書かない——`--no-optional-locks`）
 - 埋め込む JSON と描き方の JS が `</script` で HTML を閉じない。描き方のファイルは 1 つずつ別の `<script>` に置く（構文の誤りがほかを巻き込まない）
 - 表の遷移は、きっかけの項目の種類（ボタン・一覧・表示・入力・一覧の列）に依らずモックの上で押せる。タブの中のタブは道筋のタブを選ぶ
@@ -61,6 +70,9 @@ usage: python3 build-mock.py <docs ディレクトリ> [--upto <n>] [--since <�
 | **前の出力**（止めたときに `build/mock/v<n>/index.html` を消さない） | 止めたことは終了コードと出力で分かる |
 | **基準の時点からの差分で、画面を消して連鎖で消えた項目・遷移の理由** | 前の版からの差分は `diff-versions.py` が画面の行の理由を添えるが、基準の時点からの差分は `removed.csv` でその行を名指しした理由だけを添える（`compare` の連鎖の理由の付け方を写さないため） |
 | **変えた根拠のうち、セルに書いていない番号** | 根拠は変わった行のセル（と消した理由）にある番号だけ。行を変えた理由の質問を `根拠` に書かなければ出ない |
+| **描画キットの中身**（部品の描き方・トークンの値・外を読むか） | design-system の生成器が作り、`--check` とタグの前の確かめが見る。ここは名指したタグの時点のバイトを、閉じる並びだけ崩して埋め込む |
+| **描画キットのモード** | 既定のモードで描く（`data-ds-mode` を付けない） |
+| **フォントのファイル** | 埋め込まない。トークンの `fontFamily` の名前で、見る PC にあるフォントで描く |
 | **`TMPDIR` が git の作業ツリーの中を指すとき** | 基準の時点を取り出した一時ディレクトリが別の git の作業ツリーの中にあると、spec-loop の重ね方がその index を読む。既定の一時ディレクトリでは起きない |
 """
 
@@ -71,6 +83,7 @@ import importlib.util
 import io
 import json
 import os
+import posixpath
 import re
 import subprocess
 import sys
@@ -105,6 +118,17 @@ UNANSWERED, UNREFLECTED, PROVISIONAL, REFLECTED = "未回答", "未反映", "暫
 # 見出しの見た目の注記（#1082。原本は spec-loop の `references/spec-scope.md` の「見た目」。この文書の写しは `references/mock.md` の「出力」）
 APPEARANCE_NOTE = "確かめるのは項目・操作・遷移で、見た目（色・余白・フォント）は確かめる対象ではない"
 LIST = "一覧"  # 項目の種類のうち、行の並ぶ表（`references/tables.md` の「項目の種類」）
+
+# ---- デザインシステムで描く（#1614）。`references/mock.md` の「デザインシステムで描く」と `references/design-system.md` の「描画キット」の写し。
+# 作る側の原本は design-system の `references/outputs.md` の「索引」（層 `参照`）と「描画キット」
+KIT_LAYER = "参照"  # 索引の層。行 `kit-css`・`kit-js` の `リンク` が描画キットのファイル（リポジトリの根から）
+KIT_RANGE = ("1", "2")  # 層 `参照` の形式の版。下限を含み、上限を含まない
+KIT_CSS_ROW, KIT_JS_ROW = "kit-css", "kit-js"
+KIT_GLOBAL = "DesignSystemKit"  # 描画キットが置く大域の名前
+KINDS_COLUMN = "項目の種類"  # 層 `部品` の列。部品の無い項目は、その種類を挙げる最初の部品の見た目で描く
+# 見た目の出どころを名指す注記（原本は spec-loop の `references/spec-scope.md` の「見た目」。spec-loop の `qa-to-pptx.py --appearance-from` も同じ形）
+APPEARANCE_FROM_NOTE = "見た目は{}のもの（見た目の指摘はそちらへ）。確かめるのは項目・操作・遷移"
+DESIGN_SOURCE = "デザインシステム {repo}@{tag}（{name}）"  # 見た目の出どころ
 
 GIT_LOCATION = ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE")
 
@@ -270,6 +294,12 @@ def script_safe(text: str) -> str:
     return re.sub(r"<(/script|!--)", lambda m: "<\\" + m.group(1), text, flags=re.IGNORECASE)
 
 
+def style_safe(text: str) -> str:
+    """`<style>` の中に置いても HTML を閉じない形（#1614。描画キットの CSS）。`</style` は CSS の文字列か注釈の中にしか書けず、
+    `<\\/style` は文字列の中では同じ文字（CSS の `\\` に続く 16 進でない字はその字）、注釈の中では読まれない。"""
+    return re.sub(r"</(style)", lambda m: "<\\/" + m.group(1), text, flags=re.IGNORECASE)
+
+
 def json_for_script(data) -> str:
     return json.dumps(data, ensure_ascii=False, sort_keys=False).replace("<", "\\u003c")
 
@@ -338,12 +368,13 @@ def baseline(docs: Path, ref: str, number: int, versions_module):
     return f"{ref}（コミット {commit}）", whole, used
 
 
-def shown_row(name: str, row: dict[str, str], sharer: Sharer) -> dict[str, str]:
-    return {column: sharer.clean(row.get(column, "")) for column in SHOWN[name] if column in row}
+def shown_row(name: str, row: dict[str, str], sharer: Sharer, added: dict[str, list[str]] | None = None) -> dict[str, str]:
+    """埋め込む列だけ（`added` はデザインシステムで描く案件の `部品` の列。#1614）。"""
+    return {column: sharer.clean(row.get(column, "")) for column in SHOWN[name] + (added or {}).get(name, []) if column in row}
 
 
 def diff_entry(kind: str, label: str, changes: dict, row_tables: dict, names: dict, numbers: Numbers, sharer: Sharer,
-               removed_status: str, changed_status: str) -> dict:
+               removed_status: str, changed_status: str, added: dict[str, list[str]] | None = None) -> dict:
     """差分 1 つ分の印（画面・項目・遷移の鍵 → 追加／変更／削除）・根拠（共有の層の Q&A の番号）・消したもの。"""
     entry: dict[str, object] = {"kind": kind, "label": label, "marks": {}, "basis": {}, "removed": []}
     for path, (row_kind, _, _) in row_tables.items():
@@ -351,14 +382,14 @@ def diff_entry(kind: str, label: str, changes: dict, row_tables: dict, names: di
         marks: dict[str, str] = {}
         basis: dict[str, list[str]] = {}
         for change in changes.get(row_kind, []):
-            if change.status == changed_status and shown_row(name, change.before, sharer) == shown_row(name, change.after, sharer):
+            if change.status == changed_status and shown_row(name, change.before, sharer, added) == shown_row(name, change.after, sharer, added):
                 continue  # 埋め込まない列・内部の層の番号だけが変わった行——共有の層には変わって見えないので印を付けない
             row = change.after if change.after is not None else change.before
             marks[change.key] = change.status
             basis[change.key] = numbers.of(row, shared_only=True)
             if change.status == removed_status:  # 消した行は、消した理由（removed.csv）に書いた番号も根拠に足す
                 basis[change.key] += [n for n in numbers.of({"理由": change.reason or ""}, shared_only=True) if n not in basis[change.key]]
-                entry["removed"].append({"table": name, "kind": row_kind, "key": change.key, "row": shown_row(name, row, sharer),
+                entry["removed"].append({"table": name, "kind": row_kind, "key": change.key, "row": shown_row(name, row, sharer, added),
                                          "reason": sharer.clean(change.reason or ""), "basis": basis[change.key]})
         entry["marks"][name] = marks
         entry["basis"][name] = basis
@@ -377,10 +408,82 @@ def qa_class(row: dict[str, str], qa) -> str:
     return UNREFLECTED
 
 
+class Kit:
+    """名指したデザインシステムの描画キット（タグの時点のファイル）と、描き方を引く部品の層（#1614）。"""
+
+    def __init__(self, design, css: str, js: str, by_kind: dict[str, str]) -> None:
+        self.design = design
+        self.css = css
+        self.js = js
+        self.by_kind = by_kind  # 項目の種類 → その種類を挙げる最初の部品の名前（名前が空なら ID）
+
+    @property
+    def source(self) -> str:
+        return DESIGN_SOURCE.format(repo=self.design.repo, tag=self.design.tag, name=self.design.name)
+
+    @property
+    def provenance(self) -> str:
+        d = self.design
+        return f"{d.repo} の {d.name}（タグ {d.tag}・コミット {d.commit}）"
+
+
+def kit_path(link: str) -> str | None:
+    """層 `参照` の `リンク` が、リポジトリの中のファイルを指す相対のパスなら正規化したもの。外・空・`#` 付きなら None。"""
+    if not link or link.startswith("/") or "\\" in link or "#" in link or "\0" in link:
+        return None
+    norm = posixpath.normpath(link)
+    if norm in (".", "..") or norm.startswith("../"):
+        return None
+    return norm
+
+
+def read_kit(checker, whole) -> Kit | None:
+    """`settings.csv` がデザインシステムを名指していれば、その描画キットを手元の clone のタグの時点から読む。名指さなければ None。
+    読めなければ Stop（4。書かない——`references/mock.md` の「デザインシステムで描く」）。design-system のスクリプトは読み込まない。"""
+    if not checker.named(whole, screens_check.DESIGN_KEY):
+        return None
+    setting = checker.named_setting(whole, screens_check.DESIGN_KEY)
+    if not isinstance(setting, tuple):
+        raise screens_check.Stop(f"{screens_check.SETTINGS} の {screens_check.DESIGN_KEY} の行を読めない"
+                                 "（`<持ち主>/<リポジトリ> <名前> <タグ>` の 1 行——check-screens.py で直す）")
+    design = checker.load_design(*setting)  # 読めなければ Stop
+    ext = checker.external_module("デザインシステムを")
+    texts: dict[str, str] = {}
+    try:
+        layer = ext.read_layer(design.clone, design.commit, design.name, KIT_LAYER, *KIT_RANGE)
+        for rid in (KIT_CSS_ROW, KIT_JS_ROW):
+            row = layer.rows.get(rid)
+            if row is None:
+                raise screens_check.Stop(f"{design.label} の描画キットを読めない: 層 {KIT_LAYER} に行 {rid} が無い")
+            path = kit_path(row.get("リンク", "").strip())
+            if path is None:
+                raise screens_check.Stop(f"{design.label} の描画キットを読めない: 層 {KIT_LAYER} の行 {rid} の リンク がリポジトリの中のファイルを指していない")
+            raw = ext.read_blob(design.clone, design.commit, path)
+            try:
+                texts[rid] = raw.decode("utf-8")
+            except UnicodeDecodeError:
+                raise screens_check.Stop(f"{design.label} の描画キットを読めない: {path} が UTF-8 でない") from None
+    except screens_check.Stop:
+        raise
+    except (ext.Undetermined, ext.LayerMissing) as e:
+        raise screens_check.Stop(f"{design.label} の描画キットを読めない: {e}") from None
+    except Exception as e:  # noqa: BLE001 — git が無い・パスが読めないなど。汎用の描き方に落とさない
+        raise screens_check.Stop(f"{design.label} の描画キットを読めない: {type(e).__name__}: {e}") from None
+    by_kind: dict[str, str] = {}
+    for rid, row in design.rows.items():
+        name = (row.get(screens_check.DESIGN_NAME) or "").strip() or rid
+        for kind in (row.get(KINDS_COLUMN) or "").split(screens_check.SEPARATOR):
+            kind = kind.strip()
+            if kind and kind not in by_kind:
+                by_kind[kind] = name
+    return Kit(design, texts[KIT_CSS_ROW], texts[KIT_JS_ROW], by_kind)
+
+
 def build(docs: Path, upto: int | None, spec_loop: Path, spec_loop_version: str, since: str | None = None,
-          link=None) -> tuple[Path, str, list[str]]:
+          link=None, info: dict | None = None) -> tuple[Path, str, list[str]]:
     """(出力のディレクトリ, HTML, 警告)。書かない（書くのは `main`。MkDocs のフック（`mkdocs-pages.py`）も読み込んで使う）。
     `since` は基準の時点（`--since`。#1096）、`link` は仕様書へのリンクの作り方（`document_links`。#1098）。
+    `info` を渡せば、デザインシステムで描いたとき `見た目の出どころ` を入れる（#1614。`main` が標準出力に出す）。
     MkDocs のフックは `since` を渡さない——サイトのモックに基準の時点からの印は付かない（前の版からの印は `--upto` と同じく付く）。"""
     checker = screens_check.Checker(spec_loop, docs, upto)
     problems, versions, whole = checker.merged()
@@ -405,11 +508,15 @@ def build(docs: Path, upto: int | None, spec_loop: Path, spec_loop_version: str,
         if not screens_check.header_accepts(path, whole.headers[path], profile, *named):
             raise Refused(f"{path}: 見出し行が決まり（{','.join(expected)}）と違う: {','.join(whole.headers[path])}")
 
+    # デザインシステムを名指していれば描画キットを読む（#1614）——読めなければ Stop（4。書かない）。名指さなければ今までと同じバイト
+    kit = read_kit(checker, whole)
+    added = {"items": [screens_check.COMPONENT_COLUMN]} if kit else None
+
     sharer = Sharer(checker.qa)
     names = {screens_check.SCREENS: "screens", screens_check.ITEMS: "items", screens_check.TRANSITIONS: "transitions"}
     data: dict[str, object] = {}
     for path, name in names.items():
-        data[name] = [shown_row(name, row, sharer) for row in whole.tables[path].values()]
+        data[name] = [shown_row(name, row, sharer, added) for row in whole.tables[path].values()]
 
     # ---- 差分の印（前の版から・基準の時点から）
     diff_versions = load_diff(spec_loop)
@@ -425,7 +532,7 @@ def build(docs: Path, upto: int | None, spec_loop: Path, spec_loop_version: str,
         if diff_problems:
             raise Refused("前の版との差分を作れない:\n" + "\n".join(f"  {p}" for p in diff_problems))
         diffs.append(diff_entry("version", f"前の版（v{number - 1}）から", diff.changes, row_tables, names, numbers, sharer,
-                                diff_versions.REMOVED, diff_versions.CHANGED))
+                                diff_versions.REMOVED, diff_versions.CHANGED, added))
     if since is not None:
         label, before, used = baseline(docs, since, number, checker.versions)
         reasons: dict = {}
@@ -439,7 +546,7 @@ def build(docs: Path, upto: int | None, spec_loop: Path, spec_loop_version: str,
                 if change.status == diff_versions.REMOVED:
                     change.reason = reasons.get((row_kind, change.key), "")
         diffs.append(diff_entry("since", f"基準の時点 {label} から", changes, row_tables, names, numbers, sharer,
-                                diff_versions.REMOVED, diff_versions.CHANGED))
+                                diff_versions.REMOVED, diff_versions.CHANGED, added))
     data["diffs"] = diffs
 
     # ---- Q&A（共有の層だけを埋め込む）・レビュー会の進め方・未回答の注記・未反映の警告
@@ -488,6 +595,14 @@ def build(docs: Path, upto: int | None, spec_loop: Path, spec_loop_version: str,
         "描き方のファイル": source_of_renderers(renderer_dir, used),
         "spec-loop": spec_loop_version,
     }
+    if kit:
+        provenance["デザインシステム"] = kit.provenance
+        data["design"] = {"source": kit.source, "byKind": kit.by_kind}
+        if not screens_check.RELEASE_TAG.fullmatch(kit.design.tag):
+            warnings.append(f"{screens_check.SETTINGS} {screens_check.DESIGN_KEY}: タグ {kit.design.tag!r} は release-v<n> の形でない"
+                            "（リリースした版を名指す——作業中の版は承認の前の中身）")
+        if info is not None:
+            info["見た目の出どころ"] = kit.source
     data["provenance"] = provenance
     data["renderers"] = sorted(renderers)
     data["documents"] = document_links(versions, number, screens, out_dir, whole.files, link)
@@ -500,7 +615,7 @@ def build(docs: Path, upto: int | None, spec_loop: Path, spec_loop_version: str,
                      "list": LIST}
     data["qaWords"] = {"noRecommendation": qa.NO_RECOMMENDATION, "optionSeparator": qa.OPTION_SEPARATOR,
                        "unanswered": UNANSWERED, "unreflected": UNREFLECTED, "removed": diff_versions.REMOVED}
-    return out_dir, render_html(number, data, renderers), warnings
+    return out_dir, render_html(number, data, renderers, kit), warnings
 
 
 # ---- HTML
@@ -1079,12 +1194,93 @@ APP = r"""
 """
 
 
-def render_html(number: int, data: dict, renderers: dict[str, str]) -> str:
+# デザインシステムで描く（#1614）。汎用の描き方（`APP`）は変えずに、描いた要素に描画キットの部品の印と見た目を移す——
+# `APP` を変えないので、名指さない案件のモックは前と同じバイトのまま。`APP` より前に置き、`#stage` に足された要素を描くたびに当てる
+DESIGN_APP = r"""
+(function () {
+  "use strict";
+  var DATA = JSON.parse(document.getElementById("screen-spec-data").textContent);
+  var D = DATA.design;
+  var kit = window.""" + KIT_GLOBAL + r""";
+  var stage = document.getElementById("stage");
+  if (!kit || typeof kit.render !== "function") {  // 描画キットが読み込めない（構文の誤りなど）——黙って汎用に落とさない
+    var p = document.createElement("p");
+    p.className = "renderer-error";
+    p.setAttribute("data-role", "design-error");
+    p.textContent = "描画キット（" + D.source + "）を読み込めない——汎用の描き方で描いている";
+    document.body.insertBefore(p, document.getElementById("app"));
+    return;
+  }
+  var items = {};
+  DATA.items.forEach(function (it) { items[it["番号"]] = it; });
+  function probe(name) {  // 描画キットで部品を描いた要素（描く先は文書の外）
+    var holder = document.createElement("div");
+    try { return kit.render(holder, name, {}); }
+    catch (e) {
+      var x = document.createElement("div");
+      x.className = "ds-part ds-error";
+      x.setAttribute("data-ds-error", String(e));
+      x.textContent = "描画キットが失敗した: " + name + ": " + e;
+      return x;
+    }
+  }
+  function failed(part) { return (" " + part.className + " ").indexOf(" ds-error ") >= 0; }
+  function look(from, to) {  // 見た目（インラインの var()）を移す。省略形は cssText でしか移らない
+    if (from.style.cssText) to.style.cssText = (to.style.cssText ? to.style.cssText + " " : "") + from.style.cssText;
+  }
+  function dim(node) {  // 遷移の無いボタン——部品の見た目でも、押せないことが分かるように
+    if ((" " + node.className + " ").indexOf(" no-transition ") >= 0) { node.style.opacity = "0.5"; node.style.cursor = "not-allowed"; }
+  }
+  function drawPart(node, it) {  // 部品のある項目は、その部品の描き方で描く
+    var part = probe(it["部品"]);
+    if (failed(part)) {  // 表に無い部品・部品の仕様——描画キットの誤りの要素をそのまま見せる
+      node.parentNode.insertBefore(part, node);
+      node.setAttribute("data-ds-drawn", "error");
+      return;
+    }
+    node.className = (node.className ? node.className + " " : "") + "ds-part";
+    ["data-ds-component", "data-ds-variation", "data-ds-state", "data-ds-undecided"].forEach(function (a) {
+      if (part.hasAttribute(a)) node.setAttribute(a, part.getAttribute(a));
+    });
+    look(part, node);
+    dim(node);
+    node.setAttribute("data-ds-drawn", "part");
+  }
+  function drawTokens(node, it) {  // 部品の無い項目は、形は汎用のまま、その種類を挙げる最初の部品の見た目（トークン）で描く
+    var name = D.byKind[it["種類"]];
+    var part = name ? probe(name) : null;
+    if (!part || failed(part)) { node.setAttribute("data-ds-drawn", "generic"); return; }
+    look(part, node);
+    dim(node);
+    node.setAttribute("data-ds-tokens-of", part.getAttribute("data-ds-component") || name);
+    if (part.hasAttribute("data-ds-undecided")) node.setAttribute("data-ds-undecided", part.getAttribute("data-ds-undecided"));
+    node.setAttribute("data-ds-drawn", "tokens");
+  }
+  function draw() {
+    var nodes = stage.querySelectorAll("[data-list]:not([data-ds-drawn]), [data-item]:not([data-ds-drawn])");
+    for (var i = 0; i < nodes.length; i++) {
+      var node = nodes[i];
+      if (node.tagName === "TR") { node.setAttribute("data-ds-drawn", "row"); continue; }  // 一覧の行——一覧（data-list）が描く
+      var it = items[node.getAttribute("data-list") || node.getAttribute("data-item")];
+      if (!it) { node.setAttribute("data-ds-drawn", "unknown"); continue; }
+      if (it["部品"]) drawPart(node, it); else drawTokens(node, it);
+    }
+  }
+  new MutationObserver(draw).observe(stage, {childList: true, subtree: true});
+})();
+"""
+
+
+def render_html(number: int, data: dict, renderers: dict[str, str], kit: Kit | None = None) -> str:
     provenance = data["provenance"]
-    meta = "\n".join(
-        f'<meta name="screen-spec-{key}" content="{html.escape(value, quote=True)}">'
-        for key, value in (("version", provenance["版"]), ("tables", provenance["表の出どころ"]),
-                           ("generator", provenance["生成器"]), ("renderers", provenance["描き方のファイル"])))
+    metas = [("version", provenance["版"]), ("tables", provenance["表の出どころ"]),
+             ("generator", provenance["生成器"]), ("renderers", provenance["描き方のファイル"])]
+    if kit:  # デザインシステムで描いた（#1614）。名指さない案件は前と同じバイト
+        metas.append(("design-system", provenance["デザインシステム"]))
+    meta = "\n".join(f'<meta name="screen-spec-{key}" content="{html.escape(value, quote=True)}">' for key, value in metas)
+    note = APPEARANCE_FROM_NOTE.format(kit.source) if kit else APPEARANCE_NOTE
+    kit_style = f'\n<style id="design-system-kit">{style_safe(kit.css)}</style>' if kit else ""
+    kit_script = (f"<script>\n{script_safe(kit.js)}\n</script>\n<script>{DESIGN_APP}</script>\n" if kit else "")
     footer = "".join(f"<dt>{html.escape(k)}</dt><dd>{html.escape(v)}</dd>" for k, v in provenance.items())
     # 描き方のファイルは 1 つずつ別の <script> に置く——構文の誤りが、ほかのファイルを巻き込まない
     blocks = ["<script>window.screenSpecRenderers = {};</script>"]
@@ -1098,10 +1294,10 @@ def render_html(number: int, data: dict, renderers: dict[str, str]) -> str:
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>画面モック v{number}</title>
 {meta}
-<style>{STYLE}</style>
+<style>{STYLE}</style>{kit_style}
 </head>
 <body>
-<header class="bar"><span>画面モック（画面の表から生成した参考資料。受入基準ではない）。{html.escape(APPEARANCE_NOTE)}</span><label>画面 <select id="screen-picker" aria-label="画面"></select></label></header>
+<header class="bar"><span>画面モック（画面の表から生成した参考資料。受入基準ではない）。{html.escape(note)}</span><label>画面 <select id="screen-picker" aria-label="画面"></select></label></header>
 <div id="message" role="status"></div>
 <section class="panel" id="agenda"><details open><summary>レビュー会の進め方（今回の会の質問。選ぶとその画面に飛ぶ）</summary><ol id="agenda-list"></ol></details></section>
 <section class="panel" id="removed"><details><summary>消したもの</summary><ul id="removed-list"></ul></details></section>
@@ -1109,7 +1305,7 @@ def render_html(number: int, data: dict, renderers: dict[str, str]) -> str:
 <footer id="provenance"><dl>{footer}</dl></footer>
 <script type="application/json" id="screen-spec-data">{json_for_script(data)}</script>
 {renderer_script}
-<script>{APP}</script>
+{kit_script}<script>{APP}</script>
 </body>
 </html>
 """
@@ -1156,7 +1352,8 @@ def main(argv: list[str]) -> int:
         print(f"止めた: {e}", file=sys.stderr)
         return 4
     try:
-        out_dir, text, warnings = build(docs, upto, spec_loop, f"spec-loop {shown}", since)
+        info: dict = {}
+        out_dir, text, warnings = build(docs, upto, spec_loop, f"spec-loop {shown}", since, info=info)
     except screens_check.Stop as e:
         print(f"止めた: {e}", file=sys.stderr)
         return 4
@@ -1176,6 +1373,8 @@ def main(argv: list[str]) -> int:
         print(f"{target}: 書けない（{e}）——作っていない", file=sys.stderr)
         return 2
     print(f"書いた: {target}")
+    if "見た目の出どころ" in info:  # req-loop がレビュー会の PPTX に `qa-to-pptx.py --appearance-from` で同じ出どころを渡す（#1614）
+        print(f"見た目の出どころ: {info['見た目の出どころ']}")
     return 0
 
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Q&A 表（`qa.csv`）から、レビュー会用の PPTX を作る。
 
-usage: python3 qa-to-pptx.py <qa.csv> <出力.pptx> [--title <表紙の題>] [--subtitle <表紙の副題>] [--focus <No>[,<No>…]] [--links <JSON>] [--groups <JSON>] [--link-label <ラベル>] [--no-appearance-note]
+usage: python3 qa-to-pptx.py <qa.csv> <出力.pptx> [--title <表紙の題>] [--subtitle <表紙の副題>] [--focus <No>[,<No>…]] [--links <JSON>] [--groups <JSON>] [--link-label <ラベル>] [--no-appearance-note] [--appearance-from <出どころ>]
 
 **載せるのは、利用者にまだ見せる行だけ**——`状態` が `check-qa-csv.py` の
 `DONE` でない行である（状態の意味は `references/qa-csv.md` を正とする）。回答待ち・回答はあるが未反映の行に加えて、
@@ -39,7 +39,11 @@ usage: python3 qa-to-pptx.py <qa.csv> <出力.pptx> [--title <表紙の題>] [--
 
 **`--link-label <ラベル>` で、`--links` の段落のラベルを変える**（#1617。既定は `モック`）——段落は「<ラベル>: <リンク>」になる。リンクの先がモックでない会（生成したサイトの頁など）で使う。
 **`--links` を渡さずに渡した・ラベルが空（XML に書けない文字を外した後で）・2 度書いた、はどれも 2**（出力を作らず、既存の出力に触らない）。
-**`--link-label` と `--no-appearance-note` を渡さなければ、出力は前と同じバイト。**
+**`--appearance-from <出どころ>` を一緒に渡したら、注記を見た目の出どころを名指す文（`APPEARANCE_FROM_NOTE`）にする**（#1614）——画面の表の生成したモックを、
+案件が名指した見た目の正本（デザインシステムなど）で描いた会では、見た目はその出どころのもので、見た目の指摘はそちらへ渡す（`references/spec-scope.md` の「見た目」）。
+出どころは文字列のまま載せる（モックの生成器が書いたときに出す `見た目の出どころ:` の行の値）。**`--links` も `--groups` も渡さずに渡した・`--no-appearance-note` と一緒に渡した・
+出どころが空（XML に書けない文字を外した後で）・2 度書いた、はどれも 2**（出力を作らず、既存の出力に触らない）。
+**`--link-label`・`--no-appearance-note`・`--appearance-from` を渡さなければ、出力は前と同じバイト。**
 
 **載せるのは共有の層の表だけ**——内部の層の表（`check-qa-csv.py` の `INTERNAL_NAME`）を渡されたら作らない（2）。
 内部の質問は開発者が決めるもので、利用者に見せない（`references/qa-csv.md` の「層」。#330）。
@@ -113,6 +117,8 @@ INDEX_PER_SLIDE = 10
 FOCUS_MAX = 3  # 「今回の会で決めたい問」の上限（#1042。元記事の「最大 3 問ずつ」に合わせる）
 # 表紙の見た目の注記（#1082。原本は `references/spec-scope.md` の「見た目」。screen-spec の生成器のモックの見出しにも同じ文がある）
 APPEARANCE_NOTE = "確かめるのは項目・操作・遷移で、見た目（色・余白・フォント）は確かめる対象ではない"
+# 見た目の出どころを名指す注記（#1614。原本は同じ「見た目」。`{}` に出どころを入れる。screen-spec の生成器のモックの見出しにも同じ形がある）
+APPEARANCE_FROM_NOTE = "見た目は{}のもの（見た目の指摘はそちらへ）。確かめるのは項目・操作・遷移"
 ZIP_TIME = (1980, 1, 1, 0, 0, 0)
 
 # XML 1.0 に書けない文字（タブ・改行・復帰を除く制御文字など）
@@ -218,14 +224,14 @@ def slide(title: list[str], body: list[str]) -> str:
 
 # ---------------------------------------------------------------- スライドの中身
 
-def cover(title: str, subtitle: str, rows: list[dict[str, str]], note: bool = False) -> str:
+def cover(title: str, subtitle: str, rows: list[dict[str, str]], note: bool = False, note_text: str = APPEARANCE_NOTE) -> str:
     settled = sum(qa.is_provisional(row) for row in rows)
     body = lines_of(f"回答待ち・未反映の質問: {len(rows) - settled} 件", 2400)
     body += lines_of(f"暫定の回答（反映済み・確認待ち）: {settled} 件", 2400)
     if subtitle:
         body = lines_of(subtitle, 2000) + body
     if note:
-        body += [paragraph("", 1200)] + lines_of(APPEARANCE_NOTE, 1800)
+        body += [paragraph("", 1200)] + lines_of(note_text, 1800)
     return slide(lines_of(title, 4000, bold=True), body)
 
 
@@ -532,10 +538,11 @@ def package(slides: list[str], title: str, links: list[str | None] | None = None
 def build(rows: list[dict[str, str]], title: str, subtitle: str,
           focus: list[dict[str, str]] | None = None, links: dict[str, str] | None = None,
           groups: list[tuple[str, list[dict[str, str]]]] | None = None,
-          label: str = LINK_LABEL, appearance_note: bool = True) -> list[tuple[str, str]]:
+          label: str = LINK_LABEL, appearance_note: bool = True, appearance_from: str | None = None) -> list[tuple[str, str]]:
     note = (links is not None or groups is not None) and appearance_note
+    note_text = APPEARANCE_NOTE if appearance_from is None else APPEARANCE_FROM_NOTE.format(appearance_from)
     links = links or {}
-    head = [cover(title, subtitle, rows, note)] + ([focus_slide(focus)] if focus else [])
+    head = [cover(title, subtitle, rows, note, note_text)] + ([focus_slide(focus)] if focus else [])
     if groups is None:
         front = head + index_slides(rows)
         question_links = [links.get(r["No"].strip()) for r in rows]
@@ -626,9 +633,9 @@ def write(parts: list[tuple[str, str]], out: Path) -> None:
 
 # ---------------------------------------------------------------- 入口
 
-def parse(argv: list[str]) -> tuple[Path, Path, str, str, list[str] | None, Path | None, Path | None, str | None, bool] | None:
+def parse(argv: list[str]) -> tuple[Path, Path, str, str, list[str] | None, Path | None, Path | None, str | None, bool, str | None] | None:
     args, opts = [], {"--title": "レビュー会の確認事項", "--subtitle": "", "--focus": None, "--links": None, "--groups": None,
-                      "--link-label": None}
+                      "--link-label": None, "--appearance-from": None}
     no_note = False
     it = iter(argv)
     for a in it:
@@ -640,8 +647,8 @@ def parse(argv: list[str]) -> tuple[Path, Path, str, str, list[str] | None, Path
             value = next(it, None)
             if value is None:
                 return None
-            if a in ("--focus", "--links", "--groups", "--link-label") and opts[a] is not None:
-                return None  # 2 度目の --focus・--links・--groups・--link-label で前の値を黙って捨てない（#1042 の 1 パス目・#1100・#1082・#1617）
+            if a in ("--focus", "--links", "--groups", "--link-label", "--appearance-from") and opts[a] is not None:
+                return None  # 2 度目の --focus・--links・--groups・--link-label・--appearance-from で前の値を黙って捨てない（#1042 の 1 パス目・#1100・#1082・#1617・#1614）
             opts[a] = value
         elif a.startswith("--"):
             return None
@@ -652,7 +659,8 @@ def parse(argv: list[str]) -> tuple[Path, Path, str, str, list[str] | None, Path
     focus = None if opts["--focus"] is None else [n.strip() for n in opts["--focus"].split(",")]
     links = None if opts["--links"] is None else Path(opts["--links"])
     groups = None if opts["--groups"] is None else Path(opts["--groups"])
-    return Path(args[0]), Path(args[1]), opts["--title"], opts["--subtitle"], focus, links, groups, opts["--link-label"], no_note
+    return (Path(args[0]), Path(args[1]), opts["--title"], opts["--subtitle"], focus, links, groups, opts["--link-label"], no_note,
+            opts["--appearance-from"])
 
 
 def main(argv: list[str]) -> int:
@@ -661,7 +669,7 @@ def main(argv: list[str]) -> int:
         print(__doc__.splitlines()[2] if __doc__ else
               f"usage: python3 {Path(__file__).name} …（-OO で docstring が無く、使い方を出せない）", file=sys.stderr)
         return 2
-    src, out, title, subtitle, numbers, links_path, groups_path, label, no_note = parsed
+    src, out, title, subtitle, numbers, links_path, groups_path, label, no_note, appearance_from = parsed
     # 対の口が無い・空のラベルは引数の誤り（2）——表を読む前に断る（列検査を通らない表でも 1 にしない。#1617 の /code-review 1 パス目）
     if label is not None and links_path is None:
         print(f"{src}: --link-label は --links と一緒に渡す（リンクの段落が無い）。PPTX を作らない", file=sys.stderr)
@@ -672,6 +680,16 @@ def main(argv: list[str]) -> int:
     if no_note and links_path is None and groups_path is None:
         print(f"{src}: --no-appearance-note は --links か --groups と一緒に渡す（注記は足さない）。PPTX を作らない", file=sys.stderr)
         return 2
+    if appearance_from is not None:  # 見た目の出どころ（#1614）——注記を出す会でだけ効き、注記を消す口とは並ばない
+        if links_path is None and groups_path is None:
+            print(f"{src}: --appearance-from は --links か --groups と一緒に渡す（注記は足さない）。PPTX を作らない", file=sys.stderr)
+            return 2
+        if no_note:
+            print(f"{src}: --appearance-from と --no-appearance-note は一緒に渡さない（注記を出すか出さないか決まらない）。PPTX を作らない", file=sys.stderr)
+            return 2
+        if not INVALID_XML.sub("", appearance_from).strip():
+            print(f"{src}: --appearance-from が空。PPTX を作らない", file=sys.stderr)
+            return 2
     problem = qa.misspelled(src)
     if problem:  # 区別しないファイルシステムでだけ開ける綴り違いの表から作らない（#514）
         print(f"{problem}。PPTX を作らない", file=sys.stderr)
@@ -709,7 +727,8 @@ def main(argv: list[str]) -> int:
             return 2
     try:
         write(build(rows, title, subtitle, focus, links, groups,
-                    LINK_LABEL if label is None else label.strip(), not no_note), out)
+                    LINK_LABEL if label is None else label.strip(), not no_note,
+                    None if appearance_from is None else appearance_from.strip()), out)
     except OSError as e:
         print(f"{out}: 書けない（{e.strerror}）。既存の出力には触っていない", file=sys.stderr)
         return 3
@@ -717,6 +736,7 @@ def main(argv: list[str]) -> int:
     picked = f"・今回の会で決めたい問 {len(focus)} 問" if focus else ""
     picked += f"・{'モック' if label is None else label.strip()}へのリンク {len(links)} 問" if links else ""
     picked += "・見た目の注記なし" if no_note else ""
+    picked += f"・見た目の出どころ {appearance_from.strip()}" if appearance_from is not None else ""
     picked += f"・まとまり {len(groups)}" if groups else ""
     print(f"{out}: 質問 {len(rows)} 件を載せた（回答待ち・未反映 {len(rows) - settled} 件・暫定の回答 {settled} 件{picked}）")
     return 0

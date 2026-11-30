@@ -5,8 +5,8 @@ description: "要求確定のループを 1 周（= レビュー会 1 回分）�
 
 # req-loop スキル
 
-<!-- skill-version: 0.144.0 -->
-> **このスキルの版: 0.144.0**（プラグイン `spec-loop`）。
+<!-- skill-version: 0.145.0 -->
+> **このスキルの版: 0.145.0**（プラグイン `spec-loop`）。
 > 手元で読まれている版がリポジトリの最新より古いなら、
 > `/plugin marketplace update` → `/plugin update spec-loop@claude-code-setup` の順に実行し、
 > Claude Code を再起動する（[#63](https://github.com/hdknr/claude-code-setup/issues/63)）。
@@ -383,6 +383,7 @@ python3 <このスキルの base ディレクトリ>/../../scripts/qa-to-pptx.py
 `--groups` か `--links` を渡すと、表紙に「確かめるのは項目・操作・遷移で、見た目（色・余白・フォント）は確かめる対象ではない」が載る（生成したモックの見出しにも同じ文がある）。
 表に列のある見た目の決定（デザインの表のトークンの値など）を確かめる会では `--no-appearance-note` で載せず、リンクの先がモックでなければ `--link-label <ラベル>` でリンクのラベルを変える
 （`../../references/spec-scope.md` の「見た目」）。
+モックの生成器が書いたときに `見た目の出どころ: <出どころ>` の行を出したら（案件が見た目の正本を名指したモック）、その値を `--appearance-from <出どころ>` で渡す——表紙の注記がモックの見出しと同じ文になる。
 何を守り何を守らないかは、スクリプトの docstring を正とする。
 出力先は `../../references/tree.md` の「スライドの置き場所」に従う。
 

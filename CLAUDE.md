@@ -109,7 +109,7 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
       **見つからない・タグが無い・形式の版が範囲の外は 4（判定できなかった）、求めた層が無いのは 3（無い）**。層の中身（先頭 3 列 `ID,要約,リンク` より後ろ）は解釈しない。決まりの原本は `references/external-profile.md`、守る／守らないは docstring を正とする。テストは `scripts/test-external-profile.py`）
     - `scripts/qa-to-pptx.py` - Q&A 表からレビュー会用の PPTX を作る（**標準ライブラリのみ**。
       列の定数は `check-qa-csv.py` から読み込む——写しを増やさない。**`--links` で質問ごとのリンク（画面の表から作るモックの `#screen=`）を外から受けて質問の頁に載せ、
-      渡さなければ前と同じバイト**——#1100。**`--groups` で質問のまとめ方（画面ごと・テーマ）を外から受けて並べ、`--groups`・`--links` のときは表紙に見た目の注記**——#1082。**注記は `--no-appearance-note` で出さず、リンクのラベル（既定 `モック`）は `--link-label` で変える**——#1617。テストは
+      渡さなければ前と同じバイト**——#1100。**`--groups` で質問のまとめ方（画面ごと・テーマ）を外から受けて並べ、`--groups`・`--links` のときは表紙に見た目の注記**——#1082。**注記は `--no-appearance-note` で出さず、リンクのラベル（既定 `モック`）は `--link-label` で変える**——#1617。**`--appearance-from <出どころ>` で注記を見た目の出どころを名指す文にする（出どころは文字列で受ける）**——#1614。テストは
       `scripts/test-qa-to-pptx.py`）
     - `scripts/review-meeting.py` - **モックと Q&A 表で進めるレビュー会の機械で決まる部分**（#1082）——会の記録（`reviews/<日付>/notes.csv`。版の外で、サインオフで比べない）を読んで回答の候補と指摘を出し（`notes`。**何も書かない**——回答は req-loop が利用者に確かめてから書く）、
       指摘の振り分け（`triage.json`）を検査して `確認中`・`未回答` の行として起票し（`rows`。**指摘を 1 件も落とさない**・起票元にレビュー会の日付・質問の文に対象の番号）、資料に載る質問を画面の表の逆引きで画面ごとにまとめる（`groups`。`qa-to-pptx.py --groups` に渡す）。
@@ -313,7 +313,9 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
       **版の中に `renderers` のディレクトリが在れば止める**。版・表の出どころ・生成器の版・描き方のファイルのコミットを書き込む。**表の検査の結果に依らず作る**。
       前の版から（spec-loop の `diff-versions.py` を読み込む）・基準の時点（`--since`。一時ディレクトリに取り出して重ねる）から変えた画面・項目・遷移に印と根拠の Q&A の番号を付け、
       レビュー会の進め方（今回の会の質問 → 画面）・未回答の注記を出し、画面に掛かる回答の未反映を警告する（#1096）。
-      決まりの原本は `references/mock.md`、守る／守らないは docstring を正とする。テストは `scripts/test-build-mock.py`）
+      **案件がデザインシステムを名指していれば、その描画キット（索引の層 `参照` の `kit-css`・`kit-js`）を手元の clone のタグの時点から読んで埋め込み、`部品` のある項目をその部品の描き方で、
+      無い項目を種類の部品の見た目（トークン）で描き、見出しの注記に見た目の出どころを出す——読めなければ書かずに 4。design-system のスクリプトは読み込まない。名指さない案件のモックは前と同じバイト**（#1614）。
+      決まりの原本は `references/mock.md`、守る／守らないは docstring を正とする。テストは `scripts/test-build-mock.py`・`scripts/test-build-mock-design.py`）
     - `scripts/mkdocs-pages.py`・`templates/mkdocs/screen_spec_pages.py` - **MkDocs のフック**（#1098）。正本に登録するのは薄いフック（screen-spec を環境変数 `SCREEN_SPEC_PLUGIN` か
       プラグインの記録から探して本体に渡すだけ）で、**`write-screens.py mkdocs` が spec-loop の `init-mkdocs.py --hook` で登録する（`mkdocs.yml` を書き換えない）**。
       本体は画面の表の行を仕様書の「表で持つ」節に表として出し（共有の層だけ・未決定のセルに `⚠️` の飾り）、ビルドのときに版ごとのモックを `build-mock.py` の `build` で作って（**基準の時点（`--since`）は渡さない**——サイトのモックに前回の会からの印は付かない）
@@ -627,6 +629,11 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
     **引数なし（CI）は文字列と印で決まる部分**——一時の git リポジトリの正本で生成し、埋め込んだ表を表と突き合わせ、外を読まない・印・版の中の描き方で止まる・`D-` と許可の外の列が出ない・書くのは出力の 1 ファイルだけ、と
     **本体の定数が `references/mock.md` と一致すること**を見る。**`--browser` は手元で回す部分**——ヘッドレスの Chrome を `node` の組み込みの WebSocket で動かし（依存は足さない）、
     ネットワークを切って遷移の表の手順を踏み、本体を壊したモックで NG になる陽性対照も回す。**CI からは呼ばない**（Chrome が無い）——結果を PR に貼る。道具が無ければ 3
+  - `test-build-mock-design.py` - screen-spec の UI モックをデザインシステムの描画キットで描く部分（#1614）の回帰テスト（変異テストを含む）。**本体は `plugins/screen-spec/scripts/build-mock.py`**。
+    **一時の git リポジトリのガイドに本物の design-system の `build-outputs.py` で索引と描画キットを作ってタグ `release-v1` を付け、案件の `CLAUDE.md` の行で指す**（`SPEC_PROFILE_CLONE` は外す）。
+    キットのバイトのままの埋め込み・部品と種類の部品の引き当て・印と注記・外を読まない・同じバイト・**キットを変えると出力が変わる陽性対照**・読めない形ごとの 4（前の出力を変えない）・名指さない案件・読むだけ・
+    design-system を読み込まない・本体の定数と原本（`mock.md`・`design-system.md`・spec-loop の `spec-scope.md`・`qa-to-pptx.py`・design-system の `build-outputs.py`）の一致・埋め込みのプロパティテスト（標準ライブラリの `random`。seed を出力に出す）を見る。
+    **`--browser` は手元で回す部分**——ヘッドレスの Chrome で描いた要素の印と計算した色・ふるまい・キットを変えたモックの色を見て、本体を壊したモックで NG になる陽性対照も回す。**CI からは呼ばない**——結果を PR に貼る。道具が無ければ 3
   - `test-screen-spec-pages.py` - screen-spec の MkDocs のフック（#1098）の回帰テスト（変異テストを含む）。**本体は `plugins/screen-spec/` にある**。
     **一時ディレクトリに screen-spec と本物の spec-loop（`templates/` を含む）の写しを並べ、`write-screens.py mkdocs` で登録した正本のフックを読み込んで MkDocs のイベントを直に呼ぶ**
     （`File` は偽物。`mkdocs build` は走らせない）。#1098 の受入基準（回し直しても登録が消えない・`docs/mocks.md` に版ごとの生成したモック・節に表）と、
