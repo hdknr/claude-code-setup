@@ -272,6 +272,7 @@ TESTS: list[str] = [
     "test-build-outputs.py",
     "test-build-site.py",
     "test-domain-rules.py",
+    "test-design-sources.py",
     "test-check-design-review.py",
     "test-canon-dir.py",
     "test-scaffold-screens.py",

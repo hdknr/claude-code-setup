@@ -245,7 +245,7 @@ screen-spec の初期値は基盤の profile 自身の `profile.csv` の層 `画
 | アーキテクチャの層 | spec-review の Domain Checker の照合先 | platform-spec の `profile-layers.py architecture` |
 | 開発の進め方の層 | dev-loop の `.claude/dev-loop.md` の雛形 | platform-spec の `profile-layers.py dev-loop` |
 | 画面の層（UI プロファイル） | screen-spec の外部の profile | screen-spec の `init` が基盤の profile の画面の層の `重ねる先` から初期値を引く（screen-spec の `references/profiles.md` の「基盤の profile から引く初期値」） |
-| デザインシステム | screen-spec の項目の部品（#1606）・UI モック（#1614）・案件の `design/sources.csv`（#1607）・dev-loop の見た目の確かめ | **まだ無い**（下の案） |
+| デザインシステム | screen-spec の項目の部品（#1606）・UI モック（#1614）・案件の `design/sources.csv`（#1607）・dev-loop の見た目の確かめ | 案件の `design/sources.csv` の `全体` の行の初期値は design-system の `scripts/design-sources.py`（デザインシステムを引数で名指す。`references/outputs.md` の「参照の層（#1607）」）。束の基盤の profile から名指す口は**まだ無い**（下の案） |
 
 **入口は 1 つ**——案件は platform-spec の案件の設定（spec-loop の版の中の `shared/platform/settings.csv`。リポジトリ・profile・タグ）に基盤の profile を書くだけにし、
 ほかは**その profile が名指すものを初期値として引く**（今ある画面の層の連鎖と同じ形。初期値は利用者に確かめて決める——screen-spec の `init` と同じ）。

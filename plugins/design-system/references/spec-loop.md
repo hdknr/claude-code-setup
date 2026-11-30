@@ -101,3 +101,4 @@ spec-loop の照合（`check-signoff.py`）は要求確定と予算の 2 つの�
 - spec-loop の `scripts/`・`references/` は design-system の名前を持たない（上の 3 の関門（spec-loop の `scripts/design-gate.py`）だけが例外——spec-loop の側のテストが見る）。
 - design-system は screen-spec・platform-spec を読み込まない。screen-spec が design-system の生成物を読む向きはある（`references/outputs.md` の「使う側」）が、それも生成物を git で読むだけで、design-system のスクリプトを読み込まない。
 - spec-review の Domain Checker の照合先（#1605）も同じ向きである——design-system の `scripts/domain-rules.py` が索引の層 `規則` を一覧にして出し、spec-review は正本の `CLAUDE.md` に書いた照合先のパスを読むだけで、design-system を読み込まない（`references/outputs.md` の「規則の層（#1605）」）。
+- 案件の `design/sources.csv` の `全体` の行の初期値（#1607）も同じ向きである——design-system の `scripts/design-sources.py` が索引の層 `参照` を `design/sources.csv` の形にして出し（`--write` で、無ければ書き）、spec-loop の scaffold はできたファイルを今までどおり読むだけで、design-system を読み込まない。spec-loop・screen-spec のスキルとスクリプトはこれを呼ばない（`references/outputs.md` の「参照の層（#1607）」）。
