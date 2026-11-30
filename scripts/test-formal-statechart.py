@@ -26,8 +26,9 @@
 8. **呼び方に `-workers auto` があっても最初の反例の経路が揺れない**（#1602）——偽の TLC は、最後の `-workers` が 1・最後の `-fp` が 0 でなければ反例の並びを走らせるたびにずらす。
    同じモデルを 2 回描いて同じ図になり、偽の TLC が受けた最後の値が `1`・`0` であることを見る。
 9. **Formal Checker の図の対応の書き方が本体の検査と食い違わない**（#1740）——`agents/formal-checker.md` の「図の対応」が `actions` に `skip` の行為を除くと言い、
-   `skip` に `actions` と重ねないと言い、手元の確かめに重なりを入れていること、定義のどの行も `skip` の行為を除かずに「全部の行為」（すべて・全て・全部の状態と行為の形も）を求めないこと
-   （#1740 の前の書き方・言い回しを変えた書き方・別の節に足した書き方で食い違うと言う陽性対照つき）。見るのは決めた語句と言い回しの形だけで、判定役がそのとおりに書くかは見ない。
+   `skip` に `actions` と重ねないと言い、手元の確かめに重なりを入れていること、定義のどの文も（節を限らず、文ごとに）`skip` の行為を除かずに「（全部・すべて・全て）の…行為」の語順で全部の行為を求めないこと
+   （#1740 の前の書き方・`actions` の項を書き換えた書き方・別の節に足した書き方・除外の語句のある行の別の文に足した書き方で食い違うと言う陽性対照つき）。
+   見るのは決めた語句とその語順だけで、「行為の全部に」「どの行為にも」のような語順・意味を逆にした括弧は見ない。判定役がそのとおりに書くかも見ない。
 
 **このテストは実環境を触らない。** 試料はすべて一時ディレクトリに書く。
 
@@ -1576,7 +1577,8 @@ TLC_MUTATIONS: list[tuple[str, str, str, str]] = [
 ]
 
 
-# 「全部の行為」「すべての行為」「全ての行為」「全部の状態と行為」の形（間に 8 文字まで）
+# 「全部の行為」「すべての行為」「全ての行為」「全部の状態と行為」の語順だけ（間に 8 文字まで）。
+# 「行為の全部に」「どの行為にも」のような語順は見ない（2 パス目の R2-4——テストの docstring の 9 もそう書く）
 ALL_ACTIONS = re.compile(r"(全部|すべて|全て)の.{0,8}行為")
 # その行が `skip` の行為を除くと名指しているか（「`skip` に入れた行為を除く」「`skip` に入れた行為のほか」）
 SKIP_EXCLUDED = re.compile(r"`skip` に入れた行為(を除く|のほか)")
@@ -1594,10 +1596,12 @@ def view_doc_problems(checker: str, source: str) -> list[str]:
         problems.append(f"`actions` の項が 1 つでない（{len(actions)} 個）")
     elif "`skip` に入れた行為を除く" not in actions[0]:
         problems.append(f"`actions` の項が `skip` の行為を除くと言わない: {actions[0]!r}")
-    # 節を限らず、行為の全部に言葉・`actions` を求める行は、`skip` の行為を除くと名指す（「手元で確かめてから書く」の形を含む。1 パス目の CR1・CR2）
+    # 節を限らず、行為の全部に言葉・`actions` を求める文は、同じ文で `skip` の行為を除くと名指す（「手元で確かめてから書く」の形を含む。1 パス目の CR1・CR2）。
+    # 見る単位は行ではなく文（`。` まで）——長い 1 行の別の文の除外の語句で通さない（2 パス目の R2-2）
     for line in checker.splitlines():
-        if ALL_ACTIONS.search(line) and not SKIP_EXCLUDED.search(line):
-            problems.append(f"`skip` の行為を除かずに全部の行為を求める行: {line.strip()[:80]!r}")
+        for sentence in re.split(r"(?<=。)", line):
+            if ALL_ACTIONS.search(sentence) and not SKIP_EXCLUDED.search(sentence):
+                problems.append(f"`skip` の行為を除かずに全部の行為を求める文: {sentence.strip()[:80]!r}")
     if "`actions` に書いた行為は入れない" not in skip:
         problems.append("`skip` の項が `actions` と重ねないことを言わない")
     if "`actions` の鍵と `skip` に同じ行為が無いこと" not in section:
@@ -1687,12 +1691,21 @@ def main() -> int:
         # 陽性対照（1 パス目の CR1・CR2）: 言い回しを変えた・別の節に足した・確かめの文を戻した書き方も食い違うと言う
         variants = {
             "actions をすべての行為に": checker.replace("**`skip` に入れた行為を除く**全部の行為に書く。", "すべての行為に書く（`skip` の行為も）。"),
-            "別の節に全部の行為": checker.replace("## 保存したモデルを渡されたら", "全ての行為に `actions` の言葉を書いておく。\n\n## 保存したモデルを渡されたら", 1),
+            # 「図の対応」の外の節（「報告の形」の前——「狭いパスで呼ばれたら」の節の最後）に足す（2 パス目の R2-1）
+            "別の節に全ての行為": checker.replace("\n## 報告の形", "\n全ての行為に `actions` の言葉を書いておく。\n\n## 報告の形", 1),
+            # `actions` の項は残したまま、別の節に「すべての行為」を足す——`ALL_ACTIONS` の `すべて` の枝だけで赤になる（2 パス目の R2-3）
+            "別の節にすべての行為": checker.replace("\n## 報告の形", "\nすべての行為に `actions` の言葉を書く。\n\n## 報告の形", 1),
+            # 除外の語句のある長い 1 行に、除外しない文を足す（2 パス目の R2-2）
+            "同じ行の別の文に全部の行為": checker.replace("報告に「重ねていない」と書くだけで済ませない）。", "報告に「重ねていない」と書くだけで済ませない）。最後に全部の行為に `actions` の言葉があることを確かめます。", 1),
             "確かめを全部の状態と行為に戻す": checker.replace("出た状態グラフの全部の状態に言葉が当たること、`skip` に入れた行為のほかの全部の行為に言葉が当たること（`skip` の行為には言葉を当てない）、",
                                                  "出た状態グラフの全部の状態と行為に言葉が当たることと、"),
         }
         for label, variant in variants.items():
             check(f"陽性対照: {label}", variant != checker and bool(view_doc_problems(variant, source)), "崩せていないか、食い違うと言わない")
+        for label in ("別の節に全ての行為", "別の節にすべての行為"):
+            outside = variants[label].split("## 図の対応", 1)[1].split("\n## ", 1)[1]
+            check(f"陽性対照の置き場所: {label} は「図の対応」の節の外に足した", ("の行為に `actions` の言葉を書" in outside)
+                  and "の行為に `actions` の言葉を書" not in variants[label].split("## 図の対応", 1)[1].split("\n## ", 1)[0])
 
         print("片付け（#1594）")
         for i, name in enumerate(SPECIAL):
