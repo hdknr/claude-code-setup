@@ -25,6 +25,8 @@
 
 8. **呼び方に `-workers auto` があっても最初の反例の経路が揺れない**（#1602）——偽の TLC は、最後の `-workers` が 1・最後の `-fp` が 0 でなければ反例の並びを走らせるたびにずらす。
    同じモデルを 2 回描いて同じ図になり、偽の TLC が受けた最後の値が `1`・`0` であることを見る。
+9. **Formal Checker の図の対応の書き方が本体の検査と食い違わない**（#1740）——`agents/formal-checker.md` の「図の対応」が `actions` に `skip` の行為を除くと言い、
+   `skip` に `actions` と重ねないと言い、手元の確かめに重なりを入れていること（#1740 の前の書き方で食い違うと言う陽性対照つき）。文面を読むだけで、判定役がそのとおりに書くかは見ない。
 
 **このテストは実環境を触らない。** 試料はすべて一時ディレクトリに書く。
 
@@ -1011,6 +1013,8 @@ CASES: dict[str, tuple] = {
                 "言葉の無い行為", []),
     "破る状態と破らない状態をまとめる": (f"TLC の呼び方: {CALL}\n", target(controls=("OrderBroken",), view=VIEW_ORDER_MERGED | {"skip": ["Pay"]}),
                             ["--controls"], 1, "同じ言葉にまとめている", []),
+    "actions と skip に同じ行為（#1740）": (f"TLC の呼び方: {CALL}\n", target(view=VIEW_ORDER_MERGED | {"actions": {**VIEW_ORDER_MERGED["actions"], "Pay": "支払う"}}),
+                                   ["--out", OUT], 1, "actions と skip に同じ行為がある: ['Pay']", []),
     "skip が別の状態へ移る": (f"TLC の呼び方: {CALL}\n", target(view=bad_view(actions={"Submit": "申請する", "Pay": "支払う", "Cancel": "取り消す"},
                                                                 skip=["Ship"])), [], 1, "別の状態へ移る", []),
     "使えない文字": (f"TLC の呼び方: {CALL}\n", target(view=bad_view(actions={**VIEW_ORDER["actions"], "Pay": "支払う: 全額"})), [], 1,
@@ -1497,6 +1501,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
      "            return label\n    return \" \".join(f\"{k}={v}\" for k, v in state.items())", "対応に無い状態"),
     ("言葉の無い行為を名前のまま描く", "        if action not in actions:\n            raise Stop(EXIT_UNDRAWABLE",
      "        if action not in actions:\n            actions[action] = action\n        if False:\n            raise Stop(EXIT_UNDRAWABLE", "対応に無い行為"),
+    ("actions と skip に同じ行為があっても通す", "    if set(skip) & set(named):", "    if False:", "actions と skip に同じ行為（#1740）"),
     ("skip が別の状態へ移っても消す", "            if labels[a] != labels[b]:", "            if False:", "skip が別の状態へ移る"),
     ("印を付けない", "    bad_nodes = {walk[-1][1] for walk in walks}", "    bad_nodes = set()", "陽性対照に印と経路（受入基準 2）"),
     ("-continue を渡さない", '{tlc.for_trace(call)} -continue -dump dot,actionlabels', '{tlc.for_trace(call)} -dump dot,actionlabels', "本体の反例が 3 つ"),
@@ -1568,6 +1573,27 @@ TLC_MUTATIONS: list[tuple[str, str, str, str]] = [
 ]
 
 
+def view_doc_problems(checker: str, source: str) -> list[str]:
+    """Formal Checker の「図の対応」の `actions`・`skip` の書き方が、本体の検査（重ねると 1）と食い違わないか（#1740）。"""
+    problems = []
+    if "## 図の対応" not in checker:
+        return ["formal-checker.md に「図の対応」の節が無い"]
+    section = checker.split("## 図の対応", 1)[1].split("\n## ", 1)[0]
+    actions = [line for line in section.splitlines() if line.startswith("- **`actions`**")]
+    skip = section.split("- **`skip`**", 1)[1].split("\n- ", 1)[0] if "- **`skip`**" in section else ""
+    if len(actions) != 1:
+        problems.append(f"`actions` の項が 1 つでない（{len(actions)} 個）")
+    elif "全部の行為" in actions[0] and "`skip` に入れた行為を除く" not in actions[0]:
+        problems.append(f"`actions` の項が `skip` の行為を除かずに全部の行為を求める: {actions[0]!r}")
+    if "`actions` に書いた行為は入れない" not in skip:
+        problems.append("`skip` の項が `actions` と重ねないことを言わない")
+    if "`actions` の鍵と `skip` に同じ行為が無いこと" not in section:
+        problems.append("手元で確かめることに `actions` と `skip` の重なりが無い")
+    if "| `skip` | （任意）描かない行為の名前の配列（終わった後の `Done` のような、同じ状態に戻る行為）。`actions` と重ねない |" not in source:
+        problems.append("本体の docstring の対応の表が `actions` と重ねないことを言わない")
+    return problems
+
+
 def guard_rows(source: str) -> int:
     block = source.split("**守ること**:", 1)[1].split("**守らないもの**", 1)[0]
     return sum(1 for line in block.splitlines() if line.startswith("| ") and not line.startswith("| 守ること") and "---" not in line)
@@ -1635,6 +1661,16 @@ def main() -> int:
         check("突き合わせの陽性対照: 印を外した図", bool(compare(good.replace("⚠ ", ""), "OrderBroken", VIEW_ORDER, False)))
         check("突き合わせの陽性対照: 経路の番号を外した図", bool(compare(re.sub(r": [0-9・]+\. ", ": ", good), "OrderBroken", VIEW_ORDER, False)))
         print(f"  {len(CASES)} 件 OK（突き合わせの陽性対照 3 件）")
+
+        print("Formal Checker の図の対応の書き方（#1740）")
+        checker = (SCRIPTS.parent / "agents" / "formal-checker.md").read_text(encoding="utf-8")
+        problems = view_doc_problems(checker, source)
+        check("formal-checker.md の actions・skip の書き方が本体の検査と食い違わない", not problems, "・".join(problems))
+        # 陽性対照: #1740 の前の書き方（skip を除かずに「全部の行為に書く」・重ねないと言わない）は食い違うと言う
+        old_checker = checker.replace("**`skip` に入れた行為を除く**全部の行為に書く。", "全部の行為に書く。")
+        old_checker = re.sub(r"\n  \*\*`actions` に書いた行為は入れない\*\*[^\n]*", "", old_checker)
+        check("陽性対照: #1740 の前の書き方は食い違うと言う", old_checker != checker and len(view_doc_problems(old_checker, source)) >= 2,
+              "・".join(view_doc_problems(old_checker, source)))
 
         print("片付け（#1594）")
         for i, name in enumerate(SPECIAL):
