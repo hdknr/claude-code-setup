@@ -31,7 +31,7 @@
 画面の見出しと項目と遷移の差分の印（変わっていない画面に無いこと）・未回答の注記・消したものを選ぶと理由が出ること・未反映の行が説明の欄に出ること（試料は前の版からと
 基準の時点からの差分を両方持つ正本）。道具が無ければ 3 で終わる（回せなかったことを緑にしない）。
 
-**このテストは実環境を触らない。** 試料はすべて一時ディレクトリに書き、`HOME` を一時ディレクトリにし、`CLAUDE_CONFIG_DIR`・`SCREEN_SPEC_SPEC_LOOP` を外す。
+**このテストは実環境を触らない。** 試料はすべて一時ディレクトリに書き、`HOME` を一時ディレクトリにし、`CLAUDE_CONFIG_DIR`・`SCREEN_SPEC_SPEC_LOOP`・`SPEC_PROFILE_CLONE` を外す。
 Chrome も一時のプロファイルで起こす。
 
 **変異テストを含む**（CI で回す部分）。本体を 1 箇所ずつ壊し、**名指しした試料が期待どおりでなくなること**を確かめる。
@@ -226,12 +226,15 @@ ADDED_MARK = "足した列の目印-1606"  # 外部の profile・デザインシ
 EXT_DS_SETTINGS = "項目,値\n画面IDの接頭辞,S-\nprofile,未設定\n外部の profile,org/guide org v1\nデザインシステム,org/guide acme-ds release-v1\n"
 
 
-def added_columns(settings: str, screens: bool = True) -> dict[str, str]:
-    """画面の表に外部の profile が足した列（レイアウト）、項目の表の最後にデザインシステムの 部品 を足した案件（v1・v2 とも。#1606）。clone は置かない——モックは読まない。"""
+def added_columns(settings: str, screens: bool = True, items: bool = True) -> dict[str, str]:
+    """画面の表に外部の profile が足した列（レイアウト）、項目の表の最後にデザインシステムの 部品 を足した案件（v1・v2 とも。#1606）。clone は置かない——
+    見出し行は読まずに受け付けるが、デザインシステムを名指した案件は描画キットを読めずに 4 で止まる（#1614。描くことは test-build-mock-design.py が見る）。
+    `items=False` なら項目の表に 部品 を足さない（外部の profile だけを名指した案件）。"""
     def tail(text: str, column: str) -> str:
         return "\n".join(line + ("," + (ADDED_MARK if i else column) if line else "") for i, line in enumerate(text.split("\n")))
-    extra = {"docs/v1/requirements/screens/settings.csv": settings,
-             "docs/v1/" + DATA + "screen-items.csv": tail(V1_ITEMS, "部品"), "docs/v2/" + DATA + "screen-items.csv": tail(V2_ITEMS, "部品")}
+    extra = {"docs/v1/requirements/screens/settings.csv": settings}
+    if items:
+        extra.update({"docs/v1/" + DATA + "screen-items.csv": tail(V1_ITEMS, "部品"), "docs/v2/" + DATA + "screen-items.csv": tail(V2_ITEMS, "部品")})
     if screens:
         extra.update({"docs/v1/" + DATA + "screens.csv": tail(V1_SCREENS, "レイアウト"), "docs/v2/" + DATA + "screens.csv": tail(V2_SCREENS, "レイアウト")})
     return with_(base_files(), extra)
@@ -269,9 +272,13 @@ CASES: list[tuple[str, dict, object, list[str], int, str | None, str]] = [
         "docs/v2/" + DATA + "transitions.csv": "\n".join(line + ("," + ("別タブ" if i else "種類") if line else "")
                                                          for i, line in enumerate(V2_TRANSITIONS.split("\n")))}),
      "git", [], 0, "build/mock/v2/index.html", "書いた:"),
-    # 外部の profile とデザインシステムが足した列のある案件（#1606）——断らず、足した列を埋め込まない
-    ("added-columns", added_columns(EXT_DS_SETTINGS), "git", [], 0, "build/mock/v2/index.html", "書いた:"),
+    # 外部の profile とデザインシステムが足した列のある案件（#1606）——見出し行は断らないが、デザインシステムを名指した案件は描画キットを読む（#1614）。
+    # clone を置かないので 4（書かない）——見出し行で断ると 1 になる（陽性対照は下の変異）
+    ("added-columns", added_columns(EXT_DS_SETTINGS), "git", [], 4, None, "を読めない"),
     ("added-columns-design-only", added_columns("項目,値\n画面IDの接頭辞,S-\nprofile,未設定\nデザインシステム,org/guide acme-ds release-v1\n", screens=False),
+     "git", [], 4, None, "を読めない"),
+    # 外部の profile だけを名指した案件——外部の profile は読まずに受け付け、足した列を埋め込まずに作る
+    ("added-columns-external-only", added_columns("項目,値\n画面IDの接頭辞,S-\nprofile,未設定\n外部の profile,org/guide org v1\n", items=False),
      "git", [], 0, "build/mock/v2/index.html", "書いた:"),
     ("added-columns-not-named", added_columns("項目,値\n画面IDの接頭辞,S-\nprofile,未設定\n"), "git", [], 1, None, "見出し行が決まり"),
     ("added-columns-design-only-extra-screens", added_columns("項目,値\n画面IDの接頭辞,S-\nprofile,未設定\nデザインシステム,org/guide acme-ds release-v1\n"),
@@ -414,7 +421,7 @@ def run_one(plugin: Path, sibling: Path, case_dir: Path, case) -> dict:
     repo = make_repo(case_dir, files, how)
     home = case_dir / "home"
     home.mkdir()
-    env = {k: v for k, v in os.environ.items() if k not in ("CLAUDE_CONFIG_DIR", "SCREEN_SPEC_SPEC_LOOP")}
+    env = {k: v for k, v in os.environ.items() if k not in ("CLAUDE_CONFIG_DIR", "SCREEN_SPEC_SPEC_LOOP", "SPEC_PROFILE_CLONE")}
     env["HOME"] = str(home)
     script = plugin / "scripts" / TARGET
     extra: list[str] = []
@@ -724,7 +731,7 @@ def run_cases(plugin: Path, sibling: Path, work: Path, only: str | None = None) 
 
 # (名前, 壊す前, 壊した後, 殺す試料)
 MUTATIONS: list[tuple[str, str, str, str]] = [
-    ("見出しに見た目の注記を出さない", "。{html.escape(APPEARANCE_NOTE)}</span>", "</span>", "good"),
+    ("見出しに見た目の注記を出さない", "。{html.escape(note)}</span>", "</span>", "good"),
     ("D- を外さない", "        if not self.internal.search(value):\n            return value\n",
      "        return value\n", "good"),
     ("版の中の描き方で止めない", "    if forbidden:\n", "    if False:\n", "renderers-in-version"),
@@ -733,7 +740,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("両方に在っても止めない", "    if len(found) == 2:\n", "    if False:\n", "renderers-in-both"),
     ("--upto より後の版の描き方を見ない", "    forbidden = forbidden_renderers(versions)\n",
      "    forbidden = forbidden_renderers(versions[:number])\n", "renderers-in-later-version"),
-    ("許可の外の列も埋め込む", "for column in SHOWN[name] if column in row}", "for column in row}", "path-column"),
+    ("許可の外の列も埋め込む", "for column in SHOWN[name] + (added or {}).get(name, []) if column in row}", "for column in row}", "path-column"),
     ("</script を閉じない形にしない", '    return re.sub(r"<(/script|!--)", lambda m: "<\\\\" + m.group(1), text, flags=re.IGNORECASE)\n',
      "    return text\n", "good"),
     ("--upto を無視する", "    number = upto or len(versions)\n", "    number = len(versions)\n", "upto-1"),
@@ -749,7 +756,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("足した列を受け付けない", "        if not screens_check.header_accepts(path, whole.headers[path], profile, *named):\n",
      "        if whole.headers[path] != expected:\n", "added-columns"),
     ("外部の profile の名指しを見ない", "named = (checker.named(whole, screens_check.EXTERNAL_KEY), checker.named(whole, screens_check.DESIGN_KEY))",
-     "named = (False, checker.named(whole, screens_check.DESIGN_KEY))", "added-columns"),
+     "named = (False, checker.named(whole, screens_check.DESIGN_KEY))", "added-columns-external-only"),
     ("デザインシステムの名指しを見ない", "named = (checker.named(whole, screens_check.EXTERNAL_KEY), checker.named(whole, screens_check.DESIGN_KEY))",
      "named = (checker.named(whole, screens_check.EXTERNAL_KEY), False)", "added-columns-design-only"),
     ("名指さなくても足した列を受け付ける", "named = (checker.named(whole, screens_check.EXTERNAL_KEY), checker.named(whole, screens_check.DESIGN_KEY))",
@@ -774,7 +781,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("未反映と未回答を取り違える", "    return UNREFLECTED\n", "    return UNANSWERED\n", "good"),
     ("未回答の注記を出さない", "               for key, row in whole.tables[path].items() if any(n in unanswered for n in numbers.of(row, shared_only=True))}",
      "               for key, row in whole.tables[path].items() if False}", "good"),
-    ("内部の番号だけの変更にも印を付ける", "            if change.status == changed_status and shown_row(name, change.before, sharer) == shown_row(name, change.after, sharer):\n",
+    ("内部の番号だけの変更にも印を付ける", "            if change.status == changed_status and shown_row(name, change.before, sharer, added) == shown_row(name, change.after, sharer, added):\n",
      "            if False:\n", "good"),
     ("基準の時点の理由を作業中の版の removed.csv だけから読む", "        for _, root in versions[max(used, 1) - 1:number]:\n",
      "        for _, root in versions[number - 1:number]:\n", "since-v3"),
