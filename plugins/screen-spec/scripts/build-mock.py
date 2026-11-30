@@ -28,7 +28,8 @@ usage: python3 build-mock.py <docs ディレクトリ> [--upto <n>] [--since <�
 終了コード:
 
 - 0: 書いた
-- 1: 決まりに反する——重ね合わせ（基準の時点の重ね合わせを含む）が spec-loop の決まりに反する・3 つの表が揃っていない・見出し行が決まりと違う・描き方のファイルが版の中に在る。書かない
+- 1: 決まりに反する——重ね合わせ（基準の時点の重ね合わせを含む）が spec-loop の決まりに反する・3 つの表が揃っていない・見出し行が決まりと違う
+  （外部の profile・デザインシステムを名指した案件は、それらが足しうる列を後ろに受け付ける——`check-screens.py` の `header_accepts`。#1606）・描き方のファイルが版の中に在る。書かない
 - 2: 判定していない——引数の誤り・`docs` が無い・`--upto` の版が無い・`--since` を解決できない（git の外・その時点に `docs` が無い）・読めない・書けない・想定外の例外
 - 4: 検査の前に止めた——spec-loop が見つからない・spec-loop の版が読めない・対応の範囲の外（`check-screens.py` と同じ）
 
@@ -38,7 +39,8 @@ usage: python3 build-mock.py <docs ディレクトリ> [--upto <n>] [--since <�
 - 外を指す読み込み（`<script src>`・`<link>`・`<img>`・`url(`）を書かない
 - 版・表の出どころ・生成器の版・描き方のファイルのコミットを HTML に書く（見える文字と `<meta>`）
 - 描き方のファイルが版の中に在れば 1 で止めて書かない（`--upto` より後の版でも）
-- 許可した列のほかを埋め込まない。どのセルからも `D-` の番号を外す
+- 許可した列のほかを埋め込まない。どのセルからも `D-` の番号を外す。外部の profile・デザインシステムが足した列（`部品` など）も埋め込まない
+- 外部の profile・デザインシステムを名指した案件では、見出し行の後ろの足した列を受け付け、それらを読まない（手元の clone を求めない）。どちらも名指さなければ、見出し行が決まりの列と違えば今までどおり 1
 - 書くのは出力の 1 ファイルだけ（正本・spec-loop・screen-spec を書かない。`__pycache__` も、正本の git の index も書かない——`--no-optional-locks`）
 - 埋め込む JSON と描き方の JS が `</script` で HTML を閉じない。描き方のファイルは 1 つずつ別の `<script>` に置く（構文の誤りがほかを巻き込まない）
 - 表の遷移は、きっかけの項目の種類（ボタン・一覧・表示・入力・一覧の列）に依らずモックの上で押せる。タブの中のタブは道筋のタブを選ぶ
@@ -392,12 +394,15 @@ def build(docs: Path, upto: int | None, spec_loop: Path, spec_loop_version: str,
     missing = [p for p in screens_check.TABLES if p not in whole.headers]
     if missing:
         raise Refused("画面の表が揃っていない（3 つの表を置く）: " + "、".join(missing))
-    # 案件の profile の列（`references/profiles.md`）を足した見出し行で照らす。読めない・誤った profile なら決まりの列だけ（検査が違反を出す）
+    # 案件の profile の列（`references/profiles.md`）を足した見出し行で照らす。読めない・誤った profile なら決まりの列だけ（検査が違反を出す）。
+    # 外部の profile・デザインシステムを名指した案件は、それらが足した列を後ろに受け付ける——読まずに判定する（手元の clone の無い CI でも作る。
+    # 足した列は埋め込まない——`SHOWN` に無い。`references/mock.md` の「共有の層だけを出す」）
     profile = checker.read_profile(whole)
     extra = screens_check.PROFILES[profile]["columns"] if profile in screens_check.PROFILES else {}
+    named = (checker.named(whole, screens_check.EXTERNAL_KEY), checker.named(whole, screens_check.DESIGN_KEY))
     for path in screens_check.TABLES:
         expected = screens_check.COLUMNS[path] + extra.get(path, [])
-        if whole.headers[path] != expected:
+        if not screens_check.header_accepts(path, whole.headers[path], profile, *named):
             raise Refused(f"{path}: 見出し行が決まり（{','.join(expected)}）と違う: {','.join(whole.headers[path])}")
 
     sharer = Sharer(checker.qa)

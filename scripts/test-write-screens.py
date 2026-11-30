@@ -17,6 +17,8 @@ spec-loop のスクリプトを読み込むので、一時ディレクトリに 
 4. **雛形が `references/prose.md` の「雛形」に合う**（節の名前と順・印・未決定の印と Q&A の番号と「決定」「確定」が無い・差し込み）。崩すと落ちることも見る。
 5. **本体の定数が `references/tables.md` の原本と一致する**（写しのずれ。崩すと落ちることも見る）。
 6. **リポジトリの外で単体で動く**——どの実行も `python3 -I`。spec-loop を隣に置かない形（`--spec-loop`）も当てる。
+10. **デザインシステムと足した列（#1606）**——`init --design-system` → `add` → `check-screens.py` が 0（部品の `名前` と `ID` で 0、語彙の外で 1）、読めなければ `init` が 4 で何も書かない、
+   外部の profile が足した列のある案件で `add` が足した列のセルを空で置いて 0（周の前は 3——変異が陽性対照）、名指さない案件の余分な列は今までどおり 3。
 7. **profile（#1094）**——`init --profile web-spa` → `add --path` の直後に検査が 0（表の見出し行に profile の列・共通仕様と仕様書に profile の節）。
    `--path` の要る・要らない・形、`未設定` の案件で `--path` を受けないこと、profile の節の雛形（`profiles/web-spa/`）が決まりに合うこと（崩すと落ちることも見る）。
 8. **基盤の profile から引く初期値（#1460）**——基盤の profile（`shared/platform/settings.csv`）の画面の層の `重ねる先` があれば、引数を省いた `init` が
@@ -132,6 +134,17 @@ def guide(profile: str = GUIDE_PROFILE) -> dict[str, dict[str, str]]:
 
 
 EXT_SETTINGS = "項目,値\n画面IDの接頭辞,S-\nprofile,web-spa\n外部の profile,org/guide org v1\n"
+
+# ---- デザインシステム（#1606）。索引（層 部品）を同じ org/guide のリポジトリの spec-profile/acme-ds/ に置き、タグ release-v1 で名指す
+DS_VALUE = "org/guide acme-ds release-v1"
+DS_FILES = {"spec-profile/acme-ds/profile.csv": "層,形式の版,ファイル,重ねる先\n部品,1,components.csv,\n",
+            "spec-profile/acme-ds/components.csv": "ID,要約,リンク,名前,項目の種類\nCMP-001,ボタン,,Button,ボタン\nCMP-002,データの表,,DataTable,一覧\n"}
+DS_ITEM = "I-001,S-001,上,1,受注日,表示,受注した日,,,,,,,業務ルール: 担当者が受注を探す,{}\n"
+DS_V1_ITEMS = "番号,画面ID,まとまり,並び順,項目名,種類,中身,例,必須,入力チェック,エラーメッセージ,並び替え,絞り込み,根拠,部品\nI-001,S-001,操作,1,新規,ボタン,,,,,,,,業務,Button\n"
+
+
+def ds_guide() -> dict[str, dict[str, str]]:
+    return {"guide": {"release-v1": DS_FILES}}
 EXT_S_HEAD = S_HEAD.replace(",根拠\n", ",根拠,パス,レイアウト\n")
 EXT_T_HEAD = T_HEAD.replace(",根拠\n", ",根拠,種類,備考\n")
 BASE_INITIAL = "init の初期値（--profile と --external を省いたとき）: profile web-spa、外部の profile org/guide org v1"
@@ -152,6 +165,11 @@ PROFILE_HINT = f"——init の引数を省いても、同じ外部の profile �
 PROFILE_INIT = f"——同じ外部の profile を --external で明示して渡しても止まる（{PROFILE_ADVICE}）——書いていない"
 GUIDE_LABEL = "外部の profile org/guide の org（タグ v1） を読めない: "
 BASE_LABEL = "基盤の profile org/guide の org（タグ v1） を読めない: "
+
+
+DS_WITH_GUIDE = {"guide": {"v1": {**guide()["guide"]["v1"], **DS_FILES}, "release-v1": {**guide()["guide"]["v1"], **DS_FILES}}}
+DS_COMPONENT_LAYOUT = GUIDE_LAYOUT + "C-1,部品の列,docs/guide.md#画面,列,screen-items.csv,部品,,\n"
+DS_WITH_COMPONENT_GUIDE = {"guide": {t: {**guide()["guide"]["v1"], f"{GUIDE_DIR}/screens/layout.csv": DS_COMPONENT_LAYOUT, **DS_FILES} for t in ("v1", "release-v1")}}
 
 
 def dead_end(name: str, profile: str, reason: str, broken_profile_csv: bool = False) -> tuple:
@@ -282,10 +300,12 @@ CASES: list[tuple] = [
      {SD + "settings.csv": EXT_SETTINGS, SD + "data/screens.csv": EXT_S_HEAD, SD + "data/transitions.csv": EXT_T_HEAD,
       SD + "data/screen-items.csv": I_HEAD.replace(",根拠\n", ",根拠\n"), SD + "common.md": "\n## 実現方式: web-spa\n",
       SD + "templates/spec.md": "\n## 実現方式: web-spa\n"}, guide()),
+    # #1606: 外部の profile が足した列のある案件で add が断らず、足した列のセルを空で置く（周の前は 3 で断っていた——下の変異「足した列を受け付けない」が陽性対照）
     ("base-names-screen-then-add", {"v1": DIR, PLATFORM: PLATFORM_SETTINGS}, [
         (["init"], 0, "外部の profile: org/guide org v1"),
-        (add(path="/orders"), 3, "見出し行が決まり"),
-    ], (0, "違反 0 件"), INIT_FILES, {}, guide()),
+        (add(path="/orders"), 0, "画面ID: S-001"),
+    ], (0, "違反 0 件・必須の欄が空 0 件・未決定 0 件"), INIT_FILES + added("S-001")[1:],
+     {SD + "data/screens.csv": "S-001,受注一覧,top,,担当者,下書き,,受注を探す,一覧と絞り込み,,,S-001.md,業務ルール: 担当者が受注を探す,/orders,\n"}, guide()),
     ("base-no-screen-layer", {"v1": DIR, PLATFORM: PLATFORM_SETTINGS}, [
         (["hint"], 0, "に層 画面 が無い（画面の profile を名指していない）"),
         (["init"], 0, "画面IDの接頭辞: S-、profile: 未設定）"),
@@ -394,6 +414,46 @@ CASES: list[tuple] = [
     ], None, [], {}, guide(GUIDE_PROFILE.replace("画面,1,", "画面,2,"))),
     ("base-alone", {"v1": DIR, PLATFORM: PLATFORM_SETTINGS}, [(["init", "<alone>"], 0, "外部の profile: org/guide org v1")], None, INIT_FILES,
      {SD + "settings.csv": EXT_SETTINGS}, guide()),
+    # ---- デザインシステム（#1606）
+    ("ds-init-add-check", {"v1": DIR}, [
+        (["init", "--design-system", DS_VALUE], 0, f"デザインシステム: {DS_VALUE}"),
+        (add(), 0, "画面ID: S-001"),
+        (["<edit>", SD + "data/screen-items.csv", ",根拠,部品\n", ",根拠,部品\n" + DS_ITEM.format("Button")], 0, ""),
+    ], (0, "違反 0 件・必須の欄が空 0 件・未決定 0 件・警告 0 件"), [f for f in INIT_FILES if not f.endswith("screen-items.csv")] + added("S-001")[1:],
+     {SD + "settings.csv": SETTINGS + f"デザインシステム,{DS_VALUE}\n", SD + "data/screen-items.csv": I_HEAD.replace(",根拠\n", ",根拠,部品\n"),
+      SD + "data/screens.csv": S_HEAD}, ds_guide()),
+    ("ds-init-add-check-id", {"v1": DIR}, [
+        (["init", "--design-system", DS_VALUE], 0, ""), (add(), 0, ""),
+        (["<edit>", SD + "data/screen-items.csv", ",根拠,部品\n", ",根拠,部品\n" + DS_ITEM.format("CMP-002")], 0, ""),
+    ], (0, "違反 0 件・必須の欄が空 0 件・未決定 0 件"), None, {}, ds_guide()),
+    ("ds-init-add-check-outside", {"v1": DIR}, [
+        (["init", "--design-system", DS_VALUE], 0, ""), (add(), 0, ""),
+        (["<edit>", SD + "data/screen-items.csv", ",根拠,部品\n", ",根拠,部品\n" + DS_ITEM.format("DataGrid")], 0, ""),
+    ], (1, "I-001 部品: 'DataGrid' は デザインシステム org/guide の acme-ds（タグ release-v1） の部品（ID か名前）に無い"), None, {}, ds_guide()),
+    ("ds-init-unreadable", {"v1": DIR}, [(["init", "--design-system", "org/guide acme-ds release-v9"], 4, "タグ release-v9 が無い")], None, [], {}, ds_guide()),
+    ("ds-init-no-layer", {"v1": DIR}, [(["init", "--design-system", "org/guide other release-v1"], 4, "デザインシステム org/guide の other（タグ release-v1） を読めない")],
+     None, [], {}, ds_guide()),
+    ("ds-init-bad-form", {"v1": DIR}, [(["init", "--design-system", "acme-ds"], 2, "--design-system 'acme-ds' は")], None, [], {}),
+    ("ds-init-none", {"v1": DIR}, [(["init", "--design-system", "なし"], 0, "画面IDの接頭辞: S-、profile: 未設定）")], (0, "違反 0 件"), INIT_FILES,
+     {SD + "settings.csv": SETTINGS, SD + "data/screen-items.csv": I_HEAD}),
+    ("ds-init-with-external", {"v1": DIR}, [
+        (["init", "--profile", "web-spa", "--external", "org/guide org v1", "--design-system", DS_VALUE], 0, f"外部の profile: org/guide org v1、デザインシステム: {DS_VALUE}"),
+        (add(path="/orders"), 0, "画面ID: S-001"),
+    ], (0, "違反 0 件・必須の欄が空 0 件・未決定 0 件"), INIT_FILES + added("S-001")[1:],
+     {SD + "settings.csv": EXT_SETTINGS + f"デザインシステム,{DS_VALUE}\n", SD + "data/screen-items.csv": I_HEAD.replace(",根拠\n", ",根拠,部品\n"),
+      SD + "data/screens.csv": EXT_S_HEAD}, DS_WITH_GUIDE),
+    ("ds-init-external-adds-component", {"v1": DIR}, [
+        (["init", "--profile", "web-spa", "--external", "org/guide org v1", "--design-system", DS_VALUE], 4, "外部の profile が screen-items.csv に列 部品 を足していて"),
+    ], None, [], {}, DS_WITH_COMPONENT_GUIDE),
+    ("ds-add-extra-screens-column", {**V1_TWO, SD + "settings.csv": SETTINGS + f"デザインシステム,{DS_VALUE}\n",
+                                     SD + "data/screen-items.csv": DS_V1_ITEMS,
+                                     SD + "data/screens.csv": V1_TWO[SD + "data/screens.csv"].replace(",根拠\n", ",根拠,レイアウト\n").replace(",業務\n", ",業務,\n")},
+     [(add("設定", "setting"), 3, "data/screens.csv:1: 見出し行が決まり")], None, [], {}),
+    ("ds-add-items-without-component", {**V1_TWO, SD + "settings.csv": SETTINGS + f"デザインシステム,{DS_VALUE}\n"},
+     [(add("設定", "setting"), 3, "data/screen-items.csv:1: 見出し行が決まり")], None, [], {}),
+    ("ds-add-not-named", {**V1_TWO, SD + "data/screen-items.csv": DS_V1_ITEMS}, [(add("設定", "setting"), 3, "data/screen-items.csv:1: 見出し行が決まり")], None, [], {}),
+    ("ds-add-named", {**V1_TWO, SD + "settings.csv": SETTINGS + f"デザインシステム,{DS_VALUE}\n", SD + "data/screen-items.csv": DS_V1_ITEMS},
+     [(add("設定", "setting"), 0, "画面ID: S-003")], None, added("S-003"), {SD + "data/screens.csv": "S-003,設定,setting,,担当者,下書き,"}),
 ]
 
 
@@ -798,6 +858,22 @@ REFERENCE_MUTATIONS = [
 
 # (名前, 壊す前, 壊した後, 殺す試料)
 MUTATIONS: list[tuple[str, str, str, str]] = [
+    # ---- #1606: 足した列を受け付ける・デザインシステムを書く
+    ("足した列を受け付けない", "        if not checks.header_accepts(path, docs.whole.headers[path], profile, *named):\n",
+     "        if docs.whole.headers[path] != columns(path, profile):\n", "base-names-screen-then-add"),
+    ("外部の profile の名指しを見ない", "named = (bool(settings.get(EXTERNAL_KEY)), bool(settings.get(DESIGN_KEY)))",
+     "named = (False, bool(settings.get(DESIGN_KEY)))", "base-names-screen-then-add"),
+    ("デザインシステムの名指しを見ない", "named = (bool(settings.get(EXTERNAL_KEY)), bool(settings.get(DESIGN_KEY)))",
+     "named = (bool(settings.get(EXTERNAL_KEY)), False)", "ds-init-add-check"),
+    ("名指さなくても足した列を受け付ける", "named = (bool(settings.get(EXTERNAL_KEY)), bool(settings.get(DESIGN_KEY)))", "named = (True, True)", "ds-add-not-named"),
+    ("足した列を空で置かない", "    header = docs.whole.headers[checks.SCREENS]  #", "    header = columns(checks.SCREENS, profile)  #", "base-names-screen-then-add"),
+    ("デザインシステムの行を書かない", "    settings += [[DESIGN_KEY, \" \".join(design_setting)]] if design_setting else []\n", "", "ds-init-add-check"),
+    ("デザインシステムを読まずに書く", "design = checker.load_design(*design_setting) if design_setting else None",
+     "design = checks.Design(*design_setting, \"\") if design_setting else None", "ds-init-unreadable"),
+    ("デザインシステムの部品の列を足さない", "added = checks.added_columns(checker.load_external(*external).columns if external else None, design)",
+     "added = checks.added_columns(checker.load_external(*external).columns if external else None, None)", "ds-init-add-check"),
+    ("外部の profile の足す列を読まない（デザインシステムのとき）", "added = checks.added_columns(checker.load_external(*external).columns if external else None, design)",
+     "added = checks.added_columns(None, design)", "ds-init-with-external"),
     ("最大の番号の次でなく最大を採る", "max(numbers, default=0) + 1", "max(numbers, default=0)", "numbering-v2-removed"),
     ("項目と遷移の表の鍵を数えない", "            for path in checks.TABLES:\n                file = root / path",
      "            for path in checks.TABLES[:1]:\n                file = root / path", "numbering-avoids-item-keys"),
@@ -814,7 +890,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("Q&A の番号の形を見ない", "    if any(shape.fullmatch(sample) for shape in (qa.NUMBER, qa.INTERNAL_NUMBER)):", "    if False:", "prefix-looks-like-qa"),
     ("未決定の印を見ない", "    if docs.design.spec_exit.find_markers(sample):", "    if False:", "prefix-has-marker"),
     ("書けない置き場所を書く前に見ない", "        if blocked:\n", "        if False:\n", "place-blocked-writes-nothing"),
-    ("表の見出し行を見ない", "        if docs.whole.headers[path] != columns(path, profile):", "        if False:", "bad-header-refused"),
+    ("表の見出し行を見ない", "        if not checks.header_accepts(path, docs.whole.headers[path], profile, *named):", "        if False:", "bad-header-refused"),
     ("書く前に符号にしない", "            data = {path: text.encode(\"utf-8\") for path, text in files.items()}", "            data = {path: text for path, text in files.items()}", "unencodable-keeps-table"),
     ("成果物の表の番号と重ねてよい", "    if prefix in taken:", "    if False:", "prefix-collides-feature"),
     ("profile を確かめない", "    if profile != UNSET and (profile not in profiles() or profile not in checks.PROFILES):", "    if False:", "unknown-profile"),
@@ -834,7 +910,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("未設定でパスを受ける", "    elif path_value:\n        raise ValueError(f\"profile が", "    elif False:\n        raise ValueError(f\"profile が", "unset-add-with-path"),
     ("設定の知らない profile を通す", "    if profile != UNSET and profile not in checks.PROFILES:\n        raise Refused", "    if False:\n        raise Refused",
      "settings-unknown-profile"),
-    ("見出し行を profile の列なしで比べる", "        if docs.whole.headers[path] != columns(path, profile):", "        if docs.whole.headers[path] != checks.COLUMNS[path]:",
+    ("見出し行を profile の列なしで比べる", "header_accepts(path, docs.whole.headers[path], profile, *named)", "header_accepts(path, docs.whole.headers[path], None, *named)",
      "web-spa-init-add"),
     ("spec-loop の版を確かめない", "        shown = checks.check_version(spec_loop)", "        shown = '?'", "spec-loop-out-of-range"),
     ("版が無いのを見ない", "            if not self.versions.find_versions(docs, []):", "            if False:", "no-version"),
@@ -848,7 +924,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("基盤の profile の重ねる先を profile にしない", "    return row.base, (repo, name, tag), f\"画面は",
      "    return UNSET, (repo, name, tag), f\"画面は", "base-names-screen"),
     ("外部の profile を settings.csv に書かない", "+ ([[EXTERNAL_KEY, \" \".join(external)]] if external else [])", "", "base-names-screen"),
-    ("外部の profile の足す列を見出し行に入れない", "        added = checker.load_external(*external).columns", "        added = {}", "base-names-screen"),
+    ("外部の profile の足す列を見出し行に入れない", "checker.load_external(*external).columns if external else None, design)", "None, design)", "base-names-screen"),
     ("足す列を transitions.csv に入れない", "files = {path: table(columns(path, profile) + added.get(path, []), []) for path in checks.TABLES}",
      "files = {path: table(columns(path, profile) + (added.get(path, []) if path == checks.SCREENS else []), []) for path in checks.TABLES}", "base-names-screen"),
     ("hint が初期値を出さない", "        print(f\"init の初期値（--profile と --external を省いたとき）", "        print(f\"init の初期値（--profile を省いたとき）", "base-names-screen"),

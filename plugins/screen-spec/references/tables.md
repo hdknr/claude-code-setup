@@ -1,7 +1,7 @@
 # 画面・項目・遷移の表
 
 画面の仕様は、表（画面・項目・遷移の 3 つの CSV）と散文の仕様書の組み合わせで持つ。この文書は表の形と、`scripts/check-screens.py` が表に当てる検査の原本である
-（散文の仕様書の決まりは `references/prose.md`、実現方式の profile は `references/profiles.md`、spec-loop との境目は `references/spec-loop.md`）。
+（散文の仕様書の決まりは `references/prose.md`、実現方式の profile は `references/profiles.md`、デザインシステムは `references/design-system.md`、spec-loop との境目は `references/spec-loop.md`）。
 検査の本体の定数はこの文書の写しで、写しがずれていないかは、このプラグインを置いているリポジトリ（hdknr/claude-code-setup）のテスト test-check-screens.py が突き合わせる。
 
 ## 置き場所
@@ -40,6 +40,7 @@ requirements/screens/
 | `画面IDの接頭辞` | `add` が採る画面ID の頭。英大文字で始まり、英大文字と数字が続き、`-` で終わる（`S-`・`SCR-`）。spec-loop の成果物の表の番号の頭（`F-` など）と重ねず、画面ID が Q&A の番号の形（`Q-`・`D-`）や未決定の印（`TBD-`・`TODO-`）にならないもの | `S-` |
 | `profile` | 実現方式の profile の名前（このプラグインの `profiles/` にあるもの。`references/profiles.md`）か `未設定` | `未設定` |
 | `外部の profile` | 組み込みの profile の上に重ねる外部の profile。`<持ち主>/<リポジトリ> <名前> <タグ>` を空白で区切って書く（案件に 1 つまで。`references/profiles.md` の「外部の profile」） | 行を置かない（外部の profile を使わない）。基盤の profile が画面の profile を名指せばそれ（下の項） |
+| `デザインシステム` | 項目の部品を照らすデザインシステム。`<持ち主>/<リポジトリ> <名前> <タグ>` を空白で区切って書く（案件に 1 つまで。タグは `release-v<n>`。`references/design-system.md`） | 行を置かない（デザインシステムを使わない） |
 
 - **基盤の profile が画面の profile を名指せば、それが `profile` と `外部の profile` の初期値になる**——`init` の `--profile` と `--external` を両方省いたとき（#1460）。
   基盤の profile は platform-spec の案件の設定（重ねた全体の `shared/platform/settings.csv`）が名指す外部の profile で、名指しはそのタグの時点の `profile.csv` の層 `画面` の `重ねる先`
@@ -47,7 +48,7 @@ requirements/screens/
 - 基盤の profile が無い・名指しが無いときの `profile` の初期値は、`init` のスキルが spec-loop の基盤要件（`shared/infra.csv`）のフロントエンドの行（`項目` が `frontend`・`フロントエンド`）から推す。
   どちらの初期値も、`init` のスキルが利用者に確かめて決める（`hint` が材料を出す）。
   profile を選ぶと、表の見出し行に profile の列が入り、仕様書と共通仕様に profile の節が要る（`references/profiles.md`）。**profile は表を置く最初の版で決める**——見出し行は版の間で変えない。
-- 検査（`check-screens.py`）は設定のうち `profile` と `外部の profile` を読む（設定が無ければ `未設定` で、外部の profile は使わない）——画面ID が接頭辞で始まるかは見ない（手で置いた画面ID を止めない）。
+- 検査（`check-screens.py`）は設定のうち `profile` と `外部の profile` と `デザインシステム` を読む（設定が無ければ `未設定` で、外部の profile とデザインシステムは使わない）——画面ID が接頭辞で始まるかは見ない（手で置いた画面ID を止めない）。
 
 ## `init` と `add`
 
@@ -55,12 +56,15 @@ requirements/screens/
 profile を選べば、表の見出し行に profile の列を入れ、`common.md` と `templates/spec.md` の末尾に profile の節の雛形（このプラグインの `profiles/<profile>/`）を足す。
 外部の profile（`--external <持ち主>/<リポジトリ> <名前> <タグ>`。`なし` なら書かない）を選べば、`settings.csv` に `外部の profile` の行を書き、外部の profile が足す列を見出し行の profile の列の後ろに入れる
 （読めない・`profile` に重ねられなければ書かない。`references/profiles.md` の「外部の profile」）。2 つを省いたときの初期値は上の「案件ごとの設定」。
+デザインシステム（`--design-system <持ち主>/<リポジトリ> <名前> <タグ>`。省くか `なし` にすれば行を置かない）を選べば、`settings.csv` に `デザインシステム` の行を書き、`screen-items.csv` の見出し行の最後に `部品` を入れる
+（読めなければ書かない。`references/design-system.md` の「`init`」）。
 重ねた全体か作業中の版にどれか 1 つでも在れば、何も書かない。版が 1 つも無ければ何も書かない（版を作るのは spec-loop）。
 
 **`add`**（`write-screens.py add`）は、画面を 1 つ足す。足すものは次の 3 つで、**項目と遷移の行は足さない**（ボタンと遷移は画面の中身で、利用者と決めて表に足す）。
 
 - 画面の表の 1 行——作業中の版の `screens.csv` に足す（無ければ見出し行と一緒に置く）。`ステータス` は `下書き`、`仕様書` は `<画面ID>.md`。ほかの列は引数のまま。
-  profile の列のうち、web-spa の `パス` は引数で渡す（種別が `tab`・`dialog` でなければ要る）。
+  profile の列のうち、web-spa の `パス` は引数で渡す（種別が `tab`・`dialog` でなければ要る）。外部の profile が足した列のセルは空で置く
+  （見出し行は、設定が外部の profile かデザインシステムを名指すときだけ、それらが足した列を受け付ける——`references/design-system.md` の「見出し行」）。
 - 仕様書 `<画面ID>.md`——重ねた全体の `templates/spec.md`（案件の雛形）から作る。無ければこのプラグインの雛形（`templates/spec.md`）に profile の節の雛形を足して作る。雛形の決まりは `references/prose.md` の「雛形」。
 - ワイヤーフレーム `wireframes/<画面ID>.drawio`——このプラグインの雛形（画面の枠と、画面ID と画面名の見出しだけ）から作る。書き出し（`.svg`）は spec-loop の `render-diagrams.py`。
 
@@ -77,7 +81,8 @@ profile を選べば、表の見出し行に profile の列を入れ、`common.m
 - 未決定のセルには spec-loop の未決定の印（`TBD`・`TODO`・`未定`・`要確認`）と、その件の Q&A の番号を書く（例: `未定（Q-R-012）`）。印のあるセルは値の決まりに当てない。
   `⚠️` は MkDocs で見せる飾りで、印の代わりにならない（`⚠️` だけのセルは警告する）。印に添えた Q&A の番号も、Q&A 表に在ること（`根拠` と同じく照らす）。
 - 下の表の「空でよい」が「いいえ」の列を空にすると「必須の欄が空」になる（要る情報がまだ無い）。
-- profile を選んだ案件では、下の列の後ろに profile の列が続く（列と値の決まりは `references/profiles.md`）。
+- profile を選んだ案件では、下の列の後ろに profile の列が続く（列と値の決まりは `references/profiles.md`）。外部の profile を名指した案件では、その後ろに外部の profile が足す列が続く。
+- デザインシステムを名指した案件では、`screen-items.csv` の最後に列 `部品` が続く（値はデザインシステムの部品の `ID` か `名前`。空でよい。`references/design-system.md` の「項目の部品」）。
 
 ## 画面（`screens.csv`）
 
@@ -173,6 +178,7 @@ v1〜v<n>（省略すると作業中の版まで）を spec-loop の重ね方で
 | 散文 | `references/prose.md` のとおり | — | — |
 | profile | 設定の `profile` がこのプラグインの profile でも `未設定` でもない・profile の列の値（`references/profiles.md`）・仕様書と共通仕様の profile の節（無い・2 つある・仕様書の末尾にない・小見出しが無い・空・理由の無い `N/A`） | — | — |
 | 外部の profile | 設定の `外部の profile` の行の形（3 つの値・1 行まで）・語彙の外の値・種別の既定と違う値で `根拠` に Q&A の番号が無い・外部の profile が足した列の無い見出し行（`references/profiles.md` の「外部の profile」） | — | — |
+| デザインシステム | 設定の `デザインシステム` の行の形（3 つの値・1 行まで）・`部品` の列の無い見出し行・項目の `部品` がデザインシステムの部品の `ID` でも `名前` でもない（`references/design-system.md`） | — | タグが `release-v<n>` の形でない |
 
 - 未決定の印の判定は spec-loop の `check-spec-exit.py` の `find_markers` を、Q&A の番号の形は spec-loop の `check-qa-csv.py` を読み込む（写さない）。
   `N/A。実現方式が未定` は伏せてから印を探す（`references/profiles.md` の「方式が未定のとき」）。
@@ -190,4 +196,4 @@ v1〜v<n>（省略すると作業中の版まで）を spec-loop の重ね方で
 | 1 | 違反がある（未決定も併せて出す）。重ね合わせが決まりに反する（spec-loop の重ね方の違反）ときも 1 |
 | 3 | 違反は無いが、未決定の印か必須の欄の空がある |
 | 2 | 判定していない——引数の誤り・`docs` が無い・読めない・想定外の例外 |
-| 4 | 検査の前に止めた——spec-loop が見つからない・spec-loop の版が対応の範囲の外（`references/spec-loop.md`）・設定が名指した外部の profile を読めないか決まりに合わない（`references/profiles.md` の「外部の profile」の「読めないとき」） |
+| 4 | 検査の前に止めた——spec-loop が見つからない・spec-loop の版が対応の範囲の外（`references/spec-loop.md`）・設定が名指した外部の profile を読めないか決まりに合わない（`references/profiles.md` の「外部の profile」の「読めないとき」）・設定が名指したデザインシステムを読めない（`references/design-system.md` の「読めないとき」） |

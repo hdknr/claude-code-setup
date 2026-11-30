@@ -5,8 +5,8 @@ description: "spec-loop の正本リポジトリに、画面設計書の置き�
 
 # init スキル
 
-<!-- skill-version: 0.13.1 -->
-> **このスキルの版: 0.13.1**（プラグイン `screen-spec`）。
+<!-- skill-version: 0.14.0 -->
+> **このスキルの版: 0.14.0**（プラグイン `screen-spec`）。
 > 手元で読まれている版がリポジトリの最新より古いなら、
 > `/plugin marketplace update` → `/plugin update screen-spec@claude-code-setup` の順に実行し、
 > Claude Code を再起動する（[#63](https://github.com/hdknr/claude-code-setup/issues/63)）。
@@ -20,7 +20,7 @@ spec-loop の正本リポジトリに、画面設計書の置き場所を用意�
 ## 決まり
 
 **置き場所・3 つの表・案件ごとの設定は `../../references/tables.md`、仕様書と共通仕様の雛形の決まりは `../../references/prose.md`、
-実現方式の profile は `../../references/profiles.md`、spec-loop との境目は `../../references/spec-loop.md` を正とする**（このスキルと同じプラグインの中にある）。
+実現方式の profile は `../../references/profiles.md`、デザインシステムは `../../references/design-system.md`、spec-loop との境目は `../../references/spec-loop.md` を正とする**（このスキルと同じプラグインの中にある）。
 
 ## 守ること
 
@@ -56,17 +56,21 @@ python3 <このスキルの base ディレクトリ>/../../scripts/write-screens
   外部の profile を直してタグを付け、基盤の profile の設定のタグをそれにしてから `hint` を走らせ直す（設定は `shared/` に在るので 2 つの承認を取り直すことになり、基盤の層もそのタグの時点で読むことになる——訊くときに添える）・
   `shared/` を触らずに、直したタグを行の案内のとおり `--external "<リポジトリ> <名前> <新しいタグ>"` で明示して手順 3 で渡す（外部の profile を直してタグを付けるのは利用者）・
   行の案内のとおり外部の profile を `なし` にする（どちらも `--profile` は行が名指す profile。`profile.csv` の行は `重ねる先` を読めないので `<画面の profile>` と出る——このプラグインにある profile の一覧から、上の推し方で利用者に選ばせる）。
+- **デザインシステム**: 項目にどの部品を使うかをデザインシステムの部品の語彙で照らすかを `AskUserQuestion` で訊く（`../../references/design-system.md`）。
+  選択肢は「名指さない」と、利用者が挙げたデザインシステム（`<持ち主>/<リポジトリ> <名前> <タグ>`。タグはリリースした版の `release-v<n>`）。**推測で名指さない**——
+  利用者が挙げなければ「名指さない」（`なし`）。名指すと `screen-items.csv` の見出し行の最後に `部品` の列が入り、**表を置く最初の版で決まり、後の版で名指しを足す・外すことはできない**ことも添えて訊く
+  （タグを別のリリースに変えるのは後の版でもできる）。手元の clone の行（`外部の profile の clone:`）が無ければ、それも利用者に置いてもらう。
 - **画面IDの接頭辞**: 既定は `S-`。案件ですでに使っている画面ID の形があれば、それに合わせるかを `AskUserQuestion` で訊く。
   形は英大文字で始まり英大文字と数字が続き `-` で終わる（`../../references/tables.md` の「案件ごとの設定」）。
 
 ### 3. 置く
 
 ```bash
-python3 <このスキルの base ディレクトリ>/../../scripts/write-screens.py init <docs> --prefix <接頭辞> --profile <profile> --external "<持ち主>/<リポジトリ> <名前> <タグ>"
+python3 <このスキルの base ディレクトリ>/../../scripts/write-screens.py init <docs> --prefix <接頭辞> --profile <profile> --external "<持ち主>/<リポジトリ> <名前> <タグ>" --design-system "<持ち主>/<リポジトリ> <名前> <タグ>"
 ```
 
-外部の profile を使わないなら `--external なし`。終了コードと意味はスクリプトの docstring を正とする。**0 以外なら、何も書かれていない**——出力を利用者に見せて止まる
-（3: 置き済み・版が無い、4: 外部の profile を読めない・`profile` に重ねられない）。
+外部の profile を使わないなら `--external なし`、デザインシステムを名指さないなら `--design-system なし`。終了コードと意味はスクリプトの docstring を正とする。**0 以外なら、何も書かれていない**——出力を利用者に見せて止まる
+（3: 置き済み・版が無い、4: 外部の profile を読めない・`profile` に重ねられない・デザインシステムを読めない）。
 
 ### 4. 確かめる
 

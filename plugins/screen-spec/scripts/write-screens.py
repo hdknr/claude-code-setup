@@ -2,7 +2,8 @@
 """screen-spec の `init`・`add` のスキルが呼ぶ機械の部分——画面の表と雛形を正本の作業中の版に置く。
 
 usage: python3 write-screens.py hint <docs ディレクトリ> [--spec-loop <spec-loop のプラグインの根>]
-       python3 write-screens.py init <docs ディレクトリ> [--prefix <画面IDの接頭辞>] [--profile <profile>] [--external <外部の profile>|なし] [--spec-loop <…>]
+       python3 write-screens.py init <docs ディレクトリ> [--prefix <画面IDの接頭辞>] [--profile <profile>] [--external <外部の profile>|なし]
+                                     [--design-system <デザインシステム>|なし] [--spec-loop <…>]
        python3 write-screens.py add <docs ディレクトリ> --name <画面名> --kind <種別> --user <主たる利用者> --purpose <目的と背景>
                                     --can <できること> --basis <根拠> [--parent <画面ID>] [--features <機能>] [--reports <帳票>]
                                      [--refs <参考資料>] [--path <パス>] [--spec-loop <…>]
@@ -16,8 +17,10 @@ usage: python3 write-screens.py hint <docs ディレクトリ> [--spec-loop <spe
   外部の profile が足す列を見出し行に入れる（`--external なし` なら書かない）。
   **`--profile` と `--external` を両方省いたときの初期値は、基盤の profile の画面の層の `重ねる先`**（名指しがあれば `profile` はそれ・外部の profile は同じ束。
   基盤の profile が無い・名指しが無ければ今までどおり `未設定`・外部の profile なし。決まりは `references/profiles.md` の「基盤の profile から引く初期値」）。
+  `--design-system <持ち主>/<リポジトリ> <名前> <タグ>` でデザインシステムを `settings.csv` に書き、`screen-items.csv` の見出し行の最後に `部品` を入れる（#1606。省くか `なし` なら書かない。
+  基盤の profile からは引かない。決まりは `references/design-system.md`）。
 - `add`: 画面ID を採番し、作業中の版の画面の表に 1 行足し、仕様書（`<画面ID>.md`）とワイヤーフレーム（`wireframes/<画面ID>.drawio`）の雛形を置く。
-  profile の列のうち `パス`（web-spa）は `--path` で渡す。
+  profile の列のうち `パス`（web-spa）は `--path` で渡す。外部の profile・デザインシステムが足した列のセルは空で置く。
 - `mkdocs`: このプラグインの MkDocs のフック（`templates/mkdocs/screen_spec_pages.py`）を、spec-loop の `init-mkdocs.py --hook` で正本（`docs` の親）に登録する（#1098）。
   書くのは spec-loop の `init-mkdocs.py`（`mkdocs.yml` が無ければ spec-loop の雛形も写す。在るファイルは変えない。`mkdocs.yml` は書き換えない）。
   決まりは `references/mkdocs.md`。
@@ -36,7 +39,7 @@ spec-loop の決まりは spec-loop のスクリプトを読み込む——版�
 - 2: 引数の誤り・`docs` が無い・読めない・想定外の例外——書かない（`mkdocs` は spec-loop の `init-mkdocs.py` が 0 以外で終わったときも 2）
 - 3: 今の正本の状態では書けない——版が無い、`init` は置き済み、`add` は `init` の前・設定が読めない・同じ名前の仕様書かワイヤーフレームが在る。書かない
 - 4: spec-loop が見つからない・版が対応の範囲の外（`check-screens.py` と同じ）——書かない。
-  `init` が書く外部の profile を読めない・決まりに合わない（`check-screens.py` と同じ）、引数を省いた `init` で基盤の profile から初期値を決められない
+  `init` が書く外部の profile・デザインシステムを読めない・決まりに合わない（`check-screens.py` と同じ）、引数を省いた `init` で基盤の profile から初期値を決められない
   （設定の形が違う・spec-loop に `external-profile.py` が無い・clone が見つからない・タグが無い・`profile.csv` が読めない・`重ねる先` がこのプラグインの profile でない・
   名指した画面の層の行が決まりに合わない——このときは止めた理由に、同じ外部の profile を明示しても止まることと進める案内を添える。#1582）——書かない
 
@@ -70,6 +73,10 @@ spec-loop の決まりは spec-loop のスクリプトを読み込む——版�
   `profile.csv` の中身の欠陥では `重ねる先` が読めないので、案内の `--profile` は `<画面の profile>` と書く。
   読めないとき（設定の形・clone・タグ・`profile.csv` がその時点に無い・形式の版が上限と同じか上・`重ねる先`・行に写せない形）は今までどおり「読めない（…）」と出す
 - `init` が外部の profile を書くときは、`check-screens.py` と同じ読み方（`load_external`）で読み、足す列を見出し行の profile の列の後ろに宣言の順で入れる（読めなければ 4）
+- `init` がデザインシステムを書くときは、`check-screens.py` と同じ読み方（`load_design`）で読めることを確かめ、`screen-items.csv` の見出し行の最後に `部品` を入れる（読めなければ 4。
+  外部の profile が `screen-items.csv` に `部品` を足していれば 4）。`--design-system` を省けば書かない（基盤の profile からは引かない）
+- `add` は、設定が外部の profile かデザインシステムを名指すときだけ、core＋profile の列の後ろの列を受け付け（デザインシステムなら `screen-items.csv` の最後が `部品`。`check-screens.py` の `header_accepts`）、
+  画面の表の足した列のセルを空で置く。外部の profile とデザインシステムは読まない（足した列の名前と中身は `add` のスキルが書いた後に走らせる検査が見る）。どちらも名指さなければ、見出し行が決まりの列と違えば今までどおり断る
 - platform-spec のファイルを読み込まない（基盤の profile の設定の項目名は写し、値は spec-loop の `external-profile.py` が読む）
 
 **守らないもの**:
@@ -83,7 +90,7 @@ spec-loop の決まりは spec-loop のスクリプトを読み込む——版�
 | **書いている途中の失敗**（ディスクが一杯・権限など） | 置き場所の形（途中がファイル・置き場所がディレクトリ）は書く前に確かめて 3 で止めるが、ほかの失敗では書いた分が残る。書いたものは 1 つずつ出力に名指しする |
 | **profile の選び直し** | `init` で選んだ profile は表の見出し行に入る。後の版で変えると spec-loop の重ね方が止める（`references/profiles.md` の「選び方」） |
 | **基盤の profile の設定の値の形の全部**（タグの名前に使える形・`.`・`..` の名前・ほかの項目） | platform-spec の `check-infra-profile.py` が見る。ここは 3 つの項目が 1 行ずつ値つきで在ることと、`外部の profile` の行に写せる形（`<持ち主>/<名前>`・空白なし）だけを見て、ほかは spec-loop の `external-profile.py` が読むときに判定する |
-| **外部の profile の足した列を `add` が知ること** | `add` は見出し行が決まり（core＋profile の列）と違えば断る（`references/profiles.md` の「足す列と見出し行」） |
+| **外部の profile が足した列の名前が、その外部の profile の宣言と合うか**（`add` のとき） | `add` は外部の profile を読まない（手元の clone を求めない）。名前と順は検査が見る（`references/design-system.md` の「見出し行」） |
 """
 
 from __future__ import annotations
@@ -135,6 +142,7 @@ FRONTEND = ("frontend", "フロントエンド")  # infra.csv の `項目` の�
 INFRA = "shared/infra.csv"
 EXTERNAL_KEY = checks.EXTERNAL_KEY
 EXTERNAL_NONE = "なし"  # `--external なし`——外部の profile を書かない（外部の profile の値は `/` を含むので重ならない）
+DESIGN_KEY = checks.DESIGN_KEY  # `--design-system`（#1606）。`なし` は EXTERNAL_NONE と同じ
 
 # ---- platform-spec の `references/infra-profile.md` の「案件の設定」の写し（#1460）。platform-spec は読み込まない——
 # このプラグインを置いているリポジトリのテストが platform-spec の `check-infra-profile.py` の定数と突き合わせる
@@ -427,18 +435,19 @@ def base_initial(docs: Docs) -> tuple[str, tuple[str, str, str] | None, str]:
     return row.base, (repo, name, tag), f"画面は {row.base} + 外部の profile {repo} {name} {tag}（{label} の層 {checks.EXTERNAL_LAYER} の 重ねる先）"
 
 
-def parse_external(value: str) -> tuple[str, str, str] | None:
-    """`--external` の値。`なし` なら None。形は `settings.csv` の `外部の profile` の行と同じ（`references/profiles.md`）。"""
+def parse_external(value: str, flag: str = "--external") -> tuple[str, str, str] | None:
+    """`--external`・`--design-system` の値。`なし` なら None。形は `settings.csv` の `外部の profile`・`デザインシステム` の行と同じ（`references/profiles.md`・`references/design-system.md`）。"""
     if value.strip() == EXTERNAL_NONE:
         return None
     parts = value.split()
     if len(parts) != 3 or not checks.EXTERNAL_REPO.fullmatch(parts[0]):
-        raise ValueError(f"--external {value!r} は `<持ち主>/<リポジトリ> <名前> <タグ>` の形か {EXTERNAL_NONE} でない")
+        raise ValueError(f"{flag} {value!r} は `<持ち主>/<リポジトリ> <名前> <タグ>` の形か {EXTERNAL_NONE} でない")
     return parts[0], parts[1], parts[2]
 
 
-def init(docs: Docs, prefix: str, profile_arg: str | None, external_arg: str | None = None) -> int:
+def init(docs: Docs, prefix: str, profile_arg: str | None, external_arg: str | None = None, design_arg: str | None = None) -> int:
     check_prefix(prefix, docs)
+    design_setting = None if design_arg is None else parse_external(design_arg, "--design-system")
     explicit = profile_arg is not None or external_arg is not None
     profile = UNSET if profile_arg is None else profile_arg
     external = None if external_arg is None else parse_external(external_arg)
@@ -453,17 +462,20 @@ def init(docs: Docs, prefix: str, profile_arg: str | None, external_arg: str | N
         if external:
             print(f"基盤の profile から初期値を引いた: {note}")
     added: dict[str, list[str]] = {}
-    if external:
+    if external or design_setting:
         checker = checks.Checker(docs.spec_loop, docs.docs, None)
         checker.profile = profile
-        added = checker.load_external(*external).columns
+        design = checker.load_design(*design_setting) if design_setting else None  # 読めなければ 4（検査と同じ読み方）
+        added = checks.added_columns(checker.load_external(*external).columns if external else None, design)
     files = {path: table(columns(path, profile) + added.get(path, []), []) for path in checks.TABLES}
     settings = [[PREFIX_KEY, prefix], [PROFILE_KEY, profile]] + ([[EXTERNAL_KEY, " ".join(external)]] if external else [])
+    settings += [[DESIGN_KEY, " ".join(design_setting)]] if design_setting else []
     files[SETTINGS] = table(SETTINGS_COLUMNS, settings)
     files[COMMON] = with_profile((TEMPLATES / "common.md").read_text(encoding="utf-8"), profile, "common.md")
     files[SPEC_TEMPLATE] = with_profile((TEMPLATES / "spec.md").read_text(encoding="utf-8"), profile, "spec.md")
     docs.write(files)
     shown = f"、外部の profile: {' '.join(external)}" if external else ""
+    shown += f"、デザインシステム: {' '.join(design_setting)}" if design_setting else ""
     print(f"版 v{docs.number} に置いた（画面IDの接頭辞: {prefix}、profile: {profile}{shown}）")
     return 0
 
@@ -476,8 +488,10 @@ def add(docs: Docs, values: dict[str, str]) -> int:
     profile = settings.get(PROFILE_KEY, UNSET) or UNSET
     if profile != UNSET and profile not in checks.PROFILES:
         raise Refused(f"{SETTINGS}: profile {profile!r} はこのプラグインに無い（あるもの: {'・'.join(checks.PROFILES)}。無ければ {UNSET}）")
+    # 外部の profile・デザインシステムが足した列は、名指したときだけ受け付ける——読まずに判定し、足した列の中身は検査が見る（references/design-system.md の「見出し行」）
+    named = (bool(settings.get(EXTERNAL_KEY)), bool(settings.get(DESIGN_KEY)))
     for path in checks.TABLES:
-        if docs.whole.headers[path] != columns(path, profile):
+        if not checks.header_accepts(path, docs.whole.headers[path], profile, *named):
             raise Refused(f"{path}:1: 見出し行が決まり（{','.join(columns(path, profile))}）と違う——直してから足す（references/tables.md）")
     try:
         prefix = check_prefix(settings.get(PREFIX_KEY, ""), docs)
@@ -523,7 +537,7 @@ def add(docs: Docs, values: dict[str, str]) -> int:
     if template is None:
         template = with_profile((TEMPLATES / "spec.md").read_text(encoding="utf-8"), profile, "spec.md")
     name = values["画面名"].strip()
-    header = columns(checks.SCREENS, profile)
+    header = docs.whole.headers[checks.SCREENS]  # 足した列も含む——足した列のセルは空で置く
     row = {column: "" for column in header}
     row.update({column: values[column].strip() for column in values if column in row})
     row.update({"画面ID": key, "ステータス": DRAFT, "仕様書": document})
@@ -585,7 +599,7 @@ def mkdocs(spec_loop: Path, docs_dir: Path) -> int:
 
 
 def usage() -> str:
-    return "\n".join(__doc__.splitlines()[2:8]) if __doc__ else f"usage: python3 {Path(__file__).name} …（-OO で docstring が無く、使い方を出せない）"
+    return "\n".join(__doc__.splitlines()[2:9]) if __doc__ else f"usage: python3 {Path(__file__).name} …（-OO で docstring が無く、使い方を出せない）"
 
 
 def main(argv: list[str]) -> int:
@@ -593,7 +607,7 @@ def main(argv: list[str]) -> int:
         if not argv or argv[0] not in ("hint", "init", "add", "mkdocs"):
             raise ValueError(usage())
         command = argv[0]
-        allowed = {"--spec-loop"} | ({"--prefix", "--profile", "--external"} if command == "init" else set(OPTIONS) if command == "add" else set())
+        allowed = {"--spec-loop"} | ({"--prefix", "--profile", "--external", "--design-system"} if command == "init" else set(OPTIONS) if command == "add" else set())
         positional, options = parse(argv[1:], allowed)
         if len(positional) != 1:
             raise ValueError(usage())
@@ -632,7 +646,7 @@ def main(argv: list[str]) -> int:
         if command == "hint":
             return hint(docs)
         if command == "init":
-            return init(docs, options.get("--prefix", DEFAULT_PREFIX), options.get("--profile"), options.get("--external"))
+            return init(docs, options.get("--prefix", DEFAULT_PREFIX), options.get("--profile"), options.get("--external"), options.get("--design-system"))
         return add(docs, {column: options.get(flag, "") for flag, column in OPTIONS.items()})
     except checks.Stop as e:
         print(f"止めた: {e}——書いていない", file=sys.stderr)

@@ -3,14 +3,15 @@
 
 usage: python3 check-screens.py <docs ディレクトリ> [--upto <n>] [--spec-loop <spec-loop のプラグインの根>]
 
-**決まりの正は `references/tables.md`・`references/prose.md`・`references/profiles.md`・`references/spec-loop.md` である**（このプラグインの中にある）。
+**決まりの正は `references/tables.md`・`references/prose.md`・`references/profiles.md`・`references/design-system.md`・`references/spec-loop.md` である**（このプラグインの中にある）。
 下の定数（表の置き場所・列・空でよい列・決まった値・入口の種別・散文の節・表を出す印・案件ごとの設定・profile の列と節と小見出し・
-方式が未定の言い回し・対応する spec-loop の版の範囲）はその写しで、
+方式が未定の言い回し・対応する spec-loop の版の範囲・デザインシステムの行と部品の層の形）はその写しで、
 **写しがずれていないかは、このプラグインを置いているリポジトリの `scripts/test-check-screens.py` が突き合わせる。**
 
 - **spec-loop の決まりを写さない**——版の重ね方は spec-loop の `merge-versions.py` の `merge`、Q&A の番号の形は `check-qa-csv.py`、
   未決定の印は `check-spec-exit.py` の `find_markers`、成果物の表の置き場所と番号の形は `check-design-csv.py` を読み込む。
-  外部の profile は、`settings.csv` が名指したときだけ `external-profile.py` を読み込む（#1458）。
+  外部の profile とデザインシステムは、`settings.csv` が名指したときだけ `external-profile.py` を読み込む（#1458・#1606）。
+  **design-system のスクリプトは読み込まない**——デザインシステムの索引は外部の profile の形なので、spec-loop の `external-profile.py` で読む。
 - **検査の前に spec-loop を見つけ、版が対応の範囲（`SPEC_LOOP_MIN` 以上 `SPEC_LOOP_BELOW` 未満）に入るかを確かめる**——外なら何も検査せずに 4。
   見つけ方は `references/spec-loop.md` の「spec-loop の見つけ方」（`find_spec_loop`）。
 - **ファイルを 1 つも書かない。Q&A の番号を振らない**——Q&A の番号を添えていない未決定の印と、外部の profile の既定の答え（#1459）は「起票の候補」として出すだけ。
@@ -23,7 +24,8 @@ usage: python3 check-screens.py <docs ディレクトリ> [--upto <n>] [--spec-l
 - 3: 違反は無いが、未決定の印か必須の欄の空がある
 - 2: 判定していない——引数の誤り・`docs` が無い・読めない・想定外の例外
 - 4: 検査の前に止めた——spec-loop が見つからない・spec-loop の版が読めない・対応の範囲の外。
-  `settings.csv` が名指した外部の profile を読めない・決まりに合わない（`references/profiles.md` の「外部の profile」）
+  `settings.csv` が名指した外部の profile を読めない・決まりに合わない（`references/profiles.md` の「外部の profile」）。
+  `settings.csv` が名指したデザインシステムを読めない・部品の層が決まりに合わない（`references/design-system.md`）
 
 **守ること**:
 
@@ -64,6 +66,12 @@ usage: python3 check-screens.py <docs ディレクトリ> [--upto <n>] [--spec-l
 - 既定の答え（#1459）: 画面の層の種類 `答え` の行を、組み込みの profile の「誰が決めるか」の起票する表で分けて起票の候補に出す——`shared/qa.csv` の部分は推奨（行の ID・要約・リンク）を付けた共有の候補、
   `spec/qa-dev.csv` の部分は既定を採った内部の候補。決める人が 2 人の項目は `値` が空なら両方、`利用者`・`開発者` ならその部分だけ
 - 既定の答えの候補を、その候補の Q&A 表（共有か内部）の行の `質問` に行の ID があれば出さない（もう一方の表の行は見ない）
+- デザインシステム（#1606）: `settings.csv` に `デザインシステム` の行が無ければ、部品の層を読まず、`screen-items.csv` に `部品` の列を求めない（名指す前と同じに検査する）
+- `デザインシステム` の行の形は `外部の profile` の行と同じに見る（2 つある・`<持ち主>/<リポジトリ> <名前> <タグ>` の形でなければ違反。空の行だけなら使わない）。タグが `release-v<n>` の形でなければ警告（止めない）
+- デザインシステムは spec-loop の `external-profile.py` で読む（探し方・タグの時点・形式の版の範囲を写さない）。読めない（spec-loop に `external-profile.py` が無い・clone・タグ・`profile.csv`・層 `部品` が無い・
+  形式の版が範囲の外・層の中身の欠陥）・層の先頭の 3 列の後ろが `名前,項目の種類` でなければ、検査の前に 4 で止める——デザインシステムを外して検査を続けない
+- デザインシステムを名指せば、`screen-items.csv` の見出し行の最後（外部の profile が足す列の後ろ）に `部品` を求める。外部の profile が `screen-items.csv` に `部品` を足していれば 4
+- 項目の `部品` の値が層の `ID` か `名前` のどれでもなければ違反にする（値はそのまま比べる。空・印のあるセルは当てない）
 - 既定の答えの候補に Q&A の番号を付けず、終了コードを変えない。出すのは表・項目・決める人・行の ID・要約・リンクだけで、リンク先を読まない
 - 種類 `答え` の行の `表` と `列` が組み込みの profile の誰が決めるかの項目でない・`要約` か `リンク` が空・`値` が空でも決める人でもない・同じ項目と部分の答えが 2 行・
   ID・`要約`・`リンク`・`表`・`列`・`値` に改行か制御文字（カテゴリ C と U+2028・U+2029）か Q&A の番号の形がある（出力の行を割る・振っていない番号を出す）なら 4。
@@ -89,6 +97,9 @@ usage: python3 check-screens.py <docs ディレクトリ> [--upto <n>] [--spec-l
 | **`screen-items.csv`・`transitions.csv` の決まった値の列（`種類`・`必須` など、`web-spa` の遷移の `種類`）の語彙が、決まった値と重なるか** | 照らすのは画面の表の `種別`・`ステータス` だけ（#1581 の範囲）。ほかの表の決まった値の列は、重ならない語彙でも検査の前には止めない |
 | **既定の答えをいつ起票したか・起票した Q&A の行の回答と状態** | 候補を消すのは、その表の `質問` に行の ID の文字列があるかだけで決める（ID が別の意味で書かれていても消える。`references/profiles.md` の「既定の答え」） |
 | **外部の profile のタグを付け直したとき・後の版で外部の profile を変えたとき** | 足す列が変われば見出し行の違反（1）になる。どのタグで表を置いたかは覚えない（`references/profiles.md` の「外部の profile」） |
+| **部品の `項目の種類` が項目の `種類` に合うか** | 照らすのは語彙（層の `ID` と `名前`）だけ（`references/design-system.md`）。部品で描けるかは使う側（UI プロファイル・モック）が決める |
+| **名指したタグが実際にリリースした版か**（`release-v<n>` の形のほかのことと、作業中の版のタグを付け直したとき） | 形だけを見て警告する。タグの由来は案件の側から決められない |
+| **デザインシステムの部品のリンク・本文**（`リンク` が切れているか） | spec-loop の `external-profile.py check` と design-system の `--check` が見る。ここは `ID`・`名前` だけを使う |
 """
 
 from __future__ import annotations
@@ -229,6 +240,46 @@ EXTERNAL_KINDS = (EXTERNAL_ADD, EXTERNAL_VOCAB, EXTERNAL_DEFAULT, EXTERNAL_ANSWE
 ANSWER_PLACES = {"仕様書": "screen", "共通仕様": "common"}  # 小見出しの項目の `表`
 LINE_BREAKING = ("Zl", "Zp")  # カテゴリ C のほかに出力の行を割る文字のカテゴリ（U+2028・U+2029）
 EXTERNAL_SCRIPT = "external-profile.py"  # spec-loop の scripts/ に在る共通の部分（読み込む——写さない）
+
+# ---- `references/design-system.md` の写し（#1606）。部品の層の形の作る側の原本は design-system の `references/outputs.md` の「索引」
+DESIGN_KEY = "デザインシステム"  # settings.csv の行。値は `<持ち主>/<リポジトリ> <名前> <タグ>`（外部の profile の行と同じ形）
+DESIGN_LAYER = "部品"
+DESIGN_RANGE = ("1", "2")  # 形式の版。下限を含み、上限を含まない
+DESIGN_COLUMNS = ("名前", "項目の種類")  # 先頭の `ID,要約,リンク` の後ろ
+DESIGN_NAME = "名前"  # 部品の名前の列——項目の `部品` は層の `ID` かこの列の値
+COMPONENT_COLUMN = "部品"  # デザインシステムを名指した案件の screen-items.csv の最後の列
+RELEASE_TAG = re.compile(r"release-v[1-9][0-9]*")  # 名指すタグの形。外れれば警告（止めない）
+
+
+def header_accepts(path: str, header: list[str], profile: str | None, external: bool, design: bool) -> bool:
+    """見出し行が、core＋profile の列で始まり、後ろに名指したものが足しうる列だけを持つか（`references/design-system.md` の「見出し行」）。
+
+    `write-screens.py` の `add` と `build-mock.py`（MkDocs のフックも）が読み込む——外部の profile とデザインシステムを読まずに判定する（手元の clone の無い場所でも作れる）。
+    外部の profile を名指せば後ろの列を何でも受け、デザインシステムを名指せば `screen-items.csv` の最後に `部品` を求める。足した列の名前と中身はこの検査（`check`）が見る。
+    どちらも名指さなければ core＋profile の列と同じときだけ受ける（名指す前と同じ）。
+    """
+    base = COLUMNS[path] + (PROFILES[profile]["columns"].get(path, []) if profile in PROFILES else [])
+    if header[:len(base)] != base:
+        return False
+    rest = header[len(base):]
+    if design and path == ITEMS:
+        if not rest or rest[-1] != COMPONENT_COLUMN:
+            return False
+        rest = rest[:-1]
+    return external or not rest
+
+
+def added_columns(external: dict[str, list[str]] | None, design) -> dict[str, list[str]]:
+    """core＋profile の列の後ろに足す列——外部の profile が足す列（宣言の順）と、デザインシステムを名指せば `screen-items.csv` の最後の `部品`。
+
+    外部の profile が `screen-items.csv` に `部品` を足していれば、同じ名前の列が 2 つになるので Stop（`check` と `write-screens.py` の `init` が使う）。
+    """
+    added = {path: list((external or {}).get(path, [])) for path in TABLES}
+    if design:
+        if COMPONENT_COLUMN in added[ITEMS]:
+            raise Stop(f"外部の profile が {ITEMS.rsplit('/', 1)[1]} に列 {COMPONENT_COLUMN} を足していて、{design.label} の列 {COMPONENT_COLUMN} と重なる")
+        added[ITEMS].append(COMPONENT_COLUMN)
+    return added
 
 
 def mask_undecided(text: str) -> str:
@@ -385,6 +436,22 @@ class External:
         return f"外部の profile {self.repo} の {self.name}（タグ {self.tag}）"
 
 
+class Design:
+    """デザインシステムの部品の層を、項目の `部品` の語彙に読み替えたもの（`references/design-system.md`。#1606）。"""
+
+    def __init__(self, repo: str, name: str, tag: str, source: str) -> None:
+        self.repo = repo
+        self.name = name
+        self.tag = tag
+        self.source = source
+        self.ids: set[str] = set()  # 層の `ID`（部品ID）
+        self.names: set[str] = set()  # 層の `名前`
+
+    @property
+    def label(self) -> str:
+        return f"デザインシステム {self.repo} の {self.name}（タグ {self.tag}）"
+
+
 class Checker:
     def __init__(self, spec_loop: Path, docs: Path, upto: int | None) -> None:
         scripts = spec_loop / "scripts"
@@ -530,14 +597,18 @@ class Checker:
         external = self.read_external(whole)
         if external is False:
             return self.finish()
+        design = self.read_design(whole)
+        if design is False:
+            return self.finish()
         extra = PROFILES[self.profile]["columns"] if self.profile in PROFILES else {}
-        added = external.columns if external else {}
+        added = added_columns(external.columns if external else None, design)
         self.columns = {path: COLUMNS[path] + extra.get(path, []) + added.get(path, []) for path in TABLES}
         for path in TABLES:
             if path not in whole.headers:
                 self.report.violations.append(f"{path}: 表が無い（3 つの表は揃えて置く。行が無くても見出し行は置く）")
             elif whole.headers[path] != self.columns[path]:
-                parts = ([f"profile {self.profile} の列"] if extra.get(path) else []) + ([f"{external.label} の列"] if added.get(path) else [])
+                parts = ([f"profile {self.profile} の列"] if extra.get(path) else []) + ([f"{external.label} の列"] if external and external.columns.get(path) else [])
+                parts += [f"{design.label} の列 {COMPONENT_COLUMN}"] if design and path == ITEMS else []
                 shown = f"決まり（{'・'.join(parts)}を足した）" if parts else "決まり"
                 self.report.violations.append(f"{path}:1: 見出し行が{shown}（{','.join(self.columns[path])}）と違う: {','.join(whole.headers[path])}")
         if self.report.violations:
@@ -565,32 +636,104 @@ class Checker:
         self.check_profile_cells(screens, transitions)
         if external:
             self.check_external(external, whole, {SCREENS: screens, ITEMS: items, TRANSITIONS: transitions})
+        if design:
+            self.check_design(design, items)
         self.check_prose(whole, screens)
         return self.finish()
 
     # ---- 外部の profile（`references/profiles.md` の「外部の profile」。#1458）
 
-    def external_setting(self, whole) -> tuple[str, str, str] | None | bool:
-        """`settings.csv` の `外部の profile` の行。無い・値が空なら None、形が違えば違反を出して False。"""
+    def named_setting(self, whole, key: str) -> tuple[str, str, str] | None | bool:
+        """`settings.csv` の `外部の profile`・`デザインシステム`（`key`）の行。無い・値が空なら None、形が違えば違反を出して False。"""
         text = self.text(whole, SETTINGS)
         if text is None:
             return None
         rows = list(csv.reader(io.StringIO(text, newline="")))  # 読めないことは read_profile が先に見ている
         if not rows or [cell.strip() for cell in rows[0]] != SETTINGS_COLUMNS:
             return None  # 見出し行の違反は read_profile が出している
-        values = [row[1].strip() if len(row) > 1 else "" for row in rows[1:] if row and row[0].strip() == EXTERNAL_KEY]
+        values = [row[1].strip() if len(row) > 1 else "" for row in rows[1:] if row and row[0].strip() == key]
         if not values:
             return None
         if len(values) >= 2 and any(values):  # 値のある行があれば、空の行も数える。空の行だけなら使わない（周の前と同じ）
-            self.report.violations.append(f"{SETTINGS} {EXTERNAL_KEY}: 行が {len(values)} つある（案件に 1 つまで）")
+            self.report.violations.append(f"{SETTINGS} {key}: 行が {len(values)} つある（案件に 1 つまで）")
             return False
         if not values[0]:
             return None
         parts = values[0].split()
         if len(parts) != 3 or not EXTERNAL_REPO.fullmatch(parts[0]):
-            self.report.violations.append(f"{SETTINGS} {EXTERNAL_KEY}: {values[0]!r} は `<持ち主>/<リポジトリ> <名前> <タグ>` の形でない")
+            self.report.violations.append(f"{SETTINGS} {key}: {values[0]!r} は `<持ち主>/<リポジトリ> <名前> <タグ>` の形でない")
             return False
         return parts[0], parts[1], parts[2]
+
+    def external_setting(self, whole) -> tuple[str, str, str] | None | bool:
+        return self.named_setting(whole, EXTERNAL_KEY)
+
+    def named(self, whole, key: str) -> bool:
+        """`settings.csv` に `key` の行が値つきで在るか——形は見ない（`add`・モックが `header_accepts` に渡す。形の違反は検査が出す）。"""
+        try:
+            text = self.text(whole, SETTINGS)
+            rows = list(csv.reader(io.StringIO(text or "", newline="")))
+        except (Unreadable, csv.Error):
+            return False
+        return any(len(row) > 1 and row[0].strip() == key and row[1].strip() for row in rows[1:])
+
+    def external_module(self, what: str):
+        """spec-loop の `external-profile.py`（外部の profile とデザインシステムを読む——写さない）。無い・読み込めなければ Stop。"""
+        path = self.scripts / EXTERNAL_SCRIPT
+        if not path.is_file():
+            raise Stop(f"{SETTINGS} が{what}名指しているが、spec-loop に {EXTERNAL_SCRIPT} が無い（spec-loop の版が古い）")
+        try:
+            return _load("spec_loop_external_profile", path)
+        except (OSError, SyntaxError, ImportError) as e:
+            raise Stop(f"{path}: 読み込めない（{e}）") from None
+
+    # ---- デザインシステム（`references/design-system.md`。#1606）
+
+    def read_design(self, whole) -> Design | None | bool:
+        """名指したデザインシステムの部品の層を読む。無ければ None、設定の形が違えば False（違反は出した）、読めなければ Stop。"""
+        setting = self.named_setting(whole, DESIGN_KEY)
+        if setting is None or setting is False:
+            return setting
+        design = self.load_design(*setting)
+        if not RELEASE_TAG.fullmatch(design.tag):
+            self.report.warnings.append(f"{SETTINGS} {DESIGN_KEY}: タグ {design.tag!r} は release-v<n> の形でない"
+                                        "（リリースした版を名指す——作業中の版は承認の前の中身）")
+        print(f"{design.label}（{design.source}）の部品で、項目の {COMPONENT_COLUMN} を照らす")
+        return design
+
+    def load_design(self, repo: str, name: str, tag: str) -> Design:
+        """名指したデザインシステムの索引の層 `部品` を読む。読めない・層の後ろの列が決まりと違えば Stop。
+
+        `settings.csv` の行に依らない——`write-screens.py` の `init` が、書く前に読めるかを確かめるためにも読み込む。
+        """
+        ext = self.external_module("デザインシステムを")
+        design = Design(repo, name, tag, "")
+        try:
+            clone, design.source = ext.find_clone(repo, project=self.docs.resolve().parent)
+            commit = ext.resolve_tag(clone, tag)
+            layer = ext.read_layer(clone, commit, name, DESIGN_LAYER, *DESIGN_RANGE)
+            heads = [next(csv.reader(io.StringIO(ext.read_blob(clone, commit, path).decode("utf-8-sig"), newline="")), [])
+                     for path in layer.files]
+        except (ext.Undetermined, ext.LayerMissing) as e:  # 中身の欠陥（ProfileContent・LayerContent）も同じに止める——行の決まりは持たない
+            raise Stop(f"{design.label} を読めない: {e}") from None
+        except Exception as e:  # noqa: BLE001 — git が無い・パスが読めないなど。デザインシステムを外して検査を続けない
+            raise Stop(f"{design.label} を読めない: {type(e).__name__}: {e}") from None
+        for path, head in zip(layer.files, heads):
+            if tuple(head[len(ext.LAYER_HEAD):]) != DESIGN_COLUMNS:
+                raise Stop(f"{design.label} を読めない: {path} の先頭の 3 列の後ろが `{','.join(DESIGN_COLUMNS)}` でない: "
+                           f"{','.join(head[len(ext.LAYER_HEAD):])}")
+        for rid, row in layer.rows.items():
+            design.ids.add(rid)
+            if row[DESIGN_NAME].strip():
+                design.names.add(row[DESIGN_NAME].strip())
+        return design
+
+    def check_design(self, design: Design, items: dict[str, dict[str, str]]) -> None:
+        """項目の `部品` が、層の `ID` か `名前` のどれかであること。空・印のあるセルは当てない（`cells` が印のセルを外している）。"""
+        for key, row in items.items():
+            value = row.get(COMPONENT_COLUMN)
+            if value and value not in design.ids and value not in design.names:
+                self.report.violations.append(f"{ITEMS} {key} {COMPONENT_COLUMN}: {value!r} は {design.label} の部品（ID か名前）に無い")
 
     def read_external(self, whole) -> External | None | bool:
         """外部の profile の画面の層を読む。無ければ None、設定の形が違えば False（違反は出した）、読めない・決まりに合わなければ Stop。"""
@@ -608,13 +751,7 @@ class Checker:
 
         `settings.csv` の行に依らない——`write-screens.py` の `init` が、書く前に足す列を知るためにも読み込む（#1460）。
         """
-        path = self.scripts / EXTERNAL_SCRIPT
-        if not path.is_file():
-            raise Stop(f"{SETTINGS} が外部の profile を名指しているが、spec-loop に {EXTERNAL_SCRIPT} が無い（spec-loop の版が古い）")
-        try:
-            ext = _load("spec_loop_external_profile", path)
-        except (OSError, SyntaxError, ImportError) as e:
-            raise Stop(f"{path}: 読み込めない（{e}）") from None
+        ext = self.external_module("外部の profile を")
         label = f"外部の profile {repo} の {name}（タグ {tag}）"
         try:
             clone, source = ext.find_clone(repo, project=self.docs.resolve().parent)

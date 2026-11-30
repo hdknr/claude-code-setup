@@ -5,8 +5,8 @@ description: "spec-loop の正本リポジトリの画面設計書に、画面�
 
 # add スキル
 
-<!-- skill-version: 0.13.1 -->
-> **このスキルの版: 0.13.1**（プラグイン `screen-spec`）。
+<!-- skill-version: 0.14.0 -->
+> **このスキルの版: 0.14.0**（プラグイン `screen-spec`）。
 > 手元で読まれている版がリポジトリの最新より古いなら、
 > `/plugin marketplace update` → `/plugin update screen-spec@claude-code-setup` の順に実行し、
 > Claude Code を再起動する（[#63](https://github.com/hdknr/claude-code-setup/issues/63)）。
@@ -52,6 +52,7 @@ python3 <このスキルの base ディレクトリ>/../../scripts/write-screens
 ```
 
 `<docs>` は spec-loop の正本の `docs`（版のディレクトリの親）。複数の値は `、` で区切る。
+外部の profile が画面の表に足した列のセルは、スクリプトが空で置く（`../../references/design-system.md` の「見出し行」）——値は利用者と決めて手で書き、手順 4 の検査で語彙を確かめる。
 終了コードと意味はスクリプトの docstring を正とする。**0 以外なら、何も書かれていない**——出力を利用者に見せて止まる（3 で「init を先に」なら `/screen-spec:init`）。
 
 ### 3. ワイヤーフレームを書き出す

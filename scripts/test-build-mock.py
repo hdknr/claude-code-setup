@@ -222,6 +222,21 @@ def with_design(files: dict[str, str]) -> dict[str, str]:
 # 準備: "git"（全部コミットしてタグ）／ "dirty"（コミットの後で docs を変える）／ "nogit"（git の外）／ "pathcol"（本体の列にパスを足した写し）／
 #       ("version", "<版>")（spec-loop の写しの版を変える）／ ("since", <基準の時点の正本>)（基準の時点の正本をコミットしてタグ review-1 を付け、
 #       そのあと正本のファイルに置き換えてコミットする）
+ADDED_MARK = "足した列の目印-1606"  # 外部の profile・デザインシステムが足した列のセル。モックに埋め込まない
+EXT_DS_SETTINGS = "項目,値\n画面IDの接頭辞,S-\nprofile,未設定\n外部の profile,org/guide org v1\nデザインシステム,org/guide acme-ds release-v1\n"
+
+
+def added_columns(settings: str, screens: bool = True) -> dict[str, str]:
+    """画面の表に外部の profile が足した列（レイアウト）、項目の表の最後にデザインシステムの 部品 を足した案件（v1・v2 とも。#1606）。clone は置かない——モックは読まない。"""
+    def tail(text: str, column: str) -> str:
+        return "\n".join(line + ("," + (ADDED_MARK if i else column) if line else "") for i, line in enumerate(text.split("\n")))
+    extra = {"docs/v1/requirements/screens/settings.csv": settings,
+             "docs/v1/" + DATA + "screen-items.csv": tail(V1_ITEMS, "部品"), "docs/v2/" + DATA + "screen-items.csv": tail(V2_ITEMS, "部品")}
+    if screens:
+        extra.update({"docs/v1/" + DATA + "screens.csv": tail(V1_SCREENS, "レイアウト"), "docs/v2/" + DATA + "screens.csv": tail(V2_SCREENS, "レイアウト")})
+    return with_(base_files(), extra)
+
+
 CASES: list[tuple[str, dict, object, list[str], int, str | None, str]] = [
     ("good", base_files(), "git", [], 0, "build/mock/v2/index.html", "書いた:"),
     ("upto-1", base_files(), "git", ["--upto", "1"], 0, "build/mock/v1/index.html", "書いた:"),
@@ -254,6 +269,13 @@ CASES: list[tuple[str, dict, object, list[str], int, str | None, str]] = [
         "docs/v2/" + DATA + "transitions.csv": "\n".join(line + ("," + ("別タブ" if i else "種類") if line else "")
                                                          for i, line in enumerate(V2_TRANSITIONS.split("\n")))}),
      "git", [], 0, "build/mock/v2/index.html", "書いた:"),
+    # 外部の profile とデザインシステムが足した列のある案件（#1606）——断らず、足した列を埋め込まない
+    ("added-columns", added_columns(EXT_DS_SETTINGS), "git", [], 0, "build/mock/v2/index.html", "書いた:"),
+    ("added-columns-design-only", added_columns("項目,値\n画面IDの接頭辞,S-\nprofile,未設定\nデザインシステム,org/guide acme-ds release-v1\n", screens=False),
+     "git", [], 0, "build/mock/v2/index.html", "書いた:"),
+    ("added-columns-not-named", added_columns("項目,値\n画面IDの接頭辞,S-\nprofile,未設定\n"), "git", [], 1, None, "見出し行が決まり"),
+    ("added-columns-design-only-extra-screens", added_columns("項目,値\n画面IDの接頭辞,S-\nprofile,未設定\nデザインシステム,org/guide acme-ds release-v1\n"),
+     "git", [], 1, None, "見出し行が決まり"),
     ("removed", with_(base_files(), {"docs/v2/removed.csv": "種類,対象,理由\n画面,S-004,使わなくなった\nファイル,requirements/screens/order-detail.md,仕様書を消した\n"}),
      "git", [], 0, "build/mock/v2/index.html", "書いた:"),
     # ---- 基準の時点（前回の会）との差分・未反映の警告
@@ -648,6 +670,8 @@ def case_problems(case, result: dict) -> list[str]:
     # M7 D- の番号もパスの列も出ない
     if re.search(r"D-(?:[A-Z]-)?[0-9]{3}", page):
         problems.append("内部の層の番号（D-）が出ている")
+    if ADDED_MARK in page:
+        problems.append("外部の profile・デザインシステムが足した列を埋め込んだ")
     if SECRET_PATH in page or '"パス"' in page:
         problems.append("許可の外の列（パス）が出ている")
     detail = next((s for s in data.get("screens", []) if s.get("画面ID") == "S-003"), {})
@@ -711,9 +735,17 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("未コミットの変更を書かない", '        out += "（docs に未コミットの変更あり）"\n', "        pass\n", "dirty"),
     ("表に無い画面の描き方も埋め込む", "        if key not in screens:\n", "        if False:\n", "good"),
     ("表が揃っていなくても作る", "    if missing:\n", "    if False:\n", "tables-missing"),
-    ("見出し行を見ない", "        if whole.headers[path] != expected:\n", "        if False:\n", "header-differs-from-rule"),
-    ("profile の列を足さずに照らす", "        expected = screens_check.COLUMNS[path] + extra.get(path, [])\n",
-     "        expected = screens_check.COLUMNS[path]\n", "web-spa-profile"),
+    ("見出し行を見ない", "        if not screens_check.header_accepts(path, whole.headers[path], profile, *named):\n", "        if False:\n", "header-differs-from-rule"),
+    ("profile の列を足さずに照らす", "header_accepts(path, whole.headers[path], profile, *named)", "header_accepts(path, whole.headers[path], None, *named)", "web-spa-profile"),
+    # ---- #1606: 外部の profile・デザインシステムが足した列（周の前は 1 で断っていた——下の 3 つが陽性対照）
+    ("足した列を受け付けない", "        if not screens_check.header_accepts(path, whole.headers[path], profile, *named):\n",
+     "        if whole.headers[path] != expected:\n", "added-columns"),
+    ("外部の profile の名指しを見ない", "named = (checker.named(whole, screens_check.EXTERNAL_KEY), checker.named(whole, screens_check.DESIGN_KEY))",
+     "named = (False, checker.named(whole, screens_check.DESIGN_KEY))", "added-columns"),
+    ("デザインシステムの名指しを見ない", "named = (checker.named(whole, screens_check.EXTERNAL_KEY), checker.named(whole, screens_check.DESIGN_KEY))",
+     "named = (checker.named(whole, screens_check.EXTERNAL_KEY), False)", "added-columns-design-only"),
+    ("名指さなくても足した列を受け付ける", "named = (checker.named(whole, screens_check.EXTERNAL_KEY), checker.named(whole, screens_check.DESIGN_KEY))",
+     "named = (True, True)", "added-columns-not-named"),
     ("消した仕様書も指す", "        if screens_check.SCREENS_DIR + document not in merged_files:\n", "        if False:\n", "removed"),
     ("git の任意のロックを取る", '["git", "--no-optional-locks", "-C"', '["git", "-C"', "dirty"),
     ("描き方のファイルのコミットを書かない", '    out = f"コミット {last}" if last else "コミットが無い"\n', '    out = "コミットが無い"\n', "good"),
