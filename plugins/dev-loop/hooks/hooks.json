@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/skills/dev-loop/scripts/launch-with-long-token.sh\" --session-start-hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

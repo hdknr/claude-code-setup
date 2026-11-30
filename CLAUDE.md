@@ -14,6 +14,9 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
   - `cmux/` - cmux ウィンドウで GitHub Issue/PR を扱うスキル
   - `orca/` - Orca の内蔵ブラウザで GitHub Issue/PR を扱うスキル（`cmux/` の Orca 版）
   - `dev-loop/` - 1 Issue = 1 周のループ志向開発スキル
+    - `hooks/hooks.json` - **SessionStart のフック**（#1718。プラグインの中で唯一のフック）——`skills/dev-loop/scripts/launch-with-long-token.sh --session-start-hook` を呼び、
+      版を含まない cruise の起動口 `~/.local/bin/dev-loop-cruise` が無ければ置く（在れば何もしない・置いた起動口でないファイルは上書きしない・キーチェーンに触れない・いつも 0。
+      止めるのは `DEV_LOOP_LAUNCHER_HOOK=off`）。**本物の Claude Code での発火は公開ページの「確かめていないこと」を正とする**。テストは `scripts/test-launch-with-long-token.py`
     - `evals/` - **振る舞いの回帰 Eval**（`claude plugin eval`。#181。**CI からは呼ばない**——
       `claude` を起こして課金する。下の「振る舞いを Eval で当てる」）
     - `skills/dev-loop/references/spec-gap.md` - **仕様の穴を実装で決めず、spec-loop の Q&A 表に差し戻す**規定
@@ -48,7 +51,7 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
     - `skills/dev-loop/scripts/external-reviews.py` - **PR に付いた外部レビュー bot（CodeRabbit など）のコメントを、`.claude/dev-loop.md` の `外部レビュー:` で宣言した bot の分だけ取り出す**
       （#997。周が手順 6 で PR 側の CI の後に素の 1 行で呼ぶ。**宣言が無ければ 3 で「該当なし」**、本文は `--out` に信頼できない入力の注意つきで書く。
       読む時点・採否の表への載せ方・2 パスとの関係・待ち方は `references/external-review.md`、守る／守らないは docstring を正とする。テストは `scripts/test-external-reviews.py`）
-    - `skills/dev-loop/scripts/commit-gate.py` - **周のコミットの検証の印（`Verified:` のトレーラー）を見る、任意の PreToolUse hook**（#1192。**プラグインは hook を登録せず、入れるのは利用者**。
+    - `skills/dev-loop/scripts/commit-gate.py` - **周のコミットの検証の印（`Verified:` のトレーラー）を見る、任意の PreToolUse hook**（#1192。**プラグインはこの hook を登録せず（登録するのは `hooks/hooks.json` の SessionStart のフックだけ）、入れるのは利用者**。
       `.claude/dev-loop.md` の `検証の関門: off|observe|enforce`（既定 off）と `検証の関門の逃げ道`。`status`・`report` もある。**形しか見ず、本物の Claude Code に登録して発火させた検証はしていない**。
       トレーラーの語彙・引き方・observe から enforce への上げ方は `references/verification-trailer.md`、守る／守らないは docstring を正とする。テストは `scripts/test-commit-gate.py`）
     - `skills/dev-loop/scripts/check-gates.py` - **計画ファイルの関門の記録（`dev-loop-gates` のブロック）を、リポジトリの履歴と照合する**——周の線のコミットごとにそれを見た関門があるか・2 パスと狭いパス・受入基準ごとの判定と判断の出所・`マージの反映:` の出所
@@ -302,6 +305,7 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
       **検査の前に spec-loop の版が対応の範囲かを確かめて、外なら 4 で止まる**。**ファイルを書かず、Q&A の番号を振らない**（起票の候補を出すだけ）。
       **`settings.csv` が外部の profile を名指したときだけ、spec-loop の `external-profile.py` を読み込んで画面の層を `web-spa` などの上に重ね、語彙・種別の既定・足す列を見る——読めない・`重ねる先` が食い違う・既定がその列に書けない値（同じ列の語彙・core の決まった値の外。#1571）・`種別`・`ステータス` の語彙が決まった値と 1 つも重ならない（#1581）なら 4**（#1458。決まりの原本は `references/profiles.md` の「外部の profile」）。
       **画面の層の種類 `答え` の行（既定の答え）は、`web-spa` の「誰が決めるか」で共有（推奨とリンクつき）・内部の起票の候補に分けて出す——番号を振らず、Q&A 表の `質問` に行の ID があれば出さない**（#1459）。
+      **外部の profile とデザインシステムを両方名指した案件では、外部の profile の任意の層 `デザインシステム`（範囲は `release-v<n>` の n）・`部品の対応` を照らし、外れれば 4、合えばデザインシステムのパターンを利用者が決める部分の既定の答えにする**（#1612。原本は `references/design-system.md` の「UI プロファイルとの組み合わせ」）。
       **`settings.csv` の `デザインシステム` の行（`<持ち主>/<リポジトリ> <名前> <タグ>`）が名指したときだけ、索引の層 `部品` を同じ `external-profile.py` で読み（design-system のスクリプトは読み込まない）、`screen-items.csv` の最後の列 `部品` の値を層の `ID` か `名前` に照らす——読めなければ 4、タグが `release-v<n>` でなければ警告**（#1606。決まりの原本は `references/design-system.md`）。
       **`add`・モック・MkDocs は、外部の profile かデザインシステムを名指した案件の見出し行の足した列を、それらを読まずに受け付ける（`header_accepts`）**。
       守る／守らないは docstring を正とする。テストは `scripts/test-check-screens.py`）
@@ -475,6 +479,8 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
   - `test-launch-with-long-token.py` - **長期トークン（`claude setup-token`）で `claude` を起動する起動口**の回帰テスト（#584。変異テストを含む）。
     **本体は `plugins/dev-loop/skills/dev-loop/scripts/launch-with-long-token.sh`**（同じ形）。**`PATH` を偽の `security`・`claude`・`uname` と
     道具の symlink だけにして、本物のキーチェーンに届かない形で回す。何を守り何を守らないかは本体の冒頭のコメントを正とする**
+    **起動の前の点検（`--check`・`--status` の先に使われる認証。#1718）は偽の値を環境と一時 `HOME` のシェルの設定ファイルに置き、出力に値もその一部も出ないことを見る。
+    SessionStart のフック（`--session-start-hook`）も一時 `HOME` で当て、`plugins/dev-loop/hooks/hooks.json` は形だけを見る**
   - `test-ledger.py` - **複数 Issue の台帳の回帰テスト**（#390。変異テストを含む）。
     **本体は `plugins/dev-loop/skills/dev-loop/scripts/ledger.py`**（`test-find-cycle.py` と同じ形）。
     テンポラリに**本物の worktree** を作り、その中からでもメインの作業ツリーの台帳を指すことを見る
@@ -578,7 +584,7 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
     **本体は `plugins/screen-spec/scripts/` にある**。**一時ディレクトリに screen-spec と本物の spec-loop の写しを並べて走らせ**（spec-loop の重ね方を読み込むので）、
     #1092 の受入基準の陽性対照・陰性対照・実行の前後で正本が変わらないこと（Q&A の番号を振らない）と、**本体の定数が `plugins/screen-spec/references/` の原本と一致すること**を見る。
     spec-loop の版の範囲は写しの `plugin.json` を書き換えて、プラグインのキャッシュの形は一時の設定のディレクトリ（`CLAUDE_CONFIG_DIR`）に作って当てる——利用者の `~/.claude` は読まない。
-    **外部の profile（#1458）は試料ごとに一時の本物の git リポジトリ（タグつき）で作り、案件の `CLAUDE.md` の行か `SPEC_PROFILE_CLONE` で指す**（利用者の値は外す）。**既定の答えの候補（#1459）は、リンク先の本文の目印が出力に出ないことを、目印を要約に置くと出る陽性対照と並べて見る**
+    **外部の profile（#1458）は試料ごとに一時の本物の git リポジトリ（タグつき）で作り、案件の `CLAUDE.md` の行か `SPEC_PROFILE_CLONE` で指す**（利用者の値は外す）。**既定の答えの候補（#1459）は、リンク先の本文の目印が出力に出ないことを、目印を要約に置くと出る陽性対照と並べて見る**。**UI プロファイルとの組み合わせ（#1612）は同じリポジトリに UI プロファイルと `release-v<n>` のデザインシステムを置いて当て、範囲の判定は `test_range_property_A1`（標準ライブラリの `random`。seed を出力に出す）で見る**
   - `test-design-gate.py` - spec-loop のデザインシステムの表の関門（#1620）の回帰テスト（変異テストを含む）。**本体は `plugins/spec-loop/scripts/` にある**。
     読み替えは、受けた引数を出して決めた終了コードで終わる偽の design-system を隣に置く・名指す・キャッシュの記録に書く（一時の `CLAUDE_CONFIG_DIR`）で当てる。
     本物の design-system の写し（#1618 の検査を持つ）が隣なら見つかって本物の検査が走り、検査を外した写しは見つからない側（4）。**陽性対照: 同じ未定のデザインの表で、画面の関門は 0**

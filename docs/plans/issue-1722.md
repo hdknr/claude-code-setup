@@ -85,7 +85,9 @@ main へのマージでプラグインの配布（`.claude/dev-loop.md` の `マ
 - 2 パス目の指摘対応の起点（狭いパスの起点）: `ab802aec`
 - 2 パス目の指摘対応の終点（狭いパスの終点）: `c52ba8e3`
 - 狭いパス（dev-loop:dev-loop-verifier・sonnet。`git diff ab802aec c52ba8e3`）: 反証 4 件（N1〜N4。下の「狭いパスの指摘」。直さず人間に渡す——振り分けはどれも記録だけ）。報告 `scratchpad/gate-1722-narrow-1-20261130T103032Z.md`（終わりの印つき）
-- 外部レビュー: PR を作った後に `external-reviews.py` で見る
+- 外部レビュー: 該当なし（`.claude/dev-loop.md` に `外部レビュー:` の宣言が無い。`external-reviews.py` が 3）
+- PR: #1754（先端 `7e6a24ea` で PR 側の CI 20 pass・1 skipping）
+- マージの直前の取り込み（2026-11-30。親の依頼）: origin/main `4e2d6a4b`（#1732・#1739）を merge。衝突なし。main の spec-loop は 0.144.0 なので版は 0.145.0 のまま（main の版から minor で 1 つ上）。同じ名前を足す並行の周のぶつかり: なし（main が足したのは他の周の計画・dev-loop の `hooks/hooks.json`）。ローカルは `check-plugin-versions.py` と `skill-metrics.py --check` の 2 本（どちらも緑）
 - 交絡: 実験は回帰テストと `--wait` の手動の当て（3 と 5 は pid の生死だけが違う設定、0 は印の有無だけが違う設定——Verifier が判別を確かめた）
 
 ```dev-loop-gates

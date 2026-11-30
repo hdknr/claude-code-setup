@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """`git commit` に検証の印（`Verified:` のトレーラー）があるかを見る、任意の PreToolUse hook（#1192）。
 
-**このプラグインは hook を登録しない**（`hooks.json` を持たない）。入れるのは利用者で、`settings.json` の PreToolUse に
+**このプラグインはこの hook を登録しない**（プラグインの `hooks/hooks.json` が登録するのは cruise の起動口を置く SessionStart のフックだけ——#1718）。入れるのは利用者で、`settings.json` の PreToolUse に
 このスクリプトを書く（書き方は `references/verification-trailer.md`）。**登録しなければ何も起きない**——既定は off。
 
 ## 使い方
