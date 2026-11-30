@@ -39,6 +39,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import types
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -382,7 +383,11 @@ def s_profiles(script: str | None = None) -> list[str]:
         examples = {"3 本の柵": "```text\nprofile のタグ: acme-ui ui-v\n```\n",
                     "入れ子の柵": "````markdown\n```text\nprofile のタグ: acme-ui ui-v\n```\n````\n",
                     "情報文字列つきの行": "```\n```text\nprofile のタグ: acme-ui ui-v\n```\n",
-                    "HTML コメント": "<!--\nprofile のタグ: acme-ui ui-v\n-->\n"}
+                    "HTML コメント": "<!--\nprofile のタグ: acme-ui ui-v\n-->\n",
+                    # #1687: 段落の行・リストの項目の途中で開いて次の行以降に続くコメントの中の例も宣言でない
+                    "段落の途中で開く HTML コメント": "メモ <!--\nprofile のタグ: acme-ui ui-v\n-->\n",
+                    "リストの項目で開く HTML コメント": "- <!--\n  profile のタグ: acme-ui ui-v\n  -->\n",
+                    "閉じた後に同じ行で開き直す HTML コメント": "メモ <!-- a --> と <!--\nprofile のタグ: acme-ui ui-v\n-->\n"}
         # 陽性対照: 行の途中のインラインコードの `<!--` は HTML コメントを開かず、後ろの本物の宣言を読む
         (case.repo / "CLAUDE.md").write_text(f"# ガイド\n\n正本のディレクトリ: {CANON}\n\nメモ `<!--` は注釈\nprofile のタグ: acme-ui ui-v\n", encoding="utf-8")
         proc = case.run()
@@ -395,6 +400,67 @@ def s_profiles(script: str | None = None) -> list[str]:
                 failures.append(f"系列の宣言が無い（{label}の中の例だけ）ことを書かない: {say(proc)}")
     finally:
         case.close()
+    return failures
+
+
+SERIES_DECL = "profile のタグ: acme-ui ui-v"
+SERIES_READ = {"acme-ui": "ui-v"}
+# (名前, CLAUDE.md の本文, 期待)——Markdown で描くと見えない行の宣言は読まず、見える行の宣言は読む（#1687。描き方は CommonMark）
+SERIES_CASES = [
+    ("段落の途中で開くコメント", f"メモ <!--\n{SERIES_DECL}\n-->\n", {}),
+    ("リストの項目で開くコメント", f"- <!--\n  {SERIES_DECL}\n  -->\n", {}),
+    ("番号つきのリストの項目で開くコメント", f"1. <!--\n   {SERIES_DECL}\n   -->\n", {}),
+    ("リストの項目のコメントが空行をまたぐ", f"- <!--\n\n  {SERIES_DECL}\n  -->\n", {}),
+    ("閉じた後に同じ行で開き直すコメント", f"メモ <!-- a --> と <!--\n{SERIES_DECL}\n-->\n", {}),
+    ("行頭のコメントが空行をまたぐ", f"<!--\n\n{SERIES_DECL}\n-->\n", {}),
+    ("長さの揃わないバッククォートの後ろの <!--", f"メモ ``<!--` x\n{SERIES_DECL}\n-->\n", {}),
+    ("段落の続きの 4 文字の字下げ", f"メモ <!--\n    続き\n{SERIES_DECL}\n-->\n", {}),
+    # 2 パス目（#1687）: HTML のブロック（行頭・リストの項目の頭・引用の頭）の `<!--` は生のまま描かれ、ブラウザは `-->` までをコメントにする
+    ("リストの項目が終わってもコメントは続く", f"- <!--\n\n{SERIES_DECL}\n-->\n", {}),
+    ("引用の頭で開くコメント", f"> <!--\n{SERIES_DECL}\n-->\n", {}),
+    ("引用の中の段落で開くコメント（遅延の続き）", f"> メモ <!--\n{SERIES_DECL}\n-->\n", {}),
+    ("引用の中の段落で開くコメントが > の行をまたぐ", f"> メモ <!--\n> 続き\n{SERIES_DECL}\n-->\n", {}),
+    ("情報文字列にバッククォートのある柵もどきは段落を切らない", f"メモ <!--\n``` a`b\n{SERIES_DECL}\n-->\n", {}),
+    # 狭いパスの指摘の直し（#1687）: 番号が 1 でないリストの項目・種類 7 の HTML のタグは段落を切らない
+    ("番号が 2 のリストの項目は段落を切らない", f"メモ <!--\n2. x\n{SERIES_DECL}\n-->\n", {}),
+    ("<span> の行は段落を切らない", f"メモ <!--\n<span>x</span>\n{SERIES_DECL}\n-->\n", {}),
+    # 陽性対照: 同じ <!-- でも、描くと見える行の宣言は読む
+    ("インラインコードの <!--（1 本）", f"メモ `<!--` は注釈\n{SERIES_DECL}\n-->\n", SERIES_READ),
+    ("インラインコードの <!--（2 本）", f"メモ ``<!--`` は注釈\n{SERIES_DECL}\n-->\n", SERIES_READ),
+    ("同じ行で閉じるコメント", f"メモ <!-- a -->\n{SERIES_DECL}\n", SERIES_READ),
+    ("段落の途中の <!-- が空行の前に閉じない", f"メモ <!-- x\n\n{SERIES_DECL}\n\n-->\n", SERIES_READ),
+    ("段落の途中の <!-- がどこでも閉じない", f"メモ <!-- x\n{SERIES_DECL}\n", SERIES_READ),
+    ("段落の途中の <!-- の後ろで見出しが段落を切る", f"メモ <!--\n# 見出し\n{SERIES_DECL}\n-->\n", SERIES_READ),
+    ("閉じの --> がバッククォートの中（行頭のコメント）", f"<!-- 閉じは `-->`\n{SERIES_DECL}\n", SERIES_READ),
+    ("閉じの --> がバッククォートの中（段落の途中）", f"メモ <!-- 閉じは `-->`\n{SERIES_DECL}\n", SERIES_READ),
+    ("字下げのコードの中の <!--", f"例:\n\n    <!--\n{SERIES_DECL}\n-->\n", SERIES_READ),
+    ("エスケープした \\<!--", f"メモ \\<!-- は字面\n{SERIES_DECL}\n-->\n", SERIES_READ),
+    ("空のコメント <!-->", f"メモ <!--> x\n{SERIES_DECL}\n-->\n", SERIES_READ),
+    ("見出しの行の <!--", f"# 見出し <!--\n{SERIES_DECL}\n-->\n", SERIES_READ),
+    ("setext の下線で段落が切れる", f"メモ <!--\n===\n{SERIES_DECL}\n-->\n", SERIES_READ),
+    ("リストの項目で段落が切れる", f"メモ <!--\n- 項目\n{SERIES_DECL}\n-->\n", SERIES_READ),
+    ("区切りの線（***）で段落が切れる", f"メモ <!--\n***\n{SERIES_DECL}\n-->\n", SERIES_READ),
+    ("<div> の行で段落が切れる", f"メモ <!--\n<div>\n{SERIES_DECL}\n-->\n", SERIES_READ),
+    ("1 行で閉じるコメントの後の字下げのコード", f"<!-- a -->\n    <!--\n{SERIES_DECL}\n-->\n", SERIES_READ),
+    ("ブロックのコメントが閉じた後の字下げのコード", f"<!--\nx\n-->\n    <!--\n{SERIES_DECL}\n-->\n", SERIES_READ),
+    ("段落の途中のコメントが閉じた次の行", f"メモ <!--\n-->\n{SERIES_DECL}\n", SERIES_READ),
+    ("生の HTML のタグの属性の <!--", f"メモ <a title=\"<!--\">x</a>\n{SERIES_DECL}\n-->\n", SERIES_READ),
+    ("情報文字列にバッククォートのある柵もどきの後ろ", f"``` a`b\n{SERIES_DECL}\n", SERIES_READ),
+]
+
+
+def s_series(script: str | None = None) -> list[str]:
+    """`Site.series()` を本文ごとに直に呼ぶ（#1687。頁を作る経路は s_profiles が見る）。"""
+    failures = []
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / TARGET
+        path.write_text(script if script is not None else (PLUGIN / "scripts" / TARGET).read_text(encoding="utf-8"), encoding="utf-8")
+        module = load(path, "build_site_series")
+        for label, body, expected in SERIES_CASES:
+            (Path(tmp) / "CLAUDE.md").write_text(body, encoding="utf-8")
+            got = module.Site.series(types.SimpleNamespace(src_root=Path(tmp)))
+            if got != expected:
+                failures.append(f"{label}: {got}（期待 {expected}）")
     return failures
 
 
@@ -677,7 +743,7 @@ def real_mkdocs(mkdocs: str) -> int:
 # ---- 変異
 
 SCENARIOS = {"basic": s_basic, "three": s_three, "changes": s_changes, "at": s_at, "protect": s_protect, "profiles": s_profiles,
-             "codes": s_codes, "hook": s_hook, "anchors": s_anchors}
+             "series": s_series, "codes": s_codes, "hook": s_hook, "anchors": s_anchors}
 MUTATIONS = [
     ("変えた行に印を付けない", "        if status:\n            basis =", "        if False:\n            basis =", ["basic"]),
     ("v1 だけでも印を付ける", "        latest = self.diffs[self.n] if self.n > 1 else None", "        latest = self.diffs[self.n]", ["basic"]),
@@ -700,9 +766,26 @@ MUTATIONS = [
     ("入口の題で D- を外さない", "        lines = self.head(f\"{esc(self.clean(self.display))} のデザインシステム\")", "        lines = self.head(f\"{esc(self.display)} のデザインシステム\")", ["profiles"]),
     ("見本のラベルで D- を外さない", "        label = self.clean(component.get(\"表示名\", \"\")) or name", "        label = component.get(\"表示名\", \"\").strip() or name", ["profiles"]),
     ("profile の入口の表で D- を外さない", "f\"[{esc(self.clean(layer))}]({rel(sub, page)})\"", "f\"[{esc(layer)}]({rel(sub, page)})\"", ["profiles"]),
-    ("柵の長さを見ない", "and len(mark.group(1)) >= fence[1] and not mark.group(2).strip():", ":", ["profiles"]),
-    ("HTML コメントを飛ばさない", "            if opener and \"-->\" not in opener.group(1):\n                comment = True", "            if False:\n                comment = True", ["profiles"]),
-    ("行の途中の <!-- でもコメントを開く", "            opener = re.match(r\" {0,3}<!--(.*)$\", line)", "            opener = re.search(r\"<!--(.*)$\", line)", ["profiles"]),
+    ("柵の長さを見ない", "and len(close.group(1)) >= fence[1] and not close.group(2).strip():", ":", ["profiles"]),
+    ("HTML コメントを飛ばさない", "                    comment, para = (\"block\", 0), False", "                    para = False", ["profiles"]),
+    ("インラインコードの <!-- でもコメントを開く", "            close = re.compile(rf\"(?<!`)`{{{run}}}(?!`)\").search(line, i + run)", "            close = None", ["series"]),
+    ("行頭の <!-- だけでコメントを開く（#1687）", "                for j in range(i + 1, len(lines)):", "                for j in []:", ["series"]),
+    ("最初の <!-- で閉じを見る（#1687）", "            i = end + 3", "            return i", ["series"]),
+    ("段落の終わりを見ずにコメントを開く（#1687）", "                    if not nxt.strip() or fence_mark(nxt) or PARAGRAPH_BREAK.match(nxt):", "                    if False:", ["series"]),
+    ("どの番号のリストの項目でも段落を切る（#1687）", "|0{0,8}1[.)][ \\t]+\\S|", "|[0-9]{1,9}[.)][ \\t]+\\S|", ["series"]),
+    ("区切りの線で段落を切らない（#1687）", "|(\\*[ \\t]*){3,}$|(_[ \\t]*){3,}$|", "|", ["series"]),
+    ("HTML のブロックで段落を切らない（#1687）", "|<!--|</?(\" + HTML_BLOCK_TAGS + r\")([\\s/>]|$))\", re.IGNORECASE)", "|<!--)\")", ["series"]),
+    ("段落を切る行を見ない（#1687）", "or fence_mark(nxt) or PARAGRAPH_BREAK.match(nxt):", "or fence_mark(nxt):", ["series"]),
+    ("リストの項目・引用の頭のコメントを段落の途中と読む（#1687）", "(?:(?:[-*+]|[0-9]{1,9}[.)]) +|> ?)?(?=<!--)", "(?=<!--)", ["series"]),
+    ("コメントの中のバッククォートをコードと読む（#1687）", "            end = line.find(\"-->\", i + 2)", "            end = re.sub(r\"`[^`]*`\", lambda x: \" \" * len(x.group()), line).find(\"-->\", i + 2)", ["series"]),
+    ("エスケープを見ない（#1687）", "        if line[i] == \"\\\\\" and i + 1 < len(line)", "        if False and i + 1 < len(line)", ["series"]),
+    ("字下げのコードでもコメントを開く（#1687）", "            if not para and len(line) - len(line.lstrip(\" \")) >= 4:", "            if False:", ["series"]),
+    ("見出しの行でもコメントを開く（#1687）", "            if opener is not None and not heading:", "            if opener is not None:", ["series"]),
+    ("HTML のブロックの後を段落と数える（#1687）", "            para = not heading and not block\n", "            para = not heading\n", ["series"]),
+    ("段落の途中のコメントの閉じの次の行も飛ばす（#1687）", "                if kind == \"upto\" and i == n or", "                if kind == \"upto\" and i == n + 1 or", ["series"]),
+    ("生の HTML のタグを飛ばさない（#1687）", "            i = tag.end()  # 生の HTML のタグ", "            i += 1  # 生の HTML のタグ", ["series"]),
+    ("段落の先読みで柵の情報文字列を見ない（#1687）", "    return mark if mark and not (mark.group(1)[0] == \"`\" and \"`\" in mark.group(2)) else None", "    return mark", ["series"]),
+    ("引用の中の段落の先読みで > を外さない（#1687）", "                    nxt = re.sub(r\"^ {0,3}> ?\", \"\", lines[j]) if quote else lines[j]", "                    nxt = lines[j]", ["series"]),
     ("--at でも作業ツリーの CLAUDE.md を読む", "    if not at:  # --at では", "    if True:  # --at では", ["at"]),
     ("違反でも作る", "        if code == 1:\n            raise Stop(1,", "        if code == 99:\n            raise Stop(1,", ["codes"]),
 ]
