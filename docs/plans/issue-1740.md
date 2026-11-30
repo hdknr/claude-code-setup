@@ -86,7 +86,8 @@ main へのマージでプラグインの配布（`.claude/dev-loop.md` の `マ
 - 2 パス目の指摘対応の起点（狭いパスの起点）: `5ba84fb462422a7ae291ba15a9a6af8f07de41be`（この記録を入れた計画のコミット）
 - 2 パス目の指摘対応の終点（狭いパスの終点）: `19dcca5f6cc123fc2852a1e59e91c08002baa368`（試料 45・変異 53 が緑。run-serial 越し）
 - 狭いパス（dev-loop:dev-loop-verifier・sonnet。`git diff 5ba84fb4 19dcca5f`）: 反証 0 件（素通りした変異と限界 2 件——N1・N2。下の「狭いパスの指摘」。直さず人間に渡す——振り分けはどれも記録だけ）。報告 `scratchpad/gate-1740-narrow-1-20261130T131914Z.md`（終わりの印つき。テンプレート 261 行と報告——`wc -l` は 260 で、最後の行の数え方の違い）
-- 外部レビュー: PR を作った後に `external-reviews.py` で見る
+- 外部レビュー: 該当なし（`.claude/dev-loop.md` に `外部レビュー:` の宣言が無い。`external-reviews.py` が 3）
+- PR: #1756（先端 `a3a9520b` で PR 側の CI 20 pass・1 skipping）
 - 交絡: 実験は回帰テストと、文面の突き合わせの関数を写しに当てたこと。突き合わせは base・1 パス目・HEAD の本物の文面と、崩した写しの両方で当て、出る／出ないが文面の違いだけで分かれることを見た（陽性対照）
 - 歯止め（`check-all.py`、run-serial 越し）: `960708f4` で `check-plan-counts.py` だけが落ちた（計画ファイルに件数の行が無い）——件数の行を足した
 
