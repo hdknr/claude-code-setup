@@ -119,7 +119,8 @@ class Env:
         master, slave = pty.openpty()
         try:
             proc = subprocess.Popen(["/bin/bash", str(script), *args], env=env, stdin=slave,
-                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, cwd=self.base)
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
+                                    cwd=self.base)
         finally:
             os.close(slave)
         try:
@@ -489,7 +490,19 @@ def suite(script: Path) -> list[str]:
               code == 3 and "止まる理由: 2 件" in out and "が無い" in out and "ANTHROPIC_AUTH_TOKEN" in out)
         e.fake("dev-loop-cruise", "#!/bin/sh\nexit 0\n")
         code, out = e.run(script, "--check")
-        check("--check: 起動口が PATH にあればそう言う", code == 0 and "PATH にある" in out)
+        check("--check: 起動口が PATH にあればそう言う", code == 0 and "PATH にある" in out and "前の形" not in out)
+        (e.bin / "dev-loop-cruise").unlink()
+        code, out = e.run(script, "--install-launcher", str(e.bin))
+        placed = e.bin / "dev-loop-cruise"
+        check("試料: 今の形の起動口を PATH に置ける", code == 0 and placed.is_file())
+        cur = placed.read_text(encoding="utf-8") if placed.is_file() else ""
+        code, out = e.run(script, "--check")
+        check("--check: 今の形の起動口なら ✓ で、前の形とは言わない", code == 0 and "✓ 起動口 dev-loop-cruise が PATH にある" in out
+              and "前の形" not in out)
+        (e.bin / "dev-loop-cruise").write_text(cur.replace("# 起動口の形: 2（--check を渡す）\n", ""), encoding="utf-8")
+        code, out = e.run(script, "--check")
+        check("--check: 前の形の起動口なら ✓ と言わず置き直しを言う（止まる理由には数えない）",
+              code == 0 and "前の形" in out and "--install-launcher" in out and "✓ 起動口" not in out)
         code, out = e.run(script, "--check", "x")
         check("--check: 後ろの引数は 2", code == 2)
         code, out = e.run(script, "--account", "work", "--check")
@@ -605,6 +618,10 @@ def suite(script: Path) -> list[str]:
             e.plugin("2.30.0")
             code, out = e.run_exec(target, "1", CLAUDE_CONFIG_DIR=str(e.base / "nowhere"), **loc)
             check("UTF-8: 起動口が探した場所を出す", f"（{e.base / 'nowhere'}/plugins/cache/claude-code-setup/dev-loop）" in out)
+            code, out = e.run(script, FAKE_SEC="locked", **loc)
+            check("UTF-8: 起動が読めなかった終了コードを出す", code == 2 and "終了コード 36——" in out)
+            code, out = e.run_tty(script, FAKE_SEC="missing", FAKE_ADD_RC="5", **loc)
+            check("UTF-8: 起動のときの登録の失敗の終了コードを出す", code == 2 and "終了コード 5）" in out)
     return bad
 
 
@@ -707,6 +724,10 @@ MUTATIONS = {
     "--check の終了コードを UTF-8 で壊す": ('終了コード ${rc}——キーチェーンのロック・アクセスの拒否など）——止まる（2）"', '終了コード $rc——キーチェーンのロック・アクセスの拒否など）——止まる（2）"'),
     "--status の終了コードを UTF-8 で壊す": ('終了コード ${rc}——キーチェーンのロック・アクセスの拒否など）"\n        status=2', '終了コード $rc——キーチェーンのロック・アクセスの拒否など）"\n        status=2'),
     "起動口の探した場所を UTF-8 で壊す": ('見つからない（${base}）"', '見つからない（$base）"'),
+    "起動の読めなかった終了コードを UTF-8 で壊す": ('終了コード ${rc}——キーチェーンのロック・アクセスの拒否など。security unlock-keychain', '終了コード $rc——キーチェーンのロック・アクセスの拒否など。security unlock-keychain'),
+    "登録の失敗の終了コードを UTF-8 で壊す": ('終了コード ${store_rc}）"', '終了コード $store_rc）"'),
+    "--check が前の形の起動口を見分けない": ('    if [ -n "$launcher" ] && grep -qF -- "$LAUNCHER_MARK" "$launcher" 2>/dev/null && ! grep', '    if false && grep -qF -- "$LAUNCHER_MARK" "$launcher" 2>/dev/null && ! grep'),
+    "--check が前の形を止まる理由に数える": ('置き直す: bash $0 --install-launcher"\n    elif', '置き直す: bash $0 --install-launcher"\n        reason 2\n    elif'),
 }
 LOCALE_MUTATIONS = {k for k in MUTATIONS if k.endswith("を UTF-8 で壊す")}
 

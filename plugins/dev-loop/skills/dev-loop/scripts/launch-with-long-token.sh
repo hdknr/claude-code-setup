@@ -71,6 +71,7 @@
 #   - **--check・--status はトークンの値を読まず（-w を付けない）、claude を起動しない**
 #   - **先に使われる認証は名前だけを出す**——値・長さ・先頭の文字を出さない。設定ファイルの手がかりはファイルと行番号だけ（行の中身を出さない）
 #   - **--status は、項目が在っても先に使われる認証が環境にあれば 3**（項目が無い・読めないは 2 のまま）
+#   - **--check は PATH の起動口が前の形（--check を渡さない）なら ✓ と言わず、置き直しを言う**（止まる理由には数えない）
 #   - **--check の終了コードは、起動したときに最初に止まる理由のもの**（起動の順: macOS・security → 先に使われる認証（3）→ キーチェーン（2））。無ければ 0
 #   - **起動口を置いたとき（--install-launcher・フック）は、先に使われる認証と PATH の点検を出す**——キーチェーンは見ない（置く操作はトークンに触れない）
 #   - **--session-start-hook はキーチェーンに触れず、どの分岐も 0 で終わる**。置いた起動口でないファイル・シンボリックリンクを上書きしない（--install-launcher と同じ守り）。
@@ -353,7 +354,10 @@ if [ "$1" = "--check" ]; then
         echo "  ✓ Claude Code のセッションの外"
     fi
     launcher=$(command -v dev-loop-cruise 2>/dev/null)
-    if [ -n "$launcher" ]; then
+    if [ -n "$launcher" ] && grep -qF -- "$LAUNCHER_MARK" "$launcher" 2>/dev/null && ! grep -qF -- "$LAUNCHER_FORM" "$launcher" 2>/dev/null; then
+        # 前の形の起動口は --check を渡さない（dev-loop-cruise --check が番号でないとして 2 で止まる）
+        echo "  - 起動口 dev-loop-cruise が PATH にあるが前の形（${launcher}。--check を渡さない）——置き直す: bash $0 --install-launcher"
+    elif [ -n "$launcher" ]; then
         echo "  ✓ 起動口 dev-loop-cruise が PATH にある（${launcher}）"
     else
         echo "  - 起動口 dev-loop-cruise が PATH に無い（置く: bash $0 --install-launcher。置いた場所が PATH に無ければ足す）"
@@ -452,7 +456,7 @@ if [ "$rc" -eq 44 ] && [ -t 0 ] && [ "$CLAUDECODE" != "1" ]; then
     store_token
     store_rc=$?
     if [ "$store_rc" -ne 0 ]; then
-        stop 2 "キーチェーンの $SERVICE に入れられなかった（security の終了コード $store_rc）"
+        stop 2 "キーチェーンの $SERVICE に入れられなかった（security の終了コード ${store_rc}）"
     fi
     read_token
 fi
@@ -460,7 +464,7 @@ if [ "$rc" -eq 44 ]; then
     stop 2 "キーチェーンに $SERVICE が無い（Claude Code の外の対話の端末で bash $0 ${ACCT}\"/dev-loop:cruise <親> [--absent]\" を打てば、登録してから起動する。入れるだけなら bash $0 ${ACCT}--store-token）"
 elif [ "$rc" -ne 0 ]; then
     # 44 のほか（ロック・ダイアログの拒否など）を「無い」と言わない——入れ直しても直らない
-    stop 2 "キーチェーンの $SERVICE を読めなかった（security の終了コード $rc——キーチェーンのロック・アクセスの拒否など。security unlock-keychain を確かめる）"
+    stop 2 "キーチェーンの $SERVICE を読めなかった（security の終了コード ${rc}——キーチェーンのロック・アクセスの拒否など。security unlock-keychain を確かめる）"
 fi
 if [ -z "$token" ]; then
     stop 2 "キーチェーンの $SERVICE の値が空"
