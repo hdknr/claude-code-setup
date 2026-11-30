@@ -132,7 +132,7 @@ UI モック自体は生成物だが commit しない（`build/` の下。#1081�
 | 項目 | 書くもの |
 | --- | --- |
 | 旧 | `4e2d6a4b9a559bcdbe980a38249e31d63f2fea96`（周の base。`git archive` でリポジトリの外に取り出して動かす） |
-| 新 | （実装のコミットの SHA。下の「関門の進捗」に書く） |
+| 新 | `fe028d1e`（実装のコミット。そこから今までの差は計画ファイルだけ） |
 | 入力の出どころ | サンプル——**周の base の** `scripts/test-build-mock.py` の試料 `CASES` のうち、デザインシステムを名指さないもの 32 件（A5 の入力の空間。名指す 3 件と、本体の写しを書き換える `pathcol` の 1 件は飛ばした）を、1 つの正本（base の `make_repo` で 1 回だけ作る——コミットの SHA を揃える）に旧・新の順で走らせ、終了コード・標準出力・標準エラー・`build/` に書いたファイルを比べた。`qa-to-pptx.py` は base の `scripts/test-qa-to-pptx.py` の試料の表（`ROWS`・`LINKS`・`GROUPS`）で、`--appearance-from` を含まない引数の組 17 件（無し・`--subtitle`・`--title`・`--focus`・`--links`・`--groups`・両方・`--link-label`・`--no-appearance-note`・組み合わせ・誤りの形 6 件）の終了コード・標準出力・標準エラー・PPTX のバイト |
 | 正規化した項目 | (1) 旧・新のプラグインの根の絶対パス → `<PLUGINS>`（同じ試料を別の場所に置いたことによる違い）。(2) 版の印 `screen-spec <版>`・`spec-loop <版>`（モックの「何で作ったかの印」の生成器と spec-loop の版——このリポジトリの決まりで周ごとに版を上げるので必ず変わる。正規化を外すと、全部の試料でこの 2 行だけが違う——`good` の試料で差の行を全部読んで確かめた）。(3) `qa-to-pptx.py` の使い方の行（`usage: python3 qa-to-pptx.py …`）→ `<USAGE>`（新しい口を足したので引数の説明が変わる。終了コード・PPTX は比べる） |
 | 結果 | 比べた 49 件（build-mock 32・qa-to-pptx 17）・差分 0 件・一覧に無い差分 0 件。**陽性対照**: 新の写しの `build-mock.py` の `STYLE` の色 1 文字と `qa-to-pptx.py` の注記の 1 文字を変えた形（`--mutate-new`）で、同じ差分テストが 23 件の差分（build-mock 17・qa-to-pptx 6）を出して 1 で終わった |
@@ -145,6 +145,11 @@ UI モック自体は生成物だが commit しない（`build/` の下。#1081�
 ## 関門の進捗（再開点）
 
 - 割り目（手順 4）: 割らない（cruise の周）
+- 実装: `fe028d1e`。`check-all.py`（run-serial 越し）は 1 回目に `check-bold-flanking.py` だけ落ち（`design-system.md` の太字）、直して 2 回目は 29 本を回し 88 本は CACHED・失敗 0。
+  `test-build-mock-design.py --browser` は 13 項目・陽性対照 5 件・失敗 0、`test-build-mock.py --browser` は 61 項目・陽性対照 21 件・失敗 0（手元の Chrome）。
+- 1 パス目の起点（1 パス目の関門に渡した時点の HEAD）: （計画ファイルのこのコミットの SHA——下の関門の記録に書く）
+- Verifier 1 パス目: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1614-verifier-1-20261130T120258Z.md`
+- /code-review 1 パス目: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1614-code-review-1-20261130T120258Z.md`
 - 割り目（手順 6）: （該当時に書く）
 
 ```dev-loop-gates
