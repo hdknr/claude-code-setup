@@ -123,10 +123,10 @@ main へのマージでプラグインの配布（`marketplace.json`）と GitHu
 | 項目 | 書くもの |
 | --- | --- |
 | 旧 | `ad497946adb137d5c3d3d51b579c15d788b46761`（周の base。`git archive` でリポジトリの外に取り出して動かす） |
-| 新 | `76cef8bd`（実装のコミット。そこから今までの差は計画ファイルだけ） |
+| 新 | `76cef8bd`（実装のコミット。そこから今までの差は計画ファイルと `scripts/test-check-screens.py`（1 パス目の P1-1 の直し。テストのファイルだけで、比べる `check-screens.py` 本体と `plugins/` は差 0——2 パス目の Verifier が `git diff 76cef8bd HEAD -- plugins .claude-plugin CLAUDE.md` が空と確かめた）だけ） |
 | 入力の出どころ | サンプル——**周の base の** `scripts/test-check-screens.py` の試料 `CASES` の全部 256 件（base の木から読み込む。どれも層 `デザインシステム`・`部品の対応` を持たない）。base の `run_one` で、旧（base の木の `plugins/screen-spec` の写し）と新（`76cef8bd` の木の写し）の `check-screens.py` を同じ試料・同じ spec-loop（base の木の写し。周は spec-loop を触らない）で走らせ、終了コードと出力（標準出力＋標準エラー＋base の試験台が足す「書いた」「番号を作った」の印）を比べた。`write-screens.py`・`build-mock.py` は周が触らず、その回帰テスト（`test-write-screens.py`・`test-build-mock.py`）も base から変えていない——base の期待値のまま新の `check-screens.py` を読み込んで `check-all.py` で緑（下の関門の前の歯止め） |
 | 正規化した項目 | 側ごとの作業場所の根の絶対パス（`<作業場所>/old`・`<作業場所>/new`）を `<ROOT>` に置き換えただけ——試料を同じ形で別の場所に置いたことによる違いで、出力の中身ではない |
-| 結果 | 比べた 256 件・差分 0 件・一覧に無い差分 0 件。**陽性対照**: 新の写しの `reached = walk(entries)` を `reached = set(screens)` にした変異で、同じ差分テストが 11 件の差分を出して 1 で終わった |
+| 結果 | 比べた 256 件・差分 0 件・一覧に無い差分 0 件。**判別する範囲**: 入力のどれも層 `デザインシステム`・`部品の対応` を持たないので、A2 のうち「層が無い」分岐と、名指しの揃わない既存の試料の出力が変わらないことを判別する。片方だけ名指して層がある分岐と `header_accepts`（この周は変えていない）には届かない——前者は試料 `pair-ext-only`・`pair-ds-only` と変異が見る（採否の表の P1-2・P1-3）。**陽性対照**: 新の写しの `reached = walk(entries)` を `reached = set(screens)` にした変異で、同じ差分テストが 11 件の差分を出して 1 で終わった |
 | 回した場所 | リポジトリの外（scratchpad の `difftest/`。`git archive ad497946`・`git archive 76cef8bd` で取り出した木。本体は scratchpad の `difftest/difftest.py`——残さない） |
 
 ### 承認済みの変更の一覧
@@ -145,11 +145,26 @@ main へのマージでプラグインの配布（`marketplace.json`）と GitHu
 - /code-review 1 パス目（high）: 指摘 4 件（P1-3〜P1-6）。
 - 1 パス目の指摘対応: P1-1 を直した（`test_range_property_A1` に小さい値の全部を足し、`RANGE_MUTATIONS` に「小さい上限を見ない」を足した。直す前は seed 1〜50 のうち 16 で捕まえ、直した後は 50/50——scratchpad の `pc1612/pc.py`）。`check-all.py` 緑（24 本を回し 92 本は CACHED・失敗 0。`test-check-screens.py` OK）。
 - 割り目（手順 6）: 割らない（cruise の周）。残っているもの: Verifier 2 パス目と /code-review 2 パス目の両方。
-- Verifier 2 パス目: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1612-verifier-2-20261130T092135Z.md`（HEAD `21234a99` で起こした）
-- /code-review 2 パス目: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1612-code-review-2-20261130T092135Z.md`（同上）
+- Verifier 2 パス目（HEAD `ae5ceef1` で起こした。成果物は `21234a99` と同じ）: 反証 0 件（記録の古さの nit 1——上の差分テストの記録の「新」の行を直した）。報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1612-verifier-2-20261130T092135Z.md`
+- /code-review 2 パス目（high）: 指摘 5 件（nit。P2-1〜P2-5）。報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1612-code-review-2-20261130T092135Z.md`（同上）
+- 2 パス目で直した行: 0 件（P2-1〜P2-5 は全部残課題）→ 狭いパス: 該当なし。
 
 ```dev-loop-gates
 周の base: ad497946adb137d5c3d3d51b579c15d788b46761
+関門: Verifier 1 bfb8cb550c3358ad6dbe485e2397f7ac803b8f6d 反証=2
+関門: /code-review 1 bfb8cb550c3358ad6dbe485e2397f7ac803b8f6d 指摘=4
+関門: Verifier 2 ae5ceef1 反証=0
+関門: /code-review 2 ae5ceef1 指摘=5
+関門: 狭いパス 該当なし
+受入基準: A1 満たす
+受入基準: A2 満たす
+受入基準: A3 満たす
+受入基準: A4 満たす
+受入基準: A5 満たす
+受入基準: A6 満たす
+受入基準: A7 満たす
+受入基準: A8 満たす
+マージの反映: ドキュメントとプラグインの配布
 ```
 
 ## 既知の限界・決着済みの論点
@@ -169,8 +184,45 @@ main へのマージでプラグインの配布（`marketplace.json`）と GitHu
 
 1 パス目の反証: Verifier 1 は 0 件（当て直しで 2 件——P1-1・P1-2）、/code-review 1 は 4 件（P1-3〜P1-6）。直す: P1-1 の 1 件。
 
+### 2 パス目の採否の表（直す線: 既定）
+
+| # | 関門 | 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
+| --- | --- | --- | --- | --- | --- |
+| P2-1 | /code-review 2（nit） | P1-1 の直しの docstring は小さい値の上限を「空か下限 + 1〜10」と書くが、コードは `range(low + 1, 11)` で上限は 10 まで | 示せる（組を数えると下限 6 の上限は 7〜10） | 無し——変異を捕まえる力は足りている（4 本とも緑） | 残課題 |
+| P2-2 | /code-review 2（nit） | `optional_layer` は `ProfileContent` だけを `LayerRule` にし、spec-loop 0.138〜0.139 の `LayerContent` で素の Stop になる（docstring と食い違う。終了コードは同じ 4） | 示せない（走らせていない） | 無し（終了コードは 4 のまま） | 残課題 |
+| P2-3 | /code-review 2（nit） | パターンの候補を消す判定は `質問` の素のパターン ID だけで、別のデザインシステムの同じ ID の跡で消える | 示せない | 無し（A4 の文言どおり） | 残課題 |
+| P2-4 | /code-review 2（nit） | 外部の profile の答えを消した警告が、パターンを起票・回答した後も毎回出る | 示せない（A4 の文言どおりの振る舞い） | 無し | 残課題 |
+| P2-5 | /code-review 2（nit） | `plugins/screen-spec/README.md` の能力の一覧と references の表の行が #1612 を挙げていない | 示せる（README を読む） | 無し | 残課題 |
+| P2-6 | Verifier 2（nit） | 差分テストの記録の「新」の行の「そこから今までの差は計画ファイルだけ」が P1-1 の直しの後は偽 | 示せる | 無し（周の記録。比べる本体は差 0） | 記録を直した（計画ファイルだけ） |
+
+2 パス目の反証: Verifier 2 は 0 件、/code-review 2 は 5 件。2 パス目で直した成果物: 0 行。
+
+### 振り分け（`references/found-lines.md`。周の途中の課題 = 外に出す）
+
+| 行 | 出所 | 実物で失敗を示せるか | 振り分け |
+| --- | --- | --- | --- |
+| P1-2 差分テストが `header_accepts` に届かない | #1612 Verifier 1 パス目（当て直し） | 示せる（合成の変異） | 記録だけ（試料の穴。この周が変えていない関数） |
+| P1-3 差分テストが片方だけの名指しの分岐を判別しない | #1612 /code-review 1 パス目 | 示せない | 記録だけ（試料の穴。記録に判別する範囲を書いた） |
+| P1-4 design-system の検査が `パス` のパターンを通し、組み合わせた案件が 4 で止まる | #1612 /code-review 1 パス目 | 示せない（合成の書き方。実物の profile に無い） | 記録だけ（作る側の検査の口。design-system の原本は「利用者が決める部分だけに答える」と決めている） |
+| P1-5 既に答えた項目をパターンから訊き直す | #1612 /code-review 1 パス目 | 示せない | 記録だけ（仕様の穴の候補: (a) 外部の profile の行の ID の起票の跡でもパターンの候補を消す (b) 候補は出し警告に添える (c) 今のまま。推奨 (a)） |
+| P1-6 新しい層の止めた理由がセルを素のまま出す | #1612 /code-review 1 パス目 | 示せない | 記録だけ（まれな書き方。止まる終了コードは変わらない） |
+| P1-7 桁数の上限が無い | #1612 Verifier 1 パス目 | 示せない | 記録だけ（実際の利用でまず起きない） |
+| P1-8 期待が本体と同じ式の形 | #1612 Verifier 1 パス目 | 示せない | 記録だけ（試料の形） |
+| P2-1 docstring の上限の書き方 | #1612 /code-review 2 パス目 | 示せる | 記録だけ（文言） |
+| P2-2 古い spec-loop で `LayerContent` が素の Stop | #1612 /code-review 2 パス目 | 示せない | 記録だけ（終了コードは同じ） |
+| P2-3 パターン ID に名前空間が無い | #1612 /code-review 2 パス目 | 示せない | 記録だけ（まれな形——名指しを替えた案件） |
+| P2-4 消した答えの警告が残る | #1612 /code-review 2 パス目 | 示せない | 記録だけ（文言どおりの振る舞い） |
+| P2-5 README が #1612 を挙げない | #1612 /code-review 2 パス目 | 示せる | 記録だけ（文言） |
+
+直す: 0 件（マージ前の判断に回る行は無い）。
+
 ## 手順 8 の記録
 
-（マージの前に書く）
+- 切り分けの層: 戻す学びは無い（関門の指摘は全部この周の範囲の中の記録だけ）。焼き戻す学びなし。
+- 効いた行: V-10
+- 効いた行: V-11
+- 効いた行: R-01
+- 効いた行: R-02
+- 効いた行: R-04
 
 - この周の起票: 0 件（不在の周で、周の中では起票しない。推奨で決めた穴 H1〜H13 の確認の Issue は親が立てる。起票の承認は不在のため訊いていない）
