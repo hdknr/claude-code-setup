@@ -170,7 +170,8 @@ UI モック自体は生成物だが commit しない（`build/` の下。#1081�
 - 狭いパスの終点: `d97d0c547e456e406e945ed0bd5f66ed80658835`
 - 狭いパス（Verifier）: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1614-narrow-1-20261130T133446Z.md`
 - 狭いパス（`dev-loop:dev-loop-verifier`・sonnet。vn.md 319 行を読んだと報告）: 反証 2 件（N-1・N-2。どちらも nit〜低）。変異は Verifier が設計し、赤 3（script_safe の `<!--`・大文字小文字、CSP を常に置く）・素通り 4（`KIT_EXTERNAL` の `Worker(`・`EventSource`・`sendBeacon`・バッククォートの `//` を外す——CSP が実害を止めるので二重の守りの片方）。狭いパスの指摘は直さず人間に渡す
-- 外部レビュー: PR を作った後に `external-reviews.py` で見る
+- PR #1761（先端 `b2121667`）の PR 側の CI: 20 件 pass・1 件 skipping（deploy）。PR の後に main（#1721 の PR #1755）を取り込み、design-system の版を 0.7.4 に上げ直した（名前のぶつかりなし。取り込みの後は check-plugin-versions と skill-metrics --check だけを回し、CI が全部通った）
+- 外部レビュー: 該当なし（`.claude/dev-loop.md` に `外部レビュー:` の宣言が無い。`external-reviews.py` が 3）
 
 ```dev-loop-gates
 周の base: c4141be467abbee16035d8427895b33e0bbf51b3
