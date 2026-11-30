@@ -152,6 +152,8 @@ main へのマージ = GitHub Pages の再ビルド（CLAUDE.md の更新を含�
 - 狭いパスの終点: `60b87b93022d99a87a372f3842c6b25ef73ce00a`（2 パス目の指摘対応のコミット。test-write-screens・test-build-mock・test-screen-spec-pages が緑、`check-all.py` は計画ファイルの件数の語句（`check-duplicate-counts.py`）だけで落ち、計画を直した。差分テスト 3 回目 223 件・差分 0）
 - 狭いパス: 起動（`dev-loop:dev-loop-verifier`・sonnet）。報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/gate-1606-narrow-1-20261130T034500Z.md`
 - 狭いパス: 反証 0 件（独立の変異: `write-screens.py` に design-system を読み込む行を足すと test-write-screens.py の罠の確かめが赤——届いている。差分テストに新側の変異を入れて 2 件を検出）。後退なし。当て直し: 該当なし（直すに入った狭いパスの指摘も、満たしていない受入基準も無い）
+- PR: #1708（`d9adfb60` で作成。PR 側の CI は 20 本 pass・`deploy` は PR では skipping）。外部レビュー: 該当なし（`.claude/dev-loop.md` に `外部レビュー:` の宣言が無い——`external-reviews.py` が 3）
+- マージ: 親がする（子は PR 側の CI を見るところまで）
 - Verifier 1 パス目: 反証 1 件（V1-1。起動した agent は `dev-loop:dev-loop-verifier`——呼び出しの結果は「報告を届けずに終わった」の形で、報告は報告のファイルに終わりの印つきで在った）
 
 ```dev-loop-gates
