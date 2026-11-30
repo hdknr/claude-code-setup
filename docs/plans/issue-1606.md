@@ -1,0 +1,153 @@
+# Issue #1606: 案件がデザインシステムを名指し、項目の部品をその語彙で照らす（add・モック・MkDocs も足した列を受け付ける）
+
+**不在の周（cruise #1632 の子。`/dev-loop:cruise 1632 --absent`）。** 線の出所: 利用者の確認（起動時・2026-11-29T03:30:40Z）——cruise の確かめた線（台帳 `issue-1632`）。
+確かめた線: 直す線 = 既定 / 仕様の穴 = 推奨で決めて起票 / マージ = 関門を通ればマージ（配布の確認あり。マージは親がする）/ 周の途中の課題 = 外に出す /
+マージ前の判断 = 推奨で決めて起票（後退・未達を含む）/ 実機確認: 線なし（止まる）。
+子は PR を作り（`Fixes #1606`）、PR 側の CI を見るところまで。台帳は書かない。割り目では訊かない（cruise の周）。確認の Issue は親が立てる。
+確認の Issue #1635・#1636・#1639〜#1642・#1644〜#1651・#1653〜#1664・#1666〜#1674・#1676〜#1686・#1689〜#1694・#1696〜#1706 は閉じない・閉じるキーワードで指さない。フォローアップの #1687 は触らない。
+
+直す線: 既定（出所: cruise の確かめた線）。
+
+版の上げ方: screen-spec を minor（デザインシステムの名指し・部品の列・足した列を受け付ける口を足す。0.x なので minor。0.13.1 → 0.14.0）。spec-loop・dev-loop・design-system・platform-spec は触らない。
+**マージの直前に上げ直すときは、main の先端の screen-spec の版から minor で 1 つ上げる**（`plugin.json`・`marketplace.json`・`skills/init/SKILL.md` と `skills/add/SKILL.md` の 2 行）。
+
+## 周の在り処
+
+- ブランチ: `issue/1606-screen-spec-design-system`
+- worktree: `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1606`
+- 起点: `76dfb20a`（`origin/main`）
+- 周の base: `origin/main` → `76dfb20acf9128fe212bcb0f31f7f63ef0219a6e`
+
+## 前の周から引き継ぐ前提
+
+- #1619（PR #1652）: design-system の `build-outputs.py` が索引 `spec-profile/<名前>/` の層 `部品` を作っている——ファイル `components.csv`・形式の版 `1`・列 `ID,要約,リンク,名前,項目の種類`（`ID` は `部品ID`、`要約` は `表示名`）。原本は design-system の `references/outputs.md` の「索引」の表の `部品` の行で、使う側に「screen-spec の項目の `部品` の語彙（#1606）」とある。
+- design-system の `references/tree.md` の「部品」: `名前` は英字で始まる英数字の識別名で部品どうしで重ねず、版をまたいで変えない。使う側はこの名前か `部品ID` で指す（#1606・#1612 で決める）。
+- design-system の `references/outputs.md` の「使う側が読む時点」: 使う側が名指すのは `release-v<n>` のタグだけ（#1613。Issue #1606 のコメント: 止めるか警告にするかはこの Issue で決める）。
+- #1605（`domain-rules.py`）・#1607（`design-sources.py`）: どのデザインシステムを読むかを引数 `<持ち主>/<リポジトリ> <名前> <タグ>` で受け、案件の行の形はこの周が決めるとした。
+- screen-spec の `references/profiles.md` の「足す列と見出し行」: `add`・`build-mock.py`・MkDocs のフックは外部の profile が足した列を知らず、見出し行が決まりと違うとして断る。
+
+## 推奨で決めた仕様の穴（不在の線で推奨により決めた）
+
+| # | 穴 | 選択肢 | 決めた値 | 理由 |
+| --- | --- | --- | --- | --- |
+| H1 | 名指す行の形 | (a) `settings.csv` に `デザインシステム,<持ち主>/<リポジトリ> <名前> <タグ>`（外部の profile の行と同じ形） (b) 3 つの行（リポジトリ・名前・タグ） (c) 外部の profile の行に足す | **(a)** | 外部の profile の行と同じ形で、読み方（spec-loop の `external-profile.py` の探し方・タグの時点）も同じ。3 つの値がそのまま `domain-rules.py`・`design-sources.py` の引数 `<持ち主>/<リポジトリ> <名前> <タグ>` に当たる（下の H9）。(c) は UI プロファイルとデザインシステムを別の概念にした #1609 の決めに反する |
+| H2 | 名指したタグが `release-v<n>` の形でないとき | (a) 違反（1） (b) 警告（止めない） (c) 検査の前に止める（4） | **(b) 警告** | タグは在れば読めて、語彙の照合は成り立つ。作業中の版を名指すのは決まり（`outputs.md` の「使う側が読む時点」）に反するので知らせるが、試しに名指す・リリース前の確かめを止めない。違反にすると、決まりの外の接頭辞を使う組織の案件で 0 にならない |
+| H3 | 部品の層の形をどこで決めるか | (a) design-system の `outputs.md` に「部品の層」の節を足す (b) screen-spec の `references/` に読む側の写しと形式の版の範囲を置き、作る側の原本は design-system の索引の表の行のまま | **(b)** | 作る側の形は #1619 で `outputs.md` の索引の表に既に決まっている（`名前`・`項目の種類`）。形式の版の受け付ける範囲は使う側のプラグインの `references/` に置く決まり（spec-loop の `references/external-profile.md` の「形式の版の範囲」）。design-system を触らずに済み、写しのずれはこのリポジトリのテストが design-system の `build-outputs.py` の `LAYERS` と突き合わせる |
+| H4 | 項目の `部品` の値で何を受けるか | (a) `部品ID` か `名前` のどちらか (b) `名前` だけ (c) `部品ID` だけ | **(a)** | design-system の `tree.md` が「この名前か `部品ID` で指す」と書いている。どちらも層の中で重ならない（`名前` は部品どうしで重ねない・`ID` は鍵）。値はそのまま比べる（`、` で割らない——外部の profile の語彙と同じ） |
+| H5 | `部品` の列の置き場所 | (a) `screen-items.csv` の最後（core・profile・外部の profile が足した列の後ろ） (b) core の列の直後 | **(a)** | 見出し行は core＋profile＋外部の profile の列の順で決まっていて、名指したものが足す列を後ろに足す形を崩さない。外部の profile が `screen-items.csv` に `部品` を足していれば、検査の前に止める（4。同じ名前の列が 2 つになる） |
+| H6 | `add`・モック・MkDocs が足した列をどう受けるか | (a) 外部の profile とデザインシステムを読んで足す列を確かめる (b) core＋profile の列を先頭に持つ見出し行で、設定が外部の profile かデザインシステムを名指すときだけ後ろの列を受ける（デザインシステムなら `screen-items.csv` の最後が `部品`）。足した列の中身は検査（`check-screens.py`）が見る | **(b)** | モックと MkDocs のビルドは手元の clone の無い場所（正本の CI）でも走る（`references/mkdocs.md`）。clone を求めると、検査の前の参考資料が作れなくなる。足した列の名前と値の照合は検査が持ち、`add` のスキルは書いた後に検査を走らせる。名指さない案件は今までどおり決まりの列と同じでなければ断る（前と同じバイト） |
+| H7 | モックと MkDocs の表で足した列を出すか | (a) 出さない（埋め込む列・出す列の表はそのまま） (b) 出す | **(a)** | 埋め込む列は共有の層の列だけという決まり（`references/mock.md` の「共有の層だけを出す」）で、外部の profile が足す列は誰が決めるかが決まっていない。部品でモックを描くのは #1614（描画キット）。出さなければ、足した列のある案件でもモックと頁の中身は変わらない |
+| H8 | `init` でデザインシステムを名指す口 | (a) `--design-system "<持ち主>/<リポジトリ> <名前> <タグ>"`（`なし` なら書かない。省けば書かない） (b) 基盤の profile から初期値を引く（束） | **(a)**。束から引く口は作らない | 受入基準は名指した案件の `init` → `add` → 検査が 0 で、明示の口で満たせる。束の基盤の profile がデザインシステムを名指す形（design-system の `tree.md` の「案」）は、基盤の profile の `profile.csv` の形を変えることになり、platform-spec・design-system の決まりにも掛かる——この周では決めない（PR コメントの残課題） |
+| H9 | `domain-rules.py`・`design-sources.py` を書き換えるか | (a) 書き換えない（行の 3 つの値をそのまま引数に渡せる） (b) 案件の `settings.csv` を読む口を足す | **(a)** | 行の値 `<持ち主>/<リポジトリ> <名前> <タグ>` は、2 つの口の引数 `<持ち主>/<リポジトリ> <デザインシステムの名前> <タグ>` と同じ順・同じ形（空白で区切った 3 つ）。design-system は screen-spec を読み込まない決まり（`references/spec-loop.md` の「依存の向き」）なので、`settings.csv` を読む口は足さない |
+
+## 変更範囲
+
+触る:
+
+- `plugins/screen-spec/scripts/check-screens.py` — `デザインシステム` の行・部品の層の読み出し・`部品` の列と語彙・タグの警告・足した列を受け付ける見出し行の判定（`add`・モックが読み込む）
+- `plugins/screen-spec/scripts/write-screens.py` — `init --design-system`・`add` が足した列を含む見出し行を受け付け、足した列のセルを空で置く
+- `plugins/screen-spec/scripts/build-mock.py` — 足した列を含む見出し行を受け付ける
+- `plugins/screen-spec/scripts/mkdocs-pages.py` — docstring（足した列を出さないこと。見出し行はモックの生成器が見る）
+- `plugins/screen-spec/references/design-system.md` — 新規。名指しの行・部品の層の読む側の形と形式の版の範囲・語彙・タグ・読めないとき・見出し行
+- `plugins/screen-spec/references/tables.md` — 設定の表の行・項目の表の `部品`・`init` と `add`・検査の表・終了コード
+- `plugins/screen-spec/references/profiles.md` — 「足す列と見出し行」（`add`・モック・MkDocs が受け付ける）
+- `plugins/screen-spec/references/mock.md` — 足した列の扱い・終了コードの見出し行
+- `plugins/screen-spec/references/mkdocs.md` — 足した列の扱い
+- `plugins/screen-spec/references/spec-loop.md` — 必要なら（外部の profile の読み込みにデザインシステムを足す）
+- `plugins/screen-spec/skills/init/SKILL.md` — デザインシステムを名指すかを訊く・`--design-system` を渡す・版の 2 行
+- `plugins/screen-spec/skills/add/SKILL.md` — 版の 2 行（足した列は空で置くこと）
+- `plugins/screen-spec/README.md` — 中身の表（あれば）
+- `plugins/screen-spec/.claude-plugin/plugin.json` — 版
+- `.claude-plugin/marketplace.json` — 版
+- `scripts/test-check-screens.py` — デザインシステムの試料・変異・定数の突き合わせ（design-system の `build-outputs.py` の `LAYERS` とも）
+- `scripts/test-write-screens.py` — `init --design-system` → `add` → 検査が 0・外部の profile が足した列のある案件の `add`
+- `scripts/test-build-mock.py` — 足した列のある案件でモックが断らない・名指さない案件のバイトが同じ
+- `scripts/test-screen-spec-pages.py` — 足した列のある案件でサイトのモックが作れる
+- `CLAUDE.md` — screen-spec の項（デザインシステムの名指し）
+- `docs/plans/issue-1606.md`
+
+触らない:
+
+- spec-loop（`external-profile.py` を読み込むだけ）・design-system（`domain-rules.py`・`design-sources.py`・`build-outputs.py`・`references/`。H3・H9）・platform-spec・dev-loop
+- 束の基盤の profile からデザインシステムを引く口（H8）
+- モックを部品で描くこと（#1614）・UI プロファイルとの対応（#1612）・版を上げたときの起票の候補（#1608）
+
+依存の追加・更新: なし
+仕様の振る舞い: 該当なし（spec-loop の正本ではない）
+差分テスト: あり（受入基準 3「名指さない案件の出力は前と同じバイト」——A4。下の「差分テスト」）
+プロパティテスト: なし（往復・冪等性・等価性・数値の境界の不変条件が無い——語彙の在る無しと見出し行の判定で、試料ごとの在る・無いで判別できる）
+
+## 乗るデプロイ経路
+
+main へのマージ = GitHub Pages の再ビルド（CLAUDE.md の更新を含む）と、プラグイン（screen-spec）の配布（`.claude/dev-loop.md` の「マージの反映: ドキュメントとプラグインの配布」）。
+
+## 周の大きさ（同じことを述べている箇所の数）
+
+名指しの行の形: `references/design-system.md`（原本）・`references/tables.md` の設定の表・`check-screens.py` の定数・`init` のスキル の 4 箇所。
+部品の層の形（層の名前・後ろの列・形式の版）: design-system の `outputs.md`（作る側の原本）・`build-outputs.py` の `LAYERS`・`references/design-system.md`（読む側の写しと範囲）・`check-screens.py` の定数 の 4 箇所。
+足した列を受け付ける見出し行の判定: `check-screens.py` の関数 1 つ（`write-screens.py`・`build-mock.py` が読み込む）と、`references/profiles.md`・`mock.md`・`mkdocs.md`・`tables.md` の記述の 5 箇所。
+分けない理由: 3 つとも同じ「名指したものが列を足す」ことの別の面で、受入基準が `init` → `add` → 検査・モック・サイトの通しを求める。判定の式は 1 箇所にして読み込む。写しのずれはテストが突き合わせる。
+
+## 受入基準（不変条件 × 破りうる経路）
+
+入口: `check-screens.py`（CLI）・`write-screens.py init`・`write-screens.py add`・`build-mock.py`（CLI と MkDocs のフックからの `build`）・MkDocs のフック（`mkdocs-pages.py` の `on_files`・`on_page_markdown`）・`survey-input-contract.py`（`check-screens.py` を読み込む）。
+読むもの: 正本の `settings.csv`・3 つの表・Q&A 表・`SPEC_PROFILE_CLONE`・案件の `CLAUDE.md` の clone の行・profile の clone のタグの時点の `profile.csv` と層の表。
+
+| # | 不変条件 | 破りうる経路 | 守り方 | 証明 |
+| --- | --- | --- | --- | --- |
+| A1 | **一時の git リポジトリのデザインシステム（タグつき）を名指した案件で、`init` → `add` → `check-screens.py` が 0**（受入基準 1） | `init --design-system`・`add`・検査 | `init` が設定の行と `部品` の列を書き、`add` が受け付け、検査が層を読んで照らす | `test-write-screens.py` で一時の git リポジトリの索引（本物の design-system の `build-outputs.py` の層の形の試料）を名指して `init` → `add` → `check-screens.py` が 0 |
+| A2 | **語彙の外の部品で 1**（受入基準 1）——`部品` のセルの値が層の `ID` か `名前` のどれでもなければ違反。`ID` でも `名前` でも通る。空・未決定の印のセルは当てない | 項目の行の `部品` | 検査が層の行の `ID` と `名前` の集合に照らす | 語彙の外の値で 1（陽性対照: 同じ案件で `ID`・`名前` を書けば 0）。空と印のセルで 1 にならない |
+| A3 | **外部の profile が列を足した案件で、`add` とモックとサイトの生成が断らない**（受入基準 2）。`add` は足した列のセルを空で置く | `write-screens.py add`・`build-mock.py`・MkDocs のフック | 見出し行の判定（H6）を 3 つが読み込む | 外部の profile が `screens.csv` と `screen-items.csv` に列を足した案件で `add` が 0（足した列が空の行）・`build-mock.py` が 0・フックがモックを置く。陽性対照: 周の base の本体では断る（`add` 3・モック 1） |
+| A4 | **デザインシステムも外部の profile も名指さない案件の出力は前と同じバイト**（受入基準 3） | 検査・`init`・`add`・モック・MkDocs の頁 | 名指さなければ新しい読み出しも列も足さない | 既存の試料の期待値（出力の文言・バイト）を変えずに通る。**差分テスト**: 旧（周の base の SHA）と新（差分テストを回した成果物）に同じ入力を与えた出力が、正規化したあと、承認済みの変更の一覧に無い違いを 1 件も持たず、新側に挙動の変更を 1 か所入れると差分テストが差分を検出する（Verifier が示す） |
+| A5 | **デザインシステムを読めないときは検査の前に止める（4）**（受入基準 4）——clone が見つからない・タグが無い・`profile.csv` が無い・層 `部品` が無い・形式の版が範囲の外・層の後ろの列が `名前,項目の種類` でない・層のファイルの中身の欠陥・spec-loop に `external-profile.py` が無い | 検査・`init --design-system` | `external-profile.py` の `find_clone`・`resolve_tag`・`read_layer` と後ろの列の確かめ。外して検査を続けない | 読めない形ごとに 4 と「違反」の行が出ないこと |
+| A6 | 名指しの行の形——`デザインシステム` の行が 2 つ（値のある行があれば）・値が `<持ち主>/<リポジトリ> <名前> <タグ>` の形でなければ違反（1）。値が空・行が無ければ使わない。タグが `release-v<n>` の形でなければ警告（H2） | 設定の行 | 外部の profile の行と同じ確かめ | 形ごとの 1 と、空の行で名指さない扱い。`release-v1` で警告なし・`v1` で警告（0 のまま） |
+| A7 | 見出し行——デザインシステムを名指した案件の `screen-items.csv` の見出し行は core＋profile＋外部の profile の列＋`部品`。`部品` が無い・場所が違えば違反（1）。外部の profile が `screen-items.csv` に `部品` を足していれば 4。後の版で名指しを足す・外すと見出し行が変わり違反（版の間で変えない） | 見出し行・外部の profile の層・版の重ね合わせ | 検査が求める見出し行に `部品` を足す | `部品` の無い見出し行で 1・外部の profile が `部品` を足した層で 4・v2 で名指しを足した正本で 1 |
+| A8 | 足した列の判定は名指したときだけ——名指さない案件で見出し行に余分な列があれば、`add` は今までどおり 3、モックは 1 で断る。デザインシステムだけを名指した案件の `screens.csv` に余分な列があれば断る | `add`・モック | 判定の関数（H6） | 名指さない案件の余分な列で `add` 3・モック 1。デザインシステムだけの案件の `screens.csv` の余分な列で `add` 3 |
+| A9 | 本体の定数が `references/design-system.md`（行の名前・層の名前・後ろの列・形式の版・タグの形）と、層の形が design-system の `build-outputs.py` の `LAYERS` の `部品` の行と一致する | 原本だけ・本体だけ・作る側だけを変える | テストが突き合わせる | `test-check-screens.py` の照合と、原本を崩すと不一致になる陽性対照 |
+| A10 | 書かない・番号を振らない・読み込みの向き——検査はファイルを書かず、`__pycache__` を書かず、clone を変えない。screen-spec は design-system のスクリプトを読み込まない（spec-loop の `external-profile.py` で読む）。spec-loop は screen-spec・design-system に依存しないまま | 検査・`init`・`add`・モック | 読み込み先を限る | 既存の「書かない」の確かめ（試料の前後のスナップショット）が新しい試料でも通る。`git diff <base> -- plugins/spec-loop plugins/design-system` が空。screen-spec のスクリプトが design-system のスクリプトを読み込まない（テストが見る） |
+| A11 | 登録と版——screen-spec の版が 3 種類で揃って上がる・既存の歯止めが緑 | 版の据え置き | `check-plugin-versions.py`・`check-version-bump.py` | `check-all.py` が緑・PR 側の CI |
+
+組み合わせ（必須要件の掛け算）: A1〜A11 を Verifier と `/code-review` の両方に、1 パス目と 2 パス目（あれば）に渡す——4 つの受け渡し。
+
+**この環境では証明できないもの（未証明）**: なし——本物の MkDocs でのビルドは `test-screen-spec-pages.py` が偽の `File` でフックを呼ぶ形のまま（既存の限界）。
+
+**生成物の該当判定**: 生成物なし——この周はリポジトリの生成物（図の書き出し・`skill-metrics.py` の生成ブロック）に触れない。モックはテストの一時ディレクトリでだけ作る。
+
+**交絡**: 実験なし（テストの試料で判定する。陽性対照はテストの中に置く）。
+
+## 差分テスト
+
+差分テスト: あり
+
+| 項目 | 書くもの |
+| --- | --- |
+| 旧 | `76dfb20acf9128fe212bcb0f31f7f63ef0219a6e`（周の base。`git archive` でリポジトリの外に取り出して動かす） |
+| 新 | （回したときに書く） |
+| 入力の出どころ | サンプル——名指さない案件の試料（`test-check-screens.py` の試料のうち外部の profile もデザインシステムも名指さないもの全部・`test-write-screens.py` の `init`・`add` の名指さない試料・`test-build-mock.py` のモックの名指さない試料）。件数は回したときに書く |
+| 正規化した項目 | （回したときに書く。一時ディレクトリのパス・生成器の版（screen-spec の `plugin.json` の版。この周で上げるので HTML の版の文字列だけが違う）の候補） |
+| 結果 | （回したときに書く） |
+| 回した場所 | リポジトリの外（scratchpad） |
+
+### 承認済みの変更の一覧
+
+承認済みの変更: なし
+
+## 関門の進捗（再開点）
+
+- 割り目（手順 4）: 未到達
+
+```dev-loop-gates
+周の base: 76dfb20acf9128fe212bcb0f31f7f63ef0219a6e
+```
+
+## 既知の限界・決着済みの論点
+
+| 論点 | 決着 | 理由 |
+| --- | --- | --- |
+| H1〜H9（上の「推奨で決めた仕様の穴」） | 採った（推奨の値） | 上の表 |
+| 部品の `項目の種類` と項目の `種類` が合うか | 見ない（守らないものに書く） | 受入基準は語彙だけ。部品で描けない種類の項目に部品を当てたかは、使う側（#1612・#1614）で決める |
+| 名指したタグが実際にリリースした版か | 形（`release-v<n>`）だけを見て警告する | タグの由来（spec-loop のリリースの手順で付けたか）は案件の側から決められない |
+
+## 手順 8 の記録
+
+（周の終わりに書く）
