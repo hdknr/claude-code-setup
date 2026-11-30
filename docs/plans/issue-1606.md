@@ -144,12 +144,19 @@ main へのマージ = GitHub Pages の再ビルド（CLAUDE.md の更新を含�
 - 1 パス目の指摘対応: 直す 5 件（V1-1・CR1-1・CR1-2・CR1-3・CR1-6）・残課題 3 件
 - 1 パス目の指摘対応のコミット: `a33932206fe92a259792815e4ea39881709ad942`（`check-all.py` 116 本で緑——29 本を回し、残りは CACHED。差分テストの 2 回目も 0 件）。起点 `00de4fa4` からの成果物の差分は 3 ファイル（0 行でない）→ 2 パス目を回す
 - 割り目（2 パス目の前）: 割らない（cruise の周。訊かない）。残っているのは手順 5 の当て直し（Verifier 2 パス目）と手順 6 の 2 パス目（/code-review 2 パス目）の両方
+- Verifier 2 パス目: 起動（`dev-loop:dev-loop-verifier`・sonnet。関門に渡した HEAD `0565a7cde843655979e8268098509a270a70c7a6`）。報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/gate-1606-verifier-2-20261130T024440Z.md`
+- Verifier 2 パス目: 反証 0 件（陽性対照: 新側の写しに変異 2 本を入れた差分テストが 34 件・96 件を検出——空振りでない）
+- /code-review 2 パス目: 起動。報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/gate-1606-code-review-2-20261130T024440Z.md`
+- /code-review 2 パス目: 指摘 6 件（CR2-1〜CR2-6。下の「2 パス目の採否」）。直す 2 件（CR2-1・CR2-2）・残課題 4 件
+- 狭いパスの起点: （このコミット——2 パス目の指摘対応を始める直前の HEAD。下の行に書く）
 - Verifier 1 パス目: 反証 1 件（V1-1。起動した agent は `dev-loop:dev-loop-verifier`——呼び出しの結果は「報告を届けずに終わった」の形で、報告は報告のファイルに終わりの印つきで在った）
 
 ```dev-loop-gates
 周の base: 76dfb20acf9128fe212bcb0f31f7f63ef0219a6e
 関門: Verifier 1 00de4fa4e79bb8319a158c8be539cb2ba4cdfb8d 反証=1
 関門: /code-review 1 00de4fa4e79bb8319a158c8be539cb2ba4cdfb8d 指摘=7
+関門: Verifier 2 0565a7cde843655979e8268098509a270a70c7a6 反証=0
+関門: /code-review 2 0565a7cde843655979e8268098509a270a70c7a6 指摘=6
 ```
 
 ## 既知の限界・決着済みの論点
@@ -182,6 +189,24 @@ main へのマージ = GitHub Pages の再ビルド（CLAUDE.md の更新を含�
 - 効いた行: なし（CR1-5）
 - 効いた行: R-04（CR1-6。実行されない主張——突き合わせの判別）
 - 効いた行: なし（CR1-7）
+
+### 2 パス目の採否
+
+| # | 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
+| --- | --- | --- | --- | --- |
+| CR2-1 | 環境変数 `SPEC_PROFILE_CLONE` はリポジトリを問わず効く（spec-loop の探し方）ので、外部の profile とデザインシステムを別のリポジトリに置く案件で環境変数を使うと、デザインシステムを外部の profile の clone で探して 4（タグが無い）になる。`references/design-system.md` の「同じリポジトリなら clone の行は 1 つでよい」は別のリポジトリでも環境変数でよいと読める | 示せる（/code-review が本物の `build-outputs.py` の索引で再現: 4「…にタグ release-v1 が無い」） | A1（名指した案件で 0）——その置き方では読めるはずの索引を読めない | 直す——`references/design-system.md` の「設定の行」に、環境変数は 1 つの clone しか名指せないので、別のリポジトリに置く案件では使わず `CLAUDE.md` の行で探させることを書く（探し方は spec-loop の決まりのまま——写さず変えない） |
+| CR2-2 | A10 の罠（偽の design-system）は `test-check-screens.py` にしか無く、`write-screens.py`・`build-mock.py`・`mkdocs-pages.py` が design-system を読み込んでもテストが赤にならない | 示せる（テストの中身） | A10（証明「screen-spec のスクリプトが design-system のスクリプトを読み込まない（テストが見る）」） | 直す——`test-write-screens.py` の罠（偽の platform-spec）に偽の design-system を足し、`test-build-mock.py`・`test-screen-spec-pages.py` の写しの隣にも置く |
+| CR2-3 | 項目の `部品` に `N/A。実現方式が未定` を書くと違反（外部の profile の語彙は外すのに）。理由がどこにも書いていない | 示せる（/code-review の当て） | 無し（A2 が外すのは空と未決定の印。決まりと実装は合っている） | 残課題 |
+| CR2-4 | `init` のスキルの frontmatter の description と JSON の description が、デザインシステムの名指しに触れていない | 示せる | 無し | 残課題（点検した——description は外部の profile にも触れておらず、詳しい手順は本文に置く形のまま。直すなら 3 箇所の点検を 1 周で） |
+| CR2-5 | `init --design-system` は `release-v<n>` でないタグを警告せずに書く（警告は後の検査で出る） | 示せる | 無し（A6 は検査の警告） | 残課題 |
+| CR2-6 | `test-check-screens.py` の版の突き合わせが落ちたときの文言が「本体 True ／ 原本 False」で、直す側を逆に読ませる | 示せる（崩しを当てた出力） | 無し（判別はしている。文言だけ） | 残課題 |
+
+- 効いた行: R-02（CR2-1）
+- 効いた行: R-02（CR2-2）
+- 効いた行: R-02（CR2-3）
+- 効いた行: なし（CR2-4）
+- 効いた行: R-02（CR2-5）
+- 効いた行: R-04（CR2-6）
 
 ## 手順 8 の記録
 
