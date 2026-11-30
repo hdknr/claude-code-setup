@@ -1,0 +1,163 @@
+# Issue #1614: screen-spec: 案件が名指すデザインシステムの部品とトークンで UI モックを描く
+
+cruise（親 #1632）の子の周。**利用者が不在の周**——線の出所: `/dev-loop:cruise 1632 --absent` の起動（再開。2026-11-30T07:59Z。台帳の確かめた線。台帳は親だけが書く）。
+
+| 線 | 値 |
+| --- | --- |
+| 直す線 | 既定（出所: cruise の確かめた線） |
+| 仕様の穴 | 推奨で決めて起票（確認の Issue は親が立てる——子は材料を PR コメントに書く） |
+| マージ | 関門を通ればマージ（マージは親がする） |
+| 周の途中の課題 | 外に出す |
+| マージ前の判断 | 推奨で決めて起票（後退・未達を含む） |
+| 実機確認 | 線なし（止まる） |
+
+版の上げ方: **screen-spec を minor（0.15.0 → 0.16.0。能力の追加）**、**spec-loop を minor（0.144.0 → 0.145.0。`qa-to-pptx.py` に口を足す）**、
+**design-system を patch（0.7.2 → 0.7.3。原本の「#1614 で決める」を決めた先に向け直すだけ）**。
+マージの直前に main を取り込んだら、main の先端の版から同じ上げ方で 1 つ上げ直す（並行の #1722 は spec-loop、#1721 は design-system を上げる）。
+
+## 周の在り処
+
+- ブランチ: `issue/1614-design-system-mock`
+- worktree: `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1614`
+- 切った元の参照: `origin/main`（`refs/remotes/origin/HEAD`）
+- 起点コミット・周の base: `4e2d6a4b9a559bcdbe980a38249e31d63f2fea96`
+
+## 前の周から引き継ぐ前提
+
+- #1606（PR #1708）: 案件は `settings.csv` の `デザインシステム,<持ち主>/<リポジトリ> <名前> <タグ>` で名指し、`screen-items.csv` の最後の列 `部品` を索引の層 `部品` の `ID` か `名前` で照らす。
+  そのとき「add・モック・MkDocs はデザインシステムを読まずに見出し行を受け付ける」と決めた（確認の Issue は承認済み）——**この周は、見出し行の受け付けは読まずのまま、描くためにデザインシステムを読む**（Issue #1614 の「読めないときは書かずに止める（4）」）。
+- #1619: 描画キット（`kit/kit.css`・`kit/kit.js`。大域の名前 `DesignSystemKit`・`render(<描く先>, <部品の名前か ID>, {variation, state, label})`）と、索引の層 `参照`（`kit-css`・`kit-js` の行がキットのファイルを指す）。
+- #1612: UI プロファイルとの組み合わせ（この周は触らない）。
+- spec-loop は design-system にも screen-spec にも依存しない（`design-system` の名前を持てるのは `design-gate.py` だけ）。screen-spec は design-system のスクリプトを読み込まない（読むのは spec-loop の `external-profile.py`）。
+
+## 推奨で決めた仕様の穴（不在の線で推奨により決めた）
+
+| # | 穴 | 選択肢 | 推奨 | 理由 |
+| --- | --- | --- | --- | --- |
+| H1 | 部品の無い項目が「色・余白・文字はトークンに従う」ときに**どのトークンを使うか**——トークンに役割（文字色・背景色など）が無く、デザインシステムにも screen-spec にも対応が無い | (a) その項目の `種類` を部品の層の `項目の種類` に挙げる最初の部品の、最初のバリエーションの `通常` の仕様の見た目（文字色・背景色・枠線・影・文字）を、汎用の形のまま要素に当てる。当たる部品が無ければ今の汎用の見た目 (b) 案件の `settings.csv` に役割 → トークンの行を足す (c) デザインシステムの `tokens.csv` に役割の列を足す (d) 当てない（キットの CSS を置くだけ） | **(a)** | デザインシステムが既に宣言している「この種類はこの部品で描ける」だけで決まり、新しい対応の表を作らない。形（並び・入力欄・一覧の表）は汎用のまま。余白はキットの部品の仕様が持たない（`ほかのトークン` は影と文字だけを当てる）ので汎用のまま |
+| H2 | デザインシステムを読めないときの **MkDocs のフック** | (a) その版のモックを置かず、警告してモックの頁のその版の節に理由を出す（ほかの作れない版と同じ） (b) 汎用の描き方で作り、注記で読めなかったと示す | **(a)** | 生成器は Issue の受入基準どおり書かずに 4。名指したのに汎用で描いたモックをサイトに置くと、見た目の出どころの注記と食い違う。正本の CI でサイトにモックを置くなら、手元の clone（`SPEC_PROFILE_CLONE` か案件の `CLAUDE.md` の行）が要るようになる——#1606 の「モックとサイトのビルドは clone の無い場所でも走る」の前提が、名指した案件では変わる |
+| H3 | フォントを埋め込むか（Issue「設計で決める」） | (a) 埋め込まない——トークンの `fontFamily` の名前で描き、見る PC に無ければ後ろの総称（無ければブラウザの既定） (b) 埋め込む口を足す | **(a)** | デザインシステムの生成物にフォントのファイルが無く（描画キットは外のフォントを参照しない——design-system の `references/outputs.md`）、ライセンスを案件の側で確かめられない。埋め込むと HTML 1 枚が大きくなる |
+
+注記の文（Issue の「見出しの注記と見た目の指摘の行き先」）は Issue が決めている——デザインシステムで描いたモックは「見た目は <出どころ> のもの（見た目の指摘はそちらへ）。確かめるのは項目・操作・遷移」の趣旨。
+spec-loop の側は、デザインシステムの名前を持ち込まない形（出どころを文字列で受ける `qa-to-pptx.py --appearance-from`）にする。
+
+## 変更範囲
+
+触る:
+
+- `plugins/screen-spec/scripts/build-mock.py` — 描画キットを読んで埋め込み、部品とトークンで描く・印・注記
+- `plugins/screen-spec/scripts/check-screens.py` — `load_design` が部品の層の行（`項目の種類` を含む）を残す（コードの口は変えない）
+- `plugins/screen-spec/scripts/mkdocs-pages.py` — docstring の「読まない」の向け直し（あれば。コードは変えない見込み）
+- `plugins/screen-spec/references/` — `mock.md`（原本）・`design-system.md`・`mkdocs.md`
+- `plugins/screen-spec/skills/` — 版の 2 行だけ
+- `plugins/screen-spec/.claude-plugin/plugin.json` — 版（と description の同期）
+- `plugins/spec-loop/scripts/qa-to-pptx.py` — `--appearance-from <出どころ>`
+- `plugins/spec-loop/references/spec-scope.md` — 「見た目」の注記の文に出どころを名指す形を足す
+- `plugins/spec-loop/skills/` — `req-loop/SKILL.md` に口の 1 文、ほかは版の 2 行だけ
+- `plugins/spec-loop/.claude-plugin/plugin.json` — 版
+- `plugins/design-system/references/outputs.md` — 「#1614 で決める」を決めた先に向け直す
+- `plugins/design-system/skills/` — 版の 2 行だけ
+- `plugins/design-system/.claude-plugin/plugin.json` — 版
+- `.claude-plugin/marketplace.json` — 版（と description）
+- `scripts/test-build-mock.py` — デザインシステムを名指した既存の試料の期待（clone の無い案件は 4 に変わる）
+- `scripts/test-build-mock-design.py` — 新しい回帰テスト（CI の部分と `--browser`）
+- `scripts/test-screen-spec-pages.py` — デザインシステムを名指した既存の試料の期待（H2）
+- `scripts/test-qa-to-pptx.py` — `--appearance-from`
+- `scripts/check-all.py` — 新しいテストの収録
+- `.github/workflows/plugins.yml` — 新しいテストのステップ
+- `CLAUDE.md` — `build-mock.py`・`qa-to-pptx.py` と新しいテストの説明
+- `docs/plans/issue-1614.md` — この計画
+
+触らない: `plugins/design-system/scripts/`（描画キットの形は #1619 のまま）・`plugins/screen-spec/scripts/write-screens.py`・`survey-input-contract.py`・UI プロファイルとの組み合わせ（#1612）・
+`plugins/dev-loop/`・`plugins/platform-spec/`・公開ページ（`docs/` の plans 以外）・画面の配置（Issue の「画面の配置は今までどおり汎用」）・描画キットのモード（既定のモードで描く）
+
+依存の追加・更新: なし
+仕様の振る舞い: 該当なし（spec-loop の正本ではない）
+差分テスト: あり（受入基準 A5「デザインシステムを名指さない案件のモックは前と同じバイト」・A4 の「`--appearance-from` を渡さなければ PPTX は前と同じバイト」。下の「差分テスト」）
+プロパティテスト: あり（A3 の埋め込み——任意のキットの文字列を `<style>`・`<script>` に置いても HTML を閉じない。下の「プロパティテスト」）
+
+## 乗るデプロイ経路
+
+main へのマージでプラグインの配布（`marketplace.json`）と GitHub Pages の再ビルド（`.claude/dev-loop.md` の `マージの反映: ドキュメントとプラグインの配布`）。マージは親がする。
+
+## 周の大きさ（同じことを述べている箇所の数）
+
+- モックの見出しの注記: spec-loop の `spec-scope.md`（原本）・`qa-to-pptx.py` の定数・screen-spec の `mock.md`・`build-mock.py` の定数 の 4 箇所（今の注記と同じ形。テストが突き合わせる）。
+- 「モックはデザインシステムを読まない」: screen-spec の `design-system.md`（「見出し行」「確かめない口」）・`mock.md`（「共有の層だけを出す」）・`mkdocs.md`・`build-mock.py` の docstring・`CLAUDE.md` の 5 箇所——全部を「見出し行は読まずに受け付け、描くために読む」に直す。
+- 描画キットの読み方（層 `参照` の行 `kit-css`・`kit-js`）: screen-spec の `design-system.md`（読む側の写し）・`build-mock.py` の定数 と、作る側の原本 design-system の `outputs.md` の 3 箇所。
+- 分けない理由: Issue の受入基準がどれも同じ「キットを読んで描く」に乗り、注記の差し替えは描いたモックとレビュー会の資料を揃えるためのもの（Issue がまとめて求めている）。
+
+## 受入基準（不変条件 × 破りうる経路）
+
+入口: `build-mock.py`（CLI）・MkDocs のフック（`mkdocs-pages.py` が `build-mock.py` の `build` を読み込む）・描き方の差し替え（`ctx.item`）・`qa-to-pptx.py`（CLI。req-loop が呼ぶ）。
+読むもの: 正本の `settings.csv`・3 つの表・Q&A 表・`SPEC_PROFILE_CLONE`・案件の `CLAUDE.md` の clone の行・デザインシステムの clone のタグの時点の `profile.csv`・層 `部品`・層 `参照`・`kit/kit.css`・`kit/kit.js`。
+
+| # | 不変条件 | 破りうる経路 | 守り方 | 証明 |
+| --- | --- | --- | --- | --- |
+| A1 | **部品のある項目はその部品の描き方で描く**（受入基準 1 の前半）——一時の git リポジトリのデザインシステム（`release-v1`。本物の design-system の `build-outputs.py` で作った描画キットつき）を名指した案件で、`部品` に値（`ID` でも `名前` でも）のある項目（ボタン・入力・表示・一覧・一覧の列）の要素が、描画キットがその部品に返す要素と同じ印（`ds-part`・`data-ds-component`・`data-ds-variation`・`data-ds-state`）と見た目（インラインの `var()`）を持ち、遷移と入力のふるまいは汎用のときと同じ。表に無い部品ならキットの誤りの要素が見える | 生成器・MkDocs のフック・描き方の差し替え | 埋め込んだキットの `render` で要素を作り、汎用の要素に印と見た目を移す | `--browser`（ヘッドレスの Chrome）で要素の属性と計算した色を見る（陽性対照: 本体の部品の描き方を外すと NG）。CI の部分は埋め込んだ表の `部品` とキットの埋め込み |
+| A2 | **部品の無い項目はトークンに従った汎用の描き方**（受入基準 1 の後半。H1）——その種類を `項目の種類` に挙げる部品があれば、汎用の形のまま、その部品の既定の仕様の見た目を当て、無ければ今の汎用の見た目。**描画キットを変えると出力が変わる**（陽性対照: トークンの値だけを変えたデザインシステムで、HTML と計算した色が変わる） | 生成器・フック | 同上（形は汎用、見た目だけ当てる） | `--browser` で計算した色がトークンの値・キットを変えると色が変わる。CI の部分は HTML のバイトが変わる |
+| A3 | **外を読まない・同じ入力から同じバイト**（受入基準 2）——デザインシステムで描いたモックにも `<script src>`・`<link>`・`<img>`・`url(` が無く、2 回作ると同じバイト。**埋め込んだキットの文字列が `</style`・`</script`・`<!--` を含んでも HTML を閉じない**（プロパティテスト） | 生成器 | キットを `<style>`・別の `<script>` に置き、閉じる並びを崩す | CI の部分（文字列）・`--browser` の `file:` のほかの要求 0 件・下の「プロパティテスト」 |
+| A4 | **印と注記**（受入基準 3）——「何で作ったかの印」（見える文字と `<meta>`）にデザインシステムのリポジトリ・名前・タグ（とタグのコミット）が出て、見出しの注記が「見た目は <出どころ> のもの（見た目の指摘はそちらへ）。確かめるのは項目・操作・遷移」に変わり、出どころにリポジトリとタグが出る。生成器は標準出力に `見た目の出どころ: <出どころ>` を出す。`qa-to-pptx.py --appearance-from <出どころ>`（`--links`・`--groups` と一緒）で表紙の注記が同じ文になる | 生成器・`qa-to-pptx.py` | 注記の文の原本は spec-loop の `spec-scope.md`、写しは `qa-to-pptx.py` と `mock.md`・`build-mock.py` | CI の部分・`test-qa-to-pptx.py` |
+| A5 | **名指さない案件は前と同じバイト**（受入基準 4）——旧（周の base）と新（差分テストを回した成果物）に同じ入力を与えた出力が、正規化したあと、承認済みの変更の一覧に無い違いを 1 件も持たず、新側に挙動の変更を 1 か所入れると差分テストが差分を検出する（Verifier が示す）。`qa-to-pptx.py` も `--appearance-from` を渡さなければ前と同じバイト | 生成器・フック・`qa-to-pptx.py` | 名指さなければキットを読まず、埋め込む JSON・HTML・注記を変えない | 下の「差分テスト」 |
+| A6 | **読めないときは書かずに止める（4）**（受入基準 5）——clone が見つからない・タグが無い・層 `部品` か `参照` が無い・`参照` に `kit-css`・`kit-js` の行が無い・キットのファイルがその時点に無い・UTF-8 でない・リンクがリポジトリの外を指す・設定の行の形が違うなら、出力のファイルを書かずに 4（前の出力も変えない）。MkDocs のフックはその版のモックを置かず警告する（H2） | 生成器・フック | `build` の中で読み、`Stop` で止める | CI の部分（形ごとの 4 と、書いていないこと）・`test-screen-spec-pages.py` |
+| A7 | **描き方の差し替えはそのまま効き、`ctx.item` がデザインシステムの描き方を返す**——差し替えの画面でも `ctx.item(番号)` の要素が、描く先に置かれたとき A1・A2 の描き方になる | 差し替え | 汎用の描き方の要素に移すので、`ctx.item` の要素にも同じに掛かる | `--browser` |
+| A8 | 本体の定数が原本と一致する——`build-mock.py` のキットの層・行の名前・形式の版・注記の形が `references/mock.md`・`references/design-system.md` と、`qa-to-pptx.py` の注記の形が `spec-scope.md` と。キットの行の ID が design-system の `build-outputs.py` の `REF_KIT_CSS`・`REF_KIT_JS` と | 原本だけ・本体だけを変える | テストが突き合わせる | 照合と、崩すと不一致になる陽性対照 |
+| A9 | 読み込みの向き——screen-spec は design-system のスクリプトを読み込まない（キットはタグの時点のファイルを読むだけで、生成器を走らせない）。spec-loop のプラグインに design-system の名前が無い | 生成器・`qa-to-pptx.py` | spec-loop の `external-profile.py` で読む | 新しいテストの「隣に読み込まれたら印を書く偽の design-system」・`test-merge-versions.py` の見張り |
+| A10 | 読むだけ——生成器が書くのは出力の 1 ファイルだけ（clone・正本・プラグインを変えない。`__pycache__` を書かない） | 生成器 | 読むのは `git cat-file` などのタグの時点の読み出しだけ | 実行の前後のスナップショット |
+| A11 | 登録と版——screen-spec・spec-loop・design-system の版が 3 種類で揃って上がる・新しいテストが `check-all.py` と CI に収録される・既存の歯止めが緑 | 版の据え置き・収録漏れ | `check-plugin-versions.py`・`check-version-bump.py`・`test-check-all.py` | `check-all.py` が緑・PR 側の CI |
+
+組み合わせ（必須要件の掛け算）: A1〜A11 を Verifier と `/code-review` の両方に、1 パス目と 2 パス目（あれば）に渡す——4 つの受け渡し。
+
+**この環境では証明できないもの（未証明）**: Chrome のほかのブラウザでの見え方（今の `mock.md` の「守らないもの」と同じ）。
+
+**生成物の該当判定**: 生成物なし——図の書き出しに触れない。`SKILL.md` は版の 2 行と req-loop の 1 文だけで節の構造を変えない（`skill-metrics.py --check` で確かめる）。
+UI モック自体は生成物だが commit しない（`build/` の下。#1081）。
+
+**交絡**: 実験なし（テストの試料で判定する。陽性対照はテストの中に置く）。`--browser` の判定は陽性対照（本体を壊したモック）と並べる。
+
+## プロパティテスト
+
+プロパティテスト: あり
+
+| 不変条件の番号 | 型 | 性質（任意の x について） | テストの名前 | ライブラリ | 生成の設定 |
+| --- | --- | --- | --- | --- | --- |
+| A3 | 等価性 | 任意の文字列 x（`<`・`/`・`!`・`-`・英字の大小・`style`・`script` を多く含む）について、`<style>` に置く形にした x と `<script>` に置く形にした x が、それぞれ `</style`・`</script`・`<!--` を大文字小文字に依らず含まず、置く形から元の x を（CSS・JS の字句として同じ意味に）戻せる | `test_embed_property_A3` | 無い | 標準ライブラリの `random`・seed を出力に出す・1000 件・閉じる並びを必ず含む例を混ぜる |
+
+ライブラリ: 無い（Python の Hypothesis がこのリポジトリの依存の定義にも lockfile にも無い——`pyproject.toml` に無く、歯止めは標準ライブラリだけの決まり）／代替: 例のテスト（`test_embed_property_A3`。標準ライブラリの `random` で生成した値）／理由: 不在の周で依存を足さない（`references/property-tests.md`）
+
+## 差分テスト
+
+差分テスト: あり
+
+| 項目 | 書くもの |
+| --- | --- |
+| 旧 | `4e2d6a4b9a559bcdbe980a38249e31d63f2fea96`（周の base。`git archive` でリポジトリの外に取り出して動かす） |
+| 新 | （実装の後に書く） |
+| 入力の出どころ | （実装の後に書く） |
+| 正規化した項目 | （実装の後に書く） |
+| 結果 | （実装の後に書く） |
+| 回した場所 | リポジトリの外（scratchpad） |
+
+### 承認済みの変更の一覧
+
+承認済みの変更: なし
+
+## 関門の進捗（再開点）
+
+- 割り目（手順 4）: 割らない（cruise の周）
+- 割り目（手順 6）: （該当時に書く）
+
+```dev-loop-gates
+周の base: 4e2d6a4b9a559bcdbe980a38249e31d63f2fea96
+```
+
+## 既知の限界・決着済みの論点
+
+- 上の H1〜H3（推奨で決めた穴）。決めた値も関門を通るが、受入基準は足さない。
+- #1606 の「モックはデザインシステムを読まずに見出し行を受け付ける」は、見出し行の受け付けについてはそのまま。描くために読むのは Issue #1614 が求めた変更である（clone の無い案件が名指すと 4）。
+
+## 手順 8 の記録
+
+（周の終わりに書く）
+
+- この周の起票: 0 件（不在の周で、周の中では起票しない。推奨で決めた穴の確認の Issue は親が立てる）
