@@ -83,7 +83,9 @@ main へのマージでプラグインの配布（`.claude/dev-loop.md` の `マ
 - Verifier 2 パス目（dev-loop:dev-loop-verifier・sonnet）: 終点 `e2eac757`・反証 0 件（弱い指摘 1 件 V2-1）。報告 `scratchpad/gate-1740-verifier-2-20261130T125141Z.md`（終わりの印つき。テンプレート 260 行）
 - 利用上限で止まった（21:50 JST 解除）。止まる前に起こした関門の体はどれも終わりの印つきの報告を残していた（欠票なし）
 - 2 パス目の指摘対応: 直す 4 行（R2-1・R2-2・R2-3・R2-4）、残課題 4 行（R2-5・R2-6・R2-7・V2-1）——狭いパスを当てる
-- 2 パス目の指摘対応の起点（狭いパスの起点）: この行を入れた計画のコミット（下の記録の `狭いパス` の起点）
+- 2 パス目の指摘対応の起点（狭いパスの起点）: `5ba84fb462422a7ae291ba15a9a6af8f07de41be`（この記録を入れた計画のコミット）
+- 2 パス目の指摘対応の終点（狭いパスの終点）: `19dcca5f6cc123fc2852a1e59e91c08002baa368`（試料 45・変異 53 が緑。run-serial 越し）
+- 狭いパス（dev-loop:dev-loop-verifier・sonnet。`git diff 5ba84fb4 19dcca5f`）: 起こした。報告 `scratchpad/gate-1740-narrow-1-20261130T131914Z.md`
 - 歯止め（`check-all.py`、run-serial 越し）: `960708f4` で `check-plan-counts.py` だけが落ちた（計画ファイルに件数の行が無い）——件数の行を足した
 
 ## 既知の限界・決着済みの論点
