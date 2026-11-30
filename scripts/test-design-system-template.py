@@ -505,7 +505,7 @@ MUTANTS = [
      "    if dest.is_symlink() or (dest.exists() and not dest.is_dir()):\n", "refusals"),
     ("未コミットの変更を見ない", "    if dirty.stdout.strip():\n", "    if False:\n", "refusals"),
     ("リポジトリの木の中でも写す", "    if inside(dest, top):\n", "    if False:\n", "refusals"),
-    ("木の中を書き方のまま比べる", "            if os.path.samefile(candidate, top):\n", "            if str(candidate) == str(top):\n", "refusals"),
+    ("木の中を書き方のまま比べる", "            if os.path.samefile(candidate, top):\n", "            if str(candidate) == str(top):\n", "refusals-casefold"),
     ("木の中を .. を畳まずに比べる", "    here = dest.resolve()\n", "    here = dest.absolute()\n", "refusals"),
     ("追跡していないファイルも写す", 'listed = git("ls-files", "-z", "--", str(source), cwd=top)', 'listed = git("ls-files", "-z", "--cached", "--others", "--", str(source), cwd=top)', "refusals"),
     ("印の残りを見ない", "            if found:\n", "            if False:\n", "refusals"),
@@ -527,6 +527,10 @@ def test_mutants() -> list[str]:
         if source.count(old) != 1:
             failures.append(f"変異 {name}: 壊す箇所が {source.count(old)} 回")
             continue
+        if kind == "refusals-casefold" and not case_insensitive():
+            # 大文字と小文字を区別するファイルシステム（CI の Linux）では、書き方の違うパスが同じ場所にならないので、この変異は等価——当てない
+            print(f"  （変異 {name}: 大文字と小文字を区別するファイルシステムでは等価——当てていない）")
+            continue
         if kind == "good":
             problems, seen = pipeline(src_edit=mutate(old, new))
             caught = bool(problems) or not good_shape(seen)
@@ -536,6 +540,15 @@ def test_mutants() -> list[str]:
             failures.append(f"変異 {name}: 落ちない")
     print(f"  変異: {len(MUTANTS)} 本")
     return failures
+
+
+def case_insensitive() -> bool:
+    """一時ディレクトリのファイルシステムが大文字と小文字を区別しないか（macOS の既定）。"""
+    with tempfile.TemporaryDirectory(prefix=TMP_PREFIX) as d:
+        probe = Path(d) / "CaseProbe"
+        probe.mkdir()
+        other = Path(d) / "caseprobe"
+        return other.exists() and os.path.samefile(probe, other)
 
 
 def good_shape(seen: dict) -> bool:
