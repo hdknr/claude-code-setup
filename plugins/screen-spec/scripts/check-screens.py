@@ -489,7 +489,8 @@ class Design:
         self.source = source
         self.ids: set[str] = set()  # 層の `ID`（部品ID）
         self.names: set[str] = set()  # 層の `名前`
-        self.clone: Path | None = None  # 読んだ clone とタグのコミット——パターンの層を読む（#1612）
+        self.rows: dict[str, dict[str, str]] = {}  # 層の行（ID → 列 → 値。層の順）——モックが `項目の種類` で描き方を引く（#1614）
+        self.clone: Path | None = None  # 読んだ clone とタグのコミット——パターンの層と描画キットを読む（#1612・#1614）
         self.commit: str | None = None
 
     @property
@@ -773,6 +774,7 @@ class Checker:
                 raise Stop(f"{design.label} を読めない: {path} の先頭の 3 列の後ろが `{','.join(DESIGN_COLUMNS)}` でない: "
                            f"{','.join(head[len(ext.LAYER_HEAD):])}")
         design.clone, design.commit = clone, commit
+        design.rows = dict(layer.rows)
         for rid, row in layer.rows.items():
             design.ids.add(rid)
             if row[DESIGN_NAME].strip():

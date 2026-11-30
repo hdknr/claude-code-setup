@@ -418,8 +418,9 @@ ADDED_MARK = "足した列の目印-1606"
 
 
 def added_columns_site(plugin: Path, work: Path) -> bool:
-    """外部の profile とデザインシステムが列を足した案件で、サイトの生成が断らない（#1606）——版ごとのモックを置き、警告を出さず、
-    仕様書の節の表にもモックにも足した列を出さない。clone は置かない（ビルドは外部の profile もデザインシステムも読まない）。"""
+    """外部の profile とデザインシステムが列を足した案件で、サイトの生成が見出し行で断らない（#1606）——仕様書の節の表に足した列を出さない。
+    clone は置かない。**デザインシステムを名指した案件のモックは描画キットを読むので（#1614）、読めない版のモックは置かず、版ごとに警告して
+    モックの頁のその版の節に理由を出す**（ほかの作れない版と同じ。`references/mkdocs.md`）。描いたモックは test-build-mock-design.py が見る。"""
     def tail(text: str, column: str) -> str:
         return "\n".join(line + ("," + (ADDED_MARK if i else column) if line else "") for i, line in enumerate(text.split("\n")))
     files = base_files()
@@ -432,8 +433,11 @@ def added_columns_site(plugin: Path, work: Path) -> bool:
     pages = {"mocks.md": (root / "docs" / "mocks.md").read_text(encoding="utf-8"), **spec_pages(root)}
     placed, out, warnings = build(root, env, pages)
     mocks = [root / "build" / "mkdocs" / "mock" / v / "index.html" for v in ("v1", "v2")]
-    return (not warnings and {"mock/v1/index.html", "mock/v2/index.html"} <= {f.src_uri for f in placed}
-            and all(m.is_file() and ADDED_MARK not in m.read_text(encoding="utf-8") for m in mocks)
+    # 警告は版ごとに screen-spec と spec-loop の口の 2 行ずつ——どれも「読めない」で作れなかったもの
+    unreadable = [w for w in warnings if w.startswith("screen-spec: ") and "画面モックを作れない" in w and "を読めない" in w]
+    return (len(unreadable) == 2 and all("画面モックを作れない" in w and "を読めない" in w for w in warnings) and not {"mock/v1/index.html", "mock/v2/index.html"} & {f.src_uri for f in placed}
+            and not any(m.exists() for m in mocks)
+            and "画面モックを作れない" in section(out["mocks.md"], "v1") and "画面モックを作れない" in section(out["mocks.md"], "v2")
             and not any(ADDED_MARK in text for text in out.values())
             and "| 画面ID | S-001 |" in out[f"v1/{SD}order-list.md"]
             and not (work / "plugins" / "design-system-loaded").exists())  # #1606 の A10: 偽の design-system を読み込んでいない
@@ -502,7 +506,7 @@ CASES = {
     "docs/mocks.md に版ごとの生成したモックへのリンクが出る": mocks_page,
     "use_directory_urls のサイトでは仕様書のディレクトリの URL を指す": mocks_directory_urls,
     "作れない版はモックのページに理由を出す": mocks_broken_version,
-    "外部の profile とデザインシステムが列を足した案件でもサイトを作る": added_columns_site,
+    "外部の profile とデザインシステムが列を足した案件でもサイトを作り、描画キットを読めない版のモックは置かない": added_columns_site,
     "サイトのモックに基準の時点からの印を付けない": mocks_no_since,
     "MkDocs のビルドは build-mock.py の出力を書き換えない": cli_mock_kept,
     "screen-spec が見つからなければ警告と注意書き": not_found,

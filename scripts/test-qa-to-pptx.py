@@ -35,6 +35,9 @@
 11. **`--link-label` と `--no-appearance-note`**（#1617）——`--link-label` はリンクの段落のラベルだけを変え（前後の空白は外す）、行き先とほかの段落・枚は同じ。
    `--no-appearance-note` は `--links`・`--groups` と一緒に渡したとき表紙の注記だけを消す。対の口が無い・空のラベル（XML に書けない文字を外した後で）・2 度書いた・値の無いラベルは 2 で、既存の出力に触らない。
    **渡さなければ前と同じバイト**は、周の差分テスト（周の base の版との比べ。計画ファイル）が当てる。
+12. **`--appearance-from <出どころ>`**（#1614）——`--links`・`--groups` と一緒に渡すと、表紙の注記だけが出どころを名指す文（前後の空白を外した出どころ）に変わり、ほかの段落・枚は同じ。
+   対の口が無い・`--no-appearance-note` と一緒・空の出どころ（XML に書けない文字を外した後で）・2 度書いた・値が無いは 2 で、既存の出力に触らない。
+   文の写しが `references/spec-scope.md` の「見た目」と一致する（screen-spec の生成器の写しは test-build-mock-design.py が突き合わせる）。
 
 **見ないもの**: PowerPoint・LibreOffice で開けること（CI に無い。周の検証で手で当てる）、
 文字がはみ出さないこと（本体の docstring の「守らないもの」）。
@@ -140,7 +143,16 @@ OPTION_REJECTED = [
     ["--no-appearance-note"],                                            # --links も --groups も無い
     ["--focus", "Q-002", "--no-appearance-note"],                        # --focus だけ
     ["--links", "{links}", "--no-appearance-note", "--no-appearance-note"],  # 2 度書いた
+    # `--appearance-from` の拒む形（#1614）
+    ["--appearance-from", "デザインシステム x"],                                         # --links も --groups も無い
+    ["--links", "{links}", "--appearance-from", "x", "--no-appearance-note"],         # 注記を消す口と一緒
+    ["--links", "{links}", "--appearance-from", "  "],                                # 空の出どころ
+    ["--groups", "{groups}", "--appearance-from", "\x01 "],                         # XML に書けない文字を外すと空
+    ["--links", "{links}", "--appearance-from", "a", "--appearance-from", "b"],      # 2 度書いた
+    ["--links", "{links}", "--appearance-from"],                                      # 値が無い
 ]
+FROM = " デザインシステム org/guide@release-v1（acme-ds） "  # 見た目の出どころ（前後の空白は外す）
+FROM_NOTE = "見た目は{}のもの（見た目の指摘はそちらへ）。確かめるのは項目・操作・遷移"
 # 内部の層の表（qa-dev.csv）——資料に載せない（#330）
 INTERNAL_ROWS = [["D-001", "仕様レビュー", "ワーカーを分けるか", "A: 分ける / B: 分けない", "B", "費用", "未回答", "—", "確認中", ""]]
 
@@ -529,6 +541,19 @@ def observe(mod, base: Path, *, cross_clock: bool = True) -> dict:
                 if expected and expected[0][-2:] == ["", NOTE]:
                     expected[0] = expected[0][:-2]
                 obs["nonote_same_but_cover"] = not nproblems and nslides == expected and not any(NOTE in p for sl in nslides for p in sl)
+            # `--appearance-from`（#1614）——`--links` と一緒に渡すと表紙の注記だけが出どころを名指す文に変わる（前後の空白を外す）
+            sourced = base / "sourced.pptx"
+            try:
+                obs["from_rc"] = run(mod, str(good), str(sourced), "--subtitle", "2026-10-13", "--links", str(links_file),
+                                     "--appearance-from", FROM)
+            except Exception as e:  # noqa: BLE001
+                obs["from_rc"] = f"例外: {type(e).__name__}"
+            if obs["from_rc"] == 0 and sourced.exists():
+                fslides, fproblems = slide_paragraphs(sourced)
+                expected = [list(sl) for sl in lslides]
+                if expected and expected[0][-2:] == ["", NOTE]:
+                    expected[0] = expected[0][:-1] + [FROM_NOTE.format(FROM.strip())]
+                obs["from_same_but_cover"] = not fproblems and fslides == expected and not any(NOTE in p for sl in fslides for p in sl)
         # 決定性: 作り直してバイトを比べる。どちらの枝も zip の時刻の刻みをまたいでから作り直す（zip の時刻を固定していないと、
         # どちらの枝でもここで違う）。実時計で待つ枝（`cross_clock`）は、`shifted_clock` が進めない時計を読む変異のため（#1372）。
         # 待つのは本物の本体と `CLOCK_MUTATIONS` だけ（#1369）——1 回 2.1 秒を約 70 回待って、テストの時間のほぼ全部だった
@@ -696,7 +721,7 @@ EXPECTED = {
     "groups_counts": ["質問 2 件", "質問 4 件"], "groups_links": LINKS_EXPECTED,
     "groups_rejected": [(b, 2, True) for b in GROUPS_REJECTED + [None]], "groups_twice": (2, True), "groups_no_value_rc": 2,
     "label_rc": 0, "label_last": sorted(f"サイトの頁: {v.replace(chr(1), '')}" for v in LINKS.values()), "label_rest_same": True,
-    "label_targets": True, "nonote_rc": 0, "nonote_same_but_cover": True, "groups_nonote_rc": 0, "groups_nonote_absent": True,
+    "label_targets": True, "nonote_rc": 0, "nonote_same_but_cover": True, "from_rc": 0, "from_same_but_cover": True, "groups_nonote_rc": 0, "groups_nonote_absent": True,
     "option_rejected": [(tuple(e), 2, True) for e in OPTION_REJECTED], "bad_option_rc": (2, 2, True),
 }
 
@@ -714,9 +739,9 @@ MUTATIONS: list[tuple[str, str, str]] = [
      'mark = "（暫定）" if qa.is_provisional(row) or "暫定で採用" in row["回答"] else ""'),
     ("各問で文言も暫定とみなす", "    if qa.is_provisional(row):",
      '    if qa.is_provisional(row) or "暫定で採用" in row["回答"]:'),
-    ("表紙で文言も暫定に数える", "def cover(title: str, subtitle: str, rows: list[dict[str, str]], note: bool = False) -> str:\n"
+    ("表紙で文言も暫定に数える", "def cover(title: str, subtitle: str, rows: list[dict[str, str]], note: bool = False, note_text: str = APPEARANCE_NOTE) -> str:\n"
      "    settled = sum(qa.is_provisional(row) for row in rows)",
-     "def cover(title: str, subtitle: str, rows: list[dict[str, str]], note: bool = False) -> str:\n"
+     "def cover(title: str, subtitle: str, rows: list[dict[str, str]], note: bool = False, note_text: str = APPEARANCE_NOTE) -> str:\n"
      '    settled = sum(qa.is_provisional(row) or "暫定で採用" in row["回答"] for row in rows)'),
     ("表紙の件数を分けない", 'body = lines_of(f"回答待ち・未反映の質問: {len(rows) - settled} 件", 2400)',
      'body = lines_of(f"回答待ち・未反映の質問: {len(rows)} 件", 2400)'),
@@ -735,8 +760,8 @@ MUTATIONS: list[tuple[str, str, str]] = [
     ("推奨の理由を載せない", '    body += [paragraph("", 1200)] + lines_of(f"{head}: {row[\'推奨の理由\']}", 1600)\n', ""),
     ("推奨しないのを推奨と書く", 'return "推奨なし" if label is None else f"推奨 {label}"', 'return f"推奨 {label}"'),
     ("内部の表も載せる", "    if qa.is_internal(src):", "    if False:"),
-    ("今回の会で決めたい問を載せない", "    head = [cover(title, subtitle, rows, note)] + ([focus_slide(focus)] if focus else [])",
-     "    head = [cover(title, subtitle, rows, note)]"),
+    ("今回の会で決めたい問を載せない", "    head = [cover(title, subtitle, rows, note, note_text)] + ([focus_slide(focus)] if focus else [])",
+     "    head = [cover(title, subtitle, rows, note, note_text)]"),
     ("今回の会で決めたい問を一覧の後に置く",
      "    front = head + index_slides(rows)",
      "    front = head[:1] + index_slides(rows) + head[1:]"),
@@ -753,8 +778,8 @@ MUTATIONS: list[tuple[str, str, str]] = [
      "    return [by_no[n] for n in numbers], None",
      "    return [by_no[n] for n in numbers if n in by_no], None"),
     ("値の無い --focus を通す", "            if value is None:\n                return None\n", ""),
-    ("2 度目の --focus で上書きする", '            if a in ("--focus", "--links", "--groups", "--link-label") and opts[a] is not None:',
-     '            if a in ("--links", "--groups", "--link-label") and opts[a] is not None:'),
+    ("2 度目の --focus で上書きする", '            if a in ("--focus", "--links", "--groups", "--link-label", "--appearance-from") and opts[a] is not None:',
+     '            if a in ("--links", "--groups", "--link-label", "--appearance-from") and opts[a] is not None:'),
     ("--focus で暫定を見分けない", 'tag = "（暫定）" if qa.is_provisional(row) else ""', 'tag = ""'),
     # `--links`（#1100）
     ("リンクの段落を載せない", "    if link is not None:\n        body += [paragraph(", "    if False:\n        body += [paragraph("),
@@ -772,12 +797,12 @@ MUTATIONS: list[tuple[str, str, str]] = [
     ("空のリンクを通す", "    if empty:\n        return {}", "    if False:\n        return {}"),
     ("制御文字を外す前に空かを見る", 'not INVALID_XML.sub("", v).strip()]', "not v.strip()]"),
     ("--links の値を捨てる", 'links = None if opts["--links"] is None else Path(opts["--links"])', "links = None"),
-    ("2 度目の --links で上書きする", '            if a in ("--focus", "--links", "--groups", "--link-label") and opts[a] is not None:',
-     '            if a in ("--focus", "--groups", "--link-label") and opts[a] is not None:'),
+    ("2 度目の --links で上書きする", '            if a in ("--focus", "--links", "--groups", "--link-label", "--appearance-from") and opts[a] is not None:',
+     '            if a in ("--focus", "--groups", "--link-label", "--appearance-from") and opts[a] is not None:'),
     # `--groups` と表紙の見た目の注記（#1082）
     ("--groups の値を捨てる", 'groups = None if opts["--groups"] is None else Path(opts["--groups"])', "groups = None"),
-    ("2 度目の --groups で上書きする", '            if a in ("--focus", "--links", "--groups", "--link-label") and opts[a] is not None:',
-     '            if a in ("--focus", "--links", "--link-label") and opts[a] is not None:'),
+    ("2 度目の --groups で上書きする", '            if a in ("--focus", "--links", "--groups", "--link-label", "--appearance-from") and opts[a] is not None:',
+     '            if a in ("--focus", "--links", "--link-label", "--appearance-from") and opts[a] is not None:'),
     ("--groups のオブジェクトでない JSON を通す", "    if not isinstance(data, dict):\n        return [], f\"--groups の",
      "    if False:\n        return [], f\"--groups の"),
     ("まとまりから漏れた行を通す", "    if missing:\n        return [], f\"--groups のどのまとまりにも無い",
@@ -801,7 +826,7 @@ MUTATIONS: list[tuple[str, str, str]] = [
     ("注記を消す口を効かせない", "    note = (links is not None or groups is not None) and appearance_note",
      "    note = links is not None or groups is not None"),
     ("ラベルを渡しても既定のまま", 'link_paragraph(f"{label}: {link}", 1600, LINK_REL_ID)', 'link_paragraph(f"モック: {link}", 1600, LINK_REL_ID)'),
-    ("ラベルの前後の空白を残す", "LINK_LABEL if label is None else label.strip(), not no_note)", "LINK_LABEL if label is None else label, not no_note)"),
+    ("ラベルの前後の空白を残す", "LINK_LABEL if label is None else label.strip(), not no_note,", "LINK_LABEL if label is None else label, not no_note,"),
     ("対の口の無いラベルを通す", "    if label is not None and links_path is None:", "    if False:"),
     ("空のラベルを通す", '    if label is not None and not INVALID_XML.sub("", label).strip():', "    if False:"),
     ("空白だけのラベルを通す", '    if label is not None and not INVALID_XML.sub("", label).strip():',
@@ -809,8 +834,18 @@ MUTATIONS: list[tuple[str, str, str]] = [
     ("対の口の無い注記の口を通す", "    if no_note and links_path is None and groups_path is None:", "    if False:"),
     ("--groups だけでは注記の口を通さない", "    if no_note and links_path is None and groups_path is None:", "    if no_note and links_path is None:"),
     ("2 度目の --no-appearance-note を通す", "            if no_note:\n                return None", "            if False:\n                return None"),
-    ("2 度目の --link-label で上書きする", '            if a in ("--focus", "--links", "--groups", "--link-label") and opts[a] is not None:',
-     '            if a in ("--focus", "--links", "--groups") and opts[a] is not None:'),
+    ("2 度目の --link-label で上書きする", '            if a in ("--focus", "--links", "--groups", "--link-label", "--appearance-from") and opts[a] is not None:',
+     '            if a in ("--focus", "--links", "--groups", "--appearance-from") and opts[a] is not None:'),
+    # `--appearance-from`（#1614）
+    ("出どころの注記に差し替えない", "    note_text = APPEARANCE_NOTE if appearance_from is None else APPEARANCE_FROM_NOTE.format(appearance_from)",
+     "    note_text = APPEARANCE_NOTE"),
+    ("対の口の無い出どころを通す", '        if links_path is None and groups_path is None:\n            print(f"{src}: --appearance-from は',
+     '        if False:\n            print(f"{src}: --appearance-from は'),
+    ("注記を消す口と並べても通す", '        if no_note:\n            print(f"{src}: --appearance-from と', '        if False:\n            print(f"{src}: --appearance-from と'),
+    ("空の出どころを通す", '        if not INVALID_XML.sub("", appearance_from).strip():', "        if False:"),
+    ("2 度目の --appearance-from で上書きする", '            if a in ("--focus", "--links", "--groups", "--link-label", "--appearance-from") and opts[a] is not None:',
+     '            if a in ("--focus", "--links", "--groups", "--link-label") and opts[a] is not None:'),
+    ("出どころの前後の空白を残す", "None if appearance_from is None else appearance_from.strip()), out)", "appearance_from), out)"),
     ("出力先の親を作らない", "    out.parent.mkdir(parents=True, exist_ok=True)\n", ""),
     # 太字の行（#965）——外すと `**` が文字のまま残る・中に `**` があっても 1 つと読むと 2 つの太字の行が化ける
     ("太字の行を太字にしない", "            bold = MARKDOWN_BOLD_LINE.fullmatch(content)\n",
@@ -901,6 +936,9 @@ def main() -> int:
         check("spec-scope.md の「見た目」が注記を出さない口とラベルの口を名指す",
               "`qa-to-pptx.py --no-appearance-note`" in scope and "`--link-label`" in scope)
         check("spec-scope.md の「見た目」が表に列のある決定を見た目から外す", "**表に列のある決定は見た目ではない**" in scope)
+        check("spec-scope.md の「見た目」に出どころを名指す注記の文（本体の APPEARANCE_FROM_NOTE）がある（#1614）",
+              f"「{load(SCRIPT).APPEARANCE_FROM_NOTE.format('<出どころ>')}」" in scope and load(SCRIPT).APPEARANCE_FROM_NOTE == FROM_NOTE)
+        check("spec-scope.md の「見た目」が出どころの口を名指す（#1614）", "`qa-to-pptx.py --appearance-from <出どころ>`" in scope)
 
         print("\n確認中が 0 件・一覧が 2 枚に割れる")
         mod = load(SCRIPT)

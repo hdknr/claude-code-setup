@@ -595,6 +595,11 @@ jobs:
       - name: screen-spec の UI モックの生成器のテスト（#1095）
         run: python3 scripts/test-build-mock.py
 
+      # 本体は plugins/screen-spec/scripts/build-mock.py。デザインシステムは一時の git リポジトリのガイドに本物の design-system の build-outputs.py で作る。
+      # ヘッドレスのブラウザで描いた要素を見る部分（--browser）は CI に Chrome が無いので手元で回し、結果を PR に貼る（#1614）。
+      - name: screen-spec の UI モックをデザインシステムの描画キットで描くテスト（#1614）
+        run: python3 scripts/test-build-mock-design.py
+
       # 本体は plugins/screen-spec/scripts/mkdocs-pages.py と templates/mkdocs/screen_spec_pages.py（spec-loop の登録の口に置く。
       # 本物の spec-loop の雛形のフックと init-mkdocs.py と並べて回す。mkdocs build は CI に無いので、フックを直に呼ぶ）。
       - name: screen-spec の MkDocs のフックのテスト（#1098）
