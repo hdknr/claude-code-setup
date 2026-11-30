@@ -72,6 +72,8 @@
 - 2 パス目: Verifier（sonnet）反証 2 件（報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1721-verifier-2-20261130T114308Z.md`）、`/code-review`（high）は 1 回目を受け渡しを送れないまま回した（スキルが同期で終わり、送る前に結果が返った。指摘 5 件は採否の表に載せる）ので、受け渡しを引数に貼って回し直した——指摘 8 件（報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1721-code-review-2-20261130T121900Z.md`）。どちらも `eecff71f` に当てた。
 - 2 パス目の指摘対応（狭いパス）の起点: `eecff71f13a4fbeaefa9d1dfd28096b5f65081d7`（指摘対応に入る前に書いた）。
 - 2 パス目の指摘対応（狭いパス）の終点: `ec6f6be8d82e9fb8c97dce1a032e80ec8492574b`（指摘対応のコミットの直後に書いた）。差し戻し（2 パス目）: CR2-1・CR2b-2・CR2b-3・CR2-4・CR2b-5 を直した。
+- 狭いパス: Verifier（sonnet）反証 4 件（報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1721-narrow-1-20261130T125151Z.md`）。範囲 `eecff71f` → `ec6f6be8`。
+- 推奨で直す（線 `マージ前の判断 = 推奨で決めて起票（後退・未達を含む）`）: F1（後退の分け方の 1 の見込み）と F4（満たしていない受入基準 A5——まず周が直す）を 1 つの起点 → 終点にまとめて直し、1 回だけ当て直す。起点 `617a6b8d0c9d00246fcb1193e8f6ef1b56aaed0e`（直す前に書いた）・終点 `a24a20c410b988fafdd009af591f2746aa44dc70`（コミットの直後に書いた）。
 
 ## 既知の限界・決着済みの論点
 
