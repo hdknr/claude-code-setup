@@ -124,6 +124,10 @@ main へのマージで GitHub Pages の再ビルド（`docs/`）と、プラグ
 - 外部レビュー: 該当なし（`.claude/dev-loop.md` に `外部レビュー:` の宣言が無い。PR を作った後に `external-reviews.py` で確かめる）
 - マージの反映の照合: 宣言 `マージの反映: ドキュメントとプラグインの配布`（main の `.claude/dev-loop.md`）。**この周の差分は `plugins/dev-loop/hooks/hooks.json`（プラグインの hooks の定義）を足すので、宣言に従わない**
   （`references/absent-lines.md` の「`ドキュメントとプラグインの配布`」の照合の 2 つ目）。ワークフロー・`CLAUDE.md` の配布の記述は変えていない。**不在の線ではマージしない——親は止める**（`マージ前の判断（後退・未達を含む）` の値でも、宣言の外の反映は止まる）
+  - **利用者の判断: hooks の追加を含む PR #1732 のマージを推奨どおり承認（2026-11-30T09:47Z。出所: 利用者の指示を cruise #1632 の親が 2026-11-30T09:48:00Z の依頼で伝えた）**
+- マージの直前の取り込み（2026-11-30T09:48Z）: `origin/main` の先端 3a8b7d56（#1719・#1723）を merge で取り込んだ。git の衝突なし。取り込む前の周の先端 b2e27cf5・merge-base 6c8f7d60。
+  main が足したのは design-system・spec-loop・計画ファイル `issue-1687.md`・`issue-1707.md`——この周が足した名前（`plugins/dev-loop/hooks/hooks.json`・テストの試料と変異の名前）とぶつかる番号・名前は無い。
+  dev-loop の版は main が 2.28.0 のままなので、main の先端から minor を 1 つ上げた 2.29.0 で据え置き（上げ直し不要）。`git diff origin/main` はこの周の 13 ファイルだけ。ローカルは `check-plugin-versions.py`・`skill-metrics.py --check` の 2 本（どちらも通った）
 - 反証と差し戻し: 1 パス目に差し戻しあり（上）。2 パス目の指摘は直して狭いパスへ
 - 交絡を潰した手順（実機確認の 1 回）: 2026-11-30T04:56Z・Claude Code 2.1.332。プラグインの写し（名前を `dev-loop-probe1718` に変え、本体を「引数と `CLAUDE_PLUGIN_ROOT` を scratchpad のファイルに足すだけ」の偽物に差し替え）を
   `claude -p --plugin-dir <写し> --model haiku --max-turns 1` で 1 回起こした。記録に `args=--session-start-hook`・`root=<写しの絶対パス>` が 1 行ずつ残った（陽性）。
@@ -151,6 +155,7 @@ main へのマージで GitHub Pages の再ビルド（`docs/`）と、プラグ
 受入基準: 12 満たす
 受入基準: 13 満たす
 マージの反映: ドキュメントとプラグインの配布
+# 宣言の外の反映（hooks の追加）は利用者がマージを承認した（2026-11-30T09:47Z。cruise #1632 の親の依頼 2026-11-30T09:48:00Z で伝えられた）
 ```
 
 受入基準 1 を `未証明` にしたのは、テストで見られる部分（`hooks.json` の形・`--session-start-hook` の分岐）は緑だが、マーケットプレイスから入れたプラグインのフックが本物の Claude Code で発火することは U1 のとおりこの環境で測れないため（`--plugin-dir` の写しで 1 回だけ発火を見た）。
