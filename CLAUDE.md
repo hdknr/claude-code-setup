@@ -14,6 +14,9 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
   - `cmux/` - cmux ウィンドウで GitHub Issue/PR を扱うスキル
   - `orca/` - Orca の内蔵ブラウザで GitHub Issue/PR を扱うスキル（`cmux/` の Orca 版）
   - `dev-loop/` - 1 Issue = 1 周のループ志向開発スキル
+    - `hooks/hooks.json` - **SessionStart のフック**（#1718。プラグインの中で唯一のフック）——`skills/dev-loop/scripts/launch-with-long-token.sh --session-start-hook` を呼び、
+      版を含まない cruise の起動口 `~/.local/bin/dev-loop-cruise` が無ければ置く（在れば何もしない・置いた起動口でないファイルは上書きしない・キーチェーンに触れない・いつも 0。
+      止めるのは `DEV_LOOP_LAUNCHER_HOOK=off`）。**本物の Claude Code での発火は公開ページの「確かめていないこと」を正とする**。テストは `scripts/test-launch-with-long-token.py`
     - `evals/` - **振る舞いの回帰 Eval**（`claude plugin eval`。#181。**CI からは呼ばない**——
       `claude` を起こして課金する。下の「振る舞いを Eval で当てる」）
     - `skills/dev-loop/references/spec-gap.md` - **仕様の穴を実装で決めず、spec-loop の Q&A 表に差し戻す**規定
@@ -48,7 +51,7 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
     - `skills/dev-loop/scripts/external-reviews.py` - **PR に付いた外部レビュー bot（CodeRabbit など）のコメントを、`.claude/dev-loop.md` の `外部レビュー:` で宣言した bot の分だけ取り出す**
       （#997。周が手順 6 で PR 側の CI の後に素の 1 行で呼ぶ。**宣言が無ければ 3 で「該当なし」**、本文は `--out` に信頼できない入力の注意つきで書く。
       読む時点・採否の表への載せ方・2 パスとの関係・待ち方は `references/external-review.md`、守る／守らないは docstring を正とする。テストは `scripts/test-external-reviews.py`）
-    - `skills/dev-loop/scripts/commit-gate.py` - **周のコミットの検証の印（`Verified:` のトレーラー）を見る、任意の PreToolUse hook**（#1192。**プラグインは hook を登録せず、入れるのは利用者**。
+    - `skills/dev-loop/scripts/commit-gate.py` - **周のコミットの検証の印（`Verified:` のトレーラー）を見る、任意の PreToolUse hook**（#1192。**プラグインはこの hook を登録せず（登録するのは `hooks/hooks.json` の SessionStart のフックだけ）、入れるのは利用者**。
       `.claude/dev-loop.md` の `検証の関門: off|observe|enforce`（既定 off）と `検証の関門の逃げ道`。`status`・`report` もある。**形しか見ず、本物の Claude Code に登録して発火させた検証はしていない**。
       トレーラーの語彙・引き方・observe から enforce への上げ方は `references/verification-trailer.md`、守る／守らないは docstring を正とする。テストは `scripts/test-commit-gate.py`）
     - `skills/dev-loop/scripts/check-gates.py` - **計画ファイルの関門の記録（`dev-loop-gates` のブロック）を、リポジトリの履歴と照合する**——周の線のコミットごとにそれを見た関門があるか・2 パスと狭いパス・受入基準ごとの判定と判断の出所・`マージの反映:` の出所
@@ -115,7 +118,7 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
       （**0 でも「抜けた」ではない**。Q&A 表は `qa-to-pptx.py` の `read_rows` で読み、**仕様に反映した状態**
       （`check-qa-csv.py` の `REFLECTED`——`暫定反映` を含む）でない行を数える——**資料に載る行とは別の定義**（#325）。
       **仕様のディレクトリの中の内部の表（`qa-dev.csv`）も数え、未決定の印の走査からは外す**（#339）。
-      **`--docs` で画面の関門（`screen-gate.py`）も入れる**（#1097）。テストは
+      **`--docs` で画面の関門（`screen-gate.py`）も入れる**（#1097）。**反映した Q&A の行の `反映先` が画面の表（`requirements/screens/`）だけを指し、`spec/` も印 `画面だけで足りる` も無ければ 1**（#1707。`check(screens_ref=False)` は見ない——scaffold の前の版の時点）。テストは
       **仕様のテストケースの番号（表の行の先頭のセル）が重ねた全体の中で重複していたら 1**（#1297。番号の形と読まないものは `references/spec-exit.md` の「テストケースの番号の重複」を正とする）。テストは
       `scripts/test-check-spec-exit.py`・`scripts/test-screen-gate.py`）
     - `scripts/screen-gate.py` - **画面の表の関門**（#1097）——画面の表（`requirements/screens/`。任意）があれば、その未決定の印と screen-spec の検査（`check-screens.py`。**子のプロセスで呼び、読み込まない**）の結果を入れ、
@@ -134,7 +137,7 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
       `scripts/test-check-feasibility-csv.py`）
     - `scripts/check-review-record.py` - 仕様レビューの**記録の表と指摘の表から、抜ける条件 2・3（と狭いパスの効く重さ）と実行の上限を数え直す**（#1044。`conditions` と `limit`。
       **`internal` は条件 5 のうち、作業中の版で足した・変えた内部の Q&A 表の行（`D-`）を Domain Checker が確かめたか（指摘の表の印 `（内部の行: <No>）`）と、共有へ移すと決めた行が内部の表に残らないかを数える**——#1155。版の差分は `diff-versions.py` を読み込む。
-      **判定役の判定と食い違ったら厳しいほうを取る**——spec-review の手順 1・6 が呼ぶ。`scaffold.py` は記録の表の最後の実行の行が `抜けた` かをここの `last_run` で読み、そうでなければ作らない。
+      **判定役の判定と食い違ったら厳しいほうを取る**——spec-review の手順 1・6 が呼ぶ。`scaffold.py` は記録の表の最後の実行の行が `抜けた` かをここの `last_run` で読み、そうでなければ作らない。**`fingerprint` は `requirements/`・`shared/`（図の書き出しを除く）の入力の指紋を出し、spec-review が `抜けた` の行の列 `入力の指紋` に写し、`scaffold.py` はいまの指紋と違えば作らない——抜けた後の変更を仕様レビューに戻す**（#1707。指紋の無い古い行は警告して作る）。
       指摘の表の列と検査は `check-findings-csv.py` を読み込む——写さない。決まりの原本は `references/spec-exit.md` の「条件 2〜4 と上限を数え直す」、守る／守らないは docstring を正とする。テストは `scripts/test-check-review-record.py`）
     - `scripts/findings-by-feature.py` - 仕様レビューの**指摘の表から、機能ごとの指摘の件数（合計と振り分けの区分ごと）を数える**（#1045。仕事の切り方——範囲の既定の線・scaffold の `--bundle`——を見直す材料）。
       **行を機能に結ぶのは `指摘`・`根拠` の文面の印（`（機能: <名前>）` と機能の id）で、印の無い行は「（機能を決められない）」に数える**。指摘の文面は出さない。
@@ -475,6 +478,8 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
   - `test-launch-with-long-token.py` - **長期トークン（`claude setup-token`）で `claude` を起動する起動口**の回帰テスト（#584。変異テストを含む）。
     **本体は `plugins/dev-loop/skills/dev-loop/scripts/launch-with-long-token.sh`**（同じ形）。**`PATH` を偽の `security`・`claude`・`uname` と
     道具の symlink だけにして、本物のキーチェーンに届かない形で回す。何を守り何を守らないかは本体の冒頭のコメントを正とする**
+    **起動の前の点検（`--check`・`--status` の先に使われる認証。#1718）は偽の値を環境と一時 `HOME` のシェルの設定ファイルに置き、出力に値もその一部も出ないことを見る。
+    SessionStart のフック（`--session-start-hook`）も一時 `HOME` で当て、`plugins/dev-loop/hooks/hooks.json` は形だけを見る**
   - `test-ledger.py` - **複数 Issue の台帳の回帰テスト**（#390。変異テストを含む）。
     **本体は `plugins/dev-loop/skills/dev-loop/scripts/ledger.py`**（`test-find-cycle.py` と同じ形）。
     テンポラリに**本物の worktree** を作り、その中からでもメインの作業ツリーの台帳を指すことを見る

@@ -66,6 +66,10 @@
 6'. **想定外の例外（128KB 超のセルの `csv.Error`）も 2 で、古い Issue の本文を残さない**。`-OO`（docstring が無い）で
    引数なしに呼んでもトレースバックにならない。判定（`run`）の外——引数の解釈——で上がった想定外の例外も入口が 2 にする
    （`argparse` を差し替えて作る。#286）。
+6''. **抜けた後の変更で作らない**（#1707）——記録の表の最後の `抜けた` の行の `入力の指紋`（`check-review-record.py fingerprint` の出力を写したもの）と、
+   いまの `requirements/`・`shared/` の指紋が違えば、書く生成（前の Issue の本文を消す）と `--dry-run` は 1 で、spec-review を案内する——画面の共通仕様・Q&A 表・共有の表を足す・
+   要求を消す・後の版で置き換える。陽性対照: 変えなければ作る。`spec/` と図の書き出しを変えても作る。`--check` は見ない。指紋の無い行（列が無い・`-`）は警告して作り、形の崩れた値は 2。
+   **条件 1 の画面だけの反映先**——作業中の版の全体は止め、`--upto` の前の版の時点は止めず、印 `画面だけで足りる` があれば作る。
 7. **リポジトリの外で単体で動く**——プラグインの `scripts/` を一時ディレクトリに写し、`python3 -I` で走らせる。
 
 **このテストは実環境を触らない。** 試料はすべて一時ディレクトリに書く。
@@ -1527,6 +1531,49 @@ def plant_old_issues(repo: Path) -> None:
     old = repo / "build" / "scaffold" / "issues"
     old.mkdir(parents=True)
     (old / "F-009.md").write_text("古い本文\n", encoding="utf-8")
+
+
+# 入力の指紋（#1707）——spec-review の手順 6 と同じく、`check-review-record.py fingerprint` の出力を `抜けた` の行の `入力の指紋` に写す
+RECORD_HEAD_FP = RECORD_HEAD.rstrip("\n") + ",入力の指紋\n"
+
+
+def fp_record(value: str) -> str:
+    return RECORD_HEAD_FP + f"1,2026-11-01,抜けていない,満たさない,10,5,8,40,-,注文,-\n2,2026-11-02,抜けた,満たす,10,5,9,44,-,-,{value}\n"
+
+
+def stamp(repo: Path) -> None:
+    """いまの正本の指紋を、副コマンドで出して記録の表（v1〜v9）の `抜けた` の行に写す。"""
+    proc = subprocess.run([sys.executable, "-I", str(repo.parent / "scripts" / "check-review-record.py"), "fingerprint", "--docs", str(repo / "docs")],
+                          capture_output=True, text=True)
+    assert proc.returncode == 0 and proc.stdout.startswith("sha256:"), f"指紋を出せない: {proc.stdout}{proc.stderr}"
+    for number in range(1, 10):
+        (repo / "spec-review" / f"v{number}.csv").write_text(fp_record(proc.stdout.strip()), encoding="utf-8")
+
+
+def stamped(*changes: Callable[[Path], None]) -> Callable[[Path], None]:
+    """抜けた時点の指紋を写してから、`changes` を当てる（抜けた後の変更）。"""
+    def pre(repo: Path) -> None:
+        stamp(repo)
+        for change in changes:
+            change(repo)
+    return pre
+
+
+def put(rel: str, text: str) -> Callable[[Path], None]:
+    def change(repo: Path) -> None:
+        path = repo / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    return change
+
+
+def drop(rel: str) -> Callable[[Path], None]:
+    return lambda repo: (repo / rel).unlink()
+
+
+SCREENS_COMMON = str(V1 / "requirements" / "screens" / "common.md")
+# 画面の表だけに反映した行（#1707）——反映先が requirements/screens/ を指し、spec/ も印も無い
+QA_SCREENS_ONLY = "Q-003,要求確定（画面）,一覧の検索の当て方は？,A: 部分一致 / B: 完全一致,A,理由,A（業務部が回答）,requirements/screens/common.md の検索,反映済み,\n"
 
 
 def plant_old_contract(repo: Path) -> None:
@@ -3253,6 +3300,40 @@ CASES: list[Case] = [
          pre=lambda repo: (repo / "spec-review" / "v2.csv").write_text(
              PASSED_RECORD + "3,2026-11-03,抜けていない,満たさない,10,5,9,44,-,注文\n", encoding="utf-8")),
     Case("記録: 抜けたなら作り、記録を読んだと言う", 0, "仕様レビューの記録: spec-review/v1.csv の最後の実行の行（回 2）が 抜けた——条件 2〜5 は記録を読んだだけ"),
+    # 抜けた後の変更（#1707）——最後の `抜けた` の行の入力の指紋といまの指紋が違えば、書く生成と `--dry-run` は作らない
+    Case("抜けた後: 変えなければ作る（陽性対照）", 0, "入力の指紋もいまと同じ", extra={SCREENS_COMMON: "検索はキーワード\n"}, pre=stamped(),
+         post=files_written),
+    Case("抜けた後: 画面の共通仕様を書き換えると止める", 1, "が変わった", extra={SCREENS_COMMON: "検索はキーワード\n"},
+         pre=stamped(plant_old_issues, put(SCREENS_COMMON, "検索は項目ごとの部分一致\n")), post=nothing_written),
+    Case("抜けた後: 止めたら spec-review を案内する", 1, "/spec-loop:spec-review をもう 1 回回す", extra={SCREENS_COMMON: "検索はキーワード\n"},
+         pre=stamped(put(SCREENS_COMMON, "検索は項目ごとの部分一致\n"))),
+    Case("抜けた後: Q&A 表を書き換えると止める", 1, "が変わった",
+         pre=stamped(put(str(V1 / "shared" / "qa.csv"), HEADER + QA_DONE + QA_DONE2.replace("金額が負なら？", "金額が負のときは？")))),
+    Case("抜けた後: 共有の表を足すと止める", 1, "が変わった", pre=stamped(put(str(V1 / "shared" / "decision_table.csv"), "条件,結果\nA,B\n"))),
+    Case("抜けた後: 要求を消すと止める", 1, "が変わった", extra={str(V1 / "requirements" / "a.md"): "要求\n"},
+         pre=stamped(drop(str(V1 / "requirements" / "a.md")))),
+    Case("抜けた後: 後の版で置き換えると止める", 1, "spec-review/v2.csv: 最後の実行の行（回 2）が 抜けた の後に",
+         extra={**v2([{**copy.deepcopy(IR["features"][0]), "title": "割引額を計算する（v2）"}]), SCREENS_COMMON: "検索はキーワード\n"},
+         pre=stamped(put(str(V2 / "requirements" / "screens" / "common.md"), "検索は項目ごとの部分一致\n"))),
+    Case("抜けた後: 仕様と図の書き出しは見ない", 0, "入力の指紋もいまと同じ",
+         pre=stamped(put(str(V1 / "spec" / "order.md"), SPEC + "\n補足。\n"), put(str(V1 / "requirements" / "flow.svg"), "<svg/>\n"))),
+    Case("抜けた後: --dry-run も止める", 1, "が変わった", args=("--dry-run",), extra={SCREENS_COMMON: "検索はキーワード\n"},
+         pre=stamped(plant_old_issues, put(SCREENS_COMMON, "検索は項目ごとの部分一致\n")), post=old_issues_kept),
+    Case("抜けた後: --check は指紋を見ない", 0, "は新しい", args=("--check",), generate_first=True, extra={SCREENS_COMMON: "検索はキーワード\n"},
+         pre=stamped(put(SCREENS_COMMON, "検索は項目ごとの部分一致\n"))),
+    Case("指紋: 列が無ければ警告して作る", 0, "入力の指紋が無い", post=files_written),
+    Case("指紋: - なら警告して作る", 0, "入力の指紋が無い", record=fp_record("-"), post=files_written),
+    # 2 パス目の CR2-1: 列はあるのに 抜けた の行に欄が無い（短い行）——想定外の例外にせず、警告して作る
+    Case("指紋: 抜けた の行に欄が無ければ警告して作る", 0, "入力の指紋が無い", record=fp_record("-").replace(",-,-\n", ",-\n"), post=files_written),
+    Case("指紋: 形が崩れていれば判定しない", 2, "sha256:<64 桁の 16 進> でない", record=fp_record("sha256:xyz"), pre=plant_old_issues,
+         post=nothing_written_issues),
+    # 画面の表だけに反映した行（#1707）——作業中の版の全体では条件 1 が止め、前の版の時点（`--upto`）では止めない
+    Case("画面だけの反映先: 作業中の版の全体は止める", 1, "反映先が画面の表（requirements/screens/）だけ",
+         qa=HEADER + QA_DONE + QA_DONE2 + QA_SCREENS_ONLY, extra=v2([{**copy.deepcopy(IR["features"][0]), "title": "割引額を計算する（v2）"}])),
+    Case("画面だけの反映先: --upto の前の版の時点は止めない", 0, "作れる", args=("--dry-run", "--upto", "1"),
+         qa=HEADER + QA_DONE + QA_DONE2 + QA_SCREENS_ONLY, extra=v2([{**copy.deepcopy(IR["features"][0]), "title": "割引額を計算する（v2）"}])),
+    Case("画面だけの反映先: 印があれば止めない", 0, "作った",
+         qa=HEADER + QA_DONE + QA_DONE2 + QA_SCREENS_ONLY.replace("の検索,", "の検索（画面だけで足りる: 見た目の並び）,")),
     Case("作る", 0, "作った", post=files_written),
     Case("Red テストが失敗する", 0, post=expect_red(3)),
     Case("関数の無い実装でも失敗する", 0, impl=NO_FUNCTION_IMPL, post=expect_red(3)),
@@ -4691,8 +4772,19 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("通ったときに回答者の照合を出さない", "            for line in design.respondent_block(lines):\n", "            for line in []:\n",
      "関係者の表: 通っても回答者の照合を出す（#1161）"),
     # #1044: 仕様レビューの記録
-    ("記録の関門を当てない", "        code, lines = review_gate(repo, loaded.number)\n        if code:\n",
-     "        code, lines = review_gate(repo, loaded.number)\n        if False:\n", "記録: 最後の実行が抜けていない"),
+    ("記録の関門を当てない", "        code, lines = review_gate(repo, loaded.number, loaded.fingerprint)\n        if code:\n",
+     "        code, lines = review_gate(repo, loaded.number, loaded.fingerprint)\n        if False:\n", "記録: 最後の実行が抜けていない"),
+    # #1707: 抜けた後の変更
+    ("指紋を比べない", "    if recorded != current:\n", "    if False:\n", "抜けた後: 画面の共通仕様を書き換えると止める"),
+    ("指紋の - を無いと読まない", "    if recorded in (None, \"\", review.NO_FINGERPRINT):\n", "    if recorded in (None, \"\"):\n", "指紋: - なら警告して作る"),
+    ("指紋の形を見ない", "    if not review.FINGERPRINT_FORM.match(recorded):\n", "    if False:\n", "指紋: 形が崩れていれば判定しない"),
+    ("指紋の無い行で止める", "    if recorded in (None, \"\", review.NO_FINGERPRINT):\n        return 0, [passed, ",
+     "    if recorded in (None, \"\", review.NO_FINGERPRINT):\n        return 1, [passed, ", "指紋: 列が無ければ警告して作る"),
+    ("いまの指紋から画面の表を外す", "    loaded.fingerprint = review.fingerprint(rendered)\n",
+     "    loaded.fingerprint = review.fingerprint({k: v for k, v in rendered.items() if not k.startswith(\"requirements/screens/\")})\n",
+     "抜けた後: 変えなければ作る（陽性対照）"),
+    ("画面だけの反映先を前の版でも見る", ", screens_ref=design_gate)\n", ", screens_ref=True)\n", "画面だけの反映先: --upto の前の版の時点は止めない"),
+    ("画面だけの反映先を作業中の版でも見ない", ", screens_ref=design_gate)\n", ", screens_ref=False)\n", "画面だけの反映先: 作業中の版の全体は止める"),
     ("抜けていないを通す", '    if last["結果"] != review.PASSED:\n', "    if False:\n", "記録: 最後の実行が抜けていない"),
     ("記録が無いのを通す", "    if not path.exists():\n        return 1, [", "    if False:\n        return 1, [", "記録: 記録が無い"),
     ("--check にも記録の関門を当てる", "    if not (args.check or args.red_check) and args.upto is None:\n",
@@ -6000,7 +6092,7 @@ def main() -> int:
         check("scaffold.py の BRANCHES が check-spec-exit.py の CALLER_BRANCHES を読んでいない（写しを持つ）",
               re.search(r"^BRANCHES = spec_exit\.CALLER_BRANCHES$", source, flags=re.MULTILINE) is not None)
         check("scaffold.py が前の版の時点（--upto）で呼ぶ側の分岐の揃いを見ている（凍結した版は直せない）",
-              "spec_exit.check(whole / QA_PATH, whole / SPEC_DIR, screen=False, callers=design_gate)" in source)
+              "spec_exit.check(whole / QA_PATH, whole / SPEC_DIR, screen=False, callers=design_gate, screens_ref=design_gate)" in source)
         exit_source = (SCRIPTS / "check-spec-exit.py").read_text(encoding="utf-8")
         exit_spec = importlib.util.spec_from_file_location("check_spec_exit_names", SCRIPTS / "check-spec-exit.py")
         exit_module = importlib.util.module_from_spec(exit_spec)

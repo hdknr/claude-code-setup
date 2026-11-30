@@ -24,6 +24,9 @@
    **番号の形が `references/spec-exit.md` の「テストケースの番号の重複」と一致する**（写しのずれ）。
    **テストケースの節（`#` の見出しの末尾がテストケースの語。小見出しの下を含む）の中では、見出しが `ID`・`No`・`項番` の表も読み、節の外では読まない**（#1333。`ID_HEADER`・`SECTION_HEADER` の写しも突き合わせる）。
    **節を閉じるのは段落の直後の下線（`===`・`---`。項の中の段落なら項の中身の桁まで字下げした下線）だけで、区切りの線・中身が段落の箇条書きの項と引用の続きの行・HTML の塊・4 字下げのコードの直後の `---` では閉じない**（#1379。CommonMark の段落の続き。閉じる形——複数行の段落・段落を割り込めない行・中身が段落でない項と引用の後・項の中身の桁の下線——は陰性対照。CommonMark の参照は pandoc で確かめた形）。
+9. **画面の表だけに反映した行で 1**（#1707）——反映した状態の行の `反映先` が `requirements/screens/` を指し、`spec/` も印 `画面だけで足りる` も無ければ 1。
+   `spec/` も指す・印がある行は通し、`screen-spec/` は仕様に数えず、内部の表にも当て、未反映の行は今までどおり状態で数える。`check(screens_ref=False)` は見ない。
+   **パスと印が `references/spec-exit.md` の「条件 1 を確かめる」と `references/qa-csv.md` の `反映先` の行と一致する**（写しのずれ）。
 8. **「呼ぶ側の分岐」の行が 8 分岐のどれかに触れていなければ 1 で落とし、行と欠けた分岐を名指しする**（#1340）——見出し・項目の行・表の行・表の見出しの 4 つの形・
    まとめて書く書き方・行ごと該当なしは通し、組の名前だけ（`量: …`）・組に無い述語・別の節を指す書き方（「…と同じ」）・空の文は触れないと読む。
    **表の行のうちほかの行を指す案内は、1 つのセルの中で鉤括弧の名指しだけ・リンク・案内の言い回し（熟語の一部は除く）で `呼ぶ側の分岐` を名指すものだけで、`呼ぶ側の分岐` の語を含む書きかけの行（鉤括弧の後ろに文・言い回しでない `下`・`次の`・語と言い回しが別のセル）はほかに行があっても名指す**（#1389）。
@@ -142,6 +145,24 @@ CASES: list[tuple[str, str | bytes | None, dict[str, str | bytes] | None, int, s
     # 全角の英字は IGNORECASE では半角にならない
     ("全角の ＴＢＤ", HEADER, {"order.md": "仕様はＴＢＤ。\n"}, 1, "未決定の印 TBD"),
     ("ドット始まりは見ない", HEADER, {"order.md": CLEAN_SPEC, ".cache/x.md": "TODO\n"}, 0, "条件 1 を満たす"),
+    # 画面の表だけに反映した行（#1707）——反映先が requirements/screens/ を指し、spec/ も印も無ければ 1
+    ("画面だけの反映先は止める", HEADER + DONE_ROW.replace("spec/order.md", "requirements/screens/common.md の検索"), {"order.md": CLEAN_SPEC}, 1,
+     "Q-001: 反映先が画面の表（requirements/screens/）だけ"),
+    ("散文の後ろの画面の表も指すと読む", HEADER + DONE_ROW.replace("spec/order.md", "共通仕様の検索の節（requirements/screens/common.md）"),
+     {"order.md": CLEAN_SPEC}, 1, "Q-001: 反映先が画面の表"),
+    ("画面と仕様の両方を指せば通す", HEADER + DONE_ROW.replace("spec/order.md", "requirements/screens/common.md の検索・spec/order.md の検索"),
+     {"order.md": CLEAN_SPEC}, 0, "条件 1 を満たす"),
+    ("画面だけで足りる印があれば通す", HEADER + DONE_ROW.replace("spec/order.md", "requirements/screens/common.md の並び（画面だけで足りる: 見た目の並び）"),
+     {"order.md": CLEAN_SPEC}, 0, "条件 1 を満たす"),
+    ("screen-spec の名前は仕様に数えない", HEADER + DONE_ROW.replace("spec/order.md", "requirements/screens/common.md（screen-spec/ の雛形）"),
+     {"order.md": CLEAN_SPEC}, 1, "Q-001: 反映先が画面の表"),
+    ("画面だけの暫定反映も止める", HEADER + PROVISIONAL_ROW.replace("spec/order.md", "requirements/screens/data/screen-items.csv"),
+     {"order.md": CLEAN_SPEC}, 1, "反映先が画面の表（requirements/screens/）だけ"),
+    ("内部の表の画面だけの反映先も止める", HEADER + DONE_ROW,
+     {"order.md": CLEAN_SPEC, "qa-dev.csv": HEADER + INTERNAL_DONE.replace("spec/order.md", "requirements/screens/common.md")}, 1,
+     "D-001: 反映先が画面の表"),
+    ("未反映の画面の行は状態で数える", HEADER + OPEN_ROW.replace(",—,", ",requirements/screens/common.md,"), {"order.md": CLEAN_SPEC}, 1,
+     "Q-002: 状態が 確認中"),
     ("内部の表の確認中は止める", HEADER + DONE_ROW, {"order.md": CLEAN_SPEC, "qa-dev.csv": HEADER + INTERNAL_OPEN}, 1,
      "D-002: 状態が 確認中"),
     ("内部の表の反映済みは通す（文の印は数えない）", HEADER + DONE_ROW,
@@ -581,6 +602,12 @@ CELL = 'unicodedata.normalize("NFKC", stripped[1:].split("|", 1)[0]).strip().str
 # (名前, 壊す前, 壊した後, 殺すはずの試料の名前)
 MUTATIONS: list[tuple[str, str, str, str]] = [
     ("反映済みでない行を見ない", "for row in table_rows:", "for row in []:", "確認中の行"),
+    # #1707: 画面の表だけに反映した行
+    ("画面だけの反映先を見ない", "            elif screens_ref and screens_only(row):\n", "            elif False:\n", "画面だけの反映先は止める"),
+    ("仕様も指す行も止める", " and not SPEC_REF.search(target) and", " and", "画面と仕様の両方を指せば通す"),
+    ("印を見ない", " and SCREENS_ONLY not in target\n", "\n", "画面だけで足りる印があれば通す"),
+    ("画面の表を先頭一致で見る", "    return SCREENS_REF in target and", "    return target.startswith(SCREENS_REF) and", "散文の後ろの画面の表も指すと読む"),
+    ("screen-spec を仕様と読む", 'SPEC_REF = re.compile(r"(?<![A-Za-z0-9_-])spec/")', 'SPEC_REF = re.compile(r"spec/")', "screen-spec の名前は仕様に数えない"),
     ("内部の表を読まない", "if internal_path.exists()", "if False", "内部の表の確認中は止める"),
     ("内部の表を印の走査に入れる", "        if path == root / pptx.qa.INTERNAL_NAME:", "        if False:",
      "内部の表の反映済みは通す（文の印は数えない）"),
@@ -1043,6 +1070,19 @@ def copy_scripts(dest: Path) -> Path:
     return dest
 
 
+def screens_ref_mismatches(module, spec_exit: str, qa_ref: str) -> list[str]:
+    """画面の表のパス（`SCREENS_REF`）と印（`SCREENS_ONLY`）が、spec-exit.md の「条件 1 を確かめる」と qa-csv.md の `反映先` の行に書いた形と同じか（#1707）。"""
+    problems = []
+    step = spec_exit.split("## 条件 1 を確かめる", 1)[-1].split("\n## ", 1)[0]
+    line = next((l for l in qa_ref.splitlines() if l.startswith("| `反映先` |")), "")
+    for where, text in (("spec-exit.md の「条件 1 を確かめる」", step), ("qa-csv.md の `反映先`", line)):
+        if f"`{module.SCREENS_REF}`" not in text:
+            problems.append(f"{where} に `{module.SCREENS_REF}` が無い")
+        if f"`（{module.SCREENS_ONLY}: <理由>）`" not in text:
+            problems.append(f"{where} に `（{module.SCREENS_ONLY}: <理由>）` が無い")
+    return problems
+
+
 def main() -> int:
     with tempfile.TemporaryDirectory(prefix="spec-exit-test-") as tmp:
         tmp_path = Path(tmp)
@@ -1111,6 +1151,28 @@ def main() -> int:
         on_code, _ = module.check(gap_dir / "qa.csv", gap_dir / "spec")
         off_code, _ = module.check(gap_dir / "qa.csv", gap_dir / "spec", callers=False)
         check("check(callers=False) が呼ぶ側の分岐の揃いを見ている／既定で見ていない", on_code == 1 and off_code == 0, f"{on_code} {off_code}")
+
+        # check(screens_ref=False) は画面だけの反映先を見ない（scaffold.py の前の版の時点の --upto。#1707）
+        screen_dir = tmp_path / "screens-off"
+        (screen_dir / "spec").mkdir(parents=True)
+        (screen_dir / "qa.csv").write_text(HEADER + DONE_ROW.replace("spec/order.md", "requirements/screens/common.md"), encoding="utf-8")
+        (screen_dir / "spec" / "order.md").write_text(CLEAN_SPEC, encoding="utf-8")
+        on_code, _ = module.check(screen_dir / "qa.csv", screen_dir / "spec")
+        off_code, _ = module.check(screen_dir / "qa.csv", screen_dir / "spec", screens_ref=False)
+        check("check(screens_ref=False) が画面だけの反映先を見ている／既定で見ていない", on_code == 1 and off_code == 0, f"{on_code} {off_code}")
+        # 画面の表のパスと印が references の写しと一致する（#1707）
+        qa_ref = (PLUGIN / "references" / "qa-csv.md").read_text(encoding="utf-8")
+        problems = screens_ref_mismatches(module, reference, qa_ref)
+        check("SCREENS_REF・SCREENS_ONLY が references/spec-exit.md・qa-csv.md と違う", not problems, "; ".join(problems))
+        # 陽性対照は項目ごと（2 パス目の CR2-4——qa-csv.md の印の 1 通りだけだった）
+        exit_step = reference.split("## 条件 1 を確かめる", 1)[-1].split("\n## ", 1)[0]
+        qa_line = next(l for l in qa_ref.splitlines() if l.startswith("| `反映先` |"))
+        for name, ref, qa_text in (
+                ("qa-csv.md の印", reference, qa_ref.replace(qa_line, qa_line.replace("（画面だけで足りる: <理由>）", "（画面だけ: <理由>）"))),
+                ("qa-csv.md のパス", reference, qa_ref.replace(qa_line, qa_line.replace("`requirements/screens/`", "`requirements/screen/`"))),
+                ("spec-exit.md の印", reference.replace(exit_step, exit_step.replace("（画面だけで足りる: <理由>）", "（画面だけ: <理由>）")), qa_ref),
+                ("spec-exit.md のパス", reference.replace(exit_step, exit_step.replace("`requirements/screens/`", "`requirements/screen/`")), qa_ref)):
+            check(f"画面だけの反映先の写しを崩すと不一致になる（陽性対照・{name}）", screens_ref_mismatches(module, ref, qa_text) != [])
 
         # 版を重ねた全体（#1297）
         for name, got, output, want, needle in merged_cases(scripts, tmp_path / "mergework"):
