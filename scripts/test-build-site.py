@@ -382,7 +382,11 @@ def s_profiles(script: str | None = None) -> list[str]:
         examples = {"3 本の柵": "```text\nprofile のタグ: acme-ui ui-v\n```\n",
                     "入れ子の柵": "````markdown\n```text\nprofile のタグ: acme-ui ui-v\n```\n````\n",
                     "情報文字列つきの行": "```\n```text\nprofile のタグ: acme-ui ui-v\n```\n",
-                    "HTML コメント": "<!--\nprofile のタグ: acme-ui ui-v\n-->\n"}
+                    "HTML コメント": "<!--\nprofile のタグ: acme-ui ui-v\n-->\n",
+                    # #1687: 段落の行・リストの項目の途中で開いて次の行以降に続くコメントの中の例も宣言でない
+                    "段落の途中で開く HTML コメント": "メモ <!--\nprofile のタグ: acme-ui ui-v\n-->\n",
+                    "リストの項目で開く HTML コメント": "- <!--\n  profile のタグ: acme-ui ui-v\n  -->\n",
+                    "閉じた後に同じ行で開き直す HTML コメント": "メモ <!-- a --> と <!--\nprofile のタグ: acme-ui ui-v\n-->\n"}
         # 陽性対照: 行の途中のインラインコードの `<!--` は HTML コメントを開かず、後ろの本物の宣言を読む
         (case.repo / "CLAUDE.md").write_text(f"# ガイド\n\n正本のディレクトリ: {CANON}\n\nメモ `<!--` は注釈\nprofile のタグ: acme-ui ui-v\n", encoding="utf-8")
         proc = case.run()
@@ -701,8 +705,10 @@ MUTATIONS = [
     ("見本のラベルで D- を外さない", "        label = self.clean(component.get(\"表示名\", \"\")) or name", "        label = component.get(\"表示名\", \"\").strip() or name", ["profiles"]),
     ("profile の入口の表で D- を外さない", "f\"[{esc(self.clean(layer))}]({rel(sub, page)})\"", "f\"[{esc(layer)}]({rel(sub, page)})\"", ["profiles"]),
     ("柵の長さを見ない", "and len(mark.group(1)) >= fence[1] and not mark.group(2).strip():", ":", ["profiles"]),
-    ("HTML コメントを飛ばさない", "            if opener and \"-->\" not in opener.group(1):\n                comment = True", "            if False:\n                comment = True", ["profiles"]),
-    ("行の途中の <!-- でもコメントを開く", "            opener = re.match(r\" {0,3}<!--(.*)$\", line)", "            opener = re.search(r\"<!--(.*)$\", line)", ["profiles"]),
+    ("HTML コメントを飛ばさない", "            if opener >= 0 and \"-->\" not in bare[opener + 4:]:\n                comment = True", "            if False:\n                comment = True", ["profiles"]),
+    ("インラインコードの <!-- でもコメントを開く", "            bare = re.sub(r\"(`+)(?!`).*?(?<!`)\\1(?!`)\", \"\", line)", "            bare = line", ["profiles"]),
+    ("行頭の <!-- だけでコメントを開く（#1687）", "            opener = bare.rfind(\"<!--\")", "            opener = 0 if re.match(r\" {0,3}<!--\", bare) else -1", ["profiles"]),
+    ("最初の <!-- で閉じを見る（#1687）", "            opener = bare.rfind(\"<!--\")", "            opener = bare.find(\"<!--\")", ["profiles"]),
     ("--at でも作業ツリーの CLAUDE.md を読む", "    if not at:  # --at では", "    if True:  # --at では", ["at"]),
     ("違反でも作る", "        if code == 1:\n            raise Stop(1,", "        if code == 99:\n            raise Stop(1,", ["codes"]),
 ]

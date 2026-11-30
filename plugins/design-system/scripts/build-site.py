@@ -44,6 +44,7 @@ usage: python3 build-site.py <正本のディレクトリ> [--at <参照>] [--do
 | **前回のレビュー会の時点からの差分の印** | 前の版からの差分だけを付ける（Issue 本文の括弧の形は受入基準に無い） |
 | **MkDocs の 1.6 のほかの版での `File` の作り方** | 確かめたのは 1.6 だけ（`File(src_uri, src_dir, dest_dir, use_directory_urls)`・`File.generated`） |
 | **検索が `file://` で効くか** | ガイドの `mkdocs.yml` のテーマとプラグインが決める。実測は `references/outputs.md` |
+| **`CLAUDE.md` の系列の宣言を読むときの、行をまたぐインラインコードと、コメントを閉じた行の後ろで開き直すコメント** | 宣言を読む前に外すのは、コードフェンスの中・閉じていない `<!--` から `-->` までの行・同じ行の中で閉じるインラインコードだけ（#1687）。閉じの `-->` を含む行はコメントの中として読み飛ばす |
 | **頁の見た目**（テーマ・描画キットの部品の形） | 描画キットは参照の実装で、表の色・枠・影・文字の組をそのまま当てるだけ |
 """
 
@@ -557,8 +558,11 @@ class Site:
             if comment:
                 comment = "-->" not in line
                 continue  # HTML コメントの中の例も宣言でない
-            opener = re.match(r" {0,3}<!--(.*)$", line)  # HTML のブロックとしてのコメント（行頭から開く——CommonMark）だけ。行の途中の `<!--` は開かない
-            if opener and "-->" not in opener.group(1):
+            # インラインコード（同じ長さのバッククォートで囲んだ範囲）を外した後に、閉じていない `<!--` が残ればコメントを開く——
+            # 行頭に限らない（段落の行・リストの項目の途中で開いて次の行へ続くコメントも。#1687）。コメントは入れ子にならないので最後の `<!--` で見る
+            bare = re.sub(r"(`+)(?!`).*?(?<!`)\1(?!`)", "", line)
+            opener = bare.rfind("<!--")
+            if opener >= 0 and "-->" not in bare[opener + 4:]:
                 comment = True
                 continue
             m = re.fullmatch(rf" {{0,3}}{re.escape(TAG_SERIES_KEY)}\s*(\S+)\s+(\S+)\s*", line)
