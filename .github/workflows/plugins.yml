@@ -574,6 +574,10 @@ jobs:
       - name: design-system の design/sources.csv の初期値のテスト（#1607）
         run: python3 scripts/test-design-sources.py
 
+      # 本体は plugins/design-system/scripts/handoff.py（本物の spec-loop と並べ、ガイドのリポジトリと UI プロファイルは一時の git リポジトリにタグを付けて作る）。
+      - name: design-system の UI プロファイルへの引き渡しの本文の生成器のテスト（#1622）
+        run: python3 scripts/test-handoff.py
+
       # 本体は plugins/design-system/scripts/check-design-review.py と check-design-system.py の指摘の表の候補（本物の spec-loop と並べ、関門 design-gate.py まで回す）。
       - name: design-system のレビューの記録の検査と抜ける条件のテスト（#1621）
         run: python3 scripts/test-check-design-review.py
