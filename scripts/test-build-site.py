@@ -421,6 +421,9 @@ SERIES_CASES = [
     ("引用の中の段落で開くコメント（遅延の続き）", f"> メモ <!--\n{SERIES_DECL}\n-->\n", {}),
     ("引用の中の段落で開くコメントが > の行をまたぐ", f"> メモ <!--\n> 続き\n{SERIES_DECL}\n-->\n", {}),
     ("情報文字列にバッククォートのある柵もどきは段落を切らない", f"メモ <!--\n``` a`b\n{SERIES_DECL}\n-->\n", {}),
+    # 狭いパスの指摘の直し（#1687）: 番号が 1 でないリストの項目・種類 7 の HTML のタグは段落を切らない
+    ("番号が 2 のリストの項目は段落を切らない", f"メモ <!--\n2. x\n{SERIES_DECL}\n-->\n", {}),
+    ("<span> の行は段落を切らない", f"メモ <!--\n<span>x</span>\n{SERIES_DECL}\n-->\n", {}),
     # 陽性対照: 同じ <!-- でも、描くと見える行の宣言は読む
     ("インラインコードの <!--（1 本）", f"メモ `<!--` は注釈\n{SERIES_DECL}\n-->\n", SERIES_READ),
     ("インラインコードの <!--（2 本）", f"メモ ``<!--`` は注釈\n{SERIES_DECL}\n-->\n", SERIES_READ),
@@ -436,6 +439,8 @@ SERIES_CASES = [
     ("見出しの行の <!--", f"# 見出し <!--\n{SERIES_DECL}\n-->\n", SERIES_READ),
     ("setext の下線で段落が切れる", f"メモ <!--\n===\n{SERIES_DECL}\n-->\n", SERIES_READ),
     ("リストの項目で段落が切れる", f"メモ <!--\n- 項目\n{SERIES_DECL}\n-->\n", SERIES_READ),
+    ("区切りの線（***）で段落が切れる", f"メモ <!--\n***\n{SERIES_DECL}\n-->\n", SERIES_READ),
+    ("<div> の行で段落が切れる", f"メモ <!--\n<div>\n{SERIES_DECL}\n-->\n", SERIES_READ),
     ("1 行で閉じるコメントの後の字下げのコード", f"<!-- a -->\n    <!--\n{SERIES_DECL}\n-->\n", SERIES_READ),
     ("ブロックのコメントが閉じた後の字下げのコード", f"<!--\nx\n-->\n    <!--\n{SERIES_DECL}\n-->\n", SERIES_READ),
     ("段落の途中のコメントが閉じた次の行", f"メモ <!--\n-->\n{SERIES_DECL}\n", SERIES_READ),
@@ -767,6 +772,9 @@ MUTATIONS = [
     ("行頭の <!-- だけでコメントを開く（#1687）", "                for j in range(i + 1, len(lines)):", "                for j in []:", ["series"]),
     ("最初の <!-- で閉じを見る（#1687）", "            i = end + 3", "            return i", ["series"]),
     ("段落の終わりを見ずにコメントを開く（#1687）", "                    if not nxt.strip() or fence_mark(nxt) or PARAGRAPH_BREAK.match(nxt):", "                    if False:", ["series"]),
+    ("どの番号のリストの項目でも段落を切る（#1687）", "|0{0,8}1[.)][ \\t]+\\S|", "|[0-9]{1,9}[.)][ \\t]+\\S|", ["series"]),
+    ("区切りの線で段落を切らない（#1687）", "|(\\*[ \\t]*){3,}$|(_[ \\t]*){3,}$|", "|", ["series"]),
+    ("HTML のブロックで段落を切らない（#1687）", "|<!--|</?(\" + HTML_BLOCK_TAGS + r\")([\\s/>]|$))\", re.IGNORECASE)", "|<!--)\")", ["series"]),
     ("段落を切る行を見ない（#1687）", "or fence_mark(nxt) or PARAGRAPH_BREAK.match(nxt):", "or fence_mark(nxt):", ["series"]),
     ("リストの項目・引用の頭のコメントを段落の途中と読む（#1687）", "(?:(?:[-*+]|[0-9]{1,9}[.)]) +|> ?)?(?=<!--)", "(?=<!--)", ["series"]),
     ("コメントの中のバッククォートをコードと読む（#1687）", "            end = line.find(\"-->\", i + 2)", "            end = re.sub(r\"`[^`]*`\", lambda x: \" \" * len(x.group()), line).find(\"-->\", i + 2)", ["series"]),

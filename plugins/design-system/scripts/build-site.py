@@ -44,7 +44,7 @@ usage: python3 build-site.py <正本のディレクトリ> [--at <参照>] [--do
 | **前回のレビュー会の時点からの差分の印** | 前の版からの差分だけを付ける（Issue 本文の括弧の形は受入基準に無い） |
 | **MkDocs の 1.6 のほかの版での `File` の作り方** | 確かめたのは 1.6 だけ（`File(src_uri, src_dir, dest_dir, use_directory_urls)`・`File.generated`） |
 | **検索が `file://` で効くか** | ガイドの `mkdocs.yml` のテーマとプラグインが決める。実測は `references/outputs.md` |
-| **`CLAUDE.md` の系列の宣言を読むときの、CommonMark と描いた HTML の細部**（行をまたぐインラインコード・コメントを閉じた行の後ろで開き直すコメント・HTML のブロックで開いたコメントの閉じ `-->` が段落の文字としてエスケープされて閉じない形・`<script>`・`<style>` の HTML のブロックの中・引用とリストの入れ子・リストの項目の中の字下げのコード） | 見えない行として外すのは、コードフェンス・行頭とリストの項目の頭と引用の頭で開く HTML コメント（`-->` を含む行まで）・段落の途中で開いて同じ段落（空行と、見出し・setext の下線・柵・リストの項目・引用・行頭の `<!--` の行の前）で閉じるコメント・段落の後でない 4 文字以上の字下げの行だけ（#1687）。閉じの `-->` を含む行はコメントの中として読み飛ばす |
+| **`CLAUDE.md` の系列の宣言を読むときの、CommonMark と描いた HTML の細部**（行をまたぐインラインコード・行をまたぐ生の HTML のタグ・コメントを閉じた行の後ろで開き直すコメント・HTML のブロックで開いたコメントの閉じ `-->` が段落の文字としてエスケープされて閉じない形・`<script>`・`<style>` の HTML のブロックの中・引用とリストの入れ子・リストの項目の中の字下げのコード・ここに挙げたほかの段落の切れ方） | 見えない行として外すのは、コードフェンス・行頭とリストの項目の頭と引用の頭で開く HTML コメント（`-->` を含む行まで）・段落の途中で開いて同じ段落で閉じるコメント・段落の後でない 4 文字以上の字下げの行だけ（#1687）。段落が切れるとみなすのは、空行と、見出し・setext の下線・区切りの線・柵・空でないリストの項目（番号は 1）・引用・行頭の `<!--`・段落を切れる HTML のブロック（種類 1・2・6）の行。閉じの `-->` を含む行はコメントの中として読み飛ばす |
 | **頁の見た目**（テーマ・描画キットの部品の形） | 描画キットは参照の実装で、表の色・枠・影・文字の組をそのまま当てるだけ |
 """
 
@@ -184,7 +184,12 @@ def missing_anchors(checks: list[tuple[str, str, str, str]], pages: dict[str, st
 
 # ---- 頁を作る
 
-PARAGRAPH_BREAK = re.compile(r" {0,3}(#{1,6}(\s|$)|=+\s*$|-+\s*$|[-*+]\s|[0-9]{1,9}[.)]\s|>|<!--)")  # 柵のほかに段落を切る行（CommonMark の近似。#1687）
+# 柵のほかに段落を切る行（CommonMark の近似。#1687）——見出し・setext の下線・区切りの線・空でないリストの項目（番号は 1 だけが段落を切る）・引用・
+# 段落を切れる HTML のブロック（種類 1・2・6。`<span>` などの種類 7 は切らない）
+HTML_BLOCK_TAGS = ("script|pre|style|textarea|address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|"
+                   "fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|"
+                   "optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul")
+PARAGRAPH_BREAK = re.compile(r" {0,3}(#{1,6}(\s|$)|=+\s*$|-+\s*$|(\*[ \t]*){3,}$|(_[ \t]*){3,}$|[-*+][ \t]+\S|0{0,8}1[.)][ \t]+\S|>|<!--|</?(" + HTML_BLOCK_TAGS + r")([\s/>]|$))", re.IGNORECASE)
 HTML_TAG = re.compile(r"</?[A-Za-z][A-Za-z0-9-]*(?:\s+[A-Za-z_:][A-Za-z0-9_.:-]*(?:\s*=\s*(?:[^\s\"'=<>`]+|'[^']*'|\"[^\"]*\"))?)*\s*/?>")  # 生の HTML のタグ（CommonMark）
 
 
