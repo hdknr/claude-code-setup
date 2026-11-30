@@ -24,7 +24,8 @@
 
 | 部品 | 置き場所（dev-loop スキルの base ディレクトリから） | 役割 |
 | --- | --- | --- |
-| 起動口 | `scripts/launch-with-long-token.sh` | キーチェーンからトークンを読み、`CLAUDE_CODE_OAUTH_TOKEN` に入れて `claude` を起動する。**項目が無ければ、対話の端末（Claude Code の外）ではその場で登録してから起動する**。読めなければ**起動せずに理由を出して止まる**。`--store-token` で入れる・入れ替える、`--status` で入っているかを見る、`--install-launcher` で版を含まない短い起動口を置く |
+| 起動口 | `scripts/launch-with-long-token.sh` | キーチェーンからトークンを読み、`CLAUDE_CODE_OAUTH_TOKEN` に入れて `claude` を起動する。**項目が無ければ、対話の端末（Claude Code の外）ではその場で登録してから起動する**。読めなければ**起動せずに理由を出して止まる**。`--store-token` で入れる・入れ替える、`--status` で入っているか（と先に使われる認証）を見る、`--check` で起動の前に止まる理由を見る、`--install-launcher` で版を含まない短い起動口を置く |
+| フック | `hooks/hooks.json`（プラグインの根） | SessionStart のフックで、版を含まない起動口 `~/.local/bin/dev-loop-cruise` が無ければ置く（下の「起動口が置かれる仕組み」。止めるなら `DEV_LOOP_LAUNCHER_HOOK=off`） |
 | 点検 | `scripts/check-unattended-env.py` | 「認証」の行で、長期トークンで起動したか、対話ログイン（8 時間）かを出す。Bash の環境に無ければ、セッションを起動した `claude` のプロセスの環境を見る（下の 3） |
 
 base ディレクトリの場所は [オートクルーズ](../plugins/dev-loop-cruise.md) の「部品の一覧」の下を見てください。
@@ -32,37 +33,81 @@ base ディレクトリの場所は [オートクルーズ](../plugins/dev-loop-
 
 ## 手順
 
-### 1 本のコマンドで起動する
+### インストールから起動まで（短い起動口 `dev-loop-cruise`）
 
-**Claude Code のセッションの外**（セッションを終えた同じ端末でよい）で、1 本のコマンドを打ちます。
+**次の 4 つで cruise を長期トークンで回せます**（2・3・4 は **Claude Code のセッションの外**の端末で打ちます。別のタブでよい）:
+
+1. `/plugin install dev-loop@claude-code-setup` で入れ、Claude Code を起動し直す——**入れた後の最初のセッションで、版を含まない起動口 `~/.local/bin/dev-loop-cruise` が置かれます**（下の「起動口が置かれる仕組み」）
+   - **`~/.local/bin` が PATH に無いなら足します**（macOS の既定の PATH には入っていません）——`.zshrc` に `export PATH="$HOME/.local/bin:$PATH"` を足して新しい端末を開くか、下のコマンドを `~/.local/bin/dev-loop-cruise` の絶対パスで打ちます
+2. `claude setup-token`——ブラウザでログインし、表示されたトークンを控える
+3. `dev-loop-cruise --store-token`——プロンプトにトークンを貼る（キーチェーンに入る）
+4. `dev-loop-cruise <親 Issue> --absent`
+
+```bash
+claude setup-token                       # 2
+dev-loop-cruise --store-token            # 3
+dev-loop-cruise --check                  # 起動の前の点検（任意。claude は起動しない）
+dev-loop-cruise <親 Issue> --absent      # 4
+```
+
+- **3 を飛ばしてもかまいません**——キーチェーンに長期トークンが無いとき、4 は標準入力が端末で Claude Code のセッションの外なら、**その場で入力を求めて登録してから起動します**
+  （入力は 3 と同じです）。`claude setup-token` はブラウザの認証なので自動化していません——**別のタブで走らせ**、表示されたトークンを入力に貼ってください。
+- 標準入力が端末でない起動（`claude -p` を起こす外側のループなど）と、Claude Code のセッションの中では、項目が無ければ**起動せずに止まります**（登録に進みません）。
+  キーチェーンのロックなど、項目が無い以外の理由で読めないときも止まります（入れ直しても直らないため）。登録が失敗したときも起動せずに止まります。
+- 置いた起動口は、呼ぶたびに**入っている dev-loop プラグインのいちばん新しい版**の起動口を探して呼ぶので、プラグインを更新しても打つコマンドは変わりません。
+  `dev-loop-cruise [--account <名前>] --store-token`・`--status`・`--check` も同じです（`--account` は最初に置く）。
+- `~/.local/bin` が PATH に無ければ、置いたときの知らせにもそう出ます（ただしフックの知らせが画面にどう出るかは確かめていません——下の「確かめていないこと」の 4。上の 1 の PATH を先に確かめてください）。
+
+### 起動の前に、止まる理由を見る（`--check`・`--status`）
+
+**`dev-loop-cruise --check`** は、起動したときに見るもの——macOS か・`security` があるか・キーチェーンの項目が在るか・
+**長期トークンより先に使われる認証（`ANTHROPIC_AUTH_TOKEN`・`ANTHROPIC_API_KEY`）が環境に無いか**・Claude Code のセッションの中か・起動口が PATH にあるか——を、
+**`claude` を起動せずに**全部見て、止まる理由を一覧で出します。**トークンの値は読みません**（`--status` と同じく、項目が在るかだけを見ます）。
+終了コードは、起動したときに最初に止まる理由のもの（先に使われる認証なら 3、キーチェーンなら 2）で、止まる理由が無ければ 0 です。
+
+**`dev-loop-cruise --status`** も、キーチェーンの項目に加えて、先に使われる認証が環境にあるかを出します。項目が在っても先に使われる認証があれば 3 で終わります。
+
+先に使われる認証が環境にあったときは:
+
+- **名前だけ**を出します——値・長さ・先頭の文字は出しません。`unset <名前>` してから起動し直してください。
+- よく置かれるシェルの設定ファイル（`~/.zshrc`・`~/.zprofile`・`~/.zshenv`・`~/.bashrc`・`~/.bash_profile`・`~/.profile`）で、その名前を `export`・代入している行を、
+  **ファイルと行番号だけ**出します（行の中身は出しません——値が書いてありうるため）。見つからなければ「ほかの場所（direnv・launchd・ターミナルの設定など）」と出ます。
+- 起動口を置いたとき（下のフックと `--install-launcher`）にも、先に使われる認証と PATH の点検を 1 行出します（**キーチェーンは見ません**——置く操作はトークンに触れないので。キーチェーンまで見るのは `--check`）。
+
+### 起動口が置かれる仕組み（SessionStart のフック）
+
+Claude Code のプラグインには入れたときに走らせる口が無いので、dev-loop プラグインは **SessionStart のフック**（`plugins/dev-loop/hooks/hooks.json`。セッションの起動のとき）で
+`launch-with-long-token.sh --session-start-hook` を呼びます。フックは:
+
+- `~/.local/bin/dev-loop-cruise` が**無ければ置き**、置いたときだけ知らせます（置いた場所・PATH・先に使われる認証の点検）。**在れば何もしません。**
+- 置いた起動口でないファイル・シンボリックリンクが同じ名前で在れば、**上書きせず 1 行知らせるだけ**です。前の版で置いた形の起動口（`--check` を渡さない）は書き直さず、
+  `--install-launcher` で置き直すよう 1 行知らせます。
+- **キーチェーン（トークン）に触れません。失敗してもセッションを止めません**（いつも 0 で終わります）。macOS でなければ何もしません。
+
+**フックを止めるには、Claude Code を起動するシェルの環境で `DEV_LOOP_LAUNCHER_HOOK=off` にします**（例: `.zshrc` に `export DEV_LOOP_LAUNCHER_HOOK=off`）。
+止めているときは何も書かず、何も出しません。**シェルで `export` した値がフックに届くことは、`claude -p --plugin-dir` で 1 回確かめました**（Claude Code 2.1.332・2026-11-30。値を置いた起動と置かない起動を比べた）。
+**settings.json の `env` に書いた値がフックに届くかは確かめていません**——シェルの環境で止めてください。
+
+**フックが本物の Claude Code で発火することは、確かめた範囲が限られます**（下の「確かめていないこと」の 4）。置かれていなければ、版を含む長いパスで 1 度打てば同じものが置かれます:
+
+```bash
+bash <base>/scripts/launch-with-long-token.sh --install-launcher         # 置き場所を変えるなら末尾に場所を渡す
+```
+
+### 版を含む長いパスで起動する
+
+起動口を置かずに、版を含むパスで直接起動することもできます（振る舞いは `dev-loop-cruise` と同じです）:
 
 ```bash
 bash <base>/scripts/launch-with-long-token.sh "/dev-loop:cruise <親 Issue> --absent"
 ```
 
-- **キーチェーンに長期トークンが無いとき**は、標準入力が端末で、Claude Code のセッションの外なら、**その場で入力を求めて登録してから起動します**
-  （入力は下の 1 の `--store-token` と同じです）。`claude setup-token` はブラウザの認証なので自動化していません——**別のタブで走らせ**、表示されたトークンを入力に貼ってください。
-- **登録済みなら**、入力なしでそのまま起動します。
-- 標準入力が端末でない起動（`claude -p` を起こす外側のループなど）と、Claude Code のセッションの中では、項目が無ければ今までどおり**起動せずに止まります**（登録に進みません）。
-  キーチェーンのロックなど、項目が無い以外の理由で読めないときも止まります（入れ直しても直らないため）。登録が失敗したときも起動せずに止まります。
-- 引数はそのまま `claude` に渡ります。
+引数はそのまま `claude` に渡ります。`<base>` の途中の `dev-loop/<版>/` はプラグインを更新すると変わるので、控えたコマンドは使えなくなります。
 
-**版を含まない短い起動口（任意）。** `<base>` の途中の `dev-loop/<版>/` はプラグインを更新すると変わるので、控えたコマンドが使えなくなります。
-次の 1 度の操作で、版を含まない起動口 `dev-loop-cruise` を置けます（置く場所の既定は `~/.local/bin`。PATH に無ければ、そう出ます）:
-
-```bash
-bash <base>/scripts/launch-with-long-token.sh --install-launcher         # 置き場所を変えるなら末尾に場所を渡す
-dev-loop-cruise <親 Issue> --absent                                      # 以後はこれだけ
-```
-
-置いた起動口は、呼ぶたびに**入っている dev-loop プラグインのいちばん新しい版**の起動口を探して呼ぶので、プラグインを更新しても打つコマンドは変わりません。
-`dev-loop-cruise [--account <名前>] --store-token`・`--status` も同じです（`--account` は最初に置く）。
-同じ名前で別のファイルが在れば上書きせず止まります。
-
-**この「その場で登録してから起動する」と短い起動口は、偽の `security`・`claude` と疑似端末で確かめました**（`scripts/test-launch-with-long-token.py`）。
+**この「その場で登録してから起動する」・短い起動口・フック・`--check` は、偽の `security`・`claude` と疑似端末と一時の `HOME` で確かめました**（`scripts/test-launch-with-long-token.py`）。
 **本物のキーチェーンに登録する操作は走らせていません**——登録の入力の見え方（画面に出るか）と、登録した直後に読み直せることは、初めて使うときに確かめてください。
 
-以下は、登録だけを先に行う・入れ替える場合の手順です。
+以下は、`<base>` の長いパスで登録・起動する場合の手順です。
 
 ### 1. トークンを発行してキーチェーンに入れる（先に入れておく・入れ替えるとき）
 
@@ -79,7 +124,7 @@ bash <base>/scripts/launch-with-long-token.sh --store-token   # プロンプト�
   **プロンプトが入力を画面に出さないかは確かめていません。**
 - 入れた日時（UTC）をキーチェーンの項目のコメントに残します。**これはトークンの発行日でも期限でもありません**——
   期限は手元からは読めません。切れていれば、起動した `claude` が 401 を出します。そのときはもう一度 1 を行います。
-- 入っているかは `--status` で見られます（値は読みません）。
+- 入っているかは `--status` で見られます（値は読みません）。先に使われる認証が環境にあるかも出ます（上の「起動の前に、止まる理由を見る」）。
 
 ### 2. 起動口で cruise を起動する（登録済みのとき）
 
@@ -87,7 +132,7 @@ bash <base>/scripts/launch-with-long-token.sh --store-token   # プロンプト�
 bash <base>/scripts/launch-with-long-token.sh "/dev-loop:cruise <親 Issue> --absent"
 ```
 
-引数はそのまま `claude` に渡ります。キーチェーンに無く登録にも進めない形（上の「1 本のコマンドで起動する」）・値が空・`security` が無い・macOS でないときは、**起動せずに止まります**
+引数はそのまま `claude` に渡ります。キーチェーンに無く登録にも進めない形（上の「インストールから起動まで」）・値が空・`security` が無い・macOS でないときは、**起動せずに止まります**
 （対話ログインのまま起動すると、気づかないまま 8 時間で止まる状態に戻るためです）。
 環境に `ANTHROPIC_API_KEY`・`ANTHROPIC_AUTH_TOKEN` があっても止まります——長期トークンより先に使われうるためです。
 
@@ -95,7 +140,7 @@ bash <base>/scripts/launch-with-long-token.sh "/dev-loop:cruise <親 Issue> --ab
 
 cruise は起動時に `check-unattended-env.py --cruise` を回し、「認証」の行を見せます。
 **対話ログイン（8 時間）で起動していたら、長期トークンで回すかを訊きます**（利用者が居ないタイマーの再開では訊きません）。
-長期トークンを選ぶと、cruise は起動し直すコマンド（上の「1 本のコマンドで起動する」）を見せて、**周を始めずに止まります**——起動し直すと台帳から続きます。
+長期トークンを選ぶと、cruise は起動し直すコマンド（上の「インストールから起動まで」）を見せて、**周を始めずに止まります**——起動し直すと台帳から続きます。
 
 **長期トークンで起動していても、セッションの Bash の環境（`env`）には `CLAUDE_CODE_OAUTH_TOKEN` が見えません**（Claude Code 2.1.316 で観測。
 起動時のトークンを Bash の環境から外しています）。だから点検は、Bash の環境に無ければ、セッションを起動した `claude` のプロセスの環境を
@@ -117,7 +162,7 @@ bash <base>/scripts/launch-with-long-token.sh --account work "/dev-loop:cruise <
 
 ## 確かめていないこと
 
-次の 3 つのうち、2 と 3 は 2026-11-02 に確かめました（Claude Code 2.1.316）。**1 はまだ確かめていません**:
+次の 4 つのうち、2 と 3 は 2026-11-02 に確かめました（Claude Code 2.1.316）。**1 はまだ確かめていません。4 は一部だけです**:
 
 1. **長期トークンで起動した cruise が、起動から 8 時間を超えても 401 で止まらないこと**——まだです
 2. **cruise で使う機能が、長期トークンで動くか**——測りました。結果は下の「機能の表」です。
@@ -128,6 +173,11 @@ bash <base>/scripts/launch-with-long-token.sh --account work "/dev-loop:cruise <
    `check-unattended-env.py --cruise --present` を回し、「認証」が `[良い]`（起動した `claude` の環境の `CLAUDE_CODE_OAUTH_TOKEN`）と出ました
    （[#584 のコメント](https://github.com/hdknr/claude-code-setup/issues/584#issuecomment-6573400732)）。
    2.1.316 の Bash の環境には `CLAUDE_CODE_OAUTH_TOKEN` が無いので、点検は起動した `claude` のプロセスの環境を見ます（上の「3. cruise の起動時の点検で確かめる」）
+4. **プラグインの SessionStart のフックで起動口が置かれること**（#1718）——フックの登録の形（`hooks.json`）と、フックが呼ぶ `--session-start-hook` の振る舞いはテストで確かめました。
+   本物の Claude Code では、**プラグインの写しを `claude -p --plugin-dir` で 1 回起こし、フックが `--session-start-hook` を受けて `CLAUDE_PLUGIN_ROOT` が写しの場所だったことだけ**を確かめました（Claude Code 2.1.332・2026-11-30。本体は記録だけする偽物に差し替え）。
+   **マーケットプレイスから入れたプラグインと対話の起動でフックが発火するかは確かめていません**（利用者の環境のプラグインを書き換えることになるため）。
+   フックの出力が画面にどう出るか（モデルの文脈に入るだけか）・settings.json の `env` に書いた `DEV_LOOP_LAUNCHER_HOOK` がフックに届くかも確かめていません。
+   入れた後のセッションで `~/.local/bin/dev-loop-cruise` が無ければ、上の `--install-launcher` で置いてください
 
 ### 機能の表
 

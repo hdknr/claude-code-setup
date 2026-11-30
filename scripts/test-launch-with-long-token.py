@@ -14,9 +14,14 @@
 **置いた起動口（`--install-launcher`）は、偽のプラグインのキャッシュ（版のディレクトリを複数並べる）を `HOME` の下に作って走らせる**——
 本物の `~/.claude` は読まない。**子プロセスの cwd は一時ディレクトリ**（変異した本体が相対パスの置き場所を作っても、リポジトリを汚さない）。
 
+**#1718 の分**: `--status`・`--check` の先に使われる認証（偽の値を環境と `HOME` の下のシェルの設定ファイルに置き、出力に値もその 4 文字以上の一部も出ないこと）と、
+プラグインの SessionStart のフック（`--session-start-hook`。無い・在る・前の形・別のファイル・シンボリックリンク・無効・書けない・macOS でない）を、同じ偽の `HOME` で当てる。
+**フックの登録（`plugins/dev-loop/hooks/hooks.json`）は形だけを見る**——本物の Claude Code が発火させるかは見ない。
+
 **変異テストを含む。** 本体の冒頭の「守る」の各行に変異を 1 つ以上当て、**壊したのに緑のままなら失格**とする。
 **変異の前に、元の本体で全部緑であること（陽性対照）を見る。**
 """
+import json
 import os
 import pty
 import shutil
@@ -27,6 +32,8 @@ from pathlib import Path
 REAL_REPO = Path(__file__).resolve().parent.parent
 SCRIPT = REAL_REPO / "plugins" / "dev-loop" / "skills" / "dev-loop" / "scripts" / "launch-with-long-token.sh"
 TOKEN = "fake-long-token-584-not-real"
+# 先に使われる認証の偽の値（#1718）。出力に、これそのもの・その 4 文字以上の一部が出ないことを見る
+VALUE = "Qx7Jz9Wv3Kp2Hm5R"
 
 FAKE_SECURITY = r"""#!/bin/sh
 printf '%s\n' "$*" >> "$FAKE_DIR/security.log"
@@ -57,6 +64,25 @@ exit 7
 """
 
 
+def utf8_locale():
+    """UTF-8 のロケールのうち、この機械の bash で「$名前（」の展開が壊れるもの（#1718）。無ければ None。
+
+    壊れない機械（ロケールが無い・libc が先頭バイトを名前の文字と読まない）では、UTF-8 の試料は判別しないので、
+    その変異は「当てられない」と言って数えない（緑とも赤とも言わない）。"""
+    for loc in ("en_US.UTF-8", "C.UTF-8", "UTF-8"):
+        try:
+            out = subprocess.run(["/bin/bash", "-c", 'x=abc; printf "%s" "$x（"'], capture_output=True, timeout=10,
+                                 env={"PATH": "/usr/bin:/bin", "LC_ALL": loc, "LANG": loc}).stdout
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if out != "abc（".encode("utf-8"):
+            return loc
+    return None
+
+
+UTF8 = utf8_locale()
+
+
 class Env:
     def __init__(self, base: Path, uname="Darwin", security=True):
         self.base = base
@@ -84,7 +110,7 @@ class Env:
         env = {**self.env, **extra}
         # 標準入力は端末にしない（端末から走らせても「対話の端末」の分岐に入らない）
         proc = subprocess.run(["/bin/bash", str(script), *args], env=env, capture_output=True, text=True,
-                              timeout=30, stdin=subprocess.DEVNULL, cwd=self.base)
+                              errors="replace", timeout=30, stdin=subprocess.DEVNULL, cwd=self.base)
         return proc.returncode, proc.stdout + proc.stderr
 
     def run_tty(self, script, *args, **extra):
@@ -93,7 +119,8 @@ class Env:
         master, slave = pty.openpty()
         try:
             proc = subprocess.Popen(["/bin/bash", str(script), *args], env=env, stdin=slave,
-                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, cwd=self.base)
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
+                                    cwd=self.base)
         finally:
             os.close(slave)
         try:
@@ -106,8 +133,8 @@ class Env:
         """置いた起動口のように、実行ファイルそのものを走らせる（実行ビットが要る）。"""
         env = {**self.env, **extra}
         try:
-            proc = subprocess.run([str(program), *args], env=env, capture_output=True, text=True, timeout=30,
-                                  stdin=subprocess.DEVNULL, cwd=self.base)
+            proc = subprocess.run([str(program), *args], env=env, capture_output=True, text=True, errors="replace",
+                                  timeout=30, stdin=subprocess.DEVNULL, cwd=self.base)
         except PermissionError:
             return 126, "実行できない（実行ビットが無い）"
         return proc.returncode, proc.stdout + proc.stderr
@@ -386,21 +413,230 @@ def suite(script: Path) -> list[str]:
         line = e.log("security.log").strip().splitlines()[-1]
         check("--account work --status は claude-long-token-work を見る",
               code == 0 and line == "find-generic-password -s claude-long-token-work" and "claude-long-token-work" in out)
+
+    # #1718: 先に使われる認証を起動の前に分かるようにする（--status・--check・置いたときの点検）。値は出さない
+    def leaks(out):
+        """偽の値そのもの・その 4 文字以上の一部が出力に出ていれば真。"""
+        return any(VALUE[i:i + 4] in out for i in range(len(VALUE) - 3))
+
+    tmp, e = scenario()
+    with tmp:
+        home = e.base / "home"
+        (home / ".zshrc").write_text(f"# export ANTHROPIC_API_KEY={VALUE}\nalias x=y\nexport ANTHROPIC_API_KEY=\"{VALUE}\"\n",
+                                     encoding="utf-8")
+        (home / ".bashrc").write_text(f"echo hi\n  ANTHROPIC_AUTH_TOKEN={VALUE}\n", encoding="utf-8")
+        (home / ".profile").write_text("export FOO ANTHROPIC_API_KEY\n", encoding="utf-8")
+        code, out = e.run(script, "--status", ANTHROPIC_API_KEY=VALUE)
+        check("--status: 項目が在っても先に使われる認証があれば 3", code == 3)
+        check("--status: 名前と、起動すると止まることと unset を出す",
+              "ANTHROPIC_API_KEY" in out and "止まる" in out and "unset ANTHROPIC_API_KEY" in out)
+        check("--status: 値・その一部を出さない", not leaks(out))
+        check("--status: 設定ファイルの手がかりをファイルと行番号で出す（export・export の並び）",
+              f"{home}/.zshrc:3" in out and f"{home}/.profile:1" in out)
+        check("--status: コメントの行に当たらない", f"{home}/.zshrc:1" not in out)
+        check("--status: 環境に無い名前の手がかりは出さない", ".bashrc:2" not in out and "ANTHROPIC_AUTH_TOKEN が環境" not in out)
+        check("--status: 行の中身を出さない", "export ANTHROPIC_API_KEY" not in out and "alias" not in out)
+        check("--status: 先に使われる認証があっても -w を付けない", " -w" not in e.log("security.log"))
+        code, out = e.run(script, "--status", ANTHROPIC_AUTH_TOKEN=VALUE)
+        check("--status: ANTHROPIC_AUTH_TOKEN も見る・代入の行にも当たる",
+              code == 3 and "unset ANTHROPIC_AUTH_TOKEN" in out and f"{home}/.bashrc:2" in out and not leaks(out))
+        code, out = e.run(script, "--status", ANTHROPIC_API_KEY=VALUE, FAKE_SEC="missing")
+        check("--status: 項目が無ければ先に使われる認証があっても 2（認証も出す）",
+              code == 2 and "ANTHROPIC_API_KEY が環境" in out and not leaks(out))
+        code, out = e.run(script, "--status", ANTHROPIC_API_KEY="")
+        check("--status: 空の値は無いのと同じ（起動も止まらない）", code == 0 and "ANTHROPIC_API_KEY が環境" not in out)
+        code, out = e.run(script, "--check", ANTHROPIC_API_KEY=VALUE)
+        check("--check: 先に使われる認証があれば 3・手がかりを出す・値を出さない",
+              code == 3 and f"{home}/.zshrc:3" in out and not leaks(out) and "export ANTHROPIC_API_KEY" not in out)
+        code, out = e.run(script, ANTHROPIC_API_KEY=VALUE)
+        check("起動: 先に使われる認証で止まるときも値を出さない", code == 3 and not leaks(out))
+        before = e.log("security.log")
+        code, out = e.run(script, "--install-launcher", ANTHROPIC_API_KEY=VALUE)
+        check("--install-launcher: 置いたときに先に使われる認証を名前で出す（値は出さない）",
+              code == 0 and "点検" in out and "ANTHROPIC_API_KEY" in out and not leaks(out))
+        check("--install-launcher: 置いたときの点検もキーチェーンに触れない", e.log("security.log") == before)
+    tmp, e = scenario()
+    with tmp:
+        code, out = e.run(script, "--status", ANTHROPIC_API_KEY=VALUE)
+        check("--status: 設定ファイルに無ければ「ほかの場所」", code == 3 and "ほかの場所" in out and not leaks(out))
+        before = e.log("security.log")
+        code, out = e.run(script, "--install-launcher")
+        check("--install-launcher: 先に使われる認証が無ければそう出し、キーチェーンは見ていないと言う",
+              code == 0 and "点検: 先に使われる認証は環境に無い" in out and "キーチェーンは見ていない" in out
+              and e.log("security.log") == before)
+
+    # --check: claude を起動せず、値を読まず、起動したときに最初に止まる理由の終了コード
+    tmp, e = scenario()
+    with tmp:
+        code, out = e.run(script, "--check")
+        sec = e.log("security.log")
+        check("--check: 止まる理由が無ければ 0", code == 0 and "止まる理由: なし" in out)
+        check("--check: キーチェーンの項目を見る（-w を付けない）", "find-generic-password -s claude-long-token" in sec and " -w" not in sec)
+        check("--check: claude を起動しない", e.log("claude.log") == "")
+        check("--check: セッションの外・PATH に無いことを言う", "セッションの外" in out and "PATH に無い" in out)
+        code, out = e.run(script, "--check", CLAUDECODE="1")
+        check("--check: セッションの中で点検したと言う（項目が在れば止まる理由にしない）", code == 0 and "セッションの中" in out)
+        code, out = e.run(script, "--check", FAKE_SEC="missing")
+        check("--check: 非対話で項目が無ければ 2", code == 2 and "が無い" in out and "add-generic-password" not in e.log("security.log"))
+        code, out = e.run_tty(script, "--check", FAKE_SEC="missing")
+        check("--check: 対話の端末（セッションの外）なら登録に進む見込みで止まる理由にしない・登録はしない",
+              code == 0 and "登録" in out and "add-generic-password" not in e.log("security.log"))
+        code, out = e.run_tty(script, "--check", FAKE_SEC="missing", CLAUDECODE="1")
+        check("--check: セッションの中なら端末でも 2", code == 2)
+        code, out = e.run(script, "--check", FAKE_SEC="locked")
+        check("--check: 読めなければ 2 と終了コード", code == 2 and "読めなかった" in out and "36" in out)
+        code, out = e.run(script, "--check", FAKE_SEC="missing", ANTHROPIC_AUTH_TOKEN=VALUE)
+        check("--check: 理由を全部出し、終了コードは起動の順で最初のもの（認証の 3）",
+              code == 3 and "止まる理由: 2 件" in out and "が無い" in out and "ANTHROPIC_AUTH_TOKEN" in out)
+        e.fake("dev-loop-cruise", "#!/bin/sh\nexit 0\n")
+        code, out = e.run(script, "--check")
+        check("--check: 起動口が PATH にあればそう言う", code == 0 and "PATH にある" in out and "前の形" not in out)
+        (e.bin / "dev-loop-cruise").unlink()
+        code, out = e.run(script, "--install-launcher", str(e.bin))
+        placed = e.bin / "dev-loop-cruise"
+        check("試料: 今の形の起動口を PATH に置ける", code == 0 and placed.is_file())
+        cur = placed.read_text(encoding="utf-8") if placed.is_file() else ""
+        code, out = e.run(script, "--check")
+        check("--check: 今の形の起動口なら ✓ で、前の形とは言わない", code == 0 and "✓ 起動口 dev-loop-cruise が PATH にある" in out
+              and "前の形" not in out)
+        (e.bin / "dev-loop-cruise").write_text(cur.replace("# 起動口の形: 2（--check を渡す）\n", ""), encoding="utf-8")
+        code, out = e.run(script, "--check")
+        check("--check: 前の形の起動口なら ✓ と言わず置き直しを言う（止まる理由には数えない）",
+              code == 0 and "前の形" in out and "--install-launcher" in out and "✓ 起動口" not in out)
+        code, out = e.run(script, "--check", "x")
+        check("--check: 後ろの引数は 2", code == 2)
+        code, out = e.run(script, "--account", "work", "--check")
+        check("--check: --account の項目を見る", code == 0 and "-s claude-long-token-work" in e.log("security.log"))
+        check("--check: どの形でも claude を起動しない", e.log("claude.log") == "")
+    tmp, e = scenario(uname="Linux")
+    with tmp:
+        code, out = e.run(script, "--check", ANTHROPIC_API_KEY=VALUE)
+        check("--check: macOS でなければ 2（最初の理由）で、security を呼ばず、認証も出す",
+              code == 2 and e.log("security.log") == "" and "macOS でない" in out and "ANTHROPIC_API_KEY" in out)
+    tmp, e = scenario(security=False)
+    with tmp:
+        code, out = e.run(script, "--check")
+        check("--check: security が無ければ 2", code == 2 and "security コマンドが無い" in out)
+
+    # プラグインの SessionStart のフック（--session-start-hook）
+    tmp, e = scenario()
+    with tmp:
+        target = e.base / "home" / ".local" / "bin" / "dev-loop-cruise"
+        code, out = e.run(script, "--session-start-hook", ANTHROPIC_API_KEY=VALUE)
+        check("フック: 無ければ ~/.local/bin/dev-loop-cruise を実行可能で置き、0", code == 0 and target.is_file()
+              and os.access(target, os.X_OK) and "置いた" in out and str(target) in out)
+        check("フック: 置いたときに PATH と先に使われる認証の点検を出す（値は出さない）",
+              "PATH" in out and "点検" in out and "ANTHROPIC_API_KEY" in out and not leaks(out))
+        check("フック: 無効にする方法を言う", "DEV_LOOP_LAUNCHER_HOOK=off" in out)
+        check("フック: キーチェーンに触れない", e.log("security.log") == "")
+        body = target.read_text(encoding="utf-8")
+        st = target.stat()
+        code, out = e.run(script, "--session-start-hook")
+        check("フック: 在れば何もしない（出力なし・中身も時刻も変えない）", code == 0 and out == ""
+              and target.read_text(encoding="utf-8") == body and target.stat().st_mtime_ns == st.st_mtime_ns)
+        e.plugin("2.30.0")
+        code, out = e.run_exec(target, "--check")
+        check("フック: 置いた起動口は --check を本体へ渡す", "arg=[--check]" in e.log("launcher.log")
+              and "dev-loop:cruise" not in e.log("launcher.log"))
+        code, out = e.run_exec(target, "--account", "w", "--check")
+        check("起動口: --account w --check", "arg=[--account]" in e.log("launcher.log") and "arg=[--check]" in e.log("launcher.log"))
+        (e.base / "launcher.log").unlink(missing_ok=True)
+        for late in (("1290", "--check"), ("1290", "--session-start-hook")):
+            code, out = e.run_exec(target, *late)
+            check(f"起動口: {' '.join(late)} は cruise の引数に混ぜず 2", code == 2 and e.log("launcher.log") == "")
+        old = body.replace("# 起動口の形: 2（--check を渡す）\n", "")
+        target.write_text(old, encoding="utf-8")
+        code, out = e.run(script, "--session-start-hook")
+        check("フック: 前の形の起動口は書き直さず、1 行知らせる", code == 0 and target.read_text(encoding="utf-8") == old
+              and len(out.strip().splitlines()) == 1 and "前の形" in out and "--install-launcher" in out)
+        check("フック: どの形でもキーチェーンに触れない", e.log("security.log") == "")
+        code, out = e.run(script, "--install-launcher")
+        check("フック: --install-launcher で置いた起動口と同じ中身", target.read_text(encoding="utf-8") == body)
+    tmp, e = scenario()
+    with tmp:
+        target = e.base / "home" / ".local" / "bin" / "dev-loop-cruise"
+        target.parent.mkdir(parents=True)
+        target.write_text("#!/bin/sh\necho mine\n", encoding="utf-8")
+        code, out = e.run(script, "--session-start-hook")
+        check("フック: 置いた起動口でない同名のファイルは上書きせず、1 行知らせて 0",
+              code == 0 and target.read_text(encoding="utf-8") == "#!/bin/sh\necho mine\n"
+              and len(out.strip().splitlines()) == 1 and "上書きしない" in out)
+        target.unlink()
+        victim = e.base / "victim"
+        target.symlink_to(victim)
+        code, out = e.run(script, "--session-start-hook")
+        check("フック: 切れたシンボリックリンクは上書きせず（リンク先に書かず）、1 行知らせて 0",
+              code == 0 and not victim.exists() and target.is_symlink() and len(out.strip().splitlines()) == 1)
+        real = e.base / "real-launcher"
+        e.run(script, "--install-launcher", str(e.base / "rl"))
+        made = (e.base / "rl" / "dev-loop-cruise")
+        check("試料: --install-launcher で起動口を置ける（リンク先の試料）", made.is_file())
+        if made.is_file():
+            made.rename(real)
+        else:
+            real.write_text("#!/bin/bash\n# launch-with-long-token.sh --install-launcher が置いた起動口\n", encoding="utf-8")
+        rb = real.read_text(encoding="utf-8")
+        target.unlink()
+        target.symlink_to(real)
+        code, out = e.run(script, "--session-start-hook")
+        check("フック: 起動口へのシンボリックリンクも書き直さず（リンク先を変えず）、1 行知らせて 0",
+              code == 0 and real.read_text(encoding="utf-8") == rb and len(out.strip().splitlines()) == 1)
+        check("フック: 止まる形でもキーチェーンに触れない", e.log("security.log") == "")
+    tmp, e = scenario()
+    with tmp:
+        target = e.base / "home" / ".local" / "bin" / "dev-loop-cruise"
+        code, out = e.run(script, "--session-start-hook", DEV_LOOP_LAUNCHER_HOOK="off")
+        check("フック: DEV_LOOP_LAUNCHER_HOOK=off なら何も書かず何も出さない", code == 0 and out == "" and not target.exists())
+        local = e.base / "home" / ".local"
+        if local.is_dir():
+            shutil.rmtree(local)
+        local.write_text("not a dir", encoding="utf-8")
+        code, out = e.run(script, "--session-start-hook")
+        check("フック: 置けない（書けない）ときもセッションを止めない（0）・置かなかったと言う",
+              code == 0 and "置かなかった" in out and not target.exists())
+    tmp, e = scenario(uname="Linux")
+    with tmp:
+        target = e.base / "home" / ".local" / "bin" / "dev-loop-cruise"
+        code, out = e.run(script, "--session-start-hook")
+        check("フック: macOS でなければ何もしない", code == 0 and out == "" and not target.exists())
+
+    # UTF-8 のロケール（フックは利用者の LANG を受け継ぐ——#1718 の実機確認）で、変数の直後の全角文字が展開を壊さない
+    if UTF8:
+        loc = {"LC_ALL": UTF8, "LANG": UTF8}
+        tmp, e = scenario()
+        with tmp:
+            target = e.base / "home" / ".local" / "bin" / "dev-loop-cruise"
+            code, out = e.run(script, "--session-start-hook", **loc)
+            check("UTF-8: フックが置いた場所を出す", code == 0 and f"置いた: {target}（" in out)
+            e.fake("dev-loop-cruise", "#!/bin/sh\nexit 0\n")
+            code, out = e.run(script, "--check", **loc)
+            check("UTF-8: --check が PATH の起動口の場所を出す", f"（{e.bin / 'dev-loop-cruise'}）" in out)
+            code, out = e.run(script, "--check", FAKE_SEC="locked", **loc)
+            check("UTF-8: --check が読めなかった終了コードを出す", "終了コード 36——" in out)
+            code, out = e.run(script, "--status", FAKE_SEC="locked", **loc)
+            check("UTF-8: --status が読めなかった終了コードを出す", "終了コード 36——" in out)
+            e.plugin("2.30.0")
+            code, out = e.run_exec(target, "1", CLAUDE_CONFIG_DIR=str(e.base / "nowhere"), **loc)
+            check("UTF-8: 起動口が探した場所を出す", f"（{e.base / 'nowhere'}/plugins/cache/claude-code-setup/dev-loop）" in out)
+            code, out = e.run(script, FAKE_SEC="locked", **loc)
+            check("UTF-8: 起動が読めなかった終了コードを出す", code == 2 and "終了コード 36——" in out)
+            code, out = e.run_tty(script, FAKE_SEC="missing", FAKE_ADD_RC="5", **loc)
+            check("UTF-8: 起動のときの登録の失敗の終了コードを出す", code == 2 and "終了コード 5）" in out)
     return bad
 
 
 MUTATIONS = {
-    "macOS でなくても読む": ('if [ "$(uname -s)" != "Darwin" ]; then', 'if false; then'),
+    "macOS でなくても読む": ('\nif [ "$(uname -s)" != "Darwin" ]; then\n    stop 2', '\nif false; then\n    stop 2'),
     "先に使われる認証を見ない": ("for name in ANTHROPIC_AUTH_TOKEN ANTHROPIC_API_KEY; do", "for name in; do"),
     "API キーを見ない": ("for name in ANTHROPIC_AUTH_TOKEN ANTHROPIC_API_KEY; do", "for name in ANTHROPIC_AUTH_TOKEN; do"),
     "項目が無くても起動する": ('if [ "$rc" -eq 44 ]; then\n    stop 2', 'if false; then\n    stop 2'),
     "値が空でも起動する": ('if [ -z "$token" ]; then', "if false; then"),
-    "security が無くても進む": ("if ! command -v security >/dev/null 2>&1; then", "if false; then"),
+    "security が無くても進む": ("\nif ! command -v security >/dev/null 2>&1; then", "\nif false; then"),
     "引数を割る": ('exec claude "$@"', "exec claude $*"),
     "トークンを出す": ('export CLAUDE_CODE_OAUTH_TOKEN="$token"', 'echo "$token" >&2\nexport CLAUDE_CODE_OAUTH_TOKEN="$token"'),
     "環境の古い値を残す": ('export CLAUDE_CODE_OAUTH_TOKEN="$token"',
                     'export CLAUDE_CODE_OAUTH_TOKEN="${CLAUDE_CODE_OAUTH_TOKEN:-$token}"'),
-    "セッションの中でも入れる": ('if [ "$CLAUDECODE" = "1" ]; then', "if false; then"),
+    "セッションの中でも入れる": ('    if [ "$CLAUDECODE" = "1" ]; then\n        # セッションの Bash', "    if false; then\n        # セッションの Bash"),
     "-w を最後に置かない": ('-j "launch-with-long-token.sh --store-token $(date -u +%Y-%m-%dT%H:%M:%SZ)" -w',
                       '-w -j "launch-with-long-token.sh --store-token $(date -u +%Y-%m-%dT%H:%M:%SZ)"'),
     "-U を付けない": ("security add-generic-password -U -a", "security add-generic-password -a"),
@@ -413,27 +649,27 @@ MUTATIONS = {
                        "if ! printf '%s' \"$2\" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._-]*$'; then"),
     "xtrace を止めない": ("set +x\n", "\n"),
     "--account= の形を見ない": (' || [ "${arg#--account=}" != "$arg" ]', ""),
-    "--store-token・--status の後ろの引数を捨てる": ("    if [ $# -gt 1 ]; then\n", "    if false; then\n"),
+    "--store-token・--status の後ろの引数を捨てる": ("    if [ $# -gt 1 ]; then\n        # 後ろの引数", "    if false; then\n        # 後ろの引数"),
     "--store-token で --account を無視する": ('security add-generic-password -U -a "$USER" -s "$SERVICE"',
                                         'security add-generic-password -U -a "$USER" -s "claude-long-token"'),
     "--account を先頭でしか見ない": ('    if [ "$arg" = "--account" ] || [ "${arg#--account=}" != "$arg" ]; then', "    if false; then"),
     "読めなかったのを「無い」と言う": ('if [ "$rc" -eq 44 ]; then\n    stop 2', 'if [ "$rc" -ne 0 ]; then\n    stop 2'),
     "--status で読めなかったのを「無い」と言う": ('    if [ "$rc" -eq 44 ]; then\n        echo', '    if [ "$rc" -ne 0 ]; then\n        echo'),
     "44 でない失敗を見ない": ('elif [ "$rc" -ne 0 ]; then\n    # 44', 'elif false; then\n    # 44'),
-    "対話の端末でなくても登録に進む": (' && [ -t 0 ] && [ "$CLAUDECODE" != "1" ]; then', ' && [ "$CLAUDECODE" != "1" ]; then'),
-    "セッションの中でも登録に進む": (' && [ -t 0 ] && [ "$CLAUDECODE" != "1" ]; then', ' && [ -t 0 ]; then'),
-    "44 以外でも登録に進む": ('if [ "$rc" -eq 44 ] && [ -t 0 ]', 'if [ "$rc" -ne 0 ] && [ -t 0 ]'),
+    "対話の端末でなくても登録に進む": ('\nif [ "$rc" -eq 44 ] && [ -t 0 ] && [ "$CLAUDECODE" != "1" ]; then', '\nif [ "$rc" -eq 44 ] && [ "$CLAUDECODE" != "1" ]; then'),
+    "セッションの中でも登録に進む": ('\nif [ "$rc" -eq 44 ] && [ -t 0 ] && [ "$CLAUDECODE" != "1" ]; then', '\nif [ "$rc" -eq 44 ] && [ -t 0 ]; then'),
+    "44 以外でも登録に進む": ('\nif [ "$rc" -eq 44 ] && [ -t 0 ]', '\nif [ "$rc" -ne 0 ] && [ -t 0 ]'),
     "登録の失敗を言わない": ('if [ "$store_rc" -ne 0 ]; then', "if false; then"),
     "登録の後に読み直さない": ('    read_token\nfi\nif [ "$rc" -eq 44 ]; then', 'fi\nif [ "$rc" -eq 44 ]; then'),
     "登録に進む前に認証の衝突を見ない": ('for name in ANTHROPIC_AUTH_TOKEN ANTHROPIC_API_KEY; do\n    if [ -n', 'for name in ANTHROPIC_AUTH_TOKEN ANTHROPIC_API_KEY; do\n    if false && [ -n'),
     "起動口が文字列順で版を選ぶ": ("sort -V | tail -1", "sort | tail -1"),
-    "起動口を実行可能にしない": ('    chmod +x "$target" || exit 2\n', ""),
+    "起動口を実行可能にしない": ('    chmod +x "$target" || return 2\n', ""),
     "起動口が cruise の引数を落とす": ('exec bash "$script" "${account[@]}" "/dev-loop:cruise $*"', 'exec bash "$script" "${account[@]}" "/dev-loop:cruise"'),
     "起動口が --account を渡さない": ('account=(--account "$2")', "account=()"),
-    "起動口が --store-token を cruise の引数にする": ('--store-token | --status)\n    exec bash "$script"', '--never)\n    exec bash "$script"'),
+    "起動口が --store-token を cruise の引数にする": ('--store-token | --status | --check)\n    exec bash "$script"', '--never)\n    exec bash "$script"'),
     "起動口が引数なしで cruise を起こす": ('"")\n    echo "使い方:', '"x")\n    echo "使い方:'),
     "起動口の置き場所を無視する": ('dir="${2:-$HOME/.local/bin}"', 'dir="$HOME/.local/bin"'),
-    "起動口が後ろの --account を cruise に混ぜる": ('    --account | --account=* | --store-token | --status | --install-launcher)', '    --never-match)'),
+    "起動口が後ろの --account を cruise に混ぜる": ('    --account | --account=* | --store-token | --status | --check | --install-launcher | --session-start-hook)', '    --never-match)'),
     "シンボリックリンクを上書きする": ('if [ -L "$target" ] || { [ -e "$target" ] && ! grep', 'if { [ -e "$target" ] && ! grep'),
     "起動口が親 Issue の番号を見ない": ('if ! [[ "$1" =~ ^[0-9]+$ ]]; then', 'if false; then'),
     "起動口が番号の後ろの語の形を緩める": ('=~ ^--[a-z][a-z-]*$ ]]', '=~ ^-- ]]'),
@@ -446,11 +682,92 @@ MUTATIONS = {
     "--install-launcher の余分な引数を捨てる": ('    if [ $# -gt 2 ]; then\n        echo "launch-with-long-token: --install-launcher', '    if false; then\n        echo "launch-with-long-token: --install-launcher'),
     "起動口の中の変数を置くときに展開する": ("cat >\"$target\" <<'LAUNCHER_EOF'", 'cat >"$target" <<LAUNCHER_EOF'),
     "案内に --account を付けない": ('    ACCT="--account $2 "\n', '    ACCT=""\n'),
+    # #1718
+    "認証の一覧から API キーを落とす": ('AUTH_NAMES="ANTHROPIC_AUTH_TOKEN ANTHROPIC_API_KEY"', 'AUTH_NAMES="ANTHROPIC_AUTH_TOKEN"'),
+    "認証の名前でなく値を出す": ('echo "  ✗ $name が環境にある', 'echo "  ✗ ${!name} が環境にある'),
+    "手がかりで行の中身を出す": ('echo "      手がかり: $path:$n"', 'echo "      手がかり: $path:$n $line"'),
+    "手がかりがコメントの行にも当たる": ('local re="^[[:space:]]*((export', 'local re="((export'),
+    "手がかりが export の並びを見ない": ('|| [[ "$line" =~ $re2 ]]', ''),
+    "手がかりを探さない": ('        rc_hints "$name"\n', ''),
+    "手がかりが無いとき「ほかの場所」と言わない": ('    if [ "$found" -eq 0 ]; then\n', '    if false; then\n'),
+    "--status で先に使われる認証を見ない": ('    if [ -n "$AUTH_FOUND" ]; then\n        auth_report\n        if [ "$status"', '    if false; then\n        auth_report\n        if [ "$status"'),
+    "--status で 3 にしない": ('            status=3\n', '            status=0\n'),
+    "--status で項目が無いのを 3 に上書きする": ('if [ "$status" -eq 0 ]; then\n            status=3', 'if true; then\n            status=3'),
+    "--check が claude を起動する": ('    exit "$first"\nfi', '    exec claude\nfi'),
+    "--check の終了コードが最後の理由": ('        if [ "$first" -eq 0 ]; then first=$1; fi', '        first=$1'),
+    "--check が登録に進む見込みを止まる理由にする": ('    elif [ "$rc" -eq 44 ] && [ -t 0 ] && [ "$CLAUDECODE" != "1" ]; then', '    elif false; then'),
+    "--check がセッションの中でも登録に進むと言う": ('    elif [ "$rc" -eq 44 ] && [ -t 0 ] && [ "$CLAUDECODE" != "1" ]; then', '    elif [ "$rc" -eq 44 ] && [ -t 0 ]; then'),
+    "--check が項目が無いのを止まる理由にしない": ('--store-token"\n            reason 2', '--store-token"'),
+    "--check が読めないのを止まる理由にしない": ('など）——止まる（2）"\n            reason 2', 'など）——止まる（2）"'),
+    "--check が macOS でなくても security を呼ぶ": ('    if [ "$platform" = ok ]; then', '    if true; then'),
+    "--check が macOS を見ない": ('        platform=ng\n        reason 2\n    elif', '        platform=ng\n    elif'),
+    "--check が先に使われる認証を見ない": ('    if [ -n "$AUTH_FOUND" ]; then\n        auth_report\n        reason 3', '    if false; then\n        auth_report\n        reason 3'),
+    "--check が PATH を見ない": ('launcher=$(command -v dev-loop-cruise 2>/dev/null)', 'launcher='),
+    "--check がセッションの中を言わない": ('    if [ "$CLAUDECODE" = "1" ]; then\n        echo "  - Claude Code のセッションの中で点検した', '    if false; then\n        echo "  - Claude Code のセッションの中で点検した'),
+    "--check の後ろの引数を許す": ('    if [ $# -gt 1 ]; then\n        echo "launch-with-long-token: --check', '    if false; then\n        echo "launch-with-long-token: --check'),
+    "--install-launcher で点検しない": ('起動する）"\n    install_summary\n', '起動する）"\n'),
+    "フックで点検しない": ('    path_note "$dir"\n    install_summary\n    exit 0\nfi\n\nif [ "$1" = "--check" ]', '    path_note "$dir"\n    exit 0\nfi\n\nif [ "$1" = "--check" ]'),
+    "置いたときの点検がキーチェーンを読む": ('        echo "  点検: 先に使われる認証は環境に無い', '        keychain_attrs\n        echo "  点検: 先に使われる認証は環境に無い'),
+    "フックが off を見ない": ('[ "$DEV_LOOP_LAUNCHER_HOOK" = "off" ] || ', ''),
+    "フックが macOS でなくても置く": (' || [ "$(uname -s 2>/dev/null)" != "Darwin" ]', ''),
+    "フックが在る起動口を書き直す": ('        fi\n        exit 0\n    fi\n    if ! msg=', '        fi\n    fi\n    if ! msg='),
+    "フックが前の形を知らせない": ('if ! grep -qF -- "$LAUNCHER_FORM"', 'if false && ! grep -qF -- "$LAUNCHER_FORM"'),
+    "フックが置けないとき非 0 で終わる": ('DEV_LOOP_LAUNCHER_HOOK=off）"\n        exit 0\n    fi\n    echo "dev-loop: cruise の起動口を置いた', 'DEV_LOOP_LAUNCHER_HOOK=off）"\n        exit 2\n    fi\n    echo "dev-loop: cruise の起動口を置いた'),
+    "フックが置けないとき黙る": ('        echo "dev-loop: cruise の起動口を置かなかった', '        : "dev-loop: cruise の起動口を置かなかった'),
+    "フックが無効にする方法を言わない": ('置かせないなら DEV_LOOP_LAUNCHER_HOOK=off）"', '）"'),
+    "フックがシンボリックリンクを起動口と読む": ('    if [ ! -L "$target" ] && [ -e "$target" ]', '    if [ -e "$target" ]'),
+    "起動口が --check を渡さない": ('--store-token | --status | --check)\n    exec', '--store-token | --status)\n    exec'),
+    "起動口に形の印を書かない": ('# 起動口の形: 2（--check を渡す）', '# 起動口の形: 1'),
+    # UTF-8 のロケールでだけ判別する（LOCALE_MUTATIONS）
+    "フックの置いた場所を UTF-8 で壊す": ('置いた: ${target}（使い方', '置いた: $target（使い方'),
+    "--check の PATH の場所を UTF-8 で壊す": ('PATH にある（${launcher}）"', 'PATH にある（$launcher）"'),
+    "--check の終了コードを UTF-8 で壊す": ('終了コード ${rc}——キーチェーンのロック・アクセスの拒否など）——止まる（2）"', '終了コード $rc——キーチェーンのロック・アクセスの拒否など）——止まる（2）"'),
+    "--status の終了コードを UTF-8 で壊す": ('終了コード ${rc}——キーチェーンのロック・アクセスの拒否など）"\n        status=2', '終了コード $rc——キーチェーンのロック・アクセスの拒否など）"\n        status=2'),
+    "起動口の探した場所を UTF-8 で壊す": ('見つからない（${base}）"', '見つからない（$base）"'),
+    "起動の読めなかった終了コードを UTF-8 で壊す": ('終了コード ${rc}——キーチェーンのロック・アクセスの拒否など。security unlock-keychain', '終了コード $rc——キーチェーンのロック・アクセスの拒否など。security unlock-keychain'),
+    "登録の失敗の終了コードを UTF-8 で壊す": ('終了コード ${store_rc}）"', '終了コード $store_rc）"'),
+    "--check が前の形の起動口を見分けない": ('    if [ -n "$launcher" ] && grep -qF -- "$LAUNCHER_MARK" "$launcher" 2>/dev/null && ! grep', '    if false && grep -qF -- "$LAUNCHER_MARK" "$launcher" 2>/dev/null && ! grep'),
+    "--check が前の形を止まる理由に数える": ('置き直す: bash $0 --install-launcher"\n    elif', '置き直す: bash $0 --install-launcher"\n        reason 2\n    elif'),
 }
+LOCALE_MUTATIONS = {k for k in MUTATIONS if k.endswith("を UTF-8 で壊す")}
+
+
+HOOKS = REAL_REPO / "plugins" / "dev-loop" / "hooks" / "hooks.json"
+
+
+def hooks_json() -> list[str]:
+    """プラグインのフックの登録（#1718）。本物の Claude Code が発火させるかはここでは見ない（公開ページの「確かめていないこと」）。"""
+    bad = []
+    try:
+        data = json.loads(HOOKS.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return [f"hooks.json を読めない（{exc}）"]
+    entries = data.get("hooks", {}).get("SessionStart", []) if isinstance(data, dict) else []
+    cmds = [h.get("command", "") for ent in entries if isinstance(ent, dict) and ent.get("matcher") == "startup"
+            for h in ent.get("hooks", []) if isinstance(h, dict) and h.get("type") == "command"]
+    rel = "skills/dev-loop/scripts/launch-with-long-token.sh"
+    if len(cmds) != 1:
+        bad.append(f"hooks.json: SessionStart（matcher startup）の command がちょうど 1 つでない（{len(cmds)}）")
+    for c in cmds:
+        if '"${CLAUDE_PLUGIN_ROOT}/' + rel + '"' not in c or not c.rstrip().endswith("--session-start-hook"):
+            bad.append(f"hooks.json: command が本体を ${{CLAUDE_PLUGIN_ROOT}} から --session-start-hook で呼ばない（{c}）")
+    if not (HOOKS.parent.parent / rel).is_file() or (HOOKS.parent.parent / rel).resolve() != SCRIPT.resolve():
+        bad.append("hooks.json: ${CLAUDE_PLUGIN_ROOT} の先に本体が無い")
+    other = [k for k in (data.get("hooks", {}) if isinstance(data, dict) else {}) if k != "SessionStart"]
+    if other:
+        bad.append(f"hooks.json: SessionStart のほかのフックがある（{other}）")
+    return bad
 
 
 def main() -> int:
     failures = []
+    print("フックの登録（hooks.json）")
+    hb = hooks_json()
+    for name in hb:
+        print(f"  FAIL {name}")
+    if not hb:
+        print("  ok   SessionStart（startup）が本体を --session-start-hook で呼ぶ")
+    failures += hb
     print("陽性対照（元の本体）")
     bad = suite(SCRIPT)
     for name in bad:
@@ -462,14 +779,22 @@ def main() -> int:
     src = SCRIPT.read_text(encoding="utf-8")
     with tempfile.TemporaryDirectory() as tmp:
         for name, (old, new) in MUTATIONS.items():
+            if name in LOCALE_MUTATIONS and not UTF8:
+                print(f"  --   変異「{name}」は当てられない（この機械の bash は UTF-8 で展開が壊れない——判別しない）")
+                continue
             if src.count(old) != 1:
                 print(f"  FAIL 変異「{name}」の置換元が本体に 1 つだけ無い")
                 failures.append(name)
                 continue
             mutant = Path(tmp) / "launch-with-long-token.sh"
             mutant.write_text(src.replace(old, new), encoding="utf-8")
-            killed = bool(suite(mutant))
-            print(f"  {'ok  ' if killed else 'FAIL'} 変異「{name}」が{'赤になる' if killed else '緑のまま'}")
+            try:
+                killed = bool(suite(mutant))
+                how = ""
+            except Exception as exc:  # 変異が試料の前提を壊して、シナリオが途中で倒れた——緑ではない（陽性対照では例外を許さない）
+                killed = True
+                how = f"（シナリオが例外で倒れた: {type(exc).__name__}）"
+            print(f"  {'ok  ' if killed else 'FAIL'} 変異「{name}」が{'赤になる' if killed else '緑のまま'}{how}")
             if not killed:
                 failures.append(name)
     print()
