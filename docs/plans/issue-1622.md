@@ -113,7 +113,14 @@ main へのマージでプラグインの配布（`marketplace.json`）と GitHu
 - /code-review 1 パス目: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1622-code-review-1-20261130T150000Z.md`（同上）
 - Verifier 1 パス目（`dev-loop:dev-loop-verifier`・sonnet。ツールは Read・Bash——書き込みツールなし）: 反証 2 件（V1-1・V1-2）。呼び出しの結果は「報告を届けずに終わった」の形で、報告はファイルに終わりの印つきで届いた。`test-handoff.py` は順番待ちで自分では完走していない（親の記録を見た——未確認と申告）
 - /code-review 1 パス目（high）: 指摘 7 件（CR1-1〜CR1-7。CR1-7 は V1-1 と同じ）
-- 割り目（手順 6）: 割らない（cruise の周）
+- 1 パス目の指摘対応: V1-1・V1-2・CR1-1・CR1-2・CR1-3 を `27397deb` で直した（試料 4 つと変異 5 本を足した。`test-handoff.py` は試料・原本と写し・変異 33 本が OK）。差分は 0 行でない——2 パス目を回す
+- 割り目（手順 6）: 割らない（cruise の周）。残っているもの: Verifier 2 パス目と /code-review 2 パス目の両方
+- Verifier 2 パス目: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1622-verifier-2-20261201T002000Z.md`（HEAD `27397deb` で起こした。結果は下に）
+- /code-review 2 パス目: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1622-code-review-2-20261201T002000Z.md`（同上）
+- Verifier 2 パス目（`dev-loop:dev-loop-verifier`・sonnet。ツールは Read・Bash）: 反証 2 件（R2-1・R2-2）。`test-handoff.py` は自分では完走していない（未確認と申告）
+- /code-review 2 パス目（high）: 指摘 5 件（CR2-1〜CR2-5）。1 パス目の直し 5 件はどれも直っていると確かめ、足した変異 5 本が全部落ちることも当てた
+- 2 パス目の指摘対応の起点: `27397deb88a871d2434c8eec209f3052132abc03`・終点: `099fdf1bd9e56ad2ade0c48da0563b92d2a03add`（直した行: R2-1・R2-2・CR2-1。試料 2 つ・変異 3 本を足した。`test-handoff.py` は変異 36 本まで OK）
+- 狭いパス: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1622-narrow-1-20261201T004000Z.md`（結果は下に）
 
 ## 既知の限界・決着済みの論点
 
@@ -129,6 +136,18 @@ main へのマージでプラグインの配布（`marketplace.json`）と GitHu
 | CR1-4 | 削除の理由（`removed.csv`）が本文に出ない（`compare_maps` は理由を付けない） | 示せない（読んで確かめた） | 無し | 残課題 |
 | CR1-5 | 前の実行で書いた置き場所が、次の実行が 3 などで終わっても残る | 示せる（実測） | 無し（A6 は「書かない」で、残すことは破らない） | 残課題 |
 | CR1-6 | スキルが正本のディレクトリの名前を訊いても、スクリプトはタグの時点の `CLAUDE.md` の行で決める | 示せない（読んで確かめた） | 無し | 残課題 |
+
+### 2 パス目の採否の表（直す線: 既定）
+
+| # | 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
+| --- | --- | --- | --- | --- |
+| CR2-1 | 別名の先の値が未決定のセル（`未定（D-001）`）のとき、部品の本文の解いた値の行に `D-001` が出る | 示せる（実測） | A3 | 直す（狭いパスを当てる。マージ前の判断の線の例外 2: 受入基準を破るものは周が直して 1 回当て直す） |
+| R2-1 | 数の書き方だけの違い（`8px` と `8.0px`）で、解いた値が同じなのに部品を出す | 示せる（Verifier の試料） | A2 | 直す（同上） |
+| R2-2 | 読めない合成の型のセルが未決定から別の未決定に変わっても、`{}` 同士で同じと読み、部品を出さない | 示せる（Verifier の試料） | A2 | 直す（同上） |
+| CR2-2 | 合成の型の表記ゆれを当てる試料が無く、合成の型を直さずに比べる変異が生き残る | 示せる（変異が生き残った） | 無し（試料の穴で、本体は正しく動く） | 残課題 |
+| CR2-3 | 部品の仕様の行が新しいトークンに指し替わると、`（無い）` → … の「変更 トークン」の行が出る | 示せる（実測） | 無し（仕様の行の変更は別に出る。言い回しの問題） | 残課題 |
+| CR2-4 | 辿った行のうち値以外の列だけが変わった行の根拠も部品の根拠に入る | 示せない（読んで導いた） | 無し | 残課題 |
+| CR2-5 | テストの docstring と `CLAUDE.md` の説明に、1 パス目で足した試料が無い | 示せる（文面） | 無し | 残課題 |
 
 - 前のリリースの時点の木とは比べない——`release-v<n>` の木の v1〜v<k> を重ねる（H4）。リリース後に v<k> を直した正本では食い違うが、凍結は spec-loop の `check-frozen.py` が正本の CI で見る。決着: 採った。
 - 本文に `## 実装との対応` の UI プロファイルの対応する範囲を書くが、範囲を上げる受入基準は足さない（H5）——範囲は UI プロファイルの持ち主が実装を終えてから上げる。決着: 採った。
