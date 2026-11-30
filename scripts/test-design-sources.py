@@ -126,6 +126,8 @@ TAGS: dict[str, dict[str, str | None]] = {
     "newline": {"references.csv": refs(ROWS[0].replace("トークン（既定", "トークン （既定"), *ROWS[1:])},
     "encnl": {"references.csv": refs(*ROWS[:3], ROWS[3] + "%0A")},
     "tick": {"references.csv": refs(*ROWS[:3], "kit-js,描画キットの描き方,kit/a`b.js"), "@kit/a`b.js": "// \n"},
+    "backslash": {"references.csv": refs(*ROWS[:3], "kit-js,描画キットの描き方,kit/a\\b.js"), "@kit/a\\b.js": "// \n"},
+    "space": {"references.csv": refs(ROWS[0], "kit-css,描画キットの CSS,kit/kit.css#a", "kit-js,描画キットの描き方,kit/kit.css#a%20")},
     "dup": {"references.csv": refs(*ROWS[:3], "kit-js,描画キットの描き方,kit/./kit.css")},
     "fmt2": {"profile.csv": PROFILE_OK.replace("参照,1,", "参照,2,")},
     "nolayer": {"profile.csv": "層,形式の版,ファイル,重ねる先\n部品,1,references.csv,\n"},
@@ -200,6 +202,8 @@ CASES: list[tuple[str, list[str], int, str, str, bool]] = [
     ("行の区切りの文字", P("newline"), 4, "tokens の 要約 が改行を含む", "全体", False),
     ("符号化した改行", P("encnl"), 4, "kit-js の リンク が百分率で符号化した改行を含む", "全体", False),
     ("書けない文字", P("tick"), 4, "kit-js の参照", "全体", False),
+    ("バックスラッシュ", P("backslash"), 4, "kit-js の参照", "全体", False),
+    ("前後の空白", P("space"), 4, "kit-js の参照 'acme/guide@space:kit/kit.css#a ' の前後に空白がある", "全体", False),
     ("同じ参照", P("dup"), 4, "kit-js の参照 'acme/guide@dup:kit/kit.css' が前の行と同じ", "全体", False),
     ("形式の版が範囲の外", P("fmt2"), 4, "受け付ける範囲（1 以上 2 未満）の外", "全体", False),
     ("層が無い", P("nolayer"), 3, "参照の層が無い", "全体", False),
@@ -213,7 +217,7 @@ CASES: list[tuple[str, list[str], int, str, str, bool]] = [
     ("名前の形", [REPO, "a/b", "ok", "--project", "{project}"], 2, "デザインシステムの名前は", "", False),
     ("名前が ..", [REPO, "..", "ok", "--project", "{project}"], 2, "デザインシステムの名前は", "", False),
     ("タグの形", [REPO, NAME, "a..b", "--project", "{project}"], 2, "タグの名前が git の参照の名前に使えない形", "", False),
-    ("名指さない", [], 2, "usage:", "", False),
+    ("名指さない", [], 2, "usage:", "", True),
     ("引数が足りない", [REPO, NAME], 2, "usage:", "", False),
     ("--write が 2 つ", [*P("ok"), "--write", "--write"], 2, "--write は 1 度だけ", "", False),
 ]
@@ -438,21 +442,38 @@ def test_read_only(world: World, script: str | None = None) -> list[str]:
 # ---- 名指さない案件では何も変わらない（spec-loop・screen-spec は呼ばない）
 
 def callers(roots: list[Path]) -> list[str]:
-    return sorted(str(p.relative_to(REAL_REPO)) for root in roots for p in root.rglob("*.py") if TARGET in p.read_text(encoding="utf-8", errors="replace"))
+    """プラグインの全部のファイル（スキル・references・スクリプト・雛形。`__pycache__` を除く）のうち、本体の名前を持つもの。"""
+    return sorted(str(p) for root in roots for p in root.rglob("*")
+                  if p.is_file() and "__pycache__" not in p.parts and TARGET.encode() in p.read_bytes())
 
 
-def test_not_named() -> list[str]:
+def test_not_named(world: World | None = None) -> list[str]:
     failures = []
-    roots = [SPEC_LOOP / "scripts", SPEC_LOOP / "templates", SCREEN_SPEC / "scripts", SCREEN_SPEC / "templates"]
-    found = callers([r for r in roots if r.is_dir()])
+    found = callers([SPEC_LOOP, SCREEN_SPEC])
     if found:
-        failures.append(f"spec-loop・screen-spec のスクリプトが本体の名前を持つ: {found}")
-    # 陽性対照: 一時ディレクトリに名前を植えたスクリプトを置くと見つける
+        failures.append(f"spec-loop・screen-spec が本体の名前を持つ: {found}")
+    # 陽性対照: 一時ディレクトリのスキルの文書に名前を植えると、同じ callers() が見つける
     with tempfile.TemporaryDirectory(prefix=TMP_PREFIX) as d:
-        planted = Path(d) / "x.py"
-        planted.write_text(f'subprocess.run(["python3", "{TARGET}"])\n', encoding="utf-8")
-        if not [p for p in Path(d).rglob("*.py") if TARGET in p.read_text(encoding="utf-8")]:
-            failures.append("陽性対照: 名前を植えたスクリプトを見つけない")
+        planted = Path(d) / "skills" / "scaffold" / "SKILL.md"
+        planted.parent.mkdir(parents=True)
+        planted.write_text(f"`{TARGET} --write` を走らせる\n", encoding="utf-8")
+        if callers([Path(d)]) != [str(planted)]:
+            failures.append("陽性対照: スキルの文書に名前を植えても callers() が見つけない")
+    # 陽性対照: 引数が無いときに今のディレクトリ（案件の根）へ書く本体を、試料「名指さない」が落とす
+    if world is not None:
+        source = SOURCE.read_text(encoding="utf-8")
+        old = "    args = list(argv)\n"
+        planted_src = source.replace(old, old + "    if not args:\n        Path(\"design\").mkdir(exist_ok=True)\n        Path(\"design/sources.csv\").write_text(\"x\")\n", 1)
+        with tempfile.TemporaryDirectory(prefix=TMP_PREFIX) as d:
+            plugins = stage(Path(d), planted_src)
+            case = next(c for c in CASES if c[0] == "名指さない")
+            if source.count(old) != 1 or check_case(world, plugins, case) is None:
+                failures.append("陽性対照: 引数が無いときに案件の根へ書く本体を、試料「名指さない」が落とさない")
+            for p in (world.project / "design" / "sources.csv", world.project / "design"):  # 植えた本体が書いたものを片付ける
+                if p.is_file():
+                    p.unlink()
+                elif p.is_dir():
+                    p.rmdir()
     return failures
 
 
@@ -501,6 +522,8 @@ def compare(refs: dict, mod, build, scf) -> list[str]:
         p.append(f"出す見出し: 原本 {refs['out_head']} / 本体 {mod.SOURCES_COLUMNS}")
     if tuple(mod.SOURCES_COLUMNS) != tuple(scf.DESIGN_COLUMNS) or mod.WHOLE != scf.DESIGN_WHOLE or mod.SOURCES_PATH != scf.DESIGN_PATH:
         p.append(f"scaffold の写し: 本体 {mod.SOURCES_COLUMNS}・{mod.WHOLE}・{mod.SOURCES_PATH} / scaffold {scf.DESIGN_COLUMNS}・{scf.DESIGN_WHOLE}・{scf.DESIGN_PATH}")
+    if tuple(sorted(mod.FORBIDDEN)) != scf.FORBIDDEN or not scf.FORBIDDEN:
+        p.append(f"書けない文字: 本体 {mod.FORBIDDEN} / scaffold {scf.FORBIDDEN}")
     return p
 
 
@@ -512,6 +535,9 @@ def scaffold_constants():
         DESIGN_PATH = re.search(r'^DESIGN_PATH = "([^"]+)"', text, re.M).group(1)
         DESIGN_COLUMNS = tuple(re.findall(r'"([^"]+)"', re.search(r"^DESIGN_COLUMNS = \(([^)]*)\)", text, re.M).group(1)))
         DESIGN_WHOLE = re.search(r'^DESIGN_WHOLE = "([^"]+)"', text, re.M).group(1)
+        # read_design が `参照` に拒む文字（`elif "`" in ref or "\\" in ref or …:` の行の 1 文字ずつ）
+        FORBIDDEN = tuple(sorted(ch.encode().decode("unicode_escape") for ch in re.findall(
+            r'"(\\\\|[^"\\])" in ref', next(ln for ln in text.splitlines() if " in ref or " in ln and "elif" in ln))))
     return C
 
 
@@ -625,7 +651,9 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
     ("リンクの空を通す", '        if not row["リンク"].strip():', "        if False:", ["リンクが空"]),
     ("改行を見ない", "            if has_newline(value):\n", "            if False:\n", ["行の区切りの文字"]),
     ("符号化した改行を通す", '            if column == "リンク" and has_newline(unquote(value)):', "            if False:", ["符号化した改行"]),
+    ("前後の空白を通す", "        if ref != ref.strip():", "        if False:", ["前後の空白"]),
     ("書けない文字を通す", "        if any(ch in ref for ch in FORBIDDEN) or dr.has_newline(ref):", "        if False:", ["書けない文字"]),
+    ("バックスラッシュを書ける文字にする", 'FORBIDDEN = ("`", "\\\\")', 'FORBIDDEN = ("`",)', ["バックスラッシュ"]),
     ("同じ参照を通す", "        if ref in seen:", "        if False:", ["同じ参照"]),
     ("形式の版の範囲を広げる", 'FORMAT_RANGE = ("1", "2")', 'FORMAT_RANGE = ("1", "3")', ["形式の版が範囲の外"]),
     ("切れたリンクを通す", "    if broken:\n", "    if False:\n", ["切れたリンク"]),
@@ -678,7 +706,7 @@ def main() -> int:
     world = World()
     try:
         for label, fn in (("試料", lambda: test_cases(world)), ("書く", lambda: test_writes(world)), ("本物の生成器と scaffold", test_real_index),
-                          ("排他の作成", test_exclusive), ("読むだけ", lambda: test_read_only(world)), ("名指さない", test_not_named), ("原本と写し", test_copies),
+                          ("排他の作成", test_exclusive), ("読むだけ", lambda: test_read_only(world)), ("名指さない", lambda: test_not_named(world)), ("原本と写し", test_copies),
                           ("依存の向き", test_dependency), ("変異", lambda: test_mutations(world))):
             found = fn()
             failures += [f"{label}: {f}" for f in found]

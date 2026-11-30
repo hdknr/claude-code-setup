@@ -91,7 +91,7 @@ main へのマージ = GitHub Pages の再ビルド（CLAUDE.md の更新を含�
 | B4 | **デザインシステムを名指さない案件では何も変わらない**（受入基準 3）——名指さなければ（引数が無ければ）何も読まず書かず 2。spec-loop・screen-spec はこのスクリプトを呼ばず、この周で変わらない | 引数なしの起動・spec-loop の scaffold・spec-loop と screen-spec のスクリプトからの呼び出し | 本体は引数を求める。spec-loop・screen-spec を触らない | 引数なしで 2 と案件の根が変わらないこと。spec-loop・screen-spec のスクリプトがこのスクリプトの名前を持たないこと（名前を植えた陽性対照で落ちる）。`git diff <base> -- plugins/spec-loop plugins/screen-spec` が空 |
 | B5 | 形に反する層では止める（4。何も出さず書かない）——見出しが `ID,要約,リンク` でない・`ID` が形の外・`要約` か `リンク` が空・どの列も改行を含む・`リンク` が符号化した改行を含む・`参照` にバッククォートか `\` が入る・同じ `参照` が 2 行・形式の版が範囲（1 以上 2 未満）の外。層 `参照` が無い・行が無いは 3。切れたリンクは何も出さず書かずに 1。clone が見つからない・タグが無いは 4、引数の誤りは 2 | 層の表の各列・`profile.csv` の形式の版・clone の探し方 | 本体の検査と spec-loop の `read_layer`・`check_links`・`find_clone`・`resolve_tag` | 崩した試料ごとの終了コードと、標準出力が空で案件の根が変わらないこと。崩さない試料で 0（陽性対照） |
 | B6 | `--write` を付けなければ何も書かない。付けても書くのは `design/sources.csv`（と無ければ `design/`）だけ——clone を変えず、`__pycache__` を書かない | spec-loop のスクリプトの読み込み・git の操作・書き込み | `sys.dont_write_bytecode`・spec-loop の git は読むだけ・書くのは 1 ファイル | 走らせた前後で clone の `git status --porcelain`・HEAD・`for-each-ref`、案件の根の全ファイル（中身まで。`--write` では足したファイルだけが違う）、写したプラグインに `__pycache__` が無いこと |
-| B7 | 依存の向き——本体が読み込むのは同じ場所の `check-design-system.py` と spec-loop の `external-profile.py`・`merge-versions.py` だけで、screen-spec・platform-spec を読み込まない | 本体の読み込み | 読み込み先を限る | テストが本体の読み込み先を見る（platform-spec を読み込む行を植えた陽性対照で落ちる） |
+| B7 | 依存の向き——本体が読み込むのは同じ場所の `check-design-system.py`・`domain-rules.py`（1 パス目の CR1-7 で、計画の書き漏れを実装に合わせて足した——同じ design-system の中の読み込みで、向きは変わらない）と spec-loop の `external-profile.py`・`merge-versions.py` だけで、screen-spec・platform-spec を読み込まない | 本体の読み込み | 読み込み先を限る | テストが本体の読み込み先を見る（platform-spec を読み込む行を植えた陽性対照で落ちる） |
 | B8 | 登録と版——`check-all.py`・`plugins.yml` にテストがあり、design-system の版が 3 種類で揃って上がる | 登録漏れ・版の据え置き | `test-check-all.py`・`check-plugin-versions.py`・`check-version-bump.py` | `check-all.py` が緑・PR 側の CI |
 
 組み合わせ（必須要件の掛け算）: B1〜B8 を Verifier と `/code-review` の両方に、1 パス目と 2 パス目（あれば）に渡す——4 つの受け渡し。
@@ -105,18 +105,53 @@ main へのマージ = GitHub Pages の再ビルド（CLAUDE.md の更新を含�
 ## 関門の進捗（再開点）
 
 - 割り目（手順 4）: 割らない（cruise の周。訊かず、/clear も案内しない）
+- 実装のコミット: `4fdf5d8ca271bb96db31345e1e62e50ee26619ee`（`check-all.py`（run-serial 越し）116 本で緑）
+- 1 パス目の指摘対応の起点: `4fdf5d8ca271bb96db31345e1e62e50ee26619ee`（1 パス目の 2 つの関門に渡した時点の HEAD）
+- Verifier 1 パス目: 起動（`dev-loop:dev-loop-verifier`・sonnet）。報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/gate-1607-verifier-1-20261130T000513Z.md`
+- /code-review 1 パス目: 起動。報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/gate-1607-code-review-1-20261130T000513Z.md`
+- Verifier 1 パス目: 反証 0 件（軽微な所見 2 件は反証に数えない——下の「1 パス目の採否」）。/code-review 1 パス目: 指摘 8 件
+- 1 パス目の指摘対応: 直す 4 件（CR1-1・CR1-2・CR1-3・CR1-4）と計画の B7 の書き漏れの訂正（CR1-7）。陽性対照は scratchpad の `pc1607/repro.py`（直す前: 前後の空白の層で 0 を返し本物の scaffold が exit=1、引数なしで案件の根に書く本体を試料が落とさない／直した後: 4、試料が落とす）
 
 ```dev-loop-gates
 周の base: 7055cf7118a03e7c75b5a8b0fcad8d25e4afc920
+関門: Verifier 1 4fdf5d8ca271bb96db31345e1e62e50ee26619ee 反証=0
+関門: /code-review 1 4fdf5d8ca271bb96db31345e1e62e50ee26619ee 指摘=8
 ```
 
 ## 既知の限界・決着済みの論点
 
 | 論点 | 決着 | 理由 |
 | --- | --- | --- |
+| 1 パス目の採否の表（下の「1 パス目の採否」） | 直す 4 件（CR1-1〜CR1-4）・計画の訂正 1 件（CR1-7）・残課題 5 件 | 既定の線——「示せる」かつ「受入基準を破る」行だけ直す |
 | H1〜H8（上の「推奨で決めた仕様の穴」） | 採った（推奨の値） | 上の表 |
 | spec-loop の `references/tree.md` の「デザインの正本の参照」に初期値の口を書くか | 採らなかった（書かない） | spec-loop は design-system を知らない決まり。口の説明は design-system の `outputs.md` が持つ |
 | 名指したタグがリリースのタグか | 見ない（守らないものに書く） | 使う側が `release-v<n>` を名指す決まり（`outputs.md` の「使う側が読む時点」）。#1605 と同じ |
+
+### 1 パス目の採否
+
+| # | 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
+| --- | --- | --- | --- | --- |
+| CR1-1 | 同じ参照かを strip の前の値で比べ、アンカーの末尾の `%20` を戻した参照（`…#a `）が別の行と見なされて出る——本物の scaffold は前後の空白を除いて重複として拒む | 示せる——`pc1607/repro.py` で、`kit/kit.css#a` と `kit/kit.css#a%20` の層に 0 を返し、出した CSV で本物の scaffold が exit=1「組が重複している」 | B2 | 直す: `参照` の前後に空白があれば 4（docstring の守ること 1 行・試料「前後の空白」・変異 1 本） |
+| CR1-2 | B4 の試料「名指さない」が案件の根（引数が無ければ今のディレクトリ）を比べていない | 示せる——引数が無いときに今のディレクトリへ書く本体で、試料が None（`pc1607/repro.py`） | B4（証明） | 直す: 試料の cwd を案件の根にし、その本体を落とす陽性対照を `test_not_named` に置く |
+| CR1-3 | 「spec-loop・screen-spec は呼ばない」の検査が `scripts/`・`templates/` の `*.py` だけを見て、陽性対照が `callers()` を通らない | 示せる——`skills/` の文書に名前を書いても緑（走査の範囲の外）。陽性対照は自前の走査 | B4（証明） | 直す: プラグインの全部のファイルを見て、陽性対照は `callers()` に植えたスキルの文書を渡す |
+| CR1-4 | B1 の「書けない文字」が scaffold と突き合わされず、`\` の試料も変異も無い | 示せる——`FORBIDDEN` から `\` を外しても緑（指摘の報告） | B1 | 直す: scaffold の `read_design` の行から拒む文字を読んで突き合わせ、`\` の試料と変異を足す |
+| CR1-5 | ディレクトリやリポジトリの根を指すリンクを出す | 示せる（指摘の報告） | 無し（B5 の列挙に無い。scaffold も通す） | 残課題 |
+| CR1-6 | `design/` を作った後に書けないと、空の `design/` が残る | 示せない（排他の作成と競合する別のプロセス・書けない権限のときだけ） | 無し | 残課題 |
+| CR1-7 | 計画の B7 が読み込み先に `domain-rules.py` を書いていない（実装・docstring・テストは 4 つ） | 示せる（計画と実装の食い違い） | B7（文言） | 計画の書き漏れを実装に合わせて訂正（同じ design-system の中の読み込みで、B7 の守る向き——screen-spec・platform-spec を読み込まない——は変わらない）。PR コメントの「マージ前の判断」で名指す |
+| CR1-8 | 変異「--write なしでも書く」が共有の `world.project` に書いて残す | 示せない（今の順では結果が変わらない） | 無し | 残課題 |
+| V1-a | （Verifier の軽微な所見）層の要約が `=` で始まるとメモが式に見える | 示せない（要約は作る側の固定の文） | 無し | 残課題 |
+| V1-b | （Verifier の軽微な所見）競合そのものを本物のタイミングで起こしていない | 示せない | 無し | 残課題（決着: 排他の作成を「確かめが無いと見る案件の根」で当てる試料で見ている） |
+
+- 効いた行: R-04（CR1-1。出した CSV を本物の scaffold に当てて、重複で拒まれると示した）
+- 効いた行: R-01（CR1-2。試料「名指さない」が案件の根を比べず判別していないと示した）
+- 効いた行: R-01（CR1-3。陽性対照が本物の callers() を通らず、走査の範囲がスキルを見ないと示した）
+- 効いた行: R-04（CR1-4。FORBIDDEN を縮める変異が生き残ると示した）
+- 効いた行: R-02（CR1-5。リンクが生成物のファイルという記述を実装が見ていないと示した）
+- 効いた行: R-02（CR1-6。「1 つも書かずに」の記述と実装の食い違い）
+- 効いた行: R-02（CR1-7。計画の B7 と実装の食い違い）
+- 効いた行: R-01（CR1-8。共有の試料を汚す変異）
+- 効いた行: V-05（V1-a。要約を変えて出力を当てた）
+- 効いた行: V-01（V1-b。競合の主張を判別しているかを見た）
 
 ## 手順 8 の記録
 

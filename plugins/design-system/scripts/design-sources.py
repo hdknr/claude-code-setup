@@ -22,7 +22,7 @@ usage: python3 design-sources.py <持ち主>/<リポジトリ> <デザインシ�
 - 2: 判定していない——引数の誤り（リポジトリ・名前・タグの形を含む）・案件の根が無い・正本のディレクトリの名前を決められない（`--write`）・想定外の例外
 - 3: 無い——profile に層 `参照` が無い・層に行が無い（何も出さない）
 - 4: 止めた（判定できなかった。何も出さない）——spec-loop が見つからない・版が範囲の外・clone が見つからない・タグが無い・profile が読めない・
-  層の形式の版が範囲の外・層の表の形が違う（見出し・`ID` の形・`要約` か `リンク` が空・改行・`参照` に書けない文字・同じ `参照` が 2 行）
+  層の形式の版が範囲の外・層の表の形が違う（見出し・`ID` の形・`要約` か `リンク` が空・改行・`参照` に書けない文字か前後の空白・同じ `参照` が 2 行）
 - 5: 書かない（`--write`）——`design/sources.csv` が根の直下か正本のディレクトリの下に既にある（ファイルでなくても）・根の直下の `design` がディレクトリでない
 
 **守ること**:
@@ -37,6 +37,7 @@ usage: python3 design-sources.py <持ち主>/<リポジトリ> <デザインシ�
 - どの列も改行（`str.splitlines()` が行を分ける文字の全部）を含めば 4
 - `リンク` が百分率で符号化した改行を含めば 4（参照は符号化を戻して出すので）
 - `参照` がバッククォートか `\\` を含めば 4（scaffold が本文のコードスパンに入れる）
+- `参照` の前後に空白があれば 4（scaffold はセルの前後の空白を除いてから読む——アンカーの末尾の `%20` を戻すと、ほかの行と同じ参照になりうる）
 - 同じ `参照` が 2 行になれば 4（scaffold が同じ `対象` と `参照` の組を拒む）
 - 形式の版の範囲は `1` 以上 `2` 未満（範囲の外は spec-loop の `read_layer` が止める）
 - 切れたリンクが 1 つでもあれば、何も出さず書かずに 1
@@ -154,6 +155,8 @@ def read(ext, dr, repo: str, name: str, tag: str, clone_arg: str | None, project
     seen: set[str] = set()
     for rid, row in layer.rows.items():
         ref = dr.reference(repo, tag, row["リンク"], files, ext._safe_rel)
+        if ref != ref.strip():
+            raise Stop(f"{where}: {rid} の参照 {ref!r} の前後に空白がある（scaffold は前後の空白を除いて読む）")
         if any(ch in ref for ch in FORBIDDEN) or dr.has_newline(ref):
             raise Stop(f"{where}: {rid} の参照 {ref!r} にバッククォート・\\・改行が入る（scaffold が本文のコードスパンに入れる）")
         if ref in seen:
