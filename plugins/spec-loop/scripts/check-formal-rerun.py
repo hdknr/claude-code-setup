@@ -50,9 +50,12 @@ usage:
 
 ## 前景の上限を超える回——報告のファイルと待ち（#1722）
 
-Claude Code の Bash の前景は最大 600 秒で止まる。対象の本体と陽性対照を全部続けて走らせると、保存したモデルが増えれば合計がそれを超え、
-**本体 1 本だけでも超える案件がある**（#1722 の案件では本体 1 本が約 12 分。だからモデルごとに分けて呼ぶ形は採らない）。
-**長くなりうる回は背景で起こし、前景では区切った時間だけ待つことを繰り返す**——「待つ」と言ってターンを終えない（背景の完了の通知は届かないことがある）。
+Claude Code の Bash の前景は、`timeout` を渡さなければ既定の 120 秒で、渡しても上限の 600 秒で、長いコマンドを背景に移す
+（dev-loop の cruise の `references/parallel.md` は、2.1.318 で `timeout` を 600000 にした前景の待ちが 180 秒で背景に移されたと記録している）。
+対象の本体と陽性対照を全部続けて走らせると、保存したモデルが増えれば合計がそれを超え、**本体 1 本だけでも 600 秒を超える案件がある**
+（#1722 の案件では本体 1 本が約 12 分。だからモデルごとに分けて呼ぶ形は採らない）。
+**だから会話の中（判定役・spec-review の書く側）で走らせ直すときは、時間に依らず背景で起こし、前景では区切った時間だけ待つことを繰り返す**——
+「待つ」と言ってターンを終えない（背景の完了の通知は届かないことがある）。CI のように前景の上限の無いところでは、`--report` を付けずに走らせてよい。
 
 - **`--report <ファイル>`**——出力（標準出力と標準エラー）を報告のファイルに書く。**1 行目に `__FORMAL_RERUN_PID__ <pid>`**、
   **終わったら最後の行に `__FORMAL_RERUN_DONE__ exit=<終了コード>`** を書く——通常の終わり（0・1・4）でも、信号で止められた回（128+信号の番号）でも、想定外の例外（2）でも。
@@ -67,11 +70,12 @@ Claude Code の Bash の前景は最大 600 秒で止まる。対象の本体と
 | 3 | まだ走っている（印が無く、1 行目の pid のプロセスが居る） | もう一度 `--wait` を呼ぶ |
 | 5 | 印が無いまま、1 行目の pid のプロセスが居ない——止まった（SIGKILL・落ちた） | 緑と読まない。判定できなかったとして扱い、報告のファイルの残りを読んで理由を書く |
 | 6 | 区切りの時間のあいだ報告のファイルが無かった——起動していない | 起こしたコマンドの出力を見る |
-| 2 | 引数が違う・報告のファイルの 1 行目が PID の行でない・読めない | 形を直す |
+| 2 | 引数が違う・報告のファイルの 1 行目が PID の行でない（区切りの時間のあいだ空のまま・PID の行の書きかけのままも）・読めない | 繰り返さない。判定できなかったとして扱い、形を直す |
 
 **同じ形のファイルを書けば、`check-formal-rerun.py` でないコマンドも `--wait` で待てる**——判定役が TLC を直に走らせる長い回など（`agents/formal-checker.md` の「守ること」）。
-シェルなら `echo "__FORMAL_RERUN_PID__ $$" > <ファイル>; <コマンド> >> <ファイル> 2>&1; echo "__FORMAL_RERUN_DONE__ exit=$?" >> <ファイル>` の形
-（`$$` はこの 1 行を走らせるシェルの pid）。
+シェルなら `echo "__FORMAL_RERUN_PID__ $$" > <ファイル>; <コマンド> >> <ファイル> 2>&1; rc=$?; printf '\n__FORMAL_RERUN_DONE__ exit=%s\n' "$rc" >> <ファイル>` の形
+（`$$` はこの 1 行を走らせるシェルの pid。印の前の改行は、出力が改行で終わらなくても印を行頭に置くため）。
+**ファイルは `mktemp` で先に作らない**——名前だけを決める（`--report` は既にあるファイルに書かず、`--wait` は 1 行目の PID の行が区切りの時間のあいだ書かれなければ 2 にする）。
 
 ## 終了コード
 
@@ -171,6 +175,7 @@ EXIT_OK, EXIT_COUNTEREXAMPLE, EXIT_USAGE, EXIT_UNKNOWN = 0, 1, 2, 4
 # 報告のファイルの印と、`--wait` の終了コード（#1722。docstring の「前景の上限を超える回」）
 PID_MARK, DONE_MARK = "__FORMAL_RERUN_PID__", "__FORMAL_RERUN_DONE__"
 PID_LINE = re.compile(re.escape(PID_MARK) + r" ([1-9][0-9]*)")
+PARTIAL_PID = re.compile("|".join(re.escape(PID_MARK[:i]) for i in range(len(PID_MARK) + 1)) + "|" + re.escape(PID_MARK) + r" [0-9]*")
 DONE_LINE = re.compile(r"^" + re.escape(DONE_MARK) + r" exit=([0-9]+)$", re.MULTILINE)
 WAIT_DONE, WAIT_RUNNING, WAIT_DEAD, WAIT_MISSING = 0, 3, 5, 6
 SLICE = 100  # Bash の前景の既定の上限（120 秒）に収める
@@ -323,7 +328,7 @@ def look(path: Path) -> tuple[int, str] | None:
     first = text.split("\n", 1)[0]
     owner = PID_LINE.fullmatch(first)
     if owner is None:
-        if "\n" not in text:  # 1 行目を書いている途中
+        if "\n" not in text and PARTIAL_PID.fullmatch(text):  # 1 行目の PID の行を書いている途中（空も）——区切りが終わっても続けば wait が 2 にする
             return None
         return EXIT_USAGE, f"待ち: 報告のファイルの 1 行目が `{PID_MARK} <pid>` でない: {first[:80]!r}"
     if tlc.alive(int(owner.group(1))):
@@ -345,6 +350,10 @@ def wait(path: Path, seconds: int) -> int:
     if state is None:
         if not path.exists():
             code, line = WAIT_MISSING, f"待ち: 報告のファイルが {seconds} 秒のあいだ無かった（起動していない）: {path}"
+        elif not PID_LINE.match(path.read_text(encoding="utf-8", errors="replace")):
+            # 空のまま・PID の行の書きかけのまま——`mktemp` で先に作ったファイルなど。待ち続けさせない
+            code, line = EXIT_USAGE, (f"待ち: 報告のファイルの 1 行目の `{PID_MARK} <pid>` が {seconds} 秒のあいだ書かれなかった"
+                                      f"（`--report` には新しい名前を渡す——`mktemp` で先に作ったファイルには書かない）: {path}")
         else:
             code, line = WAIT_RUNNING, f"待ち: まだ走っている（{seconds} 秒の区切り）——もう一度 --wait を呼ぶ"
     else:
@@ -387,20 +396,40 @@ def main(argv: list[str]) -> int:
         return EXIT_USAGE
     if args.report is None:
         return check(args)
+    return reported(args)
+
+
+def reported(args: argparse.Namespace) -> int:
+    """`--report` の回。報告のファイルを作ってから印を書き終えるまで、どこで信号が届いても 128+信号の印を書く（#1722）。"""
+    saved = tlc.current_signals()
+    mask = signal.pthread_sigmask(signal.SIG_BLOCK, tlc.SIGNALS)  # 作る間に届いた信号は待たせ、扱いを入れてから受ける
     try:
         fd = open_report(args.report)
     except FileExistsError:
+        signal.pthread_sigmask(signal.SIG_SETMASK, mask)
         print(f"報告のファイルが既にある——書かない（前の回の印で待ちが抜けないように、新しい名前にする）: {args.report}", file=sys.stderr)
         return EXIT_USAGE
     except OSError as e:
+        signal.pthread_sigmask(signal.SIG_SETMASK, mask)
         print(f"報告のファイルを作れない: {args.report}（{e}）", file=sys.stderr)
         return EXIT_USAGE
     try:
-        code = check(args)
-    except Exception as e:  # 想定外の例外でも終わりの印を書く——待つ側を待たせ続けない
-        unexpected(e)
-        code = EXIT_USAGE
+        tlc.catch_signals(saved)  # `check` の中の扱いを入れる前（記録・回収）と戻した後（判定の行）の窓も塞ぐ
+        signal.pthread_sigmask(signal.SIG_SETMASK, mask)
+        try:
+            code = check(args)
+        except Exception as e:  # 想定外の例外でも終わりの印を書く——待つ側を待たせ続けない
+            unexpected(e)
+            code = EXIT_USAGE
+    except tlc.Interrupted as stop:
+        code = stopped(stop)
+    # 印を書く間の信号は待たせ、書いた後は捨てる——印の値とこのプロセスの終了コードを食い違わせない
+    signal.pthread_sigmask(signal.SIG_BLOCK, tlc.SIGNALS)
     close_report(fd, code)
+    for sig in tlc.SIGNALS:
+        signal.signal(sig, signal.SIG_IGN)
+    signal.pthread_sigmask(signal.SIG_SETMASK, mask)
+    tlc.restore_signals(saved)
     return code
 
 

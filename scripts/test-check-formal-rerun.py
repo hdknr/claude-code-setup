@@ -25,9 +25,10 @@
    TLC でない対象も渡す）で期待が変わることも見る。**YAML そのもの（`actions/*`・jar の取得）は走らせない。**
 
 7. **本体と陽性対照を複数ワーカーで走らせる**（#1602）——偽の TLC が受けた呼び方の後ろの引数を記録し、呼び方に `-workers` が無ければ 2 回とも `-workers auto`、`-workers 3` を書いた呼び方では `-workers 3` のままであることを見る。
-8. **背景で起こした回の報告のファイルと待ち**（#1722）——`--report` の回はどの終わり方（0・1・4・SIGTERM の 143・想定外の例外の 2）でも最後の行に終わりの印を終了コードで書き、
-   判定・語を変えず、既にあるファイルを書き換えない。`--wait` は走っている間は区切りの時間で 3、SIGKILL で止まった後は 5、区切りの途中で終われば区切りを待たずに 0、
-   ファイルが無ければ 6、1 行目が PID の行でなければ 2。本体の docstring のシェルの形（抜き出して走らせる）で書いたファイルも待てる。
+8. **背景で起こした回の報告のファイルと待ち**（#1722）——`--report` の回はどの終わり方（0・1・4・TLC が走っている間の SIGTERM の 143・`check` が信号の扱いを入れる前の SIGINT の 130・想定外の例外の 2）でも
+   最後の行に終わりの印を終了コードで書き、判定・語を変えず、既にあるファイルを書き換えない。`--wait` は走っている間は区切りの時間で 3、SIGKILL で止まった後は 5、区切りの途中で終われば区切りを待たずに 0、
+   ファイルが無ければ 6、1 行目が PID の行でなければ 2、空のまま・PID の行の書きかけのまま区切りが終われば 2。本体の docstring のシェルの形（抜き出して、出力が改行で終わらないコマンドで走らせる）で書いたファイルも待てる。
+   **信号の扱いを戻す入口・戻した後の窓の信号は `--report` 付きでは当てていない**（入口は `--report` なしの「信号: 戻す入口」の試料が当てる）。
 
 **このテストは実環境を触らない。** 試料はすべて一時ディレクトリに書く。
 
@@ -1053,10 +1054,14 @@ def wait_missing_problems(script: Path, work: Path, fake: Path, fakebin: Path) -
 
 def wait_malformed_problems(script: Path, work: Path, fake: Path, fakebin: Path) -> list[str]:
     work.mkdir(parents=True, exist_ok=True)
-    report = work / "report.txt"
-    report.write_text("ほかのコマンドの出力\n", encoding="utf-8")
-    code, out, _ = wait_run(script, work, report, 1, env_of(work, fakebin))
-    return [] if code == 2 and "1 行目" in out else [f"終了コード {code}（期待 2）: {out[-200:]!r}"]
+    problems = []
+    for label, body in (("改行あり", "ほかのコマンドの出力\n"), ("改行なし", "ほかのコマンドの出力")):
+        report = work / f"report-{len(body)}.txt"
+        report.write_text(body, encoding="utf-8")
+        code, out, _ = wait_run(script, work, report, 1, env_of(work, fakebin))
+        if code != 2 or "でない" not in out:
+            problems.append(f"{label}: 終了コード {code}（期待 2・1 行目が PID の行でない）: {out[-200:]!r}")
+    return problems
 
 
 def wait_shell_problems(script: Path, work: Path, fake: Path, fakebin: Path) -> list[str]:
@@ -1066,10 +1071,72 @@ def wait_shell_problems(script: Path, work: Path, fake: Path, fakebin: Path) -> 
     if found is None:
         return ["本体の docstring にシェルの形が無い"]
     report = work / "shell.txt"
-    line = found.group(1).replace("<ファイル>", str(report)).replace("<コマンド>", "sh -c 'echo 出力; exit 3'")
+    # 出力が改行で終わらないコマンド——印の前の改行が無いと、印が前の行の続きになって読めない（1 パス目の /code-review）
+    line = found.group(1).replace("<ファイル>", str(report)).replace("<コマンド>", "sh -c 'printf 出力; exit 3'")
     subprocess.run(["/bin/sh", "-c", line], cwd=work, timeout=30, check=False)
     code, out, _ = wait_run(script, work, report, 5, env_of(work, fakebin))
     return [] if code == 0 and "走らせ直しの終了コード 3" in out else [f"終了コード {code}（期待 0・コマンドの 3）: {out[-200:]!r}"]
+
+
+def wait_unwritten_problems(script: Path, work: Path, fake: Path, fakebin: Path) -> list[str]:
+    """空のまま・PID の行の書きかけのままのファイル（`mktemp` で先に作った名前を渡した回など）は、区切りの時間で 2——3 を返し続けない（1 パス目の /code-review）。"""
+    work.mkdir(parents=True, exist_ok=True)
+    problems = []
+    for label, body in (("空", ""), ("書きかけ", "__FORMAL_RERUN_PI")):
+        report = work / f"unwritten-{len(body)}.txt"
+        report.write_text(body, encoding="utf-8")
+        code, out, took = wait_run(script, work, report, 2, env_of(work, fakebin))
+        if code != 2 or "書かれなかった" not in out or took > 15:
+            problems.append(f"{label}: 終了コード {code}・{took:.1f} 秒（期待 2・区切りの 2 秒前後）: {out[-200:]!r}")
+    return problems
+
+
+# 本体を読み込み、`tlc.reclaim`（`check` の中で信号の扱いを入れる前）で印のファイルを書いてから眠らせて main を走らせる
+SLOW_RECLAIM = """import importlib.util, sys, time
+from pathlib import Path
+spec = importlib.util.spec_from_file_location("check_formal_rerun", sys.argv[1])
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+real = module.tlc.reclaim
+def reclaim(*a, **k):
+    Path(sys.argv[2]).write_text("in reclaim")
+    time.sleep(30)
+    return real(*a, **k)
+module.tlc.reclaim = reclaim
+sys.exit(module.main(sys.argv[3:]))
+"""
+
+
+def report_early_signal_problems(script: Path, work: Path, fake: Path, fakebin: Path) -> list[str]:
+    """`check` が信号の扱いを入れる前（回収の間）に届いた信号でも、`--report` の回は 128+信号の印を書く（1 パス目の /code-review）。"""
+    argv, env = setup(work, fake, fakebin, CASES["満たす"])
+    report = work / "report.txt"
+    flag = work / "in-reclaim"
+    wrapper = work / "slow.py"
+    wrapper.write_text(SLOW_RECLAIM, encoding="utf-8")
+    proc = subprocess.Popen([sys.executable, "-I", str(wrapper), str(script), str(flag), *argv, "--report", str(report)],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=work, env=env,
+                            preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
+    for _ in range(300):
+        if flag.is_file():
+            break
+        time.sleep(0.05)
+    else:
+        proc.kill()
+        proc.wait()
+        return ["回収に入らなかった（試料を組めない）"]
+    proc.send_signal(signal.SIGINT)
+    try:
+        proc.wait(timeout=30)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait()
+        return ["信号の後 30 秒で終わらない"]
+    problems = [] if proc.returncode == 130 else [f"終了コード {proc.returncode}（期待 130）"]
+    if marker_code(report) != proc.returncode:
+        problems.append(f"終わりの印の値 {marker_code(report)} が終了コード {proc.returncode} と違う: "
+                        f"{report.read_text(encoding='utf-8')[-200:] if report.is_file() else '報告のファイルが無い'!r}")
+    return problems
 
 
 def wait_usage_problems(script: Path, work: Path, fake: Path, fakebin: Path) -> list[str]:
@@ -1084,6 +1151,7 @@ REPORT_CASES = {
     "報告: 陽性対照で反例が出ない": lambda *a: report_case_problems(*a, "陽性対照で反例が出ない（受入基準 2）"),
     "報告: 時間切れ": lambda *a: report_case_problems(*a, "時間切れ"),
     "報告: 信号": report_signal_problems,
+    "報告: 信号の扱いを入れる前の信号": report_early_signal_problems,
     "報告: 想定外の例外": report_raise_problems,
     "報告: 既にあるファイル": report_exists_problems,
     "待ち: 走っている・SIGKILL の後": wait_running_problems,
@@ -1091,13 +1159,14 @@ REPORT_CASES = {
     "待ち: ファイルが無い": wait_missing_problems,
     "待ち: 1 行目が PID の行でない": wait_malformed_problems,
     "待ち: シェルの形": wait_shell_problems,
+    "待ち: PID の行が書かれないまま": wait_unwritten_problems,
     "待ち: --slice が 0": wait_usage_problems,
 }
 
 # 本体を壊す変異——(名前, 壊す前, 壊した後, 殺す試料)
 REPORT_MUTATIONS: list[tuple[str, str, str, str]] = [
-    ("通常の終わりで印を書かない", "    close_report(fd, code)\n    return code\n", "    return code\n", "報告: 満たす"),
-    ("想定外の例外で印を書かない", "        unexpected(e)\n        code = EXIT_USAGE\n", "        raise\n", "報告: 想定外の例外"),
+    ("通常の終わりで印を書かない", "    close_report(fd, code)\n    for sig in tlc.SIGNALS:", "    for sig in tlc.SIGNALS:", "報告: 満たす"),
+    ("想定外の例外で印を書かない", "            unexpected(e)\n            code = EXIT_USAGE\n", "            raise\n", "報告: 想定外の例外"),
     ("印の値を 0 に決める", '{DONE_MARK} exit={code}', '{DONE_MARK} exit=0', "報告: 本体で反例"),
     ("既にあるファイルに上書きする", "os.O_EXCL | ", "os.O_TRUNC | ", "報告: 既にあるファイル"),
     ("出力を報告のファイルへ向けない", "        os.dup2(fd, number)\n", "", "報告: 陽性対照で反例が出ない"),
@@ -1105,7 +1174,9 @@ REPORT_MUTATIONS: list[tuple[str, str, str, str]] = [
     ("待ちで持ち主の生死を見ない", "    if tlc.alive(int(owner.group(1))):", "    if True:", "待ち: 走っている・SIGKILL の後"),
     ("区切りの時間で戻らない", "        if state is not None or time.monotonic() >= end:", "        if state is not None:", "待ち: 走っている・SIGKILL の後"),
     ("ファイルが無いのを走っていると言う", "        if not path.exists():", "        if False:", "待ち: ファイルが無い"),
-    ("PID の行の無いファイルを待ち続ける", '        if "\\n" not in text:  # 1 行目を書いている途中', "        if True:  # 1 行目を書いている途中", "待ち: 1 行目が PID の行でない"),
+    ("改行の無い 1 行目を書きかけと読む", '        if "\\n" not in text and PARTIAL_PID.fullmatch(text):', '        if "\\n" not in text:', "待ち: 1 行目が PID の行でない"),
+    ("PID の行が書かれないまま待ち続ける", "        elif not PID_LINE.match(path.read_text(", "        elif False and not PID_LINE.match(path.read_text(", "待ち: PID の行が書かれないまま"),
+    ("報告の回で信号の扱いを入れない", "        tlc.catch_signals(saved)  # `check` の中の扱いを入れる前", "        pass  # `check` の中の扱いを入れる前", "報告: 信号の扱いを入れる前の信号"),
     ("印の行を行頭から見ない", 'DONE_LINE = re.compile(r"^" + re.escape(DONE_MARK)', 'DONE_LINE = re.compile(r"^" + re.escape("__NOT_DONE__")', "待ち: シェルの形"),
 ]
 
