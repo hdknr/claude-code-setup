@@ -712,7 +712,8 @@ class Checker:
             clone, design.source = ext.find_clone(repo, project=self.docs.resolve().parent)
             commit = ext.resolve_tag(clone, tag)
             layer = ext.read_layer(clone, commit, name, DESIGN_LAYER, *DESIGN_RANGE)
-            heads = [next(csv.reader(io.StringIO(ext.read_blob(clone, commit, path).decode("utf-8-sig"), newline="")), [])
+            # 見出しは空でない最初の行——spec-loop の `read_layer` と同じ読み方（空の行を飛ばす）
+            heads = [next((r for r in csv.reader(io.StringIO(ext.read_blob(clone, commit, path).decode("utf-8-sig"), newline="")) if r), [])
                      for path in layer.files]
         except (ext.Undetermined, ext.LayerMissing) as e:  # 中身の欠陥（ProfileContent・LayerContent）も同じに止める——行の決まりは持たない
             raise Stop(f"{design.label} を読めない: {e}") from None

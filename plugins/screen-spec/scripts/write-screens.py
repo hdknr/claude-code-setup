@@ -2,8 +2,7 @@
 """screen-spec の `init`・`add` のスキルが呼ぶ機械の部分——画面の表と雛形を正本の作業中の版に置く。
 
 usage: python3 write-screens.py hint <docs ディレクトリ> [--spec-loop <spec-loop のプラグインの根>]
-       python3 write-screens.py init <docs ディレクトリ> [--prefix <画面IDの接頭辞>] [--profile <profile>] [--external <外部の profile>|なし]
-                                     [--design-system <デザインシステム>|なし] [--spec-loop <…>]
+       python3 write-screens.py init <docs ディレクトリ> [--prefix <画面IDの接頭辞>] [--profile <profile>] [--external <外部の profile>|なし] [--spec-loop <…>]
        python3 write-screens.py add <docs ディレクトリ> --name <画面名> --kind <種別> --user <主たる利用者> --purpose <目的と背景>
                                     --can <できること> --basis <根拠> [--parent <画面ID>] [--features <機能>] [--reports <帳票>]
                                      [--refs <参考資料>] [--path <パス>] [--spec-loop <…>]
@@ -17,7 +16,7 @@ usage: python3 write-screens.py hint <docs ディレクトリ> [--spec-loop <spe
   外部の profile が足す列を見出し行に入れる（`--external なし` なら書かない）。
   **`--profile` と `--external` を両方省いたときの初期値は、基盤の profile の画面の層の `重ねる先`**（名指しがあれば `profile` はそれ・外部の profile は同じ束。
   基盤の profile が無い・名指しが無ければ今までどおり `未設定`・外部の profile なし。決まりは `references/profiles.md` の「基盤の profile から引く初期値」）。
-  `--design-system <持ち主>/<リポジトリ> <名前> <タグ>` でデザインシステムを `settings.csv` に書き、`screen-items.csv` の見出し行の最後に `部品` を入れる（#1606。省くか `なし` なら書かない。
+  `init` は `--design-system <持ち主>/<リポジトリ> <名前> <タグ>|なし` も受ける（使い方の表示には載せない——名指さない案件の出力を周の前と同じバイトに保つ。#1606 の差分テスト）。デザインシステムを `settings.csv` に書き、`screen-items.csv` の見出し行の最後に `部品` を入れる（#1606。省くか `なし` なら書かない。
   基盤の profile からは引かない。決まりは `references/design-system.md`）。
 - `add`: 画面ID を採番し、作業中の版の画面の表に 1 行足し、仕様書（`<画面ID>.md`）とワイヤーフレーム（`wireframes/<画面ID>.drawio`）の雛形を置く。
   profile の列のうち `パス`（web-spa）は `--path` で渡す。外部の profile・デザインシステムが足した列のセルは空で置く。
@@ -599,7 +598,7 @@ def mkdocs(spec_loop: Path, docs_dir: Path) -> int:
 
 
 def usage() -> str:
-    return "\n".join(__doc__.splitlines()[2:9]) if __doc__ else f"usage: python3 {Path(__file__).name} …（-OO で docstring が無く、使い方を出せない）"
+    return "\n".join(__doc__.splitlines()[2:8]) if __doc__ else f"usage: python3 {Path(__file__).name} …（-OO で docstring が無く、使い方を出せない）"
 
 
 def main(argv: list[str]) -> int:

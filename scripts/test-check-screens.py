@@ -756,6 +756,8 @@ DS_CASES: list[tuple[str, dict, object, list[str], int, str, str]] = [
     ("ds-bad-tail", ds(), dsp({"release-v1": ds_guide(head="ID,要約,リンク,名前\n", rows="".join(r.rsplit(",", 1)[0] + "\n" for r in DS_ROWS.splitlines(keepends=True)))}),
      [], 4, "の先頭の 3 列の後ろが `名前,項目の種類` でない", "違反"),
     ("ds-bad-tail-no-rows", ds(), dsp({"release-v1": ds_guide(head="ID,要約,リンク,名前,種類\n", rows="")}), [], 4, "の先頭の 3 列の後ろが `名前,項目の種類` でない", "違反"),
+    ("ds-blank-first-line", ds(), dsp({"release-v1": {f"{DS_DIR}/profile.csv": DS_PROFILE, f"{DS_DIR}/components.csv": "\n" + DS_HEAD + DS_ROWS}}), [], 0,
+     "違反 0 件", "止めた"),  # spec-loop の read_layer は空の行を飛ばして読む——同じ読み方で見出しを照らす（#1606 の 1 パス目 CR1-1）
     ("ds-dup-id", ds(), dsp({"release-v1": ds_guide(rows=DS_ROWS + DS_ROWS.splitlines(keepends=True)[0])}), [], 4, "ID CMP-001 が 2 行ある", "違反"),
     ("ds-old-spec-loop", ds(), dsp(drop_ext=True), [], 4, "requirements/screens/settings.csv がデザインシステムを名指しているが、spec-loop に external-profile.py が無い", "違反"),
     ("ds-none-old-spec-loop", good(), dsp(drop_ext=True), [], 0, "違反 0 件", "デザインシステム"),
@@ -905,6 +907,13 @@ def run_one(plugin: Path, sibling: Path, case_dir: Path, case) -> tuple[int, str
         argv = [str(case_dir / "nowhere")]
     else:
         argv = [str(docs), *args]
+    # design-system を読み込まないこと（#1606 の A10）——プラグインの隣に、読み込まれたら印を書く偽の design-system を置く。
+    # 印は下の「書かない」の確かめ（読み込んだプラグインの写しのスナップショット）が拾う
+    trap = sibling.parent / "design-system" / "scripts"
+    if not trap.is_dir():
+        trap.mkdir(parents=True)
+        for name in ("check-design-system.py", "build-outputs.py", "domain-rules.py", "design-sources.py"):
+            (trap / name).write_text("from pathlib import Path\n(Path(__file__).resolve().parents[2] / 'design-system-loaded').write_text('x')\n", encoding="utf-8")
     # 書かないことは、正本だけでなく走らせた場所（cwd）と、読み込む spec-loop・screen-spec の写し（`__pycache__`）でも見る
     watched = (case_dir, sibling.parent)
     before = [snapshot(root) for root in watched]
@@ -1046,6 +1055,10 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
      "                if column not in COLUMNS[target] + builtin.get(target, []) + external.columns[target]:\n                    raise Stop(\"早すぎる照合\")\n                uses.append((target, column, rid))\n            elif kind == EXTERNAL_DEFAULT:",
      "ext-vocab-after-add"),
     # ---- デザインシステム（#1606）
+    ("見出しの空の行を飛ばさない", 'next((r for r in csv.reader(io.StringIO(ext.read_blob(clone, commit, path).decode("utf-8-sig"), newline="")) if r), [])',
+     'next(csv.reader(io.StringIO(ext.read_blob(clone, commit, path).decode("utf-8-sig"), newline="")), [])', "ds-blank-first-line"),
+    ("design-system のスクリプトを読み込む", '        ext = self.external_module("デザインシステムを")\n',
+     '        ext = self.external_module("デザインシステムを")\n        _load("ds_trap", PLUGIN_ROOT.parent / "design-system" / "scripts" / "check-design-system.py")\n', "ds-good"),
     ("デザインシステムを読まない", "        design = self.read_design(whole)\n", "        design = None\n", "ds-outside"),
     ("部品の語彙を照らさない", "            if value and value not in design.ids and value not in design.names:\n", "            if False:\n", "ds-outside"),
     ("部品の ID を受けない", "            if value and value not in design.ids and value not in design.names:\n",
@@ -1331,7 +1344,15 @@ def design_mismatches(module, design: str, tables: str, build_outputs: str) -> l
     made = re.search(r'\("部品", "[^"]+", "[^"]+", "([^"]+)", \[([^\]]*)\]\)', build_outputs)
     same("作る側の後ろの列", list(module.DESIGN_COLUMNS), re.findall(r'"([^"]+)"', made.group(2)) if made else None)
     version = re.search(r'^FORMAT_VERSION = "([0-9.]+)"$', build_outputs, flags=re.MULTILINE)
-    same("作る側の形式の版が範囲の中", True, bool(version) and module.DESIGN_RANGE[0] <= version.group(1) < module.DESIGN_RANGE[1])
+    def parts(text: str) -> tuple[int, ...]:  # 桁ごとの数（spec-loop の external-profile.py の比べ方。足りない桁は 0）
+        return tuple(int(x) for x in text.split("."))
+
+    def padded(a: tuple[int, ...], n: int) -> tuple[int, ...]:
+        return a + (0,) * (n - len(a))
+    if version:
+        n = max(len(parts(version.group(1))), *(len(parts(v)) for v in module.DESIGN_RANGE))
+        low, made, high = (padded(parts(v), n) for v in (module.DESIGN_RANGE[0], version.group(1), module.DESIGN_RANGE[1]))
+    same("作る側の形式の版が範囲の中", True, bool(version) and low <= made < high)
     return problems
 
 
@@ -1346,6 +1367,7 @@ DESIGN_MUTATIONS = [
     ("作る側の後ろの列を変える", "build", '("部品", "components.csv", "components.csv", "表示名", ["名前", "項目の種類"])',
      '("部品", "components.csv", "components.csv", "表示名", ["名前", "項目の種類", "目的"])'),
     ("作る側の形式の版を上げる", "build", 'FORMAT_VERSION = "1"', 'FORMAT_VERSION = "2"'),
+    ("作る側の形式の版を 10 にする（文字列で比べると範囲の中に見える）", "build", 'FORMAT_VERSION = "1"', 'FORMAT_VERSION = "10"'),
 ]
 
 
