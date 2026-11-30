@@ -148,6 +148,8 @@ CASES: list[tuple[str, str | bytes | None, dict[str, str | bytes] | None, int, s
     # 画面の表だけに反映した行（#1707）——反映先が requirements/screens/ を指し、spec/ も印も無ければ 1
     ("画面だけの反映先は止める", HEADER + DONE_ROW.replace("spec/order.md", "requirements/screens/common.md の検索"), {"order.md": CLEAN_SPEC}, 1,
      "Q-001: 反映先が画面の表（requirements/screens/）だけ"),
+    ("散文の後ろの画面の表も指すと読む", HEADER + DONE_ROW.replace("spec/order.md", "共通仕様の検索の節（requirements/screens/common.md）"),
+     {"order.md": CLEAN_SPEC}, 1, "Q-001: 反映先が画面の表"),
     ("画面と仕様の両方を指せば通す", HEADER + DONE_ROW.replace("spec/order.md", "requirements/screens/common.md の検索・spec/order.md の検索"),
      {"order.md": CLEAN_SPEC}, 0, "条件 1 を満たす"),
     ("画面だけで足りる印があれば通す", HEADER + DONE_ROW.replace("spec/order.md", "requirements/screens/common.md の並び（画面だけで足りる: 見た目の並び）"),
@@ -604,6 +606,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("画面だけの反映先を見ない", "            elif screens_ref and screens_only(row):\n", "            elif False:\n", "画面だけの反映先は止める"),
     ("仕様も指す行も止める", " and not SPEC_REF.search(target) and", " and", "画面と仕様の両方を指せば通す"),
     ("印を見ない", " and SCREENS_ONLY not in target\n", "\n", "画面だけで足りる印があれば通す"),
+    ("画面の表を先頭一致で見る", "    return SCREENS_REF in target and", "    return target.startswith(SCREENS_REF) and", "散文の後ろの画面の表も指すと読む"),
     ("screen-spec を仕様と読む", 'SPEC_REF = re.compile(r"(?<![A-Za-z0-9_-])spec/")', 'SPEC_REF = re.compile(r"spec/")', "screen-spec の名前は仕様に数えない"),
     ("内部の表を読まない", "if internal_path.exists()", "if False", "内部の表の確認中は止める"),
     ("内部の表を印の走査に入れる", "        if path == root / pptx.qa.INTERNAL_NAME:", "        if False:",
@@ -1161,8 +1164,15 @@ def main() -> int:
         qa_ref = (PLUGIN / "references" / "qa-csv.md").read_text(encoding="utf-8")
         problems = screens_ref_mismatches(module, reference, qa_ref)
         check("SCREENS_REF・SCREENS_ONLY が references/spec-exit.md・qa-csv.md と違う", not problems, "; ".join(problems))
-        check("画面だけの反映先の写しを崩しても不一致にならない",
-              screens_ref_mismatches(module, reference, qa_ref.replace("（画面だけで足りる: <理由>）", "（画面だけ: <理由>）")) != [])
+        # 陽性対照は項目ごと（2 パス目の CR2-4——qa-csv.md の印の 1 通りだけだった）
+        exit_step = reference.split("## 条件 1 を確かめる", 1)[-1].split("\n## ", 1)[0]
+        qa_line = next(l for l in qa_ref.splitlines() if l.startswith("| `反映先` |"))
+        for name, ref, qa_text in (
+                ("qa-csv.md の印", reference, qa_ref.replace(qa_line, qa_line.replace("（画面だけで足りる: <理由>）", "（画面だけ: <理由>）"))),
+                ("qa-csv.md のパス", reference, qa_ref.replace(qa_line, qa_line.replace("`requirements/screens/`", "`requirements/screen/`"))),
+                ("spec-exit.md の印", reference.replace(exit_step, exit_step.replace("（画面だけで足りる: <理由>）", "（画面だけ: <理由>）")), qa_ref),
+                ("spec-exit.md のパス", reference.replace(exit_step, exit_step.replace("`requirements/screens/`", "`requirements/screen/`")), qa_ref)):
+            check(f"画面だけの反映先の写しを崩すと不一致になる（陽性対照・{name}）", screens_ref_mismatches(module, ref, qa_text) != [])
 
         # 版を重ねた全体（#1297）
         for name, got, output, want, needle in merged_cases(scripts, tmp_path / "mergework"):

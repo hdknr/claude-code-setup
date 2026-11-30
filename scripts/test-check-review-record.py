@@ -599,9 +599,12 @@ def main() -> int:
         rec.parent.mkdir(parents=True)
         rec.write_text(R_HEAD.rstrip("\n") + ",入力の指紋\n" + run_row("1", "2026-11-01").rstrip("\n") + ",-\n"
                        + run_row("2", "2026-11-02", "抜けた", "満たす", feature="-").rstrip("\n") + ",sha256:" + "a" * 64 + "\n"
-                       + "3,2026-11-02,モデルの保存,-,-,-,-,-,-,-\n", encoding="utf-8")
+                       + "3,2026-11-02,モデルの保存,-,-,-,-,-,-,-\n"
+                       # 欄の無い 抜けた の実行の行（2 パス目の CR2-1——長さの歯止めに届く行）
+                       + run_row("4", "2026-11-03", "抜けた", "満たす", feature="-"), encoding="utf-8")
         check("run_fingerprint が実行の行の値を読む", module.run_fingerprint(rec, "2") == "sha256:" + "a" * 64 and module.run_fingerprint(rec, "1") == "-")
-        check("run_fingerprint が列の足りない行を None と読む", module.run_fingerprint(rec, "3") is None)
+        check("run_fingerprint が実行の行でない行を読まない", module.run_fingerprint(rec, "3") is None)
+        check("run_fingerprint が欄の無い 抜けた の行を None と読む（例外にしない）", module.run_fingerprint(rec, "4") is None)
         rec.write_text(RUNS, encoding="utf-8")
         check("run_fingerprint が列の無い表を None と読む", module.run_fingerprint(rec, "2") is None)
         for name, before, after in FINGERPRINT_MUTATIONS:

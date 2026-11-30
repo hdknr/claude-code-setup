@@ -3323,6 +3323,8 @@ CASES: list[Case] = [
          pre=stamped(put(SCREENS_COMMON, "検索は項目ごとの部分一致\n"))),
     Case("指紋: 列が無ければ警告して作る", 0, "入力の指紋が無い", post=files_written),
     Case("指紋: - なら警告して作る", 0, "入力の指紋が無い", record=fp_record("-"), post=files_written),
+    # 2 パス目の CR2-1: 列はあるのに 抜けた の行に欄が無い（短い行）——想定外の例外にせず、警告して作る
+    Case("指紋: 抜けた の行に欄が無ければ警告して作る", 0, "入力の指紋が無い", record=fp_record("-").replace(",-,-\n", ",-\n"), post=files_written),
     Case("指紋: 形が崩れていれば判定しない", 2, "sha256:<64 桁の 16 進> でない", record=fp_record("sha256:xyz"), pre=plant_old_issues,
          post=nothing_written_issues),
     # 画面の表だけに反映した行（#1707）——作業中の版の全体では条件 1 が止め、前の版の時点（`--upto`）では止めない
