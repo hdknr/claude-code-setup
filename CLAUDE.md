@@ -322,6 +322,9 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
       本体は画面の表の行を仕様書の「表で持つ」節に表として出し（共有の層だけ・未決定のセルに `⚠️` の飾り）、ビルドのときに版ごとのモックを `build-mock.py` の `build` で作って（**基準の時点（`--since`）は渡さない**——サイトのモックに前回の会からの印は付かない）
       `build/mkdocs/mock/v<n>/`（`build-mock.py` の出力の `build/mock/` と分ける）に書いてサイトの `mock/v<n>/index.html` に置き、spec-loop の口（`spec_loop_mocks`）で `docs/mocks.md` の版ごとの節に載せる。**見つからなければ警告と注意書き（黙って空にしない）**。
       決まりの原本は `references/mkdocs.md`、守る／守らないは docstring を正とする。テストは `scripts/test-screen-spec-pages.py`）
+    - `scripts/check-design-diff.py` - **案件が名指すデザインシステムの 2 つのタグ（設定のタグか `--old` と、`--new` か手元の clone の最新の `release-v<n>`）を比べ、項目の `部品` と Q&A 表の `質問` が指す部品・パターン・規則の行の変わった・消えた・リンクの切れたを起票の候補に出す**（#1608。
+      **番号を振らない。読むだけ**。設定と表の読み方・spec-loop の見つけ方は `check-screens.py`、タグの読み出し・層・リンクは spec-loop の `external-profile.py` を読み込む——写さない。design-system のスクリプトは読み込まない。
+      決まりの原本は `references/design-system.md` の「版を上げたとき」、守る／守らないは docstring を正とする。テストは `scripts/test-check-design-diff.py`）
     - `scripts/survey-input-contract.py` - **画面の入力の項目と、その画面が呼ぶ入口（中間表現の `operation`）の入力を照らし、食い違いと対応の引けない箇所を件数と種類で出す調べる道具**（#1596。
       **関門ではない**——件数に依らず 0。関門の置き場所と対応の持たせ方は、案件の正本に当てた結果を見てから決める）。画面と項目の対応は正本の外に置く対応の CSV（`--map`）で渡せ、無ければ `機能` の列と名前の一致で引く。
       **既定の出力は件数と種類だけ（名前・ID・パスを出さない）**、`--detail` で ID とパス。読むだけ。`check-screens.py` を読み込む（写さない）。
@@ -589,6 +592,10 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
     #1092 の受入基準の陽性対照・陰性対照・実行の前後で正本が変わらないこと（Q&A の番号を振らない）と、**本体の定数が `plugins/screen-spec/references/` の原本と一致すること**を見る。
     spec-loop の版の範囲は写しの `plugin.json` を書き換えて、プラグインのキャッシュの形は一時の設定のディレクトリ（`CLAUDE_CONFIG_DIR`）に作って当てる——利用者の `~/.claude` は読まない。
     **外部の profile（#1458）は試料ごとに一時の本物の git リポジトリ（タグつき）で作り、案件の `CLAUDE.md` の行か `SPEC_PROFILE_CLONE` で指す**（利用者の値は外す）。**既定の答えの候補（#1459）は、リンク先の本文の目印が出力に出ないことを、目印を要約に置くと出る陽性対照と並べて見る**。**UI プロファイルとの組み合わせ（#1612）は同じリポジトリに UI プロファイルと `release-v<n>` のデザインシステムを置いて当て、範囲の判定は `test_range_property_A1`（標準ライブラリの `random`。seed を出力に出す）で見る**
+  - `test-check-design-diff.py` - screen-spec のデザインシステムの版の差分の候補（#1608）の回帰テスト（変異テストを含む）。**本体は `plugins/screen-spec/scripts/check-design-diff.py`**。
+    **一時ディレクトリに screen-spec と本物の spec-loop の写しを並べて `python3 -I` で走らせ**（正本の試料は `test-check-screens.py` の `ds()` を読み込む）、索引は一時の git リポジトリにタグを付けて作る（ネットワークに出ない）。
+    部品を消した版で使う項目が名指されること（消さない版で出ない陽性対照）・変わった・リンクが切れた・指していない行と足した行を出さない・パターンと規則（Q&A の `質問`。語の区切り）・比べる版の選び方・止まり方・`--upto`・
+    読むだけ（正本・clone・走らせた場所・プラグインの写しが変わらない）・正本に無い番号を出さない・design-system を読み込まないことと、**本体の定数が `references/design-system.md` の「版を上げたとき」と design-system の `build-outputs.py` の `LAYERS` と一致すること**（崩す陽性対照つき）を見る
   - `test-design-gate.py` - spec-loop のデザインシステムの表の関門（#1620）の回帰テスト（変異テストを含む）。**本体は `plugins/spec-loop/scripts/` にある**。
     読み替えは、受けた引数を出して決めた終了コードで終わる偽の design-system を隣に置く・名指す・キャッシュの記録に書く（一時の `CLAUDE_CONFIG_DIR`）で当てる。
     本物の design-system の写し（#1618 の検査を持つ）が隣なら見つかって本物の検査が走り、検査を外した写しは見つからない側（4）。**陽性対照: 同じ未定のデザインの表で、画面の関門は 0**
