@@ -120,6 +120,8 @@ main へのマージ = GitHub Pages の再ビルド（CLAUDE.md の更新を含�
 - 狭いパスの終点: `b6e28b922d53b5b329a73e400d427e787d6b0201`（2 パス目の指摘対応のコミット。`check-all.py` 116 本で緑——25 本を回し、残りは CACHED）。陽性対照は `pc1607/repro2.py`（直す前: rc=0 で `docs/design/sources.csv` を作った／直した後: rc=2 で書かない）
 - 狭いパス: 起動（`dev-loop:dev-loop-verifier`・sonnet）。報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/gate-1607-narrow-1-20261130T004624Z.md`
 - 狭いパス: 反証 3 件・受入基準を破るもの 0 件・後退 2 件（N-2・N-3。どちらも書かずに止まる側に倒れる偽の停止で、実際の利用でまず起きない形——下の「狭いパスの指摘」）。当て直し: 該当なし（振り分けで直すに入った指摘も、満たしていない受入基準も無い）
+- PR: #1695（`4c6fdd3e` で作成。PR 側の CI は全部 pass——`deploy` は PR では skipping。`check-gates.py --absent` も通った）。外部レビュー: 該当なし（`.claude/dev-loop.md` に `外部レビュー:` の宣言が無い——`external-reviews.py` が 3）
+- マージ: 親がする（子は PR 側の CI を見るところまで）
 
 ```dev-loop-gates
 周の base: 7055cf7118a03e7c75b5a8b0fcad8d25e4afc920
