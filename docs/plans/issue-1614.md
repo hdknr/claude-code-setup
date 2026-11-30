@@ -172,6 +172,7 @@ UI モック自体は生成物だが commit しない（`build/` の下。#1081�
 - 狭いパス（`dev-loop:dev-loop-verifier`・sonnet。vn.md 319 行を読んだと報告）: 反証 2 件（N-1・N-2。どちらも nit〜低）。変異は Verifier が設計し、赤 3（script_safe の `<!--`・大文字小文字、CSP を常に置く）・素通り 4（`KIT_EXTERNAL` の `Worker(`・`EventSource`・`sendBeacon`・バッククォートの `//` を外す——CSP が実害を止めるので二重の守りの片方）。狭いパスの指摘は直さず人間に渡す
 - PR #1761（先端 `b2121667`）の PR 側の CI: 20 件 pass・1 件 skipping（deploy）。PR の後に main（#1721 の PR #1755）を取り込み、design-system の版を 0.7.4 に上げ直した（名前のぶつかりなし。取り込みの後は check-plugin-versions と skill-metrics --check だけを回し、CI が全部通った）
 - 外部レビュー: 該当なし（`.claude/dev-loop.md` に `外部レビュー:` の宣言が無い。`external-reviews.py` が 3）
+- マージの直前の取り込み（親の依頼 2026-11-30T14:10:59Z）: main `d49c23e8`（#1740 の spec-loop 0.145.1 など）を取り込み、衝突は spec-loop の版の行だけ（9 か所。塊ごとに解いた）。版は main の先端 0.145.1 から minor で 0.146.0——取り込む前と同じ値。名前のぶつかりなし。check-plugin-versions と skill-metrics --check だけ回した
 
 ```dev-loop-gates
 周の base: c4141be467abbee16035d8427895b33e0bbf51b3
