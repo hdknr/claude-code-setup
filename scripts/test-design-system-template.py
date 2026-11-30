@@ -16,7 +16,7 @@
    上の流れか雛形の CI のどれかが通らない。壊さない写しで全部通る（陽性対照）。
 3. **写した元**（C3）——写した README に design-system・spec-loop の版（`plugin.json`）とコミットが入り、CI の定義の `ref` がそのコミットで、置き換えの印（`{{`）が残らない。
 4. **写すスクリプトの安全**（C3・C4）——写す先が空でない・写す先がリポジトリの木の中・プラグインに未コミットの変更があるときは 3 で何も書かない。原本とプラグインは写す前後で同じ。
-   大文字と小文字を区別しないファイルシステムでは、写す先を大文字小文字だけ違えて木の中を指しても 3。無視された（追跡していない）ファイルを写さない。置き換えない印が残る原本で 2・生成器が通らない原本で 4 になり、写す先を消す（在った空のディレクトリは空に戻す）。
+   無い要素の後ろの `..` で木の中に戻る書き方でも 3。大文字と小文字を区別しないファイルシステムでは、写す先を大文字小文字だけ違えて木の中を指しても 3。無視された（追跡していない）ファイルを写さない。置き換えない印が残る原本で 2・生成器が通らない原本で 4 になり、写す先を消す（在った空のディレクトリは空に戻す）。
 5. **雛形の CI**（C5）——写した雛形の `scripts/check-guide.py` が 0 で、雛形のリポジトリの作業ツリーと参照（タグ）を変えない。表の検査の違反で「検査」が、索引に効く列だけを変えて作り直さないと「生成物の鮮度」が落ち（出力でどちらが落ちたかを見る）、
    リンクを切ると 1——鮮度に効かない手で書く profile の切れたリンクで、層の表とリンクの段が落ちる。BOM の付いた `profile.csv` で 0。正本のディレクトリの行を spec-loop が受け付ける書き方（全角のコロン）で書いても 0、行が 2 本なら 2（spec-loop の `canon_dir` を読む）。
    git の hook の中（`GIT_INDEX_FILE` あり。stage していない変更と未追跡のファイルがある）で走らせても、作業ツリー・index・参照を変えず、`git fsck` が通る。
@@ -313,6 +313,11 @@ def refusals_with(edit=None) -> list[str]:
             r = export(src, inside, env)
             if r.returncode != 3 or inside.exists():
                 failures.append(f"写す先がリポジトリの木の中（{inside.relative_to(tmp)}）: {r.returncode}")
+        # 無い要素の後ろの `..` で木の中に戻る書き方（#1610 の狭いパス NP-1）——無い要素を作ってから `..` をたどると木の中になる
+        dotdot = tmp / "nowhere" / ".." / "src" / "dotdot-out"
+        r = export(src, dotdot, env)
+        if r.returncode != 3 or (src / "dotdot-out").exists() or (tmp / "nowhere").exists():
+            failures.append(f"写す先がリポジトリの木の中（無い要素の後ろの ..）: {r.returncode}")
         folded = Path(str(src).swapcase())
         if folded != src and folded.exists() and os.path.samefile(folded, src):  # 大文字と小文字を区別しないファイルシステム（macOS の既定）
             r = export(src, folded / "inside-out", env)
@@ -501,6 +506,7 @@ MUTANTS = [
     ("未コミットの変更を見ない", "    if dirty.stdout.strip():\n", "    if False:\n", "refusals"),
     ("リポジトリの木の中でも写す", "    if inside(dest, top):\n", "    if False:\n", "refusals"),
     ("木の中を書き方のまま比べる", "            if os.path.samefile(candidate, top):\n", "            if str(candidate) == str(top):\n", "refusals"),
+    ("木の中を .. を畳まずに比べる", "    here = dest.resolve()\n", "    here = dest.absolute()\n", "refusals"),
     ("追跡していないファイルも写す", 'listed = git("ls-files", "-z", "--", str(source), cwd=top)', 'listed = git("ls-files", "-z", "--cached", "--others", "--", str(source), cwd=top)', "refusals"),
     ("印の残りを見ない", "            if found:\n", "            if False:\n", "refusals"),
     ("止めたときに写す先を消さない", "        for child in list(dest.iterdir()):\n", "        for child in []:\n", "refusals"),

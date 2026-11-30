@@ -101,9 +101,10 @@ def tracked(top: Path, source: Path) -> list[Path] | None:
 
 
 def inside(dest: Path, top: Path) -> bool:
-    """`dest` がリポジトリの根 `top` か、その下か。実在するいちばん近い祖先から上を `os.path.samefile` で比べる——
+    """`dest` がリポジトリの根 `top` か、その下か。`..` とシンボリックリンクを畳んでから（`resolve()`。無い要素の `..` も畳む——
+    `mkdir(parents=True)` が無い要素を作ってから `..` をたどるのと同じ場所になる）、実在するいちばん近い祖先から上を `os.path.samefile` で比べる——
     大文字と小文字を区別しないファイルシステムで、書き方だけ違うパスを別の場所と読まない。"""
-    here = dest.absolute()
+    here = dest.resolve()
     while not here.exists() and here != here.parent:
         here = here.parent
     for candidate in (here, *here.resolve().parents):
