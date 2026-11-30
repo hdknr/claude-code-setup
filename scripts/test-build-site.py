@@ -39,6 +39,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import types
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -402,6 +403,49 @@ def s_profiles(script: str | None = None) -> list[str]:
     return failures
 
 
+SERIES_DECL = "profile のタグ: acme-ui ui-v"
+SERIES_READ = {"acme-ui": "ui-v"}
+# (名前, CLAUDE.md の本文, 期待)——Markdown で描くと見えない行の宣言は読まず、見える行の宣言は読む（#1687。描き方は CommonMark）
+SERIES_CASES = [
+    ("段落の途中で開くコメント", f"メモ <!--\n{SERIES_DECL}\n-->\n", {}),
+    ("リストの項目で開くコメント", f"- <!--\n  {SERIES_DECL}\n  -->\n", {}),
+    ("番号つきのリストの項目で開くコメント", f"1. <!--\n   {SERIES_DECL}\n   -->\n", {}),
+    ("リストの項目のコメントが空行をまたぐ", f"- <!--\n\n  {SERIES_DECL}\n  -->\n", {}),
+    ("閉じた後に同じ行で開き直すコメント", f"メモ <!-- a --> と <!--\n{SERIES_DECL}\n-->\n", {}),
+    ("行頭のコメントが空行をまたぐ", f"<!--\n\n{SERIES_DECL}\n-->\n", {}),
+    ("長さの揃わないバッククォートの後ろの <!--", f"メモ ``<!--` x\n{SERIES_DECL}\n-->\n", {}),
+    ("段落の続きの 4 文字の字下げ", f"メモ <!--\n    続き\n{SERIES_DECL}\n-->\n", {}),
+    # 陽性対照: 同じ <!-- でも、描くと見える行の宣言は読む
+    ("インラインコードの <!--（1 本）", f"メモ `<!--` は注釈\n{SERIES_DECL}\n-->\n", SERIES_READ),
+    ("インラインコードの <!--（2 本）", f"メモ ``<!--`` は注釈\n{SERIES_DECL}\n-->\n", SERIES_READ),
+    ("同じ行で閉じるコメント", f"メモ <!-- a -->\n{SERIES_DECL}\n", SERIES_READ),
+    ("段落の途中の <!-- が空行の前に閉じない", f"メモ <!-- x\n\n{SERIES_DECL}\n\n-->\n", SERIES_READ),
+    ("段落の途中の <!-- がどこでも閉じない", f"メモ <!-- x\n{SERIES_DECL}\n", SERIES_READ),
+    ("段落の途中の <!-- の後ろで見出しが段落を切る", f"メモ <!--\n# 見出し\n{SERIES_DECL}\n-->\n", SERIES_READ),
+    ("リストの項目が終わってコメントも終わる", f"- <!--\n\n{SERIES_DECL}\n", SERIES_READ),
+    ("閉じの --> がバッククォートの中（行頭のコメント）", f"<!-- 閉じは `-->`\n{SERIES_DECL}\n", SERIES_READ),
+    ("閉じの --> がバッククォートの中（段落の途中）", f"メモ <!-- 閉じは `-->`\n{SERIES_DECL}\n", SERIES_READ),
+    ("字下げのコードの中の <!--", f"例:\n\n    <!--\n{SERIES_DECL}\n-->\n", SERIES_READ),
+    ("エスケープした \\<!--", f"メモ \\<!-- は字面\n{SERIES_DECL}\n-->\n", SERIES_READ),
+    ("空のコメント <!-->", f"メモ <!--> x\n{SERIES_DECL}\n-->\n", SERIES_READ),
+]
+
+
+def s_series(script: str | None = None) -> list[str]:
+    """`Site.series()` を本文ごとに直に呼ぶ（#1687。頁を作る経路は s_profiles が見る）。"""
+    failures = []
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / TARGET
+        path.write_text(script if script is not None else (PLUGIN / "scripts" / TARGET).read_text(encoding="utf-8"), encoding="utf-8")
+        module = load(path, "build_site_series")
+        for label, body, expected in SERIES_CASES:
+            (Path(tmp) / "CLAUDE.md").write_text(body, encoding="utf-8")
+            got = module.Site.series(types.SimpleNamespace(src_root=Path(tmp)))
+            if got != expected:
+                failures.append(f"{label}: {got}（期待 {expected}）")
+    return failures
+
+
 def s_codes(script: str | None = None) -> list[str]:
     """終了コード（1・2・4）。"""
     failures = []
@@ -681,7 +725,7 @@ def real_mkdocs(mkdocs: str) -> int:
 # ---- 変異
 
 SCENARIOS = {"basic": s_basic, "three": s_three, "changes": s_changes, "at": s_at, "protect": s_protect, "profiles": s_profiles,
-             "codes": s_codes, "hook": s_hook, "anchors": s_anchors}
+             "series": s_series, "codes": s_codes, "hook": s_hook, "anchors": s_anchors}
 MUTATIONS = [
     ("変えた行に印を付けない", "        if status:\n            basis =", "        if False:\n            basis =", ["basic"]),
     ("v1 だけでも印を付ける", "        latest = self.diffs[self.n] if self.n > 1 else None", "        latest = self.diffs[self.n]", ["basic"]),
@@ -705,10 +749,16 @@ MUTATIONS = [
     ("見本のラベルで D- を外さない", "        label = self.clean(component.get(\"表示名\", \"\")) or name", "        label = component.get(\"表示名\", \"\").strip() or name", ["profiles"]),
     ("profile の入口の表で D- を外さない", "f\"[{esc(self.clean(layer))}]({rel(sub, page)})\"", "f\"[{esc(layer)}]({rel(sub, page)})\"", ["profiles"]),
     ("柵の長さを見ない", "and len(mark.group(1)) >= fence[1] and not mark.group(2).strip():", ":", ["profiles"]),
-    ("HTML コメントを飛ばさない", "            if opener >= 0 and \"-->\" not in bare[opener + 4:]:\n                comment = True", "            if False:\n                comment = True", ["profiles"]),
-    ("インラインコードの <!-- でもコメントを開く", "            bare = re.sub(r\"(`+)(?!`).*?(?<!`)\\1(?!`)\", \"\", line)", "            bare = line", ["profiles"]),
-    ("行頭の <!-- だけでコメントを開く（#1687）", "            opener = bare.rfind(\"<!--\")", "            opener = 0 if re.match(r\" {0,3}<!--\", bare) else -1", ["profiles"]),
-    ("最初の <!-- で閉じを見る（#1687）", "            opener = bare.rfind(\"<!--\")", "            opener = bare.find(\"<!--\")", ["profiles"]),
+    ("HTML コメントを飛ばさない", "                    comment = (\"block\", 0)", "                    pass", ["profiles"]),
+    ("インラインコードの <!-- でもコメントを開く", "            close = re.compile(rf\"(?<!`)`{{{run}}}(?!`)\").search(line, i + run)", "            close = None", ["series"]),
+    ("行頭の <!-- だけでコメントを開く（#1687）", "                    for j in range(i + 1, len(lines)):", "                    for j in []:", ["series"]),
+    ("最初の <!-- で閉じを見る（#1687）", "            i = end + 3", "            return i", ["series"]),
+    ("段落の終わりを見ずにコメントを開く（#1687）", "                        if not lines[j].strip() or re.match(", "                        if False and re.match(", ["series"]),
+    ("リストの項目の終わりでコメントを閉じない（#1687）", "                if kind == \"item\" and line.strip() and", "                if False and", ["series"]),
+    ("リストの項目のコメントを段落の途中と読む（#1687）", "                elif item and opener == item.end():", "                elif False:", ["series"]),
+    ("コメントの中のバッククォートをコードと読む（#1687）", "            end = line.find(\"-->\", i + 2)", "            end = re.sub(r\"`[^`]*`\", lambda x: \" \" * len(x.group()), line).find(\"-->\", i + 2)", ["series"]),
+    ("エスケープを見ない（#1687）", "        if line[i] == \"\\\\\" and i + 1 < len(line)", "        if False and i + 1 < len(line)", ["series"]),
+    ("字下げのコードでもコメントを開く（#1687）", "            if not para and len(line) - len(line.lstrip(\" \")) >= 4:", "            if False:", ["series"]),
     ("--at でも作業ツリーの CLAUDE.md を読む", "    if not at:  # --at では", "    if True:  # --at では", ["at"]),
     ("違反でも作る", "        if code == 1:\n            raise Stop(1,", "        if code == 99:\n            raise Stop(1,", ["codes"]),
 ]

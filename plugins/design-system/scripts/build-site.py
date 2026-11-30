@@ -44,7 +44,7 @@ usage: python3 build-site.py <正本のディレクトリ> [--at <参照>] [--do
 | **前回のレビュー会の時点からの差分の印** | 前の版からの差分だけを付ける（Issue 本文の括弧の形は受入基準に無い） |
 | **MkDocs の 1.6 のほかの版での `File` の作り方** | 確かめたのは 1.6 だけ（`File(src_uri, src_dir, dest_dir, use_directory_urls)`・`File.generated`） |
 | **検索が `file://` で効くか** | ガイドの `mkdocs.yml` のテーマとプラグインが決める。実測は `references/outputs.md` |
-| **`CLAUDE.md` の系列の宣言を読むときの、行をまたぐインラインコードと、コメントを閉じた行の後ろで開き直すコメント** | 宣言を読む前に外すのは、コードフェンスの中・閉じていない `<!--` から `-->` までの行・同じ行の中で閉じるインラインコードだけ（#1687）。閉じの `-->` を含む行はコメントの中として読み飛ばす |
+| **`CLAUDE.md` の系列の宣言を読むときの、CommonMark の細部**（行をまたぐインラインコード・コメントを閉じた行の後ろで開き直すコメント・空行と見出しと柵のほかで段落が切れる形・引用の入れ物の終わり・リストの項目の中の字下げのコード） | 見えない行として外すのは、コードフェンス・行頭とリストの項目の頭で開く HTML コメント（`-->` まで。項目のものは項目が終わるまで）・段落の途中で開いて同じ段落（空行・見出し・柵の前）で閉じるコメント・段落の後でない 4 文字以上の字下げの行だけ（#1687）。閉じの `-->` を含む行はコメントの中として読み飛ばす |
 | **頁の見た目**（テーマ・描画キットの部品の形） | 描画キットは参照の実装で、表の色・枠・影・文字の組をそのまま当てるだけ |
 """
 
@@ -63,6 +63,7 @@ import os
 import posixpath
 import re
 import shutil
+import string
 import subprocess
 import sys
 import tarfile
@@ -182,6 +183,27 @@ def missing_anchors(checks: list[tuple[str, str, str, str]], pages: dict[str, st
 
 
 # ---- 頁を作る
+
+def unclosed_comment(line: str) -> int | None:
+    """行の中で閉じていない `<!--` の位置（無ければ None）。CommonMark の読み方で、インラインコード（同じ長さのバッククォートの対。
+    対の無いバッククォートは文字）とバックスラッシュでエスケープした文字の中の `<!--` は開かず、コメントの中のバッククォートはコードでない（#1687）。"""
+    i = 0
+    while i < len(line):
+        if line[i] == "\\" and i + 1 < len(line) and line[i + 1] in string.punctuation:
+            i += 2
+        elif line[i] == "`":
+            run = len(line) - i - len(line[i:].lstrip("`"))
+            close = re.compile(rf"(?<!`)`{{{run}}}(?!`)").search(line, i + run)
+            i = close.end() if close else i + run
+        elif line.startswith("<!--", i):
+            end = line.find("-->", i + 2)  # `<!-->`・`<!--->` も閉じたコメント（CommonMark 0.31）
+            if end < 0:
+                return i
+            i = end + 3
+        else:
+            i += 1
+    return None
+
 
 class Site:
     def __init__(self, chk, checker, builder, dv, vm, ep, *, root: Path, src_root: Path, canon: Path, at: tuple[str, str] | None,
@@ -543,28 +565,58 @@ class Site:
             text = (self.src_root / "CLAUDE.md").read_text(encoding="utf-8-sig")
         except (OSError, UnicodeDecodeError):
             return found
+        lines = text.splitlines()
         fence: tuple[str, int] | None = None
-        comment = False
-        for line in text.splitlines():
+        # コメントの中にいる間の終わり方（#1687）: ("block", 0) は `-->` を含む行まで（空行をまたぐ）、("item", 字下げ) はそれに加えて
+        # リストの項目が終わる（字下げの浅い行）前まで、("upto", 行) は段落の途中で開いたコメントの閉じの行まで
+        comment: tuple[str, int] | None = None
+        para = False  # 前の行が段落の行か（4 文字以上の字下げを字下げのコードと読むかを決める）
+        for i, line in enumerate(lines):
+            if comment is not None:
+                kind, n = comment
+                if kind == "upto":
+                    if i == n:
+                        comment = None
+                    continue  # 段落の途中で開いた HTML コメントの中の例は宣言でない
+                if kind == "item" and line.strip() and len(line) - len(line.lstrip(" ")) < n:
+                    comment = None  # リストの項目が終わってコメントも終わった——この行は外の行として下で読む
+                else:
+                    if "-->" in line:
+                        comment = None
+                    continue  # HTML コメントの中の例も宣言でない
             mark = re.match(r" {0,3}(`{3,}|~{3,})(.*)$", line)
-            if fence is None and not comment and mark and not (mark.group(1)[0] == "`" and "`" in mark.group(2)):
-                fence = (mark.group(1)[0], len(mark.group(1)))
+            if fence is None and mark and not (mark.group(1)[0] == "`" and "`" in mark.group(2)):
+                fence, para = (mark.group(1)[0], len(mark.group(1))), False
                 continue
             if fence is not None:
                 # 閉じは同じ文字・開きの長さ以上・情報文字列なし（CommonMark）。中の短い柵や情報文字列つきの行では閉じない
                 if mark and mark.group(1)[0] == fence[0] and len(mark.group(1)) >= fence[1] and not mark.group(2).strip():
                     fence = None
                 continue  # コードフェンスの中の例は宣言でない
-            if comment:
-                comment = "-->" not in line
-                continue  # HTML コメントの中の例も宣言でない
-            # インラインコード（同じ長さのバッククォートで囲んだ範囲）を外した後に、閉じていない `<!--` が残ればコメントを開く——
-            # 行頭に限らない（段落の行・リストの項目の途中で開いて次の行へ続くコメントも。#1687）。コメントは入れ子にならないので最後の `<!--` で見る
-            bare = re.sub(r"(`+)(?!`).*?(?<!`)\1(?!`)", "", line)
-            opener = bare.rfind("<!--")
-            if opener >= 0 and "-->" not in bare[opener + 4:]:
-                comment = True
+            if not line.strip():
+                para = False
                 continue
+            if not para and len(line) - len(line.lstrip(" ")) >= 4:
+                continue  # 字下げのコードの中の `<!--` はコメントを開かない（4 文字以上の字下げは宣言の形にも当たらない）
+            opener = unclosed_comment(line)
+            if opener is not None:
+                item = re.match(r" {0,3}(?:[-*+]|[0-9]{1,9}[.)]) +(?=<!--)", line)
+                if re.match(r" {0,3}<!--", line) and opener == len(line) - len(line.lstrip(" ")):
+                    comment = ("block", 0)  # HTML のブロック（行頭で開く）: 空行をまたいでも `-->` まで（CommonMark）
+                elif item and opener == item.end():
+                    comment = ("item", item.end())  # リストの項目の頭で開く HTML のブロック: `-->` か、項目が終わるまで
+                else:
+                    # 段落の途中で開いたコメント: 同じ段落（空行・見出し・柵の前）に `-->` があるときだけ、その行まで。
+                    # 無ければ `<!--` は文字のまま描かれ、後ろの行は見える
+                    for j in range(i + 1, len(lines)):
+                        if not lines[j].strip() or re.match(r" {0,3}(#{1,6}(\s|$)|`{3,}|~{3,})", lines[j]):
+                            break
+                        if "-->" in lines[j]:
+                            comment = ("upto", j)
+                            break
+                para = True
+                continue
+            para = not re.match(r" {0,3}#{1,6}(\s|$)", line)
             m = re.fullmatch(rf" {{0,3}}{re.escape(TAG_SERIES_KEY)}\s*(\S+)\s+(\S+)\s*", line)
             if m:
                 found[m.group(1)] = m.group(2)
