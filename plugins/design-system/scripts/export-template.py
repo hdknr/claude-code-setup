@@ -6,7 +6,8 @@ usage: python3 export-template.py <写す先>
 **決まりの正は `references/template.md`（原本の置き場所・名前を直すファイル・置き換える印・写すときに作るもの・公開の手順）である**
 （このプラグインの中にある）。下の定数はその写しで、**写しがずれていないかは、このプラグインを置いているリポジトリの `scripts/test-design-system-template.py` が突き合わせる。**
 
-- 原本を写す先に写し、リポジトリの中で効いてしまうので別の名前で置いたファイル（`RENAMES`）を本来の名前に直す。
+- 原本のうち git が追跡しているファイルだけを写す先に写し（無視されたファイルは写さない——写した元のコミットに無いものを入れない）、
+  リポジトリの中で効いてしまうので別の名前で置いたファイル（`RENAMES`）を本来の名前に直す。
 - 写した元——design-system と spec-loop の版（`.claude-plugin/plugin.json`）と、プラグインを置いたリポジトリのコミット——を、
   README の `{{写した元}}` と CI の定義の `{{写した元のコミット}}` に書く。
 - 写すときに作るもの: MkDocs のフック（このプラグインの `templates/mkdocs/design_system_pages.py` を `hooks/` に写す）と、
@@ -17,13 +18,15 @@ usage: python3 export-template.py <写す先>
 
 - 0: 写した
 - 2: 引数の誤り・原本が無い・読めない
-- 3: 写せない——写す先が空でない（ファイルかシンボリックリンクがある）・プラグインを置いたリポジトリが git でない・
+- 3: 写せない——写す先が空でない（ファイルかシンボリックリンクがある）・写す先がプラグインを置いたリポジトリの木の中・プラグインを置いたリポジトリが git でない・
   design-system か spec-loop のプラグインに未コミットの変更がある（写した元のコミットが中身を表さない）
 - 4: 写した先で生成器が通らなかった（生成器の終了コードと出力を出す）——写す先は消す
 
 **守ること**:
 
 - 写す先が空でなければ、何も書かない（3）。写す先が無ければ作る
+- 写す先の実体（シンボリックリンクをたどった先）がプラグインを置いたリポジトリの木の中なら、何も書かない（3）——原本やプラグインの中に写しを置かない
+- 写すのは原本のうち git が追跡しているファイルだけ（`git ls-files`）
 - 原本とプラグインのどのファイルも書き換えない（生成器は写した先でだけ走らせ、`__pycache__` も書かない）
 - 写した元を書けない（git でない・未コミットの変更がある）なら、何も書かない（3）——写した元の無い写しを作らない
 - 写した先に置き換えの印（`{{` と `}}` で囲んだ名前）を残さない——残れば 2 で止め、写す先を消す
@@ -89,6 +92,14 @@ def source_commit(spec_loop: Path) -> tuple[str | None, str]:
     return head.stdout.strip(), ""
 
 
+def tracked(top: Path, source: Path) -> list[Path] | None:
+    """原本のうち git が追跡しているファイル（`source` からの相対）。読めなければ None。"""
+    listed = git("ls-files", "-z", "--", str(source), cwd=top)
+    if listed.returncode != 0:
+        return None
+    return sorted((top / rel).relative_to(source) for rel in listed.stdout.split("\0") if rel)
+
+
 def target_of(rel: Path) -> Path:
     parts = list(rel.parts)
     parts[0] = RENAMES.get(parts[0], parts[0])
@@ -115,6 +126,15 @@ def main(argv: list[str]) -> int:
     if commit is None:
         print(f"写した元を書けない——何も書かない: {reason}", file=sys.stderr)
         return 3
+    top = Path(git("rev-parse", "--show-toplevel", cwd=PLUGIN_ROOT).stdout.strip()).resolve()
+    real = dest.resolve()
+    if real == top or top in real.parents:
+        print(f"写す先がプラグインを置いたリポジトリの木の中——何も書かない: {dest}（{top}）", file=sys.stderr)
+        return 3
+    files = tracked(top, source.resolve())
+    if not files:
+        print(f"原本の追跡しているファイルを並べられない: {source}", file=sys.stderr)
+        return 2
     try:
         versions = (plugin_version(PLUGIN_ROOT), plugin_version(spec_loop))
     except (OSError, ValueError, KeyError) as e:
@@ -133,10 +153,9 @@ def main(argv: list[str]) -> int:
             dest.rmdir()
         return code
 
-    for path in sorted(source.rglob("*")):
-        if path.is_dir() or path.name == ".DS_Store" or "__pycache__" in path.parts:
-            continue
-        target = dest / target_of(path.relative_to(source))
+    for rel in files:
+        path = source / rel
+        target = dest / target_of(rel)
         target.parent.mkdir(parents=True, exist_ok=True)
         data = path.read_bytes()
         try:

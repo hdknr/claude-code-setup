@@ -8,18 +8,20 @@ claude-code-setup の design-system と spec-loop のプラグインを使って
 1. デザインシステムの検査（design-system の `check-design-system.py`）——違反（1）なら通らない。未決定の印と必須の欄の空（3）は通す（作業中の版にはふつうに残る）。
 2. 生成物の鮮度（design-system の `build-outputs.py --check`）——表から作り直した索引・トークン・描画キットと、コミットしたものが同じか。
 3. `spec-profile/` の下の各 profile の層の表とリンク（spec-loop の `external-profile.py check`）——`profile.csv` に並べた層ごとに、
-   形式の版がその版の範囲（`<版>` 以上 `<版の整数部 + 1>` 未満）にあることと、層の表の形と、リンクの指すファイルが在ること。
+   形式の版が数として読めることと、層の表の形と、リンクの指すファイルが在ること。**形式の版がどの範囲なら受け付けられるかは見ない**——
+   範囲は読み手（screen-spec など）が決め、ここでは分からない。デザインシステムの索引の形は 2 の `--check` が見る。
    作業ツリーの今の中身（追跡しているファイルと、無視していない未追跡のファイル）を一時のリポジトリに写してタグを付けて読む——
    **このリポジトリの作業ツリーとタグには触らない**。
 
+正本のディレクトリの名前は、取得した spec-loop の `merge-versions.py` の `canon_dir` で `CLAUDE.md` から決める（読み方を写さない）。
 サイトはビルドもデプロイもしない。標準ライブラリと git だけを使う。
 
-終了コード: 0 通る・1 通らない・2 引数の誤り（道具が見つからない・リポジトリの根でない）。
+終了コード: 0 通る・1 通らない・2 引数の誤り（道具が見つからない・リポジトリの根でない・正本のディレクトリの名前を決められない）。
 """
 from __future__ import annotations
 
 import csv
-import re
+import importlib.util
 import shutil
 import subprocess
 import sys
@@ -27,22 +29,16 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CANON_LINE = re.compile(r"^正本のディレクトリ:\s*(\S+)\s*$")
-CANON_DEFAULT = "docs"
 TAG = "guide-check"
 REPO = "local/guide"
 
 
-def canon_name() -> str:
-    try:
-        text = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
-    except OSError:
-        return CANON_DEFAULT
-    for line in text.splitlines():
-        m = CANON_LINE.match(line)
-        if m:
-            return m.group(1)
-    return CANON_DEFAULT
+def canon_name(spec_loop: Path) -> str:
+    """spec-loop の `merge-versions.py` の `canon_dir` を読み込んで呼ぶ（決められなければ `CanonDirError`）。"""
+    spec = importlib.util.spec_from_file_location("spec_loop_merge_versions", spec_loop / "scripts" / "merge-versions.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.canon_dir(ROOT)
 
 
 def run(label: str, argv: list[str], ok: tuple[int, ...] = (0,)) -> bool:
@@ -61,7 +57,8 @@ def git(repo: Path, *args: str) -> subprocess.CompletedProcess:
 
 
 def layers(profile_csv: Path) -> list[str]:
-    """`profile.csv` の層ごとに `<層>=<版>,<上限>`。読めない行は版をそのまま渡し、spec-loop の検査に止めさせる。"""
+    """`profile.csv` の層ごとに `<層>=<版>,<上限>`——範囲は書いてある版を必ず含む（範囲を見ないため。docstring の 3）。
+    読めない行は版をそのまま渡し、spec-loop の検査に止めさせる。"""
     out = []
     with profile_csv.open(encoding="utf-8", newline="") as f:
         for row in csv.DictReader(f):
@@ -112,14 +109,20 @@ def main(argv: list[str]) -> int:
         return 2
     tools = Path(argv[0]).resolve()
     design, spec_loop = tools / "plugins" / "design-system", tools / "plugins" / "spec-loop"
-    for need in (design / "scripts" / "check-design-system.py", design / "scripts" / "build-outputs.py", spec_loop / "scripts" / "external-profile.py"):
+    for need in (design / "scripts" / "check-design-system.py", design / "scripts" / "build-outputs.py", spec_loop / "scripts" / "external-profile.py",
+                 spec_loop / "scripts" / "merge-versions.py"):
         if not need.is_file():
             print(f"道具が見つからない: {need}", file=sys.stderr)
             return 2
     if not (ROOT / ".git").exists():
         print(f"git のリポジトリの根でない: {ROOT}", file=sys.stderr)
         return 2
-    canon = ROOT / canon_name()
+    sys.dont_write_bytecode = True
+    try:
+        canon = ROOT / canon_name(spec_loop)
+    except Exception as e:  # noqa: BLE001 —— spec-loop の CanonDirError（と読み込めない merge-versions.py）
+        print(f"正本のディレクトリの名前を決められない: {e}", file=sys.stderr)
+        return 2
     common = ["--spec-loop", str(spec_loop)]
     passed = run("デザインシステムの検査", [sys.executable, str(design / "scripts" / "check-design-system.py"), str(canon), *common], ok=(0, 3))
     passed &= run("生成物の鮮度", [sys.executable, str(design / "scripts" / "build-outputs.py"), str(canon), "--check", *common])

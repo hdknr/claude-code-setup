@@ -78,5 +78,5 @@ scripts/check-guide.py            # 雛形の CI が呼ぶ検査
 
 ## サイト
 
-`pip install -r requirements.txt` の後に `mkdocs serve` で手元に開けます（design-system のプラグインが入っていれば、デザインシステムの頁が差し込まれます）。
+`pip install mkdocs-material` の後に `mkdocs serve` で手元に開けます（MkDocs 1.6.1・Material 9.7.1 で確かめた形です）（design-system のプラグインが入っていれば、デザインシステムの頁が差し込まれます）。
 `mkdocs gh-deploy` では既定でデザインシステムの頁を差し込みません。サイトを公開するかは、リポジトリの持ち主が選んでください。

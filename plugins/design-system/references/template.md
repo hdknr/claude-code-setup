@@ -15,7 +15,7 @@
 | `README.md` | 何のリポジトリか・写した元（下の「置き換える印」）・非公開のリポジトリで始める手順（「Use this template」で Private）・始め方・案件から名指す行 |
 | `CLAUDE.guide.md` | ガイドの `CLAUDE.md`——`正本のディレクトリ: design-system` の行（`references/spec-loop.md` の「spec-loop に要る口」の 5） |
 | `design-system/v1/` | デザインシステムの正本——共有と内部の Q&A 表、設定・5 つの表・散文（原則・部品とパターンの頁）の例。設定の `名前` は `example-ds` |
-| `docs/index.md`・`mkdocs.yml`・`requirements.txt` | ガイドの文書の骨組み（原則・部品・パターン・文言のルールの見出し）とサイトの設定（`references/outputs.md` の「見出しの id」の `toc`・`use_directory_urls: false`・フック）。デプロイの設定は置かない |
+| `docs/index.md`・`mkdocs.yml` | ガイドの文書の骨組み（原則・部品・パターン・文言のルールの見出し）とサイトの設定（`references/outputs.md` の「見出しの id」の `toc`・`use_directory_urls: false`・フック）。デプロイの設定は置かない。依存の定義（`requirements.txt` など）も置かない——README が入れ方を書く |
 | `templates/guide/scripts/check-guide.py`（写した先では `scripts/` の下） | 雛形の CI が呼ぶ検査（下の「雛形の CI」） |
 | `github/workflows/check.yml` | 雛形の CI |
 | `gitignore` | `site/`・`build/`・CI が道具を取得する場所 |
@@ -44,6 +44,7 @@
 | `{{写した元のコミット}}` | プラグインを置いたリポジトリの HEAD のコミット | `github/workflows/check.yml`（CI が道具を取得する `ref`） |
 
 - 版は各プラグインの `.claude-plugin/plugin.json` から、コミットは git から読む。**design-system か spec-loop に未コミットの変更があれば写さない**（コミットが中身を表さない）。
+  写すのは原本のうち **git が追跡しているファイルだけ**——無視されたファイル（`.venv/` など）は写さない（写した元のコミットに無いものを入れない）。
 - 写した先に印（`{{` と `}}` で囲んだ名前）が残れば止める。
 
 ## 写すときに作るもの
@@ -97,8 +98,11 @@ git commit -m "写し直す（写した元: design-system <版>・コミット <
 | --- | --- |
 | design-system の `check-design-system.py` | 違反（1）。未決定の印と必須の欄の空（3）は通す——作業中の版にはふつうに残る |
 | design-system の `build-outputs.py --check` | 生成物が表から作るものと違う・無い |
-| spec-loop の `external-profile.py check`——`spec-profile/` の下の各 profile の `profile.csv` に並べた層ごとに、形式の版がその版の範囲（`<版>` 以上 `<版の整数部 + 1>` 未満）・層の表の形・リンクの指すファイル | 形が違う・リンクが切れている |
+| spec-loop の `external-profile.py check`——`spec-profile/` の下の各 profile の `profile.csv` に並べた層ごとに、形式の版が数として読めること・層の表の形・リンクの指すファイル | 形が違う・リンクが切れている |
 
+- **形式の版がどの範囲なら受け付けられるかは見ない**——範囲は読み手（screen-spec など）が決め、雛形の CI からは分からない。デザインシステムの索引の形は生成器の `--check` が見る（生成器の形のまま）。
+  手で書く profile の版の範囲は、読み手の検査（案件の screen-spec など）で初めて分かる。
+- 正本のディレクトリの名前は、取得した spec-loop の `merge-versions.py` の `canon_dir` で決める（読み方を写さない）。
 - 層の表とリンクは、作業ツリーの今の中身（追跡しているファイルと、無視していない未追跡のファイル）を一時のリポジトリに写し、そこでタグを付けて読む——**雛形のリポジトリの作業ツリーとタグを変えない**。
 - 手で書く profile（UI プロファイル・基盤の profile）を足したら、同じ CI がその層の表とリンクも当てる（`references/tree.md` の「ガイドラインとして一括で渡す」）。
 - 道具の版を上げるのは、CI の定義の `ref` を新しいコミットにすること（雛形を写し直したときの `ref` を参考にする）。

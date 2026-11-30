@@ -15,8 +15,10 @@
 2. **形式を壊すと赤**（C2）——原本の表の列（索引の列になる）・写した索引の列・索引の形式の版・読み手の受け付ける形式の版・リンクの切れのどれでも、
    上の流れか雛形の CI のどれかが通らない。壊さない写しで全部通る（陽性対照）。
 3. **写した元**（C3）——写した README に design-system・spec-loop の版（`plugin.json`）とコミットが入り、CI の定義の `ref` がそのコミットで、置き換えの印（`{{`）が残らない。
-4. **写すスクリプトの安全**（C4）——写す先が空でない・プラグインに未コミットの変更があるときは 3 で何も書かない。原本とプラグインは写す前後で同じ。
-5. **雛形の CI**（C5）——写した雛形の `scripts/check-guide.py` が 0 で、雛形のリポジトリの作業ツリーと参照（タグ）を変えない。生成物を古くすると・リンクを切ると 1。
+4. **写すスクリプトの安全**（C3・C4）——写す先が空でない・写す先がリポジトリの木の中・プラグインに未コミットの変更があるときは 3 で何も書かない。原本とプラグインは写す前後で同じ。
+   無視された（追跡していない）ファイルを写さない。置き換えない印が残る原本で 2・生成器が通らない原本で 4 になり、写す先を消す（在った空のディレクトリは空に戻す）。
+5. **雛形の CI**（C5）——写した雛形の `scripts/check-guide.py` が 0 で、雛形のリポジトリの作業ツリーと参照（タグ）を変えない。表の検査の違反で「検査」が、索引に効く列だけを変えて作り直さないと「生成物の鮮度」が落ち（出力でどちらが落ちたかを見る）、
+   リンクを切ると 1。正本のディレクトリの行を spec-loop が受け付ける書き方（全角のコロン）で書いても 0、行が 2 本なら 2（spec-loop の `canon_dir` を読む）。
 6. **非公開が既定**（C6）——CI の定義にデプロイ（`deploy`・`pages`）が無く、README の始め方が非公開（`Private`）のリポジトリを作る。
 7. **本体の定数が `references/template.md` と一致する**——原本の置き場所・名前を直すファイル・置き換える印・写すときに作るもの（崩すと不一致になる陽性対照つき）。
 8. **変異テスト**——写すスクリプトを 1 箇所ずつ壊し、名指しした検査が落ちること（変異ごとに、壊す箇所が本体にちょうど 1 回現れることを先に確かめる）。
@@ -169,7 +171,7 @@ def pipeline(src_edit=None, out_edit=None, component: str = "TextField") -> tupl
         publish(out, env, out_edit)
         before = (git(out, env, "status", "--porcelain").stdout, git(out, env, "for-each-ref").stdout, snapshot(out))
         code, text = guide_check(src, out, env)
-        seen["guide"] = code
+        seen["guide"], seen["guide_text"] = code, text
         after = (git(out, env, "status", "--porcelain").stdout, git(out, env, "for-each-ref").stdout, snapshot(out))
         problems = []
         if code != 0:
@@ -259,54 +261,125 @@ def test_breaks() -> list[str]:
     return failures
 
 
-# ---- 4: 写すスクリプトの安全（C4）
+# ---- 4: 写すスクリプトの安全（C3・C4）
+
+IGNORED = "design-system/templates/guide/.venv/pyvenv.cfg"
 
 
-def test_refusals() -> list[str]:
+def add_ignored(p: Path) -> None:
+    """無視されたファイル（git status に出ない）を原本の下に置く——追跡していないので写らないこと。"""
+    (p.parent / ".gitignore").write_text(".venv/\n", encoding="utf-8")
+    (p / IGNORED).parent.mkdir(parents=True)
+    (p / IGNORED).write_text("home = /usr\n", encoding="utf-8")
+
+
+def add_leftover(p: Path) -> None:
+    """置き換えない印を持つファイルを原本に置く——写すスクリプトが 2 で止め、写す先を消すこと。"""
+    (p / "design-system/templates/guide/docs/extra.md").write_text("# 残る印\n\n{{未知の印}}\n", encoding="utf-8")
+
+
+def refusals_with(edit=None) -> list[str]:
+    """写すスクリプトの安全を、`edit` で壊した（か壊さない）写しに当てる。通らなかったものを返す。"""
     failures: list[str] = []
     with tempfile.TemporaryDirectory(prefix=TMP_PREFIX) as d:
         tmp = Path(d)
         env = clean_env(tmp / "home")
         (tmp / "home").mkdir()
-        src = stage(tmp, env)
+
+        def both(p: Path) -> None:
+            add_ignored(p)
+            if edit is not None:
+                edit(p)
+        src = stage(tmp, env, both)
+        if git(src, env, "status", "--porcelain").stdout.strip():
+            return ["試料: 無視されたファイルが git status に出る（試料が判別しない）"]
         plugins_before = snapshot(src / "plugins")
         busy = tmp / "busy"
         busy.mkdir()
         (busy / "keep.txt").write_text("手で置いた\n", encoding="utf-8")
         r = export(src, busy, env)
         if r.returncode != 3 or sorted(p.name for p in busy.iterdir()) != ["keep.txt"]:
-            failures.append(f"写す先が空でないのに 3 で止まらない・書いた: {r.returncode} {sorted(p.name for p in busy.iterdir())}")
+            failures.append(f"写す先が空でない: {r.returncode} {sorted(p.name for p in busy.iterdir())}")
+        for inside in (src / "plugins" / "design-system" / "templates" / "guide" / "out", src / "out"):
+            r = export(src, inside, env)
+            if r.returncode != 3 or inside.exists():
+                failures.append(f"写す先がリポジトリの木の中（{inside.relative_to(tmp)}）: {r.returncode}")
+        r = export(src, tmp / "ok-out", env)
+        if r.returncode != 0:
+            failures.append(f"陽性対照（空の写す先）: {r.returncode} {(r.stdout + r.stderr)[-300:]}")
+        elif (tmp / "ok-out" / IGNORED.replace("design-system/templates/guide/", "")).exists():
+            failures.append("無視された（追跡していない）ファイルを写した")
+        if snapshot(src / "plugins") != plugins_before:
+            failures.append("写す前後でプラグイン（原本を含む）が変わった")
         (src / "plugins" / "spec-loop" / "scripts" / "dirty.txt").write_text("x\n", encoding="utf-8")
         r = export(src, tmp / "dirty-out", env)
         if r.returncode != 3 or (tmp / "dirty-out").exists():
-            failures.append(f"未コミットの変更があるのに 3 で止まらない・書いた: {r.returncode} {(r.stdout + r.stderr)[-300:]}")
-        (src / "plugins" / "spec-loop" / "scripts" / "dirty.txt").unlink()
-        r = export(src, tmp / "ok-out", env)
-        if r.returncode != 0:
-            failures.append(f"陽性対照（空の写す先）で写せない: {r.returncode} {(r.stdout + r.stderr)[-300:]}")
-        if snapshot(src / "plugins") != plugins_before:
-            failures.append("写す前後でプラグイン（原本を含む）が変わった")
-        # git でない場所のプラグインからは写さない
+            failures.append(f"未コミットの変更: {r.returncode} {(r.stdout + r.stderr)[-300:]}")
+    # 置き換えない印が残る原本・生成器が通らない原本: 止めて、写す先を消す
+    for name, extra, code in (("置き換えない印", add_leftover, 2), ("生成器が通らない", lambda p: BREAKS[0][1](p), 4)):
+        with tempfile.TemporaryDirectory(prefix=TMP_PREFIX) as d:
+            tmp = Path(d)
+            env = clean_env(tmp / "home")
+            (tmp / "home").mkdir()
+
+            def both2(p: Path, extra=extra) -> None:
+                extra(p)
+                if edit is not None:
+                    edit(p)
+            src = stage(tmp, env, both2)
+            r = export(src, tmp / "out", env)
+            if r.returncode != code or (tmp / "out").exists():
+                failures.append(f"{name}: 終了コード {r.returncode}（期待 {code}）・写す先が{'残った' if (tmp / 'out').exists() else '無い'}")
+            kept = tmp / "kept"
+            kept.mkdir()  # 在った空のディレクトリは、消さずに空に戻す
+            r = export(src, kept, env)
+            if r.returncode != code or not kept.is_dir() or any(kept.iterdir()):
+                failures.append(f"{name}（在った空の写す先）: 終了コード {r.returncode}・写す先が空に戻っていない")
+    return failures
+
+
+def test_refusals() -> list[str]:
+    failures = refusals_with()
+    print("  写すスクリプトの安全: 空でない写す先・リポジトリの木の中・未コミットの変更で 3、無視されたファイルを写さない、印の残り（2）・生成器の失敗（4）で写す先を消す")
+    with tempfile.TemporaryDirectory(prefix=TMP_PREFIX) as d:
+        tmp = Path(d)
+        env = clean_env(tmp / "home")
+        (tmp / "home").mkdir()
+        src = stage(tmp, env)
         loose = tmp / "loose"
         shutil.copytree(src / "plugins", loose / "plugins")
         r = py(loose / "plugins" / "design-system" / "scripts" / TARGET, [str(tmp / "loose-out")], env)
         if r.returncode != 3 or (tmp / "loose-out").exists():
             failures.append(f"git でない場所から写した: {r.returncode}")
-    print("  写すスクリプトの安全: 空でない写す先・未コミットの変更・git でない場所で 3、空の写す先で 0")
     return failures
 
 
-# ---- 5: 雛形の CI が生成物の古さを見る
+# ---- 5: 雛形の CI が検査の違反・生成物の古さ・正本のディレクトリの名前を見る（C5）
 
 
-def test_stale() -> list[str]:
-    def stale(o: Path) -> None:
-        replace_in(o / "design-system" / "v1" / "requirements" / "design" / "data" / "components.csv", ",ボタン,ボタン,操作を起こす,", ",ボタンの部品,ボタン,操作を起こす,")
-    problems, seen = pipeline(out_edit=stale)
-    if seen.get("guide") != 1:
-        return [f"表を変えて生成物を作り直さない写しで、雛形の CI が 1 でない: {seen.get('guide')}"]
-    print("  雛形の CI: 表を変えて生成物を作り直さないと 1")
-    return []
+def test_guide_ci() -> list[str]:
+    failures: list[str] = []
+    cases = [
+        # 索引に効く列（表示名）だけを変え、生成物を作り直さない——検査は通り、鮮度だけが落ちる
+        ("生成物が古い", lambda o: replace_in(o / "design-system/v1/requirements/design/data/components.csv", "CMP-001,Button,ボタン,", "CMP-001,Button,押すボタン,"),
+         1, ["[OK] デザインシステムの検査", "[NG] 生成物の鮮度", "古い"]),
+        # 表の検査の違反（項目の種類が語彙の外）——検査が落ちる
+        ("検査の違反", lambda o: replace_in(o / "design-system/v1/requirements/design/data/components.csv", ",ボタン,ボタン,操作を起こす,", ",ボタン,押すもの,操作を起こす,"),
+         1, ["[NG] デザインシステムの検査"]),
+        # spec-loop が受け付ける書き方の CLAUDE.md（全角のコロン）——通る
+        ("全角のコロンの CLAUDE.md", lambda o: replace_in(o / "CLAUDE.md", "正本のディレクトリ: design-system", "正本のディレクトリ：design-system"),
+         0, ["[OK] 生成物の鮮度"]),
+        # 陽性対照: 正本のディレクトリの行が 2 本——spec-loop の canon_dir が決められず 2
+        ("正本のディレクトリの行が 2 本", lambda o: replace_in(o / "CLAUDE.md", "正本のディレクトリ: design-system", "正本のディレクトリ: design-system\n\n正本のディレクトリ: docs"),
+         2, ["正本のディレクトリの名前を決められない"]),
+    ]
+    for name, edit, code, needles in cases:
+        _, seen = pipeline(out_edit=edit)
+        text = seen.get("guide_text", "")
+        if seen.get("guide") != code or any(n not in text for n in needles):
+            failures.append(f"雛形の CI（{name}）: 終了コード {seen.get('guide')}（期待 {code}）{text[-400:]}")
+    print(f"  雛形の CI: {len(cases)} 通り（生成物が古い・検査の違反・全角のコロン・行が 2 本）")
+    return failures
 
 
 # ---- 7: 本体の定数と原本
@@ -357,11 +430,15 @@ MUTANTS = [
     ("写した元を書かない", ".replace(SOURCE_MARK, stamp)", "", "good"),
     ("コミットを書かない", ".replace(COMMIT_MARK, commit)", "", "good"),
     ("フックを写さない", "    shutil.copyfile(PLUGIN_ROOT / HOOK_SOURCE, hook)\n", "", "good"),
+    ("生成器を呼ばない", 'str(PLUGIN_ROOT / "scripts" / "build-outputs.py")', '"-c", "pass"', "good"),
     ("写す先が空でなくても写す", "    if dest.is_symlink() or (dest.exists() and (not dest.is_dir() or any(dest.iterdir()))):\n",
      "    if dest.is_symlink() or (dest.exists() and not dest.is_dir()):\n", "refusals"),
     ("未コミットの変更を見ない", "    if dirty.stdout.strip():\n", "    if False:\n", "refusals"),
-    ("生成器を呼ばない", 'str(PLUGIN_ROOT / "scripts" / "build-outputs.py")', '"-c", "pass"', "good"),
-    ("生成器の失敗を見ない", "    if built.returncode != 0:\n", "    if False:\n", "export-fails"),
+    ("リポジトリの木の中でも写す", "    if real == top or top in real.parents:\n", "    if False:\n", "refusals"),
+    ("追跡していないファイルも写す", 'listed = git("ls-files", "-z", "--", str(source), cwd=top)', 'listed = git("ls-files", "-z", "--cached", "--others", "--", str(source), cwd=top)', "refusals"),
+    ("印の残りを見ない", "            if found:\n", "            if False:\n", "refusals"),
+    ("止めたときに写す先を消さない", "        for child in list(dest.iterdir()):\n", "        for child in []:\n", "refusals"),
+    ("生成器の失敗を見ない", "    if built.returncode != 0:\n", "    if False:\n", "refusals"),
 ]
 
 
@@ -378,13 +455,7 @@ def test_mutants() -> list[str]:
         if source.count(old) != 1:
             failures.append(f"変異 {name}: 壊す箇所が {source.count(old)} 回")
             continue
-        if kind == "export-fails":  # 原本の表を壊した写しで、写すスクリプトが 4 で止まるか
-            def both(p: Path, o=old, n=new) -> None:
-                BREAKS[0][1](p)
-                replace_in(p / SCRIPT, o, n)
-            _, seen = pipeline(src_edit=both)
-            caught = seen.get("export") != 4
-        elif kind == "good":
+        if kind == "good":
             problems, seen = pipeline(src_edit=mutate(old, new))
             caught = bool(problems) or not good_shape(seen)
         else:
@@ -401,32 +472,13 @@ def good_shape(seen: dict) -> bool:
             and ".gitignore" in seen.get("files", []) and f"spec-profile/{NAME}/profile.csv" in seen.get("files", []))
 
 
-def refusals_with(edit) -> list[str]:
-    """変異を入れた写しで、写す先の確かめと未コミットの変更の確かめを当てる。"""
-    failures: list[str] = []
-    with tempfile.TemporaryDirectory(prefix=TMP_PREFIX) as d:
-        tmp = Path(d)
-        env = clean_env(tmp / "home")
-        (tmp / "home").mkdir()
-        src = stage(tmp, env, edit)
-        busy = tmp / "busy"
-        busy.mkdir()
-        (busy / "keep.txt").write_text("x\n", encoding="utf-8")
-        if export(src, busy, env).returncode != 3:
-            failures.append("写す先が空でない")
-        (src / "plugins" / "spec-loop" / "scripts" / "dirty.txt").write_text("x\n", encoding="utf-8")
-        if export(src, tmp / "dirty-out", env).returncode != 3:
-            failures.append("未コミットの変更")
-    return failures
-
-
 def main() -> int:
-    tests = [test_constants, test_constants_positive, test_good, test_refusals, test_stale, test_breaks, test_mutants]
+    tests = [test_constants, test_constants_positive, test_good, test_refusals, test_guide_ci, test_breaks, test_mutants]
     failures: list[str] = []
     good = True
     for test in tests:
         print(f"[{test.__name__}]")
-        if not good and test in (test_breaks, test_mutants, test_stale):
+        if not good and test in (test_breaks, test_mutants, test_guide_ci):
             got = [f"{test.__name__}: 当てられなかった——壊さない写しが通らないので、壊した写しが落ちても判別にならない"]
         else:
             try:
