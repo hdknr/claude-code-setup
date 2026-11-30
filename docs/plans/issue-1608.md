@@ -108,12 +108,33 @@ main へのマージでプラグインの配布（`marketplace.json`）と GitHu
 
 - 割り目（手順 4）: 割らない（cruise の周）
 - 割り目（手順 6）: （該当時に書く）
+- 実装のコミット: `8ea8672b8ad40d1e1fe7a0d101f0776bc9cf152f`。関門の前の `check-all.py`（順番待ち越し）: 118 本・失敗 1（`check-plan-counts.py`——件数の行が無かった。行を足して単独で 0 を確かめた）。`test-check-design-diff.py` は試料 43 件・変異 23/23。
+- 1 パス目の起点（1 パス目の関門に渡した時点の HEAD）: `8ea8672b8ad40d1e1fe7a0d101f0776bc9cf152f`
+- Verifier 1 パス目: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1608-verifier-1-20261130T151030Z.md`（起こした時点で書いた。結果は下に）
+- /code-review 1 パス目: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1608-code-review-1-20261130T151030Z.md`（同上）。文面は `prompts/review-handoff.md` を埋めた全文を scratchpad の `handoff-1608-cr1.md`（151 行）に置いて読ませた。
+- Verifier 1 パス目（`dev-loop:dev-loop-verifier`・sonnet。呼び出しの結果は「報告を届けずに終わった」の形で、報告のファイルに終わりの印つきの報告があった）: 反証 0 件（観察 3——V1-1〜V1-3）。テンプレートの行数 260 を報告（`wc -l` と一致）。
 
 ```dev-loop-gates
 周の base: 5ad2bcc9515e159df6c0cd5d1018ef2452121dd5
 ```
 
 ## 既知の限界・決着済みの論点
+
+### 1 パス目の採否の表（直す線: 既定）
+
+| # | 関門 | 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
+| --- | --- | --- | --- | --- | --- |
+| CR1-1 | /code-review 1（important） | `settings.csv` の見出し行が決まりと違うと、デザインシステムを名指していても「名指していない」で 0 になる（`named_setting` は見出しの違反を `read_profile` が出す前提で None を返す） | 示せる——試料 `bad-settings-header`（見出し `項目,値,メモ`・新しい版で CMP-002 を消す）を直す前の本体に当てて exit=0「名指していない——比べるものが無い」（著者が走らせた） | A6（設定の形の違反は 1） | 直す |
+| CR1-2 | /code-review 1（important） | 新しい版で、指した行の無い任意の層（規則・パターン）の形式の版だけが範囲の外でも 4 になり、しかも部品の候補の行を出した後に止まる | 示せる（レビューの probe。著者は走らせていない） | 無し——A6 は「層の形（後ろの列・形式の版）が違うなら 4」で、4 で止まる振る舞いはそのとおり。候補の行の出る順は受入基準に無い | 残課題 |
+| CR1-3 | /code-review 1（nit） | `screen-items.csv` の見出しに `部品` が無いと、項目は 1 つも指したと読まれず候補 0 件・0 で終わる（`check-screens.py` なら見出しの違反） | 示せる（レビューの probe） | 無し——A6 の違反の一覧に見出し行の照合は無い。`部品` の列の無い表を照らすのは `check-screens.py`（タグを上げた後の検査） | 残課題 |
+| CR1-4 | /code-review 1（nit） | 変異「形の違うタグも数える」は振る舞いではなくクラッシュ（`int('')`）で殺されている。`release-v[0-9]+` に緩める変異（`release-v011`）は生き残る | 示せる（レビューの probe） | 無し——本体は `release-v011` を数えない（`check-screens.py` の `RELEASE_TAG`）。試料の強さの指摘 | 残課題 |
+| CR1-5 | /code-review 1（nit） | 古い版の部品の層に同じ `名前` の行が 2 つあると、名前の値は最初の行に引かれる | 示せない（合成の書き方。design-system の決まりは `名前` を部品どうしで重ねない） | 無し | 残課題 |
+| CR1-6 | /code-review 1（nit） | screen-spec の `description`（JSON 2 箇所）に新しい口が載っていない | 示せる（読む） | 無し——計画の `触らない:` で決めた（説明文は能力の一覧を書き足さない） | 残課題 |
+| V1-1 | Verifier 1（観察） | 消えた部品の名前を別の ID が引き継いだ形（H4）の専用の試料が無い | 示せない | 無し | 残課題 |
+| V1-2 | Verifier 1（観察） | 内部の Q&A の番号（`D-`）を標準出力に出す | 示せない（端末の出力で、共有の層の生成物ではない） | 無し | 残課題 |
+| V1-3 | Verifier 1（観察） | 名前が複数行で重なる場合は最初の行に引く（CR1-5 と同じ） | 示せない | 無し | 残課題 |
+
+1 パス目の反証: Verifier 1 は 0 件（観察 3）、/code-review 1 は 6 件。直す: CR1-1 の 1 件（`read_profile` を先に当て、見出し行と profile の行の違反を 1 にする。試料 `bad-settings-header` と変異「設定の見出し行を見ない」を足した）。
 
 - H1〜H6（上の表）は推奨で決めた。決めた値は受入基準を足さない（受入基準は上の表のまま）。
 - 規則を「指す」のは Q&A の `質問` に規則の ID を書いた行だけ（H3）。項目の部品を `対象` に持つ規則の変化は出さない——決着: 採らなかった（`全体` で全部の規則が候補になる）。

@@ -168,6 +168,9 @@ CASES: list[tuple] = [
     ("no-setting", T.base(), tags(release_v2=index(None)), [], 0, "デザインシステム を名指していない——比べるものが無い", "止めた", {"claude_md": False}),
     ("bad-setting", docs(settings=T.UNSET_SETTINGS + "デザインシステム,acme-ds release-v1\n"), tags(), [], 1,
      "違反: requirements/screens/settings.csv デザインシステム: 'acme-ds release-v1' は", "止めた", {}),
+    ("bad-settings-header", docs(settings="項目,値,メモ\n画面IDの接頭辞,S-,\nprofile,未設定,\nデザインシステム,org/guide acme-ds release-v1,\n"),
+     tags(release_v2=index(COMPONENTS.replace(T.DS_ROWS.splitlines(keepends=True)[1], ""))), [], 1,
+     "違反: requirements/screens/settings.csv:1: 見出し行が決まり（項目,値）と違う", "名指していない", {}),
     ("item-not-in-old", docs(T.ds_items(("DataGrid", "Button", "CMP-003", "Button"))), tags(release_v2=index()), [], 1,
      "違反: requirements/screens/data/screen-items.csv I-001 部品: 'DataGrid' は古い版の部品（ID か名前）に無い", "", {}),
     ("item-not-in-old-same", docs(T.ds_items(("DataGrid", "Button", "CMP-003", "Button"))), tags(), [], 1, "'DataGrid' は古い版の部品", "", {}),
@@ -279,6 +282,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("古い版に無い値を違反にしない", "            if rid is None:\n", "            if rid is None and False:\n", "item-not-in-old"),
     ("候補で 1 にしない", "return 1 if self.report.violations or self.found else 0", "return 1 if self.report.violations else 0", "removed"),
     ("同じ版で古い版の照合をしない", "        refs = {LAYERS[0][0]:", "        refs = {} if self.new == self.old else {LAYERS[0][0]:", "item-not-in-old-same"),
+    ("設定の見出し行を見ない", "        if self.report.violations:\n            return self.finish()\n        setting =", "        setting =", "bad-settings-header"),
     ("設定が無いのに比べに進む", "        if setting is None:\n", "        if False:\n", "no-setting"),
     ("--upto を渡さない", "differ = Differ(spec_loop, docs, upto, named[\"--old\"], named[\"--new\"])", "differ = Differ(spec_loop, docs, None, named[\"--old\"], named[\"--new\"])", "upto-1"),
 ]

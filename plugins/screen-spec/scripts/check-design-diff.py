@@ -22,7 +22,7 @@ usage: python3 check-design-diff.py <docs ディレクトリ> [--upto <n>] [--ol
 終了コード:
 
 - 0: 候補が無い——デザインシステムを名指していない・比べる 2 つの版が同じ・指した行が変わっていない
-- 1: 候補がある、または違反——設定の行の形・版の重ね合わせ・項目の `部品` の値が古い版の層の `ID` か `名前` のどれでもない
+- 1: 候補がある、または違反——設定の見出し行と行の形・版の重ね合わせ・項目の `部品` の値が古い版の層の `ID` か `名前` のどれでもない
 - 2: 判定していない——引数の誤り・`docs` が無い・表が読めない・想定外の例外
 - 4: 止めた（判定できなかった）——spec-loop が見つからない・版が範囲の外・spec-loop に `external-profile.py` が無い・clone が見つからない・タグが無い・
   古い版に層 `部品` が無い・層の形式の版が範囲の外・層の表の形が違う（先頭の 3 列の後ろの列を含む）
@@ -31,6 +31,7 @@ usage: python3 check-design-diff.py <docs ディレクトリ> [--upto <n>] [--ol
 
 - 設定に `デザインシステム` の行が無ければ（値が空でも）、clone を探さずに 0
 - 設定の行の形が違えば、clone を読む前に 1
+- 設定（`settings.csv`）の見出し行が決まりと違えば（`profile` の行の違反も）、名指していないと読まずに、clone を読む前に 1（`check-screens.py` の `read_profile`）
 - 項目が指す部品の行が 2 つの版で変わっていれば、項目の番号・ID と変わった列を名指して 1
 - 項目が指す部品が新しい版に無ければ「消えた」で 1
 - 新しい版に層 `部品` が無ければ、項目が指す部品を全部「消えた」にする（4 にしない）
@@ -220,6 +221,10 @@ class Differ(cs.Checker):
         problems, _, whole = self.merged()
         if problems:
             self.report.violations.extend(f"版の重ね合わせ: {problem}" for problem in problems)
+            return self.finish()
+        # 設定の見出し行と profile の行の違反は `read_profile` が出す（`named_setting` は見出しが違えば名指していないと読む）
+        self.profile = self.read_profile(whole)
+        if self.report.violations:
             return self.finish()
         setting = self.named_setting(whole, cs.DESIGN_KEY)
         if setting is None:
