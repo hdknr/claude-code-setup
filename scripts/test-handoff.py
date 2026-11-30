@@ -473,11 +473,65 @@ def s_violation(script):
         c.close()
 
 
+def s_hex_case(script):
+    """同じ色の表記ゆれ（#ffffff → #FFFFFF）——解いた値は同じなので部品は出ない（トークンは出る）。"""
+    c = Case(script, [v1(), {V2 + "tokens.csv": T.TOK_HEAD + "color.white,基本,color,#FFFFFF,白,Q-001\n"}])
+    try:
+        p = c.run("2")
+        got = keys(c.issues(2))
+        return [] if p.returncode == 0 and got == ["トークン:tokens"] else [f"表記ゆれ: {got} {say(p)}"]
+    finally:
+        c.close()
+
+
+def s_drift_basis(script):
+    """別名の先 color.white を根拠 Q-003 で変える——部品の本文の根拠は Q-003（辿った先の変わった行）。"""
+    c = Case(script, [v1(), {V2 + "tokens.csv": T.TOK_HEAD + "color.white,基本,color,#fefefe,白,Q-003\n"}])
+    try:
+        p = c.run("2")
+        b = body(c.issues(2), "CMP-001")
+        return [] if p.returncode == 0 and "根拠の Q&A: Q-003" in b else [f"別名の先の根拠: {say(p)} {[l for l in b.splitlines() if l.startswith('根拠')]}"]
+    finally:
+        c.close()
+
+
+def s_undecided_name(script):
+    """部品の名前が未決定のセル（D- と $( を含む）——題と本文に D-001 も表の文字列も出ない。"""
+    row = "CMP-001,未定 $(touch x)（D-001）,ボタン,ボタン,操作を起こす,主操作,画面の移動,Q-001"
+    c = Case(script, [v1(), {V2 + "components.csv": T.CMP_HEAD + row + "\n"}])
+    try:
+        p = c.run("2")
+        got = c.issues(2)
+        item = next((i for i in got if i["key"] == "CMP-001"), None)
+        if p.returncode != 0 or item is None:
+            return [f"未決定の名前: {keys(got)} {say(p)}"]
+        out = []
+        if "D-001" in item["body"] or "D-001" in item["title"]:
+            out.append("未決定の名前: D-001 が出た")
+        if "$(" in item["title"] or "未定" in item["title"]:
+            out.append(f"未決定の名前: 題に表の文字列が入った: {item['title']}")
+        return out
+    finally:
+        c.close()
+
+
+def s_parent_file(script):
+    """置き場所の親（build）が普通のファイル——5 で、何も書かない。"""
+    c = Case(script, [v1()])
+    try:
+        (c.repo / "build").write_text("ファイル\n", encoding="utf-8")
+        p = c.run("1")
+        return [] if p.returncode == 5 and (c.repo / "build").read_text(encoding="utf-8") == "ファイル\n" else [f"親がファイル: {say(p)}"]
+    finally:
+        c.close()
+
+
 CASES = {
     "別名の先": s_alias, "解いた値が同じ": s_same, "合成の型": s_composite, "モード": s_mode, "部品の仕様の行": s_spec_row,
     "パターンと規則": s_pattern, "規則だけ": s_rules_only, "v1": s_v1, "消した部品": s_removed, "内部の層": s_internal,
     "コードスパン": s_codespan, "タグの時点": s_tag, "UI プロファイル": s_ui, "ID で引く": s_ui_id, "UI プロファイルで止まる": s_ui_stop,
-    "書く場所": s_place, "検査の違反": s_violation,
+    "書く場所": s_place, "検査の違反": s_violation, "表記ゆれ": s_hex_case, "別名の先の根拠": s_drift_basis, "未決定の名前": s_undecided_name,
+    "親がファイル": s_parent_file,
 }
 
 
@@ -542,9 +596,9 @@ def test_copies() -> list[str]:
 # (名前, 壊す前, 壊した後, 殺すはずの試料の名前)。docstring の「守ること」の行と同じ順（1 行に 2 本のものもある）
 MUTATIONS = [
     ("部品の仕様の行の変更を見ない", "if not own and not specs and not drift:", "if not own and not drift:", ["部品の仕様の行"]),
-    ("指すトークンの値を見ない", "drift = self.token_drift(refs) if after_row", "drift = [] if after_row", ["別名の先"]),
-    ("別名の道筋を比べる", "            return self.resolve(table, target, mode, seen + (name,))\n        if kind in",
-     "            return target + \" \" + self.resolve(table, target, mode, seen + (name,))\n        if kind in", ["解いた値が同じ"]),
+    ("指すトークンの値を見ない", "drift, drift_rows = self.token_drift(refs) if after_row", "drift, drift_rows = ([], []) if after_row", ["別名の先"]),
+    ("別名の道筋を比べる", "            return self.resolve(table, target, mode, seen + (name,), visited)\n        if kind in",
+     "            k2, v2 = self.resolve(table, target, mode, seen + (name,), visited)\n            return (k2, f\"{target} {v2}\")\n        if kind in", ["解いた値が同じ"]),
     ("合成の型の中の別名をたどらない", "if isinstance(item, str) and chk.ALIAS.fullmatch(item):", "if False:", ["合成の型"]),
     ("トークンの本文を作らない", "if self.changes[chk.TOKENS]:", "if False:", ["別名の先"]),
     ("パターンの本文を作らない", "for change in self.changes[chk.PATTERNS]:", "for change in self.changes[chk.PATTERNS][:0]:", ["パターンと規則"]),
@@ -573,6 +627,11 @@ MUTATIONS = [
     ("印のあるディレクトリを消さない", "    if out.exists():\n        shutil.rmtree(out)\n    out.mkdir(parents=True)",
      "    out.mkdir(parents=True, exist_ok=True)", ["書く場所"]),
     ("検査の違反でも作る", "if result == 1:", "if result == 99:", ["検査の違反"]),
+    ("表記ゆれを直さずに比べる", "if self.canonical(kb, vb) == self.canonical(ka, va):", "if (kb, vb) == (ka, va):", ["表記ゆれ"]),
+    ("辿った行の根拠を出さない", "                                 + comp[\"drift_rows\"])", "                                 + [])", ["別名の先の根拠"]),
+    ("題に生の名前を入れる", "label = f\"{titled}（{key}）\" if titled else key", "label = f\"{name}（{key}）\"", ["未決定の名前"]),
+    ("名前の D- を外さない", "name = self.clean(row.get(\"名前\", \"\"))", "name = row.get(\"名前\", \"\").strip()", ["未決定の名前"]),
+    ("親がファイルでも通す", "if parent != out and parent.exists() and not parent.is_dir():", "if False:", ["親がファイル"]),
 ]
 
 

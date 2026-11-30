@@ -28,7 +28,8 @@ UI プロファイルの層 `デザインシステム`・`部品の対応` の�
 
 - 部品の本文は、その部品の `components.csv` の行か、`部品ID` がその部品の `component-specs.csv` の行が、足された・変わった・消えたときに作る
 - 部品の仕様の行が指すトークン（`文字色`・`背景色`・`枠線`・`ほかのトークン`）の、別名を解いた値がどれかのモードで違えば、その部品の本文を作る（指すトークンの行が変わらなくても）
-- 別名を解いた値が前と後で同じなら、別名の先の行が変わっても部品の本文を作らない（トークンの本文は作る）
+- 別名を解いた値が前と後で同じなら、別名の先の行が変わっても部品の本文を作らない（トークンの本文は作る）。値は生成器の DTCG の `$value` の形に直して比べる（`#FFFFFF` と `#ffffff` は同じ）
+- 別名の先の変更で出た部品の根拠の Q&A は、別名を解く途中で辿った行のうち前と後で違う行の根拠
 - 別名は合成の型の値の中もたどる
 - トークンの本文は `tokens.csv` の行が 1 つでも足された・変わった・消えたときに 1 件
 - パターンの本文は `patterns.csv` の行が足された・変わった・消えたときに 1 件ずつ
@@ -38,13 +39,14 @@ UI プロファイルの層 `デザインシステム`・`部品の対応` の�
 - 部品の受入基準は部品の仕様の行ごとに 1 行。消えた部品は撤去の 1 行
 - 部品の対応が無い（UI プロファイルを名指さないときも）なら、対応の行を受入基準の先頭に置く
 - 部品の対応は部品の `ID` か `名前` で引く
-- 内部の層（`D-`）の Q&A の番号を本文に出さない。根拠の共有の Q&A の番号を出す
+- 内部の層（`D-`）の Q&A の番号を本文と題に出さない。根拠の共有の Q&A の番号を出す
+- 題に入れる部品の名前は識別名の形（`check-design-system.py` の `COMPONENT_NAME`）のときだけ——ほかは部品ID だけ
 - 表から来た文字列はコードスパンに入れる（中のバッククォートより長い区切りで）
 - 層 `デザインシステム` の `リポジトリ`・`名前` が `--repo`・設定の `名前` と違えば 4。行が 1 行ちょうどでなければ 4。`部品の対応` だけあれば 4
 - 層の後ろの列が原本と違えば 4。層の形式の版が範囲（`1` 以上 `2` 未満）の外なら 4
 - 範囲（`下限`・`上限`）が n を含まなくても止めない——本文に範囲を書く
 - タグの時点の木を読み、作業ツリーを読まない
-- 書くのは置き場所のディレクトリだけ。印の無い中身のあるディレクトリ・ディレクトリでない・シンボリックリンクなら 1 つも書かずに 5。印があれば中身を消して作り直す
+- 書くのは置き場所のディレクトリだけ。印の無い中身のあるディレクトリ・ディレクトリでない（置き場所の親も）・シンボリックリンクなら 1 つも書かずに 5。印があれば中身を消して作り直す
 - 1・2・3・4 なら何も書かない
 
 **守らないもの**:
@@ -171,37 +173,50 @@ class Handoff:
 
     # ---- トークンの別名を解く
 
-    def resolve(self, table: dict[str, dict[str, str]], name: str, mode: str | None, seen: tuple = ()) -> str:
+    def resolve(self, table: dict[str, dict[str, str]], name: str, mode: str | None, seen: tuple = (),
+                visited: list | None = None) -> tuple[str, object]:
+        """(種類, 別名を解いた値)。合成の型の値の中の別名も解く。辿った行の鍵を visited に足す。"""
         chk = self.chk
-        row = table.get(f"{name}{chk.MODE_MARK}{mode}") if mode else None
-        row = row if row is not None else table.get(name)
+        key = f"{name}{chk.MODE_MARK}{mode}" if mode and f"{name}{chk.MODE_MARK}{mode}" in table else name
+        row = table.get(key)
         if row is None:
-            return "（無い）"
+            return ("", "（無い）")
         if name in seen:
-            return "（循環）"
+            return ("", "（循環）")
+        if visited is not None:
+            visited.append(key)
         kind, value = row.get("種類", "").strip(), row.get("値", "").strip()
         target = chk.cell_alias(kind, value)
         if target is not None:
-            return self.resolve(table, target, mode, seen + (name,))
+            return self.resolve(table, target, mode, seen + (name,), visited)
         if kind in chk.COMPOSITE_TYPES:
             try:
                 data = chk.parse_composite(kind, value)
             except ValueError:
-                return f"{kind} {value}"
+                return (kind, value)
 
             def deep(item):
                 if isinstance(item, str) and chk.ALIAS.fullmatch(item):
-                    return self.resolve(table, chk.ALIAS.fullmatch(item).group(1), mode, seen + (name,))
+                    return self.resolve(table, chk.ALIAS.fullmatch(item).group(1), mode, seen + (name,), visited)[1]
                 if isinstance(item, list):
                     return [deep(x) for x in item]
                 if isinstance(item, dict):
                     return {k: deep(v) for k, v in item.items()}
                 return item
-            return f"{kind} {json.dumps(deep(data), ensure_ascii=False, sort_keys=True)}"
-        return f"{kind} {value}"
+            return (kind, deep(data))
+        return (kind, value)
 
-    def resolved(self, table: dict[str, dict[str, str]], name: str) -> dict[str | None, str]:
-        return {mode: self.resolve(table, name, mode) for mode in [None, *self.modes]}
+    def canonical(self, kind: str, data: object) -> str:
+        """比べる形——生成器が DTCG の `$value` に直した形（`build-outputs.py` の `dtcg_simple`・`dtcg_composite`。表記ゆれを同じにする）。"""
+        try:
+            norm = self.builder.dtcg_composite(kind, data) if kind in self.chk.COMPOSITE_TYPES else self.builder.dtcg_simple(kind, data)
+        except Exception:  # noqa: BLE001 — 直せない値（未決定の印のセルなど）は書いたまま比べる
+            norm = data
+        return json.dumps([kind, norm], ensure_ascii=False, sort_keys=True)
+
+    @staticmethod
+    def shown(kind: str, data: object) -> str:
+        return f"{kind} {data if isinstance(data, str) else json.dumps(data, ensure_ascii=False, sort_keys=True)}".strip()
 
     # ---- 部品
 
@@ -217,15 +232,23 @@ class Handoff:
                     out.append(name)
         return out
 
-    def token_drift(self, refs: list[str]) -> list[tuple[str, str | None, str, str]]:
-        """(トークン, モード, 前の解いた値, 後の解いた値)——解いた値が違うものだけ。"""
-        out = []
+    def token_drift(self, refs: list[str]) -> tuple[list[tuple[str, str | None, str, str]], list[dict[str, str]]]:
+        """(解いた値が違うもの (トークン, モード, 前, 後), 辿った行のうち前と後で違う行（根拠を出す）)。"""
+        chk = self.chk
+        out, changed = [], []
         for name in refs:
-            before, after = self.resolved(self.before[self.chk.TOKENS], name), self.resolved(self.after[self.chk.TOKENS], name)
-            for mode in before:
-                if before[mode] != after[mode]:
-                    out.append((name, mode, before[mode], after[mode]))
-        return out
+            for mode in [None, *self.modes]:
+                seen_before, seen_after = [], []
+                kb, vb = self.resolve(self.before[chk.TOKENS], name, mode, visited=seen_before)
+                ka, va = self.resolve(self.after[chk.TOKENS], name, mode, visited=seen_after)
+                if self.canonical(kb, vb) == self.canonical(ka, va):
+                    continue
+                out.append((name, mode, self.shown(kb, vb), self.shown(ka, va)))
+                for key in dict.fromkeys(seen_before + seen_after):
+                    b, a = self.before[chk.TOKENS].get(key), self.after[chk.TOKENS].get(key)
+                    if b != a and (a or b) not in changed:
+                        changed.append(a or b)
+        return out, changed
 
     def components(self) -> list[dict]:
         chk = self.chk
@@ -237,11 +260,11 @@ class Handoff:
             specs = [c for c in self.changes[chk.SPECS]
                      if key in {(c.before or {}).get("部品ID", "").strip(), (c.after or {}).get("部品ID", "").strip()}]
             refs = self.token_refs(list(self.spec_rows(self.before, key).values()) + list(self.spec_rows(self.after, key).values()))
-            drift = self.token_drift(refs) if after_row is not None and before_row is not None else []
+            drift, drift_rows = self.token_drift(refs) if after_row is not None and before_row is not None else ([], [])
             if not own and not specs and not drift:
                 continue
             status = self.dv.ADDED if before_row is None else (self.dv.REMOVED if after_row is None else self.dv.CHANGED)
-            out.append({"key": key, "status": status, "own": own, "specs": specs, "drift": drift,
+            out.append({"key": key, "status": status, "own": own, "specs": specs, "drift": drift, "drift_rows": drift_rows,
                         "row": after_row if after_row is not None else before_row})
         return out
 
@@ -306,9 +329,11 @@ class Handoff:
     def component_body(self, comp: dict) -> tuple[str, str]:
         chk, dv = self.chk, self.dv
         key, row = comp["key"], comp["row"]
-        name = row.get("名前", "").strip()
+        name = self.clean(row.get("名前", ""))
+        titled = name if chk.COMPONENT_NAME.fullmatch(name) else ""  # 題には識別名の形の名前だけを入れる（表の文字列をシェルや Markdown に出さない）
         verb = {dv.ADDED: "追加", dv.CHANGED: "変更", dv.REMOVED: "撤去"}[comp["status"]]
-        title = f"design-system {self.name} {self.tag}: 部品 {name or key}（{key}）の{verb}"
+        label = f"{titled}（{key}）" if titled else key
+        title = f"design-system {self.name} {self.tag}: 部品 {label}の{verb}"
         lines = self.head() + [SECTIONS[1], ""]
         for c in comp["own"]:
             lines += self.row_lines("部品", c, chk.COLUMNS[chk.COMPONENTS])
@@ -318,7 +343,7 @@ class Handoff:
             shown = f"（モード {code(mode)}）" if mode else ""
             lines.append(f"- 変更 トークン {code(token)}{shown}（別名を解いた値）: {code(before)} → {code(after)}")
         lines += self.basis_line([c.after or c.before for c in comp["own"] + comp["specs"]]
-                                 + [self.after[chk.TOKENS].get(t) for t, _, _, _ in comp["drift"]])
+                                 + comp["drift_rows"])
         lines += self.rules_block()
         mapped = self.mapping_for(key, row)
         criteria = []
@@ -458,6 +483,8 @@ def prepare(out: Path) -> None:
     for parent in [*reversed(out.parents[:3]), out]:
         if parent.is_symlink():
             raise Stop(5, f"{parent}: シンボリックリンク——書かない")
+        if parent != out and parent.exists() and not parent.is_dir():
+            raise Stop(5, f"{parent}: ディレクトリでない——書かない")
     if out.exists():
         if not out.is_dir():
             raise Stop(5, f"{out}: ディレクトリでない——書かない")

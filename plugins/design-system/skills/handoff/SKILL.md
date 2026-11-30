@@ -68,10 +68,10 @@ python3 <このスキルの base ディレクトリ>/../../scripts/handoff.py <�
 
 ### 5. 登録する
 
-選んだ本文ごとに、`issues.json` の題と本文のファイルで登録する:
+選んだ本文ごとに、`issues.json` の題と本文のファイルで登録する。**題をシェルの引用符の中に手で書き写さない**——`issues.json` から読んでそのまま渡す（`<i>` は `issues.json` の 0 から数えた番号）:
 
 ```bash
-gh issue create --repo <登録先> --title "<issues.json の title>" --body-file <置き場所>/<issues.json の file>
+gh issue create --repo <登録先> --title "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))[int(sys.argv[2])]["title"])' <置き場所>/issues.json <i>)" --body-file <置き場所>/<issues.json の file>
 ```
 
 登録した Issue の番号と URL を本文ごとに控える。1 件でも失敗したら、残りを続けるかを利用者に訊く（失敗したものと理由を見せる）。
