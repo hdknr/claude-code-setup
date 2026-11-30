@@ -26,7 +26,8 @@
 8. **呼び方に `-workers auto` があっても最初の反例の経路が揺れない**（#1602）——偽の TLC は、最後の `-workers` が 1・最後の `-fp` が 0 でなければ反例の並びを走らせるたびにずらす。
    同じモデルを 2 回描いて同じ図になり、偽の TLC が受けた最後の値が `1`・`0` であることを見る。
 9. **Formal Checker の図の対応の書き方が本体の検査と食い違わない**（#1740）——`agents/formal-checker.md` の「図の対応」が `actions` に `skip` の行為を除くと言い、
-   `skip` に `actions` と重ねないと言い、手元の確かめに重なりを入れていること（#1740 の前の書き方で食い違うと言う陽性対照つき）。文面を読むだけで、判定役がそのとおりに書くかは見ない。
+   `skip` に `actions` と重ねないと言い、手元の確かめに重なりを入れていること、定義のどの行も `skip` の行為を除かずに「全部の行為」（すべて・全て・全部の状態と行為の形も）を求めないこと
+   （#1740 の前の書き方・言い回しを変えた書き方・別の節に足した書き方で食い違うと言う陽性対照つき）。見るのは決めた語句と言い回しの形だけで、判定役がそのとおりに書くかは見ない。
 
 **このテストは実環境を触らない。** 試料はすべて一時ディレクトリに書く。
 
@@ -1015,6 +1016,8 @@ CASES: dict[str, tuple] = {
                             ["--controls"], 1, "同じ言葉にまとめている", []),
     "actions と skip に同じ行為（#1740）": (f"TLC の呼び方: {CALL}\n", target(view=VIEW_ORDER_MERGED | {"actions": {**VIEW_ORDER_MERGED["actions"], "Pay": "支払う"}}),
                                    ["--out", OUT], 1, "actions と skip に同じ行為がある: ['Pay']", []),
+    "actions と skip に同じ行為・--out なし（#1740）": (f"TLC の呼び方: {CALL}\n", target(view=VIEW_ORDER_MERGED | {"actions": {**VIEW_ORDER_MERGED["actions"], "Pay": "支払う"}}),
+                                             [], 1, "actions と skip に同じ行為がある: ['Pay']", []),
     "skip が別の状態へ移る": (f"TLC の呼び方: {CALL}\n", target(view=bad_view(actions={"Submit": "申請する", "Pay": "支払う", "Cancel": "取り消す"},
                                                                 skip=["Ship"])), [], 1, "別の状態へ移る", []),
     "使えない文字": (f"TLC の呼び方: {CALL}\n", target(view=bad_view(actions={**VIEW_ORDER["actions"], "Pay": "支払う: 全額"})), [], 1,
@@ -1573,6 +1576,12 @@ TLC_MUTATIONS: list[tuple[str, str, str, str]] = [
 ]
 
 
+# 「全部の行為」「すべての行為」「全ての行為」「全部の状態と行為」の形（間に 8 文字まで）
+ALL_ACTIONS = re.compile(r"(全部|すべて|全て)の.{0,8}行為")
+# その行が `skip` の行為を除くと名指しているか（「`skip` に入れた行為を除く」「`skip` に入れた行為のほか」）
+SKIP_EXCLUDED = re.compile(r"`skip` に入れた行為(を除く|のほか)")
+
+
 def view_doc_problems(checker: str, source: str) -> list[str]:
     """Formal Checker の「図の対応」の `actions`・`skip` の書き方が、本体の検査（重ねると 1）と食い違わないか（#1740）。"""
     problems = []
@@ -1583,8 +1592,12 @@ def view_doc_problems(checker: str, source: str) -> list[str]:
     skip = section.split("- **`skip`**", 1)[1].split("\n- ", 1)[0] if "- **`skip`**" in section else ""
     if len(actions) != 1:
         problems.append(f"`actions` の項が 1 つでない（{len(actions)} 個）")
-    elif "全部の行為" in actions[0] and "`skip` に入れた行為を除く" not in actions[0]:
-        problems.append(f"`actions` の項が `skip` の行為を除かずに全部の行為を求める: {actions[0]!r}")
+    elif "`skip` に入れた行為を除く" not in actions[0]:
+        problems.append(f"`actions` の項が `skip` の行為を除くと言わない: {actions[0]!r}")
+    # 節を限らず、行為の全部に言葉・`actions` を求める行は、`skip` の行為を除くと名指す（「手元で確かめてから書く」の形を含む。1 パス目の CR1・CR2）
+    for line in checker.splitlines():
+        if ALL_ACTIONS.search(line) and not SKIP_EXCLUDED.search(line):
+            problems.append(f"`skip` の行為を除かずに全部の行為を求める行: {line.strip()[:80]!r}")
     if "`actions` に書いた行為は入れない" not in skip:
         problems.append("`skip` の項が `actions` と重ねないことを言わない")
     if "`actions` の鍵と `skip` に同じ行為が無いこと" not in section:
@@ -1671,6 +1684,15 @@ def main() -> int:
         old_checker = re.sub(r"\n  \*\*`actions` に書いた行為は入れない\*\*[^\n]*", "", old_checker)
         check("陽性対照: #1740 の前の書き方は食い違うと言う", old_checker != checker and len(view_doc_problems(old_checker, source)) >= 2,
               "・".join(view_doc_problems(old_checker, source)))
+        # 陽性対照（1 パス目の CR1・CR2）: 言い回しを変えた・別の節に足した・確かめの文を戻した書き方も食い違うと言う
+        variants = {
+            "actions をすべての行為に": checker.replace("**`skip` に入れた行為を除く**全部の行為に書く。", "すべての行為に書く（`skip` の行為も）。"),
+            "別の節に全部の行為": checker.replace("## 保存したモデルを渡されたら", "全ての行為に `actions` の言葉を書いておく。\n\n## 保存したモデルを渡されたら", 1),
+            "確かめを全部の状態と行為に戻す": checker.replace("出た状態グラフの全部の状態に言葉が当たること、`skip` に入れた行為のほかの全部の行為に言葉が当たること（`skip` の行為には言葉を当てない）、",
+                                                 "出た状態グラフの全部の状態と行為に言葉が当たることと、"),
+        }
+        for label, variant in variants.items():
+            check(f"陽性対照: {label}", variant != checker and bool(view_doc_problems(variant, source)), "崩せていないか、食い違うと言わない")
 
         print("片付け（#1594）")
         for i, name in enumerate(SPECIAL):
