@@ -123,7 +123,8 @@ main へのマージでプラグインの配布（`marketplace.json`）と GitHu
 - 狭いパス: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1622-narrow-1-20261201T004000Z.md`（結果は下に）
 - 狭いパス（`dev-loop:dev-loop-verifier`・sonnet。ツールは Read・Bash）: 後退 0 件・受入基準を破る反証 0 件。直した 3 行はどれも直っている（陽性対照つき）。素通りした変異 2 件はテストの穴（本体は正しい）——NP-1 `numbers()` の配列の枝を当てる試料が無い・NP-2 前の値の側の `D-` の外しを当てる試料が無い（どちらも陽性対照つきで届くと確かめた）
 - `check-all.py`（`099fdf1b` の木。run-serial 越し）: 26 本 OK・91 本 CACHED・失敗 0（その前の回の `test-intake-code.py` の失敗は、回している間に計画ファイルを書き換えたことによる「作業ツリーを変えていない」の検査で、書き換えずに回したこの回は OK）
-- 外部レビュー: PR の後に `external-reviews.py` で見る
+- PR #1767。main（`5ad2bcc9`。#1614・#1740）を取り込んだ（`7d6e3887`。design-system の版の行だけが衝突し、main の 0.7.4 から minor で 0.8.0 のまま。同じ名前を足すぶつかりは無い——main が足したのは `test-build-mock-design.py` ほか）。PR 側の CI: 20 件 pass・1 件 skipping（deploy）
+- 外部レビュー: 該当なし（`.claude/dev-loop.md` に `外部レビュー:` の宣言が無い。`external-reviews.py` が 3）
 
 ```dev-loop-gates
 周の base: 594c63240069f49249897653a267cdd38d07d43c
