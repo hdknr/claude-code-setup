@@ -113,6 +113,9 @@ main へのマージで GitHub Pages の再ビルド（`docs/`）と、プラグ
   - /code-review 1 の報告のファイル: `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/gate-1718-code-review-1-20261130T055956Z.md`
   - 1 パス目の結果: Verifier 反証 1 件・/code-review 指摘 9 件（反証と同じものを含む）。終点 33ca52608d52f53299233d977d1d50815845689b。手順 4 への差し戻しあり（UTF-8 の展開・PATH の手順）
 - 手順 6 の割り目（2 パス目の前）: 割らない（cruise の周）。残っているもの: 手順 5 の当て直し（Verifier 2）と /code-review 2 の両方
+- 関門 2 パス目: 1 パス目の指摘対応のコミット 2d38ca88e590121c59c46c4c92ba08062a18b01b（起点 a8b06eeb からの成果物の差分は 0 行でない）に当てる
+  - Verifier 2 の報告のファイル: `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/gate-1718-verifier-2-20261130T064414Z.md`
+  - /code-review 2 の報告のファイル: `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9ca242d9-1e14-4e59-880c-ea52c4e9c7a3/scratchpad/gate-1718-code-review-2-20261130T064414Z.md`
 - 反証と差し戻し: まだ
 - 交絡を潰した手順（実機確認の 1 回）: 2026-11-30T04:56Z・Claude Code 2.1.332。プラグインの写し（名前を `dev-loop-probe1718` に変え、本体を「引数と `CLAUDE_PLUGIN_ROOT` を scratchpad のファイルに足すだけ」の偽物に差し替え）を
   `claude -p --plugin-dir <写し> --model haiku --max-turns 1` で 1 回起こした。記録に `args=--session-start-hook`・`root=<写しの絶対パス>` が 1 行ずつ残った（陽性）。
