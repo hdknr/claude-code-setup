@@ -191,7 +191,12 @@ profile を使っているとは何か・platform-spec の見つけ方・終了�
 仕様レビューの記録（正本の根の `spec-review/v<n>.csv`）の最後の実行の行（`結果` が `抜けた`／`抜けていない`）が `抜けた` であることを読む**（#1044。
 読み方は同梱の `check-review-record.py` の `last_run`）。**記録が無い・実行の行が無い・最後の実行の行が `抜けていない` なら 1 で何も作らない**
 （書く生成なら前の本文を消す）。読めない記録は 2。`--check`・`--red-check` は本文を作らない（別リポジトリの CI が `--check` を当てる。`references/tree.md`）ので、
-`--upto` は前の版の時点を見るので、記録を読まない。**`抜けた` の後に仕様を直したかは見ない**（記録を読むだけ）。
+`--upto` は前の版の時点を見るので、記録を読まない。
+**最後の `抜けた` の行に入力の指紋（列 `入力の指紋`。#1707）があれば、いまの重ね合わせた全体の指紋（`check-review-record.py` の `fingerprint`——
+`requirements/`・`shared/` の下の、図の書き出しでないファイル）と比べ、違えば 1 で何も作らない**（書く生成なら前の本文を消す）——抜けた後に画面の表・Q&A 表・
+基盤要件・決定表が変わったのに、仕様レビューを通らないまま開発に渡さない。spec-review をもう 1 回回すと新しい指紋が残る。
+**指紋の無い `抜けた` の行（列が無い・`-`・空。#1707 より前の記録）は、警告して今までどおり作る**。値が `sha256:` と 64 桁の 16 進でなければ 2。
+**`抜けた` の後の `spec/` の変更は見ない**（内部の Q&A 表・中間表現は抜けた後にも正規に書く。spec-exit.md の「抜けた後の変更」）。
 **全部を組み立ててから書く**ので、入力の誤りで途中で落ちて一部だけ書くことはない。
 **書き込みそのもの（ファイルシステム）が途中で失敗すると、`scaffold/` は一部だけ書かれうる**——そのときも
 **Issue の本文は書く前に消してある**（古い本文を登録させない）ので、契約の乖離は `--check` が言う。
@@ -233,11 +238,11 @@ profile を使っているとは何か・platform-spec の見つけ方・終了�
 終了コード:
 
 - 0: 作った（`--check` なら新しい・`--dry-run` なら作れる・`--red-check` なら期待どおり）
-- 1: 作らなかった——版の重ね合わせが決まりに反する・関門の条件 1 を満たさない・画面の関門が 1（#1097）・外部の profile の関門が 1（書く生成と `--dry-run`。#1457）・生成したモックの生成器が 1（#1099）・仕様レビューの記録の最後の実行の行が `抜けた` でない（記録・実行の行が無いを含む）・中間表現（前の版のものを含む）が決まりに
+- 1: 作らなかった——版の重ね合わせが決まりに反する・関門の条件 1 を満たさない・画面の関門が 1（#1097）・外部の profile の関門が 1（書く生成と `--dry-run`。#1457）・生成したモックの生成器が 1（#1099）・仕様レビューの記録の最後の実行の行が `抜けた` でない（記録・実行の行が無いを含む）・その行の入力の指紋がいまの指紋と違う（書く生成と `--dry-run`。#1707）・中間表現（前の版のものを含む）が決まりに
   反する（全部を 1 行ずつ出す）・仕様のテストケースのどれかが Red テストにも受入基準にも `excluded` にも無い、または `excluded` が仕様に無い番号・Red テストか受入基準にもある番号を挙げた（作業中の版の全体を見る全モード。#1562。
   `--bundle` のまとめ方の誤り（2）より先に判定する——取りこぼしのある正本では、まとめ方の誤りも 1 で返る）・中間表現の機能どうしの依存が循環する（書く生成と `--dry-run`。#1347）・前の版の時点が崩れている（凍結していない、または凍結したのに直されている）・`--check` で古い・`--red-check` で期待と違う（名指しする）。**Issue の本文の前の出力は消す**
   （古い本文を登録させない。`--check`・`--dry-run`・`--red-check` では消さない）
-- 2: 判定していない——仕様レビューの記録が読めない・画面の関門が 2 か 4（画面の表があるのに screen-spec が無いを含む。#1097）・外部の profile の関門が 2 か 4（`profile の行` が profile を指すのに platform-spec が無いを含む。#1457）・生成したモックを作れない（生成器の 1 のほか。#1099）・引数の誤り（書く生成・`--red-check` に `--upto`、`--red-check` の無い `--in-progress`、無い版の `--upto`、`--bundle` の形・
+- 2: 判定していない——仕様レビューの記録が読めない・最後の `抜けた` の行の入力の指紋の形が崩れている（#1707）・画面の関門が 2 か 4（画面の表があるのに screen-spec が無いを含む。#1097）・外部の profile の関門が 2 か 4（`profile の行` が profile を指すのに platform-spec が無いを含む。#1457）・生成したモックを作れない（生成器の 1 のほか。#1099）・引数の誤り（書く生成・`--red-check` に `--upto`、`--red-check` の無い `--in-progress`、無い版の `--upto`、`--bundle` の形・
   まとめ方の誤り（上の「まとめた本文」。まとめ方でだけ起きる依存の循環を含む）・`--check`・`--red-check` との組み合わせ、v1 でない `--foundation` を含む）・`docs/` が無い／版が 1 つも無い／
   版が読めない・関門が判定していない・中間表現が無い・Red テストを走らせられない・実装が無く回帰を判定できない・
   前の版の時点が崩れていて凍結しているかを判定できない（`git` を起動できない・浅い clone・`check-frozen.py` が 2）・
@@ -1584,6 +1589,7 @@ class Loaded:
         self.mock: bytes | None = None  # 生成したモック（書く生成は作ったもの、`--check`・`--red-check` は置いてある写し。#1099）
         # デザインの正本の参照（#1156）——`design/sources.csv` の行 [(対象, 参照, メモ)]（表の並び）。本文にだけ載せ、契約にも機能のオブジェクトにも入れない
         self.design: list[tuple[str, str, str]] = []
+        self.fingerprint = ""  # 重ね合わせた全体の入力の指紋（#1707。`check-review-record.py` の `fingerprint`）
         self.design_path = DESIGN_PATH  # 読んだ場所（`docs/design/sources.csv` か根の `design/sources.csv`。本文と知らせる行に出す。#1542）
         self.screen_ids: set[str] = set()  # 重ね合わせた全体の画面の表の画面ID（デザインの正本の `対象` を照らす。#1156）
         self.current = False  # 作業中の版の全体を見ているか（`--upto` が前の版なら False——デザインの正本を読まない。#1156）
@@ -1690,6 +1696,8 @@ def load(repo: Path, upto: int | None = None, provisional: bool = False) -> tupl
     # デザインの正本の参照（#1156）を照らす画面ID（読むのは本文を作るモードだけ——`run` の `check_design`）
     loaded.screen_ids = screen_ids(rendered)
     loaded.current = design_gate
+    # 入力の指紋（#1707）——記録の関門が最後の `抜けた` の行の指紋と比べる。式は `check-review-record.py` の `fingerprint`（写さない）
+    loaded.fingerprint = review.fingerprint(rendered)
     return 0, [], loaded
 
 
@@ -1888,8 +1896,8 @@ def read_whole(rendered: dict[str, bytes], gate: bool, provisional: bool = False
 
         if gate:
             # 画面の関門（#1097）はここでは当てない——`load` が成果物の表の関門と同じ条件で `screen-gate.py` を当てる
-            # 呼ぶ側の分岐の行の揃い（#1340）は作業中の版でだけ見る——前の版の時点（`--upto`）は凍結していて直せない（成果物の表の関門と同じ）
-            code, lines = spec_exit.check(whole / QA_PATH, whole / SPEC_DIR, screen=False, callers=design_gate)
+            # 呼ぶ側の分岐の行の揃い（#1340）と画面の表だけを指す反映先（#1707）は作業中の版でだけ見る——前の版の時点（`--upto`）は凍結していて直せない（成果物の表の関門と同じ）
+            code, lines = spec_exit.check(whole / QA_PATH, whole / SPEC_DIR, screen=False, callers=design_gate, screens_ref=design_gate)
             if code:
                 return code, shown(lines) + ["関門（仕様レビューを抜ける条件 1）を通らない。生成しない"], None, {}
             # システム設計書の成果物の表（#957）。形式の違反（1）と、決まっていない欄（3）で止める——未決定の欄が残るうちは
@@ -4236,10 +4244,13 @@ def run(repo: Path, args, writing: bool) -> int:
     if not (args.check or args.red_check) and args.upto is None:
         # 仕様レビューの記録（#1044）——本文を作るモードだけ。`--check`・`--red-check` は本文を作らず（別リポジトリの CI が `--check` を当てる）、
         # `--upto` は前の版の時点を見る（システム設計書の関門と同じ）
-        code, lines = review_gate(repo, loaded.number)
+        code, lines = review_gate(repo, loaded.number, loaded.fingerprint)
         if code:
             return fail(repo, writing, code, lines)
         passed = lines[0]
+        for line in lines[1:]:
+            # 止めずに知らせる（指紋の無い `抜けた` の行。#1707）
+            print(line, file=sys.stderr)
         # 外部の profile の関門（#1457。`profile-gate.py` の docstring を正とする）——本文を作るモードの作業中の版だけ。
         # 新しい版が出たかは clone のタグで決まるので、別リポジトリの CI が当てる `--check` には当てない
         code, lines = profiles.check(repo / DOCS, None, None, repo)
@@ -4396,8 +4407,9 @@ def placed_mock(out: Path) -> bytes | None:
         return None
 
 
-def review_gate(repo: Path, number: int) -> tuple[int, list[str]]:
-    """作業中の版の仕様レビューの記録（`spec-review/v<n>.csv`）の最後の実行の行が `抜けた` か（#1044）。(終了コード, 行)。"""
+def review_gate(repo: Path, number: int, current: str) -> tuple[int, list[str]]:
+    """作業中の版の仕様レビューの記録（`spec-review/v<n>.csv`）の最後の実行の行が `抜けた` か（#1044）と、
+    その行の入力の指紋がいまの指紋 `current` と同じか（#1707）。(終了コード, 行)——0 のとき、2 行目からは止めずに知らせる行。"""
     rel = f"{REVIEW_DIR}/v{number}.csv"
     path = repo / rel
     if not path.exists():
@@ -4410,7 +4422,22 @@ def review_gate(repo: Path, number: int) -> tuple[int, list[str]]:
         return 1, [f"{rel}: 実行の行（結果が {'／'.join(review.findings.RUN_RESULTS)}）が無い——抜けていない。生成しない（/spec-loop:spec-review）"]
     if last["結果"] != review.PASSED:
         return 1, [f"{rel}: 最後の実行の行（回 {last['回']}）が {last['結果']}——仕様レビューを抜けていない。生成しない（/spec-loop:spec-review）"]
-    return 0, [f"仕様レビューの記録: {rel} の最後の実行の行（回 {last['回']}）が {review.PASSED}"]
+    passed = f"仕様レビューの記録: {rel} の最後の実行の行（回 {last['回']}）が {review.PASSED}"
+    try:
+        recorded = review.run_fingerprint(path, last["回"])
+    except review.Unreadable as exc:
+        return 2, [f"{exc}。入力の指紋を読めない。生成しない（判定していない）"]
+    if recorded in (None, "", review.NO_FINGERPRINT):
+        return 0, [passed, f"{rel}: 最後の実行の行（回 {last['回']}）に{review.FINGERPRINT_COLUMN}が無い——抜けた後に requirements/・shared/ が"
+                           "変わったかを確かめていない（#1707 より前の記録）。次に /spec-loop:spec-review を回すと残る（references/spec-exit.md の「抜けた後の変更」）"]
+    if not review.FINGERPRINT_FORM.match(recorded):
+        return 2, [f"{rel}: 最後の実行の行（回 {last['回']}）の{review.FINGERPRINT_COLUMN} {recorded!r} が sha256:<64 桁の 16 進> でない。"
+                   "抜けた後の変更を判定できない。生成しない（判定していない）"]
+    if recorded != current:
+        return 1, [f"{rel}: 最後の実行の行（回 {last['回']}）が {review.PASSED} の後に、requirements/・shared/（重ね合わせた全体。図の書き出しを除く）が変わった"
+                   f"——{review.FINGERPRINT_COLUMN}が記録 {recorded} ／いま {current}。仕様レビューを通っていない変更がある。生成しない"
+                   "（/spec-loop:spec-review をもう 1 回回す。references/spec-exit.md の「抜けた後の変更」）"]
+    return 0, [passed + f"（{review.FINGERPRINT_COLUMN}もいまと同じ）"]
 
 
 if __name__ == "__main__":
