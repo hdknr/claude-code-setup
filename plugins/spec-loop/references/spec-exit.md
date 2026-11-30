@@ -115,6 +115,7 @@ python3 <spec-loop の base ディレクトリ>/scripts/check-spec-exit.py <Q&A 
 
 0.144.0 で条件 1 に足した（壊れる変更）。**`反映先` が `requirements/screens/` だけを指す反映した行があれば、次に条件 1 を当てたとき（spec-review の手順 6・scaffold の関門）に止まる**。
 次の spec-review の手順 2 で、出力が名指した行を 1 行ずつ確かめ、仕様を直して `spec/` の場所を足すか、印 `（画面だけで足りる: <理由>）` を書く。`状態` は変えない。
+**行が前の版（`docs/v<k>/`。リリースして凍結した版を含む）にあるなら、その版の表を直さず、同じ `No` の行を作業中の版の表に置いて直す**——Q&A は行（`No`）の単位で重なる（`versions.md` の「重ねるもの」）。凍結した版の表を直すと `check-frozen.py` が止める。出力のパスは重ね合わせた全体（`build/merged/`）なので、どの版の行かは `docs/v*/shared/qa.csv`・`docs/v*/spec/qa-dev.csv` で `No` を探して決める。
 
 ### テストケースの表の見出し（#1333）
 

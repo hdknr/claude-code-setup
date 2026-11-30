@@ -341,6 +341,11 @@ FINGERPRINT_MUTATIONS: list[tuple[str, str, str]] = [
     ("パスを入れない", '        for part in (rel.encode("utf-8"), rendered[rel]):\n', "        for part in (rendered[rel],):\n"),
     ("並べない", "    for rel in sorted(r for r in rendered if watched(r)):\n", "    for rel in [r for r in rendered if watched(r)]:\n"),
     ("バイトを入れない", '        for part in (rel.encode("utf-8"), rendered[rel]):\n', '        for part in (rel.encode("utf-8"),):\n'),
+    # 1 パス目の V1-R2: 長さの代わりに NUL で区切る・パスにだけ長さを付ける（どちらも、2 つ目のパスを 1 つ目のバイトに埋めた全体と同じ並びになる）
+    ("NUL で区切る", '            digest.update(len(part).to_bytes(8, "big"))\n            digest.update(part)\n',
+     '            digest.update(part)\n            digest.update(b"\\0")\n'),
+    ("パスにだけ長さを付ける", '            digest.update(len(part).to_bytes(8, "big"))\n',
+     '            digest.update(len(part).to_bytes(8, "big") if isinstance(part, bytes) and part == rel.encode("utf-8") else b"")\n'),
 ]
 
 
@@ -504,6 +509,20 @@ def property_problems(module, seed: int, examples: int = 300) -> list[str]:
         if cut and fp(left) == fp(right):
             problems.append(f"seed {seed}: パスとバイトの区切りを動かした全体が同じ指紋（{left} / {right}）")
             break
+        # 2 つのファイルを 1 つにつないだ全体——ありがちな並べ方（区切りの語・パスにだけ長さ）で、2 つ目のパスを 1 つ目のバイトに埋めた形（1 パス目の V1-R2）
+        a, b = sorted(rng.sample([rng.choice(tops) + n for n in names], 2))
+        x, y = rand_bytes(), rand_bytes()
+        pair = {a: x, b: y}
+        for glue in (b"\0", b"", b"\n", b"\0\0", b":"):
+            for joined in (x + glue + b.encode() + glue + y, x + glue + b.encode() + glue + y + glue,
+                           x + len(b.encode()).to_bytes(8, "big") + b.encode() + y):
+                if fp({a: joined}) == fp(pair):
+                    problems.append(f"seed {seed}: 2 つのファイル {pair} を 1 つにつないだ全体 {{{a!r}: {joined!r}}} が同じ指紋")
+                    break
+            if problems:
+                break
+        if problems:
+            break
         two = {"requirements/a": b"x", "requirements/b": b"y"}
         if fp(two) == fp({"requirements/a": b"xrequirements/by"}) or fp(two) == fp({"requirements/a": b"y", "requirements/b": b"x"}):
             problems.append(f"seed {seed}: 2 つのファイルの並びを入れ替えた・つないだ全体が同じ指紋")
@@ -559,8 +578,14 @@ def main() -> int:
         print("入力の指紋（#1707）")
         problems = fingerprint_mismatches(source, spec_exit)
         check("本体の指紋の定数が references/spec-exit.md と一致する", not problems, "; ".join(problems))
-        check("崩した references で指紋の突き合わせが落ちる（陽性対照）",
-              fingerprint_mismatches(source, spec_exit.replace("`shared/`", "`shared/x/`", 1).replace("| `入力の指紋` |", "| `指紋` |")) != [])
+        # 陽性対照は項目ごと（1 パス目の CR1-6——1 つの置換が見る範囲の行に届かず、列の名前の置換だけで落ちていた）
+        watched_line = next(l for l in spec_exit.splitlines() if l.startswith("- **見る範囲**"))
+        suffix_line = next(l for l in spec_exit.splitlines() if l.startswith("- **除く拡張子**"))
+        for name, broken in (("列の名前", spec_exit.replace("| `入力の指紋` |", "| `指紋` |")),
+                             ("見る範囲", spec_exit.replace(watched_line, watched_line.replace("`shared/`", "`shared/x/`"))),
+                             ("除く拡張子", spec_exit.replace(suffix_line, suffix_line.replace("・`.ico`", ""))),
+                             ("指紋の形", spec_exit.replace("`sha256:` と 64 桁の 16 進", "`sha256:` と 16 進"))):
+            check(f"崩した references で指紋の突き合わせが落ちる（陽性対照・{name}）", fingerprint_mismatches(source, broken) != [])
         check("spec-review の手順 6 が fingerprint の値を 抜けた の行に写させる",
               "check-review-record.py fingerprint --docs docs" in SPEC_REVIEW.read_text(encoding="utf-8").split("### 6.", 1)[-1].split("### 7.", 1)[0])
         import random

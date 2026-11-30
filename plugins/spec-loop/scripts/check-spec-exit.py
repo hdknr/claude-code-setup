@@ -28,7 +28,7 @@ screen-spec が無いなどで止めた）は条件 1 を判定していない�
   **`REFLECTED` に無い状態は数える側に倒れる**（決まりに状態が増えても、反映が残っている行を黙って落とさない）。
   暫定の行（判別は `check-qa-csv.py` の `is_provisional`）は件数を出す（要求確定のサインオフの前に確認が要る。`references/signoff-tags.md`）。
   Q&A 表の列検査（`check-qa-csv.py`）も `read_rows` で掛かる。
-- **反映した状態の行でも、`反映先` が画面の表（`SCREENS_REF`。`requirements/screens/`）を指し、仕様（`SPEC_REF`。`spec/`——`screen-spec/` のように
+- **反映した状態の行でも、`反映先` が画面の表（`SCREENS_REF`。`requirements/screens/`）を指し、仕様（`SPEC_REF`。`spec/`——`x-spec/` のように
   英数字・`_`・`-` の後ろに続く `spec/` は数えない）を指さず、印 `SCREENS_ONLY`（`画面だけで足りる`）も無ければ 1**（#1707）——画面の表と共通仕様にだけ反映した回答には、
   仕様に入れる性質（受け付ける条件・検索の当て方・権限・同時の操作）が残りうる。spec-review の Planner が確かめて、仕様を直して `反映先` に `spec/` の場所を足すか、
   `反映先` に `（画面だけで足りる: <理由>）` を書く（`references/qa-csv.md` の `反映先`・`references/spec-exit.md` の「条件 1 を確かめる」）。共有の表と内部の表の両方に当てる。
