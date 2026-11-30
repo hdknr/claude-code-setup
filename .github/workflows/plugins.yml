@@ -541,6 +541,10 @@ jobs:
       - name: screen-spec の画面・項目・遷移の表の検査のテスト（#1092）
         run: python3 scripts/test-check-screens.py
 
+      # 本体は plugins/screen-spec/scripts/ にある（check-screens.py と spec-loop の外部の profile の読み方を読み込むので、本物の spec-loop と並べて回す）。
+      - name: screen-spec のデザインシステムの版の差分の候補のテスト（#1608）
+        run: python3 scripts/test-check-design-diff.py
+
       # 本体は plugins/spec-loop/scripts/ にある（画面の表の関門。本物の screen-spec の写しを隣に置いて回す）。
       - name: spec-loop の画面の表の関門のテスト（#1097）
         run: python3 scripts/test-screen-gate.py
