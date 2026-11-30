@@ -67,8 +67,24 @@
 - 周の在り処: ブランチ `issue/1721-site-series-rare-forms`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1721`・起点 `4e2d6a4b`・base `origin/main` = `4e2d6a4b9a559bcdbe980a38249e31d63f2fea96`
 - 割り目（手順 4）: 割らない（cruise の周）
 - 交絡: 実験は pandoc で期待を確かめたことと、main で同じ試料が落ちる陽性対照だけ
+- 1 パス目: Verifier（`dev-loop:dev-loop-verifier`・sonnet）反証 3 件（報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1721-verifier-1-20261130T105342Z.md`）、`/code-review`（high）指摘 4 件（報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1721-code-review-1-20261130T110548Z.md`）。どちらも `1e97ed94` に当てた。
+- 1 パス目の指摘対応の起点: `1e97ed94f35e34b1951d4d814ab14c3853ac38c1`。差し戻し: あり（V1-1・V1-2・CR1-1〜CR1-4 を直した）。
 
 ## 既知の限界・決着済みの論点
+
+### 1 パス目の採否
+
+直す線: 既定。「示せる」は走らせた出力（`Site.series()` を直に呼んだ結果と pandoc の HTML）。
+
+| 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
+| --- | --- | --- | --- |
+| V1-1: `<div\n> <!--\n<宣言>` を読む（main は読まない）——HTML のブロックのタグを閉じた行の残りの `<!--` を段落の中のコメントとして扱う | 示せる——`1e97ed94` で読む・main で `{}`・pandoc は生の HTML のブロック（ブラウザでは閉じないコメント） | A4 | 直す（HTML のブロックを始める行とタグを閉じた行の残りの `<!--` は、`-->` を含む行までの生のコメント） |
+| V1-2: HTML のブロックを始める行のタグがブロックの中で閉じない形（`<h2\n<!--\n<a b="\n</div>\n<宣言>` など）で読む（main は読まない） | 示せる——`1e97ed94` で読む・main で `{}` | A4 | 直す（ブラウザの読み方で、閉じないタグ・閉じない引用符の値はブロックの終わりまで） |
+| V1-3: `> title="x"> <!--\n<宣言>\n</script>\nc='d'>\nz --> w` を pandoc は見せるが読まない | 示せない——CommonMark 0.31 の種類 1 の始まりは開きのタグだけで、`</script>` は段落を切らない（仕様どおりに読むと宣言はコメントの中）。pandoc（commonmark-hs）の読み方の違いの見込み | 無し | 残課題 |
+| CR1-1: BROWSER_TAG のバックトラックが指数的（`<div a="b"…` が 22 個で 80 秒） | 示せる——`1e97ed94` で 40 個の試料が 120 秒で終わらない | A4（`Site.series()` が返らない） | 直す（選択肢を重ならない形にし、閉じなければ範囲の終わりまで——必ず最初の道で当たる。2000 個で 0.001 秒） |
+| CR1-2: `<div> <!--\n- item\n<宣言>\n-->` を読む（main も読む） | 示せる | 無し（main からの後退ではない） | 直す（V1-1 と同じ行の直しで同時に直る——HTML のブロックを始める行の `<!--` も生のコメント） |
+| CR1-3: この周の新しい分岐の変異 11 本が `s_series` で落ちない | 示せる（変異と入力） | A5 | 直す（pandoc で確かめた試料を足し、変異を足した。残る 2 本は等価——タグを閉じた行の位置の引用の頭（引用符の分しかずれず `<!--` に届かない）・行をまたいだ後の `para`（閉じた行で書き直す）——で足さない） |
+| CR1-4: docstring の「最初の `>` まで」が本体（引用符の値の中の `>` を飛ばす）と食い違う | 示せる（docstring の行） | A6 | 直す |
 
 | 論点 | 決着 | 理由 |
 | --- | --- | --- |
@@ -77,6 +93,8 @@
 
 ```dev-loop-gates
 周の base: 4e2d6a4b9a559bcdbe980a38249e31d63f2fea96
+関門: Verifier 1 1e97ed94f35e34b1951d4d814ab14c3853ac38c1 反証=3
+関門: /code-review 1 1e97ed94f35e34b1951d4d814ab14c3853ac38c1 指摘=4
 ```
 
 ## 手順 8（経験の還元）
