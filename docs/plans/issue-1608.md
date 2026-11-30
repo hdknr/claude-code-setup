@@ -113,9 +113,33 @@ main へのマージでプラグインの配布（`marketplace.json`）と GitHu
 - Verifier 1 パス目: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1608-verifier-1-20261130T151030Z.md`（起こした時点で書いた。結果は下に）
 - /code-review 1 パス目: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1608-code-review-1-20261130T151030Z.md`（同上）。文面は `prompts/review-handoff.md` を埋めた全文を scratchpad の `handoff-1608-cr1.md`（151 行）に置いて読ませた。
 - Verifier 1 パス目（`dev-loop:dev-loop-verifier`・sonnet。呼び出しの結果は「報告を届けずに終わった」の形で、報告のファイルに終わりの印つきの報告があった）: 反証 0 件（観察 3——V1-1〜V1-3）。テンプレートの行数 260 を報告（`wc -l` と一致）。
+- /code-review 1 パス目（high。スキルが分岐した背景の実行）: 指摘 6 件（CR1-1〜CR1-6）。渡した文面の行数 151 を報告（一致）。
+- 1 パス目の指摘対応: CR1-1 を直した（`d9876be0`）。`check-all.py`（順番待ち越し）緑——35/118 本を回し、ほかは CACHED・失敗 0。
+- 割り目（手順 6）: 割らない（cruise の周）。残っているもの: Verifier 2 パス目と /code-review 2 パス目の両方。
+- Verifier 2 パス目: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1608-verifier-2-20261130T153348Z.md`（HEAD `d9876be0` で起こした）
+- /code-review 2 パス目: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1608-code-review-2-20261130T153348Z.md`（同上。文面は `handoff-1608-cr2.md`）
+- Verifier 2 パス目（`dev-loop:dev-loop-verifier`・sonnet）: 反証 0 件（試料の強さの指摘 4——V2-1〜V2-4。独自の変異 16 本、うち素通り 4 本に陽性対照つき）。テンプレートの行数 260 を報告。
+- /code-review 2 パス目（high）: 指摘 4 件（CR2-1〜CR2-4）。渡した文面の行数 170 を報告（一致）。
+- 2 パス目の指摘対応の起点（狭いパスの起点）: `d9876be042cfffd91c209d13bec64a6aca476710`。終点: `483c1b8a870d9d250f2542fbbf568c829fafef7c`（CR2-1 の直し）。`check-all.py`（順番待ち越し）緑——29/118 本を回し、ほかは CACHED・失敗 0。
+- 狭いパス（Verifier・sonnet）: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1608-narrow-1-20261130T161246Z.md`
+- 狭いパス（`dev-loop:dev-loop-verifier`・sonnet）: 反証 0 件（試料の穴 2——NP-1・NP-2。独自の変異 6 本、素通り 2 本に陽性対照つき）。CR1-1 と CR2-1 の両方を守り、起点と終点を設定 11 種に当てて差は意図した profile の 2 種だけ。テンプレートの行数 260 を報告。
 
 ```dev-loop-gates
 周の base: 5ad2bcc9515e159df6c0cd5d1018ef2452121dd5
+関門: Verifier 1 8ea8672b8ad40d1e1fe7a0d101f0776bc9cf152f 反証=0
+関門: /code-review 1 8ea8672b8ad40d1e1fe7a0d101f0776bc9cf152f 指摘=6
+関門: Verifier 2 d9876be042cfffd91c209d13bec64a6aca476710 反証=0
+関門: /code-review 2 d9876be042cfffd91c209d13bec64a6aca476710 指摘=4
+関門: 狭いパス d9876be042cfffd91c209d13bec64a6aca476710 483c1b8a870d9d250f2542fbbf568c829fafef7c 反証=0
+受入基準: A1 満たす
+受入基準: A2 満たす
+受入基準: A3 満たす
+受入基準: A4 満たす
+受入基準: A5 満たす
+受入基準: A6 満たす
+受入基準: A7 満たす
+受入基準: A8 満たす
+マージの反映: ドキュメントとプラグインの配布
 ```
 
 ## 既知の限界・決着済みの論点
@@ -136,11 +160,59 @@ main へのマージでプラグインの配布（`marketplace.json`）と GitHu
 
 1 パス目の反証: Verifier 1 は 0 件（観察 3）、/code-review 1 は 6 件。直す: CR1-1 の 1 件（`read_profile` を先に当て、見出し行と profile の行の違反を 1 にする。試料 `bad-settings-header` と変異「設定の見出し行を見ない」を足した）。
 
+### 2 パス目の採否の表（直す線: 既定）
+
+| # | 関門 | 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
+| --- | --- | --- | --- | --- | --- |
+| CR2-1 | /code-review 2（important） | CR1-1 の直し（`d9876be0`）が `read_profile` の違反を全部止めるので、見出し行と関係の無い profile の行の違反（未知の profile・行が 2 つ）で、デザインシステムを名指していない案件が 1 になり、名指した案件は比べずに止まる——1 パス目の直しが持ち込んだ後退 | 示せる——試料 `profile-violation-not-named`（profile `foo`・名指さない）を `d9876be0` に当てて exit=1「profile: 'foo' は…」、`profile-violation-named`（profile の行が 2 つ・CMP-002 を消す）で exit=1 の違反だけで候補が出ない（著者が走らせた） | A6（名指していないなら 0）・A1（消えた部品を名指す） | 直す |
+| CR2-2 | /code-review 2（nit） | 新しい「守ること」（見出し行・profile の行）の試料が見出し行で名指した形だけで、早期 return を狭める変異が殺されない | 示せる（レビューの probe） | 無し（試料の強さ）——CR2-1 の直しで profile の行の 2 試料と `bad-settings-header` の「出力に無い」`→` を足した | 残課題（CR2-1 の直しの試料で覆った分を除く） |
+| CR2-3 | /code-review 2（nit） | docstring は `diff_layers` を読み込むと書くが、本体は呼ばず列ごとの比べ方を `compare()` に写している | 示せる（`grep -n diff_layers` が docstring だけ） | 無し——A7 の突き合わせの対象（種類・層・後ろの列・形式の版・候補の印）ではない | 残課題 |
+| CR2-4 | /code-review 2（nit） | 1 つの行が `変わった` と `リンクが切れた` の両方に当たると候補の行が 2 行出て、件数が起票の対象の数ではなく種類の行の数になる | 示せる（試料 `broken-link` の形） | 無し——A2 は種類ごとに名指すことまで | 残課題 |
+| V2-1 | Verifier 2（試料の強さ） | 2 列以上が同時に変わる部品の試料が無い（`changed[:1]` の変異が素通り） | 示せる（Verifier の追加試料） | 無し（本体は正しい） | 残課題 |
+| V2-2 | Verifier 2（試料の強さ） | 新しい版に在る名前の項目に「ID・名前に無い」を出さないことを見ていない（語彙から名前を外す変異が素通り） | 示せる（同上） | 無し（本体は正しい） | 残課題 |
+| V2-3 | Verifier 2（試料の強さ） | Q&A の `質問` 以外の列にだけある ID を拾わないことを見ていない | 示せる（同上） | 無し（本体は正しい） | 残課題 |
+| V2-4 | Verifier 2（試料の強さ） | 空の `部品` セルを照合しないことを見ていない | 示せる（同上） | 無し（本体は正しい） | 残課題 |
+
+2 パス目の反証: Verifier 2 は 0 件（試料の強さの指摘 4）、/code-review 2 は 4 件。直す: CR2-1 の 1 件（設定は見出し行だけを照らし、profile の行は見ない。試料 `profile-violation-not-named`・`profile-violation-named` と変異「設定の profile の行も見る」を足し、変異「設定の見出し行を見ない」を新しい形に合わせた）。
+
+### 狭いパスの指摘（採否は人間が決める）
+
+| # | 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
+| --- | --- | --- | --- | --- |
+| NP-1 | 見出しの照らしの `not rows or` を外す変異が素通りする——空の `settings.csv` を当てる試料が無い（変異では exit 2 の「想定外の例外」になり、判定していない側に倒れる） | 示せる（Verifier の陽性対照。本体は exit 1） | 無し（本体は正しい。試料の穴） | 人間が決める（振り分け: 記録だけ） |
+| NP-2 | 見出しの `.strip()` を外す変異が素通りする——空白つきの見出しの試料が無い | 示せる（同上） | 無し（本体は正しい。試料の穴） | 人間が決める（振り分け: 記録だけ） |
+
+### 振り分け（`references/found-lines.md`。周の途中の課題 = 外に出す）
+
+| 行 | 出所 | 実物で失敗を示せるか | 振り分け |
+| --- | --- | --- | --- |
+| CR1-2 新しい版の指していない任意の層の形式の版で 4・候補の行を出した後に止まる | #1608 /code-review 1 パス目 | 示せる（合成の索引） | 記録だけ（終了コードは決まりどおり 4。新しいリリースの層の形式の版だけが範囲の外の索引は、design-system の生成器が作らない——まれな形） |
+| CR1-3 `screen-items.csv` の見出しに `部品` が無いと候補 0 件 | #1608 /code-review 1 パス目 | 示せる（合成の表） | 記録だけ（その表は `check-screens.py` が見出しの違反で止める——まれな形） |
+| CR1-4 「形の違うタグ」の変異がクラッシュで殺される | #1608 /code-review 1 パス目 | 示せる（変異） | 記録だけ（試料の穴） |
+| CR1-5 同じ `名前` が 2 行 | #1608 /code-review 1 パス目 | 示せない | 記録だけ（design-system の決まりで作られない形） |
+| CR1-6 `description` に新しい口が無い | #1608 /code-review 1 パス目 | 示せる（読む） | 記録だけ（文言。計画で決めた） |
+| V1-1 H4 の名前の引き継ぎの試料が無い | #1608 Verifier 1 パス目 | 示せない | 記録だけ（試料の穴。/code-review 2 が probe で H4 どおりと確かめた） |
+| V1-2 内部の番号を標準出力に出す | #1608 Verifier 1 パス目 | 示せない | 記録だけ（端末の出力） |
+| V1-3 名前の重なり（CR1-5 と同じ） | #1608 Verifier 1 パス目 | 示せない | 記録だけ |
+| CR2-2 profile と見出しの試料が名指した形だけ | #1608 /code-review 2 パス目 | 示せる | 記録だけ（試料の穴。CR2-1 の直しで 2 試料を足した） |
+| CR2-3 docstring の `diff_layers` | #1608 /code-review 2 パス目 | 示せる（grep） | 記録だけ（文言） |
+| CR2-4 件数が種類の行の数 | #1608 /code-review 2 パス目 | 示せる | 記録だけ（文言——各行の種類は正しい） |
+| V2-1〜V2-4 試料の強さ（2 列・名前の注記・`質問` 以外の列・空のセル） | #1608 Verifier 2 パス目 | 示せる（変異） | 記録だけ（試料の穴。本体は正しい） |
+| NP-1・NP-2 試料の穴 | #1608 狭いパス | 示せる（変異） | 記録だけ（試料の穴。本体は正しい） |
+
+直す: 0 件（マージ前の判断に回る行は無い）。
+
 - H1〜H6（上の表）は推奨で決めた。決めた値は受入基準を足さない（受入基準は上の表のまま）。
 - 規則を「指す」のは Q&A の `質問` に規則の ID を書いた行だけ（H3）。項目の部品を `対象` に持つ規則の変化は出さない——決着: 採らなかった（`全体` で全部の規則が候補になる）。
 - 手元の clone を取り直さない（`git fetch --tags` しない）——新しい版は手元の clone のタグでしか分からない（platform-spec と同じ）。
 - 候補の起票先の表（共有か内部か）を決めない——候補は指した行を名指すだけで、起票は利用者と spec-loop の手順が決める。
 
 ## 手順 8 の記録
+
+- 切り分けの層: 戻す学びは無い（関門の指摘は全部この周の範囲の中の試料の穴と文言）。焼き戻す学びなし。
+- 効いた行: R-02
+- 効いた行: R-04
+- 効いた行: V-05
+- 効いた行: V-06
 
 - この周の起票: 0 件（不在の周で、周の中では起票しない。推奨で決めた穴 H1〜H6 の確認の Issue は親が立てる。起票の承認は不在のため訊いていない）
