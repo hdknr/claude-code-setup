@@ -85,6 +85,10 @@ ICON_SPEC = "CS-005,CMP-003,icon,通常,color.gray.900,color.white,,,Enter で�
 # 描画キットの CSS・JS の注釈に、HTML を閉じる並びを置く（埋め込みで崩すこと——崩さなければ埋め込んだ CSS・JS が途中で閉じる）
 CSS_CLOSER = "/* </style><script>window.closedByKit = 1;</script> */\n"
 JS_CLOSER = "/* </script><!-- --> */\n"
+# 字句の列挙をすり抜けて外を読む描画キット（実行のときに URL を組み立てる）——CSP が止める（#1614 の 2 パス目 V2-1）
+SNEAKY_JS = ('(function () { var l = document.createElement("link"); l.rel = "stylesheet";'
+             ' l.setAttribute("href", "ht" + "tps:/" + "/example.invalid/x.css"); document.head.appendChild(l); })();\n')
+CSP = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"
 BY_KIND = {"ボタン": "Button", "入力": "TextField", "表示": "TextField", "一覧の列": "TextField"}
 
 
@@ -278,6 +282,8 @@ def good_problems(world: World, result: dict, guide: Path, module) -> list[str]:
         problems.append("試料のガイドの描画キットに閉じる並びが無い（試料の誤り）")
     if "</style><script>window.closedByKit" in page or "</script><!-- -->" in page:
         problems.append("描画キットの閉じる並びをそのまま埋め込んだ（HTML が途中で閉じる）")
+    if f'<meta http-equiv="Content-Security-Policy" content="{CSP.replace(chr(39), "&#x27;")}">' not in page.split("<style>", 1)[0]:
+        problems.append("デザインシステムで描くモックの頭に、外への要求を止める CSP の <meta> が無い")
     if result["touched"]:
         problems.append("ガイドの clone・正本・プラグインのどれかが変わった（書くのは出力の 1 ファイルだけ）")
     if result["built"] != ["mock/v2/index.html"]:
@@ -298,6 +304,11 @@ STOPS = [
     ("kit-not-utf8", "kit-not-utf8", "UTF-8 でない"),
     ("kit-css-external", "kit-css-external", "外を読む書き方"),   # #1614 の 1 パス目 CR-8・V1-1
     ("kit-js-external", "kit-js-external", "外を読む書き方"),
+    # 2 パス目（V2-1）で足した書き方——1 つの試料に 1 つの書き方
+    ("kit-css-image-set", "kit-css-image-set", "外を読む書き方"),
+    ("kit-css-protocol-relative", "kit-css-protocol-relative", "外を読む書き方"),
+    ("kit-js-protocol-relative", "kit-js-protocol-relative", "外を読む書き方"),
+    ("kit-js-websocket", "kit-js-websocket", "外を読む書き方"),
     ("settings-shape", "settings-shape", "の行を読めない"),
 ]
 
@@ -328,6 +339,15 @@ def stop_world(world: World, kind: str) -> tuple[Path, Path | None]:
             elif kind == "kit-css-external":
                 path = repo / "kit" / "kit.css"
                 path.write_text("@import url(https://example.invalid/x.css);\n" + path.read_text(encoding="utf-8"), encoding="utf-8")
+            elif kind in ("kit-css-image-set", "kit-css-protocol-relative"):
+                path = repo / "kit" / "kit.css"
+                extra = ('.x { background-image: image-set("a.png" 1x); }\n' if kind == "kit-css-image-set"
+                         else '.x { background: "//example.invalid/a.png"; }\n')
+                path.write_text(path.read_text(encoding="utf-8") + extra, encoding="utf-8")
+            elif kind in ("kit-js-protocol-relative", "kit-js-websocket"):
+                path = repo / "kit" / "kit.js"
+                extra = 'var u = "//example.invalid/x";\n' if kind == "kit-js-protocol-relative" else "var w = WebSocket;\n"
+                path.write_text(path.read_text(encoding="utf-8") + extra, encoding="utf-8")
             elif kind == "kit-js-external":
                 path = repo / "kit" / "kit.js"
                 path.write_text(path.read_text(encoding="utf-8") + "fetch(\"https://example.invalid/x\");\n", encoding="utf-8")
@@ -363,7 +383,8 @@ def test_cases(world: World, script: Path | None = None, only: list[str] | None 
         got = world.run(repo, script=script)
         page = got["page"] or ""
         problems = [] if got["code"] == 0 else [f"終了コード {got['code']}"]
-        for word in ('id="design-system-kit"', "DesignSystemKit", "screen-spec-design-system", "見た目の出どころ", '"design"', "data-ds-"):
+        for word in ('id="design-system-kit"', "DesignSystemKit", "screen-spec-design-system", "見た目の出どころ", '"design"', "data-ds-",
+                     "Content-Security-Policy"):
             if word in page or word in got["stdout"]:
                 problems.append(f"名指さない案件に {word} が出る")
         if module.APPEARANCE_NOTE not in page:
@@ -495,11 +516,15 @@ MUTATIONS = [
     ("出どころを標準出力に出さない", '        print(f"見た目の出どころ: {info[\'見た目の出どころ\']}")\n', "        pass\n", "good"),
     ("名指さなくても描画キットの口を置く", "    kit_style = f'\\n<style id=\"design-system-kit\">{style_safe(kit.css)}</style>' if kit else \"\"\n",
      "    kit_style = f'\\n<style id=\"design-system-kit\">{style_safe(kit.css)}</style>' if kit else '<style id=\"design-system-kit\"></style>'\n", "not-named"),
-    ("キットの CSS の外を読む書き方を見ない", 'KIT_EXTERNAL = {KIT_CSS_ROW: re.compile(r"url\\(|@import", re.I),', 'KIT_EXTERNAL = {KIT_CSS_ROW: re.compile(r"(?!x)x", re.I),', "kit-css-external"),
+    ("キットの CSS の外を読む書き方を見ない", 'KIT_EXTERNAL = {KIT_CSS_ROW: re.compile(r"url\\(|@import|image-set\\(|[\\"\']//", re.I),', 'KIT_EXTERNAL = {KIT_CSS_ROW: re.compile(r"(?!x)x", re.I),', "kit-css-external"),
     ("キットの JS の外を読む書き方を見ない", "            if found:  # 埋め込むとモックが外を読む", "            if found and False:  # 埋め込むとモックが外を読む", "kit-js-external"),
     ("未決定の印の部品も部品として描く", '"" if checker.find_markers(screens_check.mask_undecided(value)) else value', "value", "good"),
     ("部品の前後の空白を残す", '            value = (item.get(screens_check.COMPONENT_COLUMN) or "").strip()\n',
      '            value = item.get(screens_check.COMPONENT_COLUMN) or ""\n', "good"),
+    ("CSP を置かない", "    csp = f'\\n<meta http-equiv=\"Content-Security-Policy\" content=\"{html.escape(KIT_CSP, quote=True)}\">' if kit else \"\"\n",
+     '    csp = ""\n', "good"),
+    ("image-set を見ない", 'KIT_EXTERNAL = {KIT_CSS_ROW: re.compile(r"url\\(|@import|image-set\\(|', 'KIT_EXTERNAL = {KIT_CSS_ROW: re.compile(r"url\\(|@import|', "kit-css-image-set"),
+    ("JS の WebSocket を見ない", "|Worker\\(|WebSocket|EventSource|sendBeacon", "|Worker\\(|EventSource|sendBeacon", "kit-js-websocket"),
     ("設定の形が違っても名指さないと読む", "    if not isinstance(setting, tuple):\n        raise", "    if not isinstance(setting, tuple):\n        return None\n        raise", "settings-shape"),
 ]
 
@@ -558,10 +583,13 @@ let seq = 0;
 const pending = new Map();
 const requests = [];
 const errors = [];
+const urls = new Map();
+const blocked = {};  // URL → 止めた理由（Chrome の blockedReason。CSP で止めたものは 'csp'）
 ws.onmessage = (event) => {
   const msg = JSON.parse(event.data);
   if (msg.id && pending.has(msg.id)) { pending.get(msg.id)(msg); pending.delete(msg.id); return; }
-  if (msg.method === 'Network.requestWillBeSent') requests.push(msg.params.request.url);
+  if (msg.method === 'Network.requestWillBeSent') { requests.push(msg.params.request.url); urls.set(msg.params.requestId, msg.params.request.url); }
+  if (msg.method === 'Network.loadingFailed' && urls.has(msg.params.requestId)) blocked[urls.get(msg.params.requestId)] = msg.params.blockedReason || msg.params.errorText;
   if (msg.method === 'Runtime.exceptionThrown') errors.push(JSON.stringify(msg.params.exceptionDetails).slice(0, 2000));
 };
 const send = (method, params = {}) => new Promise((resolve) => { const id = ++seq; pending.set(id, resolve); ws.send(JSON.stringify({ id, method, params })); });
@@ -576,7 +604,8 @@ for (const mock of plan.mocks) {
   const r = await send('Runtime.evaluate', { expression: `(${plan.probe})(${JSON.stringify(mock.steps)})`, awaitPromise: true, returnByValue: true });
   results[mock.name] = r.result && r.result.result ? r.result.result.value : { error: JSON.stringify(r).slice(0, 300) };
 }
-finish({ results, requests, errors }, 0);
+await sleep(300);
+finish({ results, requests, errors, blocked }, 0);
 """
 
 # ページの中で走らせる。steps: [{screen, item}] ごとに、その項目の要素の印と計算した色と、ふるまいを返す
@@ -631,7 +660,11 @@ def browser_rows(world: World, chrome: str, node: str, script: Path | None = Non
     tag = f"b{len(os.listdir(world.tmp / 'cases')) if (world.tmp / 'cases').is_dir() else 0}"
     mocks = []
     pages = {}
-    for name, guide in (("blue", world.guide("good")), ("red", world.guide("red", guide_files(RED)))):
+    def sneaky(repo: Path) -> None:
+        closers(repo)
+        path = repo / "kit" / "kit.js"
+        path.write_text(path.read_text(encoding="utf-8") + SNEAKY_JS, encoding="utf-8")
+    for name, guide in (("blue", world.guide("good")), ("red", world.guide("red", guide_files(RED))), ("sneaky", world.guide("sneaky", after=sneaky))):
         repo = world.project(f"{tag}-{name}", project_files(), guide)
         got = world.run(repo, script=script)
         if got["code"] != 0:
@@ -656,7 +689,9 @@ def browser_rows(world: World, chrome: str, node: str, script: Path | None = Non
         rows.append((what, bool(ok), json.dumps(detail, ensure_ascii=False)[:300] if not isinstance(detail, str) else detail[:300]))
 
     items = blue.get("items", {})
-    row("file: のほかの要求が 0 件（ネットワークを切って開いた）", all(u.startswith("file:") for u in out["requests"]), out["requests"][:5])
+    outside = [u for u in out["requests"] if not u.startswith("file:")]
+    row("file: のほかの要求は、どれも CSP が止めた（ネットワークを切って開いた。実行のときに URL を組み立てて link を足す描画キットのモックで 1 件起き、Chrome の blockedReason が csp）",
+        len(outside) == 1 and all(out["blocked"].get(u) == "csp" for u in outside), {u: out["blocked"].get(u) for u in outside})
     row("描画キットを読み込めないという印が出ない", blue.get("designError") is None and red.get("designError") is None, blue.get("designError") or "")
     b = items.get("I-013", {})
     row("部品の名前（Button）のボタン I-013 が描画キットの部品の印と色で描かれ、押すと遷移する（→ S-002）",
@@ -702,6 +737,8 @@ BROWSER_MUTATIONS = [
     ("部品の印を移さない", '    node.className = (node.className ? node.className + " " : "") + "ds-part";\n', "", "部品の ID（CMP-002）の入力"),
     ("誤りの要素を見せない", "      node.parentNode.insertBefore(part, node);\n", "", "表に無い部品（Nope）"),
     ("見た目を移さない", "    if (from.style.cssText) to.style.cssText", "    if (false) to.style.cssText", "描画キットを変えた（主の青を赤にした）"),
+    ("CSP を置かない", "    csp = f'\\n<meta http-equiv=\"Content-Security-Policy\" content=\"{html.escape(KIT_CSP, quote=True)}\">' if kit else \"\"\n",
+     '    csp = ""\n', "file: のほかの要求は、どれも CSP が止めた"),
 ]
 
 

@@ -42,7 +42,7 @@ usage: python3 build-mock.py <docs ディレクトリ> [--upto <n>] [--since <�
 **守ること**:
 
 - 埋め込む画面・項目・遷移は重ねた全体の行だけ（モックにだけある画面・ボタンを作らない）
-- 外を指す読み込み（`<script src>`・`<link>`・`<img>`・`url(`）を書かない。埋め込む描画キットが外を読む書き方（`KIT_EXTERNAL`）を持てば 4 で止める
+- 外を指す読み込み（`<script src>`・`<link>`・`<img>`・`url(`）を書かない。埋め込む描画キットが外を読む書き方（`KIT_EXTERNAL`）を持てば 4 で止め、デザインシステムで描くモックには外への要求を止める CSP（`KIT_CSP`）の `<meta>` を置く
 - 版・表の出どころ・生成器の版・描き方のファイルのコミットを HTML に書く（見える文字と `<meta>`）
 - 描き方のファイルが版の中に在れば 1 で止めて書かない（`--upto` より後の版でも）
 - 許可した列のほかを埋め込まない。どのセルからも `D-` の番号を外す。外部の profile が足した列も埋め込まない。デザインシステムの `部品` は、デザインシステムで描く案件でだけ埋め込む
@@ -70,7 +70,7 @@ usage: python3 build-mock.py <docs ディレクトリ> [--upto <n>] [--since <�
 | **前の出力**（止めたときに `build/mock/v<n>/index.html` を消さない） | 止めたことは終了コードと出力で分かる |
 | **基準の時点からの差分で、画面を消して連鎖で消えた項目・遷移の理由** | 前の版からの差分は `diff-versions.py` が画面の行の理由を添えるが、基準の時点からの差分は `removed.csv` でその行を名指しした理由だけを添える（`compare` の連鎖の理由の付け方を写さないため） |
 | **変えた根拠のうち、セルに書いていない番号** | 根拠は変わった行のセル（と消した理由）にある番号だけ。行を変えた理由の質問を `根拠` に書かなければ出ない |
-| **描画キットの中身**（部品の描き方・トークンの値） | design-system の生成器が作り、`--check` とタグの前の確かめが見る。ここは名指したタグの時点のバイトを、閉じる並びだけ崩して埋め込む。外を読むかは `KIT_EXTERNAL` の書き方だけを見る——実行のときに組み立てる URL など、字句に現れない読み方は見ない |
+| **描画キットの中身**（部品の描き方・トークンの値） | design-system の生成器が作り、`--check` とタグの前の確かめが見る。ここは名指したタグの時点のバイトを、閉じる並びだけ崩して埋め込む。字句では `KIT_EXTERNAL` の書き方だけを見る（CSS のエスケープ・実行のときに組み立てる URL は字句で見ない）——それらは CSP（`KIT_CSP`）がブラウザで止める。CSP を守らないブラウザでの読み込みは守らない |
 | **描画キットのモード** | 既定のモードで描く（`data-ds-mode` を付けない） |
 | **フォントのファイル** | 埋め込まない。トークンの `fontFamily` の名前で、見る PC にあるフォントで描く |
 | **`TMPDIR` が git の作業ツリーの中を指すとき** | 基準の時点を取り出した一時ディレクトリが別の git の作業ツリーの中にあると、spec-loop の重ね方がその index を読む。既定の一時ディレクトリでは起きない |
@@ -130,8 +130,11 @@ KINDS_COLUMN = "項目の種類"  # 層 `部品` の列。部品の無い項目�
 APPEARANCE_FROM_NOTE = "見た目は{}のもの（見た目の指摘はそちらへ）。確かめるのは項目・操作・遷移"
 DESIGN_SOURCE = "デザインシステム {repo}@{tag}（{name}）"  # 見た目の出どころ
 # 描画キットの中の、外を読む書き方——在れば読めないものとして止める（モックは外を読まない。`references/mock.md` の「デザインシステムで描く」）
-KIT_EXTERNAL = {KIT_CSS_ROW: re.compile(r"url\(|@import", re.I),
-                KIT_JS_ROW: re.compile(r"https?://|<script|<link|import\(|fetch\(|XMLHttpRequest|importScripts|\.src\b", re.I)}
+KIT_EXTERNAL = {KIT_CSS_ROW: re.compile(r"url\(|@import|image-set\(|[\"']//", re.I),
+                KIT_JS_ROW: re.compile(r"https?://|[\"'`]//|<script|<link|import\(|fetch\(|XMLHttpRequest|importScripts|\.src\b|Worker\(|WebSocket|EventSource|sendBeacon", re.I)}
+# 書き方の列挙は字句に現れる形しか塞がない（CSS のエスケープ・組み立てた URL）——デザインシステムで描くモックには、外への要求を止める CSP を置く。
+# 許すのはページに埋め込んだ style と script だけ（#1614 の 2 パス目 V2-1）。名指さない案件には置かない（前と同じバイト）
+KIT_CSP = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"
 
 GIT_LOCATION = ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE")
 
@@ -1287,6 +1290,7 @@ def render_html(number: int, data: dict, renderers: dict[str, str], kit: Kit | N
              ("generator", provenance["生成器"]), ("renderers", provenance["描き方のファイル"])]
     if kit:  # デザインシステムで描いた（#1614）。名指さない案件は前と同じバイト
         metas.append(("design-system", provenance["デザインシステム"]))
+    csp = f'\n<meta http-equiv="Content-Security-Policy" content="{html.escape(KIT_CSP, quote=True)}">' if kit else ""
     meta = "\n".join(f'<meta name="screen-spec-{key}" content="{html.escape(value, quote=True)}">' for key, value in metas)
     note = APPEARANCE_FROM_NOTE.format(kit.source) if kit else APPEARANCE_NOTE
     kit_style = f'\n<style id="design-system-kit">{style_safe(kit.css)}</style>' if kit else ""
@@ -1300,7 +1304,7 @@ def render_html(number: int, data: dict, renderers: dict[str, str], kit: Kit | N
     return f"""<!doctype html>
 <html lang="ja">
 <head>
-<meta charset="utf-8">
+<meta charset="utf-8">{csp}
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>画面モック v{number}</title>
 {meta}

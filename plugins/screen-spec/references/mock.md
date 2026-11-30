@@ -84,7 +84,9 @@ python3 scripts/build-mock.py <docs ディレクトリ> [--upto <n>] [--since <�
   `kit.css` は汎用の CSS の後ろの `<style>` に、`kit.js` は別の `<script>` に置く（閉じる並び `</style`・`</script`・`<!--` は崩す——CSS・JS の字句としての意味は変えない）。
   ネットワークに出ない。**design-system のスクリプトは読み込まない**（生成器を走らせない）。
   **描画キットが外を読む書き方を持てば、読めないものとして止める**——`kit.css` の `url(`・`@import`、`kit.js` の `http://`・`https://`・`<script`・`<link`・`import(`・`fetch(`・`XMLHttpRequest`・`importScripts`・`.src`
-  （大文字小文字を問わない。#1614 の 1 パス目）。埋め込むとモックが外を読むので、汎用に落とさない。
+  （大文字小文字を問わない。#1614 の 1 パス目。2 パス目で `kit.css` の `image-set(`・引用符の後の `//`、`kit.js` の引用符の後の `//`・`Worker(`・`WebSocket`・`EventSource`・`sendBeacon` を足した）。埋め込むとモックが外を読むので、汎用に落とさない。
+  **書き方の列挙は字句に現れる形しか塞がない**（CSS のエスケープ・実行のときに組み立てる URL）ので、**デザインシステムで描くモックの頭には、外への要求を止める CSP の `<meta>` を置く**——
+  `default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'`（埋め込んだ style と script だけを許す。#1614 の 2 パス目）。名指さない案件のモックには置かない（前と同じバイト）。
 - **`部品` のセルは前後の空白を外して読み、未決定の印のあるセルは部品の無い項目として描く**（検査の `check-screens.py` と同じ読み方——印のあるセルは値の決まりに当てない）。
 - **`部品` に値のある項目は、その部品の描き方で描く**——描画キットがその部品（`ID` でも `名前` でも）に返す要素の印（`ds-part`・`data-ds-component`・`data-ds-variation`・`data-ds-state`）と見た目（インラインの `var()`）を、
   汎用の描き方の要素（ボタン・入力欄・表示・一覧・一覧の列の見出し）に移す。要素は汎用のまま使うので、遷移・入力・説明の欄のふるまいは変わらない。
