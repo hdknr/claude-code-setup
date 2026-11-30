@@ -23,7 +23,7 @@
 9. **#1612 の UI プロファイルとの組み合わせ**——一時の git リポジトリ（org/guide）に UI プロファイル（層 `画面` と任意の層 `デザインシステム`・`部品の対応`。タグ v1）と
    デザインシステム（層 `部品`・`パターン`。`release-v1`〜）を置き、範囲の中で 0・範囲の外とリポジトリ・名前・タグの形の違いで 4（範囲の中にする陽性対照つき）、
    部品の対応の照合と形、パターンが利用者の部分の既定の答えになること（パターンの層の無い試料で外部の profile の答えが出る陽性対照つき）、どちらかが名指さなければ今までと同じ。
-   範囲の判定は `test_range_property_A1`（標準ライブラリの `random`。seed を出力に出す。境界を必ず含め、期待は直接の比較で作る。性質を破る変異で落ちる陽性対照つき）。
+   範囲の判定は `test_range_property_A1`（標準ライブラリの `random`。seed を出力に出す。境界と小さい値（下限 1〜6）を必ず含め、期待は直接の比較で作る。性質を破る変異で落ちる陽性対照つき）。
    定数は `references/design-system.md` の「UI プロファイルとの組み合わせ」と、パターンの層の後ろの列は design-system の `build-outputs.py` の `LAYERS` と突き合わせる（崩す陽性対照つき）。
 6. **リポジトリの外で単体で動く**——プラグインを一時ディレクトリに写し、`python3 -I` で走らせる。プラグインのキャッシュの形
    （`installed_plugins.json` が名指しする spec-loop）も一時の設定のディレクトリに作って当てる。
@@ -1374,13 +1374,18 @@ def test_range_property_A1(module, seed: int, count: int = 400) -> list[str]:
     """不変条件 A1（範囲の判定）: 任意の n・下限・上限（空を含む）で、`release-v<n>` が範囲に入る ⇔ 下限 ≤ n かつ（上限が空 か n < 上限）。
 
     期待はここで直接の比較で作り、本体の `in_release_range` と比べる。境界（n = 下限・下限 − 1・上限 − 1・上限）を必ず含める。食い違いを返す。
+    小さい値（下限 1〜6・上限は空か下限 + 1〜10・n は 1〜12）は seed に依らず全部を当てる——乱数の範囲では小さい上限が薄く、
+    小さい値でだけ性質を破る変異が seed 次第で素通りした（#1612 の 1 パス目の Verifier。`RANGE_MUTATIONS` の「小さい上限を見ない」）。
     """
     rng = random.Random(seed)
     problems = []
+    cases: list[tuple[int, int | None, set[int]]] = [
+        (low, high, set(range(1, 13))) for low in range(1, 7) for high in [None, *range(low + 1, 11)]]
     for _ in range(count):
         low = rng.randint(1, 60)
         high = None if rng.random() < 0.25 else rng.randint(low + 1, low + 60)
-        ns = {low, low - 1, rng.randint(1, 200)} | ({high - 1, high} if high is not None else {low + 1000})
+        cases.append((low, high, {low, low - 1, rng.randint(1, 200)} | ({high - 1, high} if high is not None else {low + 1000})))
+    for low, high, ns in cases:
         for n in sorted(x for x in ns if x >= 1):
             expected = (n >= low) and (high is None or n < high)
             got = module.in_release_range(n, low, high)
@@ -1393,6 +1398,7 @@ RANGE_MUTATIONS = [
     ("上限を含める", "return low <= n and (high is None or n < high)", "return low <= n and (high is None or n <= high)"),
     ("下限を含めない", "return low <= n and (high is None or n < high)", "return low < n and (high is None or n < high)"),
     ("上限なしを範囲なしにする", "return low <= n and (high is None or n < high)", "return low <= n and (high is not None and n < high)"),
+    ("小さい上限を見ない", "return low <= n and (high is None or n < high)", "return low <= n and (high is None or high <= 3 or n < high)"),
 ]
 
 

@@ -112,7 +112,7 @@ main へのマージでプラグインの配布（`marketplace.json`）と GitHu
 
 | 不変条件の番号 | 型 | 性質（任意の x について） | テストの名前 | ライブラリ | 生成の設定 |
 | --- | --- | --- | --- | --- | --- |
-| A1 | 数値の境界 | 任意の n・下限 lo・上限 hi（空を含む）について、`release-v<n>` が範囲に入る ⇔ lo ≤ n かつ（hi が空 か n < hi）。期待は実装の外で直接の比較で作る | `test_range_property_A1` | 無い | 標準ライブラリの `random`・seed を出力に出す・境界（n = lo、n = hi − 1、n = hi、lo − 1）を含む |
+| A1 | 数値の境界 | 任意の n・下限 lo・上限 hi（空を含む）について、`release-v<n>` が範囲に入る ⇔ lo ≤ n かつ（hi が空 か n < hi）。期待は実装の外で直接の比較で作る | `test_range_property_A1` | 無い | 標準ライブラリの `random`・seed を出力に出す・境界（n = lo、n = hi − 1、n = hi、lo − 1）を含む・小さい値（lo 1〜6・hi は空か lo + 1〜10・n 1〜12）は seed に依らず全部（P1-1 の直し） |
 
 ライブラリ: 無い（Python の Hypothesis がこのリポジトリの依存の定義にも lockfile にも無い——`pyproject.toml` に無く、歯止めは標準ライブラリだけの決まり）／代替: 例のテスト（`test_range_property_A1`。標準ライブラリの `random` で生成した値）／理由: 不在の周で依存を足さない（`references/property-tests.md`）
 
@@ -138,9 +138,13 @@ main へのマージでプラグインの配布（`marketplace.json`）と GitHu
 - 割り目（手順 4）: 割らない（cruise の周）
 - 割り目（手順 6）: （該当時に書く）
 - 再開（2026-11-30T08:00Z、cruise の子の新しい起動）: 実装は `76cef8bd` で済んでいた（未コミットなし）。差分テストを回して記録した（上の「差分テスト」）。
-- 1 パス目の起点（1 パス目の関門に渡した時点の HEAD）: この行を書いた計画ファイルのコミット（関門に渡すときに SHA を下に書く）
+- 1 パス目の起点（1 パス目の関門に渡した時点の HEAD）: `bfb8cb550c3358ad6dbe485e2397f7ac803b8f6d`
 - Verifier 1 パス目: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1612-verifier-1-20261130T081151Z.md`（起こした時点で書いた。結果は下に）
 - /code-review 1 パス目: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1612-code-review-1-20261130T081151Z.md`（同上）
+- Verifier 1 パス目（`dev-loop:dev-loop-verifier`・sonnet）: 反証 0 件（弱い点 3）。差し込み 10・11 の一部が未実施だったので同じ差し込みで 1 回当て直した（報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1612-redo-1-20261130T090000Z.md`。パスに数えない補い）: 反証 2 件（P1-1・P1-2）。
+- /code-review 1 パス目（high）: 指摘 4 件（P1-3〜P1-6）。
+- 1 パス目の指摘対応: P1-1 を直した（`test_range_property_A1` に小さい値の全部を足し、`RANGE_MUTATIONS` に「小さい上限を見ない」を足した。直す前は seed 1〜50 のうち 16 で捕まえ、直した後は 50/50——scratchpad の `pc1612/pc.py`）。`check-all.py` 緑（24 本を回し 92 本は CACHED・失敗 0。`test-check-screens.py` OK）。
+- 割り目（手順 6）: 割らない（cruise の周）。残っているもの: Verifier 2 パス目と /code-review 2 パス目の両方。
 
 ```dev-loop-gates
 周の base: ad497946adb137d5c3d3d51b579c15d788b46761
@@ -148,7 +152,20 @@ main へのマージでプラグインの配布（`marketplace.json`）と GitHu
 
 ## 既知の限界・決着済みの論点
 
-（関門の採否の表を書く）
+### 1 パス目の採否の表（直す線: 既定）
+
+| # | 関門 | 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
+| --- | --- | --- | --- | --- | --- |
+| P1-1 | Verifier 1（当て直し） | `test_range_property_A1` の生成が小さい値（上限 ≤ 3）に薄く、「上限 ≤ 3 なら上限を無視」の性質を破る変異が seed 次第で素通りする | 示せる——scratchpad の `pc1612/pc.py`（テストの関数と本体の `in_release_range` を取り出して当てる）で、seed 1〜50 のうち変異を捕まえたのは 16、素通りが 34 | A1（性質を破る変異で代替の例のテストが落ちる） | 直す |
+| P1-2 | Verifier 1（当て直し） | 差分テストの入力（base の `CASES`）は `header_accepts` に届かず、その変異が差分 0 で素通りする | 示せる（Verifier の変異 B で差分 0） | 無し——`header_accepts` はこの周が変えていない（`git diff ad497946` に本体の変更なし）。`add`・モックの経路は base から変えていない `test-write-screens.py`・`test-build-mock.py` が新の `check-screens.py` を読み込んで見る | 残課題（差分テストの範囲の限界として記録に書く） |
+| P1-3 | /code-review 1（nit）・Verifier 1（弱い点 3） | 差分テストの「差分 0 件」は A2 の分岐のうち「両方名指して層が無い」しか判別しない（片方だけ名指し・層ありの入力が無い。陽性対照は新しい経路と無関係な場所） | 示せない（コードの読み。差分テストの結論そのものは真） | 無し——A2 の「新側に挙動の変更を 1 か所入れると差分テストが検出する」は満たし、片方だけの分岐は試料 `pair-ext-only`・`pair-ds-only` と変異「片方だけでも組み合わせの層を読む」が押さえる | 残課題（差分テストの記録に判別する範囲を書き足す） |
+| P1-4 | /code-review 1（important） | design-system の `check-design-system.py` は `screen-spec の項目` に `パス`（開発者だけが決める項目）を許すが、screen-spec はそのパターンで組み合わせた案件の検査を 4 で止める——作る側で気づけない | 示せない（コードの読み。走らせていない） | 無し——A4 の「利用者が決めない項目は 4」（H10）どおりの振る舞い。作る側の口（design-system の検査）はこの周の範囲の外（`触らない: plugins/design-system/scripts/ のコード`） | 残課題（design-system の検査に利用者が決めない項目を違反にする口を足す候補。仕様の穴ではない——design-system の原本 `tree.md` の「パターン」が「利用者が決める部分だけに答える」と決めている） |
+| P1-5 | /code-review 1（nit） | 外部の profile の答えの行の ID で既に起票・回答した項目も、組み合わせを入れるとパターンから利用者の部分が改めて起票の候補に出る | 示せない（コードの読み） | 無し——A4 は「`質問` にパターンの ID があれば出さない」まで | 残課題（仕様の穴: 既に答えた項目の扱い。選択肢 (a) 外部の profile の行の ID の起票の跡でもパターンの候補を消す (b) 候補は出し、警告に既に答えた行を添える (c) 今のまま。推奨 (a)——同じ利用者に同じことを 2 度訊かない） |
+| P1-6 | /code-review 1（nit） | 新しい 2 つの層（`デザインシステム`・`部品の対応`）の止めた理由がセル（行 ID・リポジトリ・名前・パッケージ）を素のまま出し、改行を含むセルで出力の行を割れる（外部の profile の画面の層の既存の止め方と同じ形） | 示せない（コードの読み。走らせていない） | 無し——A3 は形ごとの 4 までで、止めた理由の行の形は受入基準に無い。止まる（4）ことは変わらない | 残課題 |
+| P1-7 | Verifier 1（弱い点 1） | `RELEASE_TAG`・`BOUND` の桁数に上限が無く、4300 桁を超えると `int()` が例外になりうる | 示せない（読解のみ） | 無し（現実の入力ではない） | 残課題 |
+| P1-8 | Verifier 1（弱い点 2） | プロパティテストの期待が本体と同じ式の形 | 示せない | 無し——式は原本の半開区間の言葉の直接の読みで、境界を必ず含め、変異 3 本（P1-1 の直しで 4 本）で落ちる | 残課題 |
+
+1 パス目の反証: Verifier 1 は 0 件（当て直しで 2 件——P1-1・P1-2）、/code-review 1 は 4 件（P1-3〜P1-6）。直す: P1-1 の 1 件。
 
 ## 手順 8 の記録
 
