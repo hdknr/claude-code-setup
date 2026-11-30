@@ -5,8 +5,8 @@ description: "確定した仕様を dev-loop の入力（Issue）に変える引
 
 # scaffold スキル
 
-<!-- skill-version: 0.143.0 -->
-> **このスキルの版: 0.143.0**（プラグイン `spec-loop`）。
+<!-- skill-version: 0.144.0 -->
+> **このスキルの版: 0.144.0**（プラグイン `spec-loop`）。
 > 手元で読まれている版がリポジトリの最新より古いなら、
 > `/plugin marketplace update` → `/plugin update spec-loop@claude-code-setup` の順に実行し、
 > Claude Code を再起動する（[#63](https://github.com/hdknr/claude-code-setup/issues/63)）。
@@ -85,6 +85,8 @@ python3 <このスキルの base ディレクトリ>/../../scripts/check-spec-ex
 - **0 でも、抜けたとは限らない**——条件 2〜5 は判定役の報告で決まる（`../../references/spec-exit.md`）。
   **抜けたかは、正本の作業中の版の記録の表（`spec-review/v<n>.csv`）の最後の実行の行で決まり、`scaffold.py` が自分で読む**（#1044。書く生成と `--dry-run`）——
   **最後の実行の行が `抜けた` でない（記録・実行の行が無いを含む）なら、何も作らずに 1 で止まる。** そのときは出力を示し、`/spec-loop:spec-review` を案内する。
+  **その行の入力の指紋（`入力の指紋`）といまの `requirements/`・`shared/` の指紋が違っても、何も作らずに 1 で止まる**（#1707）——抜けた後に画面の表・Q&A 表・基盤要件・決定表が変わったので、
+  `/spec-loop:spec-review` をもう 1 回回すよう案内する。指紋の無い行（古い記録）は警告して作る（`../../references/spec-exit.md` の「抜けた後の変更」）。
   利用者の口頭の「抜けた」で代えない（記録を書くのは spec-review。`scaffold.py` の docstring を正とする）。
 - **spec-loop 0.24.0 までの表で、`反映済み` の `回答` に「暫定で採用」と書いて暫定を表していたなら、先に移す**
   （`../../references/tree.md` の「暫定の行を状態へ移す（spec-loop 0.25.0）」）——**移さないとその行は確定として扱われ、
@@ -187,7 +189,8 @@ python3 <このスキルの base ディレクトリ>/../../scripts/check-spec-ex
 python3 <このスキルの base ディレクトリ>/../../scripts/scaffold.py --repo <正本リポジトリ> --dry-run
 ```
 
-**仕様レビューの記録の最後の実行の行が `抜けた` でない（記録・実行の行が無いを含む）で 1 なら、何も直さずに止まる**——中間表現の誤りではない。`/spec-loop:spec-review` を案内する（手順 1。#1044）。
+**仕様レビューの記録の最後の実行の行が `抜けた` でない（記録・実行の行が無いを含む）か、その行の入力の指紋がいまと違って 1 なら、何も直さずに止まる**——中間表現の誤りではない。`/spec-loop:spec-review` を案内する（手順 1。#1044・#1707）。
+**条件 1 が `反映先が画面の表（requirements/screens/）だけ` で止めたときも同じ**——spec-review の Planner が確かめる行である（`../../references/spec-exit.md` の「画面の表だけに反映した行」）。
 **それ以外で 1 なら、出力の箇所を直して当て直す**——ただし直すのは書き起こしの誤り（キーの綴り・型）だけで、
 **「Q&A が `反映済み` でない」「`暫定反映` の行が残る」（中間表現が指していなくても止まる——利用者に確かめてもらうよう `/spec-loop:req-loop` を案内する）「`source` が無い」は中間表現を直して通すものではない**（仕様の側の問題である。止まる）。
 **システム設計書の成果物の表（`requirements/` の機能一覧などと `shared/nfr.csv` の種類の行）の違反・決まっていない欄・機能一覧と中間表現のずれで止まったら（#957）**、

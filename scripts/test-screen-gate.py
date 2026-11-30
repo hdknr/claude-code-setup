@@ -73,8 +73,9 @@ t = screens_test
 
 def reflected() -> dict[str, object]:
     files = t.base()
-    files[t.QA] = (t.QA_HEAD + t.qa_row("Q-R-001", "要求確定", "A（業務部）", "requirements/screens/data/screen-items.csv", "反映済み")
-                   + t.qa_row("Q-R-002", "要求確定", "A（業務部）", "requirements/screens/data/screens.csv", "反映済み")
+    # 画面の表だけに反映した行は、仕様に入れる性質が無いと確かめた印を持つ（条件 1。#1707）
+    files[t.QA] = (t.QA_HEAD + t.qa_row("Q-R-001", "要求確定", "A（業務部）", "requirements/screens/data/screen-items.csv（画面だけで足りる: 一覧の列の並び）", "反映済み")
+                   + t.qa_row("Q-R-002", "要求確定", "A（業務部）", "requirements/screens/data/screens.csv（画面だけで足りる: 画面の名前）", "反映済み")
                    + t.qa_row("Q-R-003", "要求確定", "B（業務部）", "spec/rules.md", "反映済み"))
     files[t.QA_DEV] = t.QA_HEAD + t.qa_row("D-S-001", "仕様レビュー", "A（開発）", "spec/rules.md", "反映済み")
     files["v1/spec/rules.md"] = "# 業務ルール\n\n受注は登録できる。\n"
