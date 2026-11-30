@@ -5,8 +5,8 @@ description: "デザインシステムのレビューを 1 回分進める。組
 
 # review スキル
 
-<!-- skill-version: 0.8.0 -->
-> **このスキルの版: 0.8.0**（プラグイン `design-system`）。
+<!-- skill-version: 0.9.0 -->
+> **このスキルの版: 0.9.0**（プラグイン `design-system`）。
 > 手元で読まれている版がリポジトリの最新より古いなら、
 > `/plugin marketplace update` → `/plugin update design-system@claude-code-setup` の順に実行し、
 > Claude Code を再起動する（[#63](https://github.com/hdknr/claude-code-setup/issues/63)）。

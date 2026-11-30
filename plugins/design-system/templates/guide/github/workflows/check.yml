@@ -1,0 +1,24 @@
+# デザインシステムの検査（雛形の CI）。サイトはどこにもデプロイしない。
+# 道具は、この雛形を写した元の claude-code-setup のコミットから取得する（README の「写した元」）。
+name: check
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 写した元の道具を取得する
+        uses: actions/checkout@v4
+        with:
+          repository: hdknr/claude-code-setup
+          ref: {{写した元のコミット}}
+          path: .claude-code-setup
+      - name: 検査・生成物の鮮度・索引の表とリンクを確かめる
+        run: python3 scripts/check-guide.py .claude-code-setup

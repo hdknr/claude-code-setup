@@ -1,0 +1,14 @@
+site_name: ガイド
+docs_dir: docs
+# file:// で開けるように（design-system の references/outputs.md の「ドキュメントのサイト」）
+use_directory_urls: false
+theme:
+  name: material
+  font: false
+markdown_extensions:
+  # 索引のリンクは GitHub の見出しの id で節を指すので、id の付け方を揃える
+  - toc:
+      slugify: !!python/object/apply:pymdownx.slugs.slugify {kwds: {case: lower}}
+hooks:
+  # デザインシステムの頁を差し込む（design-system のプラグインが要る。gh-deploy では差し込まない）
+  - hooks/design_system_pages.py

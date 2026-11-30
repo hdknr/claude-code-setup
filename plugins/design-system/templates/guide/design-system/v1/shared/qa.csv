@@ -1,0 +1,3 @@
+No,起票元,質問,選択肢,推奨,推奨の理由,回答,反映先,状態,費用への影響
+Q-001,要求確定,主の操作の色と、文字と背景のコントラスト比の基準を何にするか（雛形の例）,A: 青（#0055ff）と WCAG の AA（4.5） / B: 別の色と基準,A,雛形の例。案件で決め直す,A（雛形の例）,requirements/design/data/tokens.csv、requirements/design/settings.csv,反映済み,
+Q-002,要求確定,入力欄の見た目と、誤りの伝え方をどうするか（雛形の例）,A: 灰の枠線で、誤りは欄の下に文で出す / B: 別の形,A,雛形の例。案件で決め直す,A（雛形の例）,requirements/design/data/components.csv、requirements/design/data/patterns.csv,反映済み,
