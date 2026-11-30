@@ -322,6 +322,28 @@ def check_write(world: World, plugins: Path, tmp: Path, case) -> str | None:
     return None
 
 
+def test_subdir(world: World, script: str | None = None) -> list[str]:
+    """git の作業ツリーの根の下（`docs/`）を案件の根にして --write すると、1 つも書かずに 2。根を名指せば書く（陽性対照）。"""
+    failures = []
+    with tempfile.TemporaryDirectory(prefix=TMP_PREFIX) as d:
+        tmp = Path(d)
+        plugins = stage(tmp / "stage", script)
+        project = fresh_project(tmp, world, "repo")
+        (project / "docs").mkdir()
+        git(project, world.env, "init", "-q")
+        before = tree_state(project)
+        sub = world.run(plugins, [REPO, NAME, "ok", "--clone", "{clone}", "--write"], cwd=project / "docs")
+        if sub.returncode != 2 or tree_state(project) != before or "根でない" not in sub.stderr:
+            failures.append(f"根の下から --write: {sub.returncode}（期待 2）か、書いた: {sub.stderr[-300:]!r}")
+        named = world.run(plugins, [REPO, NAME, "ok", "--clone", "{clone}", "--project", str(project / "docs"), "--write"])
+        if named.returncode != 2 or tree_state(project) != before:
+            failures.append(f"根の下を --project で名指して --write: {named.returncode}（期待 2）か、書いた")
+        top = world.run(plugins, [REPO, NAME, "ok", "--clone", "{clone}", "--write"], cwd=project)
+        if top.returncode != 0 or (project / "design" / "sources.csv").read_text(encoding="utf-8") != want_ok("ok"):
+            failures.append(f"陽性対照: 根で --write して書かない: {top.returncode} {top.stderr[-300:]!r}")
+    return failures
+
+
 def test_writes(world: World, script: str | None = None, only: list[str] | None = None) -> list[str]:
     with tempfile.TemporaryDirectory(prefix=TMP_PREFIX) as d:
         tmp = Path(d)
@@ -629,6 +651,8 @@ def test_exclusive(script: str | None = None) -> list[str]:
 def caught(world: World, mutated: str, names: list[str]) -> bool:
     if names == ["排他の作成"]:
         return bool(test_exclusive(mutated))
+    if names == ["根の下"]:
+        return bool(test_subdir(world, mutated))
     if names == ["読むだけ"]:
         return bool(test_read_only(world, mutated))
     writes = [n for n in names if n in {c[0] for c in WRITES}]
@@ -668,6 +692,7 @@ MUTATIONS: list[tuple[str, str, str, list[str]]] = [
      "    if folder.exists() and not folder.is_dir():", ["design がシンボリックリンク"]),
     ("design のファイルを通す", "    if folder.is_symlink() or (folder.exists() and not folder.is_dir()):", "    if folder.is_symlink():", ["design がファイル"]),
     ("排他でなく作る", 'with open(target, "x", encoding="utf-8", newline="")', 'with open(target, "w", encoding="utf-8", newline="")', ["排他の作成"]),
+    ("根の下でも書く", "    if top.returncode == 0 and Path(top.stdout.strip()).resolve() != project.resolve():", "    if False:", ["根の下"]),
     ("引数の clone を渡さない", "ext.find_clone(repo, clone_arg, project)", "ext.find_clone(repo, None, project)", ["引数の clone"]),
     ("案件の根を渡さない", "ext.find_clone(repo, clone_arg, project)", "ext.find_clone(repo, clone_arg, None)", ["案件の根を名指す"]),
     ("名前の形を見ない", "        if not dr.NAME_RE.fullmatch(name) or name in (\".\", \"..\"):", "        if False:", ["名前の形", "名前が .."]),
@@ -689,7 +714,7 @@ def test_mutations(world: World) -> list[str]:
         failures.append(f"変異 {len(MUTATIONS)} 本が docstring の「守ること」の行 {guard_lines(source)} より少ない")
     # 陰性対照: 壊さない写しは全部の試料で期待どおり
     if (caught(world, source, [c[0] for c in CASES]) or test_read_only(world, source) or test_writes(world, source, [c[0] for c in WRITES])
-            or test_exclusive(source)):
+            or test_exclusive(source) or test_subdir(world, source)):
         failures.append("陰性対照: 壊さない写しで期待どおりでない試料がある")
     for label, old, new, names in MUTATIONS:
         if source.count(old) != 1:
@@ -706,7 +731,7 @@ def main() -> int:
     world = World()
     try:
         for label, fn in (("試料", lambda: test_cases(world)), ("書く", lambda: test_writes(world)), ("本物の生成器と scaffold", test_real_index),
-                          ("排他の作成", test_exclusive), ("読むだけ", lambda: test_read_only(world)), ("名指さない", lambda: test_not_named(world)), ("原本と写し", test_copies),
+                          ("排他の作成", test_exclusive), ("根の下", lambda: test_subdir(world)), ("読むだけ", lambda: test_read_only(world)), ("名指さない", lambda: test_not_named(world)), ("原本と写し", test_copies),
                           ("依存の向き", test_dependency), ("変異", lambda: test_mutations(world))):
             found = fn()
             failures += [f"{label}: {f}" for f in found]

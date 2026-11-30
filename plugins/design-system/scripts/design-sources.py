@@ -19,7 +19,7 @@ usage: python3 design-sources.py <持ち主>/<リポジトリ> <デザインシ�
 
 - 0: 出した（`--write` なら書いた）
 - 1: 切れたリンクがある（何も出さず、書かない）
-- 2: 判定していない——引数の誤り（リポジトリ・名前・タグの形を含む）・案件の根が無い・正本のディレクトリの名前を決められない（`--write`）・想定外の例外
+- 2: 判定していない——引数の誤り（リポジトリ・名前・タグの形を含む）・案件の根が無い・正本のディレクトリの名前を決められない（`--write`）・案件の根が git の作業ツリーの根でない（`--write`）・想定外の例外
 - 3: 無い——profile に層 `参照` が無い・層に行が無い（何も出さない）
 - 4: 止めた（判定できなかった。何も出さない）——spec-loop が見つからない・版が範囲の外・clone が見つからない・タグが無い・profile が読めない・
   層の形式の版が範囲の外・層の表の形が違う（見出し・`ID` の形・`要約` か `リンク` が空・改行・`参照` に書けない文字か前後の空白・同じ `参照` が 2 行）
@@ -46,6 +46,7 @@ usage: python3 design-sources.py <持ち主>/<リポジトリ> <デザインシ�
 - `--write` は、根の直下の `design/sources.csv` か `<正本のディレクトリ>/design/sources.csv` が在れば（シンボリックリンク・ディレクトリでも）1 つも書かずに 5
 - `--write` は、根の直下の `design` がディレクトリでなければ（シンボリックリンクでも）書かずに 5
 - `--write` は排他の作成で書く（書いている間に作られたファイルを上書きしない）
+- `--write` は、案件の根が git の作業ツリーの中にあり、その根（`git rev-parse --show-toplevel`）でなければ 1 つも書かずに 2（`docs/` などから走らせると、根の直下にあるのに 2 つ目を書いてしまう）
 - 引数 `--clone`・`--project` を外部の profile の探し方に渡す
 - リポジトリ（`<持ち主>/<リポジトリ>`）・名前（`/`・`\\` を含まず `.`・`..` でない）・タグ（git の参照の名前に使える形）の形の誤りは、clone を探す前に 2
 
@@ -102,6 +103,10 @@ class Broken(Exception):
 
 class Exists(Exception):
     """書かない（5）。"""
+
+
+class NotRoot(Exception):
+    """案件の根が git の作業ツリーの根でない（2）。"""
 
 
 def _load(name: str, path: Path):
@@ -175,6 +180,9 @@ def csv_text(rows: list[list[str]]) -> str:
 
 def write(vm, project: Path, text: str) -> Path:
     """案件の根の直下の `design/sources.csv` を作る。根の直下か正本のディレクトリの下に既にあれば Exists（何も書かない）。"""
+    top = subprocess.run(["git", "-C", str(project), "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+    if top.returncode == 0 and Path(top.stdout.strip()).resolve() != project.resolve():
+        raise NotRoot(f"{project} は git の作業ツリー {top.stdout.strip()} の根でない——案件の根で走らせるか、--project で根を名指す（書かない）")
     canon = vm.canon_dir(project)  # 決められなければ CanonDirError（呼ぶ側が 2）
     for rel in (f"{canon}/{SOURCES_PATH}", SOURCES_PATH):
         path = project / rel
@@ -253,6 +261,9 @@ def main(argv: list[str]) -> int:
                 target = write(vm, project, text)
             except vm.CanonDirError as e:
                 print(f"{e}——判定していない", file=sys.stderr)
+                return 2
+            except NotRoot as e:
+                print(f"判定していない: {e}", file=sys.stderr)
                 return 2
     except Missing as e:
         print(f"無い: {e}", file=sys.stderr)
