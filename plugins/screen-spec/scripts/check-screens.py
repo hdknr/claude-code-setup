@@ -5,7 +5,7 @@ usage: python3 check-screens.py <docs ディレクトリ> [--upto <n>] [--spec-l
 
 **決まりの正は `references/tables.md`・`references/prose.md`・`references/profiles.md`・`references/design-system.md`・`references/spec-loop.md` である**（このプラグインの中にある）。
 下の定数（表の置き場所・列・空でよい列・決まった値・入口の種別・散文の節・表を出す印・案件ごとの設定・profile の列と節と小見出し・
-方式が未定の言い回し・対応する spec-loop の版の範囲・デザインシステムの行と部品の層の形）はその写しで、
+方式が未定の言い回し・対応する spec-loop の版の範囲・デザインシステムの行と部品の層の形・UI プロファイルとの組み合わせの層の形）はその写しで、
 **写しがずれていないかは、このプラグインを置いているリポジトリの `scripts/test-check-screens.py` が突き合わせる。**
 
 - **spec-loop の決まりを写さない**——版の重ね方は spec-loop の `merge-versions.py` の `merge`、Q&A の番号の形は `check-qa-csv.py`、
@@ -25,7 +25,8 @@ usage: python3 check-screens.py <docs ディレクトリ> [--upto <n>] [--spec-l
 - 2: 判定していない——引数の誤り・`docs` が無い・読めない・想定外の例外
 - 4: 検査の前に止めた——spec-loop が見つからない・spec-loop の版が読めない・対応の範囲の外。
   `settings.csv` が名指した外部の profile を読めない・決まりに合わない（`references/profiles.md` の「外部の profile」）。
-  `settings.csv` が名指したデザインシステムを読めない・部品の層が決まりに合わない（`references/design-system.md`）
+  `settings.csv` が名指したデザインシステムを読めない・部品の層が決まりに合わない（`references/design-system.md`）。
+  両方を名指した案件で、外部の profile の層 `デザインシステム`・`部品の対応` とデザインシステムのパターンの層が組み合わせの決まりに合わない（`references/design-system.md` の「UI プロファイルとの組み合わせ」。#1612）
 
 **守ること**:
 
@@ -76,6 +77,19 @@ usage: python3 check-screens.py <docs ディレクトリ> [--upto <n>] [--spec-l
 - 種類 `答え` の行の `表` と `列` が組み込みの profile の誰が決めるかの項目でない・`要約` か `リンク` が空・`値` が空でも決める人でもない・同じ項目と部分の答えが 2 行・
   ID・`要約`・`リンク`・`表`・`列`・`値` に改行か制御文字（カテゴリ C と U+2028・U+2029）か Q&A の番号の形がある（出力の行を割る・振っていない番号を出す）なら 4。
   その止めた理由に ID を出さない（ID が割れる・番号の形のとき）
+- UI プロファイルとの組み合わせ（#1612）: 案件が `デザインシステム` と `外部の profile` を両方名指すときだけ、外部の profile のタグの時点の任意の層 `デザインシステム`・`部品の対応` を読む。
+  どちらかを名指さなければ、新しい層もパターンの層も読まない（今までと同じ）。どちらの層も無ければ今までと同じ
+- 新しい層は spec-loop の `external-profile.py` の `read_layer` で読む——層が無いのは「無い」、中身の欠陥（`ProfileContent`・`LayerContent`）と先頭の 3 列の後ろの違いは `LayerRule`、ほかの読めないのは `Stop`（どれも 4）
+- 層 `デザインシステム` が 1 行ちょうどでない・`下限` が正の整数でない・`上限` が空でも正の整数でもない・`下限` が `上限` より小さくないなら 4
+- 層 `デザインシステム` の `リポジトリ`・`名前` が案件の `デザインシステム` の行と違えば 4（文字列で比べる）
+- 案件のタグが `release-v<n>` の形でなければ 4（範囲と照らせない。範囲を持たない組み合わせでは今までどおり警告だけ）
+- n が範囲の外なら 4——下限を含み、上限を含まない。上限が空なら上限なし（`in_release_range`）
+- 層 `部品の対応` があって層 `デザインシステム` が無ければ 4
+- 層 `部品の対応` の行の `部品`・`パッケージ`・`名前` のどれかが空・同じ組が 2 行・`部品` が名指したタグの部品の層の `ID` か `名前` のどれでもなければ 4
+- 組み合わせが合えば、デザインシステムのタグの時点の層 `パターン` の `screen-spec の項目` が空でない行を、その項目の利用者が決める部分の共有の起票の候補（推奨: パターンの ID・要約・リンク）に出す。層が無ければ答えなし
+- パターンが答える項目では、外部の profile の答えの利用者が決める部分を候補に出さず、警告でパターンの ID と外部の profile の行の ID を名指す。開発者が決める部分は外部の profile のまま。同じ項目に答えるパターンが 2 つでも両方出す
+- パターンの候補を、共有の Q&A 表の行の `質問` にパターンの ID があれば出さない。候補は終了コードを変えない
+- パターンの `screen-spec の項目` が誰が決めるかの項目でない・利用者が決めない項目・ID・要約・リンク・項目に改行か制御文字か Q&A の番号の形がある・要約かリンクが空なら 4（ID のときは止めた理由に ID を出さない）
 
 **守らないもの**:
 
@@ -100,6 +114,11 @@ usage: python3 check-screens.py <docs ディレクトリ> [--upto <n>] [--spec-l
 | **部品の `項目の種類` が項目の `種類` に合うか** | 照らすのは語彙（層の `ID` と `名前`）だけ（`references/design-system.md`）。部品で描けるかは使う側（UI プロファイル・モック）が決める |
 | **名指したタグが実際にリリースした版か**（`release-v<n>` の形のほかのことと、作業中の版のタグを付け直したとき） | 形だけを見て警告する。タグの由来は案件の側から決められない |
 | **デザインシステムの部品のリンク・本文**（`リンク` が切れているか） | spec-loop の `external-profile.py check` と design-system の `--check` が見る。ここは `ID`・`名前` だけを使う |
+| **部品の対応の `パッケージ`・`名前` の中身と、対応の無い部品** | 実装の名前は UI プロファイルの持ち物で、在るかを案件の側から確かめられない。対応を足すかは引き渡しの Issue が決める（design-system の `references/handoff.md`。#1612） |
+| **UI プロファイル自身のタグの形** | 外部の profile のタグは任意の名前（spec-loop の外部の profile の決まり）。範囲と照らすのは案件がデザインシステムに名指したタグだけ |
+| **CSS フレームワークとトークンの対応** | UI プロファイルの規則として本文にリンクで置く。screen-spec は解釈しない（`references/design-system.md` の「UI プロファイルとの組み合わせ」） |
+| **`init`・`add`・モック・MkDocs が組み合わせを確かめないこと** | 組み合わせを見るのは検査だけ。`init` の後の最初の検査が 4 で知らせる（#1612 の H12） |
+| **パターンの `場面`・`使う部品`・`振る舞い` と、層 `パターン` の行の `screen-spec の項目` が空の行** | 既定の答えに使うのは ID・要約・リンク・`screen-spec の項目` だけ。項目の空の行は答えない |
 """
 
 from __future__ import annotations
@@ -250,6 +269,23 @@ DESIGN_NAME = "名前"  # 部品の名前の列——項目の `部品` は層�
 COMPONENT_COLUMN = "部品"  # デザインシステムを名指した案件の screen-items.csv の最後の列
 RELEASE_TAG = re.compile(r"release-v[1-9][0-9]*")  # 名指すタグの形。外れれば警告（止めない）
 
+# ---- `references/design-system.md` の「UI プロファイルとの組み合わせ」の写し（#1612）
+PAIR_LAYER = "デザインシステム"  # UI プロファイル（外部の profile）の任意の層。1 行ちょうど
+PAIR_COLUMNS = ("リポジトリ", "名前", "下限", "上限")  # 先頭の `ID,要約,リンク` の後ろ
+PAIR_RANGE = ("1", "2")  # 形式の版。下限を含み、上限を含まない
+MAPPING_LAYER = "部品の対応"  # UI プロファイルの任意の層。1 行 = 部品 1 つと実装 1 つの組
+MAPPING_COLUMNS = ("部品", "パッケージ", "名前")
+MAPPING_RANGE = ("1", "2")
+PATTERN_LAYER = "パターン"  # デザインシステムの索引の層。作る側の原本は design-system の `references/outputs.md` の「索引」
+PATTERN_COLUMNS = ("screen-spec の項目",)
+PATTERN_RANGE = ("1", "2")
+BOUND = re.compile(r"[1-9][0-9]*")  # 範囲の `下限`・`上限`（`release-v<n>` の n）
+
+
+def in_release_range(n: int, low: int, high: int | None) -> bool:
+    """`release-v<n>` が UI プロファイルの範囲に入るか——下限を含み、上限を含まない。上限が None なら上限なし。"""
+    return low <= n and (high is None or n < high)
+
 
 def header_accepts(path: str, header: list[str], profile: str | None, external: bool, design: bool) -> bool:
     """見出し行が、core＋profile の列で始まり、後ろに名指したものが足しうる列だけを持つか（`references/design-system.md` の「見出し行」）。
@@ -280,6 +316,11 @@ def added_columns(external: dict[str, list[str]] | None, design) -> dict[str, li
             raise Stop(f"外部の profile が {ITEMS.rsplit('/', 1)[1]} に列 {COMPONENT_COLUMN} を足していて、{design.label} の列 {COMPONENT_COLUMN} と重なる")
         added[ITEMS].append(COMPONENT_COLUMN)
     return added
+
+
+def breaks_line(text: str) -> bool:
+    """改行・制御文字（カテゴリ C）・行の区切り（U+2028・U+2029）があるか——パターンの答え（#1612）の起票の候補の行を割る。"""
+    return any(unicodedata.category(ch)[0] == "C" or unicodedata.category(ch) in LINE_BREAKING for ch in text)
 
 
 def mask_undecided(text: str) -> str:
@@ -430,6 +471,8 @@ class External:
         self.vocab: dict[str, dict[str, list[str]]] = {}  # 表 → 列 → 語彙（宣言の順）
         self.defaults: dict[tuple[str, str], tuple[str, str]] = {}  # (列, 種別) → (既定の値, 行の ID)
         self.answers: dict[tuple[str, str], tuple[str, str, str]] = {}  # (項目, 起票する表) → (行の ID, 要約, リンク)（宣言の順）
+        self.clone: Path | None = None  # 読んだ clone とタグのコミット——組み合わせの層を読む（#1612）
+        self.commit: str | None = None
 
     @property
     def label(self) -> str:
@@ -446,6 +489,8 @@ class Design:
         self.source = source
         self.ids: set[str] = set()  # 層の `ID`（部品ID）
         self.names: set[str] = set()  # 層の `名前`
+        self.clone: Path | None = None  # 読んだ clone とタグのコミット——パターンの層を読む（#1612）
+        self.commit: str | None = None
 
     @property
     def label(self) -> str:
@@ -473,6 +518,8 @@ class Checker:
         self.undecided_cells: set[tuple[str, str, str]] = set()  # 印のあったセル（表のパス, 鍵, 列）
         self.profile: str | None = UNSET
         self.columns = dict(COLUMNS)
+        self.patterns: list[tuple[str, str, str, str]] = []  # 組み合わせが合ったときのパターンの答え (項目, パターンの ID, 要約, リンク)（#1612）
+        self.pattern_label = ""
 
     # ---- 読む
 
@@ -600,6 +647,8 @@ class Checker:
         design = self.read_design(whole)
         if design is False:
             return self.finish()
+        if external and design:
+            self.check_pairing(external, design)
         extra = PROFILES[self.profile]["columns"] if self.profile in PROFILES else {}
         added = added_columns(external.columns if external else None, design)
         self.columns = {path: COLUMNS[path] + extra.get(path, []) + added.get(path, []) for path in TABLES}
@@ -723,6 +772,7 @@ class Checker:
             if tuple(head[len(ext.LAYER_HEAD):]) != DESIGN_COLUMNS:
                 raise Stop(f"{design.label} を読めない: {path} の先頭の 3 列の後ろが `{','.join(DESIGN_COLUMNS)}` でない: "
                            f"{','.join(head[len(ext.LAYER_HEAD):])}")
+        design.clone, design.commit = clone, commit
         for rid, row in layer.rows.items():
             design.ids.add(rid)
             if row[DESIGN_NAME].strip():
@@ -735,6 +785,103 @@ class Checker:
             value = row.get(COMPONENT_COLUMN)
             if value and value not in design.ids and value not in design.names:
                 self.report.violations.append(f"{ITEMS} {key} {COMPONENT_COLUMN}: {value!r} は {design.label} の部品（ID か名前）に無い")
+
+    # ---- UI プロファイルとの組み合わせ（`references/design-system.md` の「UI プロファイルとの組み合わせ」。#1612）
+
+    def optional_layer(self, ext, clone, commit, name: str, layer: str, rng: tuple[str, str], columns: tuple[str, ...], label: str):
+        """任意の層を読む。無ければ None。読めなければ Stop、中身の欠陥と先頭の 3 列の後ろの違いは LayerRule。"""
+        try:
+            found = ext.read_layer(clone, commit, name, layer, *rng)
+            heads = []
+            for path in found.files:  # 見出しは空でない最初の行（spec-loop の `read_layer` と同じ読み方）
+                lines = [r for r in csv.reader(io.StringIO(ext.read_blob(clone, commit, path).decode("utf-8-sig"), newline="")) if r]
+                heads.append(lines[0] if lines else [])
+        except ext.LayerMissing:
+            return None
+        except getattr(ext, "ProfileContent", ()) as e:  # 中身の欠陥（LayerContent を含む）——名指し直しても止まる。古い spec-loop では下の Undetermined
+            raise LayerRule(f"{label} の層 {layer} を読めない: {e}") from None
+        except ext.Undetermined as e:
+            raise Stop(f"{label} の層 {layer} を読めない: {e}") from None
+        except Exception as e:  # noqa: BLE001 — git が無い・パスが読めないなど。組み合わせを外して検査を続けない
+            raise Stop(f"{label} の層 {layer} を読めない: {type(e).__name__}: {e}") from None
+        for path, head in zip(found.files, heads):
+            if tuple(head[len(ext.LAYER_HEAD):]) != columns:
+                raise LayerRule(f"{label} の層 {layer} を読めない: {path} の先頭の 3 列の後ろが `{','.join(columns)}` でない: "
+                                f"{','.join(head[len(ext.LAYER_HEAD):])}")
+        return found
+
+    def check_pairing(self, external: External, design: Design) -> None:
+        """案件が外部の profile とデザインシステムを両方名指したとき、外部の profile の層 `デザインシステム`・`部品の対応` を照らし、
+        合えばデザインシステムの層 `パターン` を既定の答えに読む。合わなければ Stop（検査の前に 4）。どちらの層も無ければ何もしない。"""
+        ext = self.external_module("外部の profile を")
+        label = external.label
+        named = self.optional_layer(ext, external.clone, external.commit, external.name, PAIR_LAYER, PAIR_RANGE, PAIR_COLUMNS, label)
+        mapping = self.optional_layer(ext, external.clone, external.commit, external.name, MAPPING_LAYER, MAPPING_RANGE, MAPPING_COLUMNS, label)
+        if named is None:
+            if mapping is not None:
+                raise LayerRule(f"{label} に層 {MAPPING_LAYER} があるのに層 {PAIR_LAYER} が無い（何のデザインシステムの部品の対応かを決められない）")
+            return
+        if len(named.rows) != 1:
+            raise LayerRule(f"{label} の層 {PAIR_LAYER} の行が {len(named.rows)} 行ある（1 行ちょうど）")
+        (rid, row), = named.rows.items()
+        repo, ds_name, low, high = (row[c].strip() for c in PAIR_COLUMNS)
+        where = f"{label} の層 {PAIR_LAYER} の行 {rid}"
+        if not BOUND.fullmatch(low) or (high and not BOUND.fullmatch(high)):
+            raise LayerRule(f"{where}: 下限 {low!r}・上限 {high!r} は正の整数でない（上限は空でよい）")
+        low_n, high_n = int(low), (int(high) if high else None)
+        if high_n is not None and low_n >= high_n:
+            raise LayerRule(f"{where}: 下限 {low} が上限 {high} より小さくない")
+        if (repo, ds_name) != (design.repo, design.name):
+            raise Stop(f"{where} が実装するのはデザインシステム {repo} の {ds_name} で、{SETTINGS} の {DESIGN_KEY}（{design.repo} の {design.name}）と違う")
+        if RELEASE_TAG.fullmatch(design.tag) is None:
+            raise Stop(f"{design.label}: タグ {design.tag!r} が release-v<n> の形でなく、{where} の範囲と照らせない")
+        shown = f"release-v{low} 以上" + (f" release-v{high} 未満" if high else "（上限なし）")
+        if not in_release_range(int(design.tag[len("release-v"):]), low_n, high_n):
+            raise Stop(f"{design.label} は {where} の範囲（{shown}）の外")
+        seen: set[tuple[str, ...]] = set()
+        for mid, mrow in (mapping.rows.items() if mapping is not None else ()):
+            at = f"{label} の層 {MAPPING_LAYER} の行 {mid}"
+            pair = tuple(mrow[c].strip() for c in MAPPING_COLUMNS)
+            if not all(pair):
+                raise LayerRule(f"{at}: {'・'.join(MAPPING_COLUMNS)} のどれかが空")
+            if pair in seen:
+                raise LayerRule(f"{at}: 同じ組（{','.join(pair)}）が 2 行ある")
+            seen.add(pair)
+            if pair[0] not in design.ids and pair[0] not in design.names:
+                raise LayerRule(f"{at}: 部品 {pair[0]!r} は {design.label} の部品（ID か名前）に無い")
+        print(f"{label} は {design.label} を実装する（範囲 {shown}）")
+        self.read_patterns(ext, design)
+
+    def read_patterns(self, ext, design: Design) -> None:
+        """デザインシステムの層 `パターン` の `screen-spec の項目` を、利用者が決める部分の既定の答えに読む（層が無ければ答えなし）。決まりに合わなければ Stop。"""
+        layer = self.optional_layer(ext, design.clone, design.commit, design.name, PATTERN_LAYER, PATTERN_RANGE, PATTERN_COLUMNS, design.label)
+        if layer is None or self.profile not in PROFILES:
+            return
+        deciders = PROFILES[self.profile]["deciders"]
+        for pid, row in layer.rows.items():
+            item = row[PATTERN_COLUMNS[0]].strip()
+            if not item:
+                continue
+            where = f"{design.label} のパターン {pid}"
+            summary, link = row["要約"].strip(), row["リンク"].strip()
+            # 候補の行・止めた理由にそのまま出る欄（外部の profile の答えの行と同じ確かめ）。ID を先に見て、ID の止めた理由には ID を出さない
+            for name, text in (("ID", pid), ("要約", summary), ("リンク", link), (PATTERN_COLUMNS[0], item)):
+                place = f"{design.label} のパターンの行" if name == "ID" else where
+                if breaks_line(text):
+                    raise LayerRule(f"{place}: {name} に改行か制御文字がある（起票の候補の行に出せない）")
+                if self.qa_number.search(text) is not None:
+                    raise LayerRule(f"{place}: {name} に Q&A の番号の形がある（番号は振らない——候補に番号を出さない）")
+            if item not in deciders:
+                raise LayerRule(f"{where}: {PATTERN_COLUMNS[0]} {item!r} は profile {self.profile} の誰が決めるかの項目でない")
+            if SHARED_QA not in deciders[item]:
+                raise LayerRule(f"{where}: {item} を決めるのは {'・'.join(DECIDED_BY[t] for t in deciders[item])} で、"
+                                f"{DECIDED_BY[SHARED_QA]}ではない（パターンは{DECIDED_BY[SHARED_QA]}が決める部分にだけ答える）")
+            if summary == "":
+                raise LayerRule(f"{where}: 要約が空（既定の答えの推奨にする 1 行）")
+            if link == "":
+                raise LayerRule(f"{where}: リンクが空")
+            self.patterns.append((item, pid, summary, link))
+        self.pattern_label = design.label
 
     def read_external(self, whole) -> External | None | bool:
         """外部の profile の画面の層を読む。無ければ None、設定の形が違えば False（違反は出した）、読めない・決まりに合わなければ Stop。"""
@@ -769,6 +916,7 @@ class Checker:
         if layer.base != self.profile:
             raise Stop(f"{label} の層 {EXTERNAL_LAYER} の 重ねる先 {layer.base!r} が {SETTINGS} の {PROFILE_KEY} {self.profile!r} と食い違う")
         external = External(repo, name, tag, source)
+        external.clone, external.commit = clone, commit
         try:
             return self.check_layer(ext, layer, label, external)
         except Stop as e:  # 行の決まり（#1582）——読めないのと分けて名指す
@@ -877,8 +1025,17 @@ class Checker:
             external.answers[(item, target)] = (rid, summary, link)
 
     def answer_candidates(self, external: External, whole) -> None:
-        """既定の答えを起票の候補に出す。番号は振らない。その候補の Q&A 表の行の `質問` に行の ID があれば出さない（起票した跡）。"""
+        """既定の答えを起票の候補に出す。番号は振らない。その候補の Q&A 表の行の `質問` に行の ID があれば出さない（起票した跡）。
+
+        組み合わせが合ってパターンが答える項目（#1612）は、利用者が決める部分を外部の profile の答えに代えてパターンから出し、外部の profile の行は警告で名指す。
+        """
+        answered = {item for item, *_ in self.patterns}
         for (item, target), (rid, summary, link) in external.answers.items():
+            if target == SHARED_QA and item in answered:
+                pids = "・".join(p for i, p, *_ in self.patterns if i == item)
+                self.report.warnings.append(f"{item} の{DECIDED_BY[SHARED_QA]}が決める部分は {self.pattern_label} のパターン {pids} が答える——"
+                                            f"{external.label} の行 {rid} の答えは候補に出さない")
+                continue
             rows = whole.qa if target == SHARED_QA else whole.internal
             mention = re.compile(rf"(?<![A-Za-z0-9_-]){re.escape(rid)}(?![A-Za-z0-9_-])")
             if any(mention.search(r.get("質問") or "") for r in rows.values()):
@@ -888,6 +1045,12 @@ class Checker:
             else:
                 text = f"{external.label} の既定を採る: {summary}（行 {rid}・{link}）"
             self.report.candidates.append(f"{target}: {item}（{DECIDED_BY[target]}が決める）——{text}。起票するなら質問に {rid} を書く")
+        for item, pid, summary, link in self.patterns:
+            asked = re.compile(rf"(?<![A-Za-z0-9_-]){re.escape(pid)}(?![A-Za-z0-9_-])")
+            if any(asked.search(r.get("質問") or "") for r in whole.qa.values()):
+                continue
+            self.report.candidates.append(f"{SHARED_QA}: {item}（{DECIDED_BY[SHARED_QA]}が決める）——推奨: {summary}（{self.pattern_label} のパターン {pid}・{link}）。"
+                                          f"起票するなら質問に {pid} を書く")
 
     def check_external(self, external: External, whole, decided: dict[str, dict[str, dict[str, str]]]) -> None:
         """語彙の外の値と、根拠の無い既定と違う値。印のあるセル・空のセル・`N/A。実現方式が未定` は当てない。"""

@@ -20,6 +20,11 @@
    方式が未定で `N/A。実現方式が未定` と書いた節（とセル）を通す（0。未決定にも起票の候補にもしない）。profile の列と節のほかの検査も当てる。
 8. **#1606 のデザインシステム**——一時の git リポジトリの索引（層 `部品`）を名指した案件で 0、語彙の外の部品で 1（`ID` と `名前` で通る陽性対照つき）、
    読めないとき 4・設定の行の形・タグの警告・見出し行の `部品`。定数は `references/design-system.md` と design-system の `build-outputs.py` の `LAYERS` と突き合わせる（崩す陽性対照つき）。
+9. **#1612 の UI プロファイルとの組み合わせ**——一時の git リポジトリ（org/guide）に UI プロファイル（層 `画面` と任意の層 `デザインシステム`・`部品の対応`。タグ v1）と
+   デザインシステム（層 `部品`・`パターン`。`release-v1`〜）を置き、範囲の中で 0・範囲の外とリポジトリ・名前・タグの形の違いで 4（範囲の中にする陽性対照つき）、
+   部品の対応の照合と形、パターンが利用者の部分の既定の答えになること（パターンの層の無い試料で外部の profile の答えが出る陽性対照つき）、どちらかが名指さなければ今までと同じ。
+   範囲の判定は `test_range_property_A1`（標準ライブラリの `random`。seed を出力に出す。境界と小さい値（下限 1〜6）を必ず含め、期待は直接の比較で作る。性質を破る変異で落ちる陽性対照つき）。
+   定数は `references/design-system.md` の「UI プロファイルとの組み合わせ」と、パターンの層の後ろの列は design-system の `build-outputs.py` の `LAYERS` と突き合わせる（崩す陽性対照つき）。
 6. **リポジトリの外で単体で動く**——プラグインを一時ディレクトリに写し、`python3 -I` で走らせる。プラグインのキャッシュの形
    （`installed_plugins.json` が名指しする spec-loop）も一時の設定のディレクトリに作って当てる。
 
@@ -33,6 +38,7 @@ from __future__ import annotations
 
 import json
 import os
+import random
 import re
 import shutil
 import subprocess
@@ -785,6 +791,140 @@ DS_CASES: list[tuple[str, dict, object, list[str], int, str, str]] = [
 ]
 CASES += DS_CASES
 
+# ---- UI プロファイルとの組み合わせ（#1612）。UI プロファイル（spec-profile/org/。タグ v1）とデザインシステム（spec-profile/acme-ds/。release-v<n>）を同じリポジトリ org/guide に置く
+UI_PAIR_HEAD = "ID,要約,リンク,リポジトリ,名前,下限,上限\n"
+UI_PAIR = "UD-1,acme-ds を実装する,docs/guide.md#レイアウト,org/guide,acme-ds,1,3\n"
+UI_MAP_HEAD = "ID,要約,リンク,部品,パッケージ,名前\n"
+UI_MAP = "M-1,データの表,docs/guide.md#標準,DataTable,@acme/ui,Table\nM-2,ボタン,docs/guide.md#標準,CMP-001,@acme/ui,Button\n"
+PAT_HEAD = "ID,要約,リンク,screen-spec の項目\n"
+PAT_LINK = "design-system/v1/requirements/design/data/patterns.csv"
+PAT_ROWS = (f"PAT-001,確認ダイアログ,{PAT_LINK},ダイアログの実体\n"
+            f"PAT-002,入力ダイアログ,{PAT_LINK},ダイアログの実体\n"
+            f"PAT-003,余白の取り方,{PAT_LINK},\n")
+DSL2 = "デザインシステム org/guide の acme-ds（タグ release-v2）"
+PAIR_TAGS = ("release-v1", "release-v2", "release-v3", "release-v9")
+
+
+def ui_guide(pair: str | None = UI_PAIR, mapping: str | None = UI_MAP, rows: str = L_ROWS, md: str = GUIDE_MD,
+             pair_head: str = UI_PAIR_HEAD, map_head: str = UI_MAP_HEAD, pair_version: str = "1") -> dict[str, str]:
+    """UI プロファイル（画面の層＋任意の層 デザインシステム・部品の対応）。None の層は置かない。"""
+    files = guide(rows=rows, md=md)
+    layers = ""
+    if pair is not None:
+        layers += f"デザインシステム,{pair_version},ds.csv,\n"
+        files[f"{GUIDE_DIR}/ds.csv"] = pair_head + pair
+    if mapping is not None:
+        layers += "部品の対応,1,mapping.csv,\n"
+        files[f"{GUIDE_DIR}/mapping.csv"] = map_head + mapping
+    files[f"{GUIDE_DIR}/profile.csv"] = GUIDE_PROFILE + layers
+    return files
+
+
+def ds_full(patterns: str | None = None, pat_head: str = PAT_HEAD) -> dict[str, str]:
+    """デザインシステムの索引（部品＋任意の層 パターン）。"""
+    files = ds_guide()
+    if patterns is not None:
+        files[f"{DS_DIR}/profile.csv"] = DS_PROFILE + "パターン,1,patterns.csv,\n"
+        files[f"{DS_DIR}/patterns.csv"] = pat_head + patterns
+    return files
+
+
+def pair(ui: dict | None = None, design: dict | None = None) -> tuple:
+    both = {**(ui if ui is not None else ui_guide()), **(design if design is not None else ds_full())}
+    return prof({"v1": both, **{tag: both for tag in PAIR_TAGS}})
+
+
+def pcase(tag: str = "release-v2", shared: str = "", internal: str = "") -> dict[str, object]:
+    """外部の profile とデザインシステムを両方名指した正本（項目に部品の列）。"""
+    files = with_files(ext(), **{SETTINGS_CSV: EXT_SETTINGS + f"デザインシステム,org/guide acme-ds {tag}\n", I: ds_items()})
+    files[QA] = files[QA] + shared
+    files[QA_DEV] = files[QA_DEV] + internal
+    return files
+
+
+def pat(rows: str = PAT_ROWS, ui_rows: str = L_ROWS + A_ROWS, pat_head: str = PAT_HEAD) -> tuple:
+    """パターンを持つデザインシステムと、既定の答えを持つ UI プロファイル。"""
+    return pair(ui_guide(rows=ui_rows, md=ANSWER_MD), ds_full(rows, pat_head))
+
+
+def pat_candidate(pid: str, summary: str) -> str:
+    return (f"起票の候補: shared/qa.csv: ダイアログの実体（利用者が決める）——推奨: {summary}（{DSL2} のパターン {pid}・{PAT_LINK}）。"
+            f"起票するなら質問に {pid} を書く")
+
+
+PAIR_OK = f"{EXT_LABEL} は {DSL2} を実装する（範囲 release-v1 以上 release-v3 未満）"
+DIALOG_EXT = "起票の候補: shared/qa.csv: ダイアログの実体（利用者が決める）——推奨: モーダルにする"
+QA_PAT1 = "Q-R-004,要求確定,確認ダイアログ（PAT-001）をどうするか,A: はい / B: いいえ,A,理由,未回答,—,確認中,\n"
+
+PAIR_CASES: list[tuple[str, dict, object, list[str], int, str, str]] = [
+    # ---- A1 組み合わせ: 範囲の中で 0（下限を含む）。範囲の外・リポジトリ・名前・タグの形の違いで検査の前に 4
+    ("pair-good", pcase(), pair(), [], 0, PAIR_OK, "違反:"),
+    ("pair-good-quiet", pcase(), pair(), [], 0, "違反 0 件・必須の欄が空 0 件・未決定 0 件・警告 0 件", "警告:"),
+    ("pair-low-edge", pcase("release-v1"), pair(), [], 0, "違反 0 件", "止めた"),
+    ("pair-below", pcase("release-v1"), pair(ui_guide(UI_PAIR.replace(",1,3\n", ",2,3\n"))), [], 4,
+     "止めた: デザインシステム org/guide の acme-ds（タグ release-v1） は 外部の profile org/guide の org（タグ v1） の層 デザインシステム の行 UD-1 の範囲（release-v2 以上 release-v3 未満）の外", "違反"),
+    ("pair-at-upper", pcase("release-v3"), pair(), [], 4, "（タグ release-v3） は 外部の profile org/guide の org（タグ v1） の層 デザインシステム の行 UD-1 の範囲（release-v1 以上 release-v3 未満）の外", "違反"),
+    ("pair-above", pcase("release-v9"), pair(), [], 4, "範囲（release-v1 以上 release-v3 未満）の外", "違反"),
+    ("pair-no-upper", pcase("release-v9"), pair(ui_guide(UI_PAIR.replace(",1,3\n", ",1,\n"))), [], 0, "（範囲 release-v1 以上（上限なし））", "止めた"),
+    ("pair-repo-differs", pcase(), pair(ui_guide(UI_PAIR.replace(",org/guide,", ",org/other,"))), [], 4,
+     "が実装するのはデザインシステム org/other の acme-ds で、requirements/screens/settings.csv の デザインシステム（org/guide の acme-ds）と違う", "違反"),
+    ("pair-name-differs", pcase(), pair(ui_guide(UI_PAIR.replace(",acme-ds,", ",beta-ds,"))), [], 4, "が実装するのはデザインシステム org/guide の beta-ds", "違反"),
+    ("pair-tag-not-release", pcase("v1"), pair(), [], 4, "（タグ v1）: タグ 'v1' が release-v<n> の形でなく", "違反"),
+    ("pair-bad-low", pcase(), pair(ui_guide(UI_PAIR.replace(",1,3\n", ",0,3\n"))), [], 4, "下限 '0'・上限 '3' は正の整数でない", "違反"),
+    ("pair-bad-high", pcase(), pair(ui_guide(UI_PAIR.replace(",1,3\n", ",1,x\n"))), [], 4, "下限 '1'・上限 'x' は正の整数でない", "違反"),
+    ("pair-low-not-below", pcase(), pair(ui_guide(UI_PAIR.replace(",1,3\n", ",3,3\n"))), [], 4, "下限 3 が上限 3 より小さくない", "違反"),
+    ("pair-two-rows", pcase(), pair(ui_guide(UI_PAIR + UI_PAIR.replace("UD-1,", "UD-2,"))), [], 4, "の層 デザインシステム の行が 2 行ある（1 行ちょうど）", "違反"),
+    ("pair-zero-rows", pcase(), pair(ui_guide("")), [], 4, "の層 デザインシステム の行が 0 行ある（1 行ちょうど）", "違反"),
+    ("pair-bad-tail", pcase(), pair(ui_guide("UD-1,x,,org/guide,acme-ds,1\n", pair_head="ID,要約,リンク,リポジトリ,名前,下限\n")), [], 4,
+     "の先頭の 3 列の後ろが `リポジトリ,名前,下限,上限` でない", "違反"),
+    ("pair-version-out", pcase(), pair(ui_guide(pair_version="2")), [], 4, "層 デザインシステム の形式の版 2 が、受け付ける範囲（1 以上 2 未満）の外", "違反"),
+    ("pair-no-mapping", pcase(), pair(ui_guide(mapping=None)), [], 0, PAIR_OK, "止めた"),
+    # ---- A2 どちらかが名指さなければ今までと同じ（新しい層もパターンの層も読まない）
+    ("pair-ext-only", ext(), pair(ui_guide(rows=L_ROWS + A_ROWS, md=ANSWER_MD), ds_full(PAT_ROWS)), [], 0, ANSWER_TALLY.format(7), "実装する"),
+    ("pair-ext-only-bad-layers", ext(), pair(ui_guide(UI_PAIR.replace(",org/guide,", ",org/other,"), UI_MAP.replace("DataTable", "Nope"))), [], 0,
+     "違反 0 件", "実装する"),
+    ("pair-ds-only", ds(), pair(design=ds_full(PAT_ROWS)), [], 0, "違反 0 件・必須の欄が空 0 件・未決定 0 件・警告 0 件・起票の候補 0 件", "実装する"),
+    ("pair-no-layers", pcase(), pair(ui_guide(None, None, rows=L_ROWS + A_ROWS, md=ANSWER_MD), ds_full(PAT_ROWS)), [], 0, DIALOG_EXT, "PAT-001"),
+    # ---- A3 部品の対応
+    ("map-missing-id", pcase(), pair(ui_guide(mapping=UI_MAP.replace(",CMP-001,", ",CMP-009,"))), [], 4,
+     f"の層 部品の対応 の行 M-2: 部品 'CMP-009' は {DSL2} の部品（ID か名前）に無い", "違反"),
+    ("map-one-to-two", pcase(), pair(ui_guide(mapping=UI_MAP + "M-3,データの表,,DataTable,@acme/grid,Grid\n")), [], 0, PAIR_OK, "止めた"),
+    ("map-two-to-one", pcase(), pair(ui_guide(mapping="M-1,入力,,CMP-003,@acme/ui,Control\nM-2,ボタン,,Button,@acme/ui,Control\n")), [], 0, PAIR_OK, "止めた"),
+    ("map-empty-cell", pcase(), pair(ui_guide(mapping=UI_MAP.replace(",@acme/ui,Button", ",,Button"))), [], 4,
+     "の層 部品の対応 の行 M-2: 部品・パッケージ・名前 のどれかが空", "違反"),
+    ("map-empty-component", pcase(), pair(ui_guide(mapping=UI_MAP.replace(",CMP-001,", ",,"))), [], 4, "の行 M-2: 部品・パッケージ・名前 のどれかが空", "違反"),
+    ("map-dup", pcase(), pair(ui_guide(mapping=UI_MAP + UI_MAP.splitlines(keepends=True)[0].replace("M-1,", "M-9,"))), [], 4,
+     "の行 M-9: 同じ組（DataTable,@acme/ui,Table）が 2 行ある", "違反"),
+    ("map-bad-tail", pcase(), pair(ui_guide(mapping="M-1,x,,DataTable,Table\n", map_head="ID,要約,リンク,部品,実装\n")), [], 4,
+     "の先頭の 3 列の後ろが `部品,パッケージ,名前` でない", "違反"),
+    ("map-without-pair", pcase(), pair(ui_guide(pair=None)), [], 4, "に層 部品の対応 があるのに層 デザインシステム が無い", "違反"),
+    # ---- A4 既定の答えの出どころ: 利用者の部分はパターン、開発者の部分は外部の profile
+    ("pat-candidate", pcase(), pat(), [], 0, pat_candidate("PAT-001", "確認ダイアログ"), "違反:"),
+    ("pat-second", pcase(), pat(), [], 0, pat_candidate("PAT-002", "入力ダイアログ"), "止めた"),
+    ("pat-warning", pcase(), pat(), [], 0,
+     f"警告: ダイアログの実体 の利用者が決める部分は {DSL2} のパターン PAT-001・PAT-002 が答える——{EXT_LABEL} の行 A-DIALOG の答えは候補に出さない", "止めた"),
+    ("pat-user-suppressed", pcase(), pat(), [], 0, "違反 0 件", DIALOG_EXT),
+    ("pat-dev-kept", pcase(), pat(), [], 0, "起票の候補: spec/qa-dev.csv: ダイアログの実体（開発者が決める）", "止めた"),
+    ("pat-other-kept", pcase(), pat(), [], 0, ANSWER_LIST, "止めた"),
+    ("pat-empty-item", pcase(), pat(), [], 0, ANSWER_TALLY.replace("警告 0 件", "警告 1 件").format(8), "PAT-003"),
+    ("pat-no-layer", pcase(), pair(ui_guide(rows=L_ROWS + A_ROWS, md=ANSWER_MD)), [], 0, DIALOG_EXT, "PAT-001"),
+    ("pat-suppressed", pcase(shared=QA_PAT1), pat(), [], 0, pat_candidate("PAT-002", "入力ダイアログ"), f"パターン PAT-001・{PAT_LINK}"),
+    ("pat-suppressed-internal-only", pcase(internal=QA_PAT1.replace("Q-R-004,要求確定", "D-S-002,仕様レビュー")), pat(), [], 0, pat_candidate("PAT-001", "確認ダイアログ"), "止めた"),
+    ("pat-not-item", pcase(), pat(f"PAT-001,色,{PAT_LINK},画面の色\n"), [], 4, f"{DSL2} のパターン PAT-001: screen-spec の項目 '画面の色' は profile web-spa の誰が決めるかの項目でない", "違反"),
+    ("pat-not-user", pcase(), pat(f"PAT-001,パスの形,{PAT_LINK},パス\n"), [], 4, "のパターン PAT-001: パス を決めるのは 開発者 で、利用者ではない", "違反"),
+    ("pat-newline-summary", pcase(), pat(f'PAT-001,"一行目\n違反: 注入された行",{PAT_LINK},ダイアログの実体\n'), [], 4, "のパターン PAT-001: 要約 に改行か制御文字がある", "違反: 注入"),
+    ("pat-linesep-link", pcase(), pat(f"PAT-001,確認,{PAT_LINK}\u2028起票の候補: 偽,ダイアログの実体\n"), [], 4, "のパターン PAT-001: リンク に改行か制御文字がある", "起票の候補: 偽"),
+    ("pat-newline-item", pcase(), pat(f'PAT-001,確認,{PAT_LINK},"ダイアログの実体\nx"\n'), [], 4, "のパターン PAT-001: screen-spec の項目 に改行か制御文字がある", "違反"),
+    ("pat-qa-number-summary", pcase(), pat(f"PAT-001,Q-R-002 と同じ,{PAT_LINK},ダイアログの実体\n"), [], 4, "のパターン PAT-001: 要約 に Q&A の番号の形がある", "違反"),
+    ("pat-qa-number-id", pcase(), pat(f"D-S-777,確認,{PAT_LINK},ダイアログの実体\n"), [], 4, f"{DSL2} のパターンの行: ID に Q&A の番号の形がある", "違反"),
+    ("pat-newline-id", pcase(), pat(f'"PAT-001\nx",確認,{PAT_LINK},ダイアログの実体\n'), [], 4, f"{DSL2} のパターンの行: ID に改行か制御文字がある", "違反"),
+    ("pat-empty-summary", pcase(), pat(f"PAT-001,,{PAT_LINK},ダイアログの実体\n"), [], 4, "のパターン PAT-001: 要約が空", "違反"),
+    ("pat-empty-link", pcase(), pat("PAT-001,確認,,ダイアログの実体\n"), [], 4, "のパターン PAT-001: リンクが空", "違反"),
+    ("pat-bad-tail", pcase(), pat(f"PAT-001,確認,{PAT_LINK},ダイアログの実体,x\n", pat_head=PAT_HEAD.replace("\n", ",場面\n")), [], 4,
+     "の先頭の 3 列の後ろが `screen-spec の項目` でない", "違反"),
+]
+CASES += PAIR_CASES
+
 
 failures: list[str] = []
 
@@ -1188,6 +1328,122 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("profile の列を必須の欄の空に数える", " and name in COLUMNS[path]:", ":", "web-spa-good"),
     ("未決定を 0 にする", "return 3 if self.undecided or self.empty else 0", "return 0", "marker-in-table"),
 ]
+# UI プロファイルとの組み合わせ（#1612）。docstring の「守ること」の #1612 の行ごとに本体を壊す
+MUTATIONS += [
+    ("組み合わせを確かめない", "        if external and design:\n            self.check_pairing(external, design)\n", "", "pair-below"),
+    ("片方だけでも組み合わせの層を読む（外部の profile だけで読む）", "        if external and design:\n", "        if external and (design or True):\n", "pair-ext-only"),
+    ("無い層を止める", "        except ext.LayerMissing:\n            return None\n", "        except ext.LayerMissing as e:\n            raise Stop(str(e)) from None\n", "pair-no-mapping"),
+    ("層の行の数を見ない", "        if len(named.rows) != 1:\n", "        if False:\n", "pair-two-rows"),
+    ("下限の形を見ない", "if not BOUND.fullmatch(low) or (high and not BOUND.fullmatch(high)):", "if high and not BOUND.fullmatch(high):", "pair-bad-low"),
+    ("上限の形を見ない", "if not BOUND.fullmatch(low) or (high and not BOUND.fullmatch(high)):", "if not BOUND.fullmatch(low):", "pair-bad-high"),
+    ("下限が上限より小さいかを見ない", "        if high_n is not None and low_n >= high_n:\n", "        if False:\n", "pair-low-not-below"),
+    ("リポジトリ・名前を照らさない", "        if (repo, ds_name) != (design.repo, design.name):\n", "        if False:\n", "pair-repo-differs"),
+    ("名前を照らさない", "if (repo, ds_name) != (design.repo, design.name):", "if repo != design.repo:", "pair-name-differs"),
+    ("タグの形を見ない", "        if RELEASE_TAG.fullmatch(design.tag) is None:\n", "        if False:\n", "pair-tag-not-release"),
+    ("範囲を見ない", "        if not in_release_range(", "        if False and not in_release_range(", "pair-below"),
+    ("上限を含める", "return low <= n and (high is None or n < high)", "return low <= n and (high is None or n <= high)", "pair-at-upper"),
+    ("下限を含めない", "return low <= n and (high is None or n < high)", "return low < n and (high is None or n < high)", "pair-low-edge"),
+    ("上限なしを範囲なしにする", "return low <= n and (high is None or n < high)", "return low <= n and (high is not None and n < high)", "pair-no-upper"),
+    ("デザインシステムの層の無い対応を通す", "            if mapping is not None:\n                raise LayerRule", "            if False:\n                raise LayerRule", "map-without-pair"),
+    ("対応の空のセルを見ない", "            if not all(pair):\n", "            if False:\n", "map-empty-cell"),
+    ("同じ組を見ない", "            if pair in seen:\n", "            if False:\n", "map-dup"),
+    ("対応の部品を照らさない", "            if pair[0] not in design.ids and pair[0] not in design.names:\n", "            if False:\n", "map-missing-id"),
+    ("対応の部品を ID だけで照らす", "            if pair[0] not in design.ids and pair[0] not in design.names:\n", "            if pair[0] not in design.ids:\n", "pair-good"),
+    ("対応の部品を名前だけで照らす", "            if pair[0] not in design.ids and pair[0] not in design.names:\n", "            if pair[0] not in design.names:\n", "pair-good"),
+    ("任意の層の後ろの列を見ない", "            if tuple(head[len(ext.LAYER_HEAD):]) != columns:\n", "            if False:\n", "pair-bad-tail"),
+    ("パターンを読まない", "        self.read_patterns(ext, design)\n", "", "pat-candidate"),
+    ("項目の空のパターンも答えにする", "            if not item:\n                continue\n", "", "pat-candidate"),
+    ("パターンの欄の改行を見ない", "                if breaks_line(text):\n", "                if False:\n", "pat-newline-summary"),
+    ("パターンの欄の行の区切りを見ない", "unicodedata.category(ch)[0] == \"C\" or unicodedata.category(ch) in LINE_BREAKING", "unicodedata.category(ch)[0] == \"C\"", "pat-linesep-link"),
+    ("パターンの欄の番号の形を見ない", "                if self.qa_number.search(text) is not None:\n", "                if False:\n", "pat-qa-number-summary"),
+    ("パターンの ID を止めた理由に出す", "place = f\"{design.label} のパターンの行\" if name == \"ID\" else where", "place = where", "pat-qa-number-id"),
+    ("誰が決めるかに無い項目を通す", "            if item not in deciders:\n", "            if False:\n", "pat-not-item"),
+    ("利用者が決めない項目を通す", "            if SHARED_QA not in deciders[item]:\n", "            if False:\n", "pat-not-user"),
+    ("パターンの空の要約を通す", "            if summary == \"\":\n", "            if False:\n", "pat-empty-summary"),
+    ("パターンの空のリンクを通す", "            if link == \"\":\n", "            if False:\n", "pat-empty-link"),
+    ("外部の profile の利用者の部分を消さない", "            if target == SHARED_QA and item in answered:\n", "            if False:\n", "pat-user-suppressed"),
+    ("外部の profile の開発者の部分も消す", "            if target == SHARED_QA and item in answered:\n", "            if item in answered:\n", "pat-dev-kept"),
+    ("消した外部の profile の行を警告しない", "pids = \"・\".join(p for i, p, *_ in self.patterns if i == item)\n                self.report.warnings.append(",
+     "pids = \"・\".join(p for i, p, *_ in self.patterns if i == item)\n                list(", "pat-warning"),
+    ("パターンの起票した跡を見ない", "            if any(asked.search(r.get(\"質問\") or \"\") for r in whole.qa.values()):\n", "            if False:\n", "pat-suppressed"),
+    ("パターンの起票した跡を内部の表で見る", "for r in whole.qa.values()):", "for r in whole.internal.values()):", "pat-suppressed-internal-only"),
+]
+
+
+def test_range_property_A1(module, seed: int, count: int = 400) -> list[str]:
+    """不変条件 A1（範囲の判定）: 任意の n・下限・上限（空を含む）で、`release-v<n>` が範囲に入る ⇔ 下限 ≤ n かつ（上限が空 か n < 上限）。
+
+    期待はここで直接の比較で作り、本体の `in_release_range` と比べる。境界（n = 下限・下限 − 1・上限 − 1・上限）を必ず含める。食い違いを返す。
+    小さい値（下限 1〜6・上限は空か下限 + 1〜10・n は 1〜12）は seed に依らず全部を当てる——乱数の範囲では小さい上限が薄く、
+    小さい値でだけ性質を破る変異が seed 次第で素通りした（#1612 の 1 パス目の Verifier。`RANGE_MUTATIONS` の「小さい上限を見ない」）。
+    """
+    rng = random.Random(seed)
+    problems = []
+    cases: list[tuple[int, int | None, set[int]]] = [
+        (low, high, set(range(1, 13))) for low in range(1, 7) for high in [None, *range(low + 1, 11)]]
+    for _ in range(count):
+        low = rng.randint(1, 60)
+        high = None if rng.random() < 0.25 else rng.randint(low + 1, low + 60)
+        cases.append((low, high, {low, low - 1, rng.randint(1, 200)} | ({high - 1, high} if high is not None else {low + 1000})))
+    for low, high, ns in cases:
+        for n in sorted(x for x in ns if x >= 1):
+            expected = (n >= low) and (high is None or n < high)
+            got = module.in_release_range(n, low, high)
+            if got != expected:
+                problems.append(f"n={n} 下限={low} 上限={high}: 本体 {got} ／ 期待 {expected}")
+    return problems
+
+
+RANGE_MUTATIONS = [
+    ("上限を含める", "return low <= n and (high is None or n < high)", "return low <= n and (high is None or n <= high)"),
+    ("下限を含めない", "return low <= n and (high is None or n < high)", "return low < n and (high is None or n < high)"),
+    ("上限なしを範囲なしにする", "return low <= n and (high is None or n < high)", "return low <= n and (high is not None and n < high)"),
+    ("小さい上限を見ない", "return low <= n and (high is None or n < high)", "return low <= n and (high is None or high <= 3 or n < high)"),
+]
+
+
+def pairing_mismatches(module, design: str, build_outputs: str) -> list[str]:
+    """UI プロファイルとの組み合わせの定数と `references/design-system.md` の「UI プロファイルとの組み合わせ」、パターンの層と作る側（design-system の `build-outputs.py` の `LAYERS`）（#1612）。"""
+    problems = []
+
+    def same(what: str, ours, theirs) -> None:
+        if ours != theirs:
+            problems.append(f"{what}: 本体 {ours!r} ／ 原本 {theirs!r}")
+
+    try:
+        whole = section(design, "## UI プロファイルとの組み合わせ")
+        layers = [(module.PAIR_LAYER, module.PAIR_COLUMNS, module.PAIR_RANGE, "### 層 `デザインシステム`"),
+                  (module.MAPPING_LAYER, module.MAPPING_COLUMNS, module.MAPPING_RANGE, "### 層 `部品の対応`"),
+                  (module.PATTERN_LAYER, module.PATTERN_COLUMNS, module.PATTERN_RANGE, "#### 層 `パターン`")]
+        parts = [(name, columns, rng, heading, section(whole, heading)) for name, columns, rng, heading in layers]
+    except ValueError as e:
+        return [f"references の節が無い: {e}"]
+    same("層の名前", [module.PAIR_LAYER, module.MAPPING_LAYER], re.findall(r"^### 層 `([^`]+)`$", whole, flags=re.MULTILINE))
+    same("パターンの層の名前", [module.PATTERN_LAYER], re.findall(r"^#### 層 `([^`]+)`$", whole, flags=re.MULTILINE))
+    for name, columns, rng, heading, text in parts:
+        sub = "\n" + "#" * (heading.count("#") + 1) + " "
+        listed = [ticked(r[0])[0] for r in rows_of(text.split(sub)[0])]
+        same(f"{name} の先頭の 3 列", ["ID", "要約", "リンク"], listed[:3])
+        same(f"{name} の後ろの列", list(columns), listed[3:])
+        found = re.search(r"\| `([0-9.]+)` \| `([0-9.]+)` \|", text.split(sub, 1)[1] if sub in text else "")
+        same(f"{name} の形式の版の範囲", rng, (found.group(1), found.group(2)) if found else None)
+    made = re.search(r'\("パターン", "[^"]+", "[^"]+", "([^"]+)", \[([^\]]*)\]\)', build_outputs)
+    same("作る側のパターンの後ろの列", list(module.PATTERN_COLUMNS), re.findall(r'"([^"]+)"', made.group(2)) if made else None)
+    return problems
+
+
+PAIRING_MUTATIONS = [
+    ("層の名前を変える", "design", "### 層 `デザインシステム`", "### 層 `実装するデザインシステム`"),
+    ("範囲の列の名前を変える", "design", "| `上限` | 範囲の上限", "| `最大` | 範囲の上限"),
+    ("対応の列を足す", "design", "| `名前` | 実装の部品の名前（`Table` など） |", "| `名前` | 実装の部品の名前（`Table` など） |\n| `版` | 実装の版 |"),
+    ("対応の層の名前を変える", "design", "### 層 `部品の対応`", "### 層 `部品と実装の対応`"),
+    ("パターンの列を変える", "design", "| `screen-spec の項目` | このパターンが既定の答えを持つ", "| `項目` | このパターンが既定の答えを持つ"),
+    ("パターンの形式の版の上限を変える", "design", "##### 受け付ける形式の版\n\n| 下限（この版を含む） | 上限（この版を含まない） |\n| --- | --- |\n| `1` | `2` |",
+     "##### 受け付ける形式の版\n\n| 下限（この版を含む） | 上限（この版を含まない） |\n| --- | --- |\n| `1` | `3` |"),
+    ("作る側のパターンの後ろの列を変える", "build", '("パターン", "patterns.csv", "patterns.csv", "名前", ["screen-spec の項目"])',
+     '("パターン", "patterns.csv", "patterns.csv", "名前", ["screen-spec の項目", "場面"])'),
+]
+
 OO_MUTATIONS = [("-OO で docstring が無いと落ちる", "__doc__.splitlines()[2] if __doc__ else", "__doc__.splitlines()[2] if True else")]
 
 
@@ -1361,7 +1617,8 @@ DESIGN_MUTATIONS = [
     ("設定の表の行を消す", "tables", "| `デザインシステム` | 項目の部品を照らすデザインシステム。", "| デザインシステム | 項目の部品を照らすデザインシステム。"),
     ("層の後ろの列の名前を変える", "design", "| `名前` | 英字で始まる英数字の識別名", "| `識別名` | 英字で始まる英数字の識別名"),
     ("層の名前を変える", "design", "索引の層 `部品`", "索引の層 `components`"),
-    ("形式の版の上限を変える", "design", "| `1` | `2` |", "| `1` | `3` |"),
+    ("形式の版の上限を変える", "design", "\n### 受け付ける形式の版\n\n| 下限（この版を含む） | 上限（この版を含まない） |\n| --- | --- |\n| `1` | `2` |",
+     "\n### 受け付ける形式の版\n\n| 下限（この版を含む） | 上限（この版を含まない） |\n| --- | --- |\n| `1` | `3` |"),
     ("足す列の名前を変える", "design", "見出し行の**最後**に列 `部品` を置く", "見出し行の**最後**に列 `部品名` を置く"),
     ("タグの形を変える", "design", "**タグは `release-v<n>`**", "**タグは `v<n>`**"),
     ("作る側の後ろの列を変える", "build", '("部品", "components.csv", "components.csv", "表示名", ["名前", "項目の種類"])',
@@ -1514,6 +1771,27 @@ def main() -> int:
                 continue
             texts[which] = texts[which].replace(before, after)
             check(f"崩すと不一致になる: {name}", bool(design_mismatches(module, texts["design"], texts["tables"], texts["build"])))
+        problems = pairing_mismatches(module, design_md, build_outputs)
+        check("本体の UI プロファイルとの組み合わせの定数が references・design-system の build-outputs.py と一致しない", not problems, "; ".join(problems))
+        for name, which, before, after in PAIRING_MUTATIONS:
+            texts = {"design": design_md, "build": build_outputs}
+            if texts[which].count(before) != 1:
+                check(f"崩すと不一致になる: {name}", False, f"崩す箇所が {texts[which].count(before)} 回現れる")
+                continue
+            texts[which] = texts[which].replace(before, after)
+            check(f"崩すと不一致になる: {name}", bool(pairing_mismatches(module, texts["design"], texts["build"])))
+        seed = int(os.environ.get("CHECK_SCREENS_SEED") or random.SystemRandom().randrange(2 ** 32))
+        print(f"test_range_property_A1: seed={seed}")
+        problems = test_range_property_A1(module, seed)
+        check(f"test_range_property_A1（seed={seed}）", not problems, "; ".join(problems[:5]))
+        source_text = (PLUGIN / "scripts" / TARGET).read_text(encoding="utf-8")
+        for index, (name, before, after) in enumerate(RANGE_MUTATIONS):
+            if source_text.count(before) != 1:
+                check(f"変異が届いていない（性質）: {name}", False, f"壊す箇所が {source_text.count(before)} 回現れる")
+                continue
+            broken = tmp_path / f"range-mut{index}.py"
+            broken.write_text(source_text.replace(before, after), encoding="utf-8")
+            check(f"性質を破る変異が test_range_property_A1 を生き残った: {name}（seed={seed}）", bool(test_range_property_A1(load(broken), seed)))
         for name, which, before, after in EXTERNAL_MUTATIONS:
             text = profiles_md if which == "profiles" else docs["tables"]
             if text.count(before) != 1:
@@ -1564,7 +1842,8 @@ def main() -> int:
         for message in failures:
             print(f"  - {message}")
         return 1
-    print(f"OK: 試料 {len(CASES)} 件・変異 {len(MUTATIONS) + len(OO_MUTATIONS)} 件・references の崩し {len(REFERENCE_MUTATIONS) + len(PROFILE_MUTATIONS) + len(EXTERNAL_MUTATIONS) + len(DESIGN_MUTATIONS) + 1} 件")
+    print(f"OK: 試料 {len(CASES)} 件・変異 {len(MUTATIONS) + len(OO_MUTATIONS)} 件・references の崩し {len(REFERENCE_MUTATIONS) + len(PROFILE_MUTATIONS) + len(EXTERNAL_MUTATIONS) + len(DESIGN_MUTATIONS) + len(PAIRING_MUTATIONS) + 1} 件・"
+          f"性質の変異 {len(RANGE_MUTATIONS)} 件")
     return 0
 
 
