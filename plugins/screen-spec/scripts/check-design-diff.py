@@ -31,7 +31,7 @@ usage: python3 check-design-diff.py <docs ディレクトリ> [--upto <n>] [--ol
 
 - 設定に `デザインシステム` の行が無ければ（値が空でも）、clone を探さずに 0
 - 設定の行の形が違えば、clone を読む前に 1
-- 設定（`settings.csv`）の見出し行が決まりと違えば（`profile` の行の違反も）、名指していないと読まずに、clone を読む前に 1（`check-screens.py` の `read_profile`）
+- 設定（`settings.csv`）の見出し行が決まりと違えば、名指していないと読まずに、clone を読む前に 1。`profile` の行は見ない（照らすのは `check-screens.py`）
 - 項目が指す部品の行が 2 つの版で変わっていれば、項目の番号・ID と変わった列を名指して 1
 - 項目が指す部品が新しい版に無ければ「消えた」で 1
 - 新しい版に層 `部品` が無ければ、項目が指す部品を全部「消えた」にする（4 にしない）
@@ -222,10 +222,17 @@ class Differ(cs.Checker):
         if problems:
             self.report.violations.extend(f"版の重ね合わせ: {problem}" for problem in problems)
             return self.finish()
-        # 設定の見出し行と profile の行の違反は `read_profile` が出す（`named_setting` は見出しが違えば名指していないと読む）
-        self.profile = self.read_profile(whole)
-        if self.report.violations:
-            return self.finish()
+        # 設定の見出し行が違えば違反（`named_setting` は見出しが違えば名指していないと読む——見出しの違反は `check-screens.py` の `read_profile` が出す前提）。
+        # profile の行は見ない——デザインシステムの行と関係が無く、照らすのは `check-screens.py`
+        text = self.text(whole, cs.SETTINGS)
+        if text is not None:
+            try:
+                rows = list(csv.reader(io.StringIO(text, newline="")))
+            except csv.Error as e:
+                raise Unreadable(f"{cs.SETTINGS}: CSV として読めない（{e}）") from None
+            if not rows or [cell.strip() for cell in rows[0]] != cs.SETTINGS_COLUMNS:
+                self.report.violations.append(f"{cs.SETTINGS}:1: 見出し行が決まり（{','.join(cs.SETTINGS_COLUMNS)}）と違う")
+                return self.finish()
         setting = self.named_setting(whole, cs.DESIGN_KEY)
         if setting is None:
             print(f"{cs.SETTINGS} が {cs.DESIGN_KEY} を名指していない——比べるものが無い")
