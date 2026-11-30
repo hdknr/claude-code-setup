@@ -123,11 +123,11 @@ main へのマージでプラグインの配布（`marketplace.json`）と GitHu
 | 項目 | 書くもの |
 | --- | --- |
 | 旧 | `ad497946adb137d5c3d3d51b579c15d788b46761`（周の base。`git archive` でリポジトリの外に取り出して動かす） |
-| 新 | （回した時点で書く） |
-| 入力の出どころ | サンプル——`test-check-screens.py`・`test-write-screens.py`・`test-build-mock.py` の既存の試料（どれも層 `デザインシステム`・`部品の対応` を持たない）。件数は回した時点で書く |
-| 正規化した項目 | （回した時点で書く。一時ディレクトリの根・モックの生成器の版など、比較に関係ない違いだけ） |
-| 結果 | （回した時点で書く） |
-| 回した場所 | リポジトリの外（scratchpad） |
+| 新 | `76cef8bd`（実装のコミット。そこから今までの差は計画ファイルだけ） |
+| 入力の出どころ | サンプル——**周の base の** `scripts/test-check-screens.py` の試料 `CASES` の全部 256 件（base の木から読み込む。どれも層 `デザインシステム`・`部品の対応` を持たない）。base の `run_one` で、旧（base の木の `plugins/screen-spec` の写し）と新（`76cef8bd` の木の写し）の `check-screens.py` を同じ試料・同じ spec-loop（base の木の写し。周は spec-loop を触らない）で走らせ、終了コードと出力（標準出力＋標準エラー＋base の試験台が足す「書いた」「番号を作った」の印）を比べた。`write-screens.py`・`build-mock.py` は周が触らず、その回帰テスト（`test-write-screens.py`・`test-build-mock.py`）も base から変えていない——base の期待値のまま新の `check-screens.py` を読み込んで `check-all.py` で緑（下の関門の前の歯止め） |
+| 正規化した項目 | 側ごとの作業場所の根の絶対パス（`<作業場所>/old`・`<作業場所>/new`）を `<ROOT>` に置き換えただけ——試料を同じ形で別の場所に置いたことによる違いで、出力の中身ではない |
+| 結果 | 比べた 256 件・差分 0 件・一覧に無い差分 0 件。**陽性対照**: 新の写しの `reached = walk(entries)` を `reached = set(screens)` にした変異で、同じ差分テストが 11 件の差分を出して 1 で終わった |
+| 回した場所 | リポジトリの外（scratchpad の `difftest/`。`git archive ad497946`・`git archive 76cef8bd` で取り出した木。本体は scratchpad の `difftest/difftest.py`——残さない） |
 
 ### 承認済みの変更の一覧
 
@@ -137,6 +137,10 @@ main へのマージでプラグインの配布（`marketplace.json`）と GitHu
 
 - 割り目（手順 4）: 割らない（cruise の周）
 - 割り目（手順 6）: （該当時に書く）
+- 再開（2026-11-30T08:00Z、cruise の子の新しい起動）: 実装は `76cef8bd` で済んでいた（未コミットなし）。差分テストを回して記録した（上の「差分テスト」）。
+- 1 パス目の起点（1 パス目の関門に渡した時点の HEAD）: この行を書いた計画ファイルのコミット（関門に渡すときに SHA を下に書く）
+- Verifier 1 パス目: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1612-verifier-1-20261130T081151Z.md`（起こした時点で書いた。結果は下に）
+- /code-review 1 パス目: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1612-code-review-1-20261130T081151Z.md`（同上）
 
 ```dev-loop-gates
 周の base: ad497946adb137d5c3d3d51b579c15d788b46761
