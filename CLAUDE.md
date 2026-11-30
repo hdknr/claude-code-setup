@@ -141,7 +141,8 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
       表は `check-findings-csv.py` の検査に当ててから数える（読み込む——写さない）。印の決まりと使い方の原本は `references/spec-exit.md` の「機能ごとに数える」と `references/spec-scope.md`、守る／守らないは docstring を正とする。テストは `scripts/test-findings-by-feature.py`）
     - `scripts/check-formal-rerun.py` - **保存した TLC のモデル（`spec/formal/<対象>/`）の本体と陽性対照（記録の `陽性対照のファイル`）を、正本の `CLAUDE.md` の呼び方で一時ディレクトリに写して走らせ直し、条件 4 を判定し直す**
       （#1044。陽性対照で反例が出ない・陽性対照のファイルが無いは「判定できなかった」（4）。呼び方の読み方と走らせ方は `check-tlc.py`、記録の読み方は `formal-baseline.py` を読み込む——写さない。
-      TLC でない対象は走らせ直さない。**正本の CI で回す雛形は `references/tree.md` の「保存したモデルを CI で走らせ続ける」**（#1178。空振りのモデルで落ちる）。守る／守らないは docstring を正とする。テストは `scripts/test-check-formal-rerun.py`——偽の TLC で回し、雛形の走らせるステップも抜き出して回す）
+      TLC でない対象は走らせ直さない。**正本の CI で回す雛形は `references/tree.md` の「保存したモデルを CI で走らせ続ける」**（#1178。空振りのモデルで落ちる）。
+      **Bash の前景の上限（1 回 10 分）を超える回は、`--report <ファイル>` で背景に起こし（出力と、最後の行に終わりの印 `__FORMAL_RERUN_DONE__ exit=<終了コード>`。既にあるファイルには書かない）、`--wait <ファイル>` を前景で区切って繰り返して待つ**（#1722。0 終わった・3 まだ・5 印が無いまま止まった・6 ファイルが無い。形と終了コードは docstring の「前景の上限を超える回」）。守る／守らないは docstring を正とする。テストは `scripts/test-check-formal-rerun.py`——偽の TLC で回し、雛形の走らせるステップも抜き出して回す）
     - `scripts/formal-statechart.py` - **保存した TLC のモデルを TLC で展開し（`-continue -dump dot,actionlabels`）、図の対応（記録の `図の対応のファイル`。`view.json`）の利用者の言葉で Mermaid の状態遷移図にする**
       （#1177。**図は描かずにモデルからレンダリングする**——変数名・行為の名前は図に出さず、対応に無い状態・行為があれば描かない。規則を破る状態に `⚠` の印、最初の反例を番号つきの経路で描く。
       spec-review の「モデルを残す」が `statechart.md` に書き、範囲の中の反例を Q&A 表に起票するときに質問へパスを添える。置き場所は `references/tree.md` の「形式検査のモデル」、守る／守らないは docstring を正とする。
@@ -635,7 +636,7 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
     **本体の docstring の名前の区切りの記号が正規表現と同じこと・`references/spec-exit.md` と `spec-scope.md` が印と数え方を指すこと**も見る
   - `test-check-formal-rerun.py` - spec-loop の保存した TLC のモデルの走らせ直し（#1044）の回帰テスト（変異テストを含む）。
     **本体は `plugins/spec-loop/scripts/` にある**。**偽の TLC（モデルの中の印を読んで TLC 2.19 の出力の行の形を出すスクリプト）を絶対パスで呼び、`PATH` の先頭に `command -v` で見つかる偽の `tlc` を置く**——本物の TLC は走らせない。
-    偽の TLC は走った場所に `states/` を作り、正本に残さないことも見る
+    偽の TLC は走った場所に `states/` を作り、正本に残さないことも見る。**`--report` の回がどの終わり方でも印を終了コードで書くことと、`--wait` の状態の分け方（走っている・SIGKILL の後・ファイルが無い・docstring のシェルの形）も見る**（#1722）
   - `test-check-findings-csv.py` - spec-loop の指摘の表の検査（#982）の回帰テスト（変異テストを含む）。
     **本体は `plugins/spec-loop/scripts/` にある**。**本体の定数が `references/spec-exit.md` の「指摘の表」と `references/spec-scope.md` の
     「振り分けの区分」の表と一致することも見る**（`test-check-qa-csv.py` と同じ形）

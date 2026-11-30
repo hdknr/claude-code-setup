@@ -2,7 +2,8 @@
 """保存した TLC のモデル（`spec/formal/<対象>/`）の本体と陽性対照を、正本の `CLAUDE.md` の呼び方で走らせ直し、抜ける条件 4 を判定し直す（#1044）。
 
 usage:
-    python3 check-formal-rerun.py <正本リポジトリの根> <spec/formal/<対象> のディレクトリ>... [--timeout <秒>]
+    python3 check-formal-rerun.py <正本リポジトリの根> <spec/formal/<対象> のディレクトリ>... [--timeout <秒>] [--report <報告のファイル>]
+    python3 check-formal-rerun.py --wait <報告のファイル> [--slice <秒>]
 
 **読むだけ**——正本リポジトリに書かない。モデルは一時ディレクトリへ写して走らせ、終わったら消す（TLC の `states/` を正本に残さない）。
 **走らせる 1 回ごとに別の一時ディレクトリへ写す**（#1346。下の「何を走らせるか」）。
@@ -47,6 +48,31 @@ usage:
 
 **違反の印**: `is violated`（不変条件。`check-tlc.py` の陽性対照と同じ）・`were violated`（時相の性質）・`Deadlock reached`（行き止まり）。
 
+## 前景の上限を超える回——報告のファイルと待ち（#1722）
+
+Claude Code の Bash の前景は最大 600 秒で止まる。対象の本体と陽性対照を全部続けて走らせると、保存したモデルが増えれば合計がそれを超え、
+**本体 1 本だけでも超える案件がある**（#1722 の案件では本体 1 本が約 12 分。だからモデルごとに分けて呼ぶ形は採らない）。
+**長くなりうる回は背景で起こし、前景では区切った時間だけ待つことを繰り返す**——「待つ」と言ってターンを終えない（背景の完了の通知は届かないことがある）。
+
+- **`--report <ファイル>`**——出力（標準出力と標準エラー）を報告のファイルに書く。**1 行目に `__FORMAL_RERUN_PID__ <pid>`**、
+  **終わったら最後の行に `__FORMAL_RERUN_DONE__ exit=<終了コード>`** を書く——通常の終わり（0・1・4）でも、信号で止められた回（128+信号の番号）でも、想定外の例外（2）でも。
+  印の値はこのプロセスの終了コードと同じ。**既にあるファイルには書かずに 2 で終わる**（前の回の印で待ちが抜けないように。起こすたびに新しい名前にする）。
+  ファイルを作れなかった・`--timeout` が違うなど、ファイルを作る前に止まった回はファイルが無い（待ちは 6）。
+- **`--wait <ファイル> [--slice <秒>]`**——区切りの時間（既定 100 秒。Bash の前景の既定の上限 120 秒に収まる）だけ報告のファイルを見て、状態を終了コードで返す。
+  前景で素の 1 行で呼び、3 ならもう一度呼ぶ。**読むだけ**（ファイルを書かない・プロセスに信号を送らない）。
+
+| コード | `--wait` の意味 | 次にすること |
+| --- | --- | --- |
+| 0 | 終わった（印がある）。走らせ直しの終了コードを `待ち: 終わった（走らせ直しの終了コード N）` の行で出す | 報告のファイルを読み、上の「終了コード」の表で N を読む |
+| 3 | まだ走っている（印が無く、1 行目の pid のプロセスが居る） | もう一度 `--wait` を呼ぶ |
+| 5 | 印が無いまま、1 行目の pid のプロセスが居ない——止まった（SIGKILL・落ちた） | 緑と読まない。判定できなかったとして扱い、報告のファイルの残りを読んで理由を書く |
+| 6 | 区切りの時間のあいだ報告のファイルが無かった——起動していない | 起こしたコマンドの出力を見る |
+| 2 | 引数が違う・報告のファイルの 1 行目が PID の行でない・読めない | 形を直す |
+
+**同じ形のファイルを書けば、`check-formal-rerun.py` でないコマンドも `--wait` で待てる**——判定役が TLC を直に走らせる長い回など（`agents/formal-checker.md` の「守ること」）。
+シェルなら `echo "__FORMAL_RERUN_PID__ $$" > <ファイル>; <コマンド> >> <ファイル> 2>&1; echo "__FORMAL_RERUN_DONE__ exit=$?" >> <ファイル>` の形
+（`$$` はこの 1 行を走らせるシェルの pid）。
+
 ## 終了コード
 
 | コード | 意味 |
@@ -81,6 +107,10 @@ usage:
 | 止められたことを言う 1 行が書けなくても（SIGHUP の後の閉じた端末）、128+信号で終わる | 120 で終わる |
 | 起動時に、持ち主の居ない `spec-loop-formal-rerun-<pid>-<乱字 8 文字>` を回収し、TLC がまだ走っていれば・記録が読めなければ消さずに言う | SIGKILL の残りが溜まり続ける・走り続ける TLC の書くファイルを見えなくする |
 | TLC のプロセスグループを一時ディレクトリに記録する（`rerun` を読み込んだ `formal-sync.py` の回も） | SIGKILL の後に走り続ける TLC のディレクトリを、次の起動が消して「消した」と言う |
+| `--report` の回は、どの終わり方（0・1・4・信号の 128+n・想定外の例外の 2）でも、報告のファイルの最後に終わりの印を、その回の終了コードで書く（#1722） | 背景で起こした回の終わりを、待つ側が知る手段が無い・印の値が実際の終わり方と違う |
+| `--report` は判定・終了コード・出力の行を変えない | 背景で起こすと判定が変わる |
+| 既にある報告のファイルに書かずに 2 で終わる | 前の回の印で、待ちが走り終わる前に抜ける |
+| `--wait` は区切りの時間の中で戻り、印・持ち主の生死・ファイルの有無で 0・3・5・6・2 に分ける | 前景の上限を超えて待つ・止まった回を「まだ走っている」と待ち続ける・止まった回を終わったと読む |
 
 守らない:
 
@@ -94,6 +124,8 @@ usage:
 | **前の版の残りのファイル** | 一覧のファイルだけを写す（`tree.md` の「次の回が使うのは一覧のファイルだけ」） |
 | **pid の無い古い名前の一時ディレクトリ**（`spec-loop-formal-rerun-<乱字>`。#1600 より前の版の残り） | 持ち主が分からないので回収しない。手で消す |
 | **SIGKILL の直後のディスク** | 片付けは走らず、TLC は別のセッションで走り続ける。次の起動は TLC が走っている間は消さずにプロセスグループの番号を言う。TLC を止めるのは人 |
+| **`--wait` の持ち主の確かめは pid の生死だけ** | pid が別のプロセスに使い回された・回収されていない（ゾンビの）プロセスは「居る」と読む——そのときは 3 を繰り返すだけで、0 にはならない。止めるかは待つ側が決める |
+| **`--report` の回の SIGKILL** | 印は書けない——`--wait` が 5 で拾う |
 | **`rerun` を読み込んで呼ぶ側（dev-loop の `formal-sync.py`）の信号** | 信号を例外にするのはこのスクリプトの `main` だけ。読み込んだ側が止められたときの片付けは、その側の扱い（TLC のグループの記録は残るので、次のこのスクリプトの起動が回収する） |
 
 対象リポジトリ（正本リポジトリ）で単体で動くよう、**標準ライブラリだけ**を使う。
@@ -103,6 +135,7 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import os
 import re
 import shutil
 import signal
@@ -135,6 +168,13 @@ TIMEOUT = 600
 PREFIX = "spec-loop-formal-rerun-"
 PASS, COUNTEREXAMPLE, UNKNOWN = "満たす", "反例あり", "判定できなかった"
 EXIT_OK, EXIT_COUNTEREXAMPLE, EXIT_USAGE, EXIT_UNKNOWN = 0, 1, 2, 4
+# 報告のファイルの印と、`--wait` の終了コード（#1722。docstring の「前景の上限を超える回」）
+PID_MARK, DONE_MARK = "__FORMAL_RERUN_PID__", "__FORMAL_RERUN_DONE__"
+PID_LINE = re.compile(re.escape(PID_MARK) + r" ([1-9][0-9]*)")
+DONE_LINE = re.compile(r"^" + re.escape(DONE_MARK) + r" exit=([0-9]+)$", re.MULTILINE)
+WAIT_DONE, WAIT_RUNNING, WAIT_DEAD, WAIT_MISSING = 0, 3, 5, 6
+SLICE = 100  # Bash の前景の既定の上限（120 秒）に収める
+POLL = 2.0
 # TLC 2.19 の状態数の行（`<n> states generated, <m> distinct states found, <k> states left on queue.`。区切りなし）と、
 # 途中の進み具合の行（`Progress(…): … <m> distinct states found …`）。進み具合の行は JVM のロケールで 3 桁ごとに区切る——
 # `,`（英語）・`.`（ドイツ語）・U+202F（フランス語）を手元で見た（#1339）。U+00A0 も同じ扱いにする。
@@ -244,11 +284,100 @@ def stopped(stop) -> int:
     return 128 + stop.signum
 
 
+def open_report(path: Path) -> int:
+    """報告のファイルを新しく作り、1 行目に pid の行を書いて、標準出力と標準エラーをそこへ向ける（#1722）。既にあれば `FileExistsError`。"""
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_APPEND, 0o644)
+    os.write(fd, f"{PID_MARK} {os.getpid()}\n".encode())
+    for stream, number in ((sys.stdout, 1), (sys.stderr, 2)):
+        stream.flush()
+        os.dup2(fd, number)
+        stream.reconfigure(line_buffering=True)  # 待つ側が途中の行を読めるように
+    return fd
+
+
+def close_report(fd: int, code: int) -> None:
+    """出力を書き切ってから、最後の行に終わりの印を書く（#1722）。"""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.flush()
+        except (OSError, ValueError, AttributeError):  # 書けない・閉じた・`tlc.say` が None にした
+            pass
+    os.write(fd, f"\n{DONE_MARK} exit={code}\n".encode())
+
+
+def unexpected(e: Exception) -> None:
+    print(f"{Path(__file__).name}: 想定外の例外で止まった（{type(e).__name__}: {e}）。判定していない", file=sys.stderr)
+
+
+def look(path: Path) -> tuple[int, str] | None:
+    """報告のファイルの今の状態。決まれば (終了コード, 行)、まだ走っていれば None（#1722）。"""
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except FileNotFoundError:
+        return None
+    except OSError as e:
+        return EXIT_USAGE, f"待ち: 報告のファイルを読めない（{e}）"
+    done = DONE_LINE.search(text)
+    if done:
+        return WAIT_DONE, f"待ち: 終わった（走らせ直しの終了コード {done.group(1)}）"
+    first = text.split("\n", 1)[0]
+    owner = PID_LINE.fullmatch(first)
+    if owner is None:
+        if "\n" not in text:  # 1 行目を書いている途中
+            return None
+        return EXIT_USAGE, f"待ち: 報告のファイルの 1 行目が `{PID_MARK} <pid>` でない: {first[:80]!r}"
+    if tlc.alive(int(owner.group(1))):
+        return None
+    # 印を書いてから居なくなったかもしれない——もう一度読む
+    if DONE_LINE.search(path.read_text(encoding="utf-8", errors="replace")):
+        return look(path)
+    return WAIT_DEAD, f"待ち: 印が無いまま、pid {owner.group(1)} のプロセスが居ない（止まった。判定していない）"
+
+
+def wait(path: Path, seconds: int) -> int:
+    """区切りの時間だけ報告のファイルを見て、状態を終了コードで返す（#1722）。"""
+    end = time.monotonic() + seconds
+    while True:
+        state = look(path)
+        if state is not None or time.monotonic() >= end:
+            break
+        time.sleep(min(POLL, max(0.0, end - time.monotonic())))
+    if state is None:
+        if not path.exists():
+            code, line = WAIT_MISSING, f"待ち: 報告のファイルが {seconds} 秒のあいだ無かった（起動していない）: {path}"
+        else:
+            code, line = WAIT_RUNNING, f"待ち: まだ走っている（{seconds} 秒の区切り）——もう一度 --wait を呼ぶ"
+    else:
+        code, line = state
+    print(line)
+    if path.is_file():
+        for row in path.read_text(encoding="utf-8", errors="replace").rstrip("\n").splitlines()[-5:]:
+            print(f"  | {row}")
+    return code
+
+
+def wait_main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(description="背景で走らせた走らせ直しの報告のファイルを、区切りの時間だけ待つ（読むだけ）")
+    parser.add_argument("--wait", type=Path, required=True, help="--report に渡した報告のファイル")
+    parser.add_argument("--slice", default=str(SLICE), help=f"待つ秒（既定 {SLICE}）")
+    try:
+        args = parser.parse_args(argv)
+    except SystemExit as exc:
+        return EXIT_OK if exc.code == 0 else EXIT_USAGE
+    if not args.slice.isdigit() or int(args.slice) < 1:
+        print(f"--slice は 1 以上の整数: {args.slice!r}", file=sys.stderr)
+        return EXIT_USAGE
+    return wait(args.wait, int(args.slice))
+
+
 def main(argv: list[str]) -> int:
+    if "--wait" in argv:
+        return wait_main(argv)
     parser = argparse.ArgumentParser(description="保存した TLC のモデルの本体と陽性対照を走らせ直す（読むだけ）")
     parser.add_argument("root", type=Path, help="正本リポジトリの根（CLAUDE.md の在る場所）")
     parser.add_argument("targets", type=Path, nargs="+", help="spec/formal/<対象> のディレクトリ")
     parser.add_argument("--timeout", default=str(TIMEOUT), help=f"1 回の検査の上限の秒（既定 {TIMEOUT}）")
+    parser.add_argument("--report", type=Path, help="出力と終わりの印を書く報告のファイル（新しく作る。--wait で待つ）")
     try:
         args = parser.parse_args(argv)
     except SystemExit as exc:
@@ -256,6 +385,26 @@ def main(argv: list[str]) -> int:
     if not args.timeout.isdigit() or int(args.timeout) < 1:
         print(f"--timeout は 1 以上の整数: {args.timeout!r}", file=sys.stderr)
         return EXIT_USAGE
+    if args.report is None:
+        return check(args)
+    try:
+        fd = open_report(args.report)
+    except FileExistsError:
+        print(f"報告のファイルが既にある——書かない（前の回の印で待ちが抜けないように、新しい名前にする）: {args.report}", file=sys.stderr)
+        return EXIT_USAGE
+    except OSError as e:
+        print(f"報告のファイルを作れない: {args.report}（{e}）", file=sys.stderr)
+        return EXIT_USAGE
+    try:
+        code = check(args)
+    except Exception as e:  # 想定外の例外でも終わりの印を書く——待つ側を待たせ続けない
+        unexpected(e)
+        code = EXIT_USAGE
+    close_report(fd, code)
+    return code
+
+
+def check(args: argparse.Namespace) -> int:
     try:
         call, _, note = tlc.read_declarations(args.root)
     except tlc.Unknown as e:
@@ -297,5 +446,5 @@ if __name__ == "__main__":
     try:
         sys.exit(main(sys.argv[1:]))
     except Exception as e:  # 想定外の例外も 2。トレースバックの 1（反例あり）に化けさせない
-        print(f"{Path(__file__).name}: 想定外の例外で止まった（{type(e).__name__}: {e}）。判定していない", file=sys.stderr)
+        unexpected(e)
         sys.exit(2)

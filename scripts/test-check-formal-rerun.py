@@ -25,6 +25,9 @@
    TLC でない対象も渡す）で期待が変わることも見る。**YAML そのもの（`actions/*`・jar の取得）は走らせない。**
 
 7. **本体と陽性対照を複数ワーカーで走らせる**（#1602）——偽の TLC が受けた呼び方の後ろの引数を記録し、呼び方に `-workers` が無ければ 2 回とも `-workers auto`、`-workers 3` を書いた呼び方では `-workers 3` のままであることを見る。
+8. **背景で起こした回の報告のファイルと待ち**（#1722）——`--report` の回はどの終わり方（0・1・4・SIGTERM の 143・想定外の例外の 2）でも最後の行に終わりの印を終了コードで書き、
+   判定・語を変えず、既にあるファイルを書き換えない。`--wait` は走っている間は区切りの時間で 3、SIGKILL で止まった後は 5、区切りの途中で終われば区切りを待たずに 0、
+   ファイルが無ければ 6、1 行目が PID の行でなければ 2。本体の docstring のシェルの形（抜き出して走らせる）で書いたファイルも待てる。
 
 **このテストは実環境を触らない。** 試料はすべて一時ディレクトリに書く。
 
@@ -882,6 +885,231 @@ TLC_MUTATIONS: list[tuple[str, str, str, str]] = [
 ]
 
 
+# --- 報告のファイルと待ち（#1722）——背景で起こした回の終わりを、前景で区切って待つ ---
+DONE_RE = re.compile(r"^__FORMAL_RERUN_DONE__ exit=([0-9]+)$")
+
+
+def marker_code(path: Path) -> int | None:
+    """報告のファイルの最後の行の終わりの印の値（無ければ None）。"""
+    if not path.is_file():
+        return None
+    rows = path.read_text(encoding="utf-8").rstrip("\n").splitlines()
+    found = DONE_RE.match(rows[-1]) if rows else None
+    return int(found.group(1)) if found else None
+
+
+def wait_run(script: Path, work: Path, path: Path, slice_: int, env: dict[str, str], timeout: int = 40) -> tuple[int | None, str, float]:
+    """`--wait` を素の 1 回だけ呼ぶ。(終了コード（時間切れなら None）, 出力, 経過秒)。"""
+    begun = time.monotonic()
+    try:
+        proc = subprocess.run([sys.executable, "-I", str(script), "--wait", str(path), "--slice", str(slice_)],
+                              capture_output=True, text=True, cwd=work, env=env, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return None, f"{timeout} 秒で戻らない", time.monotonic() - begun
+    return proc.returncode, proc.stdout + proc.stderr, time.monotonic() - begun
+
+
+def report_case_problems(script: Path, work: Path, fake: Path, fakebin: Path, name: str) -> list[str]:
+    """既存の試料を `--report` 付きで走らせ、終了コード・語・印が `--report` なしと同じこと（受入基準 1・2）。"""
+    case = CASES[name]
+    report = work / "report.txt"
+    code, out, _ = run_one(script, work, fake, fakebin, (case[0], case[1], [*case[2], "--report", str(report)], case[3], case[4]))
+    problems = []
+    if code != case[3]:
+        problems.append(f"終了コード {code}（--report なしの期待 {case[3]}）: {out[-300:]!r}")
+    if not report.is_file():
+        return problems + ["報告のファイルが無い"]
+    text = report.read_text(encoding="utf-8")
+    if not text.startswith("__FORMAL_RERUN_PID__ "):
+        problems.append(f"1 行目が PID の行でない: {text[:80]!r}")
+    if case[4] not in text:
+        problems.append(f"報告のファイルに {case[4]!r} が無い: {text[-300:]!r}")
+    if marker_code(report) != code:
+        problems.append(f"終わりの印の値 {marker_code(report)} が終了コード {code} と違う: {text[-200:]!r}")
+    return problems
+
+
+def report_signal_problems(script: Path, work: Path, fake: Path, fakebin: Path) -> list[str]:
+    """信号で止められた回も、128+信号の番号の印を書く。"""
+    argv, env = setup(work, fake, fakebin, SLEEPY)
+    report = work / "report.txt"
+    proc = subprocess.Popen([sys.executable, "-I", str(script), *argv, "--report", str(report)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                            cwd=work, env=env, preexec_fn=lambda: signal.signal(signal.SIGTERM, signal.SIG_DFL))
+    pid = wait_pid(work)
+    if pid is None:
+        proc.kill()
+        proc.wait()
+        return ["偽の TLC が起動しなかった（試料を組めない）"]
+    proc.send_signal(signal.SIGTERM)
+    try:
+        proc.wait(timeout=30)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait()
+        gone(pid)
+        return ["信号の後 30 秒で終わらない"]
+    gone(pid)
+    problems = [] if proc.returncode == 143 else [f"終了コード {proc.returncode}（期待 143）"]
+    if marker_code(report) != proc.returncode:
+        problems.append(f"終わりの印の値 {marker_code(report)} が終了コード {proc.returncode} と違う")
+    return problems
+
+
+# 本体を読み込み、`rerun` を想定外の例外に差し替えてから main を走らせる
+RAISE = """import importlib.util, sys
+spec = importlib.util.spec_from_file_location("check_formal_rerun", sys.argv[1])
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+def boom(*a, **k):
+    raise RuntimeError("試料の例外")
+module.rerun = boom
+sys.exit(module.main(sys.argv[2:]))
+"""
+
+
+def report_raise_problems(script: Path, work: Path, fake: Path, fakebin: Path) -> list[str]:
+    """想定外の例外の回も、2 の印を書いて 2 で終わる（待つ側を待たせ続けない）。"""
+    argv, env = setup(work, fake, fakebin, CASES["満たす"])
+    report = work / "report.txt"
+    wrapper = work / "raise.py"
+    wrapper.write_text(RAISE, encoding="utf-8")
+    proc = subprocess.run([sys.executable, "-I", str(wrapper), str(script), *argv, "--report", str(report)],
+                          capture_output=True, text=True, cwd=work, env=env, timeout=120)
+    text = report.read_text(encoding="utf-8") if report.is_file() else ""
+    problems = [] if proc.returncode == 2 else [f"終了コード {proc.returncode}（期待 2）: {(proc.stdout + proc.stderr)[-300:]!r}"]
+    if marker_code(report) != 2:
+        problems.append(f"終わりの印の値が 2 でない（{marker_code(report)}）: {text[-200:]!r}")
+    if "想定外の例外" not in text:
+        problems.append(f"報告のファイルに想定外の例外と書かない: {text[-200:]!r}")
+    return problems
+
+
+def report_exists_problems(script: Path, work: Path, fake: Path, fakebin: Path) -> list[str]:
+    """既にある報告のファイルには書かずに 2——前の回の印を残したまま、待ちを抜けさせない。"""
+    argv, env = setup(work, fake, fakebin, CASES["満たす"])
+    report = work / "report.txt"
+    old = b"__FORMAL_RERUN_PID__ 1\nold\n__FORMAL_RERUN_DONE__ exit=0\n"
+    report.write_bytes(old)
+    proc = subprocess.run([sys.executable, "-I", str(script), *argv, "--report", str(report)], capture_output=True, text=True, cwd=work, env=env, timeout=120)
+    problems = [] if proc.returncode == 2 else [f"終了コード {proc.returncode}（期待 2）"]
+    if report.read_bytes() != old:
+        problems.append("既にある報告のファイルを書き換えた")
+    return problems
+
+
+def wait_running_problems(script: Path, work: Path, fake: Path, fakebin: Path) -> list[str]:
+    """走っている間は区切りの時間で 3、SIGKILL で止まった後は 5（緑にしない）。"""
+    argv, env = setup(work, fake, fakebin, SLEEPY)
+    report = work / "report.txt"
+    proc = subprocess.Popen([sys.executable, "-I", str(script), *argv, "--report", str(report)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                            cwd=work, env=env)
+    pid = wait_pid(work)
+    problems = []
+    try:
+        if pid is None:
+            return ["偽の TLC が起動しなかった（試料を組めない）"]
+        code, out, took = wait_run(script, work, report, 2, env)
+        if code != 3 or "まだ走っている" not in out or took > 15:
+            problems.append(f"走っている間: 終了コード {code}・{took:.1f} 秒（期待 3・区切りの 2 秒前後）: {out[-200:]!r}")
+        proc.kill()
+        proc.wait()
+        code, out, _ = wait_run(script, work, report, 2, env)
+        if code != 5 or "止まった" not in out:
+            problems.append(f"SIGKILL の後: 終了コード {code}（期待 5）: {out[-200:]!r}")
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+        if pid is not None:
+            try:
+                os.killpg(os.getpgid(pid), signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            gone(pid)
+    return problems
+
+
+def wait_finish_problems(script: Path, work: Path, fake: Path, fakebin: Path) -> list[str]:
+    """区切りの途中で終われば、区切りを待たずに 0 と走らせ直しの終了コードを言う。"""
+    argv, env = setup(work, fake, fakebin, SLEEPY)
+    env["FAKE_TLC_SLEEP"] = "2"
+    report = work / "report.txt"
+    proc = subprocess.Popen([sys.executable, "-I", str(script), *argv, "--report", str(report)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                            cwd=work, env=env)
+    try:
+        code, out, took = wait_run(script, work, report, 30, env)
+    finally:
+        proc.wait(timeout=60)
+    if code != 0 or "走らせ直しの終了コード 0" not in out or took > 25:
+        return [f"終了コード {code}・{took:.1f} 秒（期待 0・区切りの 30 秒より前）: {out[-200:]!r}"]
+    return []
+
+
+def wait_missing_problems(script: Path, work: Path, fake: Path, fakebin: Path) -> list[str]:
+    work.mkdir(parents=True, exist_ok=True)
+    code, out, took = wait_run(script, work, work / "none.txt", 1, env_of(work, fakebin))
+    return [] if code == 6 and "無かった" in out and took < 10 else [f"終了コード {code}・{took:.1f} 秒（期待 6）: {out[-200:]!r}"]
+
+
+def wait_malformed_problems(script: Path, work: Path, fake: Path, fakebin: Path) -> list[str]:
+    work.mkdir(parents=True, exist_ok=True)
+    report = work / "report.txt"
+    report.write_text("ほかのコマンドの出力\n", encoding="utf-8")
+    code, out, _ = wait_run(script, work, report, 1, env_of(work, fakebin))
+    return [] if code == 2 and "1 行目" in out else [f"終了コード {code}（期待 2）: {out[-200:]!r}"]
+
+
+def wait_shell_problems(script: Path, work: Path, fake: Path, fakebin: Path) -> list[str]:
+    """docstring のシェルの形で書いた報告のファイルを待てる（形を写さず、本体の docstring から抜き出す）。"""
+    work.mkdir(parents=True, exist_ok=True)
+    found = re.search(r'`(echo "__FORMAL_RERUN_PID__ \$\$" > <ファイル>;[^`]*)`', script.read_text(encoding="utf-8"))
+    if found is None:
+        return ["本体の docstring にシェルの形が無い"]
+    report = work / "shell.txt"
+    line = found.group(1).replace("<ファイル>", str(report)).replace("<コマンド>", "sh -c 'echo 出力; exit 3'")
+    subprocess.run(["/bin/sh", "-c", line], cwd=work, timeout=30, check=False)
+    code, out, _ = wait_run(script, work, report, 5, env_of(work, fakebin))
+    return [] if code == 0 and "走らせ直しの終了コード 3" in out else [f"終了コード {code}（期待 0・コマンドの 3）: {out[-200:]!r}"]
+
+
+def wait_usage_problems(script: Path, work: Path, fake: Path, fakebin: Path) -> list[str]:
+    work.mkdir(parents=True, exist_ok=True)
+    code, out, _ = wait_run(script, work, work / "x.txt", 0, env_of(work, fakebin))
+    return [] if code == 2 and "--slice は 1 以上" in out else [f"終了コード {code}（期待 2）: {out[-200:]!r}"]
+
+
+REPORT_CASES = {
+    "報告: 満たす": lambda *a: report_case_problems(*a, "満たす"),
+    "報告: 本体で反例": lambda *a: report_case_problems(*a, "本体で反例"),
+    "報告: 陽性対照で反例が出ない": lambda *a: report_case_problems(*a, "陽性対照で反例が出ない（受入基準 2）"),
+    "報告: 時間切れ": lambda *a: report_case_problems(*a, "時間切れ"),
+    "報告: 信号": report_signal_problems,
+    "報告: 想定外の例外": report_raise_problems,
+    "報告: 既にあるファイル": report_exists_problems,
+    "待ち: 走っている・SIGKILL の後": wait_running_problems,
+    "待ち: 区切りの途中で終わる": wait_finish_problems,
+    "待ち: ファイルが無い": wait_missing_problems,
+    "待ち: 1 行目が PID の行でない": wait_malformed_problems,
+    "待ち: シェルの形": wait_shell_problems,
+    "待ち: --slice が 0": wait_usage_problems,
+}
+
+# 本体を壊す変異——(名前, 壊す前, 壊した後, 殺す試料)
+REPORT_MUTATIONS: list[tuple[str, str, str, str]] = [
+    ("通常の終わりで印を書かない", "    close_report(fd, code)\n    return code\n", "    return code\n", "報告: 満たす"),
+    ("想定外の例外で印を書かない", "        unexpected(e)\n        code = EXIT_USAGE\n", "        raise\n", "報告: 想定外の例外"),
+    ("印の値を 0 に決める", '{DONE_MARK} exit={code}', '{DONE_MARK} exit=0', "報告: 本体で反例"),
+    ("既にあるファイルに上書きする", "os.O_EXCL | ", "os.O_TRUNC | ", "報告: 既にあるファイル"),
+    ("出力を報告のファイルへ向けない", "        os.dup2(fd, number)\n", "", "報告: 陽性対照で反例が出ない"),
+    ("待ちで印を見ない", "    if done:\n        return WAIT_DONE", "    if False:\n        return WAIT_DONE", "待ち: 区切りの途中で終わる"),
+    ("待ちで持ち主の生死を見ない", "    if tlc.alive(int(owner.group(1))):", "    if True:", "待ち: 走っている・SIGKILL の後"),
+    ("区切りの時間で戻らない", "        if state is not None or time.monotonic() >= end:", "        if state is not None:", "待ち: 走っている・SIGKILL の後"),
+    ("ファイルが無いのを走っていると言う", "        if not path.exists():", "        if False:", "待ち: ファイルが無い"),
+    ("PID の行の無いファイルを待ち続ける", '        if "\\n" not in text:  # 1 行目を書いている途中', "        if True:  # 1 行目を書いている途中", "待ち: 1 行目が PID の行でない"),
+    ("印の行を行頭から見ない", 'DONE_LINE = re.compile(r"^" + re.escape(DONE_MARK)', 'DONE_LINE = re.compile(r"^" + re.escape("__NOT_DONE__")', "待ち: シェルの形"),
+]
+
+
 def special_killed(killer: str, script: Path, work: Path, fake: Path, fakebin: Path) -> bool:
     return bool(special_problems(killer, script, work, fake, fakebin))
 
@@ -938,6 +1166,18 @@ def main() -> int:
                 check(f"変異を殺す: {name} ← {killer}", special_killed(killer, mutated / TARGET, root / f"smw-{target_name}-{index}", fake, fakebin))
         print(f"  変異 {len(SPECIAL_MUTATIONS) + len(TLC_MUTATIONS)} 件 OK")
 
+        print("報告のファイルと待ち（#1722）")
+        for i, (name, probe) in enumerate(REPORT_CASES.items()):
+            problems = probe(scripts / TARGET, root / f"r{i}", fake, fakebin)
+            check(f"試料: {name}", not problems, "・".join(problems))
+        for index, (name, before, after, killer) in enumerate(REPORT_MUTATIONS):
+            check(f"壊す箇所がちょうど 1 回: {name}", source.count(before) == 1, f"{source.count(before)} 回: {before!r}")
+            mutated = root / f"rm-{index}"
+            shutil.copytree(scripts, mutated)
+            (mutated / TARGET).write_text(source.replace(before, after), encoding="utf-8")
+            check(f"変異を殺す: {name} ← {killer}", bool(REPORT_CASES[killer](mutated / TARGET, root / f"rmw-{index}", fake, fakebin)))
+        print(f"  試料 {len(REPORT_CASES)} 件・変異 {len(REPORT_MUTATIONS)} 件 OK")
+
         print("CI の雛形（#1178）")
         block = ci_block(TREE.read_text(encoding="utf-8"))
         for i, (name, (targets, passes, word)) in enumerate(CI_CASES.items()):
@@ -950,6 +1190,7 @@ def main() -> int:
             check(f"雛形の変異を殺す: {name} ← {killer}", (code == 0) != passes, f"終了コード {code}: {out[-300:]!r}")
         print(f"  試料 {len(CI_CASES)} 件・変異 {len(CI_MUTATIONS)} 件 OK")
     print(f"OK: 試料 {len(CASES)} 件・変異 {len(MUTATIONS)} 件・信号と回収の試料 {len(SPECIAL)} 件・変異 {len(SPECIAL_MUTATIONS) + len(TLC_MUTATIONS)} 件・"
+          f"報告と待ちの試料 {len(REPORT_CASES)} 件・変異 {len(REPORT_MUTATIONS)} 件・"
           f"雛形の試料 {len(CI_CASES)} 件・雛形の変異 {len(CI_MUTATIONS)} 件")
     return 0
 
