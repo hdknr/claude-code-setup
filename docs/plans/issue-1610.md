@@ -126,6 +126,10 @@ main へのマージでプラグインの配布（`marketplace.json`）と GitHu
 - 満たしていない受入基準を直す（マージ前の判断の線。`absent-lines.md` の「満たしていない受入基準は、推奨を決める前にまず周が直す」）: NP-1（C4）。起点: `8019aee9257034e43cda470080806e8565ffaea1`・終点: `734bcaac4abb948c651d2fa1bfa779f6dfe1e249`。陽性対照（`<外>/nonexist/../../repo/newdir` に写す）: 起点で 0・木の中に `newdir/`（赤）、終点で 3・作らない（緑）。`check-all.py`（`734bcaac` の木）: 失敗 0
 - 当て直し: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1610-redo-1-20261130T213000Z.md`（結果は下に）
 - 当て直し（`dev-loop:dev-loop-verifier`・sonnet）: 反証 0 件。陽性対照を起点（赤: rc=0・`?? newdir/`）と終点（緑: rc=3）で走らせ直し、C4 を満たすと判定。テストの穴 1 件（RD-1）を記録として挙げた。委譲文 227 行を読んだと報告（親の `wc -l` は 226 行）。NP-1 は当て直しで消えた——満たしていない受入基準として残らない
+- PR #1777。PR 側の CI の 1 回目: `spec-loop-tables` の `test-design-system-template.py` だけが落ちた——「木の中を書き方のまま比べる」の変異（2 パス目で足した）が、大文字と小文字を区別するファイルシステム（Linux）では等価で落ちない。手元（macOS）では落ちていた。
+  起点 `555543ab4f63a14f36db5e9b7861483f0d79c1b8` の後に、その変異を区別するファイルシステムでは当てない直しを `88ad855a` で足した（C7。`check-all.py` 失敗 0）。この直しは当て直しの終点の後のコミットなので、直した差分だけに Verifier をもう 1 回当てる（2 回目の当て直し——親への報告で名指す）
+- 当て直し 2: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1610-redo-2-20261130T194500Z.md`（結果は下に）
+- 当て直し 2（`dev-loop:dev-loop-verifier`・sonnet）: 反証 0 件。区別する／しないファイルシステムを外の dmg で作って、変異が区別するほうでは等価（13 通りの入力で差 0）と確かめた。観察 1 件（O-1——`case_insensitive()` を常に False にする変異は手元でも緑。記録だけ）。委譲文 243 行を読んだと報告（親の `wc -l` は 242 行）
 
 ```dev-loop-gates
 周の base: f0e28deb0a9c613edef59ba39dd4ee94ceecc6c9
@@ -135,6 +139,7 @@ main へのマージでプラグインの配布（`marketplace.json`）と GitHu
 関門: /code-review 2 ccfae87e5634f1dbf9cffb24924d67beafff5af2 指摘=7
 関門: 狭いパス ccfae87e5634f1dbf9cffb24924d67beafff5af2 8019aee9257034e43cda470080806e8565ffaea1 反証=2
 関門: 当て直し 8019aee9257034e43cda470080806e8565ffaea1 734bcaac4abb948c651d2fa1bfa779f6dfe1e249 反証=0
+関門: 当て直し 555543ab4f63a14f36db5e9b7861483f0d79c1b8 88ad855add1784c533d67310d46a3ccb7d3d6fdd 反証=0
 受入基準: C1 満たす
 受入基準: C2 満たす
 受入基準: C3 BLOCKED 判断=マージ前の判断（後退・未達を含む）
@@ -197,6 +202,7 @@ main へのマージでプラグインの配布（`marketplace.json`）と GitHu
 | CR2-7 止めたときに作った親ディレクトリが残る | #1610 /code-review 2 パス目 | 示せない | 記録だけ |
 | NP-2 `core.hooksPath` の行を外してもテストが緑 | #1610 狭いパス | 示せる（陽性対照つき） | 記録だけ（テストの穴。後退でない） |
 | RD-1 文字だけで `..` を畳む形をテストが落とさない | #1610 当て直し | 示せる（陽性対照つき） | 記録だけ（テストの穴。後退でない） |
+| O-1 `case_insensitive()` を常に False にしても手元のテストが緑 | #1610 当て直し 2 | 示せる | 記録だけ（テストの穴。後退でない） |
 
 直す: NP-1（狭いパス。受入基準 C4 を破る・この周が持ち込んだ後退）——満たしていない受入基準として周が直し、当て直しで消えた。マージ前の判断に回るものは C3 の公開リポジトリ（BLOCKED）だけ。
 
