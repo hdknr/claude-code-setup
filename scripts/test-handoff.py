@@ -526,12 +526,47 @@ def s_parent_file(script):
         c.close()
 
 
+def s_number_form(script):
+    """数の書き方だけ違う（space.2 を 8px → 8.0px）——解いた値は同じなので部品は出ない。"""
+    c = Case(script, [v1(), {V2 + "tokens.csv": T.TOK_HEAD + "space.2,基本,dimension,8.0px,余白,Q-001\n"}])
+    try:
+        p = c.run("2")
+        got = keys(c.issues(2))
+        return [] if p.returncode == 0 and got == ["トークン:tokens"] else [f"数の書き方: {got} {say(p)}"]
+    finally:
+        c.close()
+
+
+def s_undecided_value(script):
+    """別名の先の値を未決定のセル（D- つき）にする——部品は出て、解いた値の行に D-001 が出ない。
+    合成の型のセルを未決定から別の未決定に変えると、部品が出る（読めないセル同士を同じと読まない）。"""
+    out = []
+    c = Case(script, [v1(), {V2 + "tokens.csv": T.TOK_HEAD + "color.white,基本,color,未定（D-001）,白,Q-001\n"}])
+    try:
+        p = c.run("2")
+        b = body(c.issues(2), "CMP-001")
+        if p.returncode not in (0,) or not b or "D-001" in b:
+            out.append(f"未決定の値: {say(p)} {'D-001' in b}")
+    finally:
+        c.close()
+    first = v1(TOK=T.tokens(LINE, 'border.button,部品,border,未定（Q-002）,主ボタンの枠,Q-001'), CS=T.specs(replace={"CS-001": CS_BORDER}))
+    c = Case(script, [first, {V2 + "tokens.csv": T.TOK_HEAD + "border.button,部品,border,未定（Q-003）,主ボタンの枠,Q-001\n"}])
+    try:
+        p = c.run("2")
+        got = keys(c.issues(2))
+        if p.returncode != 0 or "部品:CMP-001" not in got:
+            out.append(f"読めない合成の型の値の変更: {got} {say(p)}")
+    finally:
+        c.close()
+    return out
+
+
 CASES = {
     "別名の先": s_alias, "解いた値が同じ": s_same, "合成の型": s_composite, "モード": s_mode, "部品の仕様の行": s_spec_row,
     "パターンと規則": s_pattern, "規則だけ": s_rules_only, "v1": s_v1, "消した部品": s_removed, "内部の層": s_internal,
     "コードスパン": s_codespan, "タグの時点": s_tag, "UI プロファイル": s_ui, "ID で引く": s_ui_id, "UI プロファイルで止まる": s_ui_stop,
     "書く場所": s_place, "検査の違反": s_violation, "表記ゆれ": s_hex_case, "別名の先の根拠": s_drift_basis, "未決定の名前": s_undecided_name,
-    "親がファイル": s_parent_file,
+    "親がファイル": s_parent_file, "数の書き方": s_number_form, "未決定の値": s_undecided_value,
 }
 
 
@@ -631,6 +666,11 @@ MUTATIONS = [
     ("辿った行の根拠を出さない", "                                 + comp[\"drift_rows\"])", "                                 + [])", ["別名の先の根拠"]),
     ("題に生の名前を入れる", "label = f\"{titled}（{key}）\" if titled else key", "label = f\"{name}（{key}）\"", ["未決定の名前"]),
     ("名前の D- を外さない", "name = self.clean(row.get(\"名前\", \"\"))", "name = row.get(\"名前\", \"\").strip()", ["未決定の名前"]),
+    ("数の書き方を揃えない", "        return json.dumps([kind, numbers(norm)], ensure_ascii=False, sort_keys=True)",
+     "        return json.dumps([kind, norm], ensure_ascii=False, sort_keys=True)", ["数の書き方"]),
+    ("解いた値の行の D- を外さない", "{code(self.clean(before))} → {code(self.clean(after))}", "{code(before)} → {code(after)}", ["未決定の値"]),
+    ("読めない合成の型のセルを直して比べる", "        if kind in self.chk.COMPOSITE_TYPES and isinstance(data, str):\n            norm = data",
+     "        if False:\n            norm = data", ["未決定の値"]),
     ("親がファイルでも通す", "if parent != out and parent.exists() and not parent.is_dir():", "if False:", ["親がファイル"]),
 ]
 

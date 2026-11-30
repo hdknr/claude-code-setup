@@ -28,7 +28,7 @@ UI プロファイルの層 `デザインシステム`・`部品の対応` の�
 
 - 部品の本文は、その部品の `components.csv` の行か、`部品ID` がその部品の `component-specs.csv` の行が、足された・変わった・消えたときに作る
 - 部品の仕様の行が指すトークン（`文字色`・`背景色`・`枠線`・`ほかのトークン`）の、別名を解いた値がどれかのモードで違えば、その部品の本文を作る（指すトークンの行が変わらなくても）
-- 別名を解いた値が前と後で同じなら、別名の先の行が変わっても部品の本文を作らない（トークンの本文は作る）。値は生成器の DTCG の `$value` の形に直して比べる（`#FFFFFF` と `#ffffff` は同じ）
+- 別名を解いた値が前と後で同じなら、別名の先の行が変わっても部品の本文を作らない（トークンの本文は作る）。値は生成器の DTCG の `$value` の形に直して比べる（`#FFFFFF` と `#ffffff`、`8px` と `8.0px` は同じ）。JSON として読めない合成の型のセルは書いたまま比べる
 - 別名の先の変更で出た部品の根拠の Q&A は、別名を解く途中で辿った行のうち前と後で違う行の根拠
 - 別名は合成の型の値の中もたどる
 - トークンの本文は `tokens.csv` の行が 1 つでも足された・変わった・消えたときに 1 件
@@ -39,7 +39,7 @@ UI プロファイルの層 `デザインシステム`・`部品の対応` の�
 - 部品の受入基準は部品の仕様の行ごとに 1 行。消えた部品は撤去の 1 行
 - 部品の対応が無い（UI プロファイルを名指さないときも）なら、対応の行を受入基準の先頭に置く
 - 部品の対応は部品の `ID` か `名前` で引く
-- 内部の層（`D-`）の Q&A の番号を本文と題に出さない。根拠の共有の Q&A の番号を出す
+- 内部の層（`D-`）の Q&A の番号を本文（別名を解いた値の行も）と題に出さない。根拠の共有の Q&A の番号を出す
 - 題に入れる部品の名前は識別名の形（`check-design-system.py` の `COMPONENT_NAME`）のときだけ——ほかは部品ID だけ
 - 表から来た文字列はコードスパンに入れる（中のバッククォートより長い区切りで）
 - 層 `デザインシステム` の `リポジトリ`・`名前` が `--repo`・設定の `名前` と違えば 4。行が 1 行ちょうどでなければ 4。`部品の対応` だけあれば 4
@@ -208,11 +208,23 @@ class Handoff:
 
     def canonical(self, kind: str, data: object) -> str:
         """比べる形——生成器が DTCG の `$value` に直した形（`build-outputs.py` の `dtcg_simple`・`dtcg_composite`。表記ゆれを同じにする）。"""
-        try:
-            norm = self.builder.dtcg_composite(kind, data) if kind in self.chk.COMPOSITE_TYPES else self.builder.dtcg_simple(kind, data)
-        except Exception:  # noqa: BLE001 — 直せない値（未決定の印のセルなど）は書いたまま比べる
-            norm = data
-        return json.dumps([kind, norm], ensure_ascii=False, sort_keys=True)
+        if kind in self.chk.COMPOSITE_TYPES and isinstance(data, str):
+            norm = data  # JSON として読めなかった合成の型のセル（未決定の印など）は書いたまま比べる
+        else:
+            try:
+                norm = self.builder.dtcg_composite(kind, data) if kind in self.chk.COMPOSITE_TYPES else self.builder.dtcg_simple(kind, data)
+            except Exception:  # noqa: BLE001 — 直せない値（未決定の印のセルなど）は書いたまま比べる
+                norm = data
+
+        def numbers(item):  # 8 と 8.0 を同じ数にする（`exact` は書いた桁のまま int か float を返す）
+            if isinstance(item, float) and item.is_integer():
+                return int(item)
+            if isinstance(item, list):
+                return [numbers(x) for x in item]
+            if isinstance(item, dict):
+                return {k: numbers(v) for k, v in item.items()}
+            return item
+        return json.dumps([kind, numbers(norm)], ensure_ascii=False, sort_keys=True)
 
     @staticmethod
     def shown(kind: str, data: object) -> str:
@@ -341,7 +353,7 @@ class Handoff:
             lines += self.row_lines("部品の仕様", c, chk.COLUMNS[chk.SPECS])
         for token, mode, before, after in comp["drift"]:
             shown = f"（モード {code(mode)}）" if mode else ""
-            lines.append(f"- 変更 トークン {code(token)}{shown}（別名を解いた値）: {code(before)} → {code(after)}")
+            lines.append(f"- 変更 トークン {code(token)}{shown}（別名を解いた値）: {code(self.clean(before))} → {code(self.clean(after))}")
         lines += self.basis_line([c.after or c.before for c in comp["own"] + comp["specs"]]
                                  + comp["drift_rows"])
         lines += self.rules_block()
