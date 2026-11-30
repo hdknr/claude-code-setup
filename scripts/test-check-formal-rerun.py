@@ -986,15 +986,78 @@ def report_raise_problems(script: Path, work: Path, fake: Path, fakebin: Path) -
 
 
 def report_exists_problems(script: Path, work: Path, fake: Path, fakebin: Path) -> list[str]:
-    """既にある報告のファイルには書かずに 2——前の回の印を残したまま、待ちを抜けさせない。"""
+    """既にある報告のファイルには書かずに 2。終わった前の回の報告は中身を変えずに別の名前へ移し、同じ名前の待ちが前の回の印で 0 を返さない（2 パス目の /code-review）。
+    報告の形でないファイル・まだ走っている前の回の報告は動かさない。"""
     argv, env = setup(work, fake, fakebin, CASES["満たす"])
-    report = work / "report.txt"
-    old = b"__FORMAL_RERUN_PID__ 1\nold\n__FORMAL_RERUN_DONE__ exit=0\n"
-    report.write_bytes(old)
-    proc = subprocess.run([sys.executable, "-I", str(script), *argv, "--report", str(report)], capture_output=True, text=True, cwd=work, env=env, timeout=120)
-    problems = [] if proc.returncode == 2 else [f"終了コード {proc.returncode}（期待 2）"]
-    if report.read_bytes() != old:
-        problems.append("既にある報告のファイルを書き換えた")
+    problems = []
+    sleeper = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    try:
+        for label, old, moves in (("終わった前の回", b"__FORMAL_RERUN_PID__ 1\nold\n__FORMAL_RERUN_DONE__ exit=0\n", True),
+                                  ("報告の形でない", b"keep me\n", False),
+                                  ("走っている前の回", f"__FORMAL_RERUN_PID__ {sleeper.pid}\nrunning\n".encode(), False)):
+            report = work / f"report-{len(old)}.txt"
+            report.write_bytes(old)
+            proc = subprocess.run([sys.executable, "-I", str(script), *argv, "--report", str(report)], capture_output=True, text=True, cwd=work, env=env, timeout=120)
+            if proc.returncode != 2:
+                problems.append(f"{label}: 終了コード {proc.returncode}（期待 2）")
+            stale = sorted(work.glob(f"{report.name}.stale-*"))
+            if moves:
+                if report.exists() or len(stale) != 1 or stale[0].read_bytes() != old:
+                    problems.append(f"{label}: 前の回の報告を中身を変えずに移していない（残り {report.exists()}・移した先 {[p.name for p in stale]}）")
+                code, out, _ = wait_run(script, work, report, 1, env)
+                if code != 6:
+                    problems.append(f"{label}: 同じ名前の待ちが {code}（期待 6——前の回の印で抜けない）: {out[-200:]!r}")
+            elif not report.is_file() or report.read_bytes() != old or stale:
+                problems.append(f"{label}: 動かさないはずのファイルを動かした・書き換えた")
+    finally:
+        sleeper.kill()
+        sleeper.wait()
+    return problems
+
+
+# 本体を読み込み、`check` が返った後の最初の `SIG_BLOCK`（印を書くために信号を待たせる呼び出し）の直前に自分へ SIGTERM を送る
+AFTER_CHECK = """import importlib.util, os, signal, sys
+spec = importlib.util.spec_from_file_location("check_formal_rerun", sys.argv[1])
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+real_check, real_mask, state = module.check, signal.pthread_sigmask, {"returned": False, "fired": False}
+def check(args):
+    code = real_check(args)
+    state["returned"] = True
+    return code
+def mask(how, sigs):
+    if how == signal.SIG_BLOCK and state["returned"] and not state["fired"]:
+        state["fired"] = True
+        os.kill(os.getpid(), signal.SIGTERM)
+    return real_mask(how, sigs)
+module.check = check
+signal.pthread_sigmask = mask
+sys.exit(module.main(sys.argv[2:]))
+"""
+
+# 本体の main が返った後（印を書き終えた後）に自分へ SIGTERM を送ってから終わる
+AFTER_MARK = """import importlib.util, os, signal, sys
+spec = importlib.util.spec_from_file_location("check_formal_rerun", sys.argv[1])
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+code = module.main(sys.argv[2:])
+os.kill(os.getpid(), signal.SIGTERM)
+sys.exit(code)
+"""
+
+
+def report_late_signal_problems(script: Path, work: Path, fake: Path, fakebin: Path) -> list[str]:
+    """`check` が返った後・印を書き終えた後に届いた信号でも、印の値とプロセスの終了コードが同じ（2 パス目の Verifier と /code-review）。"""
+    argv, env = setup(work, fake, fakebin, CASES["満たす"])
+    problems = []
+    for label, body, expected in (("check の後", AFTER_CHECK, 143), ("印の後", AFTER_MARK, 0)):
+        wrapper = work / f"late-{expected}.py"
+        wrapper.write_text(body, encoding="utf-8")
+        report = work / f"report-late-{expected}.txt"
+        proc = subprocess.run([sys.executable, "-I", str(wrapper), str(script), *argv, "--report", str(report)],
+                              capture_output=True, text=True, cwd=work, env=env, timeout=120)
+        if proc.returncode != expected or marker_code(report) != proc.returncode:
+            problems.append(f"{label}: 終了コード {proc.returncode}・印 {marker_code(report)}（期待 {expected} と同じ値）: {(proc.stdout + proc.stderr)[-200:]!r}")
     return problems
 
 
@@ -1139,6 +1202,15 @@ def report_early_signal_problems(script: Path, work: Path, fake: Path, fakebin: 
     return problems
 
 
+def wait_partial_pid_problems(script: Path, work: Path, fake: Path, fakebin: Path) -> list[str]:
+    """改行のまだ無い PID の行（`… 9` まで）を別の pid と読まず、区切りの終わりに 2（5 にしない。2 パス目の /code-review）。"""
+    work.mkdir(parents=True, exist_ok=True)
+    report = work / "partial.txt"
+    report.write_text(f"__FORMAL_RERUN_PID__ {dead_pid()}", encoding="utf-8")
+    code, out, _ = wait_run(script, work, report, 2, env_of(work, fakebin))
+    return [] if code == 2 and "書かれなかった" in out else [f"終了コード {code}（期待 2）: {out[-200:]!r}"]
+
+
 def wait_usage_problems(script: Path, work: Path, fake: Path, fakebin: Path) -> list[str]:
     work.mkdir(parents=True, exist_ok=True)
     code, out, _ = wait_run(script, work, work / "x.txt", 0, env_of(work, fakebin))
@@ -1152,6 +1224,7 @@ REPORT_CASES = {
     "報告: 時間切れ": lambda *a: report_case_problems(*a, "時間切れ"),
     "報告: 信号": report_signal_problems,
     "報告: 信号の扱いを入れる前の信号": report_early_signal_problems,
+    "報告: check の後・印の後の信号": report_late_signal_problems,
     "報告: 想定外の例外": report_raise_problems,
     "報告: 既にあるファイル": report_exists_problems,
     "待ち: 走っている・SIGKILL の後": wait_running_problems,
@@ -1160,6 +1233,7 @@ REPORT_CASES = {
     "待ち: 1 行目が PID の行でない": wait_malformed_problems,
     "待ち: シェルの形": wait_shell_problems,
     "待ち: PID の行が書かれないまま": wait_unwritten_problems,
+    "待ち: 改行の無い PID の行": wait_partial_pid_problems,
     "待ち: --slice が 0": wait_usage_problems,
 }
 
@@ -1175,7 +1249,12 @@ REPORT_MUTATIONS: list[tuple[str, str, str, str]] = [
     ("区切りの時間で戻らない", "        if state is not None or time.monotonic() >= end:", "        if state is not None:", "待ち: 走っている・SIGKILL の後"),
     ("ファイルが無いのを走っていると言う", "        if not path.exists():", "        if False:", "待ち: ファイルが無い"),
     ("改行の無い 1 行目を書きかけと読む", '        if "\\n" not in text and PARTIAL_PID.fullmatch(text):', '        if "\\n" not in text:', "待ち: 1 行目が PID の行でない"),
-    ("PID の行が書かれないまま待ち続ける", "        elif not PID_LINE.match(path.read_text(", "        elif False and not PID_LINE.match(path.read_text(", "待ち: PID の行が書かれないまま"),
+    ("前の回の報告を移さない", "        aside = set_aside(args.report)\n", "        aside = None\n", "報告: 既にあるファイル"),
+    ("印の後に信号の扱いを戻す", "    signal.pthread_sigmask(signal.SIG_SETMASK, mask)\n    return code\n",
+     "    signal.pthread_sigmask(signal.SIG_SETMASK, mask)\n    tlc.restore_signals(saved)\n    return code\n", "報告: check の後・印の後の信号"),
+    ("check の後の信号を try の外で受ける", "（2 パス目の /code-review）\n        signal.pthread_sigmask(signal.SIG_BLOCK, tlc.SIGNALS)\n", "（2 パス目の /code-review）\n", "報告: check の後・印の後の信号"),
+    ("改行の無い PID の行を読む", '    owner = PID_LINE.fullmatch(first) if "\\n" in text else None', "    owner = PID_LINE.fullmatch(first)", "待ち: 改行の無い PID の行"),
+    ("PID の行が書かれないまま待ち続ける", "        elif not PID_DONE_LINE.match(path.read_text(", "        elif False and not PID_DONE_LINE.match(path.read_text(", "待ち: PID の行が書かれないまま"),
     ("報告の回で信号の扱いを入れない", "        tlc.catch_signals(saved)  # `check` の中の扱いを入れる前", "        pass  # `check` の中の扱いを入れる前", "報告: 信号の扱いを入れる前の信号"),
     ("印の行を行頭から見ない", 'DONE_LINE = re.compile(r"^" + re.escape(DONE_MARK)', 'DONE_LINE = re.compile(r"^" + re.escape("__NOT_DONE__")', "待ち: シェルの形"),
 ]
