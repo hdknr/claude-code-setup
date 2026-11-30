@@ -166,6 +166,9 @@ UI モック自体は生成物だが commit しない（`build/` の下。#1081�
 - /code-review 2 パス目（high）: 指摘 6 件（CR2-1〜CR2-6。important 1・nit 5。CR2-1 は V2-1 と同じ）
 - check-all（main の取り込みと 1 パス目の直しの後）: 71 本を回し 46 本は CACHED・失敗 0
 - 2 パス目の指摘対応の起点（狭いパスの起点）: `b576e7d20472d5cc78c68fb2ea9b0b58e7c64f16`
+- 2 パス目の指摘対応: V2-1＝CR2-1 を直した（`d97d0c54`）。CSP の `<meta>` を置き、`KIT_EXTERNAL` に書き方を足した。`test-build-mock-design.py` は試料 18・変異 20 で OK、`--browser` は 14 項目・陽性対照 6 件・失敗 0（実行のときに URL を組み立てて link を足すキットのモックで、外への要求 1 件の blockedReason が `csp`。CSP を外した陽性対照で NG）。check-all は 28 本を回し失敗 0。差分テスト（c4141be4 との 65 件）は差分 0
+- 狭いパスの終点: `d97d0c547e456e406e945ed0bd5f66ed80658835`
+- 狭いパス（Verifier）: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1614-narrow-1-20261130T133446Z.md`
 
 ```dev-loop-gates
 周の base: c4141be467abbee16035d8427895b33e0bbf51b3
