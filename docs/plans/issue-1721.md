@@ -65,7 +65,7 @@
 ## 関門の進捗（再開点）
 
 - 周の在り処: ブランチ `issue/1721-site-series-rare-forms`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1721`・起点 `4e2d6a4b`・base `origin/main` = `4e2d6a4b9a559bcdbe980a38249e31d63f2fea96`
-- 割り目（手順 4）: 割らない（cruise の周）
+- 割り目（手順 4・手順 6）: 割らない（cruise の周）
 - 交絡: 実験は pandoc で期待を確かめたことと、main で同じ試料が落ちる陽性対照だけ
 - 1 パス目: Verifier（`dev-loop:dev-loop-verifier`・sonnet）反証 3 件（報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1721-verifier-1-20261130T105342Z.md`）、`/code-review`（high）指摘 4 件（報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1721-code-review-1-20261130T110548Z.md`）。どちらも `1e97ed94` に当てた。
 - 1 パス目の指摘対応の起点: `1e97ed94f35e34b1951d4d814ab14c3853ac38c1`。差し戻し: あり（V1-1・V1-2・CR1-1〜CR1-4 を直した）。
