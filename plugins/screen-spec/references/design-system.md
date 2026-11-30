@@ -21,7 +21,7 @@
   作業中の版は承認の前の中身なので名指さないが、タグは在れば読めて語彙の照合は成り立つ。
 - 手元の clone は spec-loop の探し方で探す——環境変数 `SPEC_PROFILE_CLONE` か、案件の根の `CLAUDE.md` の `外部の profile の clone: <持ち主>/<リポジトリ> <パス>` の行。案件の根は `docs` ディレクトリの親。
   外部の profile と同じリポジトリなら、clone の行は 1 つでよい。
-- 3 つの値は、design-system の `domain-rules.py`（Domain Checker の照合先の一覧）と `design-sources.py`（`design/sources.csv` の初期値）の引数 `<持ち主>/<リポジトリ> <デザインシステムの名前> <タグ>` にそのまま渡せる。
+- 3 つの値は、design-system が Domain Checker の照合先の一覧と `design/sources.csv` の初期値を出す口の引数 `<持ち主>/<リポジトリ> <デザインシステムの名前> <タグ>` にそのまま渡せる（design-system の `references/outputs.md` の「規則の層」「参照の層」。screen-spec はそれらを呼ばない）。
 - **表を置く最初の版で決める**——デザインシステムを名指すと `screen-items.csv` の見出し行に `部品` の列が入り、見出し行は版の間で変えない（`references/profiles.md` の「選び方」）。
   後の版で名指しを足す・外すと、見出し行が決まりと違って違反（1）になる。タグを変える（別のリリースを名指す）のは見出し行を変えないので、後の版でもできる。
 
