@@ -28,6 +28,11 @@ screen-spec が無いなどで止めた）は条件 1 を判定していない�
   **`REFLECTED` に無い状態は数える側に倒れる**（決まりに状態が増えても、反映が残っている行を黙って落とさない）。
   暫定の行（判別は `check-qa-csv.py` の `is_provisional`）は件数を出す（要求確定のサインオフの前に確認が要る。`references/signoff-tags.md`）。
   Q&A 表の列検査（`check-qa-csv.py`）も `read_rows` で掛かる。
+- **反映した状態の行でも、`反映先` が画面の表（`SCREENS_REF`。`requirements/screens/`）を指し、仕様（`SPEC_REF`。`spec/`——`screen-spec/` のように
+  英数字・`_`・`-` の後ろに続く `spec/` は数えない）を指さず、印 `SCREENS_ONLY`（`画面だけで足りる`）も無ければ 1**（#1707）——画面の表と共通仕様にだけ反映した回答には、
+  仕様に入れる性質（受け付ける条件・検索の当て方・権限・同時の操作）が残りうる。spec-review の Planner が確かめて、仕様を直して `反映先` に `spec/` の場所を足すか、
+  `反映先` に `（画面だけで足りる: <理由>）` を書く（`references/qa-csv.md` の `反映先`・`references/spec-exit.md` の「条件 1 を確かめる」）。共有の表と内部の表の両方に当てる。
+  **パスを書かずに画面を指した `反映先`（`画面 S-01 の項目表`）は数えない**。`check(screens_only=False)` は見ない（`scaffold.py` の前の版の時点の `--upto`——凍結した版は直せない）。
 - **テストケースの番号が重複していたら 1**（#1297）——**同じ重ねた全体の仕様（`spec/`）の `.md` の中で**、見出しの先頭のセルが `CASE_HEADER`（`テストケース`・`test case`・`ケース番号`・`TC` など。正規表現は `references/spec-exit.md`）に当たる表
   （**と、テストケースの節（`#` の見出しの末尾がテストケースの語の節。小見出しの下を含む）の、見出しの先頭のセルが `ID_HEADER`（`ID`・`No`・`項番`）の表**。#1333）の、データ行の先頭のセルが
   番号（`CASE_NUMBER` の形）である行が、同じファイルでも別のファイルでも 2 つ以上あれば、番号と出た場所（`ファイル:行`）を全部名指しする。
@@ -46,7 +51,7 @@ screen-spec が無いなどで止めた）は条件 1 を判定していない�
 終了コード:
 
 - 0: 条件 1 を満たす
-- 1: 条件 1 を満たさない（反映した状態でない行と、印のある箇所を**全部** 1 行ずつ出す）。
+- 1: 条件 1 を満たさない（反映した状態でない行・画面の表だけを指す反映した行（#1707）と、印のある箇所を**全部** 1 行ずつ出す）。
   **Q&A 表が列検査を通らないときもここ**（決まりに反する表は、確定していない）。**画面の関門（`--docs`）が 1 のときもここ**（#1097）
 - 2: 判定していない——引数の誤り・Q&A 表が読めない・想定外の例外（128KB を超えるセルの `csv.Error` など。#286）・
   仕様のディレクトリが無い・
@@ -77,6 +82,7 @@ screen-spec が無いなどで止めた）は条件 1 を判定していない�
 | **4 つの形の外の「呼ぶ側の分岐」**（「呼ぶ側の分岐は次のとおり」のような本文・見出しの後ろに字が続く `呼ぶ側の分岐（受注）`）と、**`.md` 以外のファイルの行** | 行の形の決まり（`references/spec-exit.md`）の外は行と読まない——読まない行は揃いを見ない |
 | **分岐の項目の文の中身**（見せるものが仕様として足りるか・「該当なし」に理由があるか） | 触れているか（`:` の後ろに文があるか）だけを見る。中身は条件 2 の判定役が見る |
 | **4 字下げのコードブロックと HTML コメントの中の行** | フェンスのコードブロックの中だけを外す（テストケースの番号と同じ）。中の行も読んでしまう |
+| **パスを書かずに画面を指した `反映先`**（`画面 S-01 の項目表`）・**印を書いた行の理由が正しいか**・**`反映先` が指す `spec/` の場所に本当に性質があるか** | `反映先` は自由文。パス `requirements/screens/` と `spec/` と印の文字列だけを見る。中身は spec-review の Planner と判定役（Red Team の「文書どうしの定義」）が見る（#1707） |
 """
 
 from __future__ import annotations
@@ -96,6 +102,10 @@ NOT_MARKERS = ("未定義",)
 # 読めなくても 2 にしないファイル（図）。**ここに無い拡張子は、読めなければ 2**——
 # 知らない形式を「見なくてよいもの」に数えない
 FIGURE_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".ico")
+# 画面の表だけに反映した行（#1707）——`references/qa-csv.md` の `反映先` と `references/spec-exit.md` の「条件 1 を確かめる」の写し
+SCREENS_REF = "requirements/screens/"
+SPEC_REF = re.compile(r"(?<![A-Za-z0-9_-])spec/")
+SCREENS_ONLY = "画面だけで足りる"
 
 
 def _load(name: str, filename: str):
@@ -686,11 +696,19 @@ def screen_gate(spec_dir: Path, docs: Path | None, upto: int | None, named: str 
     return screens.EXIT_OK, []
 
 
+def screens_only(row: dict[str, str]) -> bool:
+    """反映した行の `反映先` が画面の表だけを指し、仕様も印も無いか（#1707）。"""
+    target = row["反映先"]
+    return SCREENS_REF in target and not SPEC_REF.search(target) and SCREENS_ONLY not in target
+
+
 def check(qa_path: Path, spec_dir: Path, docs: Path | None = None, upto: int | None = None,
-          named: str | None = None, screen: bool = True, callers: bool = True) -> tuple[int, list[str]]:
+          named: str | None = None, screen: bool = True, callers: bool = True,
+          screens_ref: bool = True) -> tuple[int, list[str]]:
     """(終了コード, 出力する行) を返す。`docs`・`upto`・`named` は画面の関門（`screen-gate.py`）に渡す。
     `screen=False` は画面の関門を当てない——呼ぶ側（`scaffold.py`）が自分の条件で `screen-gate.py` を当てるとき。
-    `callers=False` は呼ぶ側の分岐の行の揃いを見ない——`scaffold.py` が前の版の時点（`--upto <n-1>`。凍結した版は直せない）を見るとき（#1340）。"""
+    `callers=False` は呼ぶ側の分岐の行の揃いを見ない——`scaffold.py` が前の版の時点（`--upto <n-1>`。凍結した版は直せない）を見るとき（#1340）。
+    `screens_ref=False` は画面の表だけを指す `反映先` を見ない——同じく前の版の時点（#1707）。"""
     code, lines, rows = pptx.read_rows(qa_path)
     provisional = [row for row in rows if pptx.qa.is_provisional(row)]
     if code == 2:
@@ -715,6 +733,9 @@ def check(qa_path: Path, spec_dir: Path, docs: Path | None = None, upto: int | N
         for row in table_rows:
             if row["状態"].strip() not in pptx.qa.REFLECTED:
                 problems.append(f"{path}: {row['No']}: 状態が {row['状態']}（{row['質問']}）")
+            elif screens_ref and screens_only(row):
+                problems.append(f"{path}: {row['No']}: 反映先が画面の表（{SCREENS_REF}）だけで、仕様（spec/）も印「{SCREENS_ONLY}」も無い"
+                                f"——仕様に入れる性質が無いかを確かめ、仕様を直して反映先に spec/ の場所を足すか、反映先に（{SCREENS_ONLY}: <理由>）を書く（{row['質問']}）")
 
     unread = []
     blank = []

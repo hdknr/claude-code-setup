@@ -6,10 +6,11 @@ usage:
     python3 check-review-record.py conditions <spec-review/v<n>-findings.csv> [--run <回>]
     python3 check-review-record.py internal <spec-review/v<n>-findings.csv> --docs <正本の docs> [--run <回>]
     python3 check-review-record.py limit <spec-review/v<n>.csv> [--limit <N>]
+    python3 check-review-record.py fingerprint --docs <正本の docs>
 
 **決まりの正は `references/spec-exit.md` の「指摘の重さ」と「実行の上限と記録」である**（このプラグインの中にある）。
 指摘の表の列と値・実行の記録の読み方は同梱の `check-findings-csv.py` のもの（読み込んで使う——写さない）。
-`scaffold.py` は記録の表の最後の実行の行をここの `last_run` で読む（写さない）。
+`scaffold.py` は記録の表の最後の実行の行をここの `last_run` で、その行の入力の指紋を `run_fingerprint` で読み、いまの指紋をここの `fingerprint` で出す（写さない。#1707）。
 `internal` の版の差分は同梱の `diff-versions.py` の `compare`、重ねた全体は `merge-versions.py` の `merge`、内部の層の番号は `check-qa-csv.py` の
 `is_internal_number` で決める（読み込んで使う——写さない）。**内部の行の印（`（内部の行: <No>）`）は spec-exit.md の「指摘の表」の写しで、
 このリポジトリの `scripts/test-check-review-record.py` が突き合わせる。**
@@ -62,13 +63,22 @@ usage:
 **最後の `利用者の判断` の行が `止める` なら、数えずに上限（3）**。表が無ければ実行 0 回（0）。数えた行の `機能` も出す（すべて `-` ならそう言う）。
 N は正本の `CLAUDE.md` で変えてよい（spec-exit.md）——このスクリプトは `CLAUDE.md` を読まず、spec-review が `--limit` で渡す。
 
+## `fingerprint` — 入力の指紋を出す（#1707）
+
+正本の `docs` の版を全部重ねた全体（`merge-versions.py` の `merge`。`scaffold.py` の書く生成と同じ全体）のうち、**見る範囲**——`requirements/` と `shared/` の下のファイルで、
+図の書き出し（`UNWATCHED_SUFFIXES`）でないもの——のパスとバイトから指紋（`sha256:` と 64 桁の 16 進）を作り、標準出力に 1 行で出す。
+spec-review の手順 6 が、記録の表の実行の行を `抜けた` に書き換えるときに、その行の `入力の指紋` の列に写す。
+**`scaffold.py` は最後の `抜けた` の行の指紋といまの指紋を比べ、違えば作らない**——抜けた後に要求・共有の表（画面の表・Q&A 表・基盤要件・決定表）が
+変わったのに、仕様レビューを通らないまま開発に渡さないため（#1707）。**`spec/` は見ない**（内部の Q&A 表・中間表現は抜けた後にも正規に書く）。
+決まりの原本は spec-exit.md の「記録の表」と「抜けた後の変更」。式（パスとバイトをそれぞれ長さつきで並べる）は `fingerprint` に 1 つだけ置く。
+
 ## 終了コード
 
 | コード | 意味 |
 | --- | --- |
-| 0 | `conditions`: 数える行が 0 件（条件 2・3 と狭いパスの効く重さを満たす）／`internal`: 確かめる行がすべて確かめてあり、移すと決めた行が内部の表に残らない／`limit`: 上限に達していない |
+| 0 | `conditions`: 数える行が 0 件（条件 2・3 と狭いパスの効く重さを満たす）／`internal`: 確かめる行がすべて確かめてあり、移すと決めた行が内部の表に残らない／`limit`: 上限に達していない／`fingerprint`: 指紋を出した |
 | 1 | `conditions`: 数える行がある（満たさない）／`internal`: 確かめていない行か、移していない行がある（満たさない） |
-| 2 | 判定していない——引数の誤り・ファイルが読めない・指摘の表が `check-findings-csv.py` の検査に通らない・実行の行が無い・`--run` の回が実行の行でない・記録の見出しに要る列が無い・`internal`: `--docs` が無い・正本の版が無い／読めない／重ね合わせが決まりに反する・想定外の例外 |
+| 2 | 判定していない——引数の誤り・ファイルが読めない・指摘の表が `check-findings-csv.py` の検査に通らない・実行の行が無い・`--run` の回が実行の行でない・記録の見出しに要る列が無い・`internal`・`fingerprint`: `--docs` が無い・正本の版が無い／読めない／重ね合わせが決まりに反する・想定外の例外 |
 | 3 | `limit`: 上限に達した（か、最後の利用者の判断が `止める`）——判定役を起動せずに利用者に訊く |
 
 ## 何を守り、何を守らないか
@@ -97,6 +107,9 @@ N は正本の `CLAUDE.md` で変えてよい（spec-exit.md）——このス�
 | `internal`: 同じ回の中で段ごとに判定（重さ）が食い違った行を `割れた:` と名指しする（終了コードは変えない） | 段ごとに逆の判定が出た行が、最後の判定だけで決まって、割れたことが誰にも見えない（#1248） |
 | `internal`: 確かめた行の重さが `-` なら（`実装に渡す`・`範囲の外として記録する` に振られた行も、重さを `-` のまま振り分けだけ変えた行も）`読めない:` と名指しする | 重さが `-` の行は判定が読めず、段ごとの食い違いが見えなくなる（#1248 の F1） |
 | `internal`: `確かめられない` の行・前の回の行・同じ判定の段は割れに数えない | 確かめていない行や回をまたいだ違いを、同じ回の判定の割れと読む |
+| `fingerprint`: 見る範囲のどのファイルのパスかバイトを変えても・足しても・消しても指紋が変わる（パスとバイトを長さつきで並べる） | 抜けた後に画面の表・Q&A 表・基盤要件・決定表を変えたのに、scaffold が同じ指紋と読んで作る（#1707） |
+| `fingerprint`: `spec/`・見る範囲の外・図の書き出しは指紋に入れない | 抜けた後に正規に書く内部の Q&A 表・中間表現や、同じソースから違うバイトになる図の書き出し直しで scaffold が止まる |
+| `fingerprint`: 重ね合わせが決まりに反する・版が無いなら 2 | 重ねられない正本の指紋を出し、記録に写させる |
 
 守らない:
 
@@ -113,6 +126,8 @@ N は正本の `CLAUDE.md` で変えてよい（spec-exit.md）——このス�
 | **`internal`: 割れた行の判定のどちらが正しいか**・書き手が `結果` に退けた根拠を書いたか・割れた原因（行を直した・判定役のぶれ・照合先の不足） | 判断であり、表の行は中身も原因も残さない。名指しは書き手に気づかせるだけで、止めない（#1248） |
 | **`internal`: 移した先の共有の表の行があるか**・指し先を直したか | 移し方は `references/qa-csv.md` の「層を移す」。共有の表の行は条件 1 が見る |
 | **記録の表の `条件2〜4` の値が判定どおりか** | `limit` は書いた値を数えるだけ |
+| **`fingerprint`: 抜けた後の `spec/` の変更**・パスを書かずに画面の表を指した Q&A の `反映先` | `spec/` は spec-review が書く場所で、抜けた後に内部の Q&A 表・中間表現を正規に書く（spec-exit.md の「抜けた後の変更」）。`反映先` は条件 1（`check-spec-exit.py`）が見る |
+| **`fingerprint`: 写した指紋が、その回に本当に重ねた全体から出したものか** | 記録は書き手が写す。scaffold はいまの指紋と比べるだけ |
 
 対象リポジトリ（正本リポジトリ）で単体で動くよう、**標準ライブラリだけ**を使う。
 """
@@ -120,6 +135,7 @@ N は正本の `CLAUDE.md` で変えてよい（spec-exit.md）——このス�
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib.util
 import re
 import sys
@@ -166,6 +182,13 @@ DOMAIN_CHECKER = "domain-checker"
 MOVE = "共有の Q&A 表に起票する"
 SAME = "補い"  # 内部の行の判定が「変わらない」のときの重さ。「変わる」は DECIDE（`判断が要る`）——domain-checker.md の「内部の Q&A 表に置いた判断」
 
+# ---- `references/spec-exit.md` の「記録の表」の `入力の指紋` の列と「抜けた後の変更」の写し（#1707）
+FINGERPRINT_COLUMN = "入力の指紋"
+WATCHED_DIRS = ("requirements/", "shared/")
+UNWATCHED_SUFFIXES = (".svg", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".ico")
+FINGERPRINT_FORM = re.compile(r"^sha256:[0-9a-f]{64}$")
+NO_FINGERPRINT = "-"
+
 EXIT_OK, EXIT_UNMET, EXIT_UNJUDGED, EXIT_LIMIT = 0, 1, 2, 3
 
 
@@ -188,6 +211,48 @@ def last_run(path: Path) -> dict[str, str] | None:
     """実行の記録の最後の実行の行（`結果` が `抜けた`／`抜けていない`）。無ければ None。scaffold.py が読み込む。"""
     runs = [r for r in read_runs(path) if r["結果"] in findings.RUN_RESULTS]
     return runs[-1] if runs else None
+
+
+def watched(rel: str) -> bool:
+    """重ねた全体の根からのパス `rel` が、入力の指紋の見る範囲か（`requirements/`・`shared/` の下で、図の書き出しでない）。"""
+    return rel.startswith(WATCHED_DIRS) and not rel.lower().endswith(UNWATCHED_SUFFIXES)
+
+
+def fingerprint(rendered: dict[str, bytes]) -> str:
+    """重ねた全体（根からのパス → バイト）の、見る範囲の入力の指紋。scaffold.py も読み込む——式はここに 1 つだけ。
+
+    パスの順に、パスとバイトをそれぞれ 8 バイトの長さを前に付けて並べる——区切りを動かした 2 つの全体が同じ並びにならない。"""
+    digest = hashlib.sha256()
+    for rel in sorted(r for r in rendered if watched(r)):
+        for part in (rel.encode("utf-8"), rendered[rel]):
+            digest.update(len(part).to_bytes(8, "big"))
+            digest.update(part)
+    return "sha256:" + digest.hexdigest()
+
+
+def run_fingerprint(path: Path, number: str) -> str | None:
+    """実行の記録の、`回` が `number` の実行の行の `入力の指紋`（前後の空白を外す）。列が無い・行に列が足りないなら None。"""
+    rows = findings.read_csv(path, "実行の記録")
+    header = [h.strip() for h in rows[0]]
+    if FINGERPRINT_COLUMN not in header or "回" not in header or "結果" not in header:
+        return None
+    at, no, result = header.index(FINGERPRINT_COLUMN), header.index("回"), header.index("結果")
+    value = None
+    for row in rows[1:]:
+        if len(row) > max(no, result) and row[no].strip() == number and row[result].strip() in findings.RUN_RESULTS:
+            value = row[at].strip() if len(row) > at else None
+    return value
+
+
+def docs_fingerprint(docs: Path) -> tuple[int, list[str]]:
+    """`fingerprint`: 正本の docs の版を全部重ねた全体の入力の指紋。"""
+    try:
+        problems, _, _, rendered = merge_versions.merge(docs)
+    except merge_versions.Unreadable as e:
+        return EXIT_UNJUDGED, [f"指紋を出していない——正本の版を読めない: {e}"]
+    if problems:
+        return EXIT_UNJUDGED, problems + [f"重ね合わせが決まりに反する（{len(problems)} 件）。指紋を出していない"]
+    return EXIT_OK, [fingerprint(rendered)]
 
 
 def run_cells(table: Path, run: str | None) -> tuple[str | None, list[tuple[int, dict[str, str]]], list[str]]:
@@ -326,6 +391,8 @@ def main(argv: list[str]) -> int:
     m = sub.add_parser("limit")
     m.add_argument("record", type=Path, help="spec-review/v<n>.csv")
     m.add_argument("--limit", default=str(LIMIT), help=f"上限の N（既定 {LIMIT}）")
+    f = sub.add_parser("fingerprint")
+    f.add_argument("--docs", type=Path, required=True, help="正本の docs ディレクトリ（版 v1・v2…を持つ）")
     try:
         args = parser.parse_args(argv)
     except SystemExit as exc:
@@ -347,6 +414,8 @@ def main(argv: list[str]) -> int:
                 print(f"記録の表の名前が v<n>.csv でない: {args.record.name}", file=sys.stderr)
                 return EXIT_UNJUDGED
             code, lines = limit(args.record, int(args.limit))
+        elif args.command == "fingerprint":
+            code, lines = docs_fingerprint(args.docs)
         else:
             parser.print_usage(sys.stderr)
             return EXIT_UNJUDGED

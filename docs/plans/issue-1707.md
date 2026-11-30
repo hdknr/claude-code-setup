@@ -1,0 +1,131 @@
+# Issue #1707: spec-loop: 画面の表だけに反映した回答が仕様に入らないまま、「抜けた」が残り scaffold に渡る
+
+**不在の周（cruise #1632 の子。`/dev-loop:cruise 1632 --absent`）。** 線の出所: 利用者の確認（起動時・2026-11-29T03:30:40Z）——cruise の確かめた線（台帳 `issue-1632`）。
+この周は利用者の指示で台帳に足した周（デザインシステムの周とは別の spec-loop の課題）。
+確かめた線: 直す線 = 既定 / 仕様の穴 = 推奨で決めて起票 / マージ = 関門を通ればマージ（配布の確認あり。マージは親がする）/ 周の途中の課題 = 外に出す /
+マージ前の判断 = 推奨で決めて起票（後退・未達を含む）/ 実機確認: 線なし（止まる）。
+子は PR を作り（`Fixes #1707`）、PR 側の CI を見るところまで。台帳は書かない。割り目では訊かない（cruise の周）。確認の Issue は親が立てる（子は立てない）。
+本文の先頭が `<!-- cruise-decision:` の Issue は閉じない・閉じるキーワードで指さない。
+
+直す線: 既定（出所: cruise の確かめた線）。
+
+版の上げ方: spec-loop を minor（抜けた後の変更で scaffold を止める・条件 1 に画面だけの反映先を数える——条件 1 は壊れる変更。0.x なので minor。0.143.0 → 0.144.0）。dev-loop・screen-spec・design-system・platform-spec は触らない。
+**マージの直前に上げ直すときは、main の先端の spec-loop の版から minor で 1 つ上げる**（`plugin.json`・`marketplace.json`・`skills/*/SKILL.md` の 7 本の 2 行）。
+
+並行の周: #1687（design-system の `build-site.py`。触るのは `plugins/design-system/`・`scripts/test-build-site.py`・`marketplace.json` の design-system の項）。
+両方が触りうるのは `.claude-plugin/marketplace.json`（別の項）と `CLAUDE.md`。この周が足す名前: 記録の表の列 `入力の指紋`・`check-review-record.py` の副コマンド `fingerprint`・Q&A の反映先の印 `画面だけで足りる`——#1687 の名前空間（design-system のテストの試料）と重ならない。
+
+## 周の在り処
+
+- ブランチ: `issue/1707-spec-review-after-exit-changes`
+- worktree: `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1707`
+- 起点: `6c8f7d60`（`origin/main`）
+- 周の base: `origin/main` → `6c8f7d60c4033a6a9cd976e4e03c8e684462371c`
+
+## 推奨で決めた仕様の穴（不在の線で推奨により決めた）
+
+| # | 穴 | 選択肢 | 決めた値 | 理由 |
+| --- | --- | --- | --- | --- |
+| H1 | 提案 1 の「抜けた の後に変わった」をどう決めるか | (a) 記録の表の実行の行に、抜けた時点の入力の指紋（内容のハッシュ）を書き、scaffold がいまの指紋と比べる (b) 抜けた の行を足したコミットを git で探し、その後の差分を見る (c) 行にコミットの SHA を書く | **(a)** | 正本の作業ツリーの中身だけで決まり、未コミットの変更も拾う。scaffold は git を「凍結を見るときだけ」使う決まり（#361）のまま。(b) は行のコミットの有無・rebase で決まらず、(c) は書いた時点の未コミットの変更を拾えない |
+| H2 | 何の変化を見るか | (a) Issue の挙げた `requirements/`・`shared/qa.csv`・`shared/infra.csv` (b) `requirements/` と `shared/` の全部（図の書き出しを除く） (c) (b) に `spec/` も | **(b)** | 決定表（`shared/decision_table.csv`）・性能の要求（`shared/nfr.csv`）・用語集も仕様の入力で、抜けた後に変われば同じ害になる。`spec/` は入れない——feasibility が抜けた後に内部の Q&A 表（`spec/qa-dev.csv`）へ費用だけの行を足すのは正規の経路で、scaffold の中間表現（`spec/spec_ir.json`）も抜けた後に書く。図の書き出し（`.svg`・`.png` など）は除く——draw.io は同じソースから同じバイトを作らない（このリポジトリの `CLAUDE.md` の「書き出し忘れは差分では見えない」）ので、書き出し直しだけで止まる |
+| H3 | 指紋の無い 抜けた の行（この版より前の記録・列の無い表）をどうするか | (a) 警告して今までどおり作る (b) 止める（1） | **(a)** | 表が無ければ止めない前例（成果物の表・基盤要件の表）と同じ。止めると、抜けた正本のすべてが spec-review を回し直すまで scaffold を使えない。次に spec-review を回せば指紋が残る（移行は `references/spec-exit.md`）。値の形が崩れていれば 2（判定していない） |
+| H4 | 提案 2 を機械で数えるか | (a) 条件 1 に数える（反映先が `requirements/screens/` を指し、`spec/` も印 `画面だけで足りる` も無い反映した行は条件 1 を止める） (b) 候補として出すだけ (c) 数えない（Planner の手順だけ） | **(a)** | Issue の害は「何も止めない」こと。Planner の手順だけでは、抜けた後の再レビューでも同じ見落としが起きうる。印で「画面だけで足りる」と決めた行は通す。壊れる変更なので移行を `references/spec-exit.md` に書く |
+| H5 | 「画面だけで足りる」の残し方 | (a) Q&A の行の `反映先` の末尾に `（画面だけで足りる: <理由>）` を書く (b) 別の列 (c) 別の表 | **(a)** | 列を足すと Q&A 表の列検査（`check-qa-csv.py`）と全部の正本の見出しが変わる。`反映先` は回答を反映した場所を書く欄で、「仕様には入れない」もその行の反映の結論である |
+| H6 | 提案 3 の範囲 | (a) Red Team に画面の表のパスを渡し、「文書どうしの定義」に画面の表・共通仕様にだけある、サーバー側の振る舞いを足す (b) Domain Checker にも渡す | **(a)** | Issue の提案 3 のとおり。Domain Checker は既存システム・規約との食い違いの役で、文書どうしの割れは Red Team の担当（`references/spec-exit.md` の「ほかの食い違いは、今までの担当のまま」） |
+
+## 変更範囲
+
+触る:
+
+- `plugins/spec-loop/scripts/check-review-record.py` — 列 `入力の指紋` の定数・指紋の式・副コマンド `fingerprint`・実行の行の指紋の読み出し（scaffold が読み込む）
+- `plugins/spec-loop/scripts/scaffold.py` — 記録の関門で、抜けた の行の指紋といまの指紋を比べる（違えば 1・無ければ警告・崩れていれば 2）。docstring
+- `plugins/spec-loop/scripts/check-spec-exit.py` — 条件 1 に「反映先が画面の表だけ」の行を数える（`screens_only`）。docstring
+- `plugins/spec-loop/references/spec-exit.md` — 条件 1 の表と節・記録の表の列・抜けた後の変更・移行
+- `plugins/spec-loop/references/qa-csv.md` — `反映先` の印 `画面だけで足りる`
+- `plugins/spec-loop/skills/spec-review/SKILL.md` — 手順 2（画面だけの反映先を確かめる）・手順 3（Red Team に画面の表）・手順 6（抜けた に書き換えるときに指紋を書く）・版
+- `plugins/spec-loop/skills/scaffold/SKILL.md` — 抜けた後の変更で止まること・版
+- `plugins/spec-loop/agents/red-team.md` — 文書どうしの定義に画面の表
+- `plugins/spec-loop/skills/*/SKILL.md`（ほかの 5 本）— 版の 2 行だけ
+- `plugins/spec-loop/README.md` — スクリプトの表の `check-review-record.py` の行（あれば）
+- `plugins/spec-loop/.claude-plugin/plugin.json` — 版
+- `.claude-plugin/marketplace.json` — spec-loop の版
+- `scripts/test-check-review-record.py` — 指紋の式・副コマンド・定数の突き合わせ・プロパティテスト（`random`）
+- `scripts/test-scaffold.py` — 抜けた後の変更で止まる・変わらなければ作る・指紋の無い行は警告・崩れた値は 2・`spec/` と図は見ない
+- `scripts/test-check-spec-exit.py` — 画面だけの反映先の試料・定数の突き合わせ
+- `scripts/test-screen-gate.py` — 試料 `reflected()` の画面だけに反映した 2 行に印 `画面だけで足りる` を足す（条件 1 の壊れる変更。`test-scaffold-screens.py`・`test-profile-gate.py`・`test-design-sources.py` が同じ試料を読み込む。実装の途中で広げた——2026-11-30・理由: 条件 1 が試料を止めた）
+- `CLAUDE.md` — `check-review-record.py`・`check-spec-exit.py`・`scaffold.py` の項
+- `docs/plans/issue-1707.md`
+
+触らない:
+
+- screen-spec・design-system・platform-spec・dev-loop（spec-loop は screen-spec・design-system に依存しないまま——画面の表は `requirements/screens/` のパスで見るだけで、screen-spec の名前を持たない）
+- 仕様（`spec/`）の抜けた後の変更（H2）と、#1633（仕様 → 画面の向き）
+- `check-findings-csv.py`（記録の表の形は見ない決まりのまま）
+
+依存の追加・更新: なし
+仕様の振る舞い: 該当なし（spec-loop の正本ではない）
+差分テスト: なし（受入基準は「振る舞いを変えない」を含まない——指紋の無い古い記録の扱いは新しい振る舞い（警告して作る。A4）として試料で決め、既存の回帰テストの期待値を変えずに通すことで見る）
+プロパティテスト: あり（下の表）
+
+| 不変条件の番号 | 型 | 性質（任意の x について） | テストの名前 | ライブラリ | 生成の設定 |
+| --- | --- | --- | --- | --- | --- |
+| A3 | 等価性 | 見る範囲の中身（パス・バイト）が同じなら指紋は同じ（辞書の順・見ない範囲のファイルに依らない）。見る範囲のどれか 1 つのパスかバイトを変える・ファイルを足す・消すと指紋が変わる。パスとバイトの区切りを動かしても同じ指紋にならない | `property_A3`（`test-check-review-record.py`） | 無い（Python の Hypothesis が依存の定義にも lockfile にも無い——このリポジトリは標準ライブラリだけ）／代替: 標準ライブラリの `random` で生成した例のテスト（seed は出力に出す）／理由: 依存を足さない（不在の周は足さない） | 例の数 300・seed は実行ごとに変え出力に出す・生成器は空のバイト列・NUL・非 ASCII のパスを含む |
+
+## 乗るデプロイ経路
+
+main へのマージ = GitHub Pages の再ビルド（CLAUDE.md の更新を含む）と、プラグイン（spec-loop）の配布（`.claude/dev-loop.md` の「マージの反映: ドキュメントとプラグインの配布」）。
+
+## 周の大きさ（同じことを述べている箇所の数）
+
+見る範囲（`requirements/`・`shared/`・図を除く）と列の名前: `check-review-record.py` の定数（原本の写し）・`references/spec-exit.md`（原本）・scaffold の docstring・spec-review の手順 6・scaffold のスキル・`CLAUDE.md` の 6 箇所。
+画面だけの反映先の印: `references/qa-csv.md`（原本）・`references/spec-exit.md` の条件 1・`check-spec-exit.py` の定数・spec-review の手順 2 の 4 箇所。
+分けない理由: 3 つの提案は同じ害（抜けた後・画面だけの決定が仕様を通らずに scaffold に渡る）を止める組で、提案 1 だけでは抜けた後の再レビューが同じ見落としをする。式と定数は 1 箇所に置き、ほかは指す。写しのずれはテストが突き合わせる。
+
+## 受入基準（不変条件 × 破りうる経路）
+
+入口: `scaffold.py`（書く生成・`--dry-run`・`--check`・`--red-check`・`--upto`）・`check-review-record.py`（`fingerprint`・`conditions`・`internal`・`limit`）・`check-spec-exit.py`（CLI と `scaffold.py` からの `check`）・spec-review のスキル（手順 2・3・6）・scaffold のスキル。
+変えうるもの: 正本の各版の `requirements/`・`shared/` のファイル（足す・消す・書き換える・後の版で置き換える）・`spec/`・図の書き出し・記録の表（列の有無・値）・Q&A 表の `反映先`・`状態`。
+
+| # | 不変条件 | 破りうる経路 | 守り方 | 証明 |
+| --- | --- | --- | --- | --- |
+| A1 | **最後の 抜けた の行に指紋があり、いまの `requirements/`・`shared/`（重ねた全体。図を除く）の指紋と違えば、書く生成と `--dry-run` は 1 で何も作らない**（書く生成は前の Issue の本文を消す）。出力は spec-review を回し直すよう言う | 抜けた後に画面の表・Q&A 表・基盤要件・決定表を書き換える／ファイルを足す・消す／後の版（v2）のファイルで置き換える／未コミットのまま | scaffold の記録の関門が `check-review-record.py` の式でいまの指紋を出して比べる | `test-scaffold.py` の試料: 画面の表の書き換え・Q&A 表・基盤要件・決定表・足す・消す・v2 の置き換えで 1（陽性対照: 同じ試料で変えなければ 0）。`--dry-run` も 1 |
+| A2 | **変えていなければ作る。`--check`・`--red-check`・`--upto` は指紋を見ない**（今までどおり記録を読まない） | 指紋の一致・本文を作らないモード | 記録の関門は書く生成と `--dry-run`（`--upto` なし）でだけ | 一致で 0。`--check` は抜けた後に変えても止めない |
+| A3 | **指紋は見る範囲の中身だけで決まる**——`spec/`（内部の Q&A 表・中間表現を含む）と図の書き出しを変えても変わらない。`fingerprint` の副コマンドの値は scaffold が比べる値と同じ式（1 箇所） | `spec/` の書き換え・図の書き出し直し・辞書の順 | 式を `check-review-record.py` に 1 つ置き、scaffold は読み込む | `spec/qa-dev.csv`・`spec/order.md`・`requirements/x.svg` を変えても 0。副コマンドの出力を記録に写した試料で scaffold が 0。プロパティテスト（上の表。性質を破る変異で落ちる——Verifier が示す／代替の例のテストが同じ変異で落ちる） |
+| A4 | **指紋の無い 抜けた の行（列が無い・値が `-`・空）は警告して作る**（H3）。値が `sha256:` と 64 桁の 16 進でなければ 2（判定していない） | 古い記録・列を足した表の古い行・崩れた値 | 列の有無と値の形で分ける | 列の無い表で 0 と警告の行・`-` で 0 と警告・崩れた値で 2 |
+| A5 | **条件 1: 反映した状態の行で、`反映先` が `requirements/screens/` を指し、`spec/` を指さず、印 `画面だけで足りる` も無ければ、条件 1 を満たさない（1）**——共有の表と内部の表。`screen-spec/` は `spec/` に数えない。反映していない行は今までどおり状態で数える | 画面の表だけに反映した回答（req-loop・spec-review の反映）・scaffold の関門 | `check-spec-exit.py` が `反映先` を見る。scaffold は作業中の版の全体でだけ当てる（前の版の時点（`--upto`）は凍結していて直せない——呼ぶ側の分岐と同じ） | `test-check-spec-exit.py` の試料: 画面だけで 1・`spec/` も指せば 0・印で 0・`screen-spec/` だけでは 1・未回答の行の出力は変わらない。`test-scaffold.py` で作業中の版の全体は止まり、`--upto` の前の版は止めない |
+| A6 | 手順の文——spec-review の手順 2 が画面だけの反映先の行を確かめて仕様を直すか印を書くこと、手順 3 が Red Team に画面の表を渡し「画面の表にだけある、サーバー側の振る舞い（受け付ける条件・検索の当て方・権限・同時の操作）」を「文書どうしの定義」で突き合わせさせること、手順 6 が 抜けた に書き換えるときに `fingerprint` の値を書くこと。`agents/red-team.md`・`references/spec-exit.md`・`references/qa-csv.md`・scaffold のスキルが同じことを言う | 片方だけ直す | 原本を 1 つにし、ほかは指す | 文面を読んで、指し先が在り、言っていることが本体（スクリプトの定数・終了コード）と食い違わない（関門が確かめる）。`check-skill-pointers.py` が緑 |
+| A7 | 移行——壊れる変更（条件 1 の画面だけの反映先）と指紋の列の足し方を `references/spec-exit.md` に書く | 移行を書かない | 0.144.0 の移行の節 | 節が在り、手順が本体の振る舞いと合う |
+| A8 | 本体の定数（列の名前・見る範囲・図の拡張子・指紋の形・印・画面の表のパス）が `references/spec-exit.md`・`qa-csv.md` の写しと一致する | 原本だけ・本体だけを変える | テストが突き合わせる | `test-check-review-record.py`・`test-check-spec-exit.py` の照合と、原本を崩すと不一致になる陽性対照 |
+| A9 | spec-loop は screen-spec・design-system に依存しないまま——spec-loop のスクリプトで screen-spec の名前を持つのは `screen-gate.py` だけ、design-system の名前を持つのは `design-gate.py` だけ | 新しいコードが名前を持つ | パスで見るだけ | 既存のテスト（`test-check-infra-csv.py`・`test-merge-versions.py` など）が緑。`git grep` で新しい行が名前を持たない |
+| A10 | 登録と版——spec-loop の版が 3 種類で揃って上がる・既存の歯止めが緑 | 版の据え置き | `check-plugin-versions.py`・`check-version-bump.py` | `check-all.py` が緑・PR 側の CI |
+
+組み合わせ（必須要件の掛け算）: A1〜A10 を Verifier と `/code-review` の両方に、1 パス目と 2 パス目（あれば）に渡す——4 つの受け渡し。
+
+**この環境では証明できないもの（未証明）**: spec-review のスキルの手順の文（A6）に、実際の spec-review の実行が従うか——スキルを回す eval は CI から呼ばない（課金する）。文面と指し先までを関門が見る。
+
+**生成物の該当判定**: 生成物なし——この周はリポジトリの生成物（図の書き出し・`skill-metrics.py` の生成ブロック）に触れない（`skill-metrics.py` は dev-loop の `SKILL.md` だけを測る）。
+
+**交絡**: 実験なし（テストの試料で判定する。陽性対照はテストの中に置く）。
+
+## 関門の進捗（再開点）
+
+- 実装: `check-all.py`（run-serial 越し）116 本で緑（26 本を回し、残りは入力が変わらず CACHED）。1 回目は試料（`test-screen-gate.py` の `reflected()`）が条件 1 の画面だけの反映先で止まり 4 本が落ちた——試料に印を足して緑
+- 割り目（手順 4）: 割らない（cruise の周。訊かず、/clear も案内しない）
+
+```dev-loop-gates
+周の base: 6c8f7d60c4033a6a9cd976e4e03c8e684462371c
+```
+
+## 既知の限界・決着済みの論点
+
+| 論点 | 決着 | 理由 |
+| --- | --- | --- |
+| H1〜H6（上の「推奨で決めた仕様の穴」） | 採った（推奨の値） | 上の表 |
+| 抜けた後の `spec/` の変更 | 見ない（守らないものに書く） | H2。spec-review が自分で書く場所で、feasibility の内部の行・中間表現も抜けた後に書く |
+| 指紋の無い古い 抜けた の行は止めない | 警告して作る | H3。次の spec-review で指紋が残る |
+| `反映先` の文の書き方で画面の表を指していない行（`画面 S-01 の項目表` のようにパスを書かない） | 数えない（守らないもの） | `反映先` は自由文。パス `requirements/screens/` で書いた行だけを機械で見る。書き方は `qa-csv.md` が決める |
+| spec-review の手順の文に実際の実行が従うか | 未証明 | 上の「未証明」 |
+
+## 手順 8 の記録
+
+- この周の起票: 0 件（不在の周で、周の中では起票しない。推奨で決めた穴 H1〜H6 の確認の Issue は親が立てる。起票の承認は不在のため訊いていない）

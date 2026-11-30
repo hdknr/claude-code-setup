@@ -21,6 +21,10 @@
 4. **中身を数えていない形を 0 にしない（2）**——指摘の表が検査に通らない・実行の行が無い・`--run` が実行の行でない・見出しが欠けた記録・引数の誤り。
 5. **本体の定数が references と一致する**（`references/spec-exit.md` の「指摘の重さ」の効く重さ・「上限」の数える値と数え直しの判断・
    「指摘の表」の内部の行の印——`agents/domain-checker.md` の印も同じ形か）。
+7. **`fingerprint`（#1707）**——正本の docs を重ねた全体の入力の指紋を `sha256:` で出し、版が無い・重ね合わせが決まりに反する・`--docs` が無いなら 2。
+   **指紋の性質（計画の A3）を標準ライブラリの `random` で生成した例で当てる**（seed は出力に出す）——辞書の順・見ない範囲（`spec/`・図・版の外）に依らず、
+   見る範囲のバイト・パス・足す・消すで変わり、パスとバイトの区切りを動かした全体が同じにならない。**式を壊す変異（`FINGERPRINT_MUTATIONS`）が性質で落ちる**（陽性対照）。
+   列の名前・見る範囲・除く拡張子・指紋の形が spec-exit.md と一致し、spec-review の手順 6 が値を写させる。`run_fingerprint` が値・列の無い表・列の足りない行を読み分ける。
 6. **リポジトリの外で単体で動く**——プラグインの `scripts/` を一時ディレクトリに写し、`python3 -I` で走らせる。
 
 **このテストは実環境を触らない。** 試料はすべて一時ディレクトリに書く。
@@ -238,6 +242,12 @@ CASES: dict[str, tuple] = {
     "判定しない: 記録の見出しに判断が無い": ("limit", None, R_HEAD.replace(",判断,", ",決定,") + run_row("1", "2026-11-01"), [], 2, "判断 が無い"),
     "判定しない: --limit が 0": ("limit", None, RUNS, ["--limit", "0"], 2, "--limit は 1 以上"),
     "判定しない: 引数なし": ("", None, RUNS, [], 2, "usage"),
+    # ---- fingerprint（#1707）
+    "指紋: 出す": ("fingerprint", None, None, [], 0, "sha256:", DOCS_V2, 2),
+    "判定しない: 指紋の版が無い": ("fingerprint", None, None, [], 2, "正本の版を読めない", {}, 1),
+    "判定しない: 指紋の重ね合わせが決まりに反する": ("fingerprint", None, None, [], 2, "指紋を出していない",
+                                       {**DOCS_V2, "v2/removed.csv": "種類,対象\nQ&A,D-004\n"}, 2),
+    "判定しない: 指紋の --docs が無い": ("fingerprint-nodocs", None, None, [], 2, "--docs", DOCS_V2, 2),
 }
 
 # 終了コードを変えず、出力の語の有無でだけ殺す変異（#1248。割れた行の名指しは出力だけで、終了コードに数えない）
@@ -317,6 +327,20 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
      '        verdicts = [(c["レビュー"], names[c["重さ"]], number) for number, c in rows if c["重さ"] in names and c["振り分け"] != REJECTED]\n',
      "内部: 割れた行を名指しする（陽性対照）"),
     ("表が無ければ判定しない", "    if not record.exists():\n        return EXIT_OK", "    if False:\n        return EXIT_OK", "上限: 表が無ければ 0 回"),
+    # ---- fingerprint（#1707）
+    ("指紋: 重ね合わせの違反でも出す", '        return EXIT_UNJUDGED, problems + [f"重ね合わせが決まりに反する（{len(problems)} 件）。指紋を出していない"]',
+     '        return EXIT_OK, problems + [f"重ね合わせが決まりに反する（{len(problems)} 件）。指紋を出していない"]', "判定しない: 指紋の重ね合わせが決まりに反する"),
+    ("指紋: 版が読めないのに出す", '        return EXIT_UNJUDGED, [f"指紋を出していない', '        return EXIT_OK, [f"指紋を出していない', "判定しない: 指紋の版が無い"),
+]
+
+# 入力の指紋の式（`fingerprint`）を壊す変異（#1707）——性質（`property_problems`）が落ちることで殺す（終了コードの試料では判別しない）
+FINGERPRINT_MUTATIONS: list[tuple[str, str, str]] = [
+    ("spec/ も見る", "    return rel.startswith(WATCHED_DIRS) and not", "    return True and not"),
+    ("図の書き出しも見る", " and not rel.lower().endswith(UNWATCHED_SUFFIXES)\n", "\n"),
+    ("長さを前に付けない", '            digest.update(len(part).to_bytes(8, "big"))\n', ""),
+    ("パスを入れない", '        for part in (rel.encode("utf-8"), rendered[rel]):\n', "        for part in (rendered[rel],):\n"),
+    ("並べない", "    for rel in sorted(r for r in rendered if watched(r)):\n", "    for rel in [r for r in rendered if watched(r)]:\n"),
+    ("バイトを入れない", '        for part in (rel.encode("utf-8"), rendered[rel]):\n', '        for part in (rel.encode("utf-8"),):\n'),
 ]
 
 
@@ -354,6 +378,10 @@ def run_one(script: Path, work: Path, case: tuple) -> tuple[int, str]:
         argv = ["internal", findings_path, "--docs", str(work / "docs")]
     elif command == "internal-nodocs":
         argv = ["internal", findings_path]
+    elif command == "fingerprint":
+        argv = ["fingerprint", "--docs", str(work / "docs")]
+    elif command == "fingerprint-nodocs":
+        argv = ["fingerprint"]
     elif command == "limit":
         argv = ["limit", str(folder / "v1.csv")]
     else:
@@ -394,6 +422,92 @@ def reference_mismatches(source: str, spec_exit: str) -> list[str]:
     if not re.search(r"^LIMIT = 3$", source, flags=re.MULTILINE):
         problems.append("LIMIT が 3 でない")
     problems += mark_mismatches(source, section(spec_exit, "### 指摘の表"), "spec-exit.md の「指摘の表」")
+    return problems
+
+
+def fingerprint_mismatches(source: str, spec_exit: str) -> list[str]:
+    """列の名前・見る範囲・除く拡張子・指紋の形が、spec-exit.md の「記録の表」と「抜けた後の変更」の写しか（#1707）。"""
+    problems = []
+    record = section(spec_exit, "### 記録の表")
+    column = re.search(r'^FINGERPRINT_COLUMN = "([^"]+)"$', source, flags=re.MULTILINE)
+    if not column or f"| `{column.group(1)}` |" not in record:
+        problems.append("記録の表に本体の FINGERPRINT_COLUMN の列が無い")
+    after = section(spec_exit, "### 抜けた後の変更（#1707）")
+    watched = next((l for l in after.splitlines() if l.startswith("- **見る範囲**")), "")
+    dirs = re.findall(r"`([^`]+/)`", watched)
+    if dirs != constant(source, "WATCHED_DIRS"):
+        problems.append(f"見る範囲: references {dirs} ≠ 本体 {constant(source, 'WATCHED_DIRS')}")
+    suffixes = next((l for l in after.splitlines() if l.startswith("- **除く拡張子**")), "")
+    found = re.findall(r"`(\.[a-z]+)`", suffixes)
+    if found != constant(source, "UNWATCHED_SUFFIXES"):
+        problems.append(f"除く拡張子: references {found} ≠ 本体 {constant(source, 'UNWATCHED_SUFFIXES')}")
+    if "`sha256:` と 64 桁の 16 進" not in after or 'FINGERPRINT_FORM = re.compile(r"^sha256:[0-9a-f]{64}$")' not in source:
+        problems.append("指紋の形が references と本体で違う")
+    return problems
+
+
+def load(path: Path):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(f"crr_{abs(hash(path))}", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def property_problems(module, seed: int, examples: int = 300) -> list[str]:
+    """入力の指紋の性質（計画の A3）。期待値は本体の式で作らない——同じ全体の 2 つの写しを比べ、違う全体どうしを比べる。"""
+    import random
+    rng = random.Random(seed)
+    fp = module.fingerprint
+    problems: list[str] = []
+    names = ["a.md", "b.csv", "screens/common.md", "data/x.csv", "é.md", "日本.csv", "s p.md", "z"]
+    tops = ["requirements/", "shared/"]
+
+    def rand_bytes() -> bytes:
+        return bytes(rng.randrange(256) for _ in range(rng.choice([0, 1, 2, 5, 17])))
+
+    for _ in range(examples):
+        watched = {rng.choice(tops) + rng.choice(names) + str(rng.randrange(3)): rand_bytes() for _ in range(rng.randrange(1, 6))}
+        other = {"spec/qa-dev.csv": rand_bytes(), "spec/order.md": rand_bytes(), "requirements/flow.svg": rand_bytes(),
+                 "shared/infra.PNG": rand_bytes(), "removed.csv": rand_bytes()}
+        whole = {**watched, **other}
+        base = fp(whole)
+        # 等価: 辞書の順と見ない範囲に依らない
+        shuffled = list(whole.items())
+        rng.shuffle(shuffled)
+        if fp(dict(shuffled)) != base:
+            problems.append(f"seed {seed}: 辞書の順で指紋が変わる")
+            break
+        changed_other = {**whole, **{k: v + b"!" for k, v in other.items()}}
+        if fp(changed_other) != base:
+            problems.append(f"seed {seed}: 見ない範囲（spec/・図・版の外）の変更で指紋が変わる")
+            break
+        # 鋭敏: 見る範囲の 1 つのバイト・パス・足す・消すで変わる
+        key = rng.choice(sorted(watched))
+        if fp({**whole, key: whole[key] + b"\x00"}) == base:
+            problems.append(f"seed {seed}: {key} のバイトを変えても指紋が変わらない")
+            break
+        if fp({**{k: v for k, v in whole.items() if k != key}, key + "x": whole[key]}) == base:
+            problems.append(f"seed {seed}: {key} のパスを変えても指紋が変わらない")
+            break
+        if fp({k: v for k, v in whole.items() if k != key}) == base:
+            problems.append(f"seed {seed}: {key} を消しても指紋が変わらない")
+            break
+        if fp({**whole, rng.choice(tops) + "new-" + rng.choice(names): rand_bytes()}) == base:
+            problems.append(f"seed {seed}: 見る範囲にファイルを足しても指紋が変わらない")
+            break
+        # 境界: パスとバイトの区切りを動かした 2 つの全体
+        cut = rng.randrange(0, 4)
+        tail = rand_bytes() or b"q"
+        left = {f"requirements/a{'b' * cut}": tail}
+        right = {"requirements/a": ("b" * cut).encode() + tail}
+        if cut and fp(left) == fp(right):
+            problems.append(f"seed {seed}: パスとバイトの区切りを動かした全体が同じ指紋（{left} / {right}）")
+            break
+        two = {"requirements/a": b"x", "requirements/b": b"y"}
+        if fp(two) == fp({"requirements/a": b"xrequirements/by"}) or fp(two) == fp({"requirements/a": b"y", "requirements/b": b"x"}):
+            problems.append(f"seed {seed}: 2 つのファイルの並びを入れ替えた・つないだ全体が同じ指紋")
+            break
     return problems
 
 
@@ -441,6 +555,39 @@ def main() -> int:
         problems = mark_mismatches(source, DOMAIN_CHECKER.read_text(encoding="utf-8"), "agents/domain-checker.md")
         check("domain-checker.md の印が本体の印と同じ形", not problems, "; ".join(problems))
         print("  OK")
+
+        print("入力の指紋（#1707）")
+        problems = fingerprint_mismatches(source, spec_exit)
+        check("本体の指紋の定数が references/spec-exit.md と一致する", not problems, "; ".join(problems))
+        check("崩した references で指紋の突き合わせが落ちる（陽性対照）",
+              fingerprint_mismatches(source, spec_exit.replace("`shared/`", "`shared/x/`", 1).replace("| `入力の指紋` |", "| `指紋` |")) != [])
+        check("spec-review の手順 6 が fingerprint の値を 抜けた の行に写させる",
+              "check-review-record.py fingerprint --docs docs" in SPEC_REVIEW.read_text(encoding="utf-8").split("### 6.", 1)[-1].split("### 7.", 1)[0])
+        import random
+        seed = random.randrange(2 ** 32)
+        print(f"  プロパティテスト（property_A3）の seed: {seed}")
+        module = load(scripts / TARGET)
+        problems = property_problems(module, seed)
+        check("指紋の性質（property_A3）", not problems, "; ".join(problems))
+        # 記録の行の指紋の読み出し（scaffold.py が読み込む）
+        rec = root / "fp-record" / "v1.csv"
+        rec.parent.mkdir(parents=True)
+        rec.write_text(R_HEAD.rstrip("\n") + ",入力の指紋\n" + run_row("1", "2026-11-01").rstrip("\n") + ",-\n"
+                       + run_row("2", "2026-11-02", "抜けた", "満たす", feature="-").rstrip("\n") + ",sha256:" + "a" * 64 + "\n"
+                       + "3,2026-11-02,モデルの保存,-,-,-,-,-,-,-\n", encoding="utf-8")
+        check("run_fingerprint が実行の行の値を読む", module.run_fingerprint(rec, "2") == "sha256:" + "a" * 64 and module.run_fingerprint(rec, "1") == "-")
+        check("run_fingerprint が列の足りない行を None と読む", module.run_fingerprint(rec, "3") is None)
+        rec.write_text(RUNS, encoding="utf-8")
+        check("run_fingerprint が列の無い表を None と読む", module.run_fingerprint(rec, "2") is None)
+        for name, before, after in FINGERPRINT_MUTATIONS:
+            check(f"壊す箇所がちょうど 1 回: {name}", source.count(before) == 1, f"{source.count(before)} 回: {before!r}")
+            broken = root / "fp-mut" / TARGET
+            if broken.parent.exists():
+                shutil.rmtree(broken.parent)
+            shutil.copytree(scripts, broken.parent)
+            broken.write_text(source.replace(before, after), encoding="utf-8")
+            check(f"指紋の式の変異を性質で殺す: {name}", property_problems(load(broken), seed) != [])
+        print(f"  OK（変異 {len(FINGERPRINT_MUTATIONS)} 件）")
 
         print("spec-review の手順 6（狭いパスの N2）")
         problems = step6_problems(SPEC_REVIEW.read_text(encoding="utf-8"))
