@@ -145,6 +145,8 @@ main へのマージでプラグインの配布（`marketplace.json`）と GitHu
 - /code-review 1 パス目（high）: 指摘 4 件（P1-3〜P1-6）。
 - 1 パス目の指摘対応: P1-1 を直した（`test_range_property_A1` に小さい値の全部を足し、`RANGE_MUTATIONS` に「小さい上限を見ない」を足した。直す前は seed 1〜50 のうち 16 で捕まえ、直した後は 50/50——scratchpad の `pc1612/pc.py`）。`check-all.py` 緑（24 本を回し 92 本は CACHED・失敗 0。`test-check-screens.py` OK）。
 - 割り目（手順 6）: 割らない（cruise の周）。残っているもの: Verifier 2 パス目と /code-review 2 パス目の両方。
+- Verifier 2 パス目: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1612-verifier-2-20261130T092135Z.md`（HEAD `21234a99` で起こした）
+- /code-review 2 パス目: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1612-code-review-2-20261130T092135Z.md`（同上）
 
 ```dev-loop-gates
 周の base: ad497946adb137d5c3d3d51b579c15d788b46761
