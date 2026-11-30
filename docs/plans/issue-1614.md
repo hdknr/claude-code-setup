@@ -11,7 +11,7 @@ cruise（親 #1632）の子の周。**利用者が不在の周**——線の出�
 | マージ前の判断 | 推奨で決めて起票（後退・未達を含む） |
 | 実機確認 | 線なし（止まる） |
 
-版の上げ方: **screen-spec を minor（0.15.0 → 0.16.0。能力の追加）**、**spec-loop を minor（0.144.0 → 0.145.0。`qa-to-pptx.py` に口を足す）**、
+版の上げ方: **screen-spec を minor（0.15.0 → 0.16.0。能力の追加）**、**spec-loop を minor（0.144.0 → 0.145.0。`qa-to-pptx.py` に口を足す。main の取り込みで #1722 が 0.145.0 にしていたので 0.146.0 に上げ直した）**、
 **design-system を patch（0.7.2 → 0.7.3。原本の「#1614 で決める」を決めた先に向け直すだけ）**。
 マージの直前に main を取り込んだら、main の先端の版から同じ上げ方で 1 つ上げ直す（並行の #1722 は spec-loop、#1721 は design-system を上げる）。
 
@@ -20,7 +20,8 @@ cruise（親 #1632）の子の周。**利用者が不在の周**——線の出�
 - ブランチ: `issue/1614-design-system-mock`
 - worktree: `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1614`
 - 切った元の参照: `origin/main`（`refs/remotes/origin/HEAD`）
-- 起点コミット・周の base: `4e2d6a4b9a559bcdbe980a38249e31d63f2fea96`
+- 起点コミット: `4e2d6a4b9a559bcdbe980a38249e31d63f2fea96`
+- 周の base: `c4141be467abbee16035d8427895b33e0bbf51b3`（`git merge-base origin/main HEAD`。2 パス目の前に main（#1722 の PR #1754）を取り込んで当て直した。取り込む前の base は `4e2d6a4b9a559bcdbe980a38249e31d63f2fea96`、取り込みのコミットは `440a04c2`）
 
 ## 前の周から引き継ぐ前提
 
@@ -161,7 +162,9 @@ UI モック自体は生成物だが commit しない（`build/` の下。#1081�
 - 割り目（手順 6）: 割らない（cruise の周）。残っているもの: Verifier 2 パス目と /code-review 2 パス目の両方
 
 ```dev-loop-gates
-周の base: 4e2d6a4b9a559bcdbe980a38249e31d63f2fea96
+周の base: c4141be467abbee16035d8427895b33e0bbf51b3
+関門: Verifier 1 e7a8a1bad961135fb825e205189a85a17ae219a7 反証=2
+関門: /code-review 1 e7a8a1bad961135fb825e205189a85a17ae219a7 指摘=9
 ```
 
 ## 既知の限界・決着済みの論点
