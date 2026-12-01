@@ -65,7 +65,7 @@ main へのマージで、プラグインの配布（marketplace）と GitHub Pa
 | 項目 | 書くもの |
 | --- | --- |
 | 旧 | 周の base `e3f2959779c983539884536274615a0c7a02f253` の木（`git archive` でリポジトリの外に取り出す） |
-| 新 | 実装のコミット（下の「関門の進捗」の Verifier 1 の終点）の木。回したのはコミット前の作業ツリーで、コミットとの差は無い（`git diff` で確かめる） |
+| 新 | `b7094186e79793e8daf03f104881e1ed3c9705a9`（実装のコミット。差分テストを回したのはコミットの直前の作業ツリーで、その後に変えたのは計画ファイルだけ） |
 | 入力の出どころ | 生成——`scripts/test-build-mock.py` の正本の試料（`base_files()`。名指さない案件。版 1・版 2）と、外部の profile を名指さない試料のうち一覧・タブ・描き方の差し替えを含むもの。`scripts/test-build-mock.py` の `CASES` の全 37 件（ページを書くもの 20 件）。案件の正本は 1 件ごとに 1 つだけ作り、旧と新を同じ正本に当てる（正本のコミットの SHA が旧と新で同じになるように） |
 | 正規化した項目 | 生成器の版の文字列（`screen-spec 0.17.0` / `screen-spec 0.17.1`）——版を上げるのはリポジトリの決まりで、ふるまいではない。出力の中の一時ディレクトリのパス（旧と新でプラグインの写しの場所が違う）。ほかはバイトのまま |
 | 結果 | 比べた 37 件・差分 0 件・一覧に無い差分 0 件（終了コード・標準出力と標準エラー・ページのバイト）。最初の版の差分テスト（旧と新で正本を別々に作った）は、正本のコミットの SHA が違って 19 件の差分になった——正本を共有する形に直した |
@@ -83,6 +83,9 @@ main へのマージで、プラグインの配布（marketplace）と GitHub Pa
 
 - 周の在り処: ブランチ `issue/1766-mock-list-part-display`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1766`・起点 `e3f29597`・base（`origin/main` = `refs/remotes/origin/HEAD`）`e3f2959779c983539884536274615a0c7a02f253`
 - 割り目（手順 4）: 割らない（cruise の周）
+- 1 パス目の起点（1 パス目の関門に渡した時点の HEAD）: `b7094186e79793e8daf03f104881e1ed3c9705a9`
+- Verifier 1 パス目: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1766-verifier-1-20261201T003503Z.md`（sonnet・`dev-loop:dev-loop-verifier`）
+- /code-review 1 パス目: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1766-code-review-1-20261201T003503Z.md`（high）
 - 直す線: 既定（出所: cruise の台帳の確かめた線）
 - 不在の線（出所: cruise #1632 の台帳の確かめた線）: 仕様の穴 = 推奨で決めて起票・マージ = 関門を通ればマージ・周の途中の課題 = 外に出す・マージ前の判断 = 推奨で決めて起票（後退・未達を含む）
 - 交絡を潰した手順: `--browser` の新しい 3 行は、直す前（周の base の `build-mock.py`）で 3 行とも NG、直した後で OK（同じ試料・同じ Chrome）。新しい行が試料の都合で緑になっていないことは、本体の 3 か所を 1 つずつ戻す陽性対照（`BROWSER_MUTATIONS` の #1766 の 3 件）がそれぞれの行を NG にすることで見た。差分テストは、旧と新で正本を別に作った最初の形が差分を出した（比較が鈍くないことの足場）。陽性対照（新に挙動の変更を入れて差分が出る）は Verifier が設計する
