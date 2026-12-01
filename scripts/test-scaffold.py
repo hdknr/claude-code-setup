@@ -4783,8 +4783,8 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("いまの指紋から画面の表を外す", "    loaded.fingerprint = review.fingerprint(rendered)\n",
      "    loaded.fingerprint = review.fingerprint({k: v for k, v in rendered.items() if not k.startswith(\"requirements/screens/\")})\n",
      "抜けた後: 変えなければ作る（陽性対照）"),
-    ("画面だけの反映先を前の版でも見る", ", screens_ref=design_gate)\n", ", screens_ref=True)\n", "画面だけの反映先: --upto の前の版の時点は止めない"),
-    ("画面だけの反映先を作業中の版でも見ない", ", screens_ref=design_gate)\n", ", screens_ref=False)\n", "画面だけの反映先: 作業中の版の全体は止める"),
+    ("画面だけの反映先を前の版でも見る", ", screens_ref=design_gate,\n", ", screens_ref=True,\n", "画面だけの反映先: --upto の前の版の時点は止めない"),
+    ("画面だけの反映先を作業中の版でも見ない", ", screens_ref=design_gate,\n", ", screens_ref=False,\n", "画面だけの反映先: 作業中の版の全体は止める"),
     ("抜けていないを通す", '    if last["結果"] != review.PASSED:\n', "    if False:\n", "記録: 最後の実行が抜けていない"),
     ("記録が無いのを通す", "    if not path.exists():\n        return 1, [", "    if False:\n        return 1, [", "記録: 記録が無い"),
     ("--check にも記録の関門を当てる", "    if not (args.check or args.red_check) and args.upto is None:\n",
@@ -6092,7 +6092,7 @@ def main() -> int:
         check("scaffold.py の BRANCHES が check-spec-exit.py の CALLER_BRANCHES を読んでいない（写しを持つ）",
               re.search(r"^BRANCHES = spec_exit\.CALLER_BRANCHES$", source, flags=re.MULTILINE) is not None)
         check("scaffold.py が前の版の時点（--upto）で呼ぶ側の分岐の揃いを見ている（凍結した版は直せない）",
-              "spec_exit.check(whole / QA_PATH, whole / SPEC_DIR, screen=False, callers=design_gate, screens_ref=design_gate)" in source)
+              "spec_exit.check(whole / QA_PATH, whole / SPEC_DIR, screen=False, callers=design_gate, screens_ref=design_gate," in source)
         exit_source = (SCRIPTS / "check-spec-exit.py").read_text(encoding="utf-8")
         exit_spec = importlib.util.spec_from_file_location("check_spec_exit_names", SCRIPTS / "check-spec-exit.py")
         exit_module = importlib.util.module_from_spec(exit_spec)
