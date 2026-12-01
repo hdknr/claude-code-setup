@@ -112,6 +112,8 @@
 - 2 パス目: Verifier（sonnet。報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/92f32129-5f93-4f09-88c6-166dc30236d7/scratchpad/gate-1793-verifier-2-20261201T102406Z.md`）と `/code-review`（high。報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/92f32129-5f93-4f09-88c6-166dc30236d7/scratchpad/gate-1793-code-review-2-20261201T102406Z.md`）を `e4db2996e0900a0bc645ea24b9509ddfcd8dc4db` に起こした
 - 2 パス目の指摘対応（狭いパス）の起点: `fefc2f0d0a9d963f026e079ad19cffe299b38bea`（指摘対応に入る前に書いた。最初に `e4db2996` と書いたが、その後に再開点だけのコミット `fefc2f0d` を足したので、指摘対応を始める直前の HEAD に書き直した——差は計画ファイルだけ）
 - 2 パス目の結果: Verifier 反証 0 件（読んだ指示ファイル 260 行——`wc -l` と一致。所見 1 件は反証ではない）、`/code-review`（high）指摘 7 件（CR2-1〜CR2-7）。どちらも報告のファイルに終わりの印つきで在った
+- 2 パス目の指摘対応（狭いパス）の終点: `dd5d8889f1403cc61f1b632d717c858316abcc0a`（コミットの直後に書いた）。差し戻し（2 パス目）: CR2-1〜CR2-4 を直した（CR2-4 は draw.io の無い試料で `render-diagrams.py` を走らせて確かめた——rc=2・最後の行はソースのパス）。残課題は CR2-5〜CR2-7
+- 狭いパス: Verifier（sonnet。報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/92f32129-5f93-4f09-88c6-166dc30236d7/scratchpad/gate-1793-narrow-1-20261201T104011Z.md`）を範囲 `fefc2f0d` → `dd5d8889` に起こした（起点から終点の間の `76387af7` は計画ファイルだけ）
 
 ## 既知の限界・決着済みの論点
 
