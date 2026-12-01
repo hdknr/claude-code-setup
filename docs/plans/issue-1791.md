@@ -65,7 +65,8 @@ CI の歯止めとそのテストの変更。main へのマージで次の PR �
   /code-review `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup--claude-worktrees-issue-1791/86c288fe-4671-4541-92f2-5a03c0c2bc3c/scratchpad/gate-1791-code-review-2-20261201T060313Z.md`。
   **結果: Verifier 反証 0 件**（所見 1 件——重複キーの試料は単独では判別が弱い。反証ではない）、**/code-review 指摘 3 件（すべて nit）**。採否は下の表——直す 0 件
 - 2 パス目の指摘対応: なし（直す行 0 件）→ **狭いパス: 該当なし**
-- 外部レビュー: PR を作った後に `external-reviews.py` で見る
+- 外部レビュー: 該当なし（`.claude/dev-loop.md` に `外部レビュー:` の宣言が無い。`external-reviews.py` が 3）
+- PR #1796。PR 側の CI は全部 pass（21 pass・1 skipping）
 - 交絡を潰した手順: 実験なし
 
 ```dev-loop-gates
