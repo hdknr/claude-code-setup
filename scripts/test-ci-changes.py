@@ -138,7 +138,8 @@ def contract(source: str, root: Path) -> list[tuple[str, bool]]:
          all(d("pull_request", [p])[0] is False for p in
              ("scripts/check-all.py", ".github/workflows/plugins.yml", "CLAUDE.md", "plugins/new-plugin/x", ".claude-plugin/other.json"))),
         ("前方一致はパスの区切りで切る（plugins/orca-x/・docs という名前のファイル・docsx/）",
-         all(d("pull_request", [p])[0] is False for p in ("plugins/orca-x/a", "docs", "docsx/a", "scripts/test-tab-match.py.bak"))),
+         all(d("pull_request", [p])[0] is False for p in ("plugins/orca-x/a", "docs", "docsx/a", "scripts/test-tab-match.py.bak",
+                                                          " docs/evil.py", " plugins/orca/x"))),
         ("pull_request 以外のイベントは全部回す",
          all(d(e, ["docs/a.md"])[0] is False for e in ("push", "", "workflow_dispatch"))),
         ("差分が取れない・空なら全部回す", d("pull_request", None)[0] is False and d("pull_request", [])[0] is False
@@ -286,6 +287,9 @@ MUTANTS = {
     "前方一致をパスの区切りで切らない": ("            if path.startswith(p):", '            if path.startswith(p.rstrip("/")):'),
     "audit が当たりを数えない": ("                        hits.setdefault(name, set()).add(d)", "                        pass"),
     "audit が記録の無いことを見ない": ("    if not seen:\n", "    if False:\n"),
+    "差分のパスの前後の空白を外す": (
+        "（頭に空白のある最上位のディレクトリ）は表に無いパス（#1785 の 2 パス目）\n",
+        "（頭に空白のある最上位のディレクトリ）は表に無いパス（#1785 の 2 パス目）\n    path = path.strip()\n"),
     "audit が前の形の記録も読む": (
         '        if not entry.is_dir() or entry.name not in scripts:\n            continue\n        name = entry.name\n'
         '        for f in (q for q in entry.iterdir() if q.is_file() and q.suffix == ".json"):',

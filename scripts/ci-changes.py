@@ -39,6 +39,7 @@
 - `pull_request` 以外のイベントは `skip=false`
 - 差分が取れない・空なら `skip=false`
 - `GITHUB_OUTPUT` があれば、どの場合も `skip=` の行を 1 行書く
+- 差分のパスの前後の空白を外さない（` docs/x` は表に無いパス）
 - 前方一致はパスの区切りで切る（`plugins/orca-x/` は `plugins/orca/` に当たらない。`docs` という名前のファイルは `docs/` に当たらない）
 - `audit` は条件つきのジョブのスクリプトだけを見て、軽いパスを読んだものを名指して 1、記録が無ければ 3
 - `audit` は今の形の記録（`<名前>/*.json`）だけを読み、前の形（`<名前>.json`。`check-all.py` が読まない）を数えない
@@ -74,7 +75,7 @@ NAME_RE = re.compile(r"scripts/([A-Za-z0-9_.-]+\.py)")
 
 
 def is_light(path: str) -> bool:
-    path = path.strip()
+    # **前後の空白を外さない**——` docs/x`（頭に空白のある最上位のディレクトリ）は表に無いパス（#1785 の 2 パス目）
     for p in LIGHT:
         if p.endswith("/"):
             if path.startswith(p):

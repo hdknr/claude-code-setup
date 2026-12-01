@@ -80,7 +80,9 @@ CI 定義の変更。main へのマージで次の PR から効く。プラグ�
   起点 `d34050c2`、base `origin/main` = `d34050c2188a4020ddcc2ac124be8c1f30824240`
 - 関門: 1 パス目 Verifier（`8623285d`）反証 2 件・/code-review（`8623285d`）指摘 8 件。1 パス目の指摘対応の起点: `8623285d`。
   報告: Verifier は返事のみ（報告のファイルはガードに拒否されて書けなかったと本人が報告）、/code-review は `scratchpad/code-review-1.md`
-- 1 パス目の指摘対応: 直す 5 件を直した（下の採否の表）。次は手順 5 の当て直しと /code-review 2 パス目（両方残っている）
+- 1 パス目の指摘対応: 直す 5 件を直した（下の採否の表）。成果物 `a842f4c0`
+- 2 パス目: Verifier（`a842f4c0`）反証 2 件・/code-review（`a842f4c0`）指摘 7 件。報告は `scratchpad/verifier-2.md`・`code-review-2.md`
+- 2 パス目の指摘対応の起点（狭いパス）: `a842f4c0`。直す 3 件（下の 2 パス目の採否の表）。次は狭いパス（Verifier 1 回）
 - 実装の後の割り目: 利用者が不在（直前の AskUserQuestion が 300 秒応答なし）のため訊かずに続けた。2 パス目の前の割り目も同じ理由で訊かない
 - 交絡を潰した手順: 実験なし（トレースの記録は観測で、主張は「記録のある範囲で外を読まない」まで）
 
@@ -88,13 +90,15 @@ CI 定義の変更。main へのマージで次の PR から効く。プラグ�
 周の base: d34050c2188a4020ddcc2ac124be8c1f30824240
 関門: Verifier 1 8623285d 反証=2
 関門: /code-review 1 8623285d 指摘=8
+関門: Verifier 2 a842f4c0 反証=2
+関門: /code-review 2 a842f4c0 指摘=7
 ```
 
 ## 既知の限界・決着済みの論点
 
 - 静的の歯止め（受入基準 5）は名前の字句しか見ない（プラグインは名前、`scripts/` のファイルは文字列のパスの形）。`docs/` と `marketplace.json` は試料の名前として重いテストに現れるので静的には見ない——`audit` のトレースが見る。トレースは CI に無いので手元でだけ効く
 - `merge-pr.py` の `SKIPPED` を通過と読む扱いは変えない（決まった形の skip は意図した通過）
-- 分類のジョブの `uses:` のステップが出力ファイルに書く形は `gated_runs` が見ない（`classifier_shape` の docstring の「守らないもの」）
+- 分類のジョブの `actions/checkout` 自身の振る舞いは `gated_runs` が見ない（`classifier_shape` の docstring の「守らないもの」）
 - `check-all.py` の docstring の「取りこぼしの砦は PR 側の CI」は、軽いパスだけの PR では重いジョブが走らないことを添えた。軽いパスは重いジョブのテストが読まないものなので、手元のキャッシュと CI の skip は同じ前提（入力が変わっていない）に乗る
 
 ### 1 パス目の採否の表
@@ -112,5 +116,17 @@ CI 定義の変更。main へのマージで次の PR から効く。プラグ�
 | CR7: `CLAUDE.md` が `LIGHT` の一覧を写している | 示せる（`CLAUDE.md` の該当行） | 無し | 残課題 |
 | CR8: コミットに `Fixes #1785` が無い | 示せる | 無し | 残課題（PR の本文に `Fixes #1785` を書く。コードは変えない） |
 | V-2: 計画の「77 本」と audit の「83 本」 | 示せる | 無し | 残課題（計画の記述は直した。関門は計画を検査しない） |
+
+### 2 パス目の採否の表
+
+| 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
+| --- | --- | --- | --- |
+| V2-R1 / CR2-1: 写しの行を `outputs:` の外（おとり）に置き `outputs:` を固定値にしても緑 | 示せる（両関門が文字列を差し替えた `gated_runs` で無条件のまま、おとり無しの対照は赤） | 6 | 直す（`outputs:` の直後の 1 行だけが写し・`skip:` の鍵は 1 本） |
+| V2-R2 / CR2-2: `shell:`・step の `env:`・`working-directory:`・`container:`・最上位の `defaults:`・`env:` で走るものを変えても緑 | 示せる（両関門が `--part registry` rc=0 を確かめた。Actions で skip=true が出るかは未確認） | 6 | 直す（分類のジョブの鍵の許可リスト・`uses:` は checkout だけ・最上位の `env:`・`defaults:` があれば認めない） |
+| CR2-7: `is_light` が `strip()` するので ` docs/evil.py` が軽い | 示せる（`decide` に渡すと skip=true） | 2 | 直す（`strip()` を外す・契約と変異） |
+| CR2-3: audit が記録の `format` の値を見ない | 示せない（いま format 2 だけ） | 無し | 残課題 |
+| CR2-4: `gated_scripts` が `run: |` のブロックの本文を数えない | 示せない（該当の 2 本は別の行でも走る） | 無し | 残課題 |
+| CR2-5: `gated_runs` の docstring の「値を読まない」が `classified_skip` と食い違う | 示せる（docstring の行） | 無し | 残課題 |
+| CR2-6: `static_guard` が `scripts/` に無いファイルを黙って飛ばす | 示せない（該当 0 件） | 無し | 残課題 |
 
 - この周の起票: 0 件（起票候補なし）
