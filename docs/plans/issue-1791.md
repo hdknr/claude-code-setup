@@ -56,11 +56,15 @@ CI の歯止めとそのテストの変更。main へのマージで次の PR �
 - 1 パス目（2026-12-01 再開）: Verifier（`dev-loop:dev-loop-verifier`・sonnet）の報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup--claude-worktrees-issue-1791/86c288fe-4671-4541-92f2-5a03c0c2bc3c/scratchpad/gate-1791-verifier-1-20261201T050830Z.md`、
   /code-review の報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup--claude-worktrees-issue-1791/86c288fe-4671-4541-92f2-5a03c0c2bc3c/scratchpad/gate-1791-code-review-1-20261201T050830Z.md`。
   **結果: Verifier 反証 0 件**（報告のファイルは短い版——体の heredoc がガードに拒まれ、全文は返事で届いた）、**/code-review 指摘 8 件（すべて nit）**。採否は下の表——直す 1 件（CR1-3）
-- 1 パス目の指摘対応: `outputs:` の `skip:` を 2 本並べた試料を足した（CR1-3）。陽性対照: 2 つの確かめ（`skip:` の鍵の数・`outputs:` の子が 1 行か）を両方外した版でだけ受理され、元の版・片方だけ外した版では断る（scratchpad の `pc5.py` で確かめた）
+- 1 パス目の指摘対応: `outputs:` の `skip:` を 2 本並べた試料を足した（CR1-3）。陽性対照: 2 つの確かめ（`skip:` の鍵の数・`outputs:` の子が 1 行か）を両方外した版でだけ受理され、元の版・片方だけ外した版では断る（scratchpad の `pc5.py` で確かめた）。コミット `65dc8a0a`。`check-all.py` 緑（19/121 本を回し失敗 0、102 本 CACHED）
+- 1 パス目の指摘対応の差分（起点 `58e093c3` から、計画ファイルを除く）: 0 行でない（`scripts/test-check-all.py` に試料 1 件）→ 2 パス目を回す
+- 次: 2 パス目——手順 5 の当て直し（Verifier 2）と `/code-review` 2 パス目の両方。2 パス目の指摘対応の起点（狭いパスの起点）: 2 パス目の関門に渡す時点の HEAD を、渡す前にここへ書く
 - 交絡を潰した手順: 実験なし
 
 ```dev-loop-gates
 周の base: 8f8db89fb0315c6985d662591d6042364bff039e
+関門: Verifier 1 13e90245 反証=0
+関門: /code-review 1 13e90245 指摘=8
 ```
 
 ## 既知の限界・決着済みの論点
