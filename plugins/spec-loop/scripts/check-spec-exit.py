@@ -17,6 +17,7 @@ spec-review はその記録に置いた前提（未決定のことを含む）�
 同梱の `screen-gate.py` の `check` を当て（`--upto`・`--screen-spec` もそのまま渡す）、**1 は条件 1 を満たさない（1）、2・4（判定していない・
 screen-spec が無いなどで止めた）は条件 1 を判定していない（2）**。画面の表が無ければ何も足さない（出力も変えない）。
 **`--docs` を渡さずに、仕様のディレクトリの親（重ねた全体の根）に画面の表があれば 2**——画面の関門を判定していない。
+`--docs` は図の書き出しの鮮度（#1794。下）にも使う——画面の表が無くても、`docs` の下に図があれば出力が変わる。
 画面の表とは何か・screen-spec の見つけ方・終了コードの読み替えは `screen-gate.py` の docstring を正とする。
 **`--docs` の `docs` と、引数の Q&A 表・仕様のディレクトリが同じ正本から重ねたものかは見ない**（スキルは同じ `docs` から重ねた直後に呼ぶ）。
 **条件 2〜5 はこのスクリプトでは判定しない**——判定役の報告で決まる（`spec-review` の本文）。
@@ -33,10 +34,10 @@ screen-spec が無いなどで止めた）は条件 1 を判定していない�
   仕様に入れる性質（受け付ける条件・検索の当て方・権限・同時の操作）が残りうる。spec-review の Planner が確かめて、仕様を直して `反映先` に `spec/` の場所を足すか、
   `反映先` に `（画面だけで足りる: <理由>）` を書く（`references/qa-csv.md` の `反映先`・`references/spec-exit.md` の「条件 1 を確かめる」）。共有の表と内部の表の両方に当てる。
   **パスを書かずに画面を指した `反映先`（`画面 S-01 の項目表`）は数えない**。`check(screens_only=False)` は見ない（`scaffold.py` の前の版の時点の `--upto`——凍結した版は直せない）。
-- **反映した状態の行の `反映先` が指すパスが、重ねた全体（仕様のディレクトリの親）に無ければ 1**（#1794）——`反映先` の文字列から、重ねた全体の根の直下のディレクトリ
-  （`REF_ROOTS`: `shared`・`requirements`・`spec`・`feasibility`・`proposal`）の名前で始まるパスを読み（前に `docs/v2/` のような版の場所を付けてよい。英数字・`_`・`.`・`/`・`-`
-  の後ろに続くもの——`screen-spec/`・`../spec/`——は読まない。パスは空白・句読点・括弧・引用符・`#` の手前まで。末尾の `.` は外す）、`/` で終わればディレクトリ、ほかはファイルかディレクトリが
-  在るかを見る。無いパスを行の番号と一緒に全部名指しする。共有の表と内部の表の両方に当てる。パスを書かない `反映先`（`決定表 4 行目`・`—`）は数えない。
+- **反映した状態の行の `反映先` が指すパスが、重ねた全体（仕様のディレクトリの親）に無ければ 1**（#1794）——`反映先` の文字列から、重ねた全体に入る置き場所
+  （`REF_ROOTS`。`merge-versions.py` の `AREAS`: `shared`・`requirements`・`spec`）の名前で始まるパスを読み（前置きの `./`・版の場所 `v2/`・`docs/v2/`・正本のディレクトリの名前 `docs/` は外して読む。
+  `feasibility/`・`proposal/` の下と、英数字・`_`・`.`・`/`・`-` の後ろに続くもの——`screen-spec/`・`../` で始まる相対パス——は読まない。パスは空白・句読点・括弧・引用符・`#` の手前まで。末尾の `.` は外す）、
+  綴りのとおりに（`merge-versions.py` の `exact`。大文字小文字を区別しない FS でも同じ答え）、`/` で終わればディレクトリ、ほかはファイルかディレクトリが在るかを見る。無いパスを行の番号と一緒に全部名指しする。共有の表と内部の表の両方に当てる。パスを書かない `反映先`（`決定表 4 行目`・`—`）は数えない。
   決まりの原本は `references/spec-exit.md` の「反映先の実在」。`check(targets=False)` は見ない（`scaffold.py` の関門——下の表）。
 - **`--docs` を渡したら、図の書き出し（`.drawio`・`.bpmn` の隣の `.svg`）が今のソースのものでなければ 1**（#1794）——判定は `render-diagrams.py --check` と同じ関数
   （`find_sources`・`clashing`・`stale`。読み込む——写さない）で、`docs` の下を全部見る（`--upto` に依らない）。**描画系（draw.io・Node・Chrome）は起動しない。**
@@ -93,7 +94,7 @@ screen-spec が無いなどで止めた）は条件 1 を判定していない�
 | **4 つの形の外の「呼ぶ側の分岐」**（「呼ぶ側の分岐は次のとおり」のような本文・見出しの後ろに字が続く `呼ぶ側の分岐（受注）`）と、**`.md` 以外のファイルの行** | 行の形の決まり（`references/spec-exit.md`）の外は行と読まない——読まない行は揃いを見ない |
 | **分岐の項目の文の中身**（見せるものが仕様として足りるか・「該当なし」に理由があるか） | 触れているか（`:` の後ろに文があるか）だけを見る。中身は条件 2 の判定役が見る |
 | **4 字下げのコードブロックと HTML コメントの中の行** | フェンスのコードブロックの中だけを外す（テストケースの番号と同じ）。中の行も読んでしまう |
-| **`反映先` のパスの後ろに空白も句読点も置かずに続けた文**（`spec/order.mdの検索`）・**グロブ**（`spec/*.md`）・**`REF_ROOTS` の外で始まるパス**（`docs/` の外の相対パス・`../spec/x.md`）と、**パスが指すファイルの中の場所**（`spec/order.md 3 節` の節・`#` の後ろ） | パスと文の区切りは決めていない。続けた文とグロブはパスの一部と読み、無いと名指しする（止める側）。根の外と場所は読まない——場所が今もあるかは判定役（Red Team の「文書どうしの定義」）が見る |
+| **`反映先` のパスの後ろに空白も句読点も置かずに続けた文**（`spec/order.mdの検索`）・**グロブ**（`spec/*.md`）・**`REF_ROOTS` の外で始まるパス**（`feasibility/`・`proposal/`——版ごとのもので重ねた全体に入らない——と、`../` で始まる相対パス・絶対パス）と、**パスが指すファイルの中の場所**（`spec/order.md 3 節` の節・`#` の後ろ） | パスと文の区切りは決めていない。続けた文とグロブはパスの一部と読み、無いと名指しする（止める側）。根の外と場所は読まない——場所が今もあるかは判定役（Red Team の「文書どうしの定義」）が見る |
 | **`scaffold.py` の関門での `反映先` のパスの実在と図の書き出しの鮮度**（`check(targets=False, diagrams=False)`） | scaffold は重ねた全体を一時ディレクトリに作り、正本の `docs` を渡さない。抜けた後の要求・共有の表の変更は、仕様レビューの記録の入力の指紋（`check-review-record.py` の `fingerprint`。#1707）で止まる。抜けた後に `spec/` だけ消したファイルは見ない |
 | **`--docs` の外の図**と、**図の書き出しの見た目・2 ページ目から先** | `render-diagrams.py --check` と同じ範囲と限界（そちらの docstring を正とする）。印だけ手で書き換えた書き出しは見えない |
 | **パスを書かずに画面を指した `反映先`**（`画面 S-01 の項目表`）・**印を書いた行の理由が正しいか**・**`反映先` が指す `spec/` の場所に本当に性質があるか** | `反映先` は自由文。パス `requirements/screens/` と `spec/` と印の文字列だけを見る。中身は spec-review の Planner と判定役（Red Team の「文書どうしの定義」）が見る（#1707） |
@@ -120,11 +121,6 @@ FIGURE_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".ico")
 SCREENS_REF = "requirements/screens/"
 SPEC_REF = re.compile(r"(?<![A-Za-z0-9_-])spec/")
 SCREENS_ONLY = "画面だけで足りる"
-# 反映先のパスと読む根（#1794）——`references/spec-exit.md` の「反映先の実在」の写し（`scripts/test-check-spec-exit.py` が突き合わせる）。
-# 重ねた全体の根の直下のディレクトリの名前で始まるパスだけを読む（前に `docs/v<n>/` のような版の場所を付けてよい）。パスは空白・句読点・括弧・引用符・`#` の手前まで
-REF_ROOTS = ("shared", "requirements", "spec", "feasibility", "proposal")
-REF_PATH = re.compile(r"(?<![A-Za-z0-9_./-])(?:[A-Za-z0-9_.-]+/v[1-9][0-9]*/)?((?:" + "|".join(REF_ROOTS)
-                      + r")/[^\s、。・，,；;：:()（）「」『』【】\[\]<>|\"'`#]*)")
 
 
 def _load(name: str, filename: str):
@@ -139,6 +135,13 @@ pptx = _load("qa_to_pptx", "qa-to-pptx.py")
 versions = _load("merge_versions", "merge-versions.py")
 # 画面の関門（#1097。screen-spec は読み込まない——子のプロセスで呼ぶ）
 screens = _load("screen_gate", "screen-gate.py")
+# 反映先のパスと読む根（#1794）——重ねた全体に入る置き場所（`merge-versions.py` の `AREAS`。読む——写さない。`feasibility/`・`proposal/` は重ねない）。
+# 根の名前で始まるパスを読む。前置きの `./`・版の場所（`v<n>/`・`docs/v<n>/`）・正本のディレクトリの名前（`docs/`）は外して読む（`feasibility/`・`proposal/` の下は読まない）。
+# パスは空白・句読点・括弧・引用符・`#` の手前まで。決まりは `references/spec-exit.md` の「反映先の実在」（`scripts/test-check-spec-exit.py` が突き合わせる）
+REF_ROOTS = tuple(versions.AREAS)
+REF_PATH = re.compile(r"(?<![A-Za-z0-9_./-])(?:\./)*(?:[A-Za-z0-9_.-]+/v[1-9][0-9]*/|(?!feasibility/|proposal/)[A-Za-z0-9_-]+/(?=(?:"
+                      + "|".join(REF_ROOTS) + r")/))?((?:" + "|".join(REF_ROOTS)
+                      + r")/[^\s、。・，,；;：:()（）「」『』【】\[\]<>|\"'`#]*)")
 # 図の書き出しの鮮度（#1794）。判定は `render-diagrams.py --check` と同じ関数（`find_sources`・`clashing`・`stale`）を読む——写さない。描画系は起動しない
 render = _load("render_diagrams", "render-diagrams.py")
 
@@ -737,13 +740,14 @@ def diagram_gate(spec_dir: Path, docs: Path | None) -> tuple[int, list[str]]:
 
 def missing_targets(row: dict[str, str], merged: Path) -> list[str]:
     """反映した行の `反映先` が指すパス（`REF_PATH`）のうち、重ねた全体（`merged`）に無いもの（#1794）。
+    綴りのとおりに在るかを `merge-versions.py` の `exact` で見る（大文字小文字を区別しないファイルシステムでも同じ答え）。
     `/` で終わるパスはディレクトリ、ほかはファイルかディレクトリ。`..` を含むパスは重ねた全体の外を指すので無いと数える。"""
     missing = []
     for found in REF_PATH.finditer(row["反映先"]):
         target = found.group(1).rstrip(".")
         parts = target.rstrip("/").split("/")
-        path = merged.joinpath(*parts)
-        if ".." in parts or not (path.is_dir() if target.endswith("/") else path.exists()):
+        path = versions.exact(merged, "/".join(parts))
+        if ".." in parts or path is None or (target.endswith("/") and not path.is_dir()):
             missing.append(target)
     return missing
 

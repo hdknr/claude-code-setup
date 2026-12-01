@@ -81,7 +81,7 @@
 | A1 | ソースを直して書き出していない drawio がある正本で `check-spec-exit.py` が 1 になり図を名指し、書き出し直すと 0（陽性対照） | `test-check-spec-exit.py` の図の試料（偽の draw.io で `render-diagrams.py` を走らせて書き出し直す）と変異 |
 | A2 | `反映先` が実在しないファイルを指す反映した行で 1、行の番号と指し先を名指す | 同じテストの試料と変異 |
 | A3 | `spec-exit.md` の条件 2 の表と「文書どうしの定義」の節に広げた対象が書いてあり、本体の定数と `references/` の一致を見るテストが通る | 同じテストの突き合わせ（陽性対照つき）・関門が読む |
-| A4 | `test-check-spec-exit.py` に上の試料と変異を足す | テストの出力（試料 303 件・変異 248 件） |
+| A4 | `test-check-spec-exit.py` に上の試料と変異を足す | テストの出力（試料 308 件・変異 253 件。1 パス目の前は 303 件・248 件） |
 | A5 | spec-loop の版を上げ、`check-all.py` が通る | `check-plugin-versions.py`・`check-all.py`（run-serial 越し） |
 | A6 | 今までの判定と `render-diagrams.py`・scaffold の振る舞いを変えない（I6） | `test-check-spec-exit.py`・`test-render-diagrams.py`・`test-scaffold*.py`・`test-screen-gate.py`（check-all） |
 | A7 | 足した文とコードが述べる事実が正しい（指した節・スクリプトの関数・置き場所が実物と合う） | 関門が実物で確かめる |
@@ -117,6 +117,17 @@
 | `--docs` を渡さない CLI で図があるとき | 2（判定していない） | 画面の関門（#1097）と同じ形。見ていないものを 0 にしない |
 | scaffold の関門に新しい 2 つを当てるか | 当てない（`targets=False, diagrams=False`） | scaffold は重ね合わせた全体を一時ディレクトリに作り `docs` を渡さない。抜けた後の要求・共有の表の変更は入力の指紋（#1707）で止まる。Issue は条件 1 のスクリプトと `spec-exit.md` を範囲にしている |
 | `反映先` のパスの区切り | 空白・句読点（`、`・`。`・`・` など）・括弧・引用符・`#` の手前まで。続けた文・グロブは無いと名指す（止める側） | `反映先` は自由文で区切りの決まりが無い。止める側に倒し、`spec-exit.md` に「区切る」と書いた |
-| 読むパスの根 | `shared`・`requirements`・`spec`・`feasibility`・`proposal`（`tree.md` の版の中の直下のディレクトリ） | `removed.csv` は版の外の扱いで反映先にならない。`docs/v<n>/` の前置きは重ね合わせた全体で探す |
+| 読むパスの根 | `shared`・`requirements`・`spec`（`merge-versions.py` の `AREAS` を読む）。前置きの `./`・`v<n>/`・`docs/v<n>/`・`docs/` は外す。`feasibility/`・`proposal/` は読まない（1 パス目の CR1-1 で直した） | 重ね合わせた全体に入るのは `AREAS` だけ（`versions.md` の「重ねるもの」）。最初に `feasibility`・`proposal` も入れたのは、`tree.md` の版の直下のディレクトリを数えた誤り |
 | 凍結した版の古い書き出しが名指されたとき | 止まって利用者に確かめる（移行の節） | `--docs` は版を全部見るので、作業中の版に置き直しても消えない。凍結した版を直すと `check-frozen.py` が止める。`render-diagrams.py --check` も同じ範囲で、利用者の CI が回していれば起きない |
-| `red-team.md` と spec-review の渡し文を直すか | 直さない | #1793 が広げた材料を渡し、`red-team.md` は「見る範囲は `spec-exit.md` の『文書どうしの定義』を正とする」と指す。この周で原本を広げて揃う |
+| `red-team.md` と spec-review の渡し文を直すか（判定役の材料） | 直さない | #1793 が広げた材料を渡し、`red-team.md` は「見る範囲は `spec-exit.md` の『文書どうしの定義』を正とする」と指す。この周で原本を広げて揃う |
+
+### 採否の表（1 パス目）
+
+| # | 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
+| --- | --- | --- | --- | --- |
+| CR1-1 | `REF_ROOTS` に `feasibility`・`proposal` を入れたが、重ね合わせた全体には `merge-versions.py` の `AREAS`（shared・requirements・spec）しか入らないので、見積り・提案書を指す反映した行が在っても必ず止まる。決着済みの論点「読むパスの根」の理由も誤り | 示せる——`versions.md` 112 行（`feasibility/`・`proposal/` は重ねない・出力にも入らない）と `merge-versions.py` 109 行の `AREAS`。/code-review が試料で exit=1 を実測 | I2・A7 | 直す（`REF_ROOTS` を `merge-versions.py` の `AREAS` から読む。`feasibility/`・`proposal/` で始まるパスは読まない） |
+| CR1-2 | autopilot は「抜けていない」とき Q&A の行でしか止まりを決めず、図の鮮度・反映先で条件 1 が止まっても周を回し続ける | 示せない（autopilot を走らせていない。文言からの帰結。未決定の印・番号の重複など Q&A に依らない条件 1 の止まり方はこの周の前からある形） | 無し | 残課題 |
+| CR1-3 | spec-review の手順 6・`spec-exit.md` の「条件 1 を確かめる」・本体の docstring が「`--docs` は画面の関門のため・画面の表が無ければ出力は変わらない」と言い、図の鮮度を入れたことと食い違う | 示せる——画面の表の無い正本で古い図があると `--docs` ありで 1・なしで 2（この周の図の試料「--docs が無くて重ねた全体に図がある」と「ソースを直して書き出していない図」） | A7 | 直す |
+| CR1-4 | 版の場所を書き違えた反映先（`docs/spec/missing.md`・`./docs/v1/spec/gone.md`・`v1/spec/nope.md`）が読まれず黙って 0 | 示せる——/code-review が exit=0 を実測 | I2 | 直す（`./` の前置き・`v<n>/`・`<名前>/v<n>/`・`<名前>/<根>/`（`feasibility`・`proposal` を除く）を前置きとして読む） |
+| CR1-5 | 在るかを `exists()` で見るので、大文字小文字を区別しない macOS と Linux で結果が割れる（`spec/Order.md`） | 示せる——macOS で `spec/order.md` だけ在る重ねた全体に `spec/Order.md` が通る | I2 | 直す（`merge-versions.py` の `exact` で綴りどおりに確かめる） |
+| V1 所見 | `spec/a.md→spec/b.md`・末尾の `?`・`!` はパスの一部と読み、無いと名指す | —（止める側） | 無し | 決着済み（区切りの論点） |
