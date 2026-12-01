@@ -29,7 +29,7 @@
 部品の無い項目に種類の部品の色が出ること（部品の無い種類は汎用のまま）、表に無い部品で描画キットの誤りの要素が見えること、遷移と入力のふるまいが変わらないこと、
 キットを変えたモックで色が変わることを見る。部品のある一覧の列の見出しが表のセルのまま（計算した `display` と、見出しごとの x 座標・幅が同じ列の td と同じ）、
 表に無い部品の一覧の列の誤りの要素が見出しのセルの中に入って見出しの行の子が th だけのまま、部品のある一覧の包みが `display: block` のこと、
-描き方の差し替え（S-007）が作る td でも同じこと（部品のある td が表のセルのまま・表に無い部品の td の誤りの要素がセルの中）も見る（#1766）。本体を壊したモックで NG になる陽性対照も回す。道具が無ければ 3 で終わる（回せなかったことを緑にしない）。
+描き方の差し替え（S-007）が作る td でも同じこと（部品のある td・部品のある一覧の `data-list` を持つ td が表のセルのまま・表に無い部品の td の誤りの要素がセルの中）も見る（#1766）。本体を壊したモックで NG になる陽性対照も回す。道具が無ければ 3 で終わる（回せなかったことを緑にしない）。
 
 **このテストは実環境を触らない。** 試料はすべて一時ディレクトリに書き、`HOME` を一時ディレクトリにし、`CLAUDE_CONFIG_DIR`・`SCREEN_SPEC_SPEC_LOOP`・`SPEC_PROFILE_CLONE` を外す。
 
@@ -158,12 +158,14 @@ def with_parts(text: str) -> str:
 
 
 # 描き方の差し替え（S-007）が作る表（#1766 の 1 パス目 CR-1）——data-item を持つ td に部品（I-011 = TextField）と表に無い部品（I-012 = Nope）。
+# 3 つ目のセルには部品のある一覧（I-015 = TextField）の data-list を付ける（#1766 の 2 パス目 CR-1）。
 # 汎用の描き方の一覧の本体の td は data-item を持たないので、td に部品を移すのはこの経路だけ。
 # S-008 の描き方は test-build-mock.py の make_repo がコミットの後に書き直すので、ほかの画面（S-006 のタブ S-007）に置く
 TD_TABLE = """var table = document.createElement("table");
 table.className = "custom-cells";
 var top = table.insertRow();
 ["I-011", "I-012", ""].forEach(function (n) { var c = top.insertCell(); if (n) c.setAttribute("data-item", n); c.textContent = n || "後ろの列"; });
+top.cells[2].setAttribute("data-list", "I-015");  // 部品のある一覧の番号を持つセル——包みの規則（block）が当たらず表のセルのまま（#1766 の 2 パス目 CR-1）
 var below = table.insertRow();
 ["一", "二", "三"].forEach(function (t) { below.insertCell().textContent = t; });
 ctx.root.appendChild(table);
@@ -474,7 +476,7 @@ REFERENCE_MUTATIONS = [
     ("design-system.md", "| 大域の名前 | `DesignSystemKit` |", "| 大域の名前 | `Kit` |"),
     ("mock.md", "| 見出しの注記（デザインシステムで描いたとき） | `見た目は<出どころ>のもの", "| 見出しの注記（デザインシステムで描いたとき） | `見た目は<出どころ>の"),
     ("spec-scope.md", "「見た目は<出どころ>のもの（見た目の指摘はそちらへ）。確かめるのは項目・操作・遷移」", "「見た目は<出どころ>のもの」"),
-    ("mock.md", "`#stage [data-list].ds-part { display: block; }`", "`#stage [data-list].ds-part { display: inline; }`"),
+    ("mock.md", "`#stage [data-list].ds-part:not(th):not(td) { display: block; }`", "`#stage [data-list].ds-part:not(th):not(td) { display: inline; }`"),
 ]
 
 
@@ -792,7 +794,8 @@ BROWSER_MUTATIONS = [
     ("部品の印を移さない", '    node.className = (node.className ? node.className + " " : "") + "ds-part";\n', "", "部品の ID（CMP-002）の入力"),
     ("誤りの要素を見せない", "      else node.parentNode.insertBefore(part, node);\n", "", "表に無い部品（Nope）の項目 I-060"),
     ("一覧の見出しを表のセルに戻さない（#1766）", "#stage th.ds-part, #stage td.ds-part { display: table-cell; }", "", "I-011 の見出しが表のセル"),
-    ("一覧の包みを block に戻さない（#1766）", "#stage [data-list].ds-part { display: block; }", "", "包みが部品の印のまま display: block"),
+    ("一覧の包みを block に戻さない（#1766）", "#stage [data-list].ds-part:not(th):not(td) { display: block; }", "", "包みが部品の印のまま display: block"),
+    ("包みの規則を表のセルにも当てる（#1766 の 2 パス目 CR-1）", "#stage [data-list].ds-part:not(th):not(td) {", "#stage [data-list].ds-part {", "td（S-007 の I-011）"),
     ("表のセルの誤りの要素をセルの前に出す（#1766）", "node.insertBefore(part, node.firstChild)", "node.parentNode.insertBefore(part, node)", "一覧の列 I-012"),
     ("td の誤りの要素をセルの前に出す（#1766 の 1 パス目 CR-1）", 'node.tagName === "TH" || node.tagName === "TD"', 'node.tagName === "TH"', "td（S-007 の I-012）"),
     ("td を表のセルに戻さない（#1766 の 1 パス目 CR-1）", "#stage th.ds-part, #stage td.ds-part {", "#stage th.ds-part {", "td（S-007 の I-011）"),

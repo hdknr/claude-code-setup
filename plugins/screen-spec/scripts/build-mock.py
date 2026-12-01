@@ -1287,9 +1287,10 @@ DESIGN_APP = r"""
 
 
 # デザインシステムで描くときだけ足す CSS（#1766）——描画キットの `.ds-part { display: inline-block }` は、部品の印を移した表のセル（一覧の列の見出し）を
-# 表のセルとして並ばなくし、一覧の包みを縮める。`#stage` を前に付けた詳細度でキットの `.ds-part` に勝つ。名指さない案件には置かない（前と同じバイト）
+# 表のセルとして並ばなくし、一覧の包みを縮める。`#stage` を前に付けた詳細度でキットの `.ds-part` に勝つ。包みの規則は th・td に当てない
+# （描き方の差し替えがセルに data-list を付けても表のセルのまま——詳細度は包みの規則のほうが高い。#1766 の 2 パス目 CR-1）。名指さない案件には置かない（前と同じバイト）
 DESIGN_STYLE = ("#stage th.ds-part, #stage td.ds-part { display: table-cell; }\n"
-                "#stage [data-list].ds-part { display: block; }")
+                "#stage [data-list].ds-part:not(th):not(td) { display: block; }")
 
 
 def render_html(number: int, data: dict, renderers: dict[str, str], kit: Kit | None = None) -> str:
