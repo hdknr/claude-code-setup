@@ -111,6 +111,8 @@
 - 1 パス目の結果: Verifier 反証 0 件（読んだ指示ファイル 197 行——`wc -l` と一致。所見 1 件は決着済みの区切りの範囲。`test-scaffold*`・`test-screen-gate`・check-all は親の check-all と重なって走らせていない）、`/code-review`（high）指摘 5 件（CR1-1〜CR1-5）。どちらも報告のファイルに終わりの印つきで在った
 - 差し戻し（1 パス目）: あり——CR1-1・CR1-3・CR1-4・CR1-5 を直した（`cf8bee80`）。残課題は CR1-2。指摘対応の差分は 0 行でないので 2 パス目を回す
 - 2 つ目の割り目: 割らない（cruise の周）。残っているのは手順 5 の当て直し（Verifier 2 パス目）と `/code-review` 2 パス目の両方
+- check-all（run-serial 越し）: `cf8bee80` の後に回して失敗は `test-formal-statechart.py` だけ（下の不安定なテスト。単独で緑）
+- 2 パス目: Verifier（sonnet。報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/92f32129-5f93-4f09-88c6-166dc30236d7/scratchpad/gate-1794-verifier-2-20261201T121857Z.md`）と `/code-review`（high。報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/92f32129-5f93-4f09-88c6-166dc30236d7/scratchpad/gate-1794-code-review-2-20261201T121857Z.md`）を `ec6cdc17d9ca559ff869ba7520565129399c0529` に起こした
 - 不安定なテスト: `test-formal-statechart.py`——check-all の中で 2 回とも「信号: SIGINT: 信号の後 30 秒で終わらない」で落ち、単独で run-serial 越しに回すと緑（試料 45 件・変異 53 件）。この周はこのテストも本体（`formal-statechart.py`）も触らない。負荷の下の時間の閾値と見て、直さず PR コメントの残課題に書く
 
 ## 既知の限界・決着済みの論点
@@ -135,3 +137,13 @@
 | CR1-4 | 版の場所を書き違えた反映先（`docs/spec/missing.md`・`./docs/v1/spec/gone.md`・`v1/spec/nope.md`）が読まれず黙って 0 | 示せる——/code-review が exit=0 を実測 | I2 | 直す（`./` の前置き・`v<n>/`・`<名前>/v<n>/`・`<名前>/<根>/`（`feasibility`・`proposal` を除く）を前置きとして読む） |
 | CR1-5 | 在るかを `exists()` で見るので、大文字小文字を区別しない macOS と Linux で結果が割れる（`spec/Order.md`） | 示せる——macOS で `spec/order.md` だけ在る重ねた全体に `spec/Order.md` が通る | I2 | 直す（`merge-versions.py` の `exact` で綴りどおりに確かめる） |
 | V1 所見 | `spec/a.md→spec/b.md`・末尾の `?`・`!` はパスの一部と読み、無いと名指す | —（止める側） | 無し | 決着済み（区切りの論点） |
+
+### 採否の表（2 パス目）
+
+| # | 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
+| --- | --- | --- | --- | --- |
+| CR2-1 | 前置きの 2 つ目が根の名前も外すので、`spec/shared/errors.md` を `shared/errors.md` と読み（在っても赤）、`requirements/spec/order.md` を `spec/order.md` と読む（無くても緑） | 示せる——/code-review が試料で exit=1・exit=0 を実測 | I2 | 直す |
+| CR2-2・V2 R1 | 原本と docstring が「`screen-spec/`・`../` の相対パス・`feasibility/`・`proposal/` の下は読まない」と言うが、`screen-spec/spec/x.md`・`../v2/spec/x.md`・`feasibility/v1/spec/x.md`・`Feasibility/spec/x.md` を読む | 示せる——両方の関門が probe で実測 | A7 | 直す（`..`・`.` で始まる名前を前置きに読まない・`feasibility`・`proposal` は大文字小文字を問わず前置きにしない。1 段の名前の後ろの根を読むことは文に書く） |
+| CR2-3 | 反映先とファイルの名前の Unicode の正規化（NFC・NFD）が違うと、見た目が同じなのに無いと名指す | 示せる——/code-review が試料で exit=1 を実測 | I2 | 直す（名前を NFC にそろえて比べる） |
+| CR2-4 | scaffold のスキルの手順 1 の止まったときの案内が、新しい 2 つの止まり方を知らない | 示せる——`skills/scaffold/SKILL.md` 84 行の文言 | A7 | 直す |
+| CR2-5 | 後の版で消したファイルを凍結した版の行が指すとき、「反映先の実在」の直し方（パスを直す）どおりにすると凍結した版を直して `check-frozen.py` が止める | 示せる——`spec-exit.md` の「反映先の実在」の文言と移行の節 | A7 | 直す（前の版の行は作業中の版に同じ `No` の行を置いて直すと書く） |
