@@ -82,6 +82,7 @@
 - 陽性対照（F1・F2）: `python3 <scratchpad>/c1759/probe.py <本体> <入力>`（`Site.series()` を本文ごとに呼ぶ）で、F1 の `<div> <style>\n\n<div> </style> <!--\n<宣言>`・`<div> <iframe>\n\n<div> </iframe> <!--\n<宣言>`・`<div> <iframe>\n\n<p> </iframe> <!--\n<宣言>` は起点で読む（赤）・終点で `{}`（緑）、F2 の `<div> <math> </svg> <title>\n\n<宣言>`・`<div> <math> </svg> <style>\n\n<宣言>` は起点で `{}`（赤）・終点で読む（緑）。対照の `<div> <style>\n\n</style> <!--\n<宣言>` と `<div> <math> <title>\n\n<宣言>` は両方で読む
 - 当て直し: Verifier（sonnet。報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1759-redo-1-20261201T010445Z.md`）を範囲 `31c9c7aa` → `e0074249` に当てた——陽性対照を走らせ直して 7 件ともブラウザと一致（F1・F2 は消えた）、この直しが作った新たな後退 0 件。反証 4 件（R1〜R3 は直しの前（`31c9c7aa`・`e17cd18c`）から在る `e3f29597` からの後退、R4 は試料の穴）。当て直しの後に直しは足さない（線の決まり）
 - `check-all.py`（run-serial 越し）: `e0074249` で緑（exit 0）
+- PR #1782（先端 `90b7b421` で PR 側の CI が全部緑・`MERGEABLE`）。外部レビュー: 該当なし（`.claude/dev-loop.md` に `外部レビュー:` の宣言が無い——`external-reviews.py` が 3）
 
 ## 既知の限界・決着済みの論点
 
