@@ -5,8 +5,8 @@ description: "spec-loop を利用者の不在のあいだに回す入口。1 回
 
 # autopilot スキル
 
-<!-- skill-version: 0.147.0 -->
-> **このスキルの版: 0.147.0**（プラグイン `spec-loop`）。
+<!-- skill-version: 0.148.0 -->
+> **このスキルの版: 0.148.0**（プラグイン `spec-loop`）。
 > 手元で読まれている版がリポジトリの最新より古いなら、
 > `/plugin marketplace update` → `/plugin update spec-loop@claude-code-setup` の順に実行し、
 > Claude Code を再起動する（[#63](https://github.com/hdknr/claude-code-setup/issues/63)）。
@@ -156,7 +156,7 @@ python3 <このスキルの base ディレクトリ>/../../scripts/check-tlc.py 
 | --- | --- | --- |
 | `planner` | 手順 1（再開点・上限は下の「上限で続ける」）と手順 2（仕様を書き下す）。`commit` の線が `しない` 以外なら、最初に既定ブランチへ移って取り込む（`git switch <既定ブランチ>`・`git pull`） | `stage=round1` |
 | `round1` | 手順 3（1 回目のレビュー）。振り分けの表の下書き（指摘・重さ・根拠）を正本の `.claude/plans/spec-autopilot-v<版>-c<周>-triage.md` に書く | `stage=fix1 triage=.claude/plans/spec-autopilot-v<版>-c<周>-triage.md` |
-| `fix1` | 手順 4（`triage` の表で根拠を確かめて振り分け、直す・起票する）。`判断が要る` は下の「推奨を暫定で採る」 | 仕様も範囲の文書も直したなら `stage=round2`、どちらも直していなければ `stage=judge`（spec-review の手順 5 は、仕様も範囲の文書も直さなかった回に 2 回目を回さない） |
+| `fix1` | 手順 4（`triage` の表で根拠を確かめて振り分け、直す・起票する）。`判断が要る` は下の「推奨を暫定で採る」 | 仕様か範囲の文書を直したなら（追従で画面の表・構成図・システム設計書の表だけを直したのも含む——spec-review の手順 5）`stage=round2`、どちらも直していなければ `stage=judge`（spec-review の手順 5 は、仕様も範囲の文書も直さなかった回に 2 回目を回さない） |
 | `round2` | 手順 5 の 2 回目のレビューと、その振り分け（表は `triage` に足す）。2 回目のあとで直すなら、**直す前の本文を** `.claude/plans/spec-autopilot-v<版>-c<周>-held.md` に控えてから直す | 直したなら `stage=narrow held=.claude/plans/spec-autopilot-v<版>-c<周>-held.md`、直さなければ `stage=judge` |
 | `narrow` | 手順 5 の狭いパス（`held` の本文と今の本文の差分を渡す） | `stage=judge` |
 | `judge` | 手順 6（条件の判定と記録の表の行と、同じ回の指摘の表の行——`triage` の表の全行）。`triage` の表を条件 2・3・5 に使う（`条件2〜4` の値は `spec-exit.md` の定義のまま。暫定で採った周でも書き換えない） | `stage=commit` |
