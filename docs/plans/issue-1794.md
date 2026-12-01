@@ -117,6 +117,11 @@
 - 2 パス目の指摘対応（狭いパス）の起点: `730cd1e6e1995710c20bd9efecd1e0c0c6108752`（指摘対応に入る前に、採否の表を書いてコミットした時点の HEAD）
 - 2 パス目の指摘対応の終点: `0d5a8842d0b0e295618dfd0a66b293f2e25c5af7`（コミットの直後に書いた）。CR2-1〜CR2-5・R1 を直した。残課題は無し
 - 狭いパス: Verifier（sonnet。報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/92f32129-5f93-4f09-88c6-166dc30236d7/scratchpad/gate-1794-narrow-1-20261201T123222Z.md`）を範囲 `730cd1e6` → `0d5a8842` に起こした
+- 狭いパスの結果: 反証 2 件（N1・N2。読んだ指示ファイル 229 行——`wc -l` と一致。後退を示す指摘なし）。自作の変異は時間で当てられず、probe 34 本で判別した
+- まず周が直す（線 `マージ前の判断 = 推奨で決めて起票（後退・未達を含む）`。absent-lines.md の「満たしていない受入基準は、推奨を決める前にまず周が直す」）: N1・N2 を直し、1 回だけ当て直す。起点 `b19787f274cc6ec4e882200ec8fbfeced005eb0e`（直す前に振り分けを書いてコミットした時点）
+- 陽性対照（N1・N2）: `python3 -I /private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/92f32129-5f93-4f09-88c6-166dc30236d7/scratchpad/pc1794.py`（worktree を cwd に。REF_PATH が根の大文字小文字違いと 2 段以上の前置きを読むか）——起点で NG（終了コード 1。6 件とも `[]`）、終点で OK（0）
+- 終点 `8309bca22aa4332bf9500bac929fbb9113a08289`（コミットの直後に書いた）。テストは OK（試料 316 件・変異 260 件）
+- 当て直し: Verifier（sonnet。報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/92f32129-5f93-4f09-88c6-166dc30236d7/scratchpad/gate-1794-redo-1-20261201T124844Z.md`）を範囲 `b19787f2` → `8309bca2` に起こした
 - 不安定なテスト: `test-formal-statechart.py`——check-all の中で 2 回とも「信号: SIGINT: 信号の後 30 秒で終わらない」で落ち、単独で run-serial 越しに回すと緑（試料 45 件・変異 53 件）。この周はこのテストも本体（`formal-statechart.py`）も触らない。負荷の下の時間の閾値と見て、直さず PR コメントの残課題に書く
 
 ### 関門の記録
