@@ -44,7 +44,7 @@ usage: python3 build-site.py <正本のディレクトリ> [--at <参照>] [--do
 | **前回のレビュー会の時点からの差分の印** | 前の版からの差分だけを付ける（Issue 本文の括弧の形は受入基準に無い） |
 | **MkDocs の 1.6 のほかの版での `File` の作り方** | 確かめたのは 1.6 だけ（`File(src_uri, src_dir, dest_dir, use_directory_urls)`・`File.generated`） |
 | **検索が `file://` で効くか** | ガイドの `mkdocs.yml` のテーマとプラグインが決める。実測は `references/outputs.md` |
-| **`CLAUDE.md` の系列の宣言を読むときの、CommonMark と描いた HTML の細部**（行をまたぐインラインコード・HTML のブロックを始める行のほかの行で開く行をまたぐタグと、空行をまたぐタグ・タグの中の `>` のブラウザの細かい読み方・コメントを閉じた行の後ろで開き直すコメント・HTML のブロックで開いたコメントの閉じ `-->` が段落の文字としてエスケープされて閉じない形・`<script>`・`<style>` の HTML のブロックの中・`<textarea>` の中の、エスケープされて閉じない `</textarea>`（コードの中）・段落・見出し・リストの項目の中で開く `<textarea>` のほかの中身が文字のタグ（中を外さない）・外来の要素の細かい読み方（HTML に戻る入り口の中で開いた HTML の要素を閉じる閉じタグ・外来の要素の中の閉じタグが外の HTML の要素を閉じる形・空行の後ろに続く入り口の中の Markdown のブロック・段落の中の強調の閉じる側の細かい規則）・種類 3〜5 の HTML のブロックの中身（ブラウザではコメントになる）・引用とリストの入れ子・リストの項目の中の字下げのコード・ここに挙げたほかの段落の切れ方） | 見えない行として外すのは、コードフェンス・行頭とリストの項目の頭と引用の頭で開く HTML コメント（`-->` を含む行まで）・段落の途中で開いて同じ段落で閉じるコメント・段落の後でない 4 文字以上の字下げの行だけ（#1687）と、行をまたぐ生の HTML のタグの中の行（段落の中は CommonMark のタグの形（閉じタグは属性を持たない）、HTML のブロックを始める行のタグは `=` の後ろの引用符の値を除いて最初の `>` まで（閉じなければブロックの終わりまで——ブラウザは空行の後ろもタグの中と読むが、そこは読まない）。タグを閉じた行は `>` の後ろから読む）と、HTML のブロックを始める行とタグを閉じた行の残りで開く `<!--` の後ろの `-->` を含む行まで（空行をまたぐ。#1721）。ただしそこで開いた中身が文字の `<script>`・`<style>`・`<textarea>`・`<iframe>`・`<title>`・`<noframes>`（`<svg>`・`<math>` を同じ行で開いた後ろを除く）の中の `<!--` は開かず、`<textarea>` のほかは閉じタグが後ろの行ならその間の行を見えない行として外す（閉じタグは空行の後ろも文書の終わりまで探し、無ければ文書の終わりまで外す。閉じタグが HTML のブロックの後ろなら、その行の残りはその行のブロックが HTML のブロックならブラウザの読み方、そうでなければ段落の読み方。`<textarea>` は中身が見えるので行の残りだけ。外来の要素は開いた名前を積み、閉じタグは積んだ名前だけを下ろす。#1759）。行の間では、開いたままの `<textarea>`（段落・見出し・リストの項目の中で開いたものも）を閉じタグまで空行もまたいで持ち越し、その間の行は見える文字として読む（タグ・コメント・柵を開かない）。外来の要素の積み上げも持ち越し（`<title>`・`<desc>`・`<foreignObject>`・MathML の字句の要素も積み、その直下は HTML の読み方）、HTML に戻すタグ（`<p>`・`<div>` など・属性つきの `<font>`）と、段落の中の Markdown のインライン（コード・強調・画像・行末の改行）と、Markdown のブロックの境目（段落・見出し・リストの項目と引用の閉じ、空行の後ろの Markdown のブロック・柵・字下げのコードの開き）は入り口まで閉じる。HTML のブロックの後ろの HTML のブロックは閉じない。種類 1〜5 の HTML のブロックは終える行（`</script>`・`-->`・`?>`・`>`・`]]>` を含む行）まで空行もまたいで続き、その次の行から新しいブロック。`<textarea>` を閉じた行の残りは、開いた行から空行と段落を切る行をたどって決めたブロックの読み方で読む。SVG の `<title>`・`<desc>` の中で開いた `<textarea>` の中の行は描かれないので読まない。段落の中で開いた `<textarea>` でない中身が文字のタグは、閉じタグまで（Markdown のブロックの境目も越えて）外来の要素も `<textarea>` も数えない。外来の要素の直下（文字を描く `<text>` などと入り口の `<foreignObject>`・MathML の字句の要素の外）の行は描かれないので読まない（#1786）。段落が切れるとみなすのは、空行と、見出し・setext の下線・区切りの線（空白を挟んでよい）・柵・空でないリストの項目（番号は 1）・引用・行頭の `<!--`・段落を切れる HTML のブロック（種類 1 は開きのタグの後ろが空白・`>`・行末、種類 6 は空白・`>`・`/>`・行末。種類 2 は行頭の `<!--`）の行。閉じの `-->` を含む行はコメントの中として読み飛ばす |
+| **`CLAUDE.md` の系列の宣言を読むときの、CommonMark と描いた HTML の細部**（行をまたぐインラインコード・HTML のブロックを始める行のほかの行で開く行をまたぐタグと、空行をまたぐタグ・タグの中の `>` のブラウザの細かい読み方・コメントを閉じた行の後ろで開き直すコメント・HTML のブロックで開いたコメントの閉じ `-->` が段落の文字としてエスケープされて閉じない形・`<script>`・`<style>` の HTML のブロックの中・`<textarea>` の中の、エスケープされて閉じない `</textarea>`（コードの中）・段落・見出し・リストの項目の中で開く `<textarea>` のほかの中身が文字のタグ（中を外さない）・外来の要素の細かい読み方（HTML に戻る入り口の中で開いた HTML の要素を閉じる閉じタグ・外来の要素の中の閉じタグが外の HTML の要素を閉じる形・空行の後ろに続く入り口の中の Markdown のブロック・段落の中の強調の閉じる側の細かい規則）・種類 3〜5 の HTML のブロックの中身（ブラウザではコメントになる）・引用とリストの入れ子・リストの項目の中の字下げのコード・ここに挙げたほかの段落の切れ方） | 見えない行として外すのは、コードフェンス・行頭とリストの項目の頭と引用の頭で開く HTML コメント（`-->` を含む行まで）・段落の途中で開いて同じ段落で閉じるコメント・段落の後でない 4 文字以上の字下げの行だけ（#1687）と、行をまたぐ生の HTML のタグの中の行（段落の中は CommonMark のタグの形（閉じタグは属性を持たない）、HTML のブロックを始める行のタグは `=` の後ろの引用符の値を除いて最初の `>` まで（閉じなければブロックの終わりまで——ブラウザは空行の後ろもタグの中と読むが、そこは読まない）。タグを閉じた行は `>` の後ろから読む）と、HTML のブロックを始める行とタグを閉じた行の残りで開く `<!--` の後ろの `-->` を含む行まで（空行をまたぐ。#1721）。ただしそこで開いた中身が文字の `<script>`・`<style>`・`<textarea>`・`<iframe>`・`<title>`・`<noframes>`（`<svg>`・`<math>` を同じ行で開いた後ろを除く）の中の `<!--` は開かず、`<textarea>` のほかは閉じタグが後ろの行ならその間の行を見えない行として外す（閉じタグは空行の後ろも文書の終わりまで探し、無ければ文書の終わりまで外す。閉じタグが HTML のブロックの後ろなら、その行の残りはその行のブロックが HTML のブロックならブラウザの読み方、そうでなければ段落の読み方。`<textarea>` は中身が見えるので行の残りだけ。外来の要素は開いた名前を積み、閉じタグは積んだ名前だけを下ろす。#1759）。行の間では、開いたままの `<textarea>`（段落・見出し・リストの項目の中で開いたものも）を閉じタグまで空行もまたいで持ち越し、その間の行は見える文字として読む（タグ・コメント・柵を開かない）。外来の要素の積み上げも持ち越し（`<title>`・`<desc>`・`<foreignObject>`・MathML の字句の要素も積み、その直下は HTML の読み方）、HTML に戻すタグ（`<p>`・`<div>` など・属性つきの `<font>`）と、段落の中の Markdown のインライン（コード・強調・画像・行末の改行）と、Markdown のブロックの境目（段落・見出し・リストの項目と引用の閉じ、空行の後ろの Markdown のブロック・柵・字下げのコードの開き）は入り口まで閉じる。HTML のブロックの後ろの HTML のブロックは閉じない。種類 1〜5 の HTML のブロックは終える行（`</script>`・`-->`・`?>`・`>`・`]]>` を含む行）まで空行もまたいで続き、その次の行から新しいブロック。`<textarea>` を閉じた行の残りは、開いた行から空行と段落を切る行をたどって決めたブロックの読み方で読む。SVG の `<title>`・`<desc>` の中で開いた `<textarea>` の中の行は描かれないので読まない。段落の中で開いた `<textarea>` でない中身が文字のタグと、どこで開いても `<xmp>`・`<noembed>`・`<noscript>`・`<plaintext>` は、閉じタグまで（Markdown のブロックの境目も越えて）外来の要素も `<textarea>` も数えない（中を外しはしない）。リストの項目・引用の中身の見出し・柵は 1 行で終わるブロック、中身の HTML のブロックはリストの項目なら中身の字下げの行、引用なら `>` の行だけが続く。種類 2〜5 の HTML のブロックも段落を切る。同じ段落に `-->` の無い段落の中の `<!--` は文字で、その後ろのタグも数える。強調は同じ行に閉じる側があるときだけ、画像は `![…](` の形だけを数える。外来の要素の直下（文字を描く `<text>` などと入り口の `<foreignObject>`・MathML の字句の要素の外）の行は描かれないので読まない（#1786）。段落が切れるとみなすのは、空行と、見出し・setext の下線・区切りの線（空白を挟んでよい）・柵・空でないリストの項目（番号は 1）・引用・行頭の `<!--`・段落を切れる HTML のブロック（種類 1 は開きのタグの後ろが空白・`>`・行末、種類 6 は空白・`>`・`/>`・行末。種類 2 は行頭の `<!--`）の行。閉じの `-->` を含む行はコメントの中として読み飛ばす |
 | **頁の見た目**（テーマ・描画キットの部品の形） | 描画キットは参照の実装で、表の色・枠・影・文字の組をそのまま当てるだけ |
 """
 
@@ -221,6 +221,8 @@ class _BrowserTag:
     INTEGRATION = ("foreignobject", "title", "desc", *MATH_NAMES)
     TEXT_IN_FOREIGN = re.compile(r"<(/?)(" + "|".join(SVG_NAMES + MATH_NAMES) + r")(?=[ \t\n\f/>]|$)", re.IGNORECASE)
     # 外来の要素の中で HTML に戻すタグ（HTML の仕様の "breakout"。#1786）——開いている外来の要素を、HTML の読み方に戻る入り口まで閉じる。`<font>` の属性による形は見ない
+    # 中身が文字のタグのうち、中を外さない（守らないもの）が、閉じタグまで外来の要素と `<textarea>` を数えないもの（#1786）
+    MUTED_EXTRA = re.compile(r"<(xmp|noembed|noscript|plaintext)(?=[ \t\n\f/>]|$)", re.IGNORECASE)
     FONT = re.compile(r"<font(?=[ \t\n\f/>])[^>]*?[ \t\n\f](?:color|face|size)[ \t\n\f]*=", re.IGNORECASE)  # 属性で HTML に戻す `<font>`
     BREAKOUT = re.compile(r"<(?:/(?:br|p)|b|big|blockquote|body|br|center|code|dd|div|dl|dt|em|embed|head|h[1-6]|hr|i|img|li|listing|menu|meta|nobr|ol|p|pre|ruby|s|small|span|"
                           r"strong|strike|sub|sup|table|tt|u|ul|var)(?=[ \t\n\f/>]|$)", re.IGNORECASE)
@@ -328,6 +330,15 @@ BROWSER_TAG = _BrowserTag()
 # 型 7 の HTML のブロックを始める行（CommonMark）——行に 1 つの開きか閉じのタグだけ（`script`・`style`・`pre`・`textarea` のほか）。段落の途中では始まらない（#1786）
 HTML_BLOCK_TYPE7 = re.compile(r" {0,3}(?!</?(?:script|style|pre|textarea)(?:[\s/>]|$))(?:" + HTML_TAG.pattern + r")[ \t]*", re.IGNORECASE)
 EMPHASIS = re.compile(r"[*_]+(?=[^\s*_])")  # 強調を開きうる `*`・`_` の並び（後ろが空白でない。#1786）
+IMAGE = re.compile(r"!\[[^\]]*\]\(")  # 画像（`<img>` を描く）
+
+
+def emphasis_opens(line: str, i: int) -> bool:
+    """`line[i]` から強調が開くか（近似。#1786）——開く側の並びの後ろが空白でなく（`_` は前が英数字でない）、同じ行に閉じる側（前が空白でない同じ文字）がある。"""
+    run = EMPHASIS.match(line, i)
+    if run is None or line[i] == "_" and i > 0 and line[i - 1].isalnum():
+        return False
+    return re.compile(rf"(?<=[^\s{re.escape(line[i])}]){re.escape(line[i])}").search(line, run.end()) is not None
 TEXTAREA_CLOSE = re.compile(r"</textarea(?=[ \t\n\f/>]|$)", re.IGNORECASE)
 # 種類 1〜5 の HTML のブロックを始める行と、そのブロックを終える行が含むもの（CommonMark）——終えた行の次の行からは新しいブロック（#1786）
 COMMENT_END = re.compile("-->")
@@ -353,7 +364,7 @@ class _Carry:
 
     def breakout(self) -> None:
         """Markdown が描くブロックの境目のタグ（段落・見出し・リスト・引用・コードの開きと閉じ——どれも HTML に戻すタグ）を読んだ後ろ。
-        外来の要素は HTML に戻る入り口（`<title>` など）まで閉じ、段落の中の中身が文字のタグは忘れる（#1786）。"""
+        外来の要素は HTML に戻る入り口（`<title>` など）まで閉じる。段落の中で開いた中身が文字のタグ（`muted`）は忘れない（#1786）。"""
         self.foreign = BROWSER_TAG.breakout(self.foreign)  # 段落の中の中身が文字のタグ（muted）は Markdown の閉じタグでは閉じない
 
 
@@ -391,7 +402,7 @@ def unclosed_comment(line: str, rest: str = "", tag: re.Pattern | _BrowserTag = 
             i = close.end() if close else i + run
             if close and markdown:
                 foreign = BROWSER_TAG.breakout(foreign)
-        elif markdown and foreign and (EMPHASIS.match(line, i) and (line[i] == "*" or i == 0 or not line[i - 1].isalnum()) or line.startswith("![", i)):
+        elif markdown and foreign and (emphasis_opens(line, i) or IMAGE.match(line, i)):
             foreign = BROWSER_TAG.breakout(foreign)  # 強調か画像を開く（閉じる側は探さない——近似）
             i += 1
         elif (raw := tag.match(text, i)) is not None:
@@ -407,10 +418,14 @@ def unclosed_comment(line: str, rest: str = "", tag: re.Pattern | _BrowserTag = 
                 foreign = tag.foreign(text, opened, i, foreign)
                 close = None if tag.in_foreign(outer) else tag.raw_text_end(whole, len(line), opened, i)
                 # 行の中で閉じない `<textarea>` は次の行へ持ち越す（#1786）
+                if not tag.in_foreign(outer) and (extra := tag.MUTED_EXTRA.match(text, opened)):
+                    muted = extra.group(1).lower()
                 textarea = close is not None and close >= len(line) and tag.RAW_TEXT.match(text, opened).group(1).lower() == "textarea"
             else:
                 foreign = BROWSER_TAG.foreign(text, opened, i, foreign)  # 段落の読み方のタグも外来の要素を数える——次の行へ持ち越す（#1786）
-                if not BROWSER_TAG.in_foreign(outer) and (rt := BROWSER_TAG.RAW_TEXT.match(text, opened)):  # 段落の中で開く中身が文字のタグ（#1786）
+                if not BROWSER_TAG.in_foreign(outer) and (extra := BROWSER_TAG.MUTED_EXTRA.match(text, opened)):
+                    muted = extra.group(1).lower()
+                elif not BROWSER_TAG.in_foreign(outer) and (rt := BROWSER_TAG.RAW_TEXT.match(text, opened)):  # 段落の中で開く中身が文字のタグ（#1786）
                     if rt.group(1).lower() == "textarea":  # 閉じタグまで中身が見える文字
                         close = BROWSER_TAG.raw_text_end(text, len(line), opened, i)
                         textarea = close >= len(line)
@@ -825,7 +840,7 @@ class Site:
         # 前の行から持ち越す開いたままの `<textarea>` と外来の要素（#1786）と、いまのブロックの形（None: 空行の後ろで次の行からブロックが始まる・"html": HTML のブロック・
         # "para": 段落（段落を切る行で終わる——閉じの `</p>` が外来の要素を閉じる）・"single": 1 行で終わる見出しと、HTML のブロックを中身に持つリストの項目と引用
         # （閉じタグが外来の要素を閉じる）・"end": 閉じタグを含む行で終わった種類 1 の HTML のブロック（次が HTML のブロックでなければ外来の要素を閉じる））
-        carry, shape, closer, ended, since, indent = _Carry(), None, None, None, (0, False, True), 0  # since: `<textarea>` を開いた行・その行が HTML のブロックの中か・その中の文字が描かれるか
+        carry, shape, closer, ended, since, indent, item_raw = _Carry(), None, None, None, (0, False, True), 0, False  # since: `<textarea>` を開いた行・その行が HTML のブロックの中か・その中の文字が描かれるか
         for i, line in enumerate(lines):
             start, raw, quoted = 0, False, False  # 行のどこから読むか・HTML のブロックの中のタグとして読むか・引用の中か
             rest = False  # 行の残りか（閉じた位置が行頭でも、ブロックの始まりとは読まない——#1786）
@@ -842,7 +857,7 @@ class Site:
                     continue
                 # 閉じた行の残りは、その行の Markdown のブロックの読み方で読む——開いた行から Markdown のブロックの境目（空行・段落を切る行）をたどる
                 html = since[1]
-                for k in range(since[0] + 1, i + 1):
+                for k in range(since[0] + 1, i + 1) if closer is None else ():  # 種類 1 の HTML のブロックの中なら閉じた行まで同じブロック
                     if not lines[k].strip():
                         html = None
                     elif html is None or html is False and PARAGRAPH_BREAK.match(lines[k]):
@@ -891,10 +906,10 @@ class Site:
                 carry.breakout()  # 字下げのコードの `<pre>` は外来の要素を閉じる（#1786）
                 continue  # 字下げのコードの中の `<!--` はコメントを開かない（4 文字以上の字下げは宣言の形にも当たらない）
             heading = re.match(r" {0,3}#{1,6}(\s|$)", line) if not start else None
-            if not start and not rest and not (shape == "item" and len(line) - len(line.lstrip(" ")) >= indent):
+            if not start and not rest and not (shape == "item" and (re.match(r" {0,3}>", line) if indent < 0 else len(line) - len(line.lstrip(" ")) >= indent)):
                 # ブロックの始まりと、段落を切る行（#1786）——前の段落の閉じの `</p>`・見出しとリストの項目と引用の閉じタグは、開いている外来の要素を閉じる。
                 # リストの項目・引用の中身の HTML のブロックは、中身の字下げのある行だけが続き（後ろの行は段落の続きにならない）
-                started = shape in (None, "single", "end", "item") or shape == "para" and PARAGRAPH_BREAK.match(line)
+                started = shape in (None, "single", "end", "item") or shape == "para" and (PARAGRAPH_BREAK.match(line) or block_end(line))
                 if started:
                     html = bool(HTML_BLOCK_START.match(line) or block_end(line) or shape != "para" and HTML_BLOCK_TYPE7.fullmatch(line))
                     if shape in ("single", "para", "item") or not html:
@@ -903,8 +918,11 @@ class Site:
                 item = re.match(r" {0,3}(?:(?:[-*+]|[0-9]{1,9}[.)])[ \t]+|>[ \t]?)", line)
                 if heading:
                     shape = "single"
-                elif started and shape == "para" and item and (HTML_BLOCK_START.match(line, item.end()) or HTML_BLOCK_TYPE7.fullmatch(line, item.end())):
-                    shape, indent = "item", item.end()
+                elif started and shape == "para" and item and (re.match(r"#{1,6}(\s|$)", line[item.end():]) or fence_mark(line[item.end():])):
+                    shape = "single"  # リストの項目・引用の中身の見出しと柵（閉じタグ・`<pre>` が外来の要素を閉じる）
+                elif started and shape == "para" and item and (HTML_BLOCK_START.match(line, item.end()) or HTML_BLOCK_TYPE7.fullmatch(line, item.end()) or block_end(line[item.end():])):
+                    shape, indent = "item", -1 if line.lstrip(" ").startswith(">") else item.end()  # 引用の中身は `>` の行だけが続く
+                    item_raw = not block_end(line[item.end():])  # 種類 2〜5（コメントなど）のほかはブラウザの読み方で読む
             if closer is not None and closer.search(line):  # 種類 1〜5 の HTML のブロックを終える行（タグを閉じた行の残りでも。#1786）
                 shape, closer, ended = "end", None, closer
             # 行頭・リストの項目の頭・引用の頭で始まる HTML のブロック（段落ではない——後ろの字下げの行は字下げのコード）
@@ -912,6 +930,7 @@ class Site:
             # HTML のブロックの中のタグはブラウザが読む（#1721）。`<script>`・`<style>`・`<textarea>`・`<iframe>`・`<title>`・`<noframes>` の中身は文字（タグもコメントも開かない）——
             # 行頭で開いても行の途中で開いても、ブラウザのタグの読み方（`_BrowserTag.raw_text_end`）が閉じタグまで読み飛ばす（#1759）
             raw = raw or not start and bool(HTML_BLOCK_START.match(line))
+            raw = raw or shape == "item" and item_raw  # リストの項目・引用の中身の HTML のブロックもブラウザが読む（#1786）
             quote = quoted or not start and re.match(r" {0,3}> ?", line) is not None
             # タグは同じ段落か HTML のブロックの後ろの行へまたいでよい（#1721）
             cont = following(lines, i, quote, raw) if "<" in line[start:] and not heading else []
@@ -955,6 +974,10 @@ class Site:
                     if "-->" in nxt:
                         comment = ("upto", j)
                         break
+                pos = opener + 4
+                while comment is None and pos is not None:  # 文字のままの `<!--` の後ろのタグも外来の要素を数える（#1786）
+                    again, _ = unclosed_comment(line[pos:], tag=HTML_TAG, carry=carry)
+                    pos = None if again is None else pos + again + 4
                 para = True
                 continue
             para = not heading and not block

@@ -82,6 +82,8 @@
 - 1 パス目の結果: Verifier 反証 2 件（V1-1・V1-2。どちらも main からの後退）、`/code-review`（high）指摘 8 件（CR1-1〜CR1-8）。Verifier の呼び出しの結果は「報告を届けずに終わった」の形で、報告はファイルに終わりの印つきで在った
 - 差し戻し（1 パス目）: あり——V1-1・V1-2・CR1-1〜CR1-5・CR1-7・CR1-8 を直した。指摘対応の差分は 0 行でないので 2 パス目を回す
 - 2 つ目の割り目: 割らない（cruise の周）。残っているのは手順 5 の当て直し（Verifier 2 パス目）と `/code-review` 2 パス目の両方
+- 2 パス目: Verifier（sonnet。報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1786-verifier-2-20261201T060439Z.md`）と `/code-review`（high。報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1786-code-review-2-20261201T060439Z.md`）を `fc46f8b3` に当てた——Verifier 反証 7 件（F1〜F7。どれも main からの後退）、`/code-review`（high）指摘 8 件（CR2-1〜CR2-8）。Verifier の呼び出しの結果は「報告を届けずに終わった」の形で、報告はファイルに在った
+- 2 パス目の指摘対応（狭いパス）の起点: `fc46f8b3a301d33da253802947dd9854993573fd`（指摘対応に入る前に書いた）
 
 ## 既知の限界・決着済みの論点
 
