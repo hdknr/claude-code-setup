@@ -84,6 +84,9 @@ hook の入る子・`-I` の子・Python でない子・環境を組み直した
   （#930 の `/code-review` が複製で示した）。**ジョブの見出しの字下げを崩した形**（深くして前のジョブの鍵になる・浅くして `jobs:` の外に出る）も赤にする。
   **「そもそも無い」「コメントアウト」とは別の行で、理由（ジョブの `if:`・`needs:`・`steps:` の外・ジョブの外・鍵の重なり）を名指しする。**
   **コンパクトな列**（`steps:` と同じ字下げの `- run:`）も `steps:` の下と読む（#944。#931 では偽の赤だった）。
+  **例外は決まった形の skip だけ**（#1785）——`needs: changes` と `if: needs.changes.outputs.skip != 'true'` の組を持つジョブは、同じ `jobs:` の下に
+  無条件の `changes` ジョブが `scripts/ci-changes.py` を走らせていれば無条件に数える（差分の分類器の出力だけで飛ぶ。規則の原本は `ci-changes.py` の docstring）。
+  形の読み方は `classified_skip` の docstring を正とする。
 - **収録した回帰テストを、無条件に走るジョブの*同じ `run:` の行*で引数なしで回しているか**（#945。`full_ungated_runs`）——
   上の 2 つ（`full_runs`・`gated_runs`）は別々に見るので、**無条件のジョブでは狭め、全部を回す行は条件つきのジョブにだけ置く形**は
   両方とも緑になる（無条件に全部を回す行は 1 本も無い）。2 つの判定を行の番号で突き合わせて赤にする。上の 2 つで赤になった名前は重ねて出さない。
@@ -1013,6 +1016,13 @@ def gated_runs(ci: str) -> tuple[set[str], dict[str, set[str]]]:
     **ジョブ単位の `if:` を足すとジョブは SKIPPED になり、`merge-pr.py` は SKIPPED を通過と読む**——`run:` の行は残るので
     `scan_ci_runs` は「走っている」と数え、どこも赤にならなかった（#930 の `/code-review`）。
 
+    **例外は決まった形の skip**（#1785）——ジョブ単位の `if:`・`needs:` が `classified_skip` の組で、**同じ `jobs:` の下に分類のジョブ**
+    （名前が `changes`・ジョブ単位の `if:`・`needs:` も重なった鍵も持たない・`steps:` の下の生きた `run:` で `scripts/ci-changes.py` を走らせる）
+    があれば無条件に数える。組なのに分類のジョブが無ければ、その理由で条件つきに数える。**組を許す理由**: そのジョブが飛ぶのは
+    分類器（テストつき・分からない差分は全部回す側）が飛ばしてよいと出したときだけで、条件は出力が空でも走る向き（`!= 'true'`）なので、
+    分類のジョブの `outputs:` を崩しても黙って飛ばない。分類のジョブ自身が落ちれば FAILURE が残る（`merge-pr.py` はそこで止まる）。
+    **分類のジョブが分類器のほかに何を走らせるか（`skip=true` を手で書くステップを足す）は見ない。**
+
     **YAML の読み方**——標準ライブラリだけで、行のインデントを数える:
 
     - **インデント 0 の行**で区切る。`jobs:` の下だけがジョブで、ほかの最上位の鍵（`on:`・`concurrency:`）の下の `run:` は「ジョブの外」。
@@ -1056,6 +1066,10 @@ def gate_records(ci: str) -> list[tuple[int, set[str], set[str]]]:
     """
     records: list[tuple[int, set[str], str | None, str | None]] = []
     keys: dict[str, list[str]] = {}
+    # ジョブ単位の鍵の値（`if`・`needs` の決まった形を見分ける。#1785）と、ジョブの名前・どの `jobs:` の下か
+    values: dict[str, dict[str, str]] = {}
+    meta: dict[str, tuple[int, str | None]] = {}
+    seg = 0
     in_jobs = False
     job_indent: int | None = None
     key_indent: int | None = None
@@ -1069,6 +1083,8 @@ def gate_records(ci: str) -> list[tuple[int, set[str], set[str]]]:
         head = key_of(code.strip())
         if indent == 0:
             in_jobs = head == "jobs"
+            if in_jobs:
+                seg += 1
             job_indent = key_indent = None
             job = key = None
         elif in_jobs:
@@ -1083,6 +1099,8 @@ def gate_records(ci: str) -> list[tuple[int, set[str], set[str]]]:
                 keys[job] = []
                 key_indent = None
                 key = None
+                values[job] = {}
+                meta[job] = (seg, head)
             elif job is not None:
                 if key_indent is None:
                     key_indent = indent
@@ -1092,9 +1110,21 @@ def gate_records(ci: str) -> list[tuple[int, set[str], set[str]]]:
                     key = head if (head is not None and indent == key_indent) else None
                     if key is not None:
                         keys[job].append(key)
+                        m = KEY_RE.match(code.strip())
+                        values[job][key] = code.strip()[m.end():].strip() if m else ""
         names = set(NAME_RE.findall(code)) if "run:" in code else set()
         if names:
             records.append((i, names, job if in_jobs else None, key if in_jobs else None))
+    # **分類のジョブ**（#1785）——`jobs:` ごとに、名前が `changes` で、ジョブ単位の `if:`・`needs:` も重なった鍵も持たず、
+    # `steps:` の下の生きた `run:` で `scripts/ci-changes.py` を走らせるジョブがあるか。
+    classifier: set[int] = set()
+    for i, names, j, k in records:
+        if j is None or k != "steps" or CLASSIFIER_SCRIPT not in names:
+            continue
+        s, name = meta[j]
+        if name == CLASSIFIER_JOB and not any(g in keys[j] for g in GATE_KEYS) \
+                and len(keys[j]) == len(set(keys[j])):
+            classifier.add(s)
     out: list[tuple[int, set[str], set[str]]] = []
     for i, names, j, k in records:
         reasons: set[str] = set()
@@ -1103,14 +1133,52 @@ def gate_records(ci: str) -> list[tuple[int, set[str], set[str]]]:
         else:
             if k != "steps":
                 reasons.add(f"`steps:` の外（{k}）")
-            for g in GATE_KEYS:
-                if g in keys[j]:
+            gates = [g for g in GATE_KEYS if g in keys[j]]
+            if gates and not classified_skip(keys[j], values[j]):
+                for g in gates:
                     reasons.add(f"ジョブの `{g}:`")
+            elif gates and meta[j][0] not in classifier:
+                reasons.add(f"ジョブの `needs: {CLASSIFIER_JOB}` の先に、無条件に `scripts/{CLASSIFIER_SCRIPT}` を走らせる"
+                            f" `{CLASSIFIER_JOB}` ジョブが無い")
             dup = sorted({x for x in keys[j] if keys[j].count(x) > 1})
             if dup:
                 reasons.add(f"ジョブの鍵が重なる（{', '.join(dup)}）")
         out.append((i, names, reasons))
     return out
+
+
+# **決まった形の skip**（#1785）——差分の分類器（`scripts/ci-changes.py`）の出力だけで飛ぶジョブ。
+# 条件は「`skip` が `true` でなければ走る」の向きだけを許す——出力が空（分類のジョブの `outputs:` を崩した）でも全部走る。
+CLASSIFIER_JOB = "changes"
+CLASSIFIER_SCRIPT = "ci-changes.py"
+CLASSIFIER_OUTPUT = "skip"
+ALLOWED_IF = f"needs.{CLASSIFIER_JOB}.outputs.{CLASSIFIER_OUTPUT} != 'true'"
+ALLOWED_NEEDS_RE = re.compile(rf"\[\s*{CLASSIFIER_JOB}\s*\]|{CLASSIFIER_JOB}")
+
+
+def _unquote(v: str) -> str:
+    v = v.strip()
+    if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
+        return v[1:-1].strip()
+    return v
+
+
+def classified_skip(job_keys: list[str], job_values: dict[str, str]) -> bool:
+    """ジョブ単位の `if:`・`needs:` が、決まった形の skip の組（#1785）か。
+
+    **組でなければ偽**——`if:` と `needs:` が 1 つずつあり、`needs:` の値が `changes` か `[changes]`（引用符で囲んでもよい）、
+    `if:` の値が `needs.changes.outputs.skip != 'true'`（引用符・`${{ }}` で包んでもよい。空白の数は問わない）のときだけ真。
+    **値の部分一致は見ない**（`... != 'true' || false` のような足し算を通さない）。分類のジョブが無条件かは呼ぶ側が見る。
+    """
+    if job_keys.count("if") != 1 or job_keys.count("needs") != 1:
+        return False
+    needs = _unquote(job_values.get("needs", ""))
+    if not ALLOWED_NEEDS_RE.fullmatch(needs):
+        return False
+    cond = _unquote(job_values.get("if", ""))
+    if cond.startswith("${{") and cond.endswith("}}"):
+        cond = cond[3:-2]
+    return " ".join(cond.split()) == ALLOWED_IF
 
 
 def full_ungated_runs(ci: str) -> set[str]:
@@ -1388,6 +1456,10 @@ def test_ci_runs_every_registered_script() -> None:
     # mutation-claim: {"file": ".github/workflows/plugins.yml", "old": "\n  dev-loop:\n", "new": "\n    dev-loop:\n", "red": "python3 scripts/test-check-all.py --part registry"}
     # ジョブの見出しを最上位に出すと（`jobs:` の外になる）赤:
     # mutation-claim: {"file": ".github/workflows/plugins.yml", "old": "\n  spec-loop-autopilot-loop-1:\n", "new": "\nspec-loop-autopilot-loop-1:\n", "red": "python3 scripts/test-check-all.py --part registry"}
+    # **決まった形の skip**（#1785）だけは無条件に数える。分類のジョブを条件つきにすると赤（後ろのジョブが黙って全部 SKIPPED になる）:
+    # mutation-claim: {"file": ".github/workflows/plugins.yml", "old": "  changes:\n    runs-on: ubuntu-latest\n", "new": "  changes:\n    if: false\n    runs-on: ubuntu-latest\n", "red": "python3 scripts/test-check-all.py --part registry"}
+    # 条件の向きを変える（出力が空なら飛ぶ形）と赤:
+    # mutation-claim: {"file": ".github/workflows/plugins.yml", "old": "  cruise-run-serial:\n    runs-on: ubuntu-latest\n    needs: changes\n    if: needs.changes.outputs.skip != 'true'\n", "new": "  cruise-run-serial:\n    runs-on: ubuntu-latest\n    needs: changes\n    if: needs.changes.outputs.skip == 'false'\n", "red": "python3 scripts/test-check-all.py --part registry"}
     ok, why = gated_runs(ci)
     gated = [n for n in registered if n in live and n not in ok]
     check("収録したものの CI ステップが、無条件に走るジョブの `steps:` の下にある（#931）", not gated)
@@ -1808,6 +1880,92 @@ x-jobs:
 """
 
 
+# **決まった形の skip の試料**（#1785）——分類のジョブ（`changes`）の出力だけで飛ぶジョブは無条件に数え、ほかの形は今までどおり条件つき。
+SAMPLE_CLASSIFIED = """\
+name: classified
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      skip: ${{ steps.c.outputs.skip }}
+    steps:
+      - id: c
+        run: python3 scripts/ci-changes.py --event x
+  plain:
+    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.skip != 'true'
+    steps:
+      - run: python3 scripts/cl-plain.py
+  wrapped:
+    runs-on: ubuntu-latest
+    needs: [ changes ]
+    if: "${{ needs.changes.outputs.skip  !=  'true' }}"
+    steps:
+      - run: python3 scripts/cl-wrapped.py
+  if-only:
+    runs-on: ubuntu-latest
+    if: needs.changes.outputs.skip != 'true'
+    steps:
+      - run: python3 scripts/cl-if-only.py
+  needs-only:
+    runs-on: ubuntu-latest
+    needs: changes
+    steps:
+      - run: python3 scripts/cl-needs-only.py
+  inverted:
+    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.skip == 'true'
+    steps:
+      - run: python3 scripts/cl-inverted.py
+  appended:
+    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.skip != 'true' && false
+    steps:
+      - run: python3 scripts/cl-appended.py
+  other-needs:
+    runs-on: ubuntu-latest
+    needs: [changes, plain]
+    if: needs.changes.outputs.skip != 'true'
+    steps:
+      - run: python3 scripts/cl-other-needs.py
+  twice:
+    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.skip != 'true'
+    if: false
+    steps:
+      - run: python3 scripts/cl-twice.py
+name: no-classifier
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    if: false
+    steps:
+      - run: python3 scripts/ci-changes.py --event x
+  orphan:
+    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.skip != 'true'
+    steps:
+      - run: python3 scripts/cl-orphan.py
+name: wrong-script
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo skip=true >> "$GITHUB_OUTPUT"
+  stray:
+    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.skip != 'true'
+    steps:
+      - run: python3 scripts/cl-stray.py
+"""
+
+
 # **ジョブの位置と引数の組の試料**（#945）——`full_runs` と `gated_runs` は別々に見ると両方とも緑になる形。
 SAMPLE_SPLIT = """\
 jobs:
@@ -1937,6 +2095,7 @@ def scan_contract(scan, full_of, gate_of, both_of, on_of, idle_of) -> list[tuple
     full = full_of(SAMPLE_CI)
     ok, why = gate_of(SAMPLE_JOBS)
     gated = set(why) - ok
+    cok, cwhy = gate_of(SAMPLE_CLASSIFIED)
     split_full = full_of(SAMPLE_SPLIT)
     split_ok, _ = gate_of(SAMPLE_SPLIT)
     both = both_of(SAMPLE_SPLIT)
@@ -2052,6 +2211,20 @@ def scan_contract(scan, full_of, gate_of, both_of, on_of, idle_of) -> list[tuple
          "job-comment-gap.py" in gated and "ジョブの `if:`" in why["job-comment-gap.py"]),
         ("コメントアウトしたステップを、無条件の位置に数えない", "job-if.py" not in ok),
         ("`- name:` のラベルにだけある名前を拾わない", "job-label-only.py" not in ok | set(why)),
+        # #1785: 決まった形の skip（分類のジョブの出力だけで飛ぶ）
+        ("決まった形の skip（`needs: changes` と `if: needs.changes.outputs.skip != 'true'`）を無条件に数える",
+         {"cl-plain.py", "cl-wrapped.py", "ci-changes.py"} <= cok and not {"cl-plain.py", "cl-wrapped.py"} & set(cwhy)),
+        ("`if:` だけ・`needs:` だけの形を条件つきに数える",
+         "ジョブの `if:`" in cwhy.get("cl-if-only.py", set()) and "ジョブの `needs:`" in cwhy.get("cl-needs-only.py", set())
+         and not {"cl-if-only.py", "cl-needs-only.py"} & cok),
+        ("向きの違う条件・足した条件・ほかの `needs:` を条件つきに数える（値の部分一致を見ない）",
+         all("ジョブの `if:`" in cwhy.get(n, set()) for n in ("cl-inverted.py", "cl-appended.py", "cl-other-needs.py"))
+         and not {"cl-inverted.py", "cl-appended.py", "cl-other-needs.py"} & cok),
+        ("`if:` を 2 つ書いたジョブを条件つきに数える", "cl-twice.py" in cwhy and "cl-twice.py" not in cok),
+        ("分類のジョブが条件つきなら、決まった形でも条件つきに数える（ほかのファイルの分類のジョブで済ませない）",
+         any("`changes` ジョブが無い" in r for r in cwhy.get("cl-orphan.py", set())) and "cl-orphan.py" not in cok),
+        ("分類のジョブが分類器を走らせないなら、決まった形でも条件つきに数える",
+         any("`changes` ジョブが無い" in r for r in cwhy.get("cl-stray.py", set())) and "cl-stray.py" not in cok),
         ("最上位の鍵は `jobs` に完全に一致するときだけジョブにする",
          "ジョブの外" in why.get("job-under-jobsish.py", set()) and "job-under-jobsish.py" not in ok),
         ("鍵の段でない行を鍵と読まない", "job-odd.py" in gated),
@@ -2204,6 +2377,23 @@ SCAN_MUTANTS = {
         '                job = f"{len(keys)}:{head if', '                job = f"{head if'),
     "ジョブごとに鍵の段を戻さない": (
         "                keys[job] = []\n                key_indent = None\n", "                keys[job] = []\n"),
+    # #1785: 決まった形の skip
+    "決まった形を見分けない（skip の組も条件つき）": (
+        "            if gates and not classified_skip(keys[j], values[j]):", "            if gates:"),
+    "分類のジョブを確かめない": (
+        "            elif gates and meta[j][0] not in classifier:", "            elif False:"),
+    "分類のジョブが条件つきでも数える": (
+        "        if name == CLASSIFIER_JOB and not any(g in keys[j] for g in GATE_KEYS) \\",
+        "        if name == CLASSIFIER_JOB \\"),
+    "分類のジョブを `jobs:` ごとに分けない": (
+        "            classifier.add(s)", "            classifier.update(range(seg + 1))"),
+    "`if:` の値を部分一致で許す": (
+        '    return " ".join(cond.split()) == ALLOWED_IF', '    return ALLOWED_IF in " ".join(cond.split())'),
+    "`if:` の値の空白を詰めない": (
+        '    return " ".join(cond.split()) == ALLOWED_IF', '    return cond.strip() == ALLOWED_IF'),
+    "`needs:` の値を見ない": ("    if not ALLOWED_NEEDS_RE.fullmatch(needs):", "    if False:"),
+    "`${{ }}` を外さない": ('    if cond.startswith("${{") and cond.endswith("}}"):', "    if False:"),
+    "値の引用符を外さない": ('''    if len(v) >= 2 and v[0] == v[-1] and v[0] in "\\"'":''', "    if False:"),
     # #944: コンパクトな列
     "コンパクトな列を `steps:` の外と読む（#944 の前に戻す）": (
         '                if indent == key_indent and SEQ_RE.match(code.lstrip(" ")):',

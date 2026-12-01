@@ -1,0 +1,95 @@
+# Issue #1785 — 葉のプラグインだけの PR で、重いジョブを skip する
+
+## 変更範囲
+
+触る:
+
+- `.github/workflows/plugins.yml` — `changes` ジョブを足し、`check` と `changes` 以外のジョブに決まった形の `needs:`・`if:` を付ける。`test-tab-match.py` を `check` へ移す
+- `scripts/ci-changes.py` — 差分から「全部回すか」を決める分類器（新規）
+- `scripts/test-ci-changes.py` — 上の回帰テスト（新規。変異テストを含む）
+- `scripts/test-check-all.py` — #931 の歯止め（`gated_runs`）が決まった形だけを許す
+- `scripts/check-all.py` — `test-ci-changes.py` を収録する
+- `CLAUDE.md` — 新しいスクリプトの記載
+- `docs/plans/issue-1785.md` — この計画
+
+触らない:
+
+- `plugins/` 配下（`merge-pr.py` の `SKIPPED` を通過と読む扱いは変えない——決まった形の skip は通過と読んでよい）
+- `.github/workflows/docs.yml`・`release.yml`
+- 版（プラグインの中身を変えないので bump 不要）
+
+依存の追加・更新: なし
+
+## デプロイ経路
+
+CI 定義の変更。main へのマージで次の PR から効く。プラグインの配布は起きない（`plugins/` を触らない）が、`.claude/dev-loop.md` の宣言どおり `マージの反映: ドキュメントとプラグインの配布` を記録に書く。
+
+## 決めたこと（利用者に `AskUserQuestion` で訊き、300 秒応答なしで推奨を採った。2026-12-01）
+
+- #931 の歯止めは**決まった形だけ許す**: 無条件に走る `changes` ジョブ（`scripts/ci-changes.py` を走らせる）と、`needs: changes`（か `[changes]`）・`if: needs.changes.outputs.skip != 'true'`（`${{ }}` で包んでもよい）の組だけを無条件と数える。ほかの `if:`・`needs:` は今までどおり赤
+- 条件は「`skip` が `true` でなければ走る」の向きにする（実装中に決めた）——`full == 'true'` の向きだと、`changes` の `outputs:` の写しを崩しただけで重いジョブが全部黙って SKIPPED になる
+- `test-tab-match.py` は `check` ジョブへ移す
+
+## 調べたこと（実測）
+
+- 葉以外のジョブで走る 77 本のテストのうち、手元の `check-all.py` のトレースの記録（`.git/check-all-cache`、全 77 本に記録あり）で、
+  `plugins/{dev-loop,spec-loop,screen-spec,design-system,platform-spec}/` と `scripts/` の外を読んだのは `test-tab-match.py`（orca・cmux の `SKILL.md`）だけ
+- トレースの盲点（`os.stat`・hook の入らない子・git の状態）は `check-all.py` の docstring のとおり。git に依るのは `test-intake-code.py` の 1 本（一時リポジトリ）
+- `merge-pr.py` は `SKIPPED` を通過と読む（`CHECK_PASS`）
+
+## 分類の規則（`scripts/ci-changes.py`）
+
+- **軽い（重いジョブを飛ばしてよい）パス**: `plugins/orca/`・`plugins/cmux/`・`plugins/workspace-setup/`・`.claude-plugin/marketplace.json`・`docs/`・`scripts/test-tab-match.py`
+- 差分の全ファイルが軽いパスに当たるときだけ `skip=true`。**1 つでも外れれば `skip=false`**（表に無いパスは全部回す側）
+- `pull_request` 以外のイベント（main への push）は必ず `skip=false`
+- 差分が取れない（git の失敗・base が無い）・差分が空なら `skip=false`
+- `GITHUB_OUTPUT` に `skip=<true|false>` を書く。終了コードは引数の誤りのほか 0（分類の失敗も全部回す側に倒す）
+
+## 受入基準
+
+不変条件と、それを破りうる経路:
+
+| # | 不変条件 | 破りうる経路 | 守り方 |
+| --- | --- | --- | --- |
+| 1 | 葉のプラグインだけを触った PR では `check`・`changes` 以外が SKIPPED になる | 分類器の誤り・`if:` の書き損じ | 分類器のテスト。PR 自体で実測（下の 7） |
+| 2 | 重いプラグイン・`scripts/`（`test-tab-match.py` 以外）・`.github/`・表に無いパスを触った PR では全ジョブが走る（陽性対照） | 軽いパスの glob が広すぎる・前方一致の誤り（`plugins/orca-x/`・`docs` という名のファイル以外） | 分類器のテスト（パスごと・境界） |
+| 3 | main への push では全ジョブが走る | イベントの判定漏れ | 分類器のテスト（`push`・空・未知のイベント） |
+| 4 | 分類できない（git 失敗・空の差分）なら全部回す | 例外で `skip` が書かれない・`true` に倒れる | 分類器のテスト（偽の git・base 無し） |
+| 5 | 葉のファイルを読むテストを重いジョブに置くと赤 | 後から重いジョブのテストが orca などを読む | 静的: 重いジョブのテストのソースに葉の名前（`orca`・`cmux`・`workspace-setup`）が無いこと（`marketplace.json` は試料の名前として重いテストに現れるので静的には見ない）（`test-ci-changes.py`。陽性対照: `test-tab-match.py` を重いジョブに戻すと赤）。動的: `ci-changes.py audit` がトレースの記録で軽いパスを読んだ重いジョブのテストを名指す（手元用。CI からは呼ばない） |
+| 6 | #931 の歯止めは、決まった形以外の `if:`・`needs:` を今までどおり赤にする | 許す形の判定が緩い（値の部分一致・`if:` だけ・`needs:` だけ・別の出力名・2 つ書く・`changes` ジョブが条件つき・`changes` ジョブが分類器を走らせない・別ファイルの `changes`） | `test-check-all.py` の変異と試料。既存の `mutation-claim`（`if: false`・`needs: [check]` を足す）も赤のまま |
+| 7 | 葉だけの PR で重いジョブが実際に SKIPPED になり、必須チェックが pending にならず、`merge-pr.py` が通過と読む | ブランチ保護の必須チェックの扱い・GitHub の `needs`/`if` の評価 | `main` にブランチ保護もルールセットも無い（`gh api …/branches/main/protection` が 404、`…/rulesets` が `[]`。2026-12-01）ので必須チェックは無い。`merge-pr.py` の `CHECK_PASS` は `SKIPPED` を含む。**SKIPPED の実測は、この周のブランチに積んだ docs だけの検証用 PR（draft。確かめたら閉じる）で取る**——`pull_request` は PR の側のワークフローで走るので、この周の `plugins.yml` が効く |
+| 8 | `test-check-all.py` が緑のまま | 歯止めの改変 | `check-all.py` |
+
+規定同士の交点: 1×6（許した形のジョブが SKIPPED になっても歯止めは緑）・4×6（`changes` の出力が空なら全部走る向きの条件だけを許す）・3×6（push では SKIPPED にならない）・5×2（静的の歯止めは重いジョブだけを見る）。
+
+未証明:
+
+- なし（7 は検証用 PR で実測する。取れなければ BLOCKED として扱う）
+
+生成物: なし（drawio・`SKILL.md` の測定値に触れない）
+プロパティテスト: なし（分類は有限の規則で、境界の例を列挙して当てる）
+差分テスト: なし（振る舞いを変える周）
+
+直す線: 既定（出所: `.claude/dev-loop.md` に行が無く、訊く時点で利用者が不在のため既定）
+
+周の大きさ: 同じことを述べる箇所は 4（`ci-changes.py` の規則・`test-check-all.py` の許す形・`plugins.yml` の各ジョブ・`CLAUDE.md`）。規則の原本は `ci-changes.py` の docstring に置き、ほかは指す。分けない理由: 分類器と許す形は片方だけでは CI が赤になる。
+
+## 関門の進捗（再開点）
+
+- 周の在り処: ブランチ `issue/1785-ci-skip-leaf-plugins`、worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1785`、
+  起点 `d34050c2`、base `origin/main` = `d34050c2188a4020ddcc2ac124be8c1f30824240`
+- 関門: まだ
+- 交絡を潰した手順: 実験なし（トレースの記録は観測で、主張は「記録のある範囲で外を読まない」まで）
+
+```dev-loop-gates
+周の base: d34050c2188a4020ddcc2ac124be8c1f30824240
+```
+
+## 既知の限界・決着済みの論点
+
+- 静的の歯止め（受入基準 5）は名前の字句しか見ない。`docs/` は一時リポジトリの試料の名前として重いテストの大半に現れるので静的には見ない——`audit` のトレースが見る。トレースは CI に無いので手元でだけ効く
+- `merge-pr.py` の `SKIPPED` を通過と読む扱いは変えない（決まった形の skip は意図した通過）
+- `changes` ジョブが分類器のほかに `skip=true` を手で書くステップを足す形は `gated_runs` が見ない（docstring の「守らないもの」）
+- `check-all.py` の docstring の「取りこぼしの砦は PR 側の CI」は、軽いパスだけの PR では重いジョブが走らないことを添えた。軽いパスは重いジョブのテストが読まないものなので、手元のキャッシュと CI の skip は同じ前提（入力が変わっていない）に乗る
+
+- この周の起票: 0 件（起票候補なし）
