@@ -38,6 +38,7 @@
 - 軽いパスに当たらないファイルが 1 つでもあれば `skip=false`
 - `pull_request` 以外のイベントは `skip=false`
 - 差分が取れない・空なら `skip=false`
+- 差分から捨てるのは空文字だけ（空白だけの名前のファイルは表に無いパス）
 - `GITHUB_OUTPUT` があれば、どの場合も `skip=` の行を 1 行書く
 - 差分のパスの前後の空白を外さない（` docs/x` は表に無いパス）
 - 前方一致はパスの区切りで切る（`plugins/orca-x/` は `plugins/orca/` に当たらない。`docs` という名前のファイルは `docs/` に当たらない）
@@ -91,7 +92,8 @@ def decide(event: str, paths: list[str] | None) -> tuple[bool, str]:
         return False, f"イベントが pull_request でない（{event or '空'}）"
     if paths is None:
         return False, "差分が取れなかった"
-    paths = [p for p in paths if p.strip()]
+    # **捨てるのは空文字だけ**——空白だけの名前（`' '`・`'\t'`）はファイルの名前として在りうるので、表に無いパスとして数える（#1791）
+    paths = [p for p in paths if p != ""]
     if not paths:
         return False, "差分が空"
     heavy = [p for p in paths if not is_light(p)]

@@ -143,7 +143,10 @@ def contract(source: str, root: Path) -> list[tuple[str, bool]]:
         ("pull_request 以外のイベントは全部回す",
          all(d(e, ["docs/a.md"])[0] is False for e in ("push", "", "workflow_dispatch"))),
         ("差分が取れない・空なら全部回す", d("pull_request", None)[0] is False and d("pull_request", [])[0] is False
-         and d("pull_request", ["", "  "])[0] is False),
+         and d("pull_request", ["", ""])[0] is False),
+        # #1791: 空白だけの名前のファイルは表に無いパス（捨てない）
+        ("空白だけの名前のファイルを含む差分は全部回す",
+         all(d("pull_request", ["docs/a.md", p])[0] is False for p in (" ", "\t", "  ")) and d("pull_request", [" "])[0] is False),
     ]
     out = root / "out1"
     rc, _, w = run(repo, ["--event", "pull_request", "--paths", "docs/a.md"], out)
@@ -283,6 +286,7 @@ MUTANTS = {
     "pull_request 以外のイベントでも分類する": ('    if event != "pull_request":\n', "    if False:\n"),
     "差分が取れないと飛ばしてよいにする": ('        return False, "差分が取れなかった"', '        return True, "差分が取れなかった"'),
     "差分が空なら飛ばしてよいにする": ("    if not paths:\n", "    if False:\n"),
+    "空白だけの名前のパスを捨てる（#1791 の前に戻す）": ('    paths = [p for p in paths if p != ""]', "    paths = [p for p in paths if p.strip()]"),
     "GITHUB_OUTPUT に書かない": ("    write_output(skip)\n", ""),
     "前方一致をパスの区切りで切らない": ("            if path.startswith(p):", '            if path.startswith(p.rstrip("/")):'),
     "audit が当たりを数えない": ("                        hits.setdefault(name, set()).add(d)", "                        pass"),
