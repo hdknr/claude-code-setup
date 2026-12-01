@@ -22,6 +22,8 @@
 - `plugins/spec-loop/scripts/scaffold.py` — 関門の `spec_exit.check(...)` に `targets=False, diagrams=False` を渡す（scaffold の振る舞いを変えない）
 - `plugins/spec-loop/references/spec-exit.md` — 条件 1・2 の表・「条件 1 を確かめる」・「反映先の実在」「図の書き出しの鮮度」と移行・仕様チェックリストの「文書どうしの定義」の行・「文書どうしの定義」の節
 - `scripts/test-check-spec-exit.py` — 試料・変異・定数の突き合わせ
+- `scripts/test-screen-gate.py` — 範囲を広げた（check-all の 1 回目で落ちた。手を動かす前に足した）: 画面の表の無い正本の試料の Q&A が画面の表を指していた（反映先の実在で止まる）・ワイヤーフレームの drawio は `--docs` なしで図の鮮度を判定していない（2）。受入基準は A6 のまま（今までの判定を変えない——画面の関門の試料の意図は保つ）
+- `scripts/test-scaffold.py` — 範囲を広げた（同上）: scaffold の関門の呼び出しの形（`targets=False, diagrams=False` を足した）を見る文字列と変異。受入基準は A6 のまま
 - `plugins/spec-loop/skills/*/SKILL.md` — 版の 2 行
 - `plugins/spec-loop/.claude-plugin/plugin.json` — 版
 - `.claude-plugin/marketplace.json` — 版
@@ -103,6 +105,9 @@
 - 周の在り処: ブランチ `issue/1794-spec-exit-freshness`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1794`・起点 `ef5db35f`・base `origin/main`（`refs/remotes/origin/HEAD`）= `ef5db35f1f900e4db3c626b8328b4287491f83eb`
 - 割り目（手順 4・手順 6）: 割らない（cruise の周）
 - 交絡: 実験なし（テストの試料だけ）
+- 実装: `95a64963`（本体・原本・テスト・版）・`b14b5b19`（check-all の 1 回目で落ちた 3 つを直す——`check-skill-pointers.py`（`spec-exit.md` の例の相対パス）・`test-screen-gate.py`（画面の表の無い正本の Q&A が画面の表を指していた・ワイヤーフレームの drawio は `--docs` なしで 2）・`test-scaffold.py`（scaffold の呼び出しの形）。`test-formal-statechart.py` の SIGINT の 30 秒も落ちた——下の「不安定なテスト」）
+- 1 パス目の指摘対応の起点: `b14b5b19bebd583e7766cb389540b4d48ed58522`（1 パス目の関門に渡した時点の HEAD）
+- 1 パス目: Verifier（`dev-loop:dev-loop-verifier`・sonnet。報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/92f32129-5f93-4f09-88c6-166dc30236d7/scratchpad/gate-1794-verifier-1-20261201T115104Z.md`）と `/code-review`（high。報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/92f32129-5f93-4f09-88c6-166dc30236d7/scratchpad/gate-1794-code-review-1-20261201T115104Z.md`）を起こした
 
 ## 既知の限界・決着済みの論点
 
