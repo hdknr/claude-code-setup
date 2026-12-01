@@ -668,6 +668,20 @@ SERIES_CASES = [
     ("引用の中身の HTML のブロックの <!-- はコメント（#1786）", f"> <div> <!--\n<textarea>\n<!--\n  {SERIES_DECL}\n", {}),
     ("段落の中の閉じる側の無い * は強調でない（#1786）", f"x <svg> a*b\n{SERIES_DECL}\n", {}),
     ("段落の中の ]( の無い ![ は画像でない（#1786）", f"x <svg> ![\n{SERIES_DECL}\n", {}),
+    # 狭いパスの指摘の直し（#1786）: <noembed>・<noscript> の中身は描かれない・<xmp>・<plaintext> は <textarea> と同じに見える文字を持ち越す
+    ("<noembed> の中の <math> は数える（中身は描かれない。#1786）", f"<noembed> <math>\n{SERIES_DECL}\n", {}),
+    ("<noscript> の後ろの行の <math> も数える（#1786）", f"<noscript>\n<math>\n{SERIES_DECL}\n", {}),
+    ("<xmp> の中のリストの項目の <title> は文字（#1786）", f"x<xmp>\n- <title>\n{SERIES_DECL}\n", SERIES_READ),
+    ("<plaintext> の中の柵も文字（#1786）", f"<plaintext> <textarea> \n``` \n{SERIES_DECL}\n", SERIES_READ),
+    ("<plaintext> は閉じタグでも閉じない（#1786）", f"<plaintext> x </plaintext> <svg>\n{SERIES_DECL}\n", SERIES_READ),
+    ("持ち越した <plaintext> も閉じタグで閉じない（#1786）", f"<plaintext>\nx </plaintext> <svg>\n{SERIES_DECL}\n", SERIES_READ),
+    ("<plaintext> の中の <math> も文字（#1786）", f"<plaintext> <math>\n{SERIES_DECL}\n", SERIES_READ),
+    ("大文字の <XMP> の中の <math> も文字（#1786）", f"<XMP> <math>\n{SERIES_DECL}\n", SERIES_READ),
+    ("<xmp> の中は空行の後ろのコメントも文字（#1786）", f"x <xmp>\n\n<!--\n{SERIES_DECL}\n-->\n", SERIES_READ),
+    ("同じ行で閉じた <xmp> の後ろの <svg> は数える（#1786）", f"<xmp>a</xmp> <svg>\n{SERIES_DECL}\n", {}),
+    ("語の中の _ は強調を開かない（#1786）", f"x <svg> snake_case_name\n{SERIES_DECL}\n", {}),
+    ("空白の後ろの * は強調を閉じない（#1786）", f"x <svg> *a *\n{SERIES_DECL}\n", {}),
+    ("( の無い ![a] は画像でない（#1786）", f"x <svg> ![a]\n{SERIES_DECL}\n", {}),
 ]
 
 
@@ -1087,10 +1101,10 @@ MUTATIONS = [
     ("中身が文字のタグに pre を足す（#1760）", "RAW_TEXT = re.compile(r\"<(script|style|textarea|iframe|title|noframes)", "RAW_TEXT = re.compile(r\"<(pre|script|style|textarea|iframe|title|noframes)", ["series"]),
     # #1786: 開いたままの <textarea> と外来の要素を次の行へ持ち越す
     ("開いたままの <textarea> を次の行へ持ち越さない（#1786）", "            if carry.textarea:  # 前の行で開いたままの", "            if False:  # 前の行で開いたままの", ["series"]),
-    ("HTML のブロックの中の <textarea> が開いたままかを書かない（#1786）", "                textarea = close is not None and close >= len(line) and", "                textarea = False and", ["series"]),
+    ("HTML のブロックの中の <textarea> が開いたままかを書かない（#1786）", "                    textarea = \"textarea\" if close is not None and close >= len(line) and", "                    textarea = \"\" if close is not None and close >= len(line) and", ["series"]),
     ("段落の中の <textarea> を開かない（#1786）", "                    if rt.group(1).lower() == \"textarea\":  # 閉じタグまで", "                    if False:  # 閉じタグまで", ["series"]),
     ("<textarea> を閉じた行の残りをいつも開いた行の読み方で読む（#1786）", "                for k in range(since[0] + 1, i + 1) if closer is None else ():", "                for k in range(0) if closer is None else ():", ["series"]),
-    ("前の行の外来の要素を持ち越さない（#1786）", "    i, foreign, textarea = 0, list(carry.foreign) if carry else [], False", "    i, foreign, textarea = 0, [], False", ["series"]),
+    ("前の行の外来の要素を持ち越さない（#1786）", "    i, foreign, textarea = 0, list(carry.foreign) if carry else [], \"\"", "    i, foreign, textarea = 0, [], \"\"", ["series"]),
     ("段落の読み方のタグで外来の要素を数えない（#1786）", "                foreign = BROWSER_TAG.foreign(text, opened, i, foreign)  # 段落の読み方のタグも", "                pass  # 段落の読み方のタグも", ["series"]),
     ("段落の中のインラインコードで外来の要素を閉じない（#1786）", "            if close and markdown:\n", "            if False:\n", ["series"]),
     ("段落の中の強調で外来の要素を閉じない（#1786）", "(emphasis_opens(line, i) or", "(False or", ["series"]),
@@ -1129,8 +1143,12 @@ MUTATIONS = [
     ("リストの項目・引用の中身の HTML のブロックを段落の読み方で読む（#1786）", "            raw = raw or shape == \"item\" and item_raw", "            raw = raw", ["series"]),
     ("強調の閉じる側を探さない（#1786）", "    return re.compile(rf\"(?<=[^\\s{re.escape(line[i])}]){re.escape(line[i])}\").search(line, run.end()) is not None", "    return True", ["series"]),
     ("リストの項目の中身の見出しと柵を段落と読む（#1786）", "(re.match(r\"#{1,6}(\\s|$)\", line[item.end():]) or fence_mark(line[item.end():]))", "(False)", ["series"]),
-    ("段落の中の <xmp> などで数えるのをやめない（#1786）", "                if not BROWSER_TAG.in_foreign(outer) and (extra := BROWSER_TAG.MUTED_EXTRA.match(text, opened)):", "                if False:", ["series"]),
-    ("HTML のブロックの中の <xmp> などで数えるのをやめない（#1786）", "                if not tag.in_foreign(outer) and (extra := tag.MUTED_EXTRA.match(text, opened)):", "                if False:", ["series"]),
+    ("段落の中の <xmp>・<plaintext> を持ち越さない（#1786）", "                if not BROWSER_TAG.in_foreign(outer) and (vis := BROWSER_TAG.VISIBLE_RAW.match(text, opened)):", "                if False:", ["series"]),
+    ("HTML のブロックの中の <xmp>・<plaintext> を持ち越さない（#1786）", "                if not tag.in_foreign(outer) and (vis := tag.VISIBLE_RAW.match(text, opened)):", "                if False:", ["series"]),
+    ("持ち越した <plaintext> も閉じタグで閉じる（#1786）", "shut = None if carry.textarea == \"plaintext\" else", "shut = None if False else", ["series"]),
+    ("<plaintext> も閉じタグで閉じる（#1786）", "        found = None if name == \"plaintext\" else", "        found = None if False else", ["series"]),
+    ("<xmp> の閉じタグを見ない（#1786）", "        return (found.start(), \"\") if found else (max(n, end), name)", "        return (max(n, end), name)", ["series"]),
+    ("<xmp>・<plaintext> の大文字を見ない（#1786）", "    VISIBLE_RAW = re.compile(r\"<(xmp|plaintext)(?=[ \\t\\n\\f/>]|$)\", re.IGNORECASE)", "    VISIBLE_RAW = re.compile(r\"<(xmp|plaintext)(?=[ \\t\\n\\f/>]|$)\")", ["series"]),
     # R4（#1759 の当て直しの試料の穴）
     ("外来の要素の閉じタグの大文字小文字を見る（#1786）", "        name = tag.group(2).lower()\n", "        name = tag.group(2)\n", ["series"]),
     ("空白だけの行を空行と読まない（#1786）", "while first > i + 1 and lines[first - 1].strip():", "while first > i + 1 and lines[first - 1]:", ["series"]),
