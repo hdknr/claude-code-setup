@@ -9,7 +9,7 @@
 - 確かめた線（出所: 利用者の確認（起動時・親 Issue #1633 の `cruise:` の行・指紋 847d284895b6・2026-12-01T08:26:13Z、配布を見せて確かめた））:
   マージ = 関門を通ればマージ／マージ前の判断 = 推奨で決めて起票（後退・未達を含む）／直す線 = 既定／周の途中の課題 = 外に出す／仕様の穴・実機確認: 線なし（`.claude/dev-loop.md` の不在の線も無い → 既定＝止まる）。
 - **直す線: 既定**（出所: cruise の確かめた線）。
-- 版の上げ方: **spec-loop を minor で上げる**（0.147.0 → 0.148.0。雛形のフックが描くものを足す）。並行の #1793 も spec-loop を上げるので、マージの直前に親の頼みで main を取り込み、main の先端の版から minor で 1 つ上げ直す（cruise の `references/parallel.md` の「版とマージの順」）。
+- 版の上げ方: **spec-loop を minor で上げる**（0.147.0 → 0.148.0。雛形のフックが描くものを足す）。**上げ直すときは、`tree.md` の「ドキュメントのツール」の 2 か所（レビューの目次の版と取り込みの版の行「spec-loop 0.148.0 で、フックは `review` の印」）と `scripts/test-init-mkdocs.py` の `check_reference` のその文字列も同じ版に直す**（2 パス目の CR2-1）。並行の #1793 も spec-loop を上げるので、マージの直前に親の頼みで main を取り込み、main の先端の版から minor で 1 つ上げ直す（cruise の `references/parallel.md` の「版とマージの順」）。
 - 並行の周: #1793（spec-review の手順）。触るファイルは版の行（`plugin.json`・`marketplace.json`・各 `SKILL.md` の版の 2 行）のほかは重ならない——spec-review の `SKILL.md` の本文と `agents/` は触らない。
 
 ## 変更範囲
@@ -21,7 +21,9 @@
 - `plugins/spec-loop/templates/mkdocs/docs/index.md` — 表紙からレビューの目次へのリンク
 - `plugins/spec-loop/references/tree.md` — 「ドキュメントのツール」にレビューの目次（並び・項目ごとの出どころ・アンカー・未検討の表示・報告に添える頁）の原本と、フックを取り込む版の行。冒頭のツリーに `docs/review.md`
 - `scripts/test-init-mkdocs.py` — 目次・未検討の表示（陽性対照つき）・写しと原本の突き合わせの試料と変異。空の根に写るファイルの一覧
-- `plugins/spec-loop/.claude-plugin/plugin.json`・`.claude-plugin/marketplace.json`・`plugins/spec-loop/skills/*/SKILL.md` の版の 2 行 — 版
+- `plugins/spec-loop/.claude-plugin/plugin.json` — 版
+- `.claude-plugin/marketplace.json` — 版
+- `plugins/spec-loop/skills/*/SKILL.md` — 版の 2 行だけ
 - `docs/plans/issue-1795.md` — この計画
 
 触らない:
@@ -102,7 +104,8 @@
 - 差し戻し（1 パス目）: あり——CR1-2・CR1-6・CR1-9 を直した。残課題は CR1-1・CR1-3〜CR1-5・CR1-7・CR1-8・CR1-10。指摘対応の差分は 0 行でないので 2 パス目を回す
 - 2 つ目の割り目: 割らない（cruise の周）。残っているのは手順 5 の当て直し（Verifier 2 パス目）と `/code-review` 2 パス目の両方
 - 2 パス目: Verifier（sonnet。報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/92f32129-5f93-4f09-88c6-166dc30236d7/scratchpad/gate-1795-verifier-2-20261201T102838Z.md`）と `/code-review`（high。報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/92f32129-5f93-4f09-88c6-166dc30236d7/scratchpad/gate-1795-code-review-2-20261201T102838Z.md`）を `c0313f671fc02feda488b79a9ae496cea1dccbea` に起こした
-- 2 パス目の指摘対応（狭いパス）の起点: 2 パス目の関門の報告を受けた時点の HEAD（指摘対応に入る前に書く）
+- 2 パス目の結果: Verifier 反証 0 件（軽微な所見 2 件。報告の読んだ行数は 261・84 で `wc -l` の 260・83 より 1 多い——Read の表示が末尾の改行の後ろを 1 行に数えた形で、1 パス目は一致）、`/code-review`（high）指摘 6 件（CR2-1〜CR2-6。important 1・nit 5）。どちらも報告のファイルに終わりの印つきで在った
+- 2 パス目の指摘対応（狭いパス）の起点: このコミット（計画ファイルを書いて、指摘対応に入る前にコミットした HEAD）
 - 不安定なテスト: なし
 
 ## 既知の限界・決着済みの論点
@@ -130,3 +133,14 @@
 | CR1-8 | 綴り違いの表に警告と「表が無い（未検討）」が並ぶ | 示せる | 無し（警告は出るので黙っていない。綴りどおりの表は無いのが事実） | 残課題 |
 | CR1-9 | 報告に添えるアンカーを `review.md#…` と書いたが、サイトの URL は `review.html#…` | 示せる（雛形の `use_directory_urls: false`） | A6 | 直す（サイトの URL と正本の中のリンクを分けて書いた） |
 | CR1-10 | 版が 1 つも無い正本でも「前の版が無い（v1 だけ）」 | 示せない（コードを読んだだけ。版の無い正本ではほかの項目も全部未検討） | 無し | 残課題 |
+
+### 採否の表（2 パス目）
+
+| # | 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
+| --- | --- | --- | --- | --- |
+| CR2-1 | 並行の #1793 も 0.148.0 に上げるので、後からマージされると `tree.md` の「spec-loop 0.148.0 で review の印」が偽になる | 示せない（今は main が 0.147.0 で、どちらが先かは親が決める） | 無し（今の木では A6 は真） | 残課題——版の上げ方に、上げ直すとき `tree.md` の 2 か所とテストの文字列も直すと書いた |
+| CR2-2 | CR1-2 の直しで、画面の綴り違いが「画面」と「モック」の 2 か所で警告される | 示せる | 無し（黙っていない。I2 は守られる） | 残課題 |
+| CR2-3 | 足した文の「上の「ほかのプラグインのフックを登録する口」」は下にある | 示せる（`tree.md` の行の順） | A6 | 直す |
+| CR2-4 | 足した文の「下の「仕様書」」は上にある | 示せる（`## 仕様書` は 991 行） | A6 | 直す |
+| CR2-5 | `<名前>.bpmn.svg` を書き出しとしてリンクし、同時に書き出しが無いと名指す | 示せる | 無し | 残課題 |
+| CR2-6 | 表示用のページの有無を `is_file()` で見るので、区別しない FS で `Glossary.md` を在ると読む | 示せる（macOS） | 無し（綴り違いのページはまれな書き方） | 残課題 |
