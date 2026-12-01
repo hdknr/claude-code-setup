@@ -48,7 +48,7 @@ usage: python3 build-mock.py <docs ディレクトリ> [--upto <n>] [--since <�
 - 許可した列のほかを埋め込まない。どのセルからも `D-` の番号を外す。外部の profile が足した列も埋め込まない。デザインシステムの `部品` は、デザインシステムで描く案件でだけ埋め込む
 - 外部の profile・デザインシステムを名指した案件では、見出し行の後ろの足した列を受け付ける（見出し行の判定では読まない）。どちらも名指さなければ、見出し行が決まりの列と違えば今までどおり 1
 - デザインシステムを名指した案件は、描画キットを名指したタグの時点から読んで埋め込む（`<style>`・別の `<script>`。閉じる並びを崩す）。読めなければ 4 で、出力のファイルを書かない（前の出力も変えない）。汎用の描き方に落とさない
-- `部品` のセルは前後の空白を外し、未決定の印のあるセルは部品の無い項目として描く。`部品` のある項目は描画キットがその部品に返す要素の印と見た目を移して描き（表に無い部品なら誤りの要素を項目の前に出す）、無い項目は種類を `項目の種類` に挙げる最初の部品の見た目だけを当てる（当たらなければ汎用のまま）。遷移と入力のふるまいは変えない
+- `部品` のセルは前後の空白を外し、未決定の印のあるセルは部品の無い項目として描く。`部品` のある項目は描画キットがその部品に返す要素の印と見た目を移して描き（表に無い部品なら誤りの要素を項目の前に、一覧の列の見出しならセルの中の先頭に出す。印を移した表のセルと一覧の包みは、描画キットの `.ds-part` の表示に依らず表のセル・ブロックのまま——`DESIGN_STYLE`）、無い項目は種類を `項目の種類` に挙げる最初の部品の見た目だけを当てる（当たらなければ汎用のまま）。遷移と入力のふるまいは変えない
 - デザインシステムで描いたモックの見出しの注記は見た目の出どころを名指し、印（見える文字と `<meta>`）にリポジトリ・名前・タグ・タグのコミットを書く。名指さない案件のモックは前と同じバイト
 - 書くのは出力の 1 ファイルだけ（正本・spec-loop・screen-spec を書かない。`__pycache__` も、正本の git の index も書かない——`--no-optional-locks`）
 - 埋め込む JSON と描き方の JS が `</script` で HTML を閉じない。描き方のファイルは 1 つずつ別の `<script>` に置く（構文の誤りがほかを巻き込まない）
@@ -1247,7 +1247,9 @@ DESIGN_APP = r"""
   function drawPart(node, it) {  // 部品のある項目は、その部品の描き方で描く
     var part = probe(it["部品"]);
     if (failed(part)) {  // 表に無い部品・部品の仕様——描画キットの誤りの要素をそのまま見せる
-      node.parentNode.insertBefore(part, node);
+      // 表のセル（一覧の列の見出し）の前に置くと tr の中に余分な要素ができて見出しがずれるので、セルの中の先頭に入れる（#1766）
+      if (node.tagName === "TH" || node.tagName === "TD") node.insertBefore(part, node.firstChild);
+      else node.parentNode.insertBefore(part, node);
       node.setAttribute("data-ds-drawn", "error");
       return;
     }
@@ -1284,6 +1286,12 @@ DESIGN_APP = r"""
 """
 
 
+# デザインシステムで描くときだけ足す CSS（#1766）——描画キットの `.ds-part { display: inline-block }` は、部品の印を移した表のセル（一覧の列の見出し）を
+# 表のセルとして並ばなくし、一覧の包みを縮める。`#stage` を前に付けた詳細度でキットの `.ds-part` に勝つ。名指さない案件には置かない（前と同じバイト）
+DESIGN_STYLE = ("#stage th.ds-part, #stage td.ds-part { display: table-cell; }\n"
+                "#stage [data-list].ds-part { display: block; }")
+
+
 def render_html(number: int, data: dict, renderers: dict[str, str], kit: Kit | None = None) -> str:
     provenance = data["provenance"]
     metas = [("version", provenance["版"]), ("tables", provenance["表の出どころ"]),
@@ -1294,6 +1302,8 @@ def render_html(number: int, data: dict, renderers: dict[str, str], kit: Kit | N
     meta = "\n".join(f'<meta name="screen-spec-{key}" content="{html.escape(value, quote=True)}">' for key, value in metas)
     note = APPEARANCE_FROM_NOTE.format(kit.source) if kit else APPEARANCE_NOTE
     kit_style = f'\n<style id="design-system-kit">{style_safe(kit.css)}</style>' if kit else ""
+    if kit:  # 表のセルと一覧の包みを、描画キットの .ds-part の表示に依らず表のセル・ブロックのまま（#1766）
+        kit_style += f'\n<style id="design-system-cells">{DESIGN_STYLE}</style>'
     kit_script = (f"<script>\n{script_safe(kit.js)}\n</script>\n<script>{DESIGN_APP}</script>\n" if kit else "")
     footer = "".join(f"<dt>{html.escape(k)}</dt><dd>{html.escape(v)}</dd>" for k, v in provenance.items())
     # 描き方のファイルは 1 つずつ別の <script> に置く——構文の誤りが、ほかのファイルを巻き込まない

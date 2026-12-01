@@ -27,7 +27,8 @@
 **手元で回す部分**（`--browser`）は、`test-build-mock.py` と同じヘッドレスの Chrome（`SCREEN_SPEC_CHROME`、無ければ macOS の既定の場所か `PATH`）と `node` で、
 ネットワークを切ってモックを `file://` で開き、`部品` のある項目（名前・ID・ボタン・入力・一覧の列・差し替えの `ctx.button`）に描画キットの印と計算した色が出ること、
 部品の無い項目に種類の部品の色が出ること（部品の無い種類は汎用のまま）、表に無い部品で描画キットの誤りの要素が見えること、遷移と入力のふるまいが変わらないこと、
-キットを変えたモックで色が変わることを見る。本体を壊したモックで NG になる陽性対照も回す。道具が無ければ 3 で終わる（回せなかったことを緑にしない）。
+キットを変えたモックで色が変わることを見る。部品のある一覧の列の見出しが表のセルのまま（計算した `display` と、見出しごとの x 座標・幅が同じ列の td と同じ）、
+表に無い部品の一覧の列の誤りの要素が見出しのセルの中に入って見出しの行の子が th だけのまま、部品のある一覧の包みが `display: block` のことも見る（#1766）。本体を壊したモックで NG になる陽性対照も回す。道具が無ければ 3 で終わる（回せなかったことを緑にしない）。
 
 **このテストは実環境を触らない。** 試料はすべて一時ディレクトリに書き、`HOME` を一時ディレクトリにし、`CLAUDE_CONFIG_DIR`・`SCREEN_SPEC_SPEC_LOOP`・`SPEC_PROFILE_CLONE` を外す。
 
@@ -74,8 +75,10 @@ BLUE, RED = "#0055ff", "#ff0000"
 
 # 項目 → 部品（名前でも ID でも。表に無い部品も 1 つ）。空の項目は種類の部品の見た目か汎用
 PARTS = {"I-013": "Button", "I-020": " CMP-002 ", "I-011": "TextField", "I-060": "Nope", "I-080": "Button",
-         "I-031": "未定（Q-R-005）"}  # 前後に空白のある値・未決定の印のあるセル（部品の無い項目として描く——検査の cells と同じ読み方。#1614 の 1 パス目 CR-2）
-EMBEDDED_PARTS = {"I-013": "Button", "I-020": "CMP-002", "I-011": "TextField", "I-060": "Nope", "I-080": "Button", "I-031": ""}
+         "I-031": "未定（Q-R-005）",
+         "I-012": "Nope", "I-015": "TextField"}  # 表に無い部品の一覧の列（見出しの th）・部品のある一覧の包み（#1766）  # 前後に空白のある値・未決定の印のあるセル（部品の無い項目として描く——検査の cells と同じ読み方。#1614 の 1 パス目 CR-2）
+EMBEDDED_PARTS = {"I-013": "Button", "I-020": "CMP-002", "I-011": "TextField", "I-060": "Nope", "I-080": "Button", "I-031": "",
+                  "I-012": "Nope", "I-015": "TextField"}
 # デザインシステムの部品: Button（ボタン）・TextField（入力、表示、一覧の列）。一覧を描く部品は無い（I-010 は汎用のまま）
 TEXTFIELD = "CMP-002,TextField,入力欄,入力、表示、一覧の列,値を入れる,入力,—,Q-001"
 TEXTFIELD_SPEC = "CS-004,CMP-002,default,通常,color.gray.900,color.white,color.blue.600,,文字を入れる,textbox,Q-001"
@@ -248,6 +251,8 @@ def good_problems(world: World, result: dict, guide: Path, module) -> list[str]:
         problems.append("描画キットの CSS がタグの時点のバイトのまま埋め込まれていない")
     if f"<script>\n{module.script_safe(js)}\n</script>" not in page:
         problems.append("描画キットの JS がタグの時点のバイトのまま、別の <script> に埋め込まれていない")
+    if f'</style>\n<style id="design-system-cells">{module.DESIGN_STYLE}</style>\n</head>' not in page:
+        problems.append("表のセルと一覧の包みの CSS（#1766）が描画キットの CSS の直後に無い（キットの .ds-part の inline-block で一覧の見出しがずれる）")
     if page.find('<style id="design-system-kit">') < page.find("<style>"):
         problems.append("描画キットの CSS が汎用の CSS より前にある（トークンの名前がモックの変数と重なると、部品の見た目が変わる）")
     if not (page.find(module.DESIGN_APP) < page.find(module.APP) and module.DESIGN_APP in page):
@@ -383,7 +388,7 @@ def test_cases(world: World, script: Path | None = None, only: list[str] | None 
         got = world.run(repo, script=script)
         page = got["page"] or ""
         problems = [] if got["code"] == 0 else [f"終了コード {got['code']}"]
-        for word in ('id="design-system-kit"', "DesignSystemKit", "screen-spec-design-system", "見た目の出どころ", '"design"', "data-ds-",
+        for word in ('id="design-system-kit"', 'id="design-system-cells"', "DesignSystemKit", "screen-spec-design-system", "見た目の出どころ", '"design"', "data-ds-",
                      "Content-Security-Policy"):
             if word in page or word in got["stdout"]:
                 problems.append(f"名指さない案件に {word} が出る")
@@ -437,6 +442,7 @@ def reference_mismatches(module, mock_md: str, design_md: str, scope_md: str, pp
     same("作る側の行の ID", (module.KIT_CSS_ROW, module.KIT_JS_ROW), (outputs_mod.REF_KIT_CSS, outputs_mod.REF_KIT_JS))
     same("作る側の大域の名前", module.KIT_GLOBAL, outputs_mod.GLOBAL)
     same("作る側の層の名前", module.KIT_LAYER, outputs_mod.REFERENCE_LAYER)
+    same("表のセルと一覧の包みの CSS（#1766）", True, all(f"`{rule}`" in mock_md for rule in module.DESIGN_STYLE.split("\n")))
     return problems
 
 
@@ -453,6 +459,7 @@ REFERENCE_MUTATIONS = [
     ("design-system.md", "| 大域の名前 | `DesignSystemKit` |", "| 大域の名前 | `Kit` |"),
     ("mock.md", "| 見出しの注記（デザインシステムで描いたとき） | `見た目は<出どころ>のもの", "| 見出しの注記（デザインシステムで描いたとき） | `見た目は<出どころ>の"),
     ("spec-scope.md", "「見た目は<出どころ>のもの（見た目の指摘はそちらへ）。確かめるのは項目・操作・遷移」", "「見た目は<出どころ>のもの」"),
+    ("mock.md", "`#stage [data-list].ds-part { display: block; }`", "`#stage [data-list].ds-part { display: inline; }`"),
 ]
 
 
@@ -509,6 +516,7 @@ MUTATIONS = [
     ("UTF-8 でなくても読む", '                texts[rid] = raw.decode("utf-8")\n', '                texts[rid] = raw.decode("utf-8", "replace")\n', "kit-not-utf8"),
     ("CSS を閉じる並びを崩さない", "{style_safe(kit.css)}", "{kit.css}", "good"),
     ("CSS を汎用の CSS より前に置く", "<style>{STYLE}</style>{kit_style}", "{kit_style}<style>{STYLE}</style>", "good"),
+    ("表のセルと一覧の包みの CSS を置かない（#1766）", "        kit_style += f'\\n<style id=\"design-system-cells\">{DESIGN_STYLE}</style>'\n", "        pass\n", "good"),
     ("部品の列を埋め込まない", '    added = {"items": [screens_check.COMPONENT_COLUMN]} if kit else None\n', "    added = None\n", "good"),
     ("種類の最初の部品でなく最後の部品", "            if kind and kind not in by_kind:\n", "            if kind:\n", "good"),
     ("印にデザインシステムを書かない", '        provenance["デザインシステム"] = kit.provenance\n', '        provenance["デザインシステム"] = ""\n', "good"),
@@ -624,6 +632,16 @@ PAGE_PROBE = r"""async function (steps) {
       tokensOf: node.getAttribute('data-ds-tokens-of'), part: node.classList.contains('ds-part'), color: cs.color, background: cs.backgroundColor,
       border: cs.borderTopColor, inline: node.getAttribute('style') || '' };
     info.errorPart = node.previousElementSibling && node.previousElementSibling.classList.contains('ds-error') ? node.previousElementSibling.textContent : null;
+    info.display = cs.display;
+    info.errorChild = node.firstElementChild && node.firstElementChild.classList.contains('ds-error') ? node.firstElementChild.textContent : null;
+    if (node.tagName === 'TH') {  // 一覧の見出し: 見出しの行の子と、見出しごとの x 座標・幅と同じ列の td の x 座標・幅（#1766）
+      const table = node.closest('table');
+      const head = table.rows[0], body = table.rows[1];
+      const box = (e) => { const r = e.getBoundingClientRect(); return [Math.round(r.left * 10) / 10, Math.round(r.width * 10) / 10]; };
+      info.headTags = Array.from(head.children).map((e) => e.tagName);
+      info.heads = Array.from(head.querySelectorAll('th')).map((e) => [e.getAttribute('data-item'), getComputedStyle(e).display].concat(box(e)));
+      info.cells = Array.from(body.children).map(box);
+    }
     if (s.click) {
       const app = document.getElementById('app');
       node.click(); await wait(); await wait();
@@ -649,6 +667,8 @@ STEPS = [
     {"screen": "S-006", "item": "I-060"},                  # 表に無い部品——描画キットの誤りの要素
     {"screen": "S-008", "item": "I-080", "click": True},   # 描き方の差し替えの ctx.button の要素（部品 Button）。押すと遷移 T-009（→ S-001）
     {"screen": "S-003", "item": "I-031"},                  # 部品のセルが未決定の印——部品の無いボタンとして種類の部品（Button）の見た目
+    {"screen": "S-001", "item": "I-012"},                  # 表に無い部品の一覧の列（見出しの th）——誤りの要素はセルの中（#1766）
+    {"screen": "S-001", "item": "I-015"},                  # 部品のある一覧の包み（data-list）——display: block（#1766）
 ]
 
 
@@ -713,6 +733,15 @@ def browser_rows(world: World, chrome: str, node: str, script: Path | None = Non
     row("部品のある一覧の列 I-011 の見出しが TextField の印で描かれる", c.get("part") and c.get("component") == "TextField" and c.get("tag") == "TH", c)
     e = items.get("I-060", {})
     row("表に無い部品（Nope）の項目 I-060 の前に、描画キットの誤りの要素が見える", e.get("drawn") == "error" and "Nope" in (e.get("errorPart") or ""), e)
+    heads, cells = c.get("heads") or [], c.get("cells") or []
+    row("部品のある一覧の列 I-011 の見出しが表のセル（display: table-cell）として並び、見出しごとの x 座標と幅が同じ列の td と同じ（#1766）",
+        c.get("display") == "table-cell" and len(heads) == len(cells) == 2
+        and all(h[1] == "table-cell" and abs(h[2] - x) < 0.5 and abs(h[3] - w) < 0.5 for h, (x, w) in zip(heads, cells)), {"heads": heads, "cells": cells})
+    n = items.get("I-012", {})
+    row("表に無い部品（Nope）の一覧の列 I-012 は、誤りの要素が見出しのセルの中の先頭に入り、見出しの行の子がどれも th のまま（#1766）",
+        n.get("drawn") == "error" and "Nope" in (n.get("errorChild") or "") and not n.get("errorPart") and n.get("headTags") == ["TH", "TH"], n)
+    f = items.get("I-015", {})
+    row("部品のある一覧 I-015 の包みが部品の印のまま display: block（#1766）", f.get("part") and f.get("component") == "TextField" and f.get("display") == "block", f)
     r = items.get("I-080", {})
     row("描き方の差し替えの ctx.button の要素 I-080 も部品 Button で描かれ、押すと遷移する（→ S-001）",
         r.get("part") and r.get("component") == "Button" and r.get("after") == "S-001", r)
@@ -735,7 +764,10 @@ BROWSER_MUTATIONS = [
      'f"<script>\\n{script_safe(kit.js)}\\n</script>\\n" if kit else ""', "部品の名前（Button）のボタン"),
     ("部品の無い項目に種類の部品の見た目を当てない", '    var name = D.byKind[it["種類"]];\n', '    var name = null;\n', "部品の無いボタン I-021"),
     ("部品の印を移さない", '    node.className = (node.className ? node.className + " " : "") + "ds-part";\n', "", "部品の ID（CMP-002）の入力"),
-    ("誤りの要素を見せない", "      node.parentNode.insertBefore(part, node);\n", "", "表に無い部品（Nope）"),
+    ("誤りの要素を見せない", "      else node.parentNode.insertBefore(part, node);\n", "", "表に無い部品（Nope）の項目 I-060"),
+    ("一覧の見出しを表のセルに戻さない（#1766）", "#stage th.ds-part, #stage td.ds-part { display: table-cell; }", "", "I-011 の見出しが表のセル"),
+    ("一覧の包みを block に戻さない（#1766）", "#stage [data-list].ds-part { display: block; }", "", "包みが部品の印のまま display: block"),
+    ("表のセルの誤りの要素をセルの前に出す（#1766）", "node.insertBefore(part, node.firstChild)", "node.parentNode.insertBefore(part, node)", "一覧の列 I-012"),
     ("見た目を移さない", "    if (from.style.cssText) to.style.cssText", "    if (false) to.style.cssText", "描画キットを変えた（主の青を赤にした）"),
     ("CSP を置かない", "    csp = f'\\n<meta http-equiv=\"Content-Security-Policy\" content=\"{html.escape(KIT_CSP, quote=True)}\">' if kit else \"\"\n",
      '    csp = ""\n', "file: のほかの要求は、どれも CSP が止めた"),
