@@ -1165,7 +1165,18 @@ ALLOWED_NEEDS_RE = re.compile(rf"\[\s*{CLASSIFIER_JOB}\s*\]|{CLASSIFIER_JOB}")
 # 分類のジョブの形（#1785 の 1 パス目）——差分を見ずに `skip=true` を出す形（`--paths` の直書き・`--event` の直書き・
 # 出力を固定値にする・`skip=true` を書くステップを足す）を通さないため、`run:` の行と `outputs:` の写しを文字どおりに決める。
 CLASSIFIER_RUN = f'run: python3 scripts/{CLASSIFIER_SCRIPT} --event "${{{{ github.event_name }}}}" --base "origin/${{{{ github.base_ref }}}}"'
-CLASSIFIER_KEYS = {"runs-on", "outputs", CLASSIFIER_OUTPUT, "steps", "uses", "with", "fetch-depth", "name", "id", "run"}
+# 分類のジョブに置ける鍵と、その値の形（#1791）——`run` と写しの `skip` のほかは、この表に無い鍵を `classifier_shape` が断る。
+# 入れ子を持つ鍵（`outputs`・`steps`・`with`）の値は空（ブロック形式の子だけ）。`uses:` は `actions/checkout` の版の付いた形だけ。
+CLASSIFIER_VALUES = {
+    "runs-on": r"[A-Za-z0-9._-]+",
+    "outputs": r"",  # `outputs:` は下で行ごと文字どおりに照らすので、この値の形が決め手になることは無い（表に置くのは許可リストのため）
+    "steps": r"",
+    "with": r"",
+    "uses": r"actions/checkout@v\d+(?:\.\d+)*",
+    "fetch-depth": r"0",
+    "name": r"(?![{\[*&!|>%@`'\"])[^$]*",
+    "id": r"[A-Za-z0-9_-]+",
+}
 # ワークフロー全体で、分類のジョブの走り方を変えうる最上位の鍵——どのファイルにあっても、分類のジョブを認めない
 WORKFLOW_WIDE_KEYS = {"env", "defaults"}
 CLASSIFIER_OUTPUT_RE = re.compile(rf"{CLASSIFIER_OUTPUT}:\s*\$\{{\{{\s*steps\.([A-Za-z0-9_-]+)\.outputs\.{CLASSIFIER_OUTPUT}\s*\}}\}}")
@@ -1174,20 +1185,25 @@ CLASSIFIER_OUTPUT_RE = re.compile(rf"{CLASSIFIER_OUTPUT}:\s*\$\{{\{{\s*steps\.([
 def classifier_shape(lines: list[str]) -> bool:
     """分類のジョブの生きた行（字下げを外した形）が決まった形か（#1785 の 1 パス目）。
 
-    **真の条件**: どの行の鍵も `CLASSIFIER_KEYS` の中（ジョブ単位の `if:`・`needs:`、`shell:`・`env:`・`working-directory:`・`container:` などは無い）、
-    `uses:` は `actions/checkout@…` だけ、`run:` の行がちょうど 1 本で `CLASSIFIER_RUN` と文字どおり同じ（`- run:` の列の形も可）、
+    **真の条件**: `run:` と写しの `skip:` のほかの行の鍵が `CLASSIFIER_VALUES` の表に在り（ジョブ単位の `if:`・`needs:`、`shell:`・`env:`・`working-directory:`・`container:` などは無い）、
+    その値が表の形（`uses:` は `actions/checkout@v<版>` だけ・`with:` などの入れ子の鍵は空——
+    フロー形式・別名・アンカー・タグ・ブロックの値・式を断る。#1791）、`run:` の行がちょうど 1 本で `CLASSIFIER_RUN` と文字どおり同じ（`- run:` の列の形も可）、
     `outputs:` の直後の 1 行が写しの行（`skip: ${{ steps.<id>.outputs.skip }}`）でその次が `steps:`、`skip:` の鍵の行はその 1 本だけ、
     その `<id>` の `id:` の行がちょうど 1 本ある。最上位の `env:`・`defaults:` は呼ぶ側（`gate_records`）が見る。
     **守らないもの**: `actions/checkout` 自身の振る舞い・`run: |` のブロックの本文（ブロックの `run:` 行そのものは `CLASSIFIER_RUN` と違うので通らない）。
     """
     plain = [l[2:].strip() if SEQ_RE.match(l) else l for l in lines]
-    # **鍵の許可リスト**（2 パス目）——`shell:`・`env:`・`working-directory:`・`container:`・`continue-on-error:` などで、
-    # `run:` の行を変えずに走るものを変える形を通さない。`uses:` は checkout だけ（ほかの action は出力ファイルに書ける）。
+    # **鍵の許可リスト**（#1785 の 2 パス目）——`run:` の行を変えずに走るものを変える形を通さない。`uses:` は checkout だけ（ほかの action は出力ファイルに書ける）。
     for l in plain:
         k = key_of(l)
-        if k is None or k not in CLASSIFIER_KEYS:
+        if k is None:
             return False
-        if k == "uses" and not l.split(":", 1)[1].strip().startswith("actions/checkout@"):
+        if k in ("run", CLASSIFIER_OUTPUT):
+            continue  # 下で文字どおりに照らす
+        # **鍵の許可リストと値の形は 1 つの表**（#1791）——表に無い鍵（`shell:`・`env:`・`working-directory:`・`container:`・
+        # `continue-on-error:` など）は断り、表の鍵も値の形で照らす。フロー形式（`{…}`・`[…]`）・別名（`*x`）・アンカー（`&x`）・
+        # タグ（`!x`）・ブロックの値（`|`・`>`）・式（`${{ }}`）で、ブロック形式なら断る鍵や値を 1 行に隠す形を通さない。
+        if k not in CLASSIFIER_VALUES or not re.fullmatch(CLASSIFIER_VALUES[k], l[KEY_RE.match(l).end():].strip()):
             return False
     runs = [l for l in plain if key_of(l) == "run"]
     if len(runs) != 1 or runs[0] != CLASSIFIER_RUN:
@@ -2152,6 +2168,72 @@ jobs:
 """
 
 
+# **分類のジョブの崩れを 1 つずつ作る試料**（#1791）——`CLASSIFIED_BASE` は実物の `plugins.yml` と同じ形の分類のジョブで、
+# `classified_variants` が 1 行ずつ崩した形を作る。崩れはどれも `cl-gen.py` を条件つきに数えなければならない。
+CLASSIFIED_BASE = """\
+name: gen
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      skip: ${{ steps.classify.outputs.skip }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: 差分から重いジョブを全部回すかを決める
+        id: classify
+        run: python3 scripts/ci-changes.py --event "${{ github.event_name }}" --base "origin/${{ github.base_ref }}"
+  heavy:
+    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.skip != 'true'
+    steps:
+      - run: python3 scripts/cl-gen.py
+"""
+# ジョブ単位に置くと走り方を変えうる鍵（#1785 の狭いパスの VN-2）
+RISKY_JOB_KEYS = ("env", "container", "services", "strategy", "defaults", "timeout-minutes", "permissions",
+                  "concurrency", "continue-on-error", "needs", "if", "working-directory", "shell")
+# 分類器の step に置くと走り方を変えうる鍵
+RISKY_STEP_KEYS = ("env", "working-directory", "shell", "continue-on-error", "timeout-minutes", "if")
+
+
+def classified_variants() -> list[tuple[str, str]]:
+    """`CLASSIFIED_BASE` を 1 か所ずつ崩した `(ラベル, yaml)` の一覧。置き換える箇所が無ければ例外（試料が空振りしない）。"""
+    def sub(old: str, new: str) -> str:
+        assert CLASSIFIED_BASE.count(old) == 1, old
+        return CLASSIFIED_BASE.replace(old, new)
+
+    runs_on = "  changes:\n    runs-on: ubuntu-latest\n"
+    step_id = "        id: classify\n"
+    with_ = "        with:\n          fetch-depth: 0\n"
+    out: list[tuple[str, str]] = []
+    out += [(f"ジョブの `{k}:`", sub(runs_on, runs_on + f"    {k}: x\n")) for k in RISKY_JOB_KEYS]
+    out += [(f"step の `{k}:`", sub(step_id, step_id + f"        {k}: x\n")) for k in RISKY_STEP_KEYS]
+    out += [(f"`uses: {u}`", sub("      - uses: actions/checkout@v7\n", f"      - uses: {u}\n"))
+            for u in ("actions/github-script@v7", "actions/checkout@main", "actions/checkout@${{ vars.REF }}",
+                      "someone/checkout@v1", '"actions/checkout@v7"')]
+    out += [(f"`with: {w}`", sub(with_, f"        with: {w}\n"))
+            for w in ("{fetch-depth: 0, ref: abc}", "{repository: evil/x}", "*w", "&w", "${{ fromJSON(vars.W) }}",
+                      "!!map", "|", "[ref, abc]")]
+    out += [("`with:` の子の `ref:`", sub(with_, with_ + "          ref: abc\n")),
+            ("`with:` の子の `fetch-depth:` が式", sub(with_, "        with:\n          fetch-depth: ${{ vars.D }}\n")),
+            ("`runs-on:` が式", sub(runs_on, "  changes:\n    runs-on: ${{ vars.R }}\n")),
+            ("`name:` が式", sub("      - name: 差分から重いジョブを全部回すかを決める\n", "      - name: ${{ vars.N }}\n")),
+            ("`name:` がフロー形式", sub("      - name: 差分から重いジョブを全部回すかを決める\n", "      - name: {shell: x}\n")),
+            ("`id:` がフロー形式", sub(step_id, "        id: {c: d}\n")),
+            ("checkout の step の `id:` が式", sub("      - uses: actions/checkout@v7\n",
+                                                "      - uses: actions/checkout@v7\n        id: ${{ vars.I }}\n")),
+            ("`outputs:` がフロー形式", sub("    outputs:\n      skip: ${{ steps.classify.outputs.skip }}\n",
+                                       "    outputs: {skip: 'true'}\n")),
+            ("`outputs:` の子が 2 行（写しと別の鍵）",
+             sub("      skip: ${{ steps.classify.outputs.skip }}\n", "      skip: ${{ steps.classify.outputs.skip }}\n      name: x\n")),
+            ("`with:` の子におとりの `skip:`", sub(with_, with_ + "          skip: ${{ steps.classify.outputs.skip }}\n")),
+            ("最上位の `env:`", sub("name: gen\n", "name: gen\nenv:\n  PATH: /tmp\n"))]
+    return out
+
+
 # **ジョブの位置と引数の組の試料**（#945）——`full_runs` と `gated_runs` は別々に見ると両方とも緑になる形。
 SAMPLE_SPLIT = """\
 jobs:
@@ -2419,6 +2501,10 @@ def scan_contract(scan, full_of, gate_of, both_of, on_of, idle_of) -> list[tuple
         ("`outputs:` の外のおとりの写し・step の `shell:`・checkout でない `uses:` の分類のジョブを認めない",
          all(any("`changes` ジョブが無い" in r for r in cwhy.get(n, set())) and n not in cok
              for n in ("cl-decoy-output.py", "cl-step-shell.py", "cl-other-action.py"))),
+        # #1791: 崩れを 1 つずつ作った試料（実物と同じ形の分類のジョブを陽性対照にする）
+        ("実物と同じ形の分類のジョブを認める（崩れの試料の陽性対照）", "cl-gen.py" in gate_of(CLASSIFIED_BASE)[0]),
+        ("分類のジョブの崩れ（許可していない鍵・checkout でない `uses:`・フロー形式・別名・アンカー・タグ・ブロックの値・式・おとり・最上位の `env:`）を全部認めない",
+         all("cl-gen.py" not in gate_of(t)[0] for _, t in classified_variants())),
         ("最上位の `defaults:`・`env:` があれば分類のジョブを認めない",
          "cl-wide.py" not in gate_of(SAMPLE_CLASSIFIED_WIDE)[0]
          and "cl-wide.py" in gate_of(SAMPLE_CLASSIFIED_WIDE.replace("defaults:\n  run:\n    shell: bash -c \"echo skip=true >> $GITHUB_OUTPUT\"\n", ""))[0]),
@@ -2597,10 +2683,25 @@ SCAN_MUTANTS = {
         "    if not m or sum(1 for l in plain if key_of(l) == CLASSIFIER_OUTPUT) != 1:\n        return False\n    sid",
         "    if not m:\n        return True\n    sid"),
     "分類のジョブの `id:` を見ない": ("    return len(ids) == 1", "    return True"),
-    "分類のジョブの鍵の許可リストを見ない": (
-        "        if k is None or k not in CLASSIFIER_KEYS:\n            return False", "        if False:\n            return False"),
-    "分類のジョブの `uses:` を見ない": (
-        '        if k == "uses" and not l.split(":", 1)[1].strip().startswith("actions/checkout@"):', "        if False:"),
+    # #1791: 鍵の許可リストと値の形の表
+    "分類のジョブの鍵の許可リストを見ない（表に無い鍵を通す）": (
+        "        if k not in CLASSIFIER_VALUES or not re.fullmatch(", "        if k in CLASSIFIER_VALUES and not re.fullmatch("),
+    "分類のジョブの値の形を見ない": (
+        "        if k not in CLASSIFIER_VALUES or not re.fullmatch(CLASSIFIER_VALUES[k], l[KEY_RE.match(l).end():].strip()):",
+        "        if k not in CLASSIFIER_VALUES:"),
+    "`with:` の値を何でも通す（フロー形式・別名・式）": ('    "with": r"",', '    "with": r".*",'),
+    "`uses:` を checkout の前方一致にする": (r'    "uses": r"actions/checkout@v\d+(?:\.\d+)*",', '    "uses": r"actions/checkout@.*",'),
+    "`uses:` を `actions/` の前方一致にする": (r'    "uses": r"actions/checkout@v\d+(?:\.\d+)*",', '    "uses": r"actions/.*",'),
+    "`fetch-depth:` の値を何でも通す": ('    "fetch-depth": r"0",', '    "fetch-depth": r".*",'),
+    "`runs-on:` の値を何でも通す": ('    "runs-on": r"[A-Za-z0-9._-]+",', '    "runs-on": r".*",'),
+    "`name:` の値を何でも通す": ("    \"name\": r\"(?![{\\[*&!|>%@`'\\\"])[^$]*\",", '    "name": r".*",'),
+    "`id:` の値を何でも通す": ('    "id": r"[A-Za-z0-9_-]+",', '    "id": r".*",'),
+    "最上位の `env:` を見ない（`defaults:` だけ見る）": ('WORKFLOW_WIDE_KEYS = {"env", "defaults"}', 'WORKFLOW_WIDE_KEYS = {"defaults"}'),
+    "`skip:` の鍵の数を見ない": (
+        "    if not m or sum(1 for l in plain if key_of(l) == CLASSIFIER_OUTPUT) != 1:", "    if not m:"),
+    "`outputs:` の子が 1 行かを見ない": (
+        '    if len(outs_at) != 1 or outs_at[0] + 2 >= len(plain) or plain[outs_at[0] + 2] != "steps:":',
+        "    if len(outs_at) != 1 or outs_at[0] + 1 >= len(plain):"),
     "`outputs:` の子の位置を見ない（おとりを通す）": (
         "    m = CLASSIFIER_OUTPUT_RE.fullmatch(plain[outs_at[0] + 1])\n    if not m or sum(1 for l in plain if key_of(l) == CLASSIFIER_OUTPUT) != 1:",
         "    m = next(filter(None, (CLASSIFIER_OUTPUT_RE.fullmatch(l) for l in plain)), None)\n    if not m:"),
