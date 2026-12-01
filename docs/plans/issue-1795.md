@@ -95,7 +95,9 @@
 
 - 周の在り処: ブランチ `issue/1795-mkdocs-review-toc`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1795`・起点 `a4883ca1`・base `origin/main`（`refs/remotes/origin/HEAD`）= `a4883ca1a1f6a5b591c70c9447be24b25dab6941`
 - 割り目（手順 4・手順 6）: 割らない（cruise の周）
-- 交絡: 実験なし
+- 交絡: 実験なし（実機確認は手元の `mkdocs build --strict` で、陽性側も見た——目次のリンクがアンカーに当たる・相対のリンクが `site/` のファイルに当たる。試料は scratchpad の `mkverify1795.sh`）
+- 1 パス目の指摘対応の起点: `5f966fac417e823665dd87ebdc106d3cec08677d`（1 パス目の関門に渡した時点の HEAD）
+- 1 パス目: Verifier（`dev-loop:dev-loop-verifier`・sonnet。報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/92f32129-5f93-4f09-88c6-166dc30236d7/scratchpad/gate-1795-verifier-1-20261201T101757Z.md`）と `/code-review`（high。報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/92f32129-5f93-4f09-88c6-166dc30236d7/scratchpad/gate-1795-code-review-1-20261201T101757Z.md`）を起こした
 
 ## 既知の限界・決着済みの論点
 
