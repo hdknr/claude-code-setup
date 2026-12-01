@@ -83,9 +83,18 @@ main へのマージで、プラグインの配布（marketplace）と GitHub Pa
 
 - 周の在り処: ブランチ `issue/1766-mock-list-part-display`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1766`・起点 `e3f29597`・base（`origin/main` = `refs/remotes/origin/HEAD`）`e3f2959779c983539884536274615a0c7a02f253`
 - 割り目（手順 4）: 割らない（cruise の周）
-- 1 パス目の起点（1 パス目の関門に渡した時点の HEAD）: `b7094186e79793e8daf03f104881e1ed3c9705a9`
+- 1 パス目の起点（1 パス目の関門に渡した時点の HEAD）: `41a381d18d0628bd2235ea33c7a34e1fe612eef9`
 - Verifier 1 パス目: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1766-verifier-1-20261201T003503Z.md`（sonnet・`dev-loop:dev-loop-verifier`）
 - /code-review 1 パス目: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1766-code-review-1-20261201T003503Z.md`（high）
+- Verifier 1 パス目（sonnet・`dev-loop:dev-loop-verifier`。呼び出しの結果は「報告を届けずに終わった」の形で、報告はファイルに終わりの印つきで届いた）: 反証 0 件。テンプレート 260 行を読んだと報告（`wc -l` と一致）。差分テストを自分で取り出した旧と新に当て直して差分 0、陽性対照（名指さない案件だけに `<!--x-->` を足す変異）で 20 件の差分を検出。差し込み 11 の「承認済みの変更の一覧」の 6 本は一部未確認と返ったので、親が 6 本を走らせた（確定のコミット `7868492d` は計画ファイルだけ・計画以外のコミット `b7094186` の祖先・一覧は `なし`・確定の後に一覧の節の変わった行なし・未コミットなし）
+- /code-review 1 パス目（high）: 指摘 2 件（CR1-1・CR1-2。どちらも nit）。採否は下の表
+- 1 パス目の指摘対応: CR1-1 を直す（差し替えの描き方が作る td の試料と行を足す）。CR1-2 は残課題
+- 1 パス目の指摘対応のコミット: `230f1585f0d03a692825ef055b182b95b1162e9a`（`--browser` 19 項目・陽性対照 11 件・失敗 0 件。直す前は、CR1-1 の変異（`|| node.tagName === "TD"` を消す）を入れた写しで 17 行・NG 0 行——直した後は同じ変異が陽性対照として NG になる。`check-all.py` 緑）
+- 1 パス目の指摘対応の差分: 0 行でない（`git diff 41a381d1 -- ':(top)' ':(top,exclude)docs/plans/issue-1766.md'` が `scripts/test-build-mock-design.py` を出す）→ 2 パス目を回す
+- 割り目（手順 6）: 割らない（cruise の周）。残っているもの: Verifier 2 パス目と /code-review 2 パス目の両方
+- 2 パス目で経路一覧を再導出: 指摘対応はテストの試料と行だけで、本体に入口を足していない。新しい未証明なし・生成物の該当なし（変わらず）
+- Verifier 2 パス目: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1766-verifier-2-20261201T011929Z.md`（sonnet）
+- /code-review 2 パス目: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1766-code-review-2-20261201T011929Z.md`（high）
 - 直す線: 既定（出所: cruise の台帳の確かめた線）
 - 不在の線（出所: cruise #1632 の台帳の確かめた線）: 仕様の穴 = 推奨で決めて起票・マージ = 関門を通ればマージ・周の途中の課題 = 外に出す・マージ前の判断 = 推奨で決めて起票（後退・未達を含む）
 - 交絡を潰した手順: `--browser` の新しい 3 行は、直す前（周の base の `build-mock.py`）で 3 行とも NG、直した後で OK（同じ試料・同じ Chrome）。新しい行が試料の都合で緑になっていないことは、本体の 3 か所を 1 つずつ戻す陽性対照（`BROWSER_MUTATIONS` の #1766 の 3 件）がそれぞれの行を NG にすることで見た。差分テストは、旧と新で正本を別に作った最初の形が差分を出した（比較が鈍くないことの足場）。陽性対照（新に挙動の変更を入れて差分が出る）は Verifier が設計する
@@ -93,12 +102,16 @@ main へのマージで、プラグインの配布（marketplace）と GitHub Pa
 
 ```dev-loop-gates
 周の base: e3f2959779c983539884536274615a0c7a02f253
+関門: Verifier 1 41a381d18d0628bd2235ea33c7a34e1fe612eef9 反証=0
+関門: /code-review 1 41a381d18d0628bd2235ea33c7a34e1fe612eef9 指摘=2
 ```
 
 ## 既知の限界・決着済みの論点
 
 | 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
 | --- | --- | --- | --- |
+| CR1-1 受入基準 1・3 の経路「差し替えの描き方（ctx）が作る th/td」を `--browser` のどの行も見ていない（本体の `\|\| node.tagName === "TD"` を消しても落ちない） | 示せる——その変異を入れた写しで `browser_rows` を 1 回回して 17 行・NG 0 行（`scratchpad/cr1/one-mutant.py`） | 1・3（td の経路の証明が無い） | 直す（試料の描き方の差し替えに td の表を足し、`--browser` に行と陽性対照を足す） |
+| CR1-2 `PARTS` の I-031 のコメント（前後の空白・未決定の印の説明）が、足した I-012・I-015 の行の後ろに移って、それらを説明しているように読める | 示せる（`scripts/test-build-mock-design.py` の `PARTS`） | 無し（テストの注釈。判定は変わらない） | 残課題 |
 
 ## 手順 8
 
