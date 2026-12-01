@@ -596,16 +596,18 @@ def review_dir(docs_dir: Path, path: str, src: str, kind: str) -> tuple[list[str
 def review_mocks(docs_dir: Path, page: str, src: str) -> tuple[list[str], bool]:
     """UI モック——手で書いたモック（`requirements/mocks/`）か、画面の表から作るモック（`requirements/screens/`。
     登録したフックが `mocks.md` に足す。#1098）がどれかの版に在れば、モックのページへリンクする。モックは描かない。"""
-    present = False
+    present, out = False, []
     for _, root in versions(docs_dir):
         for parts in ((REQUIREMENTS, MOCKS), (REQUIREMENTS, SCREENS)):
-            directory, _, _ = lookup_dir(root, *parts)
+            directory, wrong, unverified = lookup_dir(root, *parts)
+            # 綴り違い・一覧を読めないフォルダは、ほかの出どころと同じく警告する（黙って「無い」と読まない）
+            out += [line for warning in misspelled_problems(docs_dir, wrong, "/".join(parts), unverified) for line in (warning, "")]
             present = present or (directory is not None and has_content(directory))
     if not present:
-        return [], False
+        return out, False
     if (docs_dir / page).is_file():
-        return [f"[UI モックのページ]({site_link(page, src)})（版ごとの節）", ""], True
-    return [f"UI モックのページ（`{page}`）がサイトに無いので、モックへのリンクを描けない（雛形の `docs/{page}` を写す）", ""], True
+        return out + [f"[UI モックのページ]({site_link(page, src)})（版ごとの節）", ""], True
+    return out + [f"UI モックのページ（`{page}`）がサイトに無いので、モックへのリンクを描けない（雛形の `docs/{page}` を写す）", ""], True
 
 
 def review_changes(docs_dir: Path) -> tuple[list[str], bool]:

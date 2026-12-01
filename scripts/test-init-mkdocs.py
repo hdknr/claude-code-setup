@@ -54,7 +54,7 @@
    目次と、同じ順でアンカーの付いた項目の見出しが出る。表を置いていない出どころは「表が無い（未検討）」（種類ごとの名詞）と出て、置けば消える（陽性対照）。
    表示用のページが在ればリンクにして表を描かず、無ければ表を描く。図・文書・画面・業務フロー・モックは印のページからの相対のリンク。前の版からの変更は v2 以降に置いたものと
    その版の `removed.csv`。綴り違いは警告して未検討のまま。**本体の `REVIEW_ITEMS` が原本（`tree.md` の「レビューの目次」の表）と一致し、原本の並びが Issue の並びで、
-   出どころが冒頭のツリーに在ることも見る**（写しを崩す変異と、原本を崩す陽性対照つき）。
+   出どころのファイルの名前が冒頭のツリーに在ることも見る**（名前だけで、ツリーの中のディレクトリまでは突き合わせない。写しを崩す変異と、原本を崩す陽性対照つき）。
 
 **`mkdocs build` は走らせない**（CI に MkDocs と Material の組を入れていない）。実際に組んで表が出ることは
 dev-loop の検証で見る（#266 の計画ファイル）。
@@ -1187,6 +1187,15 @@ def review_misspelled(plugin: Path, work: Path) -> bool:
             and "| No | 種類 |" not in system and "| ロール |" in section_of(out, "権限"))
 
 
+def review_misspelled_mocks(plugin: Path, work: Path) -> bool:
+    """UI モックの出どころでも、綴りだけ違う `Requirements/mocks/` は警告する（黙って「モックが無い」と読まない。#1795 の 1 パス目 CR1-2）。"""
+    docs = work / "docs"
+    write(docs, {"v1/Requirements/mocks/a.html": "<p>a</p>\n"})
+    out, warnings = render(plugin, docs, "<!-- spec-loop: review -->", src="review.md")
+    return (len(warnings) == 1 and "v1/Requirements/mocks: requirements/mocks " + SPELLING in warnings[0]
+            and "!!! warning" in section_of(out, "UI とモック"))
+
+
 # 雛形のレビューの目次のページ（#1795）——在って、印を持ち、空の根に写る
 def init_review_page(plugin: Path, work: Path) -> bool:
     page = plugin / "templates" / "mkdocs" / "docs" / "review.md"
@@ -1491,6 +1500,7 @@ CASES = {
     "図・文書・画面・業務フロー・モックを相対のリンクにする": review_links,
     "前の版からの変更は v2 以降に置いたものと removed.csv": review_changes,
     "綴り違いの表は警告して未検討のままにする": review_misspelled,
+    "UI モックの綴り違いも警告する": review_misspelled_mocks,
     "雛形のレビューの目次のページは印を持ち、空の根に写る": init_review_page,
     "綴り違いの Q&A 表は警告して描かない": hook_misspelled_qa,
     "綴り違いの決定表は警告して描かない": hook_misspelled_decision_table,
@@ -1823,8 +1833,8 @@ MUTATIONS: list[tuple] = [
     ("確かめられない形を無いと読む", HOOK, "    except OSError:\n        return True\n", "    except OSError:\n        return False\n",
      "権限の無い版のフォルダは警告して描かず、例外で落ちない"),
     ("決定表で確かめられないフォルダを警告しない", HOOK,
-     'misspelled_problems(docs_dir, wrong, "/".join(parts), unverified)',
-     'misspelled_problems(docs_dir, wrong, "/".join(parts))', "一覧を読めない版のフォルダの決定表は警告して描かない"),
+     'for warning in misspelled_problems(docs_dir, wrong, "/".join(parts), unverified):',
+     'for warning in misspelled_problems(docs_dir, wrong, "/".join(parts)):', "一覧を読めない版のフォルダの決定表は警告して描かない"),
     ("区別する FS で綴り違いのほうを読む", HOOK, "    return (next((path for path, spelled in files if spelled), None),",
      "    return (next((path for path, spelled in files), None),", "区別する FS で綴りどおりと綴り違いが並ぶなら綴りどおりを描く"),
     # レビューの目次（#1795）
@@ -1848,8 +1858,8 @@ MUTATIONS: list[tuple] = [
      "図・文書・画面・業務フロー・モックを相対のリンクにする"),
     ("画面の表からのモックを数えない", HOOK, "        for parts in ((REQUIREMENTS, MOCKS), (REQUIREMENTS, SCREENS)):",
      "        for parts in ((REQUIREMENTS, MOCKS),):", "図・文書・画面・業務フロー・モックを相対のリンクにする"),
-    ("モックのページが無くてもリンクにする", HOOK, "    if (docs_dir / page).is_file():\n        return [f\"[UI モックのページ]",
-     "    if True:\n        return [f\"[UI モックのページ]", "図・文書・画面・業務フロー・モックを相対のリンクにする"),
+    ("モックのページが無くてもリンクにする", HOOK, "    if (docs_dir / page).is_file():\n        return out + [f\"[UI モックのページ]",
+     "    if True:\n        return out + [f\"[UI モックのページ]", "図・文書・画面・業務フロー・モックを相対のリンクにする"),
     ("v1 も前の版からの変更に数える", HOOK, "if version >= 2]", "if version >= 1]", "前の版からの変更は v2 以降に置いたものと removed.csv"),
     ("removed.csv を描かない", HOOK, '            out += table_sections(docs_dir, (REMOVED,), "####", only=version)\n', "",
      "前の版からの変更は v2 以降に置いたものと removed.csv"),
@@ -1860,6 +1870,9 @@ MUTATIONS: list[tuple] = [
     ("目次で綴り違いを在ると読む", HOOK, "                present = any(lookup(root, *parts)[0] is not None for _, root in versions(docs_dir))\n",
      "                present = any(lookup(root, *parts)[0] is not None or lookup(root, *parts)[1] for _, root in versions(docs_dir))\n",
      "綴り違いの表は警告して未検討のままにする"),
+    ("目次でモックの綴り違いを警告しない", HOOK,
+     '            out += [line for warning in misspelled_problems(docs_dir, wrong, "/".join(parts), unverified) for line in (warning, "")]\n            present = present or',
+     "            present = present or", "UI モックの綴り違いも警告する"),
     ("雛形のレビューの目次のページに印が無い", "templates/mkdocs/docs/review.md", "<!-- spec-loop: review -->", "",
      "雛形のレビューの目次のページは印を持ち、空の根に写る"),
     ("表紙から目次へリンクしない", "templates/mkdocs/docs/index.md", "- [レビューの目次](review.md)", "- レビューの目次",
