@@ -209,7 +209,7 @@
 
 - 受入基準: A1〜A7 満たす（2 パス・狭いパス・当て直しの後）。A8 満たす（Verifier と /code-review の両方に 1・2 パス目で受入基準を渡した）。
 - マージ前の判断: N1 は「まず周が直す」で消えたので推奨に回すものは無い。BLOCKED・未証明・後退は無い。
-- 外部レビュー: PR の後に `external-reviews.py` で確かめる
+- 外部レビュー: 該当なし（`.claude/dev-loop.md` に `外部レビュー:` の宣言が無い——`external-reviews.py 1803` が 3）。PR #1803 の CI は全部通った（deploy は skipping）
 
 ## 手順 8
 
