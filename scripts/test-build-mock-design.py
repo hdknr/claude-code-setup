@@ -28,7 +28,8 @@
 ネットワークを切ってモックを `file://` で開き、`部品` のある項目（名前・ID・ボタン・入力・一覧の列・差し替えの `ctx.button`）に描画キットの印と計算した色が出ること、
 部品の無い項目に種類の部品の色が出ること（部品の無い種類は汎用のまま）、表に無い部品で描画キットの誤りの要素が見えること、遷移と入力のふるまいが変わらないこと、
 キットを変えたモックで色が変わることを見る。部品のある一覧の列の見出しが表のセルのまま（計算した `display` と、見出しごとの x 座標・幅が同じ列の td と同じ）、
-表に無い部品の一覧の列の誤りの要素が見出しのセルの中に入って見出しの行の子が th だけのまま、部品のある一覧の包みが `display: block` のことも見る（#1766）。本体を壊したモックで NG になる陽性対照も回す。道具が無ければ 3 で終わる（回せなかったことを緑にしない）。
+表に無い部品の一覧の列の誤りの要素が見出しのセルの中に入って見出しの行の子が th だけのまま、部品のある一覧の包みが `display: block` のこと、
+描き方の差し替え（S-007）が作る td でも同じこと（部品のある td が表のセルのまま・表に無い部品の td の誤りの要素がセルの中）も見る（#1766）。本体を壊したモックで NG になる陽性対照も回す。道具が無ければ 3 で終わる（回せなかったことを緑にしない）。
 
 **このテストは実環境を触らない。** 試料はすべて一時ディレクトリに書き、`HOME` を一時ディレクトリにし、`CLAUDE_CONFIG_DIR`・`SCREEN_SPEC_SPEC_LOOP`・`SPEC_PROFILE_CLONE` を外す。
 
@@ -156,8 +157,22 @@ def with_parts(text: str) -> str:
     return "\n".join(out)
 
 
+# 描き方の差し替え（S-007）が作る表（#1766 の 1 パス目 CR-1）——data-item を持つ td に部品（I-011 = TextField）と表に無い部品（I-012 = Nope）。
+# 汎用の描き方の一覧の本体の td は data-item を持たないので、td に部品を移すのはこの経路だけ。
+# S-008 の描き方は test-build-mock.py の make_repo がコミットの後に書き直すので、ほかの画面（S-006 のタブ S-007）に置く
+TD_TABLE = """var table = document.createElement("table");
+table.className = "custom-cells";
+var top = table.insertRow();
+["I-011", "I-012", ""].forEach(function (n) { var c = top.insertCell(); if (n) c.setAttribute("data-item", n); c.textContent = n || "後ろの列"; });
+var below = table.insertRow();
+["一", "二", "三"].forEach(function (t) { below.insertCell().textContent = t; });
+ctx.root.appendChild(table);
+"""
+
+
 def project_files(settings: str | None = SETTINGS) -> dict[str, str]:
     files = TB.base_files()
+    files["screen-spec/renderers/S-007.js"] = TD_TABLE
     data = "docs/{v}/" + TB.DATA + "screen-items.csv"
     if settings is not None:
         files[SETTINGS_PATH] = settings
@@ -626,7 +641,7 @@ PAGE_PROBE = r"""async function (steps) {
     location.hash = '#screen=' + encodeURIComponent(s.screen); await wait(); await wait();
     const stage = document.getElementById('stage');
     const node = stage.querySelector(`[data-list="${s.item}"]`) || stage.querySelector(`[data-item="${s.item}"]`);
-    if (!node) { out.items[s.item] = { found: false }; continue; }
+    if (!node) { out.items[s.key || s.item] = { found: false }; continue; }
     const cs = getComputedStyle(node);
     const info = { found: true, tag: node.tagName, drawn: node.getAttribute('data-ds-drawn'), component: node.getAttribute('data-ds-component'),
       tokensOf: node.getAttribute('data-ds-tokens-of'), part: node.classList.contains('ds-part'), color: cs.color, background: cs.backgroundColor,
@@ -634,13 +649,13 @@ PAGE_PROBE = r"""async function (steps) {
     info.errorPart = node.previousElementSibling && node.previousElementSibling.classList.contains('ds-error') ? node.previousElementSibling.textContent : null;
     info.display = cs.display;
     info.errorChild = node.firstElementChild && node.firstElementChild.classList.contains('ds-error') ? node.firstElementChild.textContent : null;
-    if (node.tagName === 'TH') {  // 一覧の見出し: 見出しの行の子と、見出しごとの x 座標・幅と同じ列の td の x 座標・幅（#1766）
-      const table = node.closest('table');
-      const head = table.rows[0], body = table.rows[1];
+    if (node.tagName === 'TH' || node.tagName === 'TD') {  // 表のセル: その行の子と、セルごとの x 座標・幅と次の行の同じ列のセルの x 座標・幅（#1766）
+      const row = node.parentElement, table = node.closest('table');
+      const other = table.rows[row.rowIndex + 1];
       const box = (e) => { const r = e.getBoundingClientRect(); return [Math.round(r.left * 10) / 10, Math.round(r.width * 10) / 10]; };
-      info.headTags = Array.from(head.children).map((e) => e.tagName);
-      info.heads = Array.from(head.querySelectorAll('th')).map((e) => [e.getAttribute('data-item'), getComputedStyle(e).display].concat(box(e)));
-      info.cells = Array.from(body.children).map(box);
+      info.headTags = Array.from(row.children).map((e) => e.tagName);
+      info.heads = Array.from(row.children).map((e) => [e.getAttribute('data-item'), getComputedStyle(e).display].concat(box(e)));
+      info.cells = other ? Array.from(other.children).map(box) : [];
     }
     if (s.click) {
       const app = document.getElementById('app');
@@ -652,7 +667,7 @@ PAGE_PROBE = r"""async function (steps) {
       node.value = s.type; node.dispatchEvent(new Event('input')); await wait();
       info.value = node.value;
     }
-    out.items[s.item] = info;
+    out.items[s.key || s.item] = info;
   }
   return out;
 }"""
@@ -669,6 +684,8 @@ STEPS = [
     {"screen": "S-003", "item": "I-031"},                  # 部品のセルが未決定の印——部品の無いボタンとして種類の部品（Button）の見た目
     {"screen": "S-001", "item": "I-012"},                  # 表に無い部品の一覧の列（見出しの th）——誤りの要素はセルの中（#1766）
     {"screen": "S-001", "item": "I-015"},                  # 部品のある一覧の包み（data-list）——display: block（#1766）
+    {"screen": "S-007", "item": "I-011", "key": "td-I-011"},  # 描き方の差し替えが作る部品のある td（#1766 の 1 パス目 CR-1）
+    {"screen": "S-007", "item": "I-012", "key": "td-I-012"},  # 描き方の差し替えが作る表に無い部品の td——誤りの要素はセルの中
 ]
 
 
@@ -740,6 +757,15 @@ def browser_rows(world: World, chrome: str, node: str, script: Path | None = Non
     n = items.get("I-012", {})
     row("表に無い部品（Nope）の一覧の列 I-012 は、誤りの要素が見出しのセルの中の先頭に入り、見出しの行の子がどれも th のまま（#1766）",
         n.get("drawn") == "error" and "Nope" in (n.get("errorChild") or "") and not n.get("errorPart") and n.get("headTags") == ["TH", "TH"], n)
+    tc = items.get("td-I-011", {})
+    theads, tcells = tc.get("heads") or [], tc.get("cells") or []
+    row("描き方の差し替えが作る部品のある td（S-007 の I-011）が表のセル（display: table-cell）のまま、行のセルごとの x 座標と幅が次の行の同じ列と同じ（#1766）",
+        tc.get("tag") == "TD" and tc.get("part") and tc.get("display") == "table-cell" and len(theads) == len(tcells) == 3
+        and all(h[1] == "table-cell" and abs(h[2] - x) < 0.5 and abs(h[3] - w) < 0.5 for h, (x, w) in zip(theads, tcells)), {"heads": theads, "cells": tcells})
+    te = items.get("td-I-012", {})
+    row("描き方の差し替えが作る表に無い部品の td（S-007 の I-012）は、誤りの要素がセルの中の先頭に入り、行の子がどれも td のまま（#1766）",
+        te.get("tag") == "TD" and te.get("drawn") == "error" and "Nope" in (te.get("errorChild") or "") and not te.get("errorPart")
+        and te.get("headTags") == ["TD", "TD", "TD"], te)
     f = items.get("I-015", {})
     row("部品のある一覧 I-015 の包みが部品の印のまま display: block（#1766）", f.get("part") and f.get("component") == "TextField" and f.get("display") == "block", f)
     r = items.get("I-080", {})
@@ -768,6 +794,8 @@ BROWSER_MUTATIONS = [
     ("一覧の見出しを表のセルに戻さない（#1766）", "#stage th.ds-part, #stage td.ds-part { display: table-cell; }", "", "I-011 の見出しが表のセル"),
     ("一覧の包みを block に戻さない（#1766）", "#stage [data-list].ds-part { display: block; }", "", "包みが部品の印のまま display: block"),
     ("表のセルの誤りの要素をセルの前に出す（#1766）", "node.insertBefore(part, node.firstChild)", "node.parentNode.insertBefore(part, node)", "一覧の列 I-012"),
+    ("td の誤りの要素をセルの前に出す（#1766 の 1 パス目 CR-1）", 'node.tagName === "TH" || node.tagName === "TD"', 'node.tagName === "TH"', "td（S-007 の I-012）"),
+    ("td を表のセルに戻さない（#1766 の 1 パス目 CR-1）", "#stage th.ds-part, #stage td.ds-part {", "#stage th.ds-part {", "td（S-007 の I-011）"),
     ("見た目を移さない", "    if (from.style.cssText) to.style.cssText", "    if (false) to.style.cssText", "描画キットを変えた（主の青を赤にした）"),
     ("CSP を置かない", "    csp = f'\\n<meta http-equiv=\"Content-Security-Policy\" content=\"{html.escape(KIT_CSP, quote=True)}\">' if kit else \"\"\n",
      '    csp = ""\n', "file: のほかの要求は、どれも CSP が止めた"),
