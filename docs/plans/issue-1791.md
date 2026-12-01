@@ -50,7 +50,9 @@ CI の歯止めとそのテストの変更。main へのマージで次の PR �
 
 - 周の在り処: ブランチ `issue/1791-classifier-flow-and-blank-paths`、worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1791`、
   起点 `8f8db89f`、base `origin/main` = `8f8db89fb0315c6985d662591d6042364bff039e`
-- 関門: まだ
+- 実装: `58e093c3`（手元の `check-all.py` は緑）。次は 1 パス目の関門（Verifier と /code-review）。1 パス目の指摘対応の起点: `58e093c3`
+- 実装の後の割り目: 利用者が「ここで割る」を選んだ（2026-12-01）。再開は worktree の中で `/clear` → `/dev-loop:dev-loop 1791`、手順 5 から
+- 直す線: 既定（上の「直す線」の行）
 - 交絡を潰した手順: 実験なし
 
 ```dev-loop-gates
