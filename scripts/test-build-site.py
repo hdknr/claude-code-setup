@@ -578,6 +578,11 @@ SERIES_CASES = [
     ("名前の似た <iframex> の後ろの <!-- はコメント（#1759）", f"<div> <iframex> <!--\n</iframe>\n{SERIES_DECL}\n-->\n", {}),
     ("閉じタグ </iframe> だけの後ろの <!-- はコメント（#1759）", f"<div> </iframe> <!--\n{SERIES_DECL}\n-->\n", {}),
     ("コメントの中の <iframe> の後ろで開く <!-- はコメント（#1759）", f"<div> <!-- <iframe> --> <!--\n{SERIES_DECL}\n-->\n", {}),
+    # #1760（#1721 の A5 の穴）: <pre> は種類 1 の HTML のブロックを始めるが中身は文字でない——中の <!-- はコメントで、中の行は見える
+    ("<pre> の行で開いて </pre> の後ろまで閉じないコメント（#1760）", f"<pre> <!--\n{SERIES_DECL}\n</pre>\n", {}),
+    ("<pre> の中の行は見える（#1760）", f"<pre>\n{SERIES_DECL}\n</pre>\n", SERIES_READ),
+    ("<pre> の行で閉じたコメントの後ろの行は見える（#1760）", f"<pre> <!-- -->\n{SERIES_DECL}\n</pre>\n", SERIES_READ),
+    ("行の途中の <pre> の中の行は見える（#1760）", f"<div> <pre>\n{SERIES_DECL}\n</pre>\n", SERIES_READ),
     ("行をまたいで開く <style> の中の閉じない <!-- の後ろは読まない（#1759）", f"<div> <style\nx=\"1\"> <!--\n{SERIES_DECL}\n", {}),
 ]
 
@@ -995,6 +1000,7 @@ MUTATIONS = [
     ("中身が文字のタグに iframe を数えない（#1759）", "RAW_TEXT = re.compile(r\"<(script|style|textarea|iframe|title|noframes)", "RAW_TEXT = re.compile(r\"<(script|style|textarea|title|noframes)", ["series"]),
     ("中身が文字のタグに title を数えない（#1759）", "RAW_TEXT = re.compile(r\"<(script|style|textarea|iframe|title|noframes)", "RAW_TEXT = re.compile(r\"<(script|style|textarea|iframe|noframes)", ["series"]),
     ("中身が文字のタグに noframes を数えない（#1759）", "RAW_TEXT = re.compile(r\"<(script|style|textarea|iframe|title|noframes)", "RAW_TEXT = re.compile(r\"<(script|style|textarea|iframe|title)", ["series"]),
+    ("中身が文字のタグに pre を足す（#1760）", "RAW_TEXT = re.compile(r\"<(script|style|textarea|iframe|title|noframes)", "RAW_TEXT = re.compile(r\"<(pre|script|style|textarea|iframe|title|noframes)", ["series"]),
     ("タグを閉じた行で引用を忘れる（#1721）", "            quote = quoted or not start and", "            quote = not start and", ["series"]),
     ("--at でも作業ツリーの CLAUDE.md を読む", "    if not at:  # --at では", "    if True:  # --at では", ["at"]),
     ("違反でも作る", "        if code == 1:\n            raise Stop(1,", "        if code == 99:\n            raise Stop(1,", ["codes"]),
