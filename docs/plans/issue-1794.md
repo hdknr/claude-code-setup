@@ -81,7 +81,7 @@
 | A1 | ソースを直して書き出していない drawio がある正本で `check-spec-exit.py` が 1 になり図を名指し、書き出し直すと 0（陽性対照） | `test-check-spec-exit.py` の図の試料（偽の draw.io で `render-diagrams.py` を走らせて書き出し直す）と変異 |
 | A2 | `反映先` が実在しないファイルを指す反映した行で 1、行の番号と指し先を名指す | 同じテストの試料と変異 |
 | A3 | `spec-exit.md` の条件 2 の表と「文書どうしの定義」の節に広げた対象が書いてあり、本体の定数と `references/` の一致を見るテストが通る | 同じテストの突き合わせ（陽性対照つき）・関門が読む |
-| A4 | `test-check-spec-exit.py` に上の試料と変異を足す | テストの出力（試料 314 件・変異 258 件。1 パス目の前は 303 件・248 件、2 パス目の前は 308 件・253 件） |
+| A4 | `test-check-spec-exit.py` に上の試料と変異を足す | テストの出力（試料 314 件・変異 258 件。この周で足した試料と変異の推移は関門の進捗に書く） |
 | A5 | spec-loop の版を上げ、`check-all.py` が通る | `check-plugin-versions.py`・`check-all.py`（run-serial 越し） |
 | A6 | 今までの判定と `render-diagrams.py`・scaffold の振る舞いを変えない（I6） | `test-check-spec-exit.py`・`test-render-diagrams.py`・`test-scaffold*.py`・`test-screen-gate.py`（check-all） |
 | A7 | 足した文とコードが述べる事実が正しい（指した節・スクリプトの関数・置き場所が実物と合う） | 関門が実物で確かめる |
@@ -113,7 +113,21 @@
 - 2 つ目の割り目: 割らない（cruise の周）。残っているのは手順 5 の当て直し（Verifier 2 パス目）と `/code-review` 2 パス目の両方
 - check-all（run-serial 越し）: `cf8bee80` の後に回して失敗は `test-formal-statechart.py` だけ（下の不安定なテスト。単独で緑）
 - 2 パス目: Verifier（sonnet。報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/92f32129-5f93-4f09-88c6-166dc30236d7/scratchpad/gate-1794-verifier-2-20261201T121857Z.md`）と `/code-review`（high。報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/92f32129-5f93-4f09-88c6-166dc30236d7/scratchpad/gate-1794-code-review-2-20261201T121857Z.md`）を `ec6cdc17d9ca559ff869ba7520565129399c0529` に起こした
+- 2 パス目の結果: Verifier 反証 1 件（R1。読んだ指示ファイル 218 行——`wc -l` と一致。`test-scaffold`（723・572）・`test-screen-gate`（41・19）・`test-render-diagrams`（60・53）も緑）、`/code-review`（high）指摘 5 件（CR2-1〜CR2-5）。どちらも報告のファイルに終わりの印つきで在った
+- 2 パス目の指摘対応（狭いパス）の起点: `730cd1e6e1995710c20bd9efecd1e0c0c6108752`（指摘対応に入る前に、採否の表を書いてコミットした時点の HEAD）
+- 2 パス目の指摘対応の終点: `0d5a8842d0b0e295618dfd0a66b293f2e25c5af7`（コミットの直後に書いた）。CR2-1〜CR2-5・R1 を直した。残課題は無し
+- 狭いパス: Verifier（sonnet。報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/92f32129-5f93-4f09-88c6-166dc30236d7/scratchpad/gate-1794-narrow-1-20261201T123222Z.md`）を範囲 `730cd1e6` → `0d5a8842` に起こした
 - 不安定なテスト: `test-formal-statechart.py`——check-all の中で 2 回とも「信号: SIGINT: 信号の後 30 秒で終わらない」で落ち、単独で run-serial 越しに回すと緑（試料 45 件・変異 53 件）。この周はこのテストも本体（`formal-statechart.py`）も触らない。負荷の下の時間の閾値と見て、直さず PR コメントの残課題に書く
+
+### 関門の記録
+
+```dev-loop-gates
+周の base: ef5db35f1f900e4db3c626b8328b4287491f83eb
+関門: Verifier 1 b14b5b19bebd583e7766cb389540b4d48ed58522 反証=0
+関門: /code-review 1 b14b5b19bebd583e7766cb389540b4d48ed58522 指摘=5
+関門: Verifier 2 ec6cdc17d9ca559ff869ba7520565129399c0529 反証=1
+関門: /code-review 2 ec6cdc17d9ca559ff869ba7520565129399c0529 指摘=5
+```
 
 ## 既知の限界・決着済みの論点
 
@@ -147,3 +161,10 @@
 | CR2-3 | 反映先とファイルの名前の Unicode の正規化（NFC・NFD）が違うと、見た目が同じなのに無いと名指す | 示せる——/code-review が試料で exit=1 を実測 | I2 | 直す（名前を NFC にそろえて比べる） |
 | CR2-4 | scaffold のスキルの手順 1 の止まったときの案内が、新しい 2 つの止まり方を知らない | 示せる——`skills/scaffold/SKILL.md` 84 行の文言 | A7 | 直す |
 | CR2-5 | 後の版で消したファイルを凍結した版の行が指すとき、「反映先の実在」の直し方（パスを直す）どおりにすると凍結した版を直して `check-frozen.py` が止める | 示せる——`spec-exit.md` の「反映先の実在」の文言と移行の節 | A7 | 直す（前の版の行は作業中の版に同じ `No` の行を置いて直すと書く） |
+
+### 狭いパスの指摘の振り分け（found-lines の「振り分け」）
+
+| 行 | 出所 | 実物で失敗を示せるか | 振り分け | 理由（後退を示すか） |
+| --- | --- | --- | --- | --- |
+| N1: 根の名前の大文字小文字違い（`Spec/gone.md`・`SPEC/order.md`）は読まれず黙って 0 | #1794 狭いパス | 示せる（probe で `[]`） | 直す（この周の受入基準 I2 を破る——線 `マージ前の判断 = 推奨で決めて起票（後退・未達を含む）` の「まず周が直す」） | 後退ではない（1 パス目の前から同じ） |
+| N2: 2 段以上の前置き（`docs/docs/spec/x.md`・`docs/v2/v3/spec/x.md`・`docs/V2/spec/g.md`）は読まれず黙って 0 | #1794 狭いパス | 示せる（probe で `[]`） | 直す（I2。同上） | 後退ではない（前の正規表現も 1 段まで） |
