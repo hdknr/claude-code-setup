@@ -106,6 +106,8 @@
 - 2 パス目: Verifier（sonnet。報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/92f32129-5f93-4f09-88c6-166dc30236d7/scratchpad/gate-1795-verifier-2-20261201T102838Z.md`）と `/code-review`（high。報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/92f32129-5f93-4f09-88c6-166dc30236d7/scratchpad/gate-1795-code-review-2-20261201T102838Z.md`）を `c0313f671fc02feda488b79a9ae496cea1dccbea` に起こした
 - 2 パス目の結果: Verifier 反証 0 件（軽微な所見 2 件。報告の読んだ行数は 261・84 で `wc -l` の 260・83 より 1 多い——Read の表示が末尾の改行の後ろを 1 行に数えた形で、1 パス目は一致）、`/code-review`（high）指摘 6 件（CR2-1〜CR2-6。important 1・nit 5）。どちらも報告のファイルに終わりの印つきで在った
 - 2 パス目の指摘対応（狭いパス）の起点: このコミット（計画ファイルを書いて、指摘対応に入る前にコミットした HEAD）
+- 2 パス目の指摘対応（狭いパス）の終点: `47e580b349648088db765e9b2104791f970ef82d`（コミットの直後に書いた）。差し戻し（2 パス目）: CR2-3・CR2-4 を直した
+- 狭いパス: Verifier（sonnet。報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/92f32129-5f93-4f09-88c6-166dc30236d7/scratchpad/gate-1795-narrow-1-20261201T104154Z.md`）を範囲 `0f066eff` → `47e580b3` に起こした
 - 不安定なテスト: なし
 
 ## 既知の限界・決着済みの論点
