@@ -44,7 +44,7 @@ usage: python3 build-site.py <正本のディレクトリ> [--at <参照>] [--do
 | **前回のレビュー会の時点からの差分の印** | 前の版からの差分だけを付ける（Issue 本文の括弧の形は受入基準に無い） |
 | **MkDocs の 1.6 のほかの版での `File` の作り方** | 確かめたのは 1.6 だけ（`File(src_uri, src_dir, dest_dir, use_directory_urls)`・`File.generated`） |
 | **検索が `file://` で効くか** | ガイドの `mkdocs.yml` のテーマとプラグインが決める。実測は `references/outputs.md` |
-| **`CLAUDE.md` の系列の宣言を読むときの、CommonMark と描いた HTML の細部**（行をまたぐインラインコード・HTML のブロックを始める行のほかの行で開く行をまたぐタグと、空行をまたぐタグ・タグの中の `>` のブラウザの細かい読み方・コメントを閉じた行の後ろで開き直すコメント・HTML のブロックで開いたコメントの閉じ `-->` が段落の文字としてエスケープされて閉じない形・`<script>`・`<style>` の HTML のブロックの中・HTML のブロックの中で閉じない中身が文字のタグの後ろ（ブラウザは空行の後ろも中身と読む）・`<textarea>` の後ろの行・外来の要素の細かい読み方・引用とリストの入れ子・リストの項目の中の字下げのコード・ここに挙げたほかの段落の切れ方） | 見えない行として外すのは、コードフェンス・行頭とリストの項目の頭と引用の頭で開く HTML コメント（`-->` を含む行まで）・段落の途中で開いて同じ段落で閉じるコメント・段落の後でない 4 文字以上の字下げの行だけ（#1687）と、行をまたぐ生の HTML のタグの中の行（段落の中は CommonMark のタグの形（閉じタグは属性を持たない）、HTML のブロックを始める行のタグは `=` の後ろの引用符の値を除いて最初の `>` まで（閉じなければブロックの終わりまで——ブラウザは空行の後ろもタグの中と読むが、そこは読まない）。タグを閉じた行は `>` の後ろから読む）と、HTML のブロックを始める行とタグを閉じた行の残りで開く `<!--` の後ろの `-->` を含む行まで（空行をまたぐ。#1721）。ただしそこで開いた中身が文字の `<script>`・`<style>`・`<textarea>`・`<iframe>`・`<title>`・`<noframes>`（`<svg>`・`<math>` を同じ行で開いた後ろを除く）の中の `<!--` は開かず、`<textarea>` のほかは閉じタグが後ろの行ならその間の行を見えない行として外す（閉じタグを探すのは HTML のブロックの終わりまで。`<textarea>` は中身が見えるので行の残りだけ。#1759）。段落が切れるとみなすのは、空行と、見出し・setext の下線・区切りの線（空白を挟んでよい）・柵・空でないリストの項目（番号は 1）・引用・行頭の `<!--`・段落を切れる HTML のブロック（種類 1 は開きのタグの後ろが空白・`>`・行末、種類 6 は空白・`>`・`/>`・行末。種類 2 は行頭の `<!--`）の行。閉じの `-->` を含む行はコメントの中として読み飛ばす |
+| **`CLAUDE.md` の系列の宣言を読むときの、CommonMark と描いた HTML の細部**（行をまたぐインラインコード・HTML のブロックを始める行のほかの行で開く行をまたぐタグと、空行をまたぐタグ・タグの中の `>` のブラウザの細かい読み方・コメントを閉じた行の後ろで開き直すコメント・HTML のブロックで開いたコメントの閉じ `-->` が段落の文字としてエスケープされて閉じない形・`<script>`・`<style>` の HTML のブロックの中・`<textarea>` の後ろの行・外来の要素の細かい読み方（行をまたぐ外来の要素・HTML に戻すタグ・`<foreignObject>`）・引用とリストの入れ子・リストの項目の中の字下げのコード・ここに挙げたほかの段落の切れ方） | 見えない行として外すのは、コードフェンス・行頭とリストの項目の頭と引用の頭で開く HTML コメント（`-->` を含む行まで）・段落の途中で開いて同じ段落で閉じるコメント・段落の後でない 4 文字以上の字下げの行だけ（#1687）と、行をまたぐ生の HTML のタグの中の行（段落の中は CommonMark のタグの形（閉じタグは属性を持たない）、HTML のブロックを始める行のタグは `=` の後ろの引用符の値を除いて最初の `>` まで（閉じなければブロックの終わりまで——ブラウザは空行の後ろもタグの中と読むが、そこは読まない）。タグを閉じた行は `>` の後ろから読む）と、HTML のブロックを始める行とタグを閉じた行の残りで開く `<!--` の後ろの `-->` を含む行まで（空行をまたぐ。#1721）。ただしそこで開いた中身が文字の `<script>`・`<style>`・`<textarea>`・`<iframe>`・`<title>`・`<noframes>`（`<svg>`・`<math>` を同じ行で開いた後ろを除く）の中の `<!--` は開かず、`<textarea>` のほかは閉じタグが後ろの行ならその間の行を見えない行として外す（閉じタグは空行の後ろも文書の終わりまで探し、無ければ文書の終わりまで外す。閉じタグが HTML のブロックの後ろなら、その行の残りは段落の読み方。`<textarea>` は中身が見えるので行の残りだけ。外来の要素は深さで数える。#1759）。段落が切れるとみなすのは、空行と、見出し・setext の下線・区切りの線（空白を挟んでよい）・柵・空でないリストの項目（番号は 1）・引用・行頭の `<!--`・段落を切れる HTML のブロック（種類 1 は開きのタグの後ろが空白・`>`・行末、種類 6 は空白・`>`・`/>`・行末。種類 2 は行頭の `<!--`）の行。閉じの `-->` を含む行はコメントの中として読み飛ばす |
 | **頁の見た目**（テーマ・描画キットの部品の形） | 描画キットは参照の実装で、表の色・枠・影・文字の組をそのまま当てるだけ |
 """
 
@@ -214,17 +214,19 @@ class _BrowserTag:
     # 外来の要素（#1759）——`<svg>`・`<math>` の中の `<title>`・`<style>`・`<script>` は中身が文字でない
     FOREIGN = re.compile(r"<(/?)(?:svg|math)(?=[ \t\n\f/>]|$)", re.IGNORECASE)
 
-    def foreign(self, text: str, i: int, end: int, inside: bool) -> bool:
-        """`text[i:end]` のタグを読んだ後ろが外来の要素の中か（`inside` は読む前）。`<svg/>` は開いてすぐ閉じる（#1759）。"""
+    def foreign(self, text: str, i: int, end: int, depth: int) -> int:
+        """`text[i:end]` のタグを読んだ後ろの外来の要素の深さ（`depth` は読む前）。`<svg>`・`<math>` で 1 足し、閉じタグで 1 引き、
+        `<svg/>` は開いてすぐ閉じるので数えない（#1759）。"""
         tag = self.FOREIGN.match(text, i)
-        if tag is None:
-            return inside
-        return not tag.group(1) and not text.startswith("/>", end - 2)
+        if tag is None or text.startswith("/>", end - 2):
+            return depth
+        return max(depth - 1, 0) if tag.group(1) else depth + 1
 
     def raw_text_end(self, text: str, n: int, i: int, end: int) -> int | None:
         """`text[i:end]` が中身が文字のタグを開くなら、その閉じタグの位置。開かなければ None（#1759）。
         `<textarea>` は中身が見えるので行（`text[:n]`）の中だけを探し、無ければ行の長さ（開きのタグが行をまたぐならそのタグの終わり）。
-        ほかは後ろの行（`text[n + 1:]`）まで探し、無ければ `text` の長さ——行の長さを越える位置は、呼ぶ側が行をまたぐタグと同じに読む（間の行は見えない）。"""
+        ほかは後ろの行（`text[n + 1:]`。空行の後ろも文書の終わりまで——ブラウザは空行の後ろも中身と読む）まで探し、無ければ `text` の長さ
+        ——行の長さを越える位置は、呼ぶ側が行をまたぐタグと同じに読む（間の行は見えない）。"""
         name = self.RAW_TEXT.match(text, i)
         if name is None:
             return None
@@ -278,13 +280,15 @@ def fence_mark(line: str) -> re.Match | None:
     return mark if mark and not (mark.group(1)[0] == "`" and "`" in mark.group(2)) else None
 
 
-def unclosed_comment(line: str, rest: str = "", tag: re.Pattern | _BrowserTag = HTML_TAG) -> tuple[int | None, int]:
+def unclosed_comment(line: str, rest: str = "", tag: re.Pattern | _BrowserTag = HTML_TAG, tail: str = "") -> tuple[int | None, int]:
     """行の中で閉じていない `<!--` の位置（無ければ None）と、読み終えた位置。CommonMark の読み方で、インラインコード（同じ長さのバッククォートの対。
     対の無いバッククォートは文字）・バックスラッシュでエスケープした文字・生の HTML のタグの中の `<!--` は開かず、コメントの中のバッククォートはコードでない（#1687）。
     生の HTML のタグ（`tag` の形）は、同じ段落か HTML のブロックの後ろの行 `rest`（改行でつなぐ）へまたいでよい——またいだタグの属性の中の `<!--` も開かず、
-    読み終えた位置は行の長さを越える（呼ぶ側はタグを閉じた行の `>` の後ろから読む。#1721）。"""
+    読み終えた位置は行の長さを越える（呼ぶ側はタグを閉じた行の `>` の後ろから読む。#1721）。
+    中身が文字のタグ（`tag` がブラウザの読み方のとき）の閉じタグは `rest` の後ろの `tail`（HTML のブロックの後ろの文書の終わりまでの行）まで探す（#1759）。"""
     text = f"{line}\n{rest}" if rest else line
-    i, foreign = 0, False  # foreign: 同じ行で開いた外来の要素（`<svg>`・`<math>`）の中か（#1759）
+    whole = f"{text}\n{tail}" if tail else text
+    i, foreign = 0, 0  # foreign: 同じ行で開いた外来の要素（`<svg>`・`<math>`）の深さ（#1759）
     while i < len(line):
         if line[i] == "\\" and i + 1 < len(line) and line[i + 1] in string.punctuation:
             i += 2
@@ -298,7 +302,7 @@ def unclosed_comment(line: str, rest: str = "", tag: re.Pattern | _BrowserTag = 
             close = None
             if isinstance(tag, _BrowserTag):
                 foreign = tag.foreign(text, opened, i, foreign)
-                close = None if foreign else tag.raw_text_end(text, len(line), opened, i)
+                close = None if foreign else tag.raw_text_end(whole, len(line), opened, i)
             if close is not None:
                 i = close  # 中身が文字のタグの中の `<!--` も開かない——閉じタグが後ろの行なら、間の行は見えない（#1759）
         elif line.startswith("<!--", i):
@@ -727,12 +731,15 @@ class Site:
             quote = quoted or not start and re.match(r" {0,3}> ?", line) is not None
             # タグは同じ段落か HTML のブロックの後ろの行へまたいでよい（#1721）
             cont = following(lines, i, quote, raw) if "<" in line[start:] and not heading else []
-            opener, stop = unclosed_comment(line[start:], "\n".join(nxt for _, _, nxt in cont), BROWSER_TAG if raw else HTML_TAG)
+            # 中身が文字のタグの閉じタグは HTML のブロックの後ろ（空行の後ろ）も文書の終わりまで探す（#1759）——そこで閉じた行は段落の読み方で読む
+            tail = [(j, 0, lines[j]) for j in range((cont[-1][0] if cont else i) + 1, len(lines))] if raw and "<" in line[start:] and not heading else []
+            opener, stop = unclosed_comment(line[start:], "\n".join(nxt for _, _, nxt in cont), BROWSER_TAG if raw else HTML_TAG,
+                                            "\n".join(nxt for _, _, nxt in tail))
             if stop > len(line) - start:  # タグが後ろの行で閉じる——閉じの行と `>` の後ろの位置
                 stop -= len(line) - start + 1
-                for j, head, nxt in cont:
+                for n, (j, head, nxt) in enumerate(cont + tail):
                     if stop <= len(nxt):
-                        tag = (j, head + stop, raw, quote)
+                        tag = (j, head + stop, raw, quote) if n < len(cont) else (j, stop, False, False)
                         break
                     stop -= len(nxt) + 1
                 para = True
