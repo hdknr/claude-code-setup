@@ -2229,6 +2229,9 @@ def classified_variants() -> list[tuple[str, str]]:
                                        "    outputs: {skip: 'true'}\n")),
             ("`outputs:` の子が 2 行（写しと別の鍵）",
              sub("      skip: ${{ steps.classify.outputs.skip }}\n", "      skip: ${{ steps.classify.outputs.skip }}\n      name: x\n")),
+            ("`outputs:` の `skip:` が 2 本（重複キー）",
+             sub("      skip: ${{ steps.classify.outputs.skip }}\n",
+                 "      skip: ${{ steps.classify.outputs.skip }}\n      skip: 'true'\n")),
             ("`with:` の子におとりの `skip:`", sub(with_, with_ + "          skip: ${{ steps.classify.outputs.skip }}\n")),
             ("最上位の `env:`", sub("name: gen\n", "name: gen\nenv:\n  PATH: /tmp\n"))]
     return out

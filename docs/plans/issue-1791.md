@@ -44,7 +44,7 @@ CI の歯止めとそのテストの変更。main へのマージで次の PR �
 
 直す線: 既定（出所: 手順 3 の回答——`AskUserQuestion` で利用者が「既定」を選んだ。2026-12-01）
 
-周の大きさ: 同じことを述べる箇所は 2（`classifier_shape` の docstring と `gated_runs` の docstring）。前者を原本にし、後者は指す。
+周の大きさ: 同じことを述べる箇所は 2（`classifier_shape` の docstring と `gated_runs` の docstring）。値の形の決まりは前者に書いた。後者は鍵の許可リストなどを並べたままで、値の形の決まりは持たない（1 パス目の CR1-1。残課題）。
 
 ## 関門の進捗（再開点）
 
@@ -53,6 +53,10 @@ CI の歯止めとそのテストの変更。main へのマージで次の PR �
 - 実装: `58e093c3`（手元の `check-all.py` は緑）。次は 1 パス目の関門（Verifier と /code-review）。1 パス目の指摘対応の起点: `58e093c3`
 - 実装の後の割り目: 利用者が「ここで割る」を選んだ（2026-12-01）。再開は worktree の中で `/clear` → `/dev-loop:dev-loop 1791`、手順 5 から
 - 直す線: 既定（上の「直す線」の行）
+- 1 パス目（2026-12-01 再開）: Verifier（`dev-loop:dev-loop-verifier`・sonnet）の報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup--claude-worktrees-issue-1791/86c288fe-4671-4541-92f2-5a03c0c2bc3c/scratchpad/gate-1791-verifier-1-20261201T050830Z.md`、
+  /code-review の報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup--claude-worktrees-issue-1791/86c288fe-4671-4541-92f2-5a03c0c2bc3c/scratchpad/gate-1791-code-review-1-20261201T050830Z.md`。
+  **結果: Verifier 反証 0 件**（報告のファイルは短い版——体の heredoc がガードに拒まれ、全文は返事で届いた）、**/code-review 指摘 8 件（すべて nit）**。採否は下の表——直す 1 件（CR1-3）
+- 1 パス目の指摘対応: `outputs:` の `skip:` を 2 本並べた試料を足した（CR1-3）。陽性対照: 2 つの確かめ（`skip:` の鍵の数・`outputs:` の子が 1 行か）を両方外した版でだけ受理され、元の版・片方だけ外した版では断る（scratchpad の `pc5.py` で確かめた）
 - 交絡を潰した手順: 実験なし
 
 ```dev-loop-gates
@@ -63,5 +67,19 @@ CI の歯止めとそのテストの変更。main へのマージで次の PR �
 
 - `actions/checkout` 自身の振る舞いは見ない（`classifier_shape` の docstring）
 - PR #1789 の残課題のうち、この周で扱わないもの（`audit` の親ディレクトリ・非 ASCII のパス・テストの大域の git 設定・`CLAUDE.md` の写し・`format` の値・`run: |` の本文・`gated_runs` の docstring の「値を読まない」・`static_guard` の無いファイル）は扱わない
+
+### 1 パス目の指摘の採否（直す線: 既定）
+
+| # | 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
+| --- | --- | --- | --- | --- |
+| V1 | Verifier: 反証 0 件 | — | — | — |
+| CR1-1 | `gated_runs` の docstring が分類のジョブの形を自分で並べ、値の形の決まりを含まない（計画の「後者は指す」と違う） | 示せる（`test-check-all.py` 1020 行付近。差分では触っていない） | 無し | 残課題（計画の「周の大きさ」の行を事実に合わせて直した） |
+| CR1-2 | `runs-on:` が self-hosted のラベルも通す | 示せる（メモリ上で accepted=True） | 無し（受入基準 1 は値の形、4 は鍵と action。runner のラベルは挙げていない） | 残課題 |
+| CR1-3 | 受入基準 5 の守り方「重複キーの試料」が無い（`outputs:` の下に `skip:` 2 本の試料が無い） | 示せる（`classified_variants` に無い） | 5（守り方が実在しない） | 直す |
+| CR1-4 | `CLASSIFIER_VALUES` の `steps` の行が、どの試料・変異にも効かない | 示せる（`.*` にしても緑） | 無し | 残課題 |
+| CR1-5 | 崩れの試料が 1 本の契約に束ねてあり、どれが通ったか出ない | 示せない（失敗の形ではなく診断のしやすさ） | 無し | 残課題 |
+| CR1-6 | SHA で固定した `actions/checkout@<40 桁>` を断る（安全側の偽の赤） | 示せる | 無し | 残課題 |
+| CR1-7 | `name:` の値が `? x`・`- x`・`a: b` を通す（YAML として不正） | 示せる | 無し（Actions がワークフローごと落とす） | 残課題 |
+| CR1-8 | コミットが `Refs #1791` で `Fixes #1791` を持たない | 示せる | 無し | 残課題（PR の本文に `Fixes #1791` を書く。コードは変えない） |
 
 - この周の起票: 0 件（起票候補なし）
