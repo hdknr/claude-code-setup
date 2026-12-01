@@ -102,6 +102,9 @@ main へのマージで、プラグインの配布（marketplace）と GitHub Pa
 - 2 パス目の指摘対応の終点（狭いパスの終点）: `29e92260623ff6cfbf0de1d65908dd39c0baee9e`
 - 狭いパス: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1766-narrow-1-20261201T021145Z.md`（sonnet）
 - 狭いパス（sonnet。結果は「報告を届けずに終わった」の形で、報告はファイルに終わりの印つき）: 反証 0 件・観察 1 件（N1）。独立に設計した変異 4 本のうち 3 本が赤、`:not(td)` だけにする変異（th の除外を外す）が素通り——th に `data-list` を付ける試料が無い。素通りの変異は Chrome の最小の HTML で th が block になることを陽性対照として示した
+- PR #1788 を作った（先端 `a3de193c`）。PR 側の CI: 20 pass・1 skipping（deploy）。`mergeable` = MERGEABLE
+- 外部レビュー: 該当なし（`.claude/dev-loop.md` に `外部レビュー:` の宣言が無い——`external-reviews.py` が 3）
+- 手順 7（マージ）は親がする（cruise の周）
 - 直す線: 既定（出所: cruise の台帳の確かめた線）
 - 不在の線（出所: cruise #1632 の台帳の確かめた線）: 仕様の穴 = 推奨で決めて起票・マージ = 関門を通ればマージ・周の途中の課題 = 外に出す・マージ前の判断 = 推奨で決めて起票（後退・未達を含む）
 - 交絡を潰した手順: `--browser` の新しい 3 行は、直す前（周の base の `build-mock.py`）で 3 行とも NG、直した後で OK（同じ試料・同じ Chrome）。新しい行が試料の都合で緑になっていないことは、本体の 3 か所を 1 つずつ戻す陽性対照（`BROWSER_MUTATIONS` の #1766 の 3 件）がそれぞれの行を NG にすることで見た。差分テストは、旧と新で正本を別に作った最初の形が差分を出した（比較が鈍くないことの足場）。陽性対照（新に挙動の変更を入れて差分が出る）は Verifier が設計する
