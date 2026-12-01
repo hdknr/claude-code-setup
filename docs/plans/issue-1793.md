@@ -108,6 +108,8 @@
 - 1 パス目の結果: Verifier 反証 0 件（読んだ指示ファイル 260 行——`wc -l` と一致。check-all を run-serial 越しに回して失敗 0。所見 2 件は反証ではない）、`/code-review`（high）指摘 10 件（CR1-1〜CR1-10）。どちらも報告のファイルに終わりの印つきで在った
 - 差し戻し（1 パス目）: あり——CR1-1〜CR1-4 を直した。残課題は CR1-5〜CR1-9。CR1-10 は PR の本文に `Fixes #1793` を書いて受ける。指摘対応の差分は 0 行でないので 2 パス目を回す
 - 2 つ目の割り目: 割らない（cruise の周）。残っているのは手順 5 の当て直し（Verifier 2 パス目）と `/code-review` 2 パス目の両方
+- 2 パス目: Verifier（sonnet。報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/92f32129-5f93-4f09-88c6-166dc30236d7/scratchpad/gate-1793-verifier-2-20261201T102406Z.md`）と `/code-review`（high。報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/92f32129-5f93-4f09-88c6-166dc30236d7/scratchpad/gate-1793-code-review-2-20261201T102406Z.md`）を `e4db2996e0900a0bc645ea24b9509ddfcd8dc4db` に起こした
+- 2 パス目の指摘対応（狭いパス）の起点: `e4db2996e0900a0bc645ea24b9509ddfcd8dc4db`（指摘対応に入る前に書いた）
 
 ## 既知の限界・決着済みの論点
 
