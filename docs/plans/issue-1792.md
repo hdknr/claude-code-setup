@@ -21,6 +21,8 @@
 - `plugins/spec-loop/skills/spec-review/SKILL.md` — 手順 2 の #957 の行を絞る・手順 2 の回答の反映と手順 4 の内部の決定の反映から原本を指す・版の 2 行
 - `plugins/spec-loop/skills/req-loop/SKILL.md` — 手順 2 の反映から原本を指す・手順 3 の #957 の行を絞る・版の 2 行
 - `plugins/spec-loop/skills/feasibility/SKILL.md` — 手順 3 の回答の反映から原本を指す（反映する入口の 1 つ——経路の一覧の F）・版の 2 行
+- `plugins/spec-loop/references/operations.md` — 暫定の回答を確かめたときの要約に印を外すことを足す（2 パス目の CR2-1 で広げた——利用者向けの要約が原本と食い違うため）
+- `plugins/spec-loop/skills/autopilot/SKILL.md` — 推奨を暫定で採る段から原本を指す（1 パス目の V1-1 で広げた）
 - `plugins/spec-loop/skills/*/SKILL.md` — 版の 2 行（autopilot・formal-baseline・proposal・scaffold）
 - `plugins/spec-loop/.claude-plugin/plugin.json` — 版
 - `.claude-plugin/marketplace.json` — 版
@@ -101,6 +103,9 @@
 - 1 パス目の結果: Verifier 反証 2 件（V1-1・V1-2。読んだ指示ファイル 195 行——`wc -l` と一致。check-all を run-serial 越しに回して失敗 0）、`/code-review`（high）指摘 8 件（CR1-1〜CR1-8）。どちらも報告のファイルに終わりの印つきで在った
 - 差し戻し（1 パス目）: あり——V1-1・V1-2・CR1-1・CR1-2・CR1-4・CR1-6（システム設計書の表の列挙）・CR1-8 を直した。残課題は CR1-3・CR1-6（デザインの表）・CR1-7。指摘対応の差分は 0 行でないので 2 パス目を回す
 - 2 つ目の割り目: 割らない（cruise の周）。残っているのは手順 5 の当て直し（Verifier 2 パス目）と `/code-review` 2 パス目の両方
+- 2 パス目: Verifier（sonnet。報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/92f32129-5f93-4f09-88c6-166dc30236d7/scratchpad/gate-1792-verifier-2-20261201T085535Z.md`）と `/code-review`（high。報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/92f32129-5f93-4f09-88c6-166dc30236d7/scratchpad/gate-1792-code-review-2-20261201T085535Z.md`）を `1529024e20ac315148bfb2a992e1c03b77540f38` に起こした
+- `/code-review` 2 パス目の 1 回目（報告 `…/gate-1792-code-review-2-20261201T085535Z.md`）は「PR 1792 が無い」としてレビューせずに終わった——欠票として、ブランチを対象にした新しいパス（報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/92f32129-5f93-4f09-88c6-166dc30236d7/scratchpad/gate-1792-code-review-2-20261201T085817Z.md`）で起こし直した
+- 2 パス目の指摘対応（狭いパス）の起点: `1529024e20ac315148bfb2a992e1c03b77540f38`（指摘対応に入る前に書いた）
 
 ## 既知の限界・決着済みの論点
 
@@ -125,3 +130,16 @@
 | CR1-6 | 「直す成果物」の列挙が閉じているのに、デザインの表と、システム設計書の表の一部（関係者の表・用語集・入出力のレイアウト）が漏れている | 示せる（列挙の文言）。デザインの表は I1 の挙げる成果物に無い | I1（システム設計書の表の列挙の漏れ）。デザインの表は無し | 直す（システム設計書の表は列挙をやめて節を指す）。デザインの表は残課題 |
 | CR1-7 | spec-review の指紋を写す時点の列挙（仕様・Q&A 表の `反映先`・状態）に、新しく書く成果物（表・構成図）が無い | 示せない（今の正本で起きた失敗ではない。漏れれば scaffold が止まる側に倒れる） | 無し | 残課題（spec-review の手順は #1793） |
 | CR1-8 | `tree.md` の「基盤要件」の「Q&A の `反映先` は `shared/infra.csv`」が 1 つだけを言い切り、構成図も並べる原本と食い違う | 示せる——`tree.md` の「誰が提案し、誰が決めるか」の反映の行 | I1（全部を `反映先` に書く） | 直す |
+
+### 採否の表（2 パス目）
+
+| # | 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
+| --- | --- | --- | --- | --- |
+| CR2-1 | req-loop の手順 1（暫定の回答を同じ選択肢で確かめる段）が「回答と状態だけを書き換える」のままで、原本の「印を外す・`暫定`→`決定`」と食い違う（`operations.md` の要約も） | 示せる——`req-loop/SKILL.md` の手順 1 の「同じ選択肢で確定」の行と `qa-csv.md` の「暫定の回答」 | I1・I2・A1 | 直す |
+| CR2-2 | `tree.md` の「情報が無いとき」の括弧「基盤要件の表なら予算の責任者の決定」が、内部の表の費用の行を基盤要件の表に写すと読め、`qa-csv.md` の「書かない」と食い違う | 示せる（2 行の文言） | I3 | 直す（括弧を消し、基盤要件の表は「基盤要件」を指す） |
+| CR2-3 | 「情報が無いとき」の「起票するのは req-loop の手順 3 と spec-review の手順 2」が、反映する段で回答の無い変更が分かったときの起票と食い違う | 示せる（同じ節の 2 行） | I3 | 直す |
+| CR2-4・V2-2 | autopilot の「構成図には暫定の印を付ける」が、原本の「暫定反映はまだ描かない（描くなら印）」と向きが違う | 示せる（`autopilot/SKILL.md` の行と `tree.md` の「構成図」） | I2 | 直す |
+| CR2-5 | SKILL.md ごとに「同じ決定を描く成果物」の挙げ方が違い、spec-review は基盤要件の表と決定表を落としている | 示せる（3 つの SKILL.md の括弧） | I1 | 直す（どれも「など」の例示にして原本を指す） |
+| CR2-6 | 「決まった回答・決定は写す」の「決定」が開発者の決定を含むと読め、限定が無い箇所（req-loop 手順 3・`tree.md` のテスト要件の行）がある | 示せる（2 箇所の文言） | I3・A4 | 直す（限定を添える） |
+| CR2-7 | 冒頭のツリーの `infra.drawio` の注記が「基盤の構成の図」のままで、構成図の節（保存・削除の流れ・ロールも描く）と合わない | 示せる（`tree.md` 21 行目） | A6 | 直す |
+| V2-1 | 暫定反映の回答を描かずにおき、確かめて `反映済み` になったとき、図に描き足す人が決まっていない（印を外すだけ） | 示せる（`tree.md` の「構成図」と `qa-csv.md` の「暫定の回答」の文言） | A1（誰がいつ直すか）・I2 | 直す |
