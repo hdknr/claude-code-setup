@@ -50,6 +50,11 @@
    読み込めない登録は警告して飛ばす。登録したフックの `spec_loop_mocks` の行を、手で書いたモックと同じ版の節に足す。**登録が無ければ描くページは同じ。**
    init-mkdocs.py の `PLUGINS_DIR` はフックの `PLUGINS_DIR` の写しで、ここで突き合わせる。
    本文の番号の書き方は `references/qa-csv.md` の「本文での番号」にあり、`tree.md` がそこを指している。
+7. **レビューの目次**（#1795）——雛形を写した正本の `docs/review.md`（`review` の印）を写したフックで描くと、Issue の並び（`REVIEW_ORDER`。本体の写しから作らない）の
+   目次と、同じ順でアンカーの付いた項目の見出しが出る。表を置いていない出どころは「表が無い（未検討）」（種類ごとの名詞）と出て、置けば消える（陽性対照）。
+   表示用のページが在ればリンクにして表を描かず、無ければ表を描く。図・文書・画面・業務フロー・モックは印のページからの相対のリンク。前の版からの変更は v2 以降に置いたものと
+   その版の `removed.csv`。綴り違いは警告して未検討のまま。**本体の `REVIEW_ITEMS` が原本（`tree.md` の「レビューの目次」の表）と一致し、原本の並びが Issue の並びで、
+   出どころが冒頭のツリーに在ることも見る**（写しを崩す変異と、原本を崩す陽性対照つき）。
 
 **`mkdocs build` は走らせない**（CI に MkDocs と Material の組を入れていない）。実際に組んで表が出ることは
 dev-loop の検証で見る（#266 の計画ファイル）。
@@ -67,6 +72,7 @@ import io
 import logging
 import os
 import posixpath
+import re
 import resource
 import shutil
 import subprocess
@@ -1059,13 +1065,147 @@ def init_decision_table_page(plugin: Path, work: Path) -> bool:
     return code == 0 and copied.is_file() and copied.read_bytes() == page.read_bytes()
 
 
+# ---- レビューの目次（#1795）----
+
+# Issue #1795 と親 #1633 の「レビュー成果物」の 2 の並び（本体の REVIEW_ITEMS と別に書く——本体の写しから作らない）
+REVIEW_ORDER = ["概要", "機能", "UI とモック", "データ構造", "権限", "外部連携", "業務フロー", "運用フロー", "システム構成",
+                "移行", "受入", "範囲の外", "費用とスケジュール", "前の版からの変更"]
+NOT_YET = "表が無い（未検討）"
+
+
+def section_of(out: str, title: str) -> str:
+    """レビューの目次の出力から、項目 `title` の節（次の項目の見出しの手前まで）を切り出す。"""
+    start = out.index(f"\n## {title} {{#")
+    following = out.find("\n## ", start + 1)
+    return out[start:following if following >= 0 else len(out)]
+
+
+def review_from_template(plugin: Path, work: Path) -> bool:
+    """雛形を写した正本で、並びの目次が出る（A1）——空の根に init-mkdocs.py で写し、写した docs/review.md を写したフックで描く。
+    目次の 14 項目がこの順で、目次の各リンクのアンカーが同じ順の見出しに付いている。表紙から目次へリンクする。"""
+    root = work / "repo"
+    root.mkdir(parents=True)
+    code, _ = run_init(plugin, root)
+    page = root / "docs" / "review.md"
+    if code != 0 or not page.is_file() or "(review.md)" not in (root / "docs" / "index.md").read_text(encoding="utf-8"):
+        return False
+    write(root / "docs", {"v1/requirements/roles.csv": "ロール,操作\n担当,登録\n"})
+    hook = copy_plugin(work / "copied-hook")
+    shutil.copyfile(root / "hooks" / "spec_loop_pages.py", hook / HOOK)  # 写した正本のフックで描く
+    out, warnings = render(hook, root / "docs", page.read_text(encoding="utf-8"), src="review.md")
+    toc = [line for line in out.splitlines() if line[:1].isdigit() and ". [" in line]
+    titles = [line.split(". [", 1)[1].split("](", 1)[0] for line in toc]
+    anchors = [line.rsplit("](#", 1)[1].rstrip(")") for line in toc]
+    headings = [line for line in out.splitlines() if line.startswith("## ")]
+    return (not warnings and titles == REVIEW_ORDER and len(set(anchors)) == len(REVIEW_ORDER)
+            and headings == [f"## {title} {{#{anchor}}}" for title, anchor in zip(REVIEW_ORDER, anchors)]
+            and out.index(toc[-1]) < out.index(headings[0]) and "<!-- spec-loop" not in out)
+
+
+def review_not_yet(plugin: Path, work: Path) -> bool:
+    """表を置いていない項目は「表が無い（未検討）」と出る（A2）。陽性対照: 同じ項目に表を置くと消え、表が出る。"""
+    bare = work / "bare" / "docs"
+    write(bare, {"v1/spec/x.md": "# x\n"})
+    out, warnings = render(plugin, bare, "<!-- spec-loop: review -->", src="review.md")
+    placed = work / "placed" / "docs"
+    write(placed, {"v1/spec/x.md": "# x\n", "v1/requirements/roles.csv": "ロール,操作\n担当,<b>登録</b>\n"})
+    out2, warnings2 = render(plugin, placed, "<!-- spec-loop: review -->", src="review.md")
+    roles, roles2 = section_of(out, "権限"), section_of(out2, "権限")
+    tables = [title for title in REVIEW_ORDER if title not in ("UI とモック", "業務フロー", "範囲の外", "前の版からの変更")]
+    return (not warnings and not warnings2 and all(NOT_YET in section_of(out, title) for title in tables)
+            and "### `requirements/roles.csv`\n\n" + NOT_YET in roles and "| ロール |" not in roles
+            and NOT_YET not in roles2 and "#### v1\n\n| ロール | 操作 |\n| --- | --- |\n| 担当 | &lt;b&gt;登録&lt;/b&gt; |" in roles2
+            and section_of(out2, "移行").count(NOT_YET) == 1
+            and "画面の表が無い（未検討）" in section_of(out, "UI とモック") and "モックが無い（未検討）" in section_of(out, "UI とモック")
+            and "図が無い（未検討）" in section_of(out, "業務フロー") and "文書が無い（未検討）" in section_of(out, "範囲の外")
+            and "前の版が無い（v1 だけ）" in section_of(out, "前の版からの変更"))
+
+
+def review_pages(plugin: Path, work: Path) -> bool:
+    """表示用のページを持つ表は、ページがサイトに在ればリンクにし（表は描かない）、無ければ表を描く。リンクは印のページからの相対。"""
+    with_page = work / "with" / "docs"
+    write(with_page, {"v1/shared/glossary.csv": "用語,意味\n受注,a\n", "glossary.md": "<!-- spec-loop: glossary -->\n"})
+    out, warnings = render(plugin, with_page, "<!-- spec-loop: review -->", src="sub/review.md")
+    without = work / "without" / "docs"
+    write(without, {"v1/shared/glossary.csv": "用語,意味\n受注,a\n"})
+    out2, warnings2 = render(plugin, without, "<!-- spec-loop: review -->", src="review.md")
+    overview, overview2 = section_of(out, "概要"), section_of(out2, "概要")
+    return (not warnings and not warnings2 and "[表示用のページ](../glossary.md)" in overview and "| 用語 |" not in overview
+            and "| 用語 | 意味 |" in overview2 and "表示用のページ" not in overview2
+            and "[表示用のページ]" not in section_of(out, "機能"))
+
+
+def review_links(plugin: Path, work: Path) -> bool:
+    """図・文書・画面の仕様書・業務フローの書き出しは、在る版ごとにページからの相対のリンクにする。書き出しの無い .bpmn は名指す。
+    モックは、手で書いたモックか画面の表があればモックのページへリンクし、ページが無ければそう書く。"""
+    docs = work / "docs"
+    write(docs, {"v2/requirements/er.svg": "<svg/>\n", "v1/spec/scope.md": "# 範囲\n",
+                 "v1/requirements/flows/受注.bpmn": "x", "v1/requirements/flows/受注.svg": "<svg/>\n",
+                 "v1/requirements/flows/出荷.bpmn": "x", "v1/requirements/flows/.DS_Store": "x",
+                 "v1/requirements/screens/S01.md": "# S01\n", "v1/requirements/screens/data/screens.csv": "画面ID\n",
+                 "v1/requirements/screens/templates/spec.md": "# t\n", "mocks.md": "<!-- spec-loop: mocks -->\n"})
+    out, warnings = render(plugin, docs, "<!-- spec-loop: review -->", src="sub/review.md")
+    nomock = work / "nomock" / "docs"
+    write(nomock, {"v1/requirements/mocks/a.html": "<p>a</p>\n"})
+    out2, warnings2 = render(plugin, nomock, "<!-- spec-loop: review -->", src="review.md")
+    ui = section_of(out, "UI とモック")
+    return (not warnings and not warnings2
+            and "[v2](../v2/requirements/er.svg)" in section_of(out, "データ構造") and "[v1](../v1/spec/scope.md)" in section_of(out, "範囲の外")
+            and f"[受注]({mock_link('../v1/requirements/flows/受注.svg')})・出荷.bpmn（書き出しの `.svg` が無い）" in section_of(out, "業務フロー")
+            and "DS_Store" not in out
+            and "- v1: [S01](../v1/requirements/screens/S01.md)\n" in ui and "spec" not in ui.split("S01.md)", 1)[1].split("###", 1)[0]
+            and "[UI モックのページ](../mocks.md)" in ui
+            and "UI モックのページ（`mocks.md`）がサイトに無い" in section_of(out2, "UI とモック")
+            and "モックが無い" not in section_of(out2, "UI とモック"))
+
+
+def review_changes(plugin: Path, work: Path) -> bool:
+    """前の版からの変更——v2 以降の版ごとに置いたものの一覧と removed.csv の表。v1 は数えない。陽性対照: v1 だけなら「前の版が無い」。"""
+    docs = work / "docs"
+    write(docs, {"v1/requirements/features.csv": "id\nF1\n", "v2/requirements/features.csv": "id\nF2\n",
+                 "v2/spec/scope.md": "# s\n", "v2/.DS_Store": "x", "v2/removed.csv": "種類,対象\n機能,F9\n",
+                 "v3/shared/qa.csv": HEADER, "v3/removed.csv": "種類,対象\n機能,F8\n"})
+    out, warnings = render(plugin, docs, "<!-- spec-loop: review -->", src="review.md")
+    changes = section_of(out, "前の版からの変更")
+    v2, v3 = changes.find("### v2"), changes.find("### v3")
+    return (not warnings and "### v1" not in changes and 0 <= v2 < v3
+            and "置いたもの（足した・変えたもの）: 2 件\n\n- `requirements/features.csv`\n- `spec/scope.md`\n" in changes[v2:v3]
+            and "| 種類 | 対象 |\n| --- | --- |\n| 機能 | F9 |" in changes[v2:v3] and "DS_Store" not in changes
+            and "置いたもの（足した・変えたもの）: 1 件\n\n- `shared/qa.csv`\n" in changes[v3:] and "F8" not in changes[v2:v3]
+            and "| 機能 | F8 |" in changes[v3:] and "F9" not in changes[v3:]
+            and "前の版が無い" not in changes)
+
+
+def review_misspelled(plugin: Path, work: Path) -> bool:
+    """綴りだけ違う名前で届く表は、警告して「表が無い（未検討）」のままにする（黙って描かない・黙って未検討にしない）。綴りどおりの表は描く。"""
+    docs = work / "docs"
+    write(docs, {"v1/Shared/nfr.csv": "No,種類\n1,性能\n", "v1/requirements/roles.csv": "ロール\n担当\n"})
+    out, warnings = render(plugin, docs, "<!-- spec-loop: review -->", src="review.md")
+    system = section_of(out, "システム構成")
+    return (len(warnings) == 1 and "v1/Shared/nfr.csv: shared/nfr.csv " + SPELLING in warnings[0]
+            and "### `shared/nfr.csv`\n\n!!! warning" in system and system.split("### `shared/nfr.csv`", 1)[1].count(NOT_YET) == 1
+            and "| No | 種類 |" not in system and "| ロール |" in section_of(out, "権限"))
+
+
+# 雛形のレビューの目次のページ（#1795）——在って、印を持ち、空の根に写る
+def init_review_page(plugin: Path, work: Path) -> bool:
+    page = plugin / "templates" / "mkdocs" / "docs" / "review.md"
+    if not page.is_file() or "<!-- spec-loop: review -->" not in page.read_text(encoding="utf-8"):
+        return False
+    root = work / "root"
+    root.mkdir(parents=True)
+    code, _ = run_init(plugin, root)
+    copied = root / "docs" / "review.md"
+    return code == 0 and copied.is_file() and copied.read_bytes() == page.read_bytes()
+
+
 # ---- ほかのプラグインのフックを登録する口（#1098）----
 
 PLUGIN_HOOK = "spec_loop_plugins"
 REGISTERED = "hooks/spec_loop_plugins/"
 # 登録の口を使わない空の根で、今（#1098 の前）の init-mkdocs.py が出す行（受入基準 4。写すファイルの一覧が変われば変わる）
 EXPECTED_EMPTY = ["写した: docs/decision-table.md", "写した: docs/glossary.md", "写した: docs/index.md", "写した: docs/infra.md", "写した: docs/mocks.md",
-                  "写した: docs/qa.md", "写した: .gitignore", "写した: hooks/spec_loop_pages.py", "写した: pyproject.toml", "写した: mkdocs.yml"]
+                  "写した: docs/qa.md", "写した: docs/review.md", "写した: .gitignore", "写した: hooks/spec_loop_pages.py", "写した: pyproject.toml", "写した: mkdocs.yml"]
 
 
 def hook_file(work: Path, name: str, body: str) -> Path:
@@ -1345,6 +1485,13 @@ CASES = {
     "入口の無いディレクトリと HTML でないファイルは警告してリンクにしない": hook_mocks_problems,
     "綴り違いの requirements の UI モックは警告して描かない": hook_misspelled_mocks,
     "雛形の UI モックのページは印を持ち、空の根に写る": init_mocks_page,
+    "雛形を写した正本でレビューの目次が並びの順に出る": review_from_template,
+    "表を置いていない項目は表が無い（未検討）と出て、置けば消える": review_not_yet,
+    "表示用のページが在ればリンクにし、無ければ表を描く": review_pages,
+    "図・文書・画面・業務フロー・モックを相対のリンクにする": review_links,
+    "前の版からの変更は v2 以降に置いたものと removed.csv": review_changes,
+    "綴り違いの表は警告して未検討のままにする": review_misspelled,
+    "雛形のレビューの目次のページは印を持ち、空の根に写る": init_review_page,
     "綴り違いの Q&A 表は警告して描かない": hook_misspelled_qa,
     "綴り違いの決定表は警告して描かない": hook_misspelled_decision_table,
     "綴り違いの表の番号はリンクにしない": hook_links_misspelled,
@@ -1458,7 +1605,8 @@ MUTATIONS: list[tuple] = [
     ("ドットで始まる名前も読む", HOOK, '            if name.startswith("."):  # 重ね合わせが読まない名前（.DS_Store など）\n                continue\n', "",
      "UI モックを版ごとに HTML と React の入口へのリンクで描く"),
     ("モックの名前を URL に符号化しない", HOOK, "({quote(target)})", "({target})", "UI モックを版ごとに HTML と React の入口へのリンクで描く"),
-    ("リンクをページからの相対にしない", HOOK, 'posixpath.dirname(src) or "."', '"."', "UI モックのリンクは印のページからの相対"),
+    ("リンクをページからの相対にしない", HOOK, 'target = posixpath.relpath(path, posixpath.dirname(src) or ".")', 'target = posixpath.relpath(path, ".")',
+     "UI モックのリンクは印のページからの相対"),
     ("ドットの名前だけのフォルダも警告する", HOOK, "                if not has_content(path):\n",
      "                if False:\n", "UI モックを版ごとに HTML と React の入口へのリンクで描く"),
     ("下のフォルダを辿らない", HOOK, "        if not path.is_dir() or path.is_symlink() or has_content(path):\n            return True\n    return False\n\n\ndef render_mocks",
@@ -1658,8 +1806,8 @@ MUTATIONS: list[tuple] = [
     ("番号をパスを組み立てて読む", HOOK, "        path, _, _ = lookup(root, SHARED, QA_TABLE)\n",
      "        path = root / SHARED / QA_TABLE if (root / SHARED / QA_TABLE).is_file() else None\n",
      "綴り違いの表の番号はリンクにしない"),
-    ("決定表をパスを組み立てて開く", HOOK, "        path, wrong, unverified = lookup(root, SHARED, name)\n",
-     "        path, wrong, unverified = (root / SHARED / name if (root / SHARED / name).is_file() else None), [], []\n",
+    ("決定表をパスを組み立てて開く", HOOK, "        path, wrong, unverified = lookup(root, *parts)\n",
+     "        path, wrong, unverified = (root.joinpath(*parts) if root.joinpath(*parts).is_file() else None), [], []\n",
      "綴り違いの決定表は警告して描かない"),
     ("綴り違いを警告しない", HOOK, "            for path in wrong]", "            for path in wrong if False]", "綴り違いの Q&A 表は警告して描かない"),
     ("綴りが違っても綴りどおりと読む", HOOK, "(directory / entry, spelled and entry == part, ())", "(directory / entry, spelled, ())",
@@ -1675,10 +1823,47 @@ MUTATIONS: list[tuple] = [
     ("確かめられない形を無いと読む", HOOK, "    except OSError:\n        return True\n", "    except OSError:\n        return False\n",
      "権限の無い版のフォルダは警告して描かず、例外で落ちない"),
     ("決定表で確かめられないフォルダを警告しない", HOOK,
-     'misspelled_problems(docs_dir, wrong, f"{SHARED}/{name}", unverified)',
-     'misspelled_problems(docs_dir, wrong, f"{SHARED}/{name}")', "一覧を読めない版のフォルダの決定表は警告して描かない"),
+     'misspelled_problems(docs_dir, wrong, "/".join(parts), unverified)',
+     'misspelled_problems(docs_dir, wrong, "/".join(parts))', "一覧を読めない版のフォルダの決定表は警告して描かない"),
     ("区別する FS で綴り違いのほうを読む", HOOK, "    return (next((path for path, spelled in files if spelled), None),",
      "    return (next((path for path, spelled in files), None),", "区別する FS で綴りどおりと綴り違いが並ぶなら綴りどおりを描く"),
+    # レビューの目次（#1795）
+    ("目次の並びを入れ替える", HOOK, '    ("migration", "移行", [("表", "requirements/migration.csv", None)]),\n    ("acceptance", "受入", [("表", "requirements/acceptance.csv", None)]),\n',
+     '    ("acceptance", "受入", [("表", "requirements/acceptance.csv", None)]),\n    ("migration", "移行", [("表", "requirements/migration.csv", None)]),\n',
+     "雛形を写した正本でレビューの目次が並びの順に出る"),
+    ("見出しにアンカーを付けない", HOOK, 'out += [f"## {text(title)} {{#{REVIEW_ANCHOR}{name}}}", ""]', 'out += [f"## {text(title)}", ""]',
+     "雛形を写した正本でレビューの目次が並びの順に出る"),
+    ("review の印を描かない", HOOK, '    "review": render_review,\n', "", "雛形を写した正本でレビューの目次が並びの順に出る"),
+    ("未検討を書かない", HOOK, '            out += body if present else body + [REVIEW_KINDS[kind], ""]\n', "            out += body\n",
+     "表を置いていない項目は表が無い（未検討）と出て、置けば消える"),
+    ("在っても未検討と書く", HOOK, '            out += body if present else body + [REVIEW_KINDS[kind], ""]\n',
+     '            out += body + [REVIEW_KINDS[kind], ""]\n', "表を置いていない項目は表が無い（未検討）と出て、置けば消える"),
+    ("ページが在っても表を描く", HOOK, "                if present and page is not None and (docs_dir / page).is_file():",
+     "                if False:", "表示用のページが在ればリンクにし、無ければ表を描く"),
+    ("ページが無くてもリンクにする", HOOK, "                if present and page is not None and (docs_dir / page).is_file():",
+     "                if present and page is not None:", "表示用のページが在ればリンクにし、無ければ表を描く"),
+    ("目次のリンクをページからの相対にしない", HOOK, 'return quote(posixpath.relpath(path, posixpath.dirname(src) or "."))', "return quote(path)",
+     "図・文書・画面・業務フロー・モックを相対のリンクにする"),
+    ("書き出しの無い bpmn を名指さない", HOOK, ' + [f"{text(name)}（書き出しの `.svg` が無い）" for name in missing]', "",
+     "図・文書・画面・業務フロー・モックを相対のリンクにする"),
+    ("画面の表からのモックを数えない", HOOK, "        for parts in ((REQUIREMENTS, MOCKS), (REQUIREMENTS, SCREENS)):",
+     "        for parts in ((REQUIREMENTS, MOCKS),):", "図・文書・画面・業務フロー・モックを相対のリンクにする"),
+    ("モックのページが無くてもリンクにする", HOOK, "    if (docs_dir / page).is_file():\n        return [f\"[UI モックのページ]",
+     "    if True:\n        return [f\"[UI モックのページ]", "図・文書・画面・業務フロー・モックを相対のリンクにする"),
+    ("v1 も前の版からの変更に数える", HOOK, "if version >= 2]", "if version >= 1]", "前の版からの変更は v2 以降に置いたものと removed.csv"),
+    ("removed.csv を描かない", HOOK, '            out += table_sections(docs_dir, (REMOVED,), "####", only=version)\n', "",
+     "前の版からの変更は v2 以降に置いたものと removed.csv"),
+    ("removed.csv をほかの版からも描く", HOOK, '            out += table_sections(docs_dir, (REMOVED,), "####", only=version)\n',
+     '            out += table_sections(docs_dir, (REMOVED,), "####")\n', "前の版からの変更は v2 以降に置いたものと removed.csv"),
+    (". で始まる名前も数える", HOOK, '    return sorted(name for name in os.listdir(directory) if not name.startswith("."))',
+     "    return sorted(os.listdir(directory))", "前の版からの変更は v2 以降に置いたものと removed.csv"),
+    ("目次で綴り違いを在ると読む", HOOK, "                present = any(lookup(root, *parts)[0] is not None for _, root in versions(docs_dir))\n",
+     "                present = any(lookup(root, *parts)[0] is not None or lookup(root, *parts)[1] for _, root in versions(docs_dir))\n",
+     "綴り違いの表は警告して未検討のままにする"),
+    ("雛形のレビューの目次のページに印が無い", "templates/mkdocs/docs/review.md", "<!-- spec-loop: review -->", "",
+     "雛形のレビューの目次のページは印を持ち、空の根に写る"),
+    ("表紙から目次へリンクしない", "templates/mkdocs/docs/index.md", "- [レビューの目次](review.md)", "- レビューの目次",
+     "雛形を写した正本でレビューの目次が並びの順に出る"),
 ]
 # 片方の FS でしか前の振る舞いと見分けられない変異——区別する FS では、前の振る舞いも綴り違いを開けず黙って飛ばすので、
 # 番号を読む側の変異は見分けられない。綴りどおりと綴り違いが並ぶ試料は区別する FS でしか作れない
@@ -1755,6 +1940,75 @@ def check_judge_copy() -> None:
             check(f"変異が生き残った: {name}（判別の突き合わせで殺せるはず）", bool(judge_mismatches(load_hook(mutated), checker)))
 
 
+REVIEW_ROW = re.compile(r"^(\S+) `([^`]+)`(?:（`docs/([^`]+)`）)?$")
+
+
+def review_rows(text: str) -> list[tuple]:
+    """`tree.md` の「ドキュメントのツール」の「レビューの目次」の表を (アンカー, 項目, [(種類, パス, ページ)]) の列にする。"""
+    section = text.split("\n## ドキュメントのツール\n", 1)[-1].split("\n## ", 1)[0]
+    rows, inside = [], False
+    for line in section.splitlines():
+        line = line.strip()
+        if line == "| 項目 | アンカー | 出どころ |":
+            inside = True
+            continue
+        if not inside or line.startswith("| ---"):
+            continue
+        if not line.startswith("|"):
+            if rows:
+                break
+            continue
+        cells = [cell.strip() for cell in line.strip("|").split("|")]
+        sources = []
+        for part in cells[2].split("・"):
+            match = REVIEW_ROW.match(part.strip())
+            sources.append((match.group(1), match.group(2), match.group(3)) if match else ("?", part, None))
+        rows.append((cells[1].strip("`"), cells[0], sources))
+    return rows
+
+
+def review_copy_mismatches(hook, text: str) -> list[str]:
+    """フックの REVIEW_ITEMS（写し）と `tree.md` の表（原本）の食い違い。ディレクトリの種類は原本で `/` で終わる。"""
+    copy = [(hook.REVIEW_ANCHOR + name, title, [(kind, path + ("/" if kind in hook.REVIEW_DIRS else ""), page) for kind, path, page in sources])
+            for name, title, sources in hook.REVIEW_ITEMS]
+    rows = review_rows(text)
+    problems = [] if copy == rows else [f"写し {copy!r} != 原本 {rows!r}"]
+    if [title for _, title, _ in rows] != REVIEW_ORDER:
+        problems.append(f"原本の並び {[title for _, title, _ in rows]} が Issue の並びと違う")
+    section = text.split("\n## ドキュメントのツール\n", 1)[-1].split("\n## ", 1)[0]
+    problems += [f"原本に種類 {kind} の文「{words}」が無い" for kind, words in hook.REVIEW_KINDS.items() if f"「{words}」" not in section]
+    problems += [f"原本の表の種類 {kind} を本体が知らない" for _, _, sources in rows for kind, _, _ in sources if kind not in hook.REVIEW_KINDS]
+    head = text.split("\n## ", 1)[0]  # 冒頭のツリー
+    problems += [f"出どころ {path} が冒頭のツリーに無い" for _, _, sources in rows for _, path, _ in sources
+                 if path.rstrip("/").rsplit("/", 1)[-1] not in head]
+    return problems
+
+
+REVIEW_COPY_MUTATIONS = [
+    ("写しの出どころのパスを変える", '("表", "shared/nfr.csv", None)', '("表", "shared/nfrs.csv", None)'),
+    ("写しの表示用のページを落とす", '("表", "shared/infra.csv", "infra.md")', '("表", "shared/infra.csv", None)'),
+    ("写しの未検討の文を変える", 'REVIEW_KINDS = {"表": "表が無い（未検討）"', 'REVIEW_KINDS = {"表": "表が無い"'),
+]
+
+
+def check_review_copy() -> None:
+    """レビューの目次の並びと出どころ（#1795）——フックの写しが原本（`tree.md`）と一致し、原本の並びが Issue の並びで、出どころが冒頭のツリーに在るか。"""
+    text = REFERENCE.read_text(encoding="utf-8")
+    problems = review_copy_mismatches(load_hook(PLUGIN), text)
+    check("フックの REVIEW_ITEMS が references/tree.md の「レビューの目次」と違う", not problems, "; ".join(problems))
+    swapped = text.replace("  | 移行 | `review-migration` |", "  | 移行 | `review-migrate` |")
+    check("原本を崩しても突き合わせが食い違いを言わない（陽性対照）", swapped != text and bool(review_copy_mismatches(load_hook(PLUGIN), swapped)))
+    source = (PLUGIN / HOOK).read_text(encoding="utf-8")
+    with tempfile.TemporaryDirectory(prefix="init-mkdocs-review-") as tmp:
+        for index, (name, before, after) in enumerate(REVIEW_COPY_MUTATIONS):
+            if source.count(before) != 1:
+                check(f"変異が届いていない: {name}", False, f"壊す箇所が {source.count(before)} 回現れる")
+                continue
+            mutated = copy_plugin(Path(tmp) / f"review{index}")
+            (mutated / HOOK).write_text(source.replace(before, after), encoding="utf-8")
+            check(f"変異が生き残った: {name}（原本との突き合わせで殺せるはず）", bool(review_copy_mismatches(load_hook(mutated), text)))
+
+
 def check_reference() -> None:
     text = REFERENCE.read_text(encoding="utf-8")
     check("references/tree.md に「ドキュメントのツール」の節が無い", "\n## ドキュメントのツール\n" in text)
@@ -1763,7 +2017,9 @@ def check_reference() -> None:
                  "`qa-csv.md` の「本文での番号」", "CSV へ直接リンクしない",
                  "spec-loop 0.31.0 で、フックは素の本文の URL の中の番号を書き換えなくなり",
                  "`hooks/spec_loop_plugins/<名前>.py`", "`init-mkdocs.py --hook <ファイル>`", "`spec_loop_mocks(docs_dir)`",
-                 "どちらのプラグインも `mkdocs.yml` を書き換えない", "spec-loop 0.99.0 で、フックはほかのプラグインのフックを登録する口"):
+                 "どちらのプラグインも `mkdocs.yml` を書き換えない", "spec-loop 0.99.0 で、フックはほかのプラグインのフックを登録する口",
+                 "docs/review.md", "`review` の印", "spec-loop 0.148.0 で、フックは `review` の印", "表が無い（未検討）",
+                 "spec-review の回の終わりの報告で、追従した成果物を挙げるときは"):
         check(f"references/tree.md の「ドキュメントのツール」に {word} が無い", word in section)
     qa = (PLUGIN / "references" / "qa-csv.md").read_text(encoding="utf-8")
     check("references/qa-csv.md に「本文での番号」の節が無い", "\n## 本文での番号\n" in qa)
@@ -1804,6 +2060,7 @@ def main() -> int:
             check(f"変異が生き残った: {name}（{killer} で殺せるはず）", not survived)
     check_copies()
     check_judge_copy()
+    check_review_copy()
     check_reference()
 
     if failures:

@@ -66,6 +66,7 @@ docs/decision-table.md       # 決定表の表示用ページ（同上。正本�
 docs/infra.md                # 基盤要件の表示用ページ（同上。正本は各版の shared/infra.csv）
 docs/glossary.md             # 用語集の表示用ページ（同上。正本は各版の shared/glossary.csv）
 docs/mocks.md                # UI モックへのリンクの表示用ページ（同上。正本は各版の requirements/mocks/）
+docs/review.md               # レビューの目次（同上。レビュー成果物の並びで各版の表・図・文書を辿る）
 mkdocs.yml                   # MkDocs の設定（同上）
 hooks/spec_loop_pages.py     # 表示用ページを CSV から作るフック（同上）
 ```
@@ -1232,7 +1233,7 @@ python3 <spec-loop の base ディレクトリ>/scripts/init-mkdocs.py [<正本�
   在れば触らず、足りない依存・行を示すので、足すかどうかは利用者が決める。
 - 写すもの: `mkdocs.yml`（Material・`use_directory_urls: false`・nav は書かず自動）・`pyproject.toml`（uv。
   **MkDocs は 2 未満に固定**——2.0 は非互換の変更が予告されている）・`.gitignore`（`build/`・`site/`・`.venv/`・`__pycache__/`）・
-  `hooks/spec_loop_pages.py`・`docs/index.md`・`docs/qa.md`・`docs/decision-table.md`・`docs/infra.md`・`docs/glossary.md`・`docs/mocks.md`。閲覧は `uv run mkdocs serve`。
+  `hooks/spec_loop_pages.py`・`docs/index.md`・`docs/qa.md`・`docs/decision-table.md`・`docs/infra.md`・`docs/glossary.md`・`docs/mocks.md`・`docs/review.md`。閲覧は `uv run mkdocs serve`。
   **実装を同じリポジトリに置くなら、`pyproject.toml` は雛形のまま（MkDocs の依存だけ）にして実装は自分の `pyproject.toml` を
   サブディレクトリに持つ**——uv の workspace に足す形は `monorepo.md` の「pyproject.toml と .gitignore」を正とする。
 - **CSV は Markdown に写さない。** 表示用のページに印（`<!-- spec-loop: qa -->`）を書き、フックが CSV から描く。
@@ -1242,8 +1243,38 @@ python3 <spec-loop の base ディレクトリ>/scripts/init-mkdocs.py [<正本�
   `glossary` の印は、各版の `docs/v<n>/shared/glossary.csv`（用語集）を同じく見出しの行どおりに描く（#1164）。
   `mocks` の印は、各版の `docs/v<n>/requirements/mocks/` の UI モック（`<画面名>.html` と `<画面名>/index.html`）へのリンクを版ごとの節に描く（#952。上の「UI モック」）。
   モックのファイルは MkDocs がそのまま写すので、リンクからサイトで開ける。入口の無いディレクトリ・`.html` でないファイルは警告して描かない。
+  `review` の印は、下の「レビューの目次」を描く（#1795）。
   CSV の文字は表のセルにだけ置く（段落に置くと、行頭の `!!! ` や字下げがブロックの記法に読まれる）。
   ほかの CSV を描くときは、フックに描画関数を足す。
+- **レビューの目次**（`docs/review.md` の `review` の印。spec-loop 0.148.0。#1795）——仕様レビューで人が読む成果物（親 #1633 の「レビュー成果物」の 2）を、
+  **次の並び**で辿る目次と、項目ごとの節を描く。**ここが並びと出どころの原本で、フックの `REVIEW_ITEMS` はその写し**（フックは単独で動くので読み込まない。プラグインのリポジトリの回帰テストが突き合わせる）。
+  パスは版の中（`docs/v<n>/` の下）で、版ごとに描く（重ね合わせない）。括弧は、サイトに在ればリンクにする表示用のページ。
+
+  | 項目 | アンカー | 出どころ |
+  | --- | --- | --- |
+  | 概要 | `review-overview` | 表 `requirements/purposes.csv`・表 `shared/stakeholders.csv`・表 `shared/glossary.csv`（`docs/glossary.md`） |
+  | 機能 | `review-features` | 表 `requirements/features.csv`・表 `shared/decision_table.csv`（`docs/decision-table.md`） |
+  | UI とモック | `review-ui` | 画面 `requirements/screens/`・モック `requirements/mocks/`（`docs/mocks.md`） |
+  | データ構造 | `review-data` | 表 `requirements/entities.csv`・表 `requirements/crud.csv`・図 `requirements/er.svg` |
+  | 権限 | `review-roles` | 表 `requirements/roles.csv` |
+  | 外部連携 | `review-integration` | 表 `requirements/io.csv`・表 `requirements/io-layout.csv`・表 `requirements/reports.csv`・表 `requirements/jobs.csv` |
+  | 業務フロー | `review-business-flows` | 業務フロー `requirements/flows/` |
+  | 運用フロー | `review-operations` | 表 `requirements/operations.csv` |
+  | システム構成 | `review-system` | 図 `shared/infra.svg`・表 `shared/infra.csv`（`docs/infra.md`）・表 `shared/nfr.csv` |
+  | 移行 | `review-migration` | 表 `requirements/migration.csv` |
+  | 受入 | `review-acceptance` | 表 `requirements/acceptance.csv` |
+  | 範囲の外 | `review-out-of-scope` | 文書 `spec/scope.md` |
+  | 費用とスケジュール | `review-cost-schedule` | 表 `feasibility/estimate.csv`・表 `feasibility/schedule.csv` |
+  | 前の版からの変更 | `review-changes` | 変更 `removed.csv` |
+
+  - **表**は決定表と同じく見出しの行どおりに版ごとに描く。括弧の表示用のページがサイトに在れば、表は描かずにそのページへリンクする（無ければ描く）。
+    **図**（`.svg`）と**文書**（`.md`）は在る版ごとにリンクにする。**画面**は直下の散文の仕様書（`.md`）へのリンク、**業務フロー**は書き出し（`.svg`）へのリンク（書き出しの無い `.bpmn` は名指す）、
+    **モック**は手で書いたモックか画面の表（生成したモック。上の「ほかのプラグインのフックを登録する口」）があればモックのページへのリンクだけ——モックの描き方は変えない。
+    **変更**は v2 以降の版ごとに、その版に置いたもの（v2 以降には差分だけを置く——`versions.md`）の一覧と、`removed.csv` を表で描く。
+  - **置いていない出どころは黙って空にしない**——種類ごとに「表が無い（未検討）」「図が無い（未検討）」「文書が無い（未検討）」「画面の表が無い（未検討）」「モックが無い（未検討）」と書く
+    （表が無いのは未検討で、止めない——上の「システム設計書の成果物」）。変更は v1 だけなら「前の版が無い（v1 だけ）」。綴りだけ違う名前で届くファイルは、ほかの印と同じく警告する。
+  - **spec-review の回の終わりの報告で、追従した成果物を挙げるときは、成果物ごとにサイトのこのページの項目のアンカー（`review.md#review-<名前>`。上の表の「アンカー」）を添える**——
+    人がレビューする場所はこのサイトで、提案書・仕様書（proposal）は回の終わりには作らない（2 つのサインオフのタグの時点の中身から作る——下の「仕様書」）。
 - **ほかのプラグインのフックを登録する口**（spec-loop 0.99.0。#1098）——ほかのプラグイン（screen-spec など）がページを描き足すときも、
   **どちらのプラグインも `mkdocs.yml` を書き換えない**。フックを正本の `hooks/spec_loop_plugins/<名前>.py` に置けば、spec-loop のフック
   （`mkdocs.yml` が指す 1 本）が名前の順に読み込み、MkDocs のイベント（`on_config`・`on_pre_build`・`on_files`・`on_nav`・`on_page_markdown`・
@@ -1278,6 +1309,8 @@ python3 <spec-loop の base ディレクトリ>/scripts/init-mkdocs.py [<正本�
   同じ手順 4 の形でフックを取り込む（口を持たないフックのまま `--hook` で登録すると、`init-mkdocs.py` が「呼ばれない」と言う）。
   **spec-loop 0.108.0 で、フックは `glossary` の印（用語集）を描くようになった**（#1164）——用語集を置くなら、同じ手順 4 の形でフックを取り込み、
   雛形の `docs/glossary.md` を写す（在れば変えない）。
+  **spec-loop 0.148.0 で、フックは `review` の印（レビューの目次）を描くようになった**（#1795）——同じ手順 4 の形でフックを取り込み、
+  雛形の `docs/review.md` を写す（在れば変えない）。表紙（`docs/index.md`）から辿れるようにするなら、雛形の表紙のリンクの行を足す。
 - **表示用のページは `shared/` に置かない**（`docs/qa.md` のように版の外に置く）。`shared/` は 2 つのサインオフが比べる範囲
   （`signoff-tags.md`）なので、表示用のファイルを入れると比べる中身が増える。版の外の名前は重ね合わせにも入らない（`versions.md`）。
 - **フックはサーバーの起動時にしか読まれない**——直したら `mkdocs serve` を起動し直す。
