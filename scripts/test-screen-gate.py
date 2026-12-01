@@ -31,6 +31,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -83,7 +84,10 @@ def reflected() -> dict[str, object]:
 
 
 def without_screens() -> dict[str, object]:
-    return {k: v for k, v in reflected().items() if "requirements/screens/" not in k}
+    files = {k: v for k, v in reflected().items() if "requirements/screens/" not in k}
+    # 画面の表を置かない正本の Q&A は画面の表を指さない——指せば反映先の実在（条件 1。#1794）で止まる
+    files[t.QA] = re.sub(r"requirements/screens/data/[a-z-]+\.csv（画面だけで足りる: [^）]*）", "spec/rules.md", files[t.QA])
+    return files
 
 
 def changed(path: str, before: str, after: str) -> dict[str, object]:
@@ -216,7 +220,9 @@ CASES = [
     # 5. 条件 1（check-spec-exit.py）
     Case("条件 1: 画面の表が無い正本は --docs なしで 0", "alone", NONE, 0, "条件 1 を満たす", script="exit"),
     Case("条件 1: 画面の表が無い正本は --docs ありで 0（出力は --docs なしと同じ）", "alone", NONE, 0, "条件 1 を満たす", script="exit-docs"),
-    Case("条件 1: ワイヤーフレームだけの screens/ は --docs なしでも 0", "alone", WIREFRAME_ONLY, 0, "条件 1 を満たす", script="exit"),
+    # ワイヤーフレームは drawio なので、--docs なしでは図の書き出しの鮮度（#1794）を判定していない（2）——画面の関門の 2 ではない
+    Case("条件 1: ワイヤーフレームだけの screens/ は --docs なしで画面の関門に数えない", "alone", WIREFRAME_ONLY, 2, "条件 1 を判定していない（図の書き出しの鮮度",
+         script="exit", absent="画面の表があるのに --docs が無い"),
     Case("条件 1: デザインの表だけの正本は --docs なしでも 0", "alone", DESIGN_ONLY, 0, "条件 1 を満たす", script="exit"),
     Case("条件 1: 画面の表があるのに --docs が無い: 2", "sibling", GOOD, 2, "画面の表があるのに --docs が無い", script="exit"),
     Case("条件 1: 画面の表があって screen-spec が無い: 2", "alone", GOOD, 2, "screen-spec が見つからない", script="exit-docs"),
@@ -334,7 +340,7 @@ MUTATIONS = [
      "    return False", "画面の表があって screen-spec が無い: 4"),
     ("表の無い screens/ も画面の表と見る", GATE, "    return any((root / table).is_file() for table in TABLES)",
      "    return any((root / table).is_file() for table in TABLES) or (root / SCREENS_DIR).is_dir()",
-     "条件 1: ワイヤーフレームだけの screens/ は --docs なしでも 0"),
+     "条件 1: ワイヤーフレームだけの screens/ は --docs なしで画面の関門に数えない"),
     ("一覧の表を全部画面の表と読む", GATE, "TABLES = tuple(versions.ROW_TABLES)", "TABLES = tuple(versions.ALL_ROW_TABLES)",
      "デザインの表だけの正本は画面の表でない: 何も出さずに 0"),
     ("重ね合わせの誤りを見ない", GATE, "    if problems:\n        return EXIT_FAIL, problems",

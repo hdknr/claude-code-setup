@@ -45,6 +45,7 @@ from __future__ import annotations
 import ast
 import importlib.util
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -96,9 +97,9 @@ def after_case_table(middle: str) -> dict[str, str]:
     return {"order.md": "## テストケース\n\n" + table + "| F1-1 | a |\n\n" + middle + table + "| F1-1 | b |\n"}
 
 
-# (名前, qa.csv の中身（None なら作らない）, {仕様の相対パス: 中身}（None ならディレクトリを作らない）,
-#  期待する終了コード, 出力に含まれるべき文字列)
-CASES: list[tuple[str, str | bytes | None, dict[str, str | bytes] | None, int, str]] = [
+# (名前, qa.csv の中身（None なら作らない）, {仕様の相対パス: 中身}（None ならディレクトリを作らない。`../` で重ねた全体の根に置ける）,
+#  期待する終了コード, 出力に含まれるべき文字列[, 出力に出てはならない文字列])
+CASES: list[tuple] = [
     ("満たす", HEADER + DONE_ROW, {"order.md": CLEAN_SPEC}, 0, "条件 2〜5 は判定していない"),
     ("見出しだけの表", HEADER, {"order.md": CLEAN_SPEC}, 0, "条件 1 を満たす"),
     ("確認中の行", HEADER + DONE_ROW + OPEN_ROW, {"order.md": CLEAN_SPEC}, 1, "Q-002: 状態が 確認中"),
@@ -146,23 +147,89 @@ CASES: list[tuple[str, str | bytes | None, dict[str, str | bytes] | None, int, s
     ("全角の ＴＢＤ", HEADER, {"order.md": "仕様はＴＢＤ。\n"}, 1, "未決定の印 TBD"),
     ("ドット始まりは見ない", HEADER, {"order.md": CLEAN_SPEC, ".cache/x.md": "TODO\n"}, 0, "条件 1 を満たす"),
     # 画面の表だけに反映した行（#1707）——反映先が requirements/screens/ を指し、spec/ も印も無ければ 1
-    ("画面だけの反映先は止める", HEADER + DONE_ROW.replace("spec/order.md", "requirements/screens/common.md の検索"), {"order.md": CLEAN_SPEC}, 1,
+    ("画面だけの反映先は止める", HEADER + DONE_ROW.replace("spec/order.md", "requirements/screens/common.md の検索"), {"order.md": CLEAN_SPEC, "../requirements/screens/common.md": "# 共通仕様\n"}, 1,
      "Q-001: 反映先が画面の表（requirements/screens/）だけ"),
     ("散文の後ろの画面の表も指すと読む", HEADER + DONE_ROW.replace("spec/order.md", "共通仕様の検索の節（requirements/screens/common.md）"),
-     {"order.md": CLEAN_SPEC}, 1, "Q-001: 反映先が画面の表"),
+     {"order.md": CLEAN_SPEC, "../requirements/screens/common.md": "# 共通仕様\n"}, 1, "Q-001: 反映先が画面の表"),
     ("画面と仕様の両方を指せば通す", HEADER + DONE_ROW.replace("spec/order.md", "requirements/screens/common.md の検索・spec/order.md の検索"),
-     {"order.md": CLEAN_SPEC}, 0, "条件 1 を満たす"),
+     {"order.md": CLEAN_SPEC, "../requirements/screens/common.md": "# 共通仕様\n"}, 0, "条件 1 を満たす"),
     ("画面だけで足りる印があれば通す", HEADER + DONE_ROW.replace("spec/order.md", "requirements/screens/common.md の並び（画面だけで足りる: 見た目の並び）"),
-     {"order.md": CLEAN_SPEC}, 0, "条件 1 を満たす"),
+     {"order.md": CLEAN_SPEC, "../requirements/screens/common.md": "# 共通仕様\n"}, 0, "条件 1 を満たす"),
     ("screen-spec の名前は仕様に数えない", HEADER + DONE_ROW.replace("spec/order.md", "requirements/screens/common.md（screen-spec/ の雛形）"),
-     {"order.md": CLEAN_SPEC}, 1, "Q-001: 反映先が画面の表"),
+     {"order.md": CLEAN_SPEC, "../requirements/screens/common.md": "# 共通仕様\n"}, 1, "Q-001: 反映先が画面の表"),
     ("画面だけの暫定反映も止める", HEADER + PROVISIONAL_ROW.replace("spec/order.md", "requirements/screens/data/screen-items.csv"),
-     {"order.md": CLEAN_SPEC}, 1, "反映先が画面の表（requirements/screens/）だけ"),
+     {"order.md": CLEAN_SPEC, "../requirements/screens/data/screen-items.csv": "画面ID,項目\n"}, 1, "反映先が画面の表（requirements/screens/）だけ"),
     ("内部の表の画面だけの反映先も止める", HEADER + DONE_ROW,
-     {"order.md": CLEAN_SPEC, "qa-dev.csv": HEADER + INTERNAL_DONE.replace("spec/order.md", "requirements/screens/common.md")}, 1,
+     {"order.md": CLEAN_SPEC, "qa-dev.csv": HEADER + INTERNAL_DONE.replace("spec/order.md", "requirements/screens/common.md"), "../requirements/screens/common.md": "# 共通仕様\n"}, 1,
      "D-001: 反映先が画面の表"),
     ("未反映の画面の行は状態で数える", HEADER + OPEN_ROW.replace(",—,", ",requirements/screens/common.md,"), {"order.md": CLEAN_SPEC}, 1,
      "Q-002: 状態が 確認中"),
+    # 反映先の実在（#1794）——反映した行の反映先が指すパスが、重ねた全体（仕様のディレクトリの親）に無ければ 1。行の番号と指し先を名指す
+    ("反映先が無いファイルを指す", HEADER + DONE_ROW.replace("spec/order.md", "spec/missing.md"), {"order.md": CLEAN_SPEC}, 1,
+     "Q-001: 反映先の spec/missing.md が重ねた全体"),
+    ("反映先が在るファイルを指せば通す（陽性対照）", HEADER + DONE_ROW, {"order.md": CLEAN_SPEC}, 0, "条件 1 を満たす"),
+    ("暫定反映の反映先も見る", HEADER + PROVISIONAL_ROW.replace("spec/order.md", "spec/missing.md"), {"order.md": CLEAN_SPEC}, 1,
+     "Q-005: 反映先の spec/missing.md"),
+    ("内部の表の反映先も見る", HEADER + DONE_ROW, {"order.md": CLEAN_SPEC, "qa-dev.csv": HEADER + INTERNAL_DONE.replace("spec/order.md", "spec/jobs.md 3 節")}, 1,
+     "D-001: 反映先の spec/jobs.md"),
+    ("未反映の行の反映先は見ない", HEADER + OPEN_ROW.replace(",—,", ",spec/missing.md,"), {"order.md": CLEAN_SPEC}, 1,
+     "Q-002: 状態が 確認中", "反映先の spec/missing.md"),
+    ("中黒で並べたパスを分けて読む", HEADER + DONE_ROW.replace("spec/order.md", "spec/order.md・spec/missing.md"), {"order.md": CLEAN_SPEC}, 1,
+     "反映先の spec/missing.md が"),
+    ("版の場所を付けたパスも読む", HEADER + DONE_ROW.replace("spec/order.md", "docs/v2/spec/missing.md の F1"), {"order.md": CLEAN_SPEC}, 1,
+     "反映先の spec/missing.md"),
+    ("版の場所を付けたパスは重ねた全体で探す", HEADER + DONE_ROW.replace("spec/order.md", "docs/v2/spec/order.md の F1"), {"order.md": CLEAN_SPEC}, 0,
+     "条件 1 を満たす"),
+    ("requirements のパスも読む", HEADER + DONE_ROW.replace("spec/order.md", "requirements/rules.md の 2 節"), {"order.md": CLEAN_SPEC}, 1,
+     "反映先の requirements/rules.md"),
+    ("shared の図のパスも読む", HEADER + DONE_ROW.replace("spec/order.md", "spec/order.md・shared/infra.drawio"), {"order.md": CLEAN_SPEC}, 1,
+     "反映先の shared/infra.drawio"),
+    ("在る shared のパスは通す", HEADER + DONE_ROW.replace("spec/order.md", "spec/order.md・shared/decision_table.csv"),
+     {"order.md": CLEAN_SPEC, "../shared/decision_table.csv": "条件,結果\n"}, 0, "条件 1 を満たす"),
+    ("パスの無い反映先は数えない", HEADER + DONE_ROW.replace("spec/order.md", "決定表 4 行目"), {"order.md": CLEAN_SPEC}, 0, "条件 1 を満たす"),
+    ("文末の句点は外す", HEADER + DONE_ROW.replace("spec/order.md", "spec/order.md."), {"order.md": CLEAN_SPEC}, 0, "条件 1 を満たす"),
+    ("# の後ろの場所は外す", HEADER + DONE_ROW.replace("spec/order.md", "spec/order.md#注文"), {"order.md": CLEAN_SPEC}, 0, "条件 1 を満たす"),
+    ("/ で終わるパスはディレクトリ", HEADER + DONE_ROW.replace("spec/order.md", "spec/order.md/"), {"order.md": CLEAN_SPEC}, 1,
+     "反映先の spec/order.md/"),
+    ("在るディレクトリは通す", HEADER + DONE_ROW.replace("spec/order.md", "spec/rules/"), {"order.md": CLEAN_SPEC, "rules/a.md": CLEAN_SPEC}, 0,
+     "条件 1 を満たす"),
+    (".. で重ねた全体の外を指すパスは無いと数える", HEADER + DONE_ROW.replace("spec/order.md", "spec/../qa.csv"), {"order.md": CLEAN_SPEC}, 1,
+     "反映先の spec/../qa.csv"),
+    ("相対パスの ../spec は読まない", HEADER + DONE_ROW.replace("spec/order.md", "[注文](../spec/missing.md)"), {"order.md": CLEAN_SPEC}, 0,
+     "条件 1 を満たす"),
+    ("screen-spec/ は反映先のパスに読まない", HEADER + DONE_ROW.replace("spec/order.md", "spec/order.md（screen-spec/missing の雛形）"),
+     {"order.md": CLEAN_SPEC}, 0, "条件 1 を満たす"),
+    # 1 パス目の指摘（CR1-1・CR1-4・CR1-5）
+    ("見積り・提案書のパスは読まない", HEADER + DONE_ROW.replace("spec/order.md", "spec/order.md・feasibility/estimate.csv の 3 行目・docs/v1/proposal/background.md・proposal/spec/a.md・feasibility/requirements/b.csv"),
+     {"order.md": CLEAN_SPEC}, 0, "条件 1 を満たす"),
+    ("正本のディレクトリの名前を付けたパスも読む", HEADER + DONE_ROW.replace("spec/order.md", "docs/spec/missing.md"), {"order.md": CLEAN_SPEC}, 1,
+     "反映先の spec/missing.md"),
+    ("./ を付けたパスも読む", HEADER + DONE_ROW.replace("spec/order.md", "./docs/v1/spec/missing.md"), {"order.md": CLEAN_SPEC}, 1,
+     "反映先の spec/missing.md"),
+    ("版の名前だけを付けたパスも読む", HEADER + DONE_ROW.replace("spec/order.md", "v1/spec/missing.md"), {"order.md": CLEAN_SPEC}, 1,
+     "反映先の spec/missing.md"),
+    ("綴りの違うパスは無いと数える", HEADER + DONE_ROW.replace("spec/order.md", "spec/Order.md"), {"order.md": CLEAN_SPEC}, 1,
+     "反映先の spec/Order.md"),
+    # 2 パス目の指摘（CR2-1・CR2-2・CR2-3）
+    ("根と同じ名前のディレクトリの中のパスはそのまま探す", HEADER + DONE_ROW.replace("spec/order.md", "spec/shared/errors.md"),
+     {"order.md": CLEAN_SPEC, "shared/errors.md": "# エラー\n"}, 0, "条件 1 を満たす"),
+    ("requirements の下の spec はそのまま探す", HEADER + DONE_ROW.replace("spec/order.md", "requirements/spec/order.md"), {"order.md": CLEAN_SPEC}, 1,
+     "反映先の requirements/spec/order.md"),
+    ("../v2/spec は読まない", HEADER + DONE_ROW.replace("spec/order.md", "[注文](../v2/spec/missing.md)"), {"order.md": CLEAN_SPEC}, 0,
+     "条件 1 を満たす"),
+    ("大文字の Feasibility の下も読まない", HEADER + DONE_ROW.replace("spec/order.md", "Feasibility/spec/missing.md"), {"order.md": CLEAN_SPEC}, 0,
+     "条件 1 を満たす"),
+    ("1 段の名前の後ろの根は読む", HEADER + DONE_ROW.replace("spec/order.md", "screen-spec/spec/missing.md"), {"order.md": CLEAN_SPEC}, 1,
+     "反映先の spec/missing.md"),
+    ("正規化の違う名前は同じと見る", HEADER + DONE_ROW.replace("spec/order.md", "spec/\u30c6\u3099ータ.md"), {"order.md": CLEAN_SPEC, "\u30c7ータ.md": "# データ\n"}, 0,
+     "条件 1 を満たす"),
+    # 狭いパスの指摘（N1・N2）
+    ("2 段以上の前置きも外す", HEADER + DONE_ROW.replace("spec/order.md", "docs/docs/spec/missing.md・docs/v2/v3/spec/missing.md"), {"order.md": CLEAN_SPEC}, 1,
+     "反映先の spec/missing.md"),
+    ("根の名前の大文字小文字違いも読む", HEADER + DONE_ROW.replace("spec/order.md", "Spec/order.md"), {"order.md": CLEAN_SPEC}, 1,
+     "反映先の Spec/order.md"),
+    ("無いパスを全部名指す", HEADER + DONE_ROW.replace("spec/order.md", "spec/a.md・spec/b.md"), {"order.md": CLEAN_SPEC}, 1,
+     "反映先の spec/b.md"),
     ("内部の表の確認中は止める", HEADER + DONE_ROW, {"order.md": CLEAN_SPEC, "qa-dev.csv": HEADER + INTERNAL_OPEN}, 1,
      "D-002: 状態が 確認中"),
     ("内部の表の反映済みは通す（文の印は数えない）", HEADER + DONE_ROW,
@@ -602,6 +669,38 @@ CELL = 'unicodedata.normalize("NFKC", stripped[1:].split("|", 1)[0]).strip().str
 # (名前, 壊す前, 壊した後, 殺すはずの試料の名前)
 MUTATIONS: list[tuple[str, str, str, str]] = [
     ("反映済みでない行を見ない", "for row in table_rows:", "for row in []:", "確認中の行"),
+    # #1794: 反映先の実在
+    ("反映先の実在を見ない", '            if targets and row["状態"].strip() in pptx.qa.REFLECTED:', "            if False:", "反映先が無いファイルを指す"),
+    ("未反映の行の反映先も見る", '            if targets and row["状態"].strip() in pptx.qa.REFLECTED:', "            if targets:",
+     "未反映の行の反映先は見ない"),
+    ("在るファイルも無いと数える", 'or path is None or (', "or True or (", "反映先が在るファイルを指せば通す（陽性対照）"),
+    ("/ で終わるパスをファイルでも通す", '(target.endswith("/") and not path.is_dir())', "False", "/ で終わるパスはディレクトリ"),
+    (".. を通す", 'if ".." in parts or path is None', 'if path is None and ".." not in parts', ".. で重ねた全体の外を指すパスは無いと数える"),
+    ("文末の句点を外さない", 'target = found.group(1).rstrip(".")', "target = found.group(1)", "文末の句点は外す"),
+    ("中黒で区切らない", "[^\\s、。・，", "[^\\s、。，", "中黒で並べたパスを分けて読む"),
+    ("# で区切らない", "<>|\\\"'`#]*)", "<>|\\\"'`]*)", "# の後ろの場所は外す"),
+    ("相対パスの ../spec も読む", "(?<![A-Za-z0-9_./-])(?:", "(?<![A-Za-z0-9_.-])(?:", "相対パスの ../spec は読まない"),
+    ("screen-spec/ も読む", "(?<![A-Za-z0-9_./-])(?:", "(?:", "screen-spec/ は反映先のパスに読まない"),
+    ("見積り・提案書の根も読む", "REF_ROOTS = tuple(versions.AREAS)", 'REF_ROOTS = tuple(versions.AREAS) + ("feasibility", "proposal")',
+     "見積り・提案書のパスは読まない"),
+    # 前置きと根の読み方（#1794 の 1・2 パス目と狭いパス）
+    ("前置きを読まない（版の場所）", 'r"[A-Za-z0-9_-][A-Za-z0-9_.-]*/)*((?i:"', 'r"[A-Za-z0-9_-][A-Za-z0-9_.-]*/){0}((?i:"', "版の場所を付けたパスも読む"),
+    ("前置きを読まない（正本のディレクトリの名前）", 'r"[A-Za-z0-9_-][A-Za-z0-9_.-]*/)*((?i:"', 'r"[A-Za-z0-9_-][A-Za-z0-9_.-]*/){0}((?i:"', "正本のディレクトリの名前を付けたパスも読む"),
+    ("前置きを読まない（版の名前だけ）", 'r"[A-Za-z0-9_-][A-Za-z0-9_.-]*/)*((?i:"', 'r"[A-Za-z0-9_-][A-Za-z0-9_.-]*/){0}((?i:"', "版の名前だけを付けたパスも読む"),
+    ("前置きを読まない（1 段の名前）", 'r"[A-Za-z0-9_-][A-Za-z0-9_.-]*/)*((?i:"', 'r"[A-Za-z0-9_-][A-Za-z0-9_.-]*/){0}((?i:"', "1 段の名前の後ろの根は読む"),
+    ("前置きを 1 段だけ読む", 'r"[A-Za-z0-9_-][A-Za-z0-9_.-]*/)*((?i:"', 'r"[A-Za-z0-9_-][A-Za-z0-9_.-]*/)?((?i:"', "2 段以上の前置きも外す"),
+    (". で始まる名前を前置きに読む", 'r"[A-Za-z0-9_-][A-Za-z0-9_.-]*/)*((?i:"', 'r"[A-Za-z0-9_.-][A-Za-z0-9_.-]*/)*((?i:"', "../v2/spec は読まない"),
+    ("根の名前を前置きに読む", 'r"(?!(?i:feasibility|proposal|" + "|".join(REF_ROOTS) + r")/)"', 'r"(?!(?i:feasibility|proposal)/)"', "根と同じ名前のディレクトリの中のパスはそのまま探す"),
+    ("根の名前を前置きに読む（無いのに通す）", 'r"(?!(?i:feasibility|proposal|" + "|".join(REF_ROOTS) + r")/)"', 'r"(?!(?i:feasibility|proposal)/)"', "requirements の下の spec はそのまま探す"),
+    ("見積り・提案書の下の根を読む", '(?i:feasibility|proposal|"', '(?i:"', "見積り・提案書のパスは読まない"),
+    ("前置きの判定で大文字小文字を区別する", 'r"(?!(?i:feasibility|proposal|"', 'r"(?!(?:feasibility|proposal|"', "大文字の Feasibility の下も読まない"),
+    ("根の名前の大文字小文字を区別して読む", '/)*((?i:"', '/)*((?:"', "根の名前の大文字小文字違いも読む"),
+    ("./ を外さない", r"(?<![A-Za-z0-9_./-])(?:\./)*(?:", r"(?<![A-Za-z0-9_./-])(?:", "./ を付けたパスも読む"),
+    ("NFC にそろえずに比べる", 'name = names.get(unicodedata.normalize("NFC", part))', "name = part if part in names.values() else None",
+     "正規化の違う名前は同じと見る"),
+    ("無いパスを 1 つだけ名指す", "            missing.append(target)\n", "            missing.append(target)\n            break\n", "無いパスを全部名指す"),
+    ("内部の表の反映先を見ない", "for row in table_rows:\n", "for row in (table_rows if path == qa_path else [r for r in table_rows if '/' not in r['反映先']]):\n",
+     "内部の表の反映先も見る"),
     # #1707: 画面の表だけに反映した行
     ("画面だけの反映先を見ない", "            elif screens_ref and screens_only(row):\n", "            elif False:\n", "画面だけの反映先は止める"),
     ("仕様も指す行も止める", " and not SPEC_REF.search(target) and", " and", "画面と仕様の両方を指せば通す"),
@@ -915,6 +1014,23 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
 ]
 
 # -OO（docstring が無い）で引数なしに呼んでも、使い方の誤りとして 2（#286）。(名前, 壊す前, 壊した後)
+# 図の書き出しの鮮度の変異（#1794）。(壊すファイル, 名前, 壊す前, 壊した後, 殺すはずの図の試料の名前)。
+# **`render-diagrams.py` の判定を壊しても殺せる**——本体は写さずに読み込んでいる
+DIAGRAM_MUTATIONS: list[tuple[str, str, str, str, str]] = [
+    (TARGET, "図の鮮度を見ない", "    diagram_code, diagram_lines = diagram_gate(spec_dir, docs) if diagrams else (0, [])",
+     "    diagram_code, diagram_lines = (0, [])", "ソースを直して書き出していない図"),
+    (TARGET, "古い図を 1 にしない", "    if diagram_code == 1:", "    if False:", "ソースを直して書き出していない図"),
+    (TARGET, "--docs が無いときに図を見ない", "        if render.find_sources(merged):", "        if False:", "--docs が無くて重ねた全体に図がある"),
+    (TARGET, "同じ書き出しの組を見ない", "    if clashes:", "    if False:", "同じ書き出しになる drawio と BPMN の組は判定しない"),
+    (TARGET, "図を見ても 2 にしない", "    if diagram_code:\n", "    if False:\n", "--docs が無くて重ねた全体に図がある"),
+    (TARGET, "古い図と印の両方を出さない", "        problems += diagram_lines\n", "        problems = problems or diagram_lines\n", "古い図と未決定の印の両方を出す"),
+    ("render-diagrams.py", "印の照合を外す（読み込んだ判定）", "        elif got != source_digest(data):", "        elif False:", "ソースを直して書き出していない図"),
+    ("render-diagrams.py", "書き出しが無いを見ない（読み込んだ判定）", "        if not out.is_file():", "        if False:", "書き出しが無い図"),
+    ("render-diagrams.py", "BPMN を見ない（読み込んだ判定）", 'SUFFIXES = (".drawio", ".bpmn")', 'SUFFIXES = (".drawio",)', "BPMN の古い書き出しも見る"),
+    ("render-diagrams.py", "入れ子を見ない（読み込んだ判定）", "            if name.lower().endswith(SUFFIXES):",
+     "            if name.lower().endswith(SUFFIXES) and Path(dirpath) == docs:", "書き出しが無い図"),
+]
+
 OO_MUTATIONS = [("-OO で docstring が無いと落ちる", "__doc__.splitlines()[2] if __doc__ else", "__doc__.splitlines()[2] if True else")]
 
 
@@ -964,7 +1080,7 @@ def run_all(scripts: Path, work: Path, only: str | None = None) -> dict[str, tup
     別のプロセスとして回るので結果に効かない。場所の名前（`case<番号>`）は全部を回す形と同じ。
     """
     results = {}
-    for index, (name, qa, spec, _, _) in enumerate(CASES):
+    for index, (name, qa, spec, *_) in enumerate(CASES):
         if only is not None and name != only:
             continue
         qa_path, spec_dir = build_case(work / f"case{index}", qa, spec)
@@ -978,7 +1094,9 @@ def run_all(scripts: Path, work: Path, only: str | None = None) -> dict[str, tup
 
 def as_expected(name: str, result: tuple[int, str]) -> bool:
     expected = next(case for case in CASES if case[0] == name)
-    return result[0] == expected[3] and expected[4] in result[1] and "Traceback" not in result[1]
+    absent = expected[5] if len(expected) > 5 else None  # 出力に出てはならない文字列（陰性対照。#1794）
+    return (result[0] == expected[3] and expected[4] in result[1] and "Traceback" not in result[1]
+            and (absent is None or absent not in result[1]))
 
 
 def reference_markers(markdown: str) -> tuple[list[str], list[str]]:
@@ -1062,6 +1180,106 @@ def merged_cases(scripts: Path, work: Path) -> list[tuple[str, int, str, int, st
                               capture_output=True, text=True, cwd=work)
         results.append((name, proc.returncode, proc.stdout + proc.stderr, code, needle))
     return results
+
+
+# 偽の draw.io（`render-diagrams.py` が `<CLI> --export --format svg --output <一時ファイル> <ソース>` で呼ぶ）。SVG を書くだけ
+FAKE_DRAWIO = """import sys
+out = sys.argv[sys.argv.index("--output") + 1]
+open(out, "w", encoding="utf-8").write('<svg xmlns="http://www.w3.org/2000/svg"><text>fig</text></svg>')
+"""
+DRAWIO_SOURCE = '<mxfile><diagram name="p">保存: 30 日で消す</diagram></mxfile>\n'
+
+
+def marked_svg(scripts: Path, source: str) -> str:
+    """`source` の今のバイトの印を持つ書き出し（`render-diagrams.py` の `mark`・`source_digest` で作る——写さない）。"""
+    render = load_module(scripts / "render-diagrams.py")
+    return render.mark(b'<svg xmlns="http://www.w3.org/2000/svg"/>', render.source_digest(source.encode("utf-8"))).decode("utf-8")
+
+
+def diagram_cases(scripts: Path, work: Path, only: str | None = None) -> dict[str, tuple[int, str, int, str]]:
+    """図の書き出しの鮮度（#1794）。名前 → (実際の終了コード, 出力, 期待する終了コード, 出力に含まれるべき文字列)。
+    正本（`docs/v1/`）を作り、`merge-versions.py` で重ねた全体に `--docs docs` で当てる（`no-docs` の試料だけ `--docs` を渡さない）。
+    「書き出し直すと 0」は偽の draw.io で `render-diagrams.py` を走らせてから当てる（陽性対照）。"""
+    old = DRAWIO_SOURCE.replace("30 日", "7 日")  # 前のソース——直したあと書き出していない
+    samples = [
+        # (名前, {docs からの相対パス: 中身}, 書き出し直すか, --docs を渡すか, 期待する終了コード, 文字列)
+        ("ソースを直して書き出していない図", {"v1/shared/infra.drawio": DRAWIO_SOURCE, "v1/shared/infra.svg": ("mark", old)}, False, True, 1,
+         "図の書き出し: docs/v1/shared/infra.svg: 古い"),
+        ("書き出し直すと 0（陽性対照）", {"v1/shared/infra.drawio": DRAWIO_SOURCE, "v1/shared/infra.svg": ("mark", old)}, True, True, 0, "条件 1 を満たす"),
+        ("今のソースの書き出しは通す", {"v1/shared/infra.drawio": DRAWIO_SOURCE, "v1/shared/infra.svg": ("mark", DRAWIO_SOURCE)}, False, True, 0,
+         "条件 1 を満たす"),
+        ("書き出しが無い図", {"v1/requirements/er.drawio": DRAWIO_SOURCE}, False, True, 1, "図の書き出し: docs/v1/requirements/er.drawio: 書き出しが無い"),
+        ("印の無い書き出し", {"v1/shared/infra.drawio": DRAWIO_SOURCE, "v1/shared/infra.svg": "<svg/>\n"}, False, True, 1, "infra.svg: 印が無い"),
+        ("ソースの無い印つきの書き出し", {"v1/shared/gone.svg": ("mark", DRAWIO_SOURCE)}, False, True, 1, "gone.svg: ソースが無い"),
+        ("後の版の図も見る", {"v1/shared/infra.drawio": DRAWIO_SOURCE, "v1/shared/infra.svg": ("mark", DRAWIO_SOURCE),
+                         "v2/shared/infra.drawio": old, "v2/shared/infra.svg": ("mark", DRAWIO_SOURCE)}, False, True, 1, "docs/v2/shared/infra.svg: 古い"),
+        ("BPMN の古い書き出しも見る", {"v1/requirements/flows/order.bpmn": "<definitions/>\n", "v1/requirements/flows/order.svg": ("mark", old)},
+         False, True, 1, "order.svg: 古い"),
+        ("同じ書き出しになる drawio と BPMN の組は判定しない", {"v1/shared/flow.drawio": DRAWIO_SOURCE, "v1/shared/flow.bpmn": "<definitions/>\n"},
+         False, True, 2, "同じ書き出しになるソースがある"),
+        ("図の無い正本は変えない", {}, False, True, 0, "条件 1 を満たす"),
+        ("--docs が無くて重ねた全体に図がある", {"v1/shared/infra.drawio": DRAWIO_SOURCE, "v1/shared/infra.svg": ("mark", DRAWIO_SOURCE)}, False, False, 2,
+         "図のソース（.drawio・.bpmn）があるのに --docs が無い"),
+        ("古い図と未決定の印の両方を出す", {"v1/shared/infra.drawio": DRAWIO_SOURCE, "v1/shared/infra.svg": ("mark", old), "v1/spec/flow.md": "上限は TBD\n"},
+         False, True, 1, "図の書き出し: docs/v1/shared/infra.svg: 古い"),
+    ]
+    fake = work / "fake-drawio"
+    fake.parent.mkdir(parents=True, exist_ok=True)
+    fake.write_text(FAKE_DRAWIO, encoding="utf-8")
+    results = {}
+    for index, (name, files, export, with_docs, code, needle) in enumerate(samples):
+        if only is not None and name != only:
+            continue
+        repo = work / f"diagram{index}"
+        docs = repo / "docs"
+        assert_in_tmp(docs)
+        (docs / "v1" / "shared").mkdir(parents=True)
+        (docs / "v1" / "spec").mkdir(parents=True)
+        (docs / "v1" / "shared" / "qa.csv").write_text(HEADER + DONE_ROW, encoding="utf-8")
+        (docs / "v1" / "spec" / "order.md").write_text(CLEAN_SPEC, encoding="utf-8")
+        for rel, body in files.items():
+            path = docs / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(marked_svg(scripts, body[1]) if isinstance(body, tuple) else body, encoding="utf-8")
+        output = ""
+        if export:
+            env = {"PATH": "/usr/bin:/bin", "DRAWIO": shlex.join([sys.executable, "-I", str(fake)]), "SPEC_LOOP_DRAWIO_DEFAULT": "", "HOME": str(repo)}
+            proc = subprocess.run([sys.executable, "-I", str(scripts / "render-diagrams.py"), str(repo)], capture_output=True, text=True, cwd=repo, env=env)
+            output += proc.stdout + proc.stderr
+        out = repo / "out"
+        merge = subprocess.run([sys.executable, "-I", str(scripts / "merge-versions.py"), str(docs), str(out)], capture_output=True, text=True, cwd=repo)
+        if merge.returncode != 0:
+            results[name] = (merge.returncode, output + merge.stdout + merge.stderr, code, needle)
+            continue
+        command = [sys.executable, "-I", str(scripts / TARGET), str(out / "shared" / "qa.csv"), str(out / "spec")]
+        if with_docs:
+            command += ["--docs", str(docs)]
+        proc = subprocess.run(command, capture_output=True, text=True, cwd=repo)
+        results[name] = (proc.returncode, output + proc.stdout + proc.stderr, code, needle)
+    return results
+
+
+def diagram_as_expected(result: tuple[int, str, int, str]) -> bool:
+    got, output, want, needle = result
+    return got == want and needle in output and "Traceback" not in output
+
+
+def reference_ref_roots(markdown: str) -> list[str]:
+    """spec-exit.md の「反映先の実在」の `REF_ROOTS` の並び（`REF_ROOTS`: `shared`・`requirements`・…）。"""
+    section = markdown.split("### 反映先の実在", 1)[1].split("\n### ", 1)[0] if "### 反映先の実在" in markdown else ""
+    found = re.search(r"`REF_ROOTS`: ((?:`[a-z]+`・?)+)", section)
+    return re.findall(r"`([a-z]+)`", found.group(1)) if found else []
+
+
+# 「文書どうしの定義」を広げた対象（#1794）。spec-exit.md の仕様チェックリストの行と節の両方に書いてあること
+DEFINITION_SCOPE = ("`requirements/screens/`", "システム設計書の成果物", "`shared/infra.drawio`", "#1794")
+
+
+def definition_scope_gaps(markdown: str) -> list[str]:
+    row = next((line for line in markdown.splitlines() if line.startswith("| 文書どうしの定義 |")), "")
+    section = markdown.split("### 文書どうしの定義", 1)[1].split("\n### ", 1)[0] if "### 文書どうしの定義" in markdown else ""
+    return [f"{where} に {needle} が無い" for where, text in (("仕様チェックリストの行", row), ("「文書どうしの定義」の節", section))
+            for needle in DEFINITION_SCOPE if needle not in text]
 
 
 def copy_scripts(dest: Path) -> Path:
@@ -1157,6 +1375,8 @@ def main() -> int:
         (screen_dir / "spec").mkdir(parents=True)
         (screen_dir / "qa.csv").write_text(HEADER + DONE_ROW.replace("spec/order.md", "requirements/screens/common.md"), encoding="utf-8")
         (screen_dir / "spec" / "order.md").write_text(CLEAN_SPEC, encoding="utf-8")
+        (screen_dir / "requirements" / "screens").mkdir(parents=True)
+        (screen_dir / "requirements" / "screens" / "common.md").write_text("# 共通仕様\n", encoding="utf-8")  # 反映先の実在（#1794）だけで落ちないように
         on_code, _ = module.check(screen_dir / "qa.csv", screen_dir / "spec")
         off_code, _ = module.check(screen_dir / "qa.csv", screen_dir / "spec", screens_ref=False)
         check("check(screens_ref=False) が画面だけの反映先を見ている／既定で見ていない", on_code == 1 and off_code == 0, f"{on_code} {off_code}")
@@ -1173,6 +1393,40 @@ def main() -> int:
                 ("spec-exit.md の印", reference.replace(exit_step, exit_step.replace("（画面だけで足りる: <理由>）", "（画面だけ: <理由>）")), qa_ref),
                 ("spec-exit.md のパス", reference.replace(exit_step, exit_step.replace("`requirements/screens/`", "`requirements/screen/`")), qa_ref)):
             check(f"画面だけの反映先の写しを崩すと不一致になる（陽性対照・{name}）", screens_ref_mismatches(module, ref, qa_text) != [])
+
+        # 反映先の実在と図の鮮度を check() の引数で外せる（scaffold.py の関門。#1794）
+        off_dir = tmp_path / "targets-off"
+        (off_dir / "spec").mkdir(parents=True)
+        (off_dir / "qa.csv").write_text(HEADER + DONE_ROW.replace("spec/order.md", "spec/missing.md"), encoding="utf-8")
+        (off_dir / "spec" / "order.md").write_text(CLEAN_SPEC, encoding="utf-8")
+        on_code, _ = module.check(off_dir / "qa.csv", off_dir / "spec")
+        off_code, _ = module.check(off_dir / "qa.csv", off_dir / "spec", targets=False)
+        check("check(targets=False) が反映先の実在を見ている／既定で見ていない", on_code == 1 and off_code == 0, f"{on_code} {off_code}")
+        (off_dir / "qa.csv").write_text(HEADER + DONE_ROW, encoding="utf-8")
+        (off_dir / "infra.drawio").write_text(DRAWIO_SOURCE, encoding="utf-8")
+        on_code, _ = module.check(off_dir / "qa.csv", off_dir / "spec")
+        off_code, _ = module.check(off_dir / "qa.csv", off_dir / "spec", diagrams=False)
+        check("check(diagrams=False) が図の鮮度を見ている／既定で見ていない", on_code == 2 and off_code == 0, f"{on_code} {off_code}")
+        scaffold_source = (SCRIPTS / "scaffold.py").read_text(encoding="utf-8")
+        check("scaffold.py の関門が反映先の実在と図の鮮度を外していない（docstring の表と食い違う）",
+              "targets=False, diagrams=False)" in scaffold_source)
+
+        # 反映先の読む根（REF_ROOTS）が spec-exit.md の「反映先の実在」と一致する（#1794）
+        roots = reference_ref_roots(reference)
+        check("REF_ROOTS が references/spec-exit.md の「反映先の実在」と違う", list(module.REF_ROOTS) == roots, f"{module.REF_ROOTS} vs {roots}")
+        check("反映先の読む根の写しを崩しても不一致にならない（陽性対照）",
+              reference_ref_roots(reference.replace("`requirements`・`spec`", "`requirements`")) != roots)
+        check("spec-exit.md の「図の書き出しの鮮度」が render-diagrams.py --check を名指していない",
+              "### 図の書き出しの鮮度" in reference and "`render-diagrams.py --check` と同じ" in reference.split("### 図の書き出しの鮮度", 1)[-1])
+        # 「文書どうしの定義」を広げた対象（#1794）
+        gaps = definition_scope_gaps(reference)
+        check("spec-exit.md の「文書どうしの定義」に広げた対象が無い", not gaps, "; ".join(gaps))
+        check("広げた対象を消しても不一致にならない（陽性対照）",
+              definition_scope_gaps(reference.replace("`shared/infra.drawio`", "`shared/x.drawio`")) != [])
+
+        # 図の書き出しの鮮度（#1794）
+        for name, result in diagram_cases(scripts, tmp_path / "diagramwork").items():
+            check(f"図の試料が期待どおりでない: {name}", diagram_as_expected(result), f"exit={result[0]} {result[1][-400:]}")
 
         # 版を重ねた全体（#1297）
         for name, got, output, want, needle in merged_cases(scripts, tmp_path / "mergework"):
@@ -1207,6 +1461,17 @@ def main() -> int:
             check(f"変異が生き残った: {name}（{killer} で殺せるはず）",
                   not as_expected(killer, mutated_results[killer]), mutated_results[killer][1][-300:])
 
+        for index, (target, name, before, after, killer) in enumerate(DIAGRAM_MUTATIONS):
+            body = (SCRIPTS / target).read_text(encoding="utf-8")
+            count = body.count(before)
+            if count != 1:
+                check(f"変異が届いていない: {name}", False, f"壊す箇所が {count} 回現れる")
+                continue
+            mutated = copy_scripts(tmp_path / f"diagram-mut{index}")
+            (mutated / target).write_text(body.replace(before, after), encoding="utf-8")
+            result = diagram_cases(mutated, tmp_path / f"diagram-mutwork{index}", only=killer)[killer]
+            check(f"変異が生き残った: {name}（{killer} で殺せるはず）", not diagram_as_expected(result), result[1][-300:])
+
         problems = oo_problems(scripts, tmp_path)
         check("-OO の引数なしで使い方の誤り（2）にならない", not problems, "; ".join(problems))
         for index, (name, before, after) in enumerate(OO_MUTATIONS):
@@ -1222,7 +1487,7 @@ def main() -> int:
         for message in failures:
             print(f"  - {message}")
         return 1
-    print(f"OK: 試料 {len(CASES)} 件・変異 {len(MUTATIONS) + len(CHECKER_MUTATIONS) + len(OO_MUTATIONS)} 件")
+    print(f"OK: 試料 {len(CASES)} 件・変異 {len(MUTATIONS) + len(CHECKER_MUTATIONS) + len(DIAGRAM_MUTATIONS) + len(OO_MUTATIONS)} 件")
     return 0
 
 
