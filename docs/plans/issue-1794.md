@@ -1,0 +1,117 @@
+# Issue #1794: spec-loop: 抜ける条件に、図の書き出しの鮮度・反映先の実在・文書どうしの定義の広げを入れる
+
+親 #1633 の「決めたいこと」の 1 の推奨案。機械で決まる部分（図の書き出しの鮮度・`反映先` のパスの実在）を条件 1（`check-spec-exit.py`）に、読まないと決まらない部分（`spec/` の外の成果物と仕様の定義の食い違い）を条件 2 の「文書どうしの定義」（`references/spec-exit.md`）に入れる。
+#1794 は spec-loop から来た Issue ではない（本文に `spec-loop-handoff` の印は無い）。
+
+## 周の形
+
+- cruise #1633 の子の周。**不在の周（`/dev-loop:cruise 1633 --absent` の起動・2026-12-01T08:27Z）**。マージは親。
+- 確かめた線（出所: 利用者の確認（起動時・親 Issue #1633 の `cruise:` の行・指紋 847d284895b6・2026-12-01T08:26:13Z、配布を見せて確かめた））:
+  マージ = 関門を通ればマージ／マージ前の判断 = 推奨で決めて起票（後退・未達を含む）／直す線 = 既定／周の途中の課題 = 外に出す／仕様の穴・実機確認: 線なし（`.claude/dev-loop.md` の不在の線も無い → 既定＝止まる）。
+- **直す線: 既定**（出所: cruise の確かめた線）。
+- 版の上げ方: **spec-loop を minor で上げる**（0.148.0 → 0.149.0。条件 1 に判定を足す壊れる変更——0.x なので minor。移行の手順は `references/spec-exit.md` の「0.149.0 より前から使っている正本の移行」）。マージ直前に親が取り込みと上げ直しを頼んだら、main の先端の版から minor で 1 つ上げる（cruise の `parallel.md` の「版とマージの順」）。
+- 並行の周: #1795（MkDocs の雛形。`templates/mkdocs/` 周辺）。この周は `templates/mkdocs/` を触らない——重なるのは spec-loop の版の行（`plugin.json`・`marketplace.json`・各 `SKILL.md` の版の 2 行）だけ。
+- #1793 の子の記録（PR #1803 の V1 所見）: `red-team.md` が指す `spec-exit.md` の「文書どうしの定義」を広げるのはこの周。`red-team.md` と spec-review の渡し文は #1793 で広げ済みなので、この周は原本（`spec-exit.md`）だけを広げる。
+
+## 変更範囲
+
+触る:
+
+- `plugins/spec-loop/scripts/check-spec-exit.py` — 条件 1 に `反映先` のパスの実在と図の書き出しの鮮度を足す（`REF_ROOTS`・`REF_PATH`・`diagram_gate`・`missing_targets`・`check(targets=, diagrams=)`）・docstring
+- `plugins/spec-loop/scripts/render-diagrams.py` — `--check` の判定を関数（`stale`・`clashing`）に切り出し、`check-spec-exit.py` が読み込めるようにする（振る舞いは変えない）
+- `plugins/spec-loop/scripts/scaffold.py` — 関門の `spec_exit.check(...)` に `targets=False, diagrams=False` を渡す（scaffold の振る舞いを変えない）
+- `plugins/spec-loop/references/spec-exit.md` — 条件 1・2 の表・「条件 1 を確かめる」・「反映先の実在」「図の書き出しの鮮度」と移行・仕様チェックリストの「文書どうしの定義」の行・「文書どうしの定義」の節
+- `scripts/test-check-spec-exit.py` — 試料・変異・定数の突き合わせ
+- `plugins/spec-loop/skills/*/SKILL.md` — 版の 2 行
+- `plugins/spec-loop/.claude-plugin/plugin.json` — 版
+- `.claude-plugin/marketplace.json` — 版
+- `docs/plans/issue-1794.md` — この計画
+
+触らない:
+
+- spec-review の手順（追従・モックの作り直し・判定役への渡し方）と `agents/red-team.md`——#1793 で入れた。この周は原本を広げるだけ
+- MkDocs の雛形（`templates/mkdocs/`）——#1795
+- モック（commit しない生成物）——条件に入れない（Issue の「やること」3）
+- scaffold の関門に新しい判定を当てること——一時ディレクトリの全体と正本の `docs` を渡さない形で、入力の指紋（#1707）が抜けた後の変更を止める。docstring の表と `spec-exit.md` に「当てない」と書く
+- 公開ページ（`docs/plugins/`）——抜ける条件の列挙を持たない
+
+- 依存の追加・更新: なし
+- 仕様の振る舞い: このリポジトリに spec-loop の正本は無い（`check-spec-writeback.py` は何も求めない）
+
+## デプロイ経路
+
+プラグインの配布（main へのマージでカタログの版が進む）。公開サイトは変わらない（`docs/` の公開ページを触らない。計画ファイルは公開されるが中身はこの周の記録）。
+
+## 周の大きさ
+
+同じことを述べている箇所:
+
+- 条件 1 の新しい判定: 本体の docstring（原本は `spec-exit.md` と言う）・`spec-exit.md` の条件の表・「条件 1 を確かめる」の節・「反映先の実在」「図の書き出しの鮮度」——4 箇所。**分けない理由**: 条件の表は 1 行の要約、節が原本、docstring はスクリプトの守る／守らないで、既存の #1707・#1297 と同じ形。`REF_ROOTS` の写しはテストが突き合わせる。
+- 図の鮮度の判定: `render-diagrams.py` の 1 箇所（読み込む——写さない）。
+- 「文書どうしの定義」の広げ: 仕様チェックリストの行・節・条件 2 の行——3 箇所（行は節を指す）。`red-team.md` と spec-review の渡し文は #1793 が書いた（2 箇所。原本を指す）。
+
+## verify の受入基準（不変条件 × 経路）
+
+不変条件:
+
+- **I1**: 条件 1 は、`docs` の下に書き出しが今のソースのものでない図（drawio・BPMN）があれば 1 になり、どの図かを名指す。書き出し直せば 0 に戻る。判定は `render-diagrams.py --check` と同じで、描画系を起動しない。
+- **I2**: 条件 1 は、反映した状態（`反映済み`・`暫定反映`）の行の `反映先` が指すパスが重ね合わせた全体に無ければ 1 になり、行の番号と指し先を名指す。共有の表と内部の表の両方。
+- **I3**: 判定できない形（`--docs` が無いのに図がある・同じ `.svg` になる組）を 0 にしない（2）。
+- **I4**: `spec-exit.md` の条件 2 の表・仕様チェックリストの行・「文書どうしの定義」の節に、画面の表・システム設計書の表・構成図の文字が広げた対象として書いてあり、重さの数え方は今の条件 2 と同じ。
+- **I5**: 本体の定数（`REF_ROOTS`）と `references/` が一致し、テストがそれを見る。
+- **I6**: 今までの判定（Q&A の状態・未決定の印・番号の重複・呼ぶ側の分岐・画面だけの反映先・画面の関門）と `render-diagrams.py` の振る舞いを変えない。scaffold の関門は今までどおり。
+
+経路（条件 1 を当てる入口と、判定が読む材料から数えた）:
+
+| 経路 | 不変条件 | どう守るか |
+| --- | --- | --- |
+| E1: CLI `check-spec-exit.py <qa> <spec> --docs docs`（spec-review の手順 6・scaffold のスキルの手順） | I1・I2・I3 | `diagram_gate`・`missing_targets` |
+| E2: CLI で `--docs` を渡さない | I2・I3 | 重ねた全体に図のソースがあれば 2 |
+| E3: CLI `--upto` つき | I1 | 図は `docs` の下を全部見る（`render-diagrams.py --check` と同じ範囲） |
+| E4: `scaffold.py` の関門（`spec_exit.check(...)`） | I6 | `targets=False, diagrams=False` |
+| E5: `render-diagrams.py --check` と書き出し | I6 | 関数に切り出しただけ（`test-render-diagrams.py`） |
+| E6: 共有の表・内部の表の行 | I2 | 同じループで両方に当てる |
+| E7: 版を重ねた全体（`merge-versions.py`）と版ごとの `docs/v<n>/` | I1・I2 | 反映先は重ねた全体、図は `docs` の下 |
+| E8: 判定役（Red Team）が `spec-exit.md` を読む | I4 | 節の文 |
+
+| # | 受入基準 | 証明手段 |
+| --- | --- | --- |
+| A1 | ソースを直して書き出していない drawio がある正本で `check-spec-exit.py` が 1 になり図を名指し、書き出し直すと 0（陽性対照） | `test-check-spec-exit.py` の図の試料（偽の draw.io で `render-diagrams.py` を走らせて書き出し直す）と変異 |
+| A2 | `反映先` が実在しないファイルを指す反映した行で 1、行の番号と指し先を名指す | 同じテストの試料と変異 |
+| A3 | `spec-exit.md` の条件 2 の表と「文書どうしの定義」の節に広げた対象が書いてあり、本体の定数と `references/` の一致を見るテストが通る | 同じテストの突き合わせ（陽性対照つき）・関門が読む |
+| A4 | `test-check-spec-exit.py` に上の試料と変異を足す | テストの出力（試料 303 件・変異 248 件） |
+| A5 | spec-loop の版を上げ、`check-all.py` が通る | `check-plugin-versions.py`・`check-all.py`（run-serial 越し） |
+| A6 | 今までの判定と `render-diagrams.py`・scaffold の振る舞いを変えない（I6） | `test-check-spec-exit.py`・`test-render-diagrams.py`・`test-scaffold*.py`・`test-screen-gate.py`（check-all） |
+| A7 | 足した文とコードが述べる事実が正しい（指した節・スクリプトの関数・置き場所が実物と合う） | 関門が実物で確かめる |
+| A8 | 掛け算: 受入基準を Verifier と `/code-review` の両方に、1 パス目と 2 パス目（2 パス目が「該当なし」なら 1 パス目だけ）に渡す | 計画の関門の進捗 |
+
+- 未証明: なし（判定はスクリプトで、試料で確かめられる。判定役の振る舞い（I4 の読み方）は受入基準に入れていない——受入基準は節に書いてあることまで）。
+- 生成物: **なし**——図（drawio）・`SKILL.md` の測定値（dev-loop の §8.2）は触らない。版の 3 種類の一致は `check-plugin-versions.py` が見る。
+- プロパティテスト: なし（`反映先` のパスの読み方は形が少なく、境界（区切り・`/` の終わり・`..`・版の場所）を例で全部並べた。往復・冪等性の性質を持つ実装を足さない）
+- 差分テスト: なし（`render-diagrams.py` の切り出しは振る舞いを変えないが、既存の `test-render-diagrams.py` の試料と変異（`--check` の判定の行をそのまま壊す）が旧い実装と同じ結果を見ている——旧い実装を正解にした差分テストは要らないと判断した）
+
+## 未解決の判断・確認待ち
+
+- なし（下の「既知の限界・決着済みの論点」に決めたものを書いた）
+
+## 起票
+
+- この周の起票: 0 件（周の途中の課題 = 外に出す。起票の候補は PR コメントに書き、確認の Issue は親が立てる）
+
+## 関門の進捗（再開点）
+
+- 周の在り処: ブランチ `issue/1794-spec-exit-freshness`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1794`・起点 `ef5db35f`・base `origin/main`（`refs/remotes/origin/HEAD`）= `ef5db35f1f900e4db3c626b8328b4287491f83eb`
+- 割り目（手順 4・手順 6）: 割らない（cruise の周）
+- 交絡: 実験なし（テストの試料だけ）
+
+## 既知の限界・決着済みの論点
+
+| 論点 | 決着 | 理由 |
+| --- | --- | --- |
+| 図の鮮度を `--upto` で前の版の時点に絞るか | 絞らない（`docs` の下を全部見る） | Issue の「`render-diagrams.py --check` と同じ判定」。`--check` は `docs` の下を全部見る |
+| `--docs` を渡さない CLI で図があるとき | 2（判定していない） | 画面の関門（#1097）と同じ形。見ていないものを 0 にしない |
+| scaffold の関門に新しい 2 つを当てるか | 当てない（`targets=False, diagrams=False`） | scaffold は重ね合わせた全体を一時ディレクトリに作り `docs` を渡さない。抜けた後の要求・共有の表の変更は入力の指紋（#1707）で止まる。Issue は条件 1 のスクリプトと `spec-exit.md` を範囲にしている |
+| `反映先` のパスの区切り | 空白・句読点（`、`・`。`・`・` など）・括弧・引用符・`#` の手前まで。続けた文・グロブは無いと名指す（止める側） | `反映先` は自由文で区切りの決まりが無い。止める側に倒し、`spec-exit.md` に「区切る」と書いた |
+| 読むパスの根 | `shared`・`requirements`・`spec`・`feasibility`・`proposal`（`tree.md` の版の中の直下のディレクトリ） | `removed.csv` は版の外の扱いで反映先にならない。`docs/v<n>/` の前置きは重ね合わせた全体で探す |
+| 凍結した版の古い書き出しが名指されたとき | 止まって利用者に確かめる（移行の節） | `--docs` は版を全部見るので、作業中の版に置き直しても消えない。凍結した版を直すと `check-frozen.py` が止める。`render-diagrams.py --check` も同じ範囲で、利用者の CI が回していれば起きない |
+| `red-team.md` と spec-review の渡し文を直すか | 直さない | #1793 が広げた材料を渡し、`red-team.md` は「見る範囲は `spec-exit.md` の『文書どうしの定義』を正とする」と指す。この周で原本を広げて揃う |

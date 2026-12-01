@@ -33,6 +33,15 @@ screen-spec が無いなどで止めた）は条件 1 を判定していない�
   仕様に入れる性質（受け付ける条件・検索の当て方・権限・同時の操作）が残りうる。spec-review の Planner が確かめて、仕様を直して `反映先` に `spec/` の場所を足すか、
   `反映先` に `（画面だけで足りる: <理由>）` を書く（`references/qa-csv.md` の `反映先`・`references/spec-exit.md` の「条件 1 を確かめる」）。共有の表と内部の表の両方に当てる。
   **パスを書かずに画面を指した `反映先`（`画面 S-01 の項目表`）は数えない**。`check(screens_only=False)` は見ない（`scaffold.py` の前の版の時点の `--upto`——凍結した版は直せない）。
+- **反映した状態の行の `反映先` が指すパスが、重ねた全体（仕様のディレクトリの親）に無ければ 1**（#1794）——`反映先` の文字列から、重ねた全体の根の直下のディレクトリ
+  （`REF_ROOTS`: `shared`・`requirements`・`spec`・`feasibility`・`proposal`）の名前で始まるパスを読み（前に `docs/v2/` のような版の場所を付けてよい。英数字・`_`・`.`・`/`・`-`
+  の後ろに続くもの——`screen-spec/`・`../spec/`——は読まない。パスは空白・句読点・括弧・引用符・`#` の手前まで。末尾の `.` は外す）、`/` で終わればディレクトリ、ほかはファイルかディレクトリが
+  在るかを見る。無いパスを行の番号と一緒に全部名指しする。共有の表と内部の表の両方に当てる。パスを書かない `反映先`（`決定表 4 行目`・`—`）は数えない。
+  決まりの原本は `references/spec-exit.md` の「反映先の実在」。`check(targets=False)` は見ない（`scaffold.py` の関門——下の表）。
+- **`--docs` を渡したら、図の書き出し（`.drawio`・`.bpmn` の隣の `.svg`）が今のソースのものでなければ 1**（#1794）——判定は `render-diagrams.py --check` と同じ関数
+  （`find_sources`・`clashing`・`stale`。読み込む——写さない）で、`docs` の下を全部見る（`--upto` に依らない）。**描画系（draw.io・Node・Chrome）は起動しない。**
+  書き出しが無い・印が無い・古い・ソースの無い印つきの `.svg` を、図のパスで全部名指しする。同じ `.svg` になる drawio と BPMN の組があれば 2（判定していない）。
+  **`--docs` を渡さずに、重ねた全体に図のソースがあれば 2**——鮮度を判定していない。決まりの原本は `references/spec-exit.md` の「図の書き出しの鮮度」。`check(diagrams=False)` は見ない。
 - **テストケースの番号が重複していたら 1**（#1297）——**同じ重ねた全体の仕様（`spec/`）の `.md` の中で**、見出しの先頭のセルが `CASE_HEADER`（`テストケース`・`test case`・`ケース番号`・`TC` など。正規表現は `references/spec-exit.md`）に当たる表
   （**と、テストケースの節（`#` の見出しの末尾がテストケースの語の節。小見出しの下を含む）の、見出しの先頭のセルが `ID_HEADER`（`ID`・`No`・`項番`）の表**。#1333）の、データ行の先頭のセルが
   番号（`CASE_NUMBER` の形）である行が、同じファイルでも別のファイルでも 2 つ以上あれば、番号と出た場所（`ファイル:行`）を全部名指しする。
@@ -51,8 +60,9 @@ screen-spec が無いなどで止めた）は条件 1 を判定していない�
 終了コード:
 
 - 0: 条件 1 を満たす
-- 1: 条件 1 を満たさない（反映した状態でない行・画面の表だけを指す反映した行（#1707）と、印のある箇所を**全部** 1 行ずつ出す）。
-  **Q&A 表が列検査を通らないときもここ**（決まりに反する表は、確定していない）。**画面の関門（`--docs`）が 1 のときもここ**（#1097）
+- 1: 条件 1 を満たさない（反映した状態でない行・画面の表だけを指す反映した行（#1707）・`反映先` のパスが重ねた全体に無い行（#1794）と、印のある箇所を**全部** 1 行ずつ出す）。
+  **Q&A 表が列検査を通らないときもここ**（決まりに反する表は、確定していない）。**画面の関門（`--docs`）が 1 のときもここ**（#1097）。
+  **図の書き出しが今のソースのものでないときもここ**（`--docs`。#1794）
 - 2: 判定していない——引数の誤り・Q&A 表が読めない・想定外の例外（128KB を超えるセルの `csv.Error` など。#286）・
   仕様のディレクトリが無い・
   仕様のファイルが 1 つも無い（**書いていない仕様は、確定していない**ので、0 にはしない）・
@@ -62,7 +72,8 @@ screen-spec が無いなどで止めた）は条件 1 を判定していない�
   見た仕様に中身が 0 なら、書いていない仕様と同じ。#291）。
   **NUL を含むファイルは読めない側に数える**——ASCII だけの UTF-16 は UTF-8 として*読めてしまう*
   （NUL は UTF-8 として有効）ので、復号の成否だけでは見分けられない。
-  **画面の関門が 2・4**（判定していない・画面の表があるのに screen-spec が無いなどで止めた）・**`--docs` が無いのに重ねた全体に画面の表がある**（#1097）。
+  **画面の関門が 2・4**（判定していない・画面の表があるのに screen-spec が無いなどで止めた）・**`--docs` が無いのに重ねた全体に画面の表がある**（#1097）・
+  **同じ `.svg` になる drawio と BPMN の組がある**・**`--docs` が無いのに重ねた全体に図のソースがある**（#1794）。
   **印のある箇所が別に見つかったら 1 を優先する**（読めないファイルがあっても、満たさないことは確か）
 
 対象リポジトリ（正本リポジトリ）で単体で動くよう、**標準ライブラリだけ**を使う。
@@ -82,6 +93,9 @@ screen-spec が無いなどで止めた）は条件 1 を判定していない�
 | **4 つの形の外の「呼ぶ側の分岐」**（「呼ぶ側の分岐は次のとおり」のような本文・見出しの後ろに字が続く `呼ぶ側の分岐（受注）`）と、**`.md` 以外のファイルの行** | 行の形の決まり（`references/spec-exit.md`）の外は行と読まない——読まない行は揃いを見ない |
 | **分岐の項目の文の中身**（見せるものが仕様として足りるか・「該当なし」に理由があるか） | 触れているか（`:` の後ろに文があるか）だけを見る。中身は条件 2 の判定役が見る |
 | **4 字下げのコードブロックと HTML コメントの中の行** | フェンスのコードブロックの中だけを外す（テストケースの番号と同じ）。中の行も読んでしまう |
+| **`反映先` のパスの後ろに空白も句読点も置かずに続けた文**（`spec/order.mdの検索`）・**グロブ**（`spec/*.md`）・**`REF_ROOTS` の外で始まるパス**（`docs/` の外の相対パス・`../spec/x.md`）と、**パスが指すファイルの中の場所**（`spec/order.md 3 節` の節・`#` の後ろ） | パスと文の区切りは決めていない。続けた文とグロブはパスの一部と読み、無いと名指しする（止める側）。根の外と場所は読まない——場所が今もあるかは判定役（Red Team の「文書どうしの定義」）が見る |
+| **`scaffold.py` の関門での `反映先` のパスの実在と図の書き出しの鮮度**（`check(targets=False, diagrams=False)`） | scaffold は重ねた全体を一時ディレクトリに作り、正本の `docs` を渡さない。抜けた後の要求・共有の表の変更は、仕様レビューの記録の入力の指紋（`check-review-record.py` の `fingerprint`。#1707）で止まる。抜けた後に `spec/` だけ消したファイルは見ない |
+| **`--docs` の外の図**と、**図の書き出しの見た目・2 ページ目から先** | `render-diagrams.py --check` と同じ範囲と限界（そちらの docstring を正とする）。印だけ手で書き換えた書き出しは見えない |
 | **パスを書かずに画面を指した `反映先`**（`画面 S-01 の項目表`）・**印を書いた行の理由が正しいか**・**`反映先` が指す `spec/` の場所に本当に性質があるか** | `反映先` は自由文。パス `requirements/screens/` と `spec/` と印の文字列だけを見る。中身は spec-review の Planner と判定役（Red Team の「文書どうしの定義」）が見る（#1707） |
 """
 
@@ -106,6 +120,11 @@ FIGURE_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".ico")
 SCREENS_REF = "requirements/screens/"
 SPEC_REF = re.compile(r"(?<![A-Za-z0-9_-])spec/")
 SCREENS_ONLY = "画面だけで足りる"
+# 反映先のパスと読む根（#1794）——`references/spec-exit.md` の「反映先の実在」の写し（`scripts/test-check-spec-exit.py` が突き合わせる）。
+# 重ねた全体の根の直下のディレクトリの名前で始まるパスだけを読む（前に `docs/v<n>/` のような版の場所を付けてよい）。パスは空白・句読点・括弧・引用符・`#` の手前まで
+REF_ROOTS = ("shared", "requirements", "spec", "feasibility", "proposal")
+REF_PATH = re.compile(r"(?<![A-Za-z0-9_./-])(?:[A-Za-z0-9_.-]+/v[1-9][0-9]*/)?((?:" + "|".join(REF_ROOTS)
+                      + r")/[^\s、。・，,；;：:()（）「」『』【】\[\]<>|\"'`#]*)")
 
 
 def _load(name: str, filename: str):
@@ -120,6 +139,8 @@ pptx = _load("qa_to_pptx", "qa-to-pptx.py")
 versions = _load("merge_versions", "merge-versions.py")
 # 画面の関門（#1097。screen-spec は読み込まない——子のプロセスで呼ぶ）
 screens = _load("screen_gate", "screen-gate.py")
+# 図の書き出しの鮮度（#1794）。判定は `render-diagrams.py --check` と同じ関数（`find_sources`・`clashing`・`stale`）を読む——写さない。描画系は起動しない
+render = _load("render_diagrams", "render-diagrams.py")
 
 
 def marker_pattern() -> re.Pattern[str]:
@@ -696,6 +717,37 @@ def screen_gate(spec_dir: Path, docs: Path | None, upto: int | None, named: str 
     return screens.EXIT_OK, []
 
 
+def diagram_gate(spec_dir: Path, docs: Path | None) -> tuple[int, list[str]]:
+    """図の書き出しの鮮度（#1794）。`docs` があれば `render-diagrams.py --check` と同じ判定（`docs` の下を全部見る）、
+    無ければ重ねた全体の根に図のソース（`.drawio`・`.bpmn`）が無いことだけを見る。(0・1・2, 出す行)。"""
+    if docs is None:
+        merged = spec_dir.resolve().parent  # `.` で渡されても重ねた全体の根を見る
+        if render.find_sources(merged):
+            return 2, [f"{spec_dir.parent}: 図のソース（.drawio・.bpmn）があるのに --docs が無い——図の書き出しの鮮度を判定していない"
+                       "（--docs <docs ディレクトリ> を渡す。render-diagrams.py --check）"]
+        return 0, []
+    sources = render.find_sources(docs)
+    clashes = render.clashing(sources)
+    if clashes:
+        return 2, [f"図の書き出し: 同じ書き出しになるソースがある: {'・'.join(render.rel(source, docs.parent) for source in group)}"
+                   for group in clashes] + ["図の書き出しの鮮度を判定していない（どちらかの名前を変える。render-diagrams.py）"]
+    return (1 if (stale := render.stale(docs, docs.parent, sources)) else 0), [
+        f"図の書き出し: {line}——図を書き出し直す（render-diagrams.py）" for line in stale]
+
+
+def missing_targets(row: dict[str, str], merged: Path) -> list[str]:
+    """反映した行の `反映先` が指すパス（`REF_PATH`）のうち、重ねた全体（`merged`）に無いもの（#1794）。
+    `/` で終わるパスはディレクトリ、ほかはファイルかディレクトリ。`..` を含むパスは重ねた全体の外を指すので無いと数える。"""
+    missing = []
+    for found in REF_PATH.finditer(row["反映先"]):
+        target = found.group(1).rstrip(".")
+        parts = target.rstrip("/").split("/")
+        path = merged.joinpath(*parts)
+        if ".." in parts or not (path.is_dir() if target.endswith("/") else path.exists()):
+            missing.append(target)
+    return missing
+
+
 def screens_only(row: dict[str, str]) -> bool:
     """反映した行の `反映先` が画面の表だけを指し、仕様も印も無いか（#1707）。"""
     target = row["反映先"]
@@ -704,11 +756,12 @@ def screens_only(row: dict[str, str]) -> bool:
 
 def check(qa_path: Path, spec_dir: Path, docs: Path | None = None, upto: int | None = None,
           named: str | None = None, screen: bool = True, callers: bool = True,
-          screens_ref: bool = True) -> tuple[int, list[str]]:
+          screens_ref: bool = True, targets: bool = True, diagrams: bool = True) -> tuple[int, list[str]]:
     """(終了コード, 出力する行) を返す。`docs`・`upto`・`named` は画面の関門（`screen-gate.py`）に渡す。
     `screen=False` は画面の関門を当てない——呼ぶ側（`scaffold.py`）が自分の条件で `screen-gate.py` を当てるとき。
     `callers=False` は呼ぶ側の分岐の行の揃いを見ない——`scaffold.py` が前の版の時点（`--upto <n-1>`。凍結した版は直せない）を見るとき（#1340）。
-    `screens_ref=False` は画面の表だけを指す `反映先` を見ない——同じく前の版の時点（#1707）。"""
+    `screens_ref=False` は画面の表だけを指す `反映先` を見ない——同じく前の版の時点（#1707）。
+    `targets=False` は `反映先` のパスの実在を、`diagrams=False` は図の書き出しの鮮度を見ない——`scaffold.py` の関門（#1794。理由は docstring の表）。"""
     code, lines, rows = pptx.read_rows(qa_path)
     provisional = [row for row in rows if pptx.qa.is_provisional(row)]
     if code == 2:
@@ -725,6 +778,7 @@ def check(qa_path: Path, spec_dir: Path, docs: Path | None = None, upto: int | N
         return 2, internal_lines + ["条件 1 を判定していない（内部の Q&A 表を読めない）"]
 
     problems = []
+    merged = spec_dir.resolve().parent  # 重ねた全体の根（`反映先` のパスはここから読む）
     for path, table_code, table_lines, table_rows in ((qa_path, code, lines, rows),
                                                       (internal_path, internal_code, internal_lines, internal_rows)):
         if table_code:
@@ -736,6 +790,10 @@ def check(qa_path: Path, spec_dir: Path, docs: Path | None = None, upto: int | N
             elif screens_ref and screens_only(row):
                 problems.append(f"{path}: {row['No']}: 反映先が画面の表（{SCREENS_REF}）だけで、仕様（spec/）も印「{SCREENS_ONLY}」も無い"
                                 f"——仕様に入れる性質が無いかを確かめ、仕様を直して反映先に spec/ の場所を足すか、反映先に（{SCREENS_ONLY}: <理由>）を書く（{row['質問']}）")
+            if targets and row["状態"].strip() in pptx.qa.REFLECTED:
+                for target in missing_targets(row, merged):
+                    problems.append(f"{path}: {row['No']}: 反映先の {target} が重ねた全体（{spec_dir.parent}）に無い"
+                                    f"——反映した場所を確かめ、反映先のパスを直すか、消えた成果物を戻す（反映先: {row['反映先']}）")
 
     unread = []
     blank = []
@@ -764,15 +822,21 @@ def check(qa_path: Path, spec_dir: Path, docs: Path | None = None, upto: int | N
     if screen_code == screens.EXIT_FAIL:
         problems += screen_lines
         screen_lines = []
+    diagram_code, diagram_lines = diagram_gate(spec_dir, docs) if diagrams else (0, [])
+    if diagram_code == 1:
+        problems += diagram_lines
+        diagram_lines = []
 
     notes = [f"暫定反映の行（仕様には反映済み・利用者の確認待ち）: {len(provisional)} 件"]
     notes += [f"    {row['No']}: {row['回答']}" for row in provisional]
     notes.append(f"見なかったファイル（読めない・UTF-8 でない）: {len(unread)} 件")
     notes += [f"    {path}" for path in unread]
     if problems:
-        return 1, problems + screen_lines + notes + ["条件 1 を満たさない。仕様レビューを抜けていない"]
+        return 1, problems + screen_lines + diagram_lines + notes + ["条件 1 を満たさない。仕様レビューを抜けていない"]
     if screen_code:
-        return 2, notes + screen_lines + ["条件 1 を判定していない（画面の関門。screen-gate.py）"]
+        return 2, notes + screen_lines + diagram_lines + ["条件 1 を判定していない（画面の関門。screen-gate.py）"]
+    if diagram_code:
+        return 2, notes + diagram_lines + ["条件 1 を判定していない（図の書き出しの鮮度。render-diagrams.py --check）"]
     not_figures = [path for path in unread if path.suffix.lower() not in FIGURE_SUFFIXES]
     if not_figures:
         return 2, notes + [

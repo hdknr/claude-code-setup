@@ -303,7 +303,9 @@ def export_one(source: Path, command: list[str], timeout: float, root: Path) -> 
             print(f"{rel(tmp, root)}: 一時ファイルを消せない（{e.strerror}）", file=sys.stderr)
 
 
-def check(docs: Path, root: Path, sources: list[Path]) -> int:
+def stale(docs: Path, root: Path, sources: list[Path]) -> list[str]:
+    """`--check` の判定（書き出しが無い・印が無い・古い・ソースが無い）を、名指しする行の並びで返す。何も書かず、描画系を起動しない。
+    spec-loop の抜ける条件 1（`check-spec-exit.py`。#1794）もこの関数を読む——写さない。"""
     problems: list[str] = []
     for source in sources:
         out = output_of(source)
@@ -335,6 +337,11 @@ def check(docs: Path, root: Path, sources: list[Path]) -> int:
             continue
         if got is not None:
             problems.append(f"{rel(svg, root)}: ソースが無い（{rel(svg.with_suffix('.drawio'), root)} か {svg.with_suffix('.bpmn').name}）")
+    return problems
+
+
+def check(docs: Path, root: Path, sources: list[Path]) -> int:
+    problems = stale(docs, root, sources)
     for line in problems:
         print(line, file=sys.stderr)
     if problems:
@@ -342,6 +349,14 @@ def check(docs: Path, root: Path, sources: list[Path]) -> int:
         return 1
     print(f"{len(sources)} 件の書き出しは今のソースのもの")
     return 0
+
+
+def clashing(sources: list[Path]) -> list[list[Path]]:
+    """同じ `X.svg` になりうる drawio と BPMN の組（下の `main` の説明）。spec-loop の抜ける条件 1（`check-spec-exit.py`。#1794）もこの関数を読む。"""
+    by_name: dict[tuple[str, str], list[Path]] = {}
+    for source in sources:
+        by_name.setdefault((str(source.parent), source.stem.lower()), []).append(source)
+    return [group for group in by_name.values() if len({is_bpmn(source) for source in group}) > 1]
 
 
 def stop_on_signal(signum: int, _frame: object) -> None:
@@ -386,10 +401,7 @@ def main(argv: list[str]) -> int:
     # 同じディレクトリ（パスはそのまま比べる）で、拡張子の前の名前を**大文字小文字を区別せずに**比べる——区別しないファイルシステム
     # （macOS の既定）では `Flow.drawio` と `flow.bpmn` が同じ `.svg` になる。区別するファイルシステムでは別の書き出しだが、止める側に倒す。
     # **drawio だけの組（`X.drawio` と `x.drawio`）は止めない**——区別するファイルシステムでは別の書き出しで、今までどおり書ける
-    by_name: dict[tuple[str, str], list[Path]] = {}
-    for source in sources:
-        by_name.setdefault((str(source.parent), source.stem.lower()), []).append(source)
-    clashes = [group for group in by_name.values() if len({is_bpmn(source) for source in group}) > 1]
+    clashes = clashing(sources)
     if clashes:
         for group in clashes:
             names = "・".join(rel(source, root) for source in group)
