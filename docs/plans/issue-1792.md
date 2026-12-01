@@ -106,6 +106,11 @@
 - 2 パス目: Verifier（sonnet。報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/92f32129-5f93-4f09-88c6-166dc30236d7/scratchpad/gate-1792-verifier-2-20261201T085535Z.md`）と `/code-review`（high。報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/92f32129-5f93-4f09-88c6-166dc30236d7/scratchpad/gate-1792-code-review-2-20261201T085535Z.md`）を `1529024e20ac315148bfb2a992e1c03b77540f38` に起こした
 - `/code-review` 2 パス目の 1 回目（報告 `…/gate-1792-code-review-2-20261201T085535Z.md`）は「PR 1792 が無い」としてレビューせずに終わった——欠票として、ブランチを対象にした新しいパス（報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/92f32129-5f93-4f09-88c6-166dc30236d7/scratchpad/gate-1792-code-review-2-20261201T085817Z.md`）で起こし直した
 - 2 パス目の指摘対応（狭いパス）の起点: `1529024e20ac315148bfb2a992e1c03b77540f38`（指摘対応に入る前に書いた）
+- 2 パス目の結果: Verifier 反証 2 件（V2-1・V2-2。読んだ指示ファイル 210 行——`wc -l` と一致。check-all を run-serial 越しに回して失敗 0）、`/code-review`（high。起こし直した回）指摘 7 件（CR2-1〜CR2-7）
+- 2 パス目の指摘対応（狭いパス）の終点: `8f72d067de55f296df29722ec95dfbd9814a5e79`（コミットの直後に書いた）。差し戻し（2 パス目）: CR2-1〜CR2-7・V2-1 を直した（V2-2 は CR2-4 と同じ）
+- 狭いパス: Verifier（sonnet。読んだ指示ファイル 229 行——`wc -l` と一致。報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/92f32129-5f93-4f09-88c6-166dc30236d7/scratchpad/gate-1792-narrow-1-20261201T090723Z.md`）を範囲 `1529024e` → `8f72d067` に当てた——反証 1 件（N1: V2-1 の直しで `tree.md` の「構成図」の「`反映先` に図のパスを足す」と `qa-csv.md` の「暫定の回答」の「`反映先` もそのまま」が食い違った。この周の受入基準 I1・A1・A6 を破る）と軽微 1 件（N2: `spec-review/SKILL.md` 175 行目・`tree.md` 122 行目の括弧に CR2-6 の限定が無い——続く文が限定している）
+- まず周が直す（線 `マージ前の判断 = 推奨で決めて起票（後退・未達を含む）`。absent-lines.md の「満たしていない受入基準は、推奨を決める前にまず周が直す」）: N1 を直し、1 回だけ当て直す。起点 `8f72d067de55f296df29722ec95dfbd9814a5e79`（直す前に書いた）
+- 陽性対照（N1）: `python3 /private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/92f32129-5f93-4f09-88c6-166dc30236d7/scratchpad/pc.py <SHA>`（worktree を cwd に。`qa-csv.md` の「暫定の回答」の行が `tree.md` の「構成図」の描き足しの反映先と食い違うかを見る）——起点 `8f72d067` で NG（終了コード 1）
 
 ## 既知の限界・決着済みの論点
 
