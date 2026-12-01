@@ -109,7 +109,8 @@
 - 2 パス目の指摘対応（狭いパス）の終点: `47e580b349648088db765e9b2104791f970ef82d`（コミットの直後に書いた）。差し戻し（2 パス目）: CR2-3・CR2-4 を直した
 - 狭いパス: Verifier（sonnet。報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/92f32129-5f93-4f09-88c6-166dc30236d7/scratchpad/gate-1795-narrow-1-20261201T104154Z.md`）を範囲 `0f066eff` → `47e580b3` に起こした
 - 狭いパスの結果: 反証 0 件（読んだ指示ファイル 260 行・委嘱ファイル 87 行——`wc -l` と一致）。向き（上の／下の）を崩す変異は当てていない（未確認。向きを見る検査はリポジトリに無い）
-- 不安定なテスト: なし
+- 不安定なテスト: 1 件（下の「既知の限界」）。PR #1802 の CI の `cruise-loops`
+- 外部レビュー: 該当なし（`.claude/dev-loop.md` に `外部レビュー:` の宣言が無い——`external-reviews.py` が 3）
 
 ### 関門の記録
 
@@ -151,6 +152,8 @@
 | 「前の版からの変更」の中身 | v2 以降の版のディレクトリに置いたファイルの一覧と `removed.csv` を描く。v1 だけなら「前の版が無い（v1 だけ）」 | v2 以降には差分だけを置く決まり（`versions.md`）なので、置いたファイルが足した・変えたもの。フックは単独で動き、重ね合わせ（`diff-versions.py`）を読み込めない |
 | 版を重ね合わせるか | 重ね合わせない（ほかの印と同じく版ごと） | フックは単独で動く。`qa`・`decision_table` と同じ |
 | デザインシステムの表（`requirements/design/data/`）・`design/sources.csv` を UI に入れるか | 入れない | Issue の並びと #1633 の「レビュー成果物」の 2 に無い。任意の構成要素で、design-system のプラグインが自分のサイトを持つ |
+
+不安定なテスト: test-parallel-stop.py（CI の `cruise-loops`） — 1 回目: 落ちた（run 46630398190 の本体のままのパスで「1 本物の持ち主（期待: 止める）」）／回し直し: 緑（`gh run rerun --failed`。手元でも run-serial 越しで合格）／根因: 不明（この周の差分は dev-loop と `test-parallel-stop.py` に触れていない）
 
 ### 採否の表（1 パス目）
 
