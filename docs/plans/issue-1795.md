@@ -101,6 +101,8 @@
 - 1 パス目の結果: Verifier 反証 0 件（読んだ指示ファイル 260 行・委嘱ファイル 79 行——`wc -l` と一致。`mkverify1795.sh` を回し直して build 0・アンカー 14 件当たる）、`/code-review`（high）指摘 10 件（CR1-1〜CR1-10。important 2・nit 8）。どちらも報告のファイルに終わりの印つきで在った
 - 差し戻し（1 パス目）: あり——CR1-2・CR1-6・CR1-9 を直した。残課題は CR1-1・CR1-3〜CR1-5・CR1-7・CR1-8・CR1-10。指摘対応の差分は 0 行でないので 2 パス目を回す
 - 2 つ目の割り目: 割らない（cruise の周）。残っているのは手順 5 の当て直し（Verifier 2 パス目）と `/code-review` 2 パス目の両方
+- 2 パス目: Verifier（sonnet。報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/92f32129-5f93-4f09-88c6-166dc30236d7/scratchpad/gate-1795-verifier-2-20261201T102838Z.md`）と `/code-review`（high。報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/92f32129-5f93-4f09-88c6-166dc30236d7/scratchpad/gate-1795-code-review-2-20261201T102838Z.md`）を `c0313f671fc02feda488b79a9ae496cea1dccbea` に起こした
+- 2 パス目の指摘対応（狭いパス）の起点: 2 パス目の関門の報告を受けた時点の HEAD（指摘対応に入る前に書く）
 - 不安定なテスト: なし
 
 ## 既知の限界・決着済みの論点
