@@ -452,7 +452,7 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
     **葉のプラグイン（orca・cmux・workspace-setup）・カタログ・`docs/`・`test-tab-match.py` だけの PR で `skip=true`**、表に無いパス・main への push・分類できない差分は全部回す。
     **`audit` は手元の `check-all.py` のトレースの記録で、条件つきのジョブのテストが軽いパスを読んでいないかを見る（CI からは呼ばない）**。規則と守る／守らないは docstring を正とする
   - `test-ci-changes.py` - 上の回帰テスト（変異テストを含む。本体は一時の git リポジトリに写して走らせる）。
-    **実リポジトリの条件つきのジョブのスクリプトのソースに葉のプラグインの名前が無いこと**（`test-tab-match.py` を戻す陽性対照つき）と、出力の名前が `test-check-all.py` の決まった形・`plugins.yml` の条件と一致することも見る
+    **実リポジトリの条件つきのジョブのスクリプトのソースに、`LIGHT` から作った軽いパスの名前が無いこと**（`test-tab-match.py` を戻す・軽いパスに重いプラグインを足す陽性対照つき）と、出力の名前が `test-check-all.py` の決まった形・`plugins.yml` の条件と一致することも見る
   - `test-check-plan-scope.py` - 変更範囲の検査の回帰テスト（変異テストを含む）
   - `test-worktree-scripts.py` - **入場と PR 前提条件の回帰テスト**（変異テストを含む。**`MUTATIONS` の変異の数は出力が言う**——
     スクリプトごとに「守る」の行数と等しいことはテスト自身が見る——2 本の合計では見ない。#545・#595）。

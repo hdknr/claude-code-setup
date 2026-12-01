@@ -32,7 +32,7 @@ CI 定義の変更。main へのマージで次の PR から効く。プラグ�
 
 ## 調べたこと（実測）
 
-- 葉以外のジョブで走る 77 本のテストのうち、手元の `check-all.py` のトレースの記録（`.git/check-all-cache`、全 77 本に記録あり）で、
+- 葉以外のジョブで走るスクリプト（`ci-changes.py audit` の数え方で 83 本）のうち、手元の `check-all.py` のトレースの記録（`.git/check-all-cache`、全 83 本に記録あり）で、
   `plugins/{dev-loop,spec-loop,screen-spec,design-system,platform-spec}/` と `scripts/` の外を読んだのは `test-tab-match.py`（orca・cmux の `SKILL.md`）だけ
 - トレースの盲点（`os.stat`・hook の入らない子・git の状態）は `check-all.py` の docstring のとおり。git に依るのは `test-intake-code.py` の 1 本（一時リポジトリ）
 - `merge-pr.py` は `SKIPPED` を通過と読む（`CHECK_PASS`）
@@ -78,18 +78,39 @@ CI 定義の変更。main へのマージで次の PR から効く。プラグ�
 
 - 周の在り処: ブランチ `issue/1785-ci-skip-leaf-plugins`、worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1785`、
   起点 `d34050c2`、base `origin/main` = `d34050c2188a4020ddcc2ac124be8c1f30824240`
-- 関門: まだ
+- 関門: 1 パス目 Verifier（`8623285d`）反証 2 件・/code-review（`8623285d`）指摘 8 件。1 パス目の指摘対応の起点: `8623285d`。
+  報告: Verifier は返事のみ（報告のファイルはガードに拒否されて書けなかったと本人が報告）、/code-review は `scratchpad/code-review-1.md`
+- 1 パス目の指摘対応: 直す 5 件を直した（下の採否の表）。次は手順 5 の当て直しと /code-review 2 パス目（両方残っている）
+- 実装の後の割り目: 利用者が不在（直前の AskUserQuestion が 300 秒応答なし）のため訊かずに続けた。2 パス目の前の割り目も同じ理由で訊かない
 - 交絡を潰した手順: 実験なし（トレースの記録は観測で、主張は「記録のある範囲で外を読まない」まで）
 
 ```dev-loop-gates
 周の base: d34050c2188a4020ddcc2ac124be8c1f30824240
+関門: Verifier 1 8623285d 反証=2
+関門: /code-review 1 8623285d 指摘=8
 ```
 
 ## 既知の限界・決着済みの論点
 
-- 静的の歯止め（受入基準 5）は名前の字句しか見ない。`docs/` は一時リポジトリの試料の名前として重いテストの大半に現れるので静的には見ない——`audit` のトレースが見る。トレースは CI に無いので手元でだけ効く
+- 静的の歯止め（受入基準 5）は名前の字句しか見ない（プラグインは名前、`scripts/` のファイルは文字列のパスの形）。`docs/` と `marketplace.json` は試料の名前として重いテストに現れるので静的には見ない——`audit` のトレースが見る。トレースは CI に無いので手元でだけ効く
 - `merge-pr.py` の `SKIPPED` を通過と読む扱いは変えない（決まった形の skip は意図した通過）
-- `changes` ジョブが分類器のほかに `skip=true` を手で書くステップを足す形は `gated_runs` が見ない（docstring の「守らないもの」）
+- 分類のジョブの `uses:` のステップが出力ファイルに書く形は `gated_runs` が見ない（`classifier_shape` の docstring の「守らないもの」）
 - `check-all.py` の docstring の「取りこぼしの砦は PR 側の CI」は、軽いパスだけの PR では重いジョブが走らないことを添えた。軽いパスは重いジョブのテストが読まないものなので、手元のキャッシュと CI の skip は同じ前提（入力が変わっていない）に乗る
+
+### 1 パス目の採否の表
+
+| 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
+| --- | --- | --- | --- |
+| CR1: `LIGHT` に重いプラグインを足しても静的の歯止めも契約も緑（`LEAF_RE` の直書き） | 示せる（/code-review が外の複製で `plugins/dev-loop/` を足して両方 rc=0） | 2・5 | 直す（名前を `LIGHT` から作る・陽性対照 5 本・名前を作れない軽いパスは `DYNAMIC_ONLY` と一致） |
+| CR2 / V-v2: 分類器の `run:` に `--paths` を直書きしても `gated_runs` が緑 | 示せる（両関門が外の複製で rc=0） | 6・2 | 直す（`classifier_shape`: `run:` は決まった引数の 1 本だけ） |
+| V-v1: `outputs:` を `${{ 'true' }}` に固定しても緑 | 示せる（Verifier が外の複製で「すべて通った」） | 6 | 直す（`outputs:` はその step の `skip` を写す形だけ・`id:` と一致） |
+| V-v3: `skip=true` を書くステップを足しても緑（既知の限界に載せていた） | 示せる（Verifier） | 6 | 直す（v1・v2 と同じ形の固定で塞がる。既知の限界から外し、`uses:` だけ残す） |
+| CR3: `audit` が前の形の記録（`<名前>.json`）を読む | 示せる（手元のキャッシュに format 1 の `test-worktree-scripts.py.json` が実在） | 5 | 直す（今の形だけを読む・契約と変異） |
+| CR4: `audit` が軽いパスの親のディレクトリの一覧を当たりにしない | 示せない（該当 0 件） | 無し | 残課題 |
+| CR5: `git diff` の非 ASCII のパスが引用符で包まれ軽くならない | 示せない（該当 0 件。安全側） | 無し | 残課題 |
+| CR6: テストの一時リポジトリの commit が大域の git 設定に左右される | 示せない（この環境で再現しない） | 無し | 残課題 |
+| CR7: `CLAUDE.md` が `LIGHT` の一覧を写している | 示せる（`CLAUDE.md` の該当行） | 無し | 残課題 |
+| CR8: コミットに `Fixes #1785` が無い | 示せる | 無し | 残課題（PR の本文に `Fixes #1785` を書く。コードは変えない） |
+| V-2: 計画の「77 本」と audit の「83 本」 | 示せる | 無し | 残課題（計画の記述は直した。関門は計画を検査しない） |
 
 - この周の起票: 0 件（起票候補なし）

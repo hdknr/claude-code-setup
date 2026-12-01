@@ -41,6 +41,7 @@
 - `GITHUB_OUTPUT` があれば、どの場合も `skip=` の行を 1 行書く
 - 前方一致はパスの区切りで切る（`plugins/orca-x/` は `plugins/orca/` に当たらない。`docs` という名前のファイルは `docs/` に当たらない）
 - `audit` は条件つきのジョブのスクリプトだけを見て、軽いパスを読んだものを名指して 1、記録が無ければ 3
+- `audit` は今の形の記録（`<名前>/*.json`）だけを読み、前の形（`<名前>.json`。`check-all.py` が読まない）を数えない
 
 ## 守らないもの
 
@@ -157,11 +158,11 @@ def audit(cache: Path, scripts: set[str]) -> tuple[dict[str, set[str]], set[str]
     if not cache.is_dir():
         return hits, seen
     for entry in cache.iterdir():
-        name = entry.name[:-5] if entry.name.endswith(".json") else entry.name
-        if name not in scripts:
+        # **今の形（`<名前>/*.json`）だけを読む**——前の形（`<名前>.json`）は `check-all.py` が読まず、残っていても今の入力を表さない
+        if not entry.is_dir() or entry.name not in scripts:
             continue
-        files = [entry] if entry.is_file() else [q for q in entry.iterdir() if q.is_file()]
-        for f in files:
+        name = entry.name
+        for f in (q for q in entry.iterdir() if q.is_file() and q.suffix == ".json"):
             try:
                 rec = json.loads(f.read_text(encoding="utf-8"))
             except (OSError, ValueError):

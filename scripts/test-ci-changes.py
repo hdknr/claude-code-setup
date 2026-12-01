@@ -11,7 +11,9 @@
 - CLI: `GITHUB_OUTPUT` に `skip=` の行を 1 行書く（どの場合も）、本物の `git diff`（一時リポジトリ）で軽い差分と重い差分、base が解決できなければ全部
 - `audit`: 条件つきのジョブのスクリプトの記録が軽いパスに当たれば 1 で名指し、当たらなければ 0、記録が無ければ 3
 - **実リポジトリの静的の歯止め**（受入基準 5）: `plugins.yml` で `needs.changes.outputs.skip` の条件を持つジョブが走らせるスクリプトのソースに、
-  葉のプラグインの名前（`orca`・`cmux`・`workspace-setup`）が無い。陽性対照: `test-tab-match.py` を条件つきのジョブに戻した `plugins.yml` で赤
+  軽いパスの名前（**本体の `LIGHT` から作る**——`plugins/<名前>/` のプラグインの名前と `scripts/<ファイル>` のファイルの名前）が無く、スクリプト自体も軽いパスでない。
+  名前を作れない軽いパスは `DYNAMIC_ONLY` と一致する（足したらテストを直すまで赤）。陽性対照: `test-tab-match.py` を条件つきのジョブに戻す・
+  軽いパスに重いプラグインや `scripts/` を足すと赤
 - **写しの突き合わせ**: 本体の出力の名前が、`test-check-all.py` の決まった形（`ALLOWED_IF`）と実物の `plugins.yml` の条件に一致する。
   軽いパスが実在する
 - **変異**: 本体の「守ること」の行ごとに 1 つ壊し、上の契約が破れること（壊さない写しの陰性対照つき）
@@ -40,7 +42,6 @@ REAL_REPO = Path(__file__).resolve().parent.parent
 TARGET = REAL_REPO / "scripts" / "ci-changes.py"
 CHECK_ALL_TEST = REAL_REPO / "scripts" / "test-check-all.py"
 WORKFLOW = REAL_REPO / ".github" / "workflows" / "plugins.yml"
-LEAF_RE = re.compile(r"(?<![A-Za-z0-9_-])(orca|cmux|workspace-setup)(?![A-Za-z0-9_])")
 
 failures: list[str] = []
 
@@ -187,19 +188,51 @@ def contract(source: str, root: Path) -> list[tuple[str, bool]]:
     rows.append(("audit: 粗い単位（plugins/cmux）も軽いパスに当てる", rc == 1 and "plugins/cmux" in so))
     cache = root / "cache-clean"
     write_record(cache, "test-heavy-a.py", {"files": ["scripts/test-heavy-a.py"]})
+    # 前の形の記録（`<名前>.json`。check-all.py が読まない）は数えない——軽いパスを読んだ記録でも当たりにせず、記録の無いスクリプトに名指す
+    (cache / "test-heavy-b.py.json").write_text(json.dumps({"format": 1, "deps": {"files": ["plugins/orca/x"]}}), encoding="utf-8")
     rc, so, _ = run(repo, ["audit", str(cache)])
-    rows.append(("audit: 当たらなければ 0、記録の無いスクリプトを名指す", rc == 0 and "test-heavy-b.py" in so))
+    rows.append(("audit: 当たらなければ 0、記録の無いスクリプトを名指す（前の形の記録は数えない）",
+                 rc == 0 and "記録の無いスクリプト（見ていない）: test-heavy-b.py" in so))
     rc, so, _ = run(repo, ["audit", str(root / "cache-none")])
     rows.append(("audit: 記録が 1 本も無ければ 3", rc == 3))
     return rows
 
 
-def static_guard(workflow: str, mod) -> list[str]:
-    """条件つきのジョブのスクリプトのうち、ソースに葉のプラグインの名前があるもの。"""
+# 静的には見られない軽いパス（重いテストに試料の名前として現れる）——`audit` のトレースだけが見る。
+# **軽いパスの一覧に、プラグインのディレクトリと `scripts/` のファイルのほかを足したら、ここに足すまで赤になる**（黙って静的の外に出さない）。
+DYNAMIC_ONLY = {"docs/", ".claude-plugin/marketplace.json"}
+
+
+def light_tokens(light) -> tuple[dict[str, str], set[str]]:
+    """軽いパスから、重いテストのソースで探す名前（`{名前: 軽いパス}`）と、名前を作れない軽いパスを返す。
+
+    `plugins/<名前>/` はプラグインの名前、`scripts/<ファイル>` は拡張子を除いたファイルの名前。**名前は `LIGHT` から作る**——
+    直書きすると、軽いパスを広げたときに新しいパスを照合しない（#1785 の 1 パス目の /code-review）。
+    """
+    tokens: dict[str, str] = {}
+    rest: set[str] = set()
+    for p in light:
+        m = re.fullmatch(r"plugins/([A-Za-z0-9_.-]+)/", p) or re.fullmatch(r"scripts/([A-Za-z0-9_.-]+)\.py", p)
+        if m:
+            tokens[m.group(1)] = p
+        else:
+            rest.add(p)
+    return tokens, rest
+
+
+def static_guard(workflow: str, mod, light=None) -> list[str]:
+    """条件つきのジョブのスクリプトのうち、ソースに軽いパスの名前があるもの・それ自体が軽いパスのもの。"""
+    tokens, _ = light_tokens(mod.LIGHT if light is None else light)
+    # プラグインの名前は語の区切りで探す。`scripts/` のファイルは**文字列のパスの形**（`"…/x.py"`・`"x.py"`）だけ——
+    # 開くなら文字列で名指すので。docstring の参照（「`x.py` と同じ形」）は数えない
+    pats = [re.compile(rf"(?<=[\"'/]){re.escape(t)}\.py(?=[\"'])") if tokens[t].startswith("scripts/")
+            else re.compile(rf"(?<![A-Za-z0-9_-]){re.escape(t)}(?![A-Za-z0-9_])") for t in tokens]
     hits = []
     for name in sorted(mod.gated_scripts(workflow)):
         p = REAL_REPO / "scripts" / name
-        if p.is_file() and LEAF_RE.search(p.read_text(encoding="utf-8")):
+        rel = f"scripts/{name}"
+        light_self = any(rel == q or (q.endswith("/") and rel.startswith(q)) for q in (mod.LIGHT if light is None else light))
+        if light_self or (p.is_file() and any(r.search(p.read_text(encoding="utf-8")) for r in pats)):
             hits.append(name)
     return hits
 
@@ -221,6 +254,13 @@ def real_repo_checks() -> None:
           planted != wf and "test-tab-match.py" in static_guard(planted, mod))
     check("test-tab-match.py は条件つきのジョブに無い（check で走る）", "test-tab-match.py" not in gated
           and "run: python3 scripts/test-tab-match.py" in wf)
+    # 名前は LIGHT から作る（#1785 の 1 パス目）——重いプラグイン・scripts/ を軽いパスに足すと赤
+    for extra in ("plugins/dev-loop/", "plugins/design-system/", "plugins/spec-loop/", "scripts/", "scripts/test-ledger.py"):
+        check(f"陽性対照: 軽いパスに {extra} を足すと歯止めが赤", bool(static_guard(wf, mod, mod.LIGHT + (extra,))))
+    _, rest = light_tokens(mod.LIGHT)
+    check("名前を作れない軽いパスは、静的の外と決めたものだけ（足したらここを直すまで赤）", rest == DYNAMIC_ONLY)
+    _, rest2 = light_tokens(mod.LIGHT + ("README.md",))
+    check("陽性対照: 名前を作れない軽いパスを足すと上が赤", rest2 != DYNAMIC_ONLY)
     # 写しの突き合わせ
     cat = load(CHECK_ALL_TEST, "test_check_all_for_ci_changes")
     check("出力の名前が test-check-all.py の決まった形と一致する",
@@ -246,6 +286,11 @@ MUTANTS = {
     "前方一致をパスの区切りで切らない": ("            if path.startswith(p):", '            if path.startswith(p.rstrip("/")):'),
     "audit が当たりを数えない": ("                        hits.setdefault(name, set()).add(d)", "                        pass"),
     "audit が記録の無いことを見ない": ("    if not seen:\n", "    if False:\n"),
+    "audit が前の形の記録も読む": (
+        '        if not entry.is_dir() or entry.name not in scripts:\n            continue\n        name = entry.name\n'
+        '        for f in (q for q in entry.iterdir() if q.is_file() and q.suffix == ".json"):',
+        '        name = entry.name[:-5] if entry.name.endswith(".json") else entry.name\n        if name not in scripts:\n            continue\n'
+        '        for f in ([entry] if entry.is_file() else [q for q in entry.iterdir() if q.is_file()]):'),
 }
 
 
