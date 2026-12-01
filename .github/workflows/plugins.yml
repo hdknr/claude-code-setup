@@ -21,6 +21,24 @@ concurrency:
 # **matrix にしない**——`run:` の行からスクリプト名が消えると、test-check-all.py の収録漏れの検査が CI のステップを見つけられない。
 # 各ジョブは同じ形で取る（fetch-depth: 0）——どのステップがどのジョブに移っても、見える履歴が分割前と同じになるように。
 jobs:
+  # 差分から「重いジョブを全部回すか」を決める（#1785）。check と changes 以外のジョブは needs: changes と
+  # if: needs.changes.outputs.skip != 'true' を持ち、葉のプラグイン・docs/ だけの PR では SKIPPED になる。
+  # 規則の原本は scripts/ci-changes.py の docstring。main への push・分類できない差分は全部回す。
+  # **このジョブに if:・needs: を付けない**——付けると後ろのジョブが黙って全部 SKIPPED になる（test-check-all.py の gated_runs が見る）。
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      skip: ${{ steps.classify.outputs.skip }}
+    steps:
+      # base との差分を取るので全履歴を取る
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: 差分から重いジョブを全部回すかを決める（#1785）
+        id: classify
+        run: python3 scripts/ci-changes.py --event "${{ github.event_name }}" --base "origin/${{ github.base_ref }}"
+
   # カタログ・版・規約の歯止めとそのテスト、変異の主張の当て（check-mutation-claims）、check-all.py のテスト、
   # 本体を CI から呼ばない道具のテスト（link-skills.sh・トランスクリプトの集計・利用上限の停止を記録する hook・dev-loop の Eval の実行と要約）
   check:
@@ -145,10 +163,21 @@ jobs:
       - name: check-all.py のテスト
         run: python3 scripts/test-check-all.py
 
-  # dev-loop の周の道具（worktree・周の探索・依存と仕様への戻しと形式検査の歯止め・読んだ成果物の集計・外部レビュー bot・不在の点検・長期トークン・台帳・関門の照合）と、
-  # orca・cmux のタブ一致規則のテスト。重い 2 つは下の dev-loop-commit-gate・dev-loop-cruise に分けた（#1463。1 本では 878 秒で run 全体の律速だった）
+      # 葉のプラグイン（orca・cmux）のテスト。葉だけの PR でも走るよう check に置く（#1785。重いジョブは changes で飛ぶ）。
+      # 本体は plugins/orca・plugins/cmux の SKILL.md の共通手順ブロック（写しを作らず抜き出して流す）。
+      - name: orca・cmux のタブ一致規則のテスト（#202）
+        run: python3 scripts/test-tab-match.py
+
+      # 差分から重いジョブを全部回すかを決める分類器のテスト（#1785）
+      - name: CI の差分の分類器のテスト（#1785）
+        run: python3 scripts/test-ci-changes.py
+
+  # dev-loop の周の道具（worktree・周の探索・依存と仕様への戻しと形式検査の歯止め・読んだ成果物の集計・外部レビュー bot・不在の点検・長期トークン・台帳・関門の照合）。
+  # orca・cmux のタブ一致規則のテストは check に移した（#1785）。重い 2 つは下の dev-loop-commit-gate・dev-loop-cruise に分けた（#1463。1 本では 878 秒で run 全体の律速だった）
   dev-loop:
     runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.skip != 'true'
     steps:
       # 全履歴を取る（冒頭のコメント）
       - uses: actions/checkout@v7
@@ -189,13 +218,11 @@ jobs:
       - name: 関門の照合のテスト（#1043）
         run: python3 scripts/test-check-gates.py
 
-      # 本体は plugins/orca・plugins/cmux の SKILL.md の共通手順ブロック（写しを作らず抜き出して流す）。
-      - name: orca・cmux のタブ一致規則のテスト（#202）
-        run: python3 scripts/test-tab-match.py
-
   # dev-loop のコミットの検証の印の hook のテスト（1 本で重い。#1463）
   dev-loop-commit-gate:
     runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.skip != 'true'
     steps:
       # 全履歴を取る（冒頭のコメント）
       - uses: actions/checkout@v7
@@ -210,6 +237,8 @@ jobs:
   # 委譲文の行の台帳のテストは下の dev-loop-line-effects-K に分けた（#1553）
   dev-loop-cruise:
     runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.skip != 'true'
     steps:
       # 全履歴を取る（冒頭のコメント）
       - uses: actions/checkout@v7
@@ -235,6 +264,8 @@ jobs:
   # 試料と原本の突き合わせはどのシャードでも回す。4 本で K=1..4 を覆うことは test-check-all.py が見る（matrix にしない——run: の行に名前を残す）
   dev-loop-line-effects-1:
     runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.skip != 'true'
     steps:
       # 全履歴を取る（冒頭のコメント）
       - uses: actions/checkout@v7
@@ -246,6 +277,8 @@ jobs:
 
   dev-loop-line-effects-2:
     runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.skip != 'true'
     steps:
       # 全履歴を取る（冒頭のコメント）
       - uses: actions/checkout@v7
@@ -257,6 +290,8 @@ jobs:
 
   dev-loop-line-effects-3:
     runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.skip != 'true'
     steps:
       # 全履歴を取る（冒頭のコメント）
       - uses: actions/checkout@v7
@@ -268,6 +303,8 @@ jobs:
 
   dev-loop-line-effects-4:
     runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.skip != 'true'
     steps:
       # 全履歴を取る（冒頭のコメント）
       - uses: actions/checkout@v7
@@ -280,6 +317,8 @@ jobs:
   # cruise の順番待ちのテスト（1 本で重い）
   cruise-run-serial:
     runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.skip != 'true'
     steps:
       # 全履歴を取る（冒頭のコメント）
       - uses: actions/checkout@v7
@@ -292,6 +331,8 @@ jobs:
   # cruise の外側のループと枠の持ち主を止める手順のテスト
   cruise-loops:
     runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.skip != 'true'
     steps:
       # 全履歴を取る（冒頭のコメント）
       - uses: actions/checkout@v7
@@ -308,6 +349,8 @@ jobs:
   # 版の重ね合わせ・MkDocs のフックを casefold の FS でもう 1 度回すステップ（#1465 で分けた残り）
   spec-loop:
     runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.skip != 'true'
     steps:
       # 全履歴を取る（冒頭のコメント）
       - uses: actions/checkout@v7
@@ -360,6 +403,8 @@ jobs:
   # 書き起こし前の見積もり、版の差分と凍結、autopilot の台帳と点検、形式検査（モデルの置き場所・TLC・Alloy）の道具（#1465）
   spec-loop-tools:
     runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.skip != 'true'
     steps:
       # 全履歴を取る（冒頭のコメント）
       - uses: actions/checkout@v7
@@ -440,6 +485,8 @@ jobs:
   # spec-loop の Red テストと Issue の本文の生成と、scaffold の画面の表の参考資料のテスト（1 本ずつ重い。#1465）
   spec-loop-generate:
     runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.skip != 'true'
     steps:
       # 全履歴を取る（冒頭のコメント）
       - uses: actions/checkout@v7
@@ -458,6 +505,8 @@ jobs:
   # Q&A 表・スケジュールと見積りの表の検査と仕様レビューを抜ける条件の判定（#1465。ジョブの名前より広い）
   spec-loop-render:
     runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.skip != 'true'
     steps:
       # 全履歴を取る（冒頭のコメント）
       - uses: actions/checkout@v7
@@ -495,6 +544,8 @@ jobs:
   # spec-loop の重ね方を読み込む screen-spec の表の検査・書き込み・UI モック・MkDocs のフックと画面の表の関門と、platform-spec の照合（#1465・#1456）
   spec-loop-tables:
     runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.skip != 'true'
     steps:
       # 全履歴を取る（冒頭のコメント）
       - uses: actions/checkout@v7
@@ -621,6 +672,8 @@ jobs:
   # 試料の組・陽性対照・変異以外の検査はどのシャードでも回す。4 本で K=1..4 を覆うことは test-check-all.py が見る（matrix にしない——run: の行に名前を残す）
   spec-loop-autopilot-loop-1:
     runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.skip != 'true'
     steps:
       # 全履歴を取る（冒頭のコメント）
       - uses: actions/checkout@v7
@@ -633,6 +686,8 @@ jobs:
 
   spec-loop-autopilot-loop-2:
     runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.skip != 'true'
     steps:
       # 全履歴を取る（冒頭のコメント）
       - uses: actions/checkout@v7
@@ -645,6 +700,8 @@ jobs:
 
   spec-loop-autopilot-loop-3:
     runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.skip != 'true'
     steps:
       # 全履歴を取る（冒頭のコメント）
       - uses: actions/checkout@v7
@@ -657,6 +714,8 @@ jobs:
 
   spec-loop-autopilot-loop-4:
     runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.skip != 'true'
     steps:
       # 全履歴を取る（冒頭のコメント）
       - uses: actions/checkout@v7
