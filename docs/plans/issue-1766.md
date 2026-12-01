@@ -95,15 +95,21 @@ main へのマージで、プラグインの配布（marketplace）と GitHub Pa
 - 2 パス目で経路一覧を再導出: 指摘対応はテストの試料と行だけで、本体に入口を足していない。新しい未証明なし・生成物の該当なし（変わらず）
 - Verifier 2 パス目: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1766-verifier-2-20261201T011929Z.md`（sonnet）
 - /code-review 2 パス目: 報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/5f2de11e-09bf-4b42-921c-49d4c6e74dc8/scratchpad/gate-1766-code-review-2-20261201T011929Z.md`（high）
+- Verifier 2 パス目（sonnet。結果は「報告を届けずに終わった」の形で、報告はファイルに終わりの印つき）: 反証 0 件。差分テストの陽性対照を別の形（名指さない案件の `STYLE` の値）で当てて 20 件の差分を検出、承認済みの変更の一覧の 6 本を全部走らせて反証なし
+- /code-review 2 パス目（high。分岐した背景の実行で、報告はファイルに終わりの印つき）: 指摘 4 件（CR2-1〜CR2-4。どれも nit）。周の base の `build-mock.py` で `browser_rows` を回して 19 行中 #1766 の 5 行が NG（td の 2 行も直す前に赤）を実測
+- 2 パス目の指摘対応の起点（狭いパスの起点）: `86cbbcff514b6dc327cebb66be0772181993aa7c`
 - 直す線: 既定（出所: cruise の台帳の確かめた線）
 - 不在の線（出所: cruise #1632 の台帳の確かめた線）: 仕様の穴 = 推奨で決めて起票・マージ = 関門を通ればマージ・周の途中の課題 = 外に出す・マージ前の判断 = 推奨で決めて起票（後退・未達を含む）
 - 交絡を潰した手順: `--browser` の新しい 3 行は、直す前（周の base の `build-mock.py`）で 3 行とも NG、直した後で OK（同じ試料・同じ Chrome）。新しい行が試料の都合で緑になっていないことは、本体の 3 か所を 1 つずつ戻す陽性対照（`BROWSER_MUTATIONS` の #1766 の 3 件）がそれぞれの行を NG にすることで見た。差分テストは、旧と新で正本を別に作った最初の形が差分を出した（比較が鈍くないことの足場）。陽性対照（新に挙動の変更を入れて差分が出る）は Verifier が設計する
-- 実験の記録: `--browser` 直す前 17 項目のうち新しい 3 行が NG（`I-011` の見出し `inline-block` 幅 87.8 / 列の td 503.6・`I-012` の誤りの要素が見出しのセルの前（`errorPart`）・`I-015` の包み）。直した後 17 項目・陽性対照 9 件・失敗 0 件
+- 実験の記録（2 パス目の /code-review の実測を足す）: 周の base の `build-mock.py` に 1 パス目の指摘対応の後のテスト（19 行）を当てると、#1766 の 5 行（th の I-011・th の I-012・td の I-011・td の I-012・I-015）が NG でほかは OK。陽性対照は #1766 の 5 件。
+- 実験の記録（1 パス目の前）: `--browser` 直す前 17 項目のうち新しい 3 行が NG（`I-011` の見出し `inline-block` 幅 87.8 / 列の td 503.6・`I-012` の誤りの要素が見出しのセルの前（`errorPart`）・`I-015` の包み）。直した後 17 項目・陽性対照 9 件・失敗 0 件
 
 ```dev-loop-gates
 周の base: e3f2959779c983539884536274615a0c7a02f253
 関門: Verifier 1 41a381d18d0628bd2235ea33c7a34e1fe612eef9 反証=0
 関門: /code-review 1 41a381d18d0628bd2235ea33c7a34e1fe612eef9 指摘=2
+関門: Verifier 2 86cbbcff514b6dc327cebb66be0772181993aa7c 反証=0
+関門: /code-review 2 86cbbcff514b6dc327cebb66be0772181993aa7c 指摘=4
 ```
 
 ## 既知の限界・決着済みの論点
@@ -111,6 +117,10 @@ main へのマージで、プラグインの配布（marketplace）と GitHub Pa
 | 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
 | --- | --- | --- | --- |
 | CR1-1 受入基準 1・3 の経路「差し替えの描き方（ctx）が作る th/td」を `--browser` のどの行も見ていない（本体の `\|\| node.tagName === "TD"` を消しても落ちない） | 示せる——その変異を入れた写しで `browser_rows` を 1 回回して 17 行・NG 0 行（`scratchpad/cr1/one-mutant.py`） | 1・3（td の経路の証明が無い） | 直す（試料の描き方の差し替えに td の表を足し、`--browser` に行と陽性対照を足す） |
+| CR2-1 部品のある項目の `data-list` を持つ td・th は、`#stage [data-list].ds-part`（詳細度 1,2,0）が `#stage td.ds-part`（1,1,1）に勝って `display: block` で描かれる | 示せる——/code-review が S-007 の試料の 3 つ目のセルに `data-list`（部品 TextField）を付けて `browser_rows` を回し、そのセルの計算した `display` が `block`・td の I-011 の行が NG（`scratchpad/cr2/probe2.py`） | 1（経路「差し替えの描き方が作る th/td」——部品を持つ描き方の td が表のセルでない） | 直す（包みの規則を `#stage [data-list].ds-part:not(th):not(td)` に狭め、試料と陽性対照を足す） |
+| CR2-2 CI で回る原本の突き合わせが片向き（`DESIGN_STYLE` の規則が mock.md にあることだけを見て、`DESIGN_STYLE` から規則を消しても緑） | 示せない（読解による。走らせていない） | 無し（原本と本体の写しの整合。ふるまいは `--browser` が見る） | 残課題 |
+| CR2-3 原本（mock.md）と docstring は誤りの要素をセルの中に入れる場面を「一覧の列の見出し」だけと書き、描き方の差し替えが `data-item` を付けた td を書いていない。計画の経路「差し替えの描き方（ctx）が作る th/td」も、ctx の口は th/td を返さないので言い方が実物と違う（描き方のコードが自分で作る th/td） | 示せる（文面） | 無し（文面。ふるまいは変わらない） | 残課題 |
+| CR2-4 計画の「交絡を潰した手順」「実験の記録」に、1 パス目の指摘対応で足した td の 2 行が直す前に NG になるかが無い | 示せる（計画ファイル） | 無し（周の記録——関門は計画ファイルを検査しない） | 記録だけ直す（計画ファイル。成果物ではない） |
 | CR1-2 `PARTS` の I-031 のコメント（前後の空白・未決定の印の説明）が、足した I-012・I-015 の行の後ろに移って、それらを説明しているように読める | 示せる（`scripts/test-build-mock-design.py` の `PARTS`） | 無し（テストの注釈。判定は変わらない） | 残課題 |
 
 ## 手順 8
