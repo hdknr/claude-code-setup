@@ -35,8 +35,9 @@ screen-spec が無いなどで止めた）は条件 1 を判定していない�
   `反映先` に `（画面だけで足りる: <理由>）` を書く（`references/qa-csv.md` の `反映先`・`references/spec-exit.md` の「条件 1 を確かめる」）。共有の表と内部の表の両方に当てる。
   **パスを書かずに画面を指した `反映先`（`画面 S-01 の項目表`）は数えない**。`check(screens_only=False)` は見ない（`scaffold.py` の前の版の時点の `--upto`——凍結した版は直せない）。
 - **反映した状態の行の `反映先` が指すパスが、重ねた全体（仕様のディレクトリの親）に無ければ 1**（#1794）——`反映先` の文字列から、重ねた全体に入る置き場所
-  （`REF_ROOTS`。`merge-versions.py` の `AREAS`: `shared`・`requirements`・`spec`）の名前で始まるパスを読み（前置きの `./`・版の場所 `v2/`・`docs/v2/`・1 段の名前 `docs/`（`screen-spec/spec/x.md` も `spec/x.md` と読む）は外して読む。
-  根の名前・`feasibility`・`proposal`（大文字小文字を問わない）・`.` で始まる名前は前置きにしない——`spec/shared/x.md` は `spec/shared/x.md` のまま、`feasibility/` の下・`../` で始まる相対パスは読まない。
+  （`REF_ROOTS`。`merge-versions.py` の `AREAS`: `shared`・`requirements`・`spec`）の名前で始まるパスを読み（前置きの `./` と、何段かの名前（版の場所 `v2/`・`docs/v2/`・`docs/`・`screen-spec/`——`screen-spec/spec/x.md` も `spec/x.md` と読む）は外して読む。
+  根の名前・`feasibility`・`proposal`・`.` で始まる名前は前置きにしない（大文字小文字を問わない）——`spec/shared/x.md` は `spec/shared/x.md` のまま、`feasibility/` の下・`../` で始まる相対パスは読まない。
+  根の名前は大文字小文字を問わずに読む（`Spec/x.md` も読み、綴りどおりには無いので名指す）。
   英数字・`_`・`.`・`/`・`-` の後ろに続く根の名前（`screen-spec/` の `spec/`）は根と読まない。パスは空白・句読点・括弧・引用符・`#` の手前まで。末尾の `.` は外す）、
   綴りのとおりに（大文字小文字を区別しない FS でも同じ答え。Unicode の正規化の違いは同じと見る）、`/` で終わればディレクトリ、ほかはファイルかディレクトリが在るかを見る。無いパスを行の番号と一緒に全部名指しする。共有の表と内部の表の両方に当てる。パスを書かない `反映先`（`決定表 4 行目`・`—`）は数えない。
   決まりの原本は `references/spec-exit.md` の「反映先の実在」。`check(targets=False)` は見ない（`scaffold.py` の関門——下の表）。
@@ -141,12 +142,12 @@ screens = _load("screen_gate", "screen-gate.py")
 # 根の名前で始まるパスを読む。前置きの `./`・版の場所（`v<n>/`・`docs/v<n>/`）・正本のディレクトリの名前（`docs/`）は外して読む（`feasibility/`・`proposal/` の下は読まない）。
 # パスは空白・句読点・括弧・引用符・`#` の手前まで。決まりは `references/spec-exit.md` の「反映先の実在」（`scripts/test-check-spec-exit.py` が突き合わせる）
 REF_ROOTS = tuple(versions.AREAS)
-# 前置きにしない名前: `.` で始まる名前（`..` の相対パス）・版ごとの置き場所（`feasibility`・`proposal`。大文字小文字を問わない）・根の名前そのもの
-# （`spec/shared/x.md` を `shared/x.md` と読まない）。1 段の名前（`docs/`・`screen-spec/` など）の後ろの根は、名前を外して読む
-REF_NOT_PREFIX = r"(?!(?i:feasibility|proposal)/|(?:" + "|".join(REF_ROOTS) + r")/)"
-REF_PATH = re.compile(r"(?<![A-Za-z0-9_./-])(?:\./)*(?:" + REF_NOT_PREFIX + r"[A-Za-z0-9_-][A-Za-z0-9_.-]*/v[1-9][0-9]*/|"
-                      + REF_NOT_PREFIX + r"[A-Za-z0-9_-][A-Za-z0-9_.-]*/(?=(?:" + "|".join(REF_ROOTS) + r")/))?((?:" + "|".join(REF_ROOTS)
-                      + r")/[^\s、。・，,；;：:()（）「」『』【】\[\]<>|\"'`#]*)")
+# 前置きにしない名前: `.` で始まる名前（`..` の相対パス）・版ごとの置き場所（`feasibility`・`proposal`）・根の名前そのもの（`spec/shared/x.md` を
+# `shared/x.md` と読まない）。どれも大文字小文字を問わない。前置きは何段でも外す（`docs/`・`docs/v2/`・`screen-spec/` など）。
+# 根の名前は大文字小文字を問わずに読み（`Spec/x.md` を黙って読み飛ばさない）、在るかは綴りどおりに見る
+REF_NOT_PREFIX = r"(?!(?i:feasibility|proposal|" + "|".join(REF_ROOTS) + r")/)"
+REF_PATH = re.compile(r"(?<![A-Za-z0-9_./-])(?:\./)*(?:" + REF_NOT_PREFIX + r"[A-Za-z0-9_-][A-Za-z0-9_.-]*/)*((?i:"
+                      + "|".join(REF_ROOTS) + r")/[^\s、。・，,；;：:()（）「」『』【】\[\]<>|\"'`#]*)")
 # 図の書き出しの鮮度（#1794）。判定は `render-diagrams.py --check` と同じ関数（`find_sources`・`clashing`・`stale`）を読む——写さない。描画系は起動しない
 render = _load("render_diagrams", "render-diagrams.py")
 

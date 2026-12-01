@@ -81,7 +81,7 @@
 | A1 | ソースを直して書き出していない drawio がある正本で `check-spec-exit.py` が 1 になり図を名指し、書き出し直すと 0（陽性対照） | `test-check-spec-exit.py` の図の試料（偽の draw.io で `render-diagrams.py` を走らせて書き出し直す）と変異 |
 | A2 | `反映先` が実在しないファイルを指す反映した行で 1、行の番号と指し先を名指す | 同じテストの試料と変異 |
 | A3 | `spec-exit.md` の条件 2 の表と「文書どうしの定義」の節に広げた対象が書いてあり、本体の定数と `references/` の一致を見るテストが通る | 同じテストの突き合わせ（陽性対照つき）・関門が読む |
-| A4 | `test-check-spec-exit.py` に上の試料と変異を足す | テストの出力（試料 314 件・変異 258 件。この周で足した試料と変異の推移は関門の進捗に書く） |
+| A4 | `test-check-spec-exit.py` に上の試料と変異を足す | テストの出力（試料 316 件・変異 260 件。この周で足した試料と変異の推移は関門の進捗に書く） |
 | A5 | spec-loop の版を上げ、`check-all.py` が通る | `check-plugin-versions.py`・`check-all.py`（run-serial 越し） |
 | A6 | 今までの判定と `render-diagrams.py`・scaffold の振る舞いを変えない（I6） | `test-check-spec-exit.py`・`test-render-diagrams.py`・`test-scaffold*.py`・`test-screen-gate.py`（check-all） |
 | A7 | 足した文とコードが述べる事実が正しい（指した節・スクリプトの関数・置き場所が実物と合う） | 関門が実物で確かめる |
