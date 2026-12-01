@@ -70,6 +70,7 @@
 - 2 パス目: 該当なし——1 パス目の指摘対応の成果物の差分が 0 行（起点 `d86de132`。`git diff d86de132 -- ':(top)' ':(top,exclude)docs/plans/issue-1760.md'` が空、`git status --porcelain` は計画ファイルだけ）
 - 狭いパス: 該当なし
 - 2 つ目の割り目: 無い（2 パス目が無い）
+- PR #1787（先端 `66d461e7` で PR 側の CI が全部緑——deploy は skipping・`MERGEABLE`）。外部レビュー: 該当なし（`.claude/dev-loop.md` に `外部レビュー:` の宣言が無い——`external-reviews.py` が 3）。関門の結果と残課題・推奨は PR のコメントに書いた
 
 ## 既知の限界・決着済みの論点
 
