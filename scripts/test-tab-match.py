@@ -59,6 +59,14 @@ echo "orca $*" >> "$FAKE_LOG"
 if [ "$1 $2" = "tab list" ]; then
     cat "$FAKE_DIR/list.out"
 elif [ "$1 $2" = "tab create" ]; then
+    case " $* " in
+    *" --split "*)
+        # `--split` を持たない Orca の代わり。ケースが url-no-split.out を置いたときだけ失敗する
+        if [ -f "$FAKE_DIR/url-no-split.out" ]; then
+            echo '{{"ok":false,"error":{{"message":"unknown option --split"}}}}'
+            exit 1
+        fi ;;
+    esac
     echo '{{"ok":true,"result":{{"browserPageId":"{NEW_PAGE}"}}}}'
 fi
 """
@@ -105,12 +113,19 @@ class Tool:
         """偽のコマンドの呼び出し記録を ('reuse', id) / ('create',) / ('unknown', calls) に読む。"""
         if self.name == "orca":
             acts = [c for c in calls if c != "orca tab list --json"]
-            # #201 以降、作った場合も再利用した場合も最後に --focus 付きで前面に出す
+            # #201 以降、作った場合も再利用した場合も最後に --focus 付きで前面に出す。
+            # 新規作成は --split right で端末の右ペインに出す（1.0.7）
             if acts == [
-                f"orca tab create --url {target} --json",
+                f"orca tab create --url {target} --split right --json",
                 f"orca tab switch --page {NEW_PAGE} --focus --json",
             ]:
                 return ("create",)
+            if acts == [
+                f"orca tab create --url {target} --split right --json",
+                f"orca tab create --url {target} --json",
+                f"orca tab switch --page {NEW_PAGE} --focus --json",
+            ]:
+                return ("create-unsplit",)
             if (
                 len(acts) == 2
                 and acts[0].startswith("orca goto --page ")
@@ -144,7 +159,7 @@ def tab(id_: str, url, **kw) -> dict:
 
 
 # (名前, TARGET_URL, タブ, 一覧の生の出力（None ならタブから作る）, 1 枚ずつの url（cmux）, 期待)
-# 期待: ("reuse", id) / ("create",) / ("reject",)
+# 期待: ("reuse", id) / ("create",) / ("create-unsplit",)（orca だけ） / ("reject",)
 COMMON_CASES = [
     ("C1 完全一致", f"{B}/pull/12", [tab("p1", f"{B}/pull/12")], None, {}, ("reuse", "p1")),
     ("C2 完全一致を下位ページより優先", f"{B}/pull/12",
@@ -182,8 +197,14 @@ CMUX_CASES = [
 ]
 
 
+# orca だけ: 1 枚ずつの url の口を借りて、偽の orca に `--split` を断らせる（キー "no-split"）
+ORCA_CASES = [
+    ("O1 --split を断られたら外して作り直す", f"{B}/pull/12", [], None, {"no-split": ""}, ("create-unsplit",)),
+]
+
+
 def cases_for(tool: Tool) -> list:
-    return COMMON_CASES + (CMUX_CASES if tool.name == "cmux" else [])
+    return COMMON_CASES + (CMUX_CASES if tool.name == "cmux" else ORCA_CASES)
 
 
 # (名前, 置き換え前, 置き換え後, 対象のツール（None なら両方）)
@@ -202,6 +223,9 @@ MUTANTS = [
     ("https:// の拒否を http に緩める", "in https://*)", "in http*)", None),
     ("url 欠落を空文字にしない", "t.get('url') or ''", "t.get('url')", "orca"),
     ("url を添字で引く", "t.get('url') or ''", "t['url']", "orca"),
+    ("新規作成で --split を付けない", '--url "$TARGET_URL" --split right --json', '--url "$TARGET_URL" --json', "orca"),
+    ("--split を断られても作り直さない",
+     'BROWSER_PAGE=$(orca tab create --url "$TARGET_URL" --json | read_page)', ":", "orca"),
     ("url を添字で判定する", "if s.get('url'):", "if s['url']:", "cmux"),
     ("ブラウザに絞らない", " if s.get('type') == 'browser'", "", "cmux"),
     ("1 枚ずつ取らない", "return json.loads(out).get('url') or ''", "return ''", "cmux"),
