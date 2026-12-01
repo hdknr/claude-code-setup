@@ -108,6 +108,10 @@
 - 実装: `95a64963`（本体・原本・テスト・版）・`b14b5b19`（check-all の 1 回目で落ちた 3 つを直す——`check-skill-pointers.py`（`spec-exit.md` の例の相対パス）・`test-screen-gate.py`（画面の表の無い正本の Q&A が画面の表を指していた・ワイヤーフレームの drawio は `--docs` なしで 2）・`test-scaffold.py`（scaffold の呼び出しの形）。`test-formal-statechart.py` の SIGINT の 30 秒も落ちた——下の「不安定なテスト」）
 - 1 パス目の指摘対応の起点: `b14b5b19bebd583e7766cb389540b4d48ed58522`（1 パス目の関門に渡した時点の HEAD）
 - 1 パス目: Verifier（`dev-loop:dev-loop-verifier`・sonnet。報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/92f32129-5f93-4f09-88c6-166dc30236d7/scratchpad/gate-1794-verifier-1-20261201T115104Z.md`）と `/code-review`（high。報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/92f32129-5f93-4f09-88c6-166dc30236d7/scratchpad/gate-1794-code-review-1-20261201T115104Z.md`）を起こした
+- 1 パス目の結果: Verifier 反証 0 件（読んだ指示ファイル 197 行——`wc -l` と一致。所見 1 件は決着済みの区切りの範囲。`test-scaffold*`・`test-screen-gate`・check-all は親の check-all と重なって走らせていない）、`/code-review`（high）指摘 5 件（CR1-1〜CR1-5）。どちらも報告のファイルに終わりの印つきで在った
+- 差し戻し（1 パス目）: あり——CR1-1・CR1-3・CR1-4・CR1-5 を直した（`cf8bee80`）。残課題は CR1-2。指摘対応の差分は 0 行でないので 2 パス目を回す
+- 2 つ目の割り目: 割らない（cruise の周）。残っているのは手順 5 の当て直し（Verifier 2 パス目）と `/code-review` 2 パス目の両方
+- 不安定なテスト: `test-formal-statechart.py`——check-all の中で 2 回とも「信号: SIGINT: 信号の後 30 秒で終わらない」で落ち、単独で run-serial 越しに回すと緑（試料 45 件・変異 53 件）。この周はこのテストも本体（`formal-statechart.py`）も触らない。負荷の下の時間の閾値と見て、直さず PR コメントの残課題に書く
 
 ## 既知の限界・決着済みの論点
 
