@@ -5,8 +5,8 @@ description: "Orca の内蔵ブラウザで GitHub Issue/PR を開く。番号�
 
 # orca スキル
 
-<!-- skill-version: 1.0.6 -->
-> **このスキルの版: 1.0.6**（プラグイン `orca`）。
+<!-- skill-version: 1.0.7 -->
+> **このスキルの版: 1.0.7**（プラグイン `orca`）。
 > 手元で読まれている版がリポジトリの最新より古いなら、
 > `/plugin marketplace update` → `/plugin update orca@claude-code-setup` の順に実行し、
 > Claude Code を再起動する（[#63](https://github.com/hdknr/claude-code-setup/issues/63)）。
@@ -120,6 +120,14 @@ elif surface != 'visible':
   端末で動いている（`-n` なら必ず）と、ブラウザは端末の裏に残る（#201 で実測）。
 - **`goto` が失敗したら新規作成に落とす**——`tab list` から `goto` までの間にタブが閉じられると、
   `goto` は `browser_tab_not_found` で非ゼロになる（#201 で実測）。落とさないとタブが 1 つもできない。
+- **新規作成は `--split right` で、端末と同じタブの右ペインに出す**——cmux の `browser open-split` と揃える。
+  Orca 1.4.281 で実測した見え方: 1 回目は左が端末・右がブラウザの 2 ペインに分かれ、
+  右ペインがある状態でもう一度 `--split right` で作ると、**3 つ目のペインは作らず右ペインのタブとして並ぶ**。
+  `-n` で後から作った端末は左ペインに並ぶ。**再利用（`goto`）したタブは今ある場所のまま**で、ペインへは移さない
+  （`tab switch` に `--split` は無い）。
+- **`--split` 付きで作れなかったら、`--split` を外して 1 回だけ作り直す**——`--split` を持たない Orca
+  （1.4.281 より前のどこかの版。境目は測っていない）でもタブを開けるようにするため。作り直したときは
+  その旨を stderr に出す（別タブで開く）。
 - **`tab create` が `browserPageId` を返さなかったら、出力をそのまま stderr に出して止まる**——
   `--json` のときエラーは stdout に JSON で出るので、パイプで読むと理由ごと消える。
 
@@ -139,8 +147,8 @@ if hit:
 if [ -n "$BROWSER_PAGE" ] && ! orca goto --page "$BROWSER_PAGE" --url "$TARGET_URL" --json; then
     BROWSER_PAGE=""
 fi
-if [ -z "$BROWSER_PAGE" ]; then
-    BROWSER_PAGE=$(orca tab create --url "$TARGET_URL" --json | python3 -I -c "
+read_page() {
+    python3 -I -c "
 import sys, json
 raw = sys.stdin.read()
 try:
@@ -150,7 +158,14 @@ except (ValueError, AttributeError):
 if not page:
     print(raw, file=sys.stderr)
 print(page)
-")
+"
+}
+if [ -z "$BROWSER_PAGE" ]; then
+    BROWSER_PAGE=$(orca tab create --url "$TARGET_URL" --split right --json | read_page)
+    if [ -z "$BROWSER_PAGE" ]; then
+        echo "--split right で作れなかったので、別タブで作り直す" >&2
+        BROWSER_PAGE=$(orca tab create --url "$TARGET_URL" --json | read_page)
+    fi
 fi
 orca tab switch --page "${BROWSER_PAGE:?ブラウザタブを作れなかった}" --focus --json
 ```

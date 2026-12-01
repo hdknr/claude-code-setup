@@ -511,6 +511,8 @@ Orca の内蔵ブラウザで GitHub Issue/PR を開き、worktree でレビュ�
 
 `-n` フラグを付けると、処理の最初に新しいターミナルタブを作成し、現在のディレクトリへ cd します。タブが付くのは現在のディレクトリを含む Orca 管理の worktree（いちばん内側のもの）で、`.claude/worktrees/` 配下のように Orca に登録していない worktree の中からだと、それを含む Orca 管理の worktree に付きます（メインのチェックアウトが Orca 管理なら、その配下からはメインのチェックアウト。この環境の 1 件で確認）。Orca のリンク worktree の配下から始めた場合は測っていません。
 
+ブラウザのタブを新しく作るときは、端末と同じタブの**右ペイン**に出します（`orca tab create --split right`。cmux の `open-split` と揃えてあります）。右ペインがあれば、そこにタブとして並びます。同じ URL のタブが既にあれば、今ある場所のまま読み直します。`--split` を持たない Orca では別タブで開きます。
+
 動かすための前提（Orca アプリと `orca` CLI・`gh` CLI・`EnterWorktree` ツール）は
 [プラグインの README](https://github.com/hdknr/claude-code-setup/blob/main/plugins/orca/README.md)
 にあります。
