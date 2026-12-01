@@ -35,9 +35,10 @@ screen-spec が無いなどで止めた）は条件 1 を判定していない�
   `反映先` に `（画面だけで足りる: <理由>）` を書く（`references/qa-csv.md` の `反映先`・`references/spec-exit.md` の「条件 1 を確かめる」）。共有の表と内部の表の両方に当てる。
   **パスを書かずに画面を指した `反映先`（`画面 S-01 の項目表`）は数えない**。`check(screens_only=False)` は見ない（`scaffold.py` の前の版の時点の `--upto`——凍結した版は直せない）。
 - **反映した状態の行の `反映先` が指すパスが、重ねた全体（仕様のディレクトリの親）に無ければ 1**（#1794）——`反映先` の文字列から、重ねた全体に入る置き場所
-  （`REF_ROOTS`。`merge-versions.py` の `AREAS`: `shared`・`requirements`・`spec`）の名前で始まるパスを読み（前置きの `./`・版の場所 `v2/`・`docs/v2/`・正本のディレクトリの名前 `docs/` は外して読む。
-  `feasibility/`・`proposal/` の下と、英数字・`_`・`.`・`/`・`-` の後ろに続くもの——`screen-spec/`・`../` で始まる相対パス——は読まない。パスは空白・句読点・括弧・引用符・`#` の手前まで。末尾の `.` は外す）、
-  綴りのとおりに（`merge-versions.py` の `exact`。大文字小文字を区別しない FS でも同じ答え）、`/` で終わればディレクトリ、ほかはファイルかディレクトリが在るかを見る。無いパスを行の番号と一緒に全部名指しする。共有の表と内部の表の両方に当てる。パスを書かない `反映先`（`決定表 4 行目`・`—`）は数えない。
+  （`REF_ROOTS`。`merge-versions.py` の `AREAS`: `shared`・`requirements`・`spec`）の名前で始まるパスを読み（前置きの `./`・版の場所 `v2/`・`docs/v2/`・1 段の名前 `docs/`（`screen-spec/spec/x.md` も `spec/x.md` と読む）は外して読む。
+  根の名前・`feasibility`・`proposal`（大文字小文字を問わない）・`.` で始まる名前は前置きにしない——`spec/shared/x.md` は `spec/shared/x.md` のまま、`feasibility/` の下・`../` で始まる相対パスは読まない。
+  英数字・`_`・`.`・`/`・`-` の後ろに続く根の名前（`screen-spec/` の `spec/`）は根と読まない。パスは空白・句読点・括弧・引用符・`#` の手前まで。末尾の `.` は外す）、
+  綴りのとおりに（大文字小文字を区別しない FS でも同じ答え。Unicode の正規化の違いは同じと見る）、`/` で終わればディレクトリ、ほかはファイルかディレクトリが在るかを見る。無いパスを行の番号と一緒に全部名指しする。共有の表と内部の表の両方に当てる。パスを書かない `反映先`（`決定表 4 行目`・`—`）は数えない。
   決まりの原本は `references/spec-exit.md` の「反映先の実在」。`check(targets=False)` は見ない（`scaffold.py` の関門——下の表）。
 - **`--docs` を渡したら、図の書き出し（`.drawio`・`.bpmn` の隣の `.svg`）が今のソースのものでなければ 1**（#1794）——判定は `render-diagrams.py --check` と同じ関数
   （`find_sources`・`clashing`・`stale`。読み込む——写さない）で、`docs` の下を全部見る（`--upto` に依らない）。**描画系（draw.io・Node・Chrome）は起動しない。**
@@ -103,6 +104,7 @@ screen-spec が無いなどで止めた）は条件 1 を判定していない�
 from __future__ import annotations
 
 import importlib.util
+import os
 import re
 import sys
 import unicodedata
@@ -139,8 +141,11 @@ screens = _load("screen_gate", "screen-gate.py")
 # 根の名前で始まるパスを読む。前置きの `./`・版の場所（`v<n>/`・`docs/v<n>/`）・正本のディレクトリの名前（`docs/`）は外して読む（`feasibility/`・`proposal/` の下は読まない）。
 # パスは空白・句読点・括弧・引用符・`#` の手前まで。決まりは `references/spec-exit.md` の「反映先の実在」（`scripts/test-check-spec-exit.py` が突き合わせる）
 REF_ROOTS = tuple(versions.AREAS)
-REF_PATH = re.compile(r"(?<![A-Za-z0-9_./-])(?:\./)*(?:[A-Za-z0-9_.-]+/v[1-9][0-9]*/|(?!feasibility/|proposal/)[A-Za-z0-9_-]+/(?=(?:"
-                      + "|".join(REF_ROOTS) + r")/))?((?:" + "|".join(REF_ROOTS)
+# 前置きにしない名前: `.` で始まる名前（`..` の相対パス）・版ごとの置き場所（`feasibility`・`proposal`。大文字小文字を問わない）・根の名前そのもの
+# （`spec/shared/x.md` を `shared/x.md` と読まない）。1 段の名前（`docs/`・`screen-spec/` など）の後ろの根は、名前を外して読む
+REF_NOT_PREFIX = r"(?!(?i:feasibility|proposal)/|(?:" + "|".join(REF_ROOTS) + r")/)"
+REF_PATH = re.compile(r"(?<![A-Za-z0-9_./-])(?:\./)*(?:" + REF_NOT_PREFIX + r"[A-Za-z0-9_-][A-Za-z0-9_.-]*/v[1-9][0-9]*/|"
+                      + REF_NOT_PREFIX + r"[A-Za-z0-9_-][A-Za-z0-9_.-]*/(?=(?:" + "|".join(REF_ROOTS) + r")/))?((?:" + "|".join(REF_ROOTS)
                       + r")/[^\s、。・，,；;：:()（）「」『』【】\[\]<>|\"'`#]*)")
 # 図の書き出しの鮮度（#1794）。判定は `render-diagrams.py --check` と同じ関数（`find_sources`・`clashing`・`stale`）を読む——写さない。描画系は起動しない
 render = _load("render_diagrams", "render-diagrams.py")
@@ -738,15 +743,31 @@ def diagram_gate(spec_dir: Path, docs: Path | None) -> tuple[int, list[str]]:
         f"図の書き出し: {line}——図を書き出し直す（render-diagrams.py）" for line in stale]
 
 
+def exact_nfc(root: Path, parts: list[str]) -> Path | None:
+    """`root` からの `parts` が綴りのとおりに在ればそのパス（`merge-versions.py` の `exact` と同じく大文字小文字を区別する）。
+    名前は Unicode の NFC にそろえて比べる——見た目が同じ NFD の名前（macOS で写した名前）を「無い」と言わない。"""
+    path = root
+    for part in parts:
+        try:
+            names = {unicodedata.normalize("NFC", name): name for name in os.listdir(path)}
+        except OSError:
+            return None
+        name = names.get(unicodedata.normalize("NFC", part))
+        if name is None:
+            return None
+        path = path / name
+    return path
+
+
 def missing_targets(row: dict[str, str], merged: Path) -> list[str]:
     """反映した行の `反映先` が指すパス（`REF_PATH`）のうち、重ねた全体（`merged`）に無いもの（#1794）。
-    綴りのとおりに在るかを `merge-versions.py` の `exact` で見る（大文字小文字を区別しないファイルシステムでも同じ答え）。
+    綴りのとおりに在るかを `exact_nfc` で見る（大文字小文字を区別しないファイルシステムでも同じ答え。Unicode の正規化の違いは同じと見る）。
     `/` で終わるパスはディレクトリ、ほかはファイルかディレクトリ。`..` を含むパスは重ねた全体の外を指すので無いと数える。"""
     missing = []
     for found in REF_PATH.finditer(row["反映先"]):
         target = found.group(1).rstrip(".")
         parts = target.rstrip("/").split("/")
-        path = versions.exact(merged, "/".join(parts))
+        path = exact_nfc(merged, parts)
         if ".." in parts or path is None or (target.endswith("/") and not path.is_dir()):
             missing.append(target)
     return missing
