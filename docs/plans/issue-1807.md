@@ -99,6 +99,7 @@ MkDocs の本物の `mkdocs build` でのサイトのモックの振る舞い（
 
 - 周の在り処: ブランチ `issue/1807-mock-view-toggle`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1807`・起点 `3aa45d1f`・base `origin/main` → `3aa45d1f77269689b87aff5404010606f6ce712c`
 - 割り目（手順 4）: 割らない（cruise の周）
+- 割り目（手順 6・2 パス目の前）: 割らない（cruise の周）
 
 - 2 パス目の指摘対応の起点: `9580f5c4002b11a656c21f282ba325ae47e02c5a`（狭いパスの起点）
 - 実装（手順 4）と 2 パス目の指摘対応の後: `test-build-mock.py`（CI: 試料 47・変異 52・references の崩し 11 と tables.md の崩し 1）、`--browser`（79 項目・陽性対照 38・失敗 0）、`test-check-screens.py`（試料 313・変異 241・崩し 59）、`test-build-mock-design.py`（CI と `--browser` 19 項目・陽性対照 12・失敗 0）、`test-screen-spec-pages.py`（サイトのモックの切り替えの要素。`app-view-link` を崩すと赤になる陽性対照を手で当てた）
@@ -136,11 +137,22 @@ MkDocs の本物の `mkdocs build` でのサイトのモックの振る舞い（
 | CR2-8 | /code-review（nit） | 同じ変異を 2 回当てている | 直す | 重複を消した（2 行の判定は `test-check-screens.py` が崩す） |
 | CR2-9 | /code-review（nit） | `?view=app` で画面の ID と種別・描き方の失敗の表示が出る | 直す | ID と種別（`.screen-head .meta`）は隠し、描き方の失敗の表示は出すと mock.md に書いた |
 
-（関門の指摘と採否はここに畳む）
+### 狭いパス（Verifier 反証 1 件。直さずに人間に渡す）
+
+| # | 指摘 | 扱い |
+| --- | --- | --- |
+| N-1 | CR2-5 の後半「行き先が表に無い分岐を選ぶと欄を閉じる」（`if (!follow(…)) closeChooser();`）は、試料も変異も踏んでいない（戻しても赤にならない） | 記録だけ（人間に渡す）。A6 の受入基準（「分岐を選ぶと遷移して欄は閉じる」）は遷移できる選びで測っており、この枝は行き先が表に無い（検査の違反の）表でだけ通る。測るには行き先の無い遷移の試料を `--browser` に足す——後続の周で拾える |
 
 ## 経験の還元（手順 8）
 
 - この周の起票: 0 件
+- 効いた行: R-01
+- 効いた行: R-02
+- 効いた行: R-04
+- 効いた行: R-05
+- 効いた行: R-06
+- 効いた行: V-01
+- 効いた行: V-02
 
 ```dev-loop-gates
 周の base: 3aa45d1f77269689b87aff5404010606f6ce712c
@@ -148,4 +160,18 @@ MkDocs の本物の `mkdocs build` でのサイトのモックの振る舞い（
 関門: /code-review 1 d7113d85e889e26e6fa1cd741d9c92ab77067338 指摘=8
 関門: Verifier 2 9580f5c4002b11a656c21f282ba325ae47e02c5a 反証=0
 関門: /code-review 2 9580f5c4002b11a656c21f282ba325ae47e02c5a 指摘=9
+関門: 狭いパス 9580f5c4002b11a656c21f282ba325ae47e02c5a 578562935c633cd08417c8848966390add282cca 反証=1
+受入基準: A1 満たす
+受入基準: A2 満たす
+受入基準: A3 満たす
+受入基準: A4 満たす
+受入基準: A5 満たす
+受入基準: A6 満たす
+受入基準: A7 満たす
+受入基準: A8 満たす
+受入基準: A9 満たす
+受入基準: A10 満たす
+受入基準: A11 満たす
+受入基準: X1 満たす
+マージの反映: ドキュメントとプラグインの配布
 ```
