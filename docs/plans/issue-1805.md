@@ -93,7 +93,9 @@ main への push で GitHub Actions がサイトを作り直すが、触るの�
 - 2 パス目（2026-12-02 に `/clear` 後の再開で起動）: Verifier（sonnet・`dev-loop:dev-loop-verifier`。報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup--claude-worktrees-issue-1805/1884a601-03d0-4e01-940c-bb69ae36d45b/scratchpad/gate-1805-verifier-2-20261202T044110Z.md`）・
   `/code-review high`（報告 同じ scratchpad の `gate-1805-code-review-2-20261202T044110Z.md`。受入基準の受け渡しを起動の引数に入れた）。
   結果: Verifier **反証 0 件**。`/code-review` **指摘 3 件**（CR2-1 直す・CR2-2 / CR2-3 残課題。採否の表（2 パス目））
-- 2 パス目の指摘対応の起点（狭いパスの起点）: `e25681f6`（指摘対応に入る直前の HEAD）
+- 2 パス目の指摘対応の起点（狭いパスの起点）: `e25681f6c1fc9ca08f6dc839aa9e57456429579c`（指摘対応に入る直前の HEAD）
+- 2 パス目の指摘対応の終点: `267e70af4793721b2d53428214f9eb8ee067ad26`（CR2-1 を直した。check-all は緑——1 回目は回している間に計画ファイルを編集して `test-intake-code.py` の「作業ツリーを変えていない」が落ちた。編集せずに回し直して失敗 0）
+- 狭いパス: Verifier（sonnet・`dev-loop:dev-loop-verifier`。報告 同じ scratchpad の `gate-1805-narrow-1-20261202T045611Z.md`）——結果待ち
 - 1 パス目の指摘対応: CR1-1 を直した（`cleanup_problems` も既定に戻した子で起こし、無視の下の検査に足した）。CR1-3 は計画の「根因」を確かめた事実で書き直した
 
 ### 交絡
