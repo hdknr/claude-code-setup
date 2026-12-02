@@ -5,8 +5,8 @@ description: "仕様レビューのループを 1 回分進める。確定した
 
 # spec-review スキル
 
-<!-- skill-version: 0.148.0 -->
-> **このスキルの版: 0.148.0**（プラグイン `spec-loop`）。
+<!-- skill-version: 0.150.0 -->
+> **このスキルの版: 0.150.0**（プラグイン `spec-loop`）。
 > 手元で読まれている版がリポジトリの最新より古いなら、
 > `/plugin marketplace update` → `/plugin update spec-loop@claude-code-setup` の順に実行し、
 > Claude Code を再起動する（[#63](https://github.com/hdknr/claude-code-setup/issues/63)）。
@@ -425,8 +425,8 @@ python3 <このスキルの base ディレクトリ>/../../scripts/check-spec-ex
 ```
 
 **重ね合わせが 0 以外なら、条件 1 は判定していない**（版の決まりに反する。出力を示す）。
-**`--docs docs` は画面の関門のため**（#1097）——画面の表があれば、その未決定の印と screen-spec の検査の結果が条件 1 に入り、**screen-spec が見つからなければ 2（判定していない）**。
-画面の表が無ければ出力は変わらない（`../../references/spec-exit.md` の「条件 1 を確かめる」）。
+**`--docs docs` は画面の関門（#1097）と図の書き出しの鮮度（#1794）のため**——画面の表があれば、その未決定の印と screen-spec の検査の結果が条件 1 に入り、**screen-spec が見つからなければ 2（判定していない）**。
+`docs` の下の図（drawio・BPMN）の書き出しが今のソースのものでなければ 1（`render-diagrams.py` で書き出し直す）。画面の表も図も無ければ出力は変わらない（`../../references/spec-exit.md` の「条件 1 を確かめる」）。
 
 **0 で終わっても、それは条件 1 だけである。** 条件 4 は最後のレビューの Formal Checker の判定（`満たす`／`満たさない`／
 `判定できなかった`）を、条件 5 は手順 4 の表を、それぞれ**そのまま**使う。

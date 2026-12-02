@@ -2031,7 +2031,7 @@ def check_reference() -> None:
                  "spec-loop 0.31.0 で、フックは素の本文の URL の中の番号を書き換えなくなり",
                  "`hooks/spec_loop_plugins/<名前>.py`", "`init-mkdocs.py --hook <ファイル>`", "`spec_loop_mocks(docs_dir)`",
                  "どちらのプラグインも `mkdocs.yml` を書き換えない", "spec-loop 0.99.0 で、フックはほかのプラグインのフックを登録する口",
-                 "docs/review.md", "`review` の印", "spec-loop 0.148.0 で、フックは `review` の印", "表が無い（未検討）",
+                 "docs/review.md", "`review` の印", "spec-loop 0.150.0 で、フックは `review` の印", "表が無い（未検討）",
                  "spec-review の回の終わりの報告で、追従した成果物を挙げるときは"):
         check(f"references/tree.md の「ドキュメントのツール」に {word} が無い", word in section)
     qa = (PLUGIN / "references" / "qa-csv.md").read_text(encoding="utf-8")

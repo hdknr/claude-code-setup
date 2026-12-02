@@ -5,8 +5,8 @@ description: "確定した仕様を dev-loop の入力（Issue）に変える引
 
 # scaffold スキル
 
-<!-- skill-version: 0.148.0 -->
-> **このスキルの版: 0.148.0**（プラグイン `spec-loop`）。
+<!-- skill-version: 0.150.0 -->
+> **このスキルの版: 0.150.0**（プラグイン `spec-loop`）。
 > 手元で読まれている版がリポジトリの最新より古いなら、
 > `/plugin marketplace update` → `/plugin update spec-loop@claude-code-setup` の順に実行し、
 > Claude Code を再起動する（[#63](https://github.com/hdknr/claude-code-setup/issues/63)）。
@@ -82,6 +82,7 @@ python3 <このスキルの base ディレクトリ>/../../scripts/check-spec-ex
   **profile の新しい版との差分の起票の候補（`platform-spec: 起票の候補: `）が残れば 1、platform-spec が見つからなければ 2 で止まる**。候補を推測で片付けず、
   `/spec-loop:feasibility` で共有の Q&A 表に起票するよう案内する（platform-spec を入れるか `SPEC_LOOP_PLATFORM_SPEC` で渡す案内も）。判定は `../../scripts/profile-gate.py` の docstring を正とする。
 - **0 以外なら止まる。** 出力（仕様に反映した状態でない Q&A・未決定の印）を示し、`/spec-loop:req-loop`・`/spec-loop:spec-review` を案内する。
+  **出力が図の書き出し（`図の書き出し: `）だけなら `render-diagrams.py` で書き出し直し、`反映先の … が重ねた全体に無い` なら `反映先` を直す**よう案内する（共有の Q&A 表を直せば入力の指紋が変わるので、spec-review をもう 1 回回す——`../../references/spec-exit.md` の「抜けた後の変更」。#1794。`../../references/spec-exit.md` の「図の書き出しの鮮度」「反映先の実在」）。
 - **0 でも、抜けたとは限らない**——条件 2〜5 は判定役の報告で決まる（`../../references/spec-exit.md`）。
   **抜けたかは、正本の作業中の版の記録の表（`spec-review/v<n>.csv`）の最後の実行の行で決まり、`scaffold.py` が自分で読む**（#1044。書く生成と `--dry-run`）——
   **最後の実行の行が `抜けた` でない（記録・実行の行が無いを含む）なら、何も作らずに 1 で止まる。** そのときは出力を示し、`/spec-loop:spec-review` を案内する。

@@ -1897,7 +1897,10 @@ def read_whole(rendered: dict[str, bytes], gate: bool, provisional: bool = False
         if gate:
             # 画面の関門（#1097）はここでは当てない——`load` が成果物の表の関門と同じ条件で `screen-gate.py` を当てる
             # 呼ぶ側の分岐の行の揃い（#1340）と画面の表だけを指す反映先（#1707）は作業中の版でだけ見る——前の版の時点（`--upto`）は凍結していて直せない（成果物の表の関門と同じ）
-            code, lines = spec_exit.check(whole / QA_PATH, whole / SPEC_DIR, screen=False, callers=design_gate, screens_ref=design_gate)
+            # `反映先` のパスの実在と図の書き出しの鮮度（#1794）はここでは当てない——重ねた全体は一時ディレクトリで、図の鮮度は正本の `docs` で見るもの。
+            # 抜けた後の要求・共有の表の変更は、仕様レビューの記録の入力の指紋で止まる（#1707）
+            code, lines = spec_exit.check(whole / QA_PATH, whole / SPEC_DIR, screen=False, callers=design_gate, screens_ref=design_gate,
+                                          targets=False, diagrams=False)
             if code:
                 return code, shown(lines) + ["関門（仕様レビューを抜ける条件 1）を通らない。生成しない"], None, {}
             # システム設計書の成果物の表（#957）。形式の違反（1）と、決まっていない欄（3）で止める——未決定の欄が残るうちは

@@ -9,7 +9,7 @@
 - 確かめた線（出所: 利用者の確認（起動時・親 Issue #1633 の `cruise:` の行・指紋 847d284895b6・2026-12-01T08:26:13Z、配布を見せて確かめた））:
   マージ = 関門を通ればマージ／マージ前の判断 = 推奨で決めて起票（後退・未達を含む）／直す線 = 既定／周の途中の課題 = 外に出す／仕様の穴・実機確認: 線なし（`.claude/dev-loop.md` の不在の線も無い → 既定＝止まる）。
 - **直す線: 既定**（出所: cruise の確かめた線）。
-- 版の上げ方: **spec-loop を minor で上げる**（0.147.0 → 0.148.0。雛形のフックが描くものを足す）。**上げ直すときは、`tree.md` の「ドキュメントのツール」の 2 か所（レビューの目次の版と取り込みの版の行「spec-loop 0.148.0 で、フックは `review` の印」）と `scripts/test-init-mkdocs.py` の `check_reference` のその文字列も同じ版に直す**（2 パス目の CR2-1）。並行の #1793 も spec-loop を上げるので、マージの直前に親の頼みで main を取り込み、main の先端の版から minor で 1 つ上げ直す（cruise の `references/parallel.md` の「版とマージの順」）。
+- 版の上げ方: **spec-loop を minor で上げる**（0.147.0 → 0.148.0。雛形のフックが描くものを足す）。**マージ直前の取り込みで 0.150.0 に上げ直した**——1 回目の取り込み（main は #1793 の PR #1803 で 0.148.0）で 0.149.0 に上げ直したが（先端 `ea4bb3c922c8f203e30ee9175b75bce19ad5cd9f`。退避の印）、main が #1794 の PR #1804 で 0.149.0 になったので、上げ直しのコミットを外し（利用者が force-push を許可——2026-12-02「force-push OK」）、main（`155037b6`）を取り込む merge commit の中で 0.150.0 にした。`tree.md` の 2 か所とテストの文字列も同じ merge commit で直した。**上げ直すときは、`tree.md` の「ドキュメントのツール」の 2 か所（レビューの目次の版と取り込みの版の行「spec-loop 0.148.0 で、フックは `review` の印」）と `scripts/test-init-mkdocs.py` の `check_reference` のその文字列も同じ版に直す**（2 パス目の CR2-1）。並行の #1793 も spec-loop を上げるので、マージの直前に親の頼みで main を取り込み、main の先端の版から minor で 1 つ上げ直す（cruise の `references/parallel.md` の「版とマージの順」）。
 - 並行の周: #1793（spec-review の手順）。触るファイルは版の行（`plugin.json`・`marketplace.json`・各 `SKILL.md` の版の 2 行）のほかは重ならない——spec-review の `SKILL.md` の本文と `agents/` は触らない。
 
 ## 変更範囲
@@ -73,7 +73,7 @@
 | A1 | 雛形を写した正本で、上の並びの目次が出る（14 項目がこの順で、目次のリンクが項目の節のアンカーに当たる） | `test-init-mkdocs.py` の試料（空の根に `init-mkdocs.py` で写し、写した `docs/review.md` をフックで描く） |
 | A2 | 表を置いていない項目が「表が無い（未検討）」と出る。表を置くと消える（陽性対照） | 同上の試料（同じ項目に表を置く・置かない） |
 | A3 | 雛形のフックの写しと本体の突き合わせ（`test-init-mkdocs.py`）が通る——今までの試料・変異が全部通り、足した写し（`REVIEW_ITEMS`）が `tree.md` の原本と一致する | `test-init-mkdocs.py` |
-| A4 | spec-loop の版を上げ（3 種類が 0.148.0）、`check-all.py` が通る | `check-plugin-versions.py`・`check-all.py`（run-serial 越し） |
+| A4 | spec-loop の版を上げ（3 種類が 0.150.0（マージ直前の上げ直しの後））、`check-all.py` が通る | `check-plugin-versions.py`・`check-all.py`（run-serial 越し） |
 | A5 | 今までのページの出力が変わらない（I3）・モックは `mocks.md` へのリンクで、フックの口は変えない | 今までの試料（`hook_*`）がそのまま通る・`test-screen-spec-pages.py` |
 | A6 | 足した文が述べる事実が正しい（出どころのパスが `tree.md` の冒頭のツリーと合う・指した節が実在する・取り込みの版が上げた版と合う） | 関門が実物で確かめる |
 | A7 | 掛け算: 受入基準を Verifier と `/code-review` の両方に、1 パス目と 2 パス目（2 パス目が「該当なし」なら 1 パス目だけ）に渡す | 計画の関門の進捗 |
