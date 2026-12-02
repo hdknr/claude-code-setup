@@ -120,8 +120,9 @@ MkDocs の本物の `mkdocs build` でのサイトのモックの振る舞い（
 | 旧 | 周の base `69b453659376acf3aa486e7dc4b8c0b0a55c3e85` の木（`git archive` で取り出す） |
 | 新 | 実装の後の先端（`git archive` で取り出した木）。結果に SHA を書く |
 | 入力の出どころ | 旧の木の `scripts/test-build-mock.py` の `CASES` のうち本体を書き換える `pathcol` を除く全部・旧の木の `test-build-mock-samples.py`・`test-build-mock-design.py`・`test-build-mock-failures.py` の試料（#1815 の道具を写す）。CLI と MkDocs のフックの経路 |
+| 道具 | scratchpad の `diff1810/tool/difftest.py`（#1815 の道具の写し。run-serial 越し） |
 | 正規化した項目 | プラグインの根の絶対パス → `<PLUGINS>`、`screen-spec <版>`・`spec-loop <版>` の印 → `<版>`、`--spec-loop` の写しの場所 → `<ALT>`（#1814・#1815 の道具と同じ） |
-| 結果 | （実装の後に書く） |
+| 結果 | 新 = `04b9e29b`。比べた 95 件（うちフックの経路 39 件。うち旧で止まる試料 13 件）・差分 0 件・飛ばした 1 件（本体を書き換える `pathcol`）。足した試料: 外枠の項目を置いて設定を置かない・設定に外枠の行が無い・外枠の行が空。陽性対照（`--mutate-new`: 設定が無くても外枠の CSS を置く）で差分 61 件（2026-12-03） |
 | 回した場所 | 手元の macOS（リポジトリの外の scratchpad） |
 
 ### 承認済みの変更の一覧
@@ -137,7 +138,9 @@ MkDocs の本物の `mkdocs build` でのサイトのモックの振る舞い（
 - 周の在り処: ブランチ `issue/1810-mock-outer-frame`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1810`・起点 `69b45365`・base `69b453659376acf3aa486e7dc4b8c0b0a55c3e85`（参照 `origin/main`）
 - 割り目（手順 4）: 割らない（cruise の周）
 - 実験なし（着手時）
-- `check-all.py`（実装の後・コミットの前）: 124 本のうち落ちたのは `check-plan-counts.py`（件数の行が無い）と `test-check-screens.py`（試料 `ext-good`・`ds-layer-missing` で「正本か走らせた場所か読み込んだプラグインにファイルを書いた」）。件数の行を下に足し、`test-check-screens.py` は単独で回し直す
+- `check-all.py`（実装の後・コミットの前）: 124 本のうち落ちたのは `check-plan-counts.py`（件数の行が無い）と `test-check-screens.py`（試料 `ext-good`・`ds-layer-missing` で「正本か走らせた場所か読み込んだプラグインにファイルを書いた」）。件数の行を下に足し、`test-check-screens.py` は単独で回し直す（run-serial 越しに単独で `OK: 試料 315 件・変異 242 件`。並行の負荷で別のテストが本物のプラグインに `__pycache__` を書いたのを拾った候補——不安定なテストの候補として記録だけ）
+- `test-build-mock-frame.py --browser`（`04b9e29b`。run-serial 越し）: 24 項目・陽性対照 12 件・失敗 0 件（2026-12-03）
+- 差分テスト: 上の「差分テスト」の結果
 
 ## 経験の還元（手順 8）
 
