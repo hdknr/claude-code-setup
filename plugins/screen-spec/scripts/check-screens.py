@@ -40,6 +40,8 @@ usage: python3 check-screens.py <docs ディレクトリ> [--upto <n>] [--spec-l
 - 仕様書が無い・最初の見出しに画面ID が無い・節が無い／順が違う／重なる・空の節・理由の無い `N/A`・表から指されない仕様書を違反にする
 - 案件ごとの設定（`settings.csv`）の `profile` を読み、`未設定`（設定が無いときも）なら profile の列と節を求めない。このプラグインの profile でも `未設定` でもなければ違反
 - 案件ごとの設定の `説明の既定`（#1807）が `開く`・`閉じる` のほか、か行が 2 つ以上（値のある行があれば空の行も数える）なら違反。行が無い・値が空なら何も言わない
+- 案件ごとの設定の外枠の行（#1810。`外枠`・`外枠のまとめ`・`外枠の下`・`主ボタン`・`中央のカード`・`選択中の対応`・`製品の画面`）は `frame_setting` で読み（UI モックも同じこれで読む）、行が 2 つ以上・空の要素・同じ要素・組の形でない・組の左右が同じ・組の左が 2 つ・`外枠のまとめ`・`外枠の下`・`選択中の対応` があって `外枠` が無いなら違反。行が無い・値が空なら何も言わない
+- 外枠を描く画面（種別 `tab`・`dialog` でも `中央のカード` でもない画面）に、外枠のメニューの項目（`frame_menu`——どの画面でも同じ並び）が無ければ、画面と項目を警告に名指す（止めない）。項目の無いまとまり・画面の表に無い画面ID を名指す設定も警告
 - profile があれば、表の見出し行に profile の列を求め、仕様書の末尾（`## 未決の論点` の後ろ）と共通仕様（置いたときだけ）に profile の節を 1 つ求め、
   節の小見出しを全部・どれも空でなく理由の無い `N/A` でないことを求める。節が `N/A。実現方式が未定` で始まれば小見出しを求めない
 - profile の列の値（web-spa の `パス` の必須と形・遷移の `種類` の値）を見る。`N/A。実現方式が未定` のセルは値の決まりに当てない
@@ -119,6 +121,8 @@ usage: python3 check-screens.py <docs ディレクトリ> [--upto <n>] [--spec-l
 | **UI プロファイル自身のタグの形** | 外部の profile のタグは任意の名前（spec-loop の外部の profile の決まり）。範囲と照らすのは案件がデザインシステムに名指したタグだけ |
 | **CSS フレームワークとトークンの対応** | UI プロファイルの規則として本文にリンクで置く。screen-spec は解釈しない（`references/design-system.md` の「UI プロファイルとの組み合わせ」） |
 | **`init`・`add`・モック・MkDocs が組み合わせを確かめないこと** | 組み合わせを見るのは検査だけ。`init` の後の最初の検査が 4 で知らせる（#1612 の H12） |
+| **外枠の設定の項目名（`外枠のまとめ`・`外枠の下`・`主ボタン`）が項目の表に在るか** | 項目名は画面ごとに置く名前で、無い名前はモックが描かないだけ。照らすのは画面ID とまとまりの名前（警告）と、欠けた外枠の項目（警告）まで |
+| **外枠の項目の欠けが誤りか**（権限で出さない項目） | 欠けは警告で、止めるかを決めない（#1810 の確認の Issue）。モックは欠けた位置に印を描く |
 | **パターンの `場面`・`使う部品`・`振る舞い` と、層 `パターン` の行の `screen-spec の項目` が空の行** | 既定の答えに使うのは ID・要約・リンク・`screen-spec の項目` だけ。項目の空の行は答えない |
 """
 
@@ -265,6 +269,17 @@ EXTERNAL_SCRIPT = "external-profile.py"  # spec-loop の scripts/ に在る共�
 DESIGN_KEY = "デザインシステム"  # settings.csv の行。値は `<持ち主>/<リポジトリ> <名前> <タグ>`（外部の profile の行と同じ形）
 EXPLAIN_KEY = "説明の既定"  # settings.csv の行。UI モックが説明を閉じて始めるか（#1807。モックでの使い方は references/mock.md の「画面本体と説明を分けて見る」）
 EXPLAIN_VALUES = ("開く", "閉じる")
+# 外枠（#1810）。settings.csv の行。UI モックが外枠（サイドメニュー）・主ボタン・中央のカード・製品の注記を描く（references/mock.md の「外枠（#1810）」）
+FRAME_KEY = "外枠"  # 外枠として描くまとまりの名前
+FRAME_MERGE_KEY = "外枠のまとめ"  # `<見せる項目名>+<押す項目名>`
+FRAME_BOTTOM_KEY = "外枠の下"  # 外枠の下に寄せる項目名
+PRIMARY_KEY = "主ボタン"  # 塗りで描くボタンの項目名
+CARD_KEY = "中央のカード"  # 外枠を描かずに中央のカードで描く画面ID
+SELECTED_KEY = "選択中の対応"  # `<画面ID>=<画面ID>`
+PRODUCT_KEY = "製品の画面"  # `<画面ID>=<製品名>`
+FRAME_KEYS = (FRAME_KEY, FRAME_MERGE_KEY, FRAME_BOTTOM_KEY, PRIMARY_KEY, CARD_KEY, SELECTED_KEY, PRODUCT_KEY)
+FRAME_PAIRS = {FRAME_MERGE_KEY: "+", SELECTED_KEY: "=", PRODUCT_KEY: "="}  # 組で書く行と、組の区切り
+FRAME_NEEDS = (FRAME_MERGE_KEY, FRAME_BOTTOM_KEY, SELECTED_KEY)  # `外枠` の行が無ければ書けない行
 DESIGN_LAYER = "部品"
 DESIGN_RANGE = ("1", "2")  # 形式の版。下限を含み、上限を含まない
 DESIGN_COLUMNS = ("名前", "項目の種類")  # 先頭の `ID,要約,リンク` の後ろ
@@ -283,6 +298,53 @@ PATTERN_LAYER = "パターン"  # デザインシステムの索引の層。作�
 PATTERN_COLUMNS = ("screen-spec の項目",)
 PATTERN_RANGE = ("1", "2")
 BOUND = re.compile(r"[1-9][0-9]*")  # 範囲の `下限`・`上限`（`release-v<n>` の n）
+
+
+def frame_screens(frame: dict, screens) -> list[str]:
+    """外枠を描く画面の ID（表の順）——種別が `tab`・`dialog`（親の画面の中か上に描く）でも `中央のカード` でもない画面（#1810）。"""
+    card = frame.get(CARD_KEY, [])
+    out = []
+    for row in screens:
+        key = (row.get("画面ID") or "").strip()
+        if key and (row.get("種別") or "").strip() not in CHILD_KINDS and key not in card:
+            out.append(key)
+    return out
+
+
+def frame_menu(frame: dict, screens, items) -> dict[str, list[str]]:
+    """外枠のまとまりごとの、メニューの項目名の並び（#1810）——外枠を描く画面を表の順に、その画面の項目を `並び順` の順に見て、最初に現れた順。
+    どの画面でも同じ並びにする（UI モックの生成器も読む）。`screens`・`items` は行の辞書の並び（`D-` を外した後の行でもよい）。"""
+    order = {key: at for at, key in enumerate(frame_screens(frame, screens))}
+
+    def place(entry):
+        at, row = entry
+        number = (row.get("並び順") or "").strip()
+        return order[(row.get("画面ID") or "").strip()], int(number) if re.fullmatch(r"[0-9]+", number) else float("inf"), at  # `①` などは int にしない
+
+    menu: dict[str, list[str]] = {}
+    for group in frame.get(FRAME_KEY, []):
+        members = [(at, row) for at, row in enumerate(items)
+                   if (row.get("まとまり") or "").strip() == group and (row.get("画面ID") or "").strip() in order]
+        names: list[str] = []
+        for _, row in sorted(members, key=place):
+            name = (row.get("項目名") or "").strip()
+            if name and name not in names:
+                names.append(name)
+        menu[group] = names
+    return menu
+
+
+def frame_missing(frame: dict, screens, items) -> list[tuple[str, str, str]]:
+    """外枠を描く画面のうち、メニューの項目が無い組 (画面ID, まとまり, 項目名)——検査が警告に出す（#1810。止めない）。
+    `外枠のまとめ` の組の片方だけが無い画面は数えない——モックは在るほうをその枠に描き、欠けの印を出さない。"""
+    menu = frame_menu(frame, screens, items)
+    have = {((row.get("画面ID") or "").strip(), (row.get("まとまり") or "").strip(), (row.get("項目名") or "").strip()) for row in items}
+    partner = {}
+    for left, right in frame.get(FRAME_MERGE_KEY, []):
+        partner[left], partner[right] = right, left
+    return [(key, group, name) for key in frame_screens(frame, screens) for group, names in menu.items() for name in names
+            if (key, group, name) not in have
+            and not (name in partner and partner[name] in names and (key, group, partner[name]) in have)]
 
 
 def in_release_range(n: int, low: int, high: int | None) -> bool:
@@ -647,10 +709,12 @@ class Checker:
         self.profile = self.read_profile(whole)
         # UI モックの見せ方（#1807）——値の誤りは、モックを作る前にここで違反にする。表の検査を止めないよう、違反に足すのは最後（列にも行にも効かない設定）
         _, explain_problem = self.explain_setting(whole)
+        frame, frame_problems = self.frame_setting(whole)  # 外枠（#1810）——同じく最後に違反に足す
 
         def finish() -> int:
             if explain_problem:
                 self.report.violations.append(explain_problem)
+            self.report.violations.extend(frame_problems)
             return self.finish()
 
         external = self.read_external(whole)
@@ -700,7 +764,30 @@ class Checker:
         if design:
             self.check_design(design, items)
         self.check_prose(whole, screens)
+        self.check_frame(frame, whole)
         return finish()
+
+    def check_frame(self, frame: dict, whole) -> None:
+        """外枠（#1810）——外枠を描く画面に無いメニューの項目と、何も指さない設定を警告に出す（止めない。`references/mock.md` の「外枠（#1810）」）。"""
+        if not frame:
+            return
+        screens = list(whole.tables[SCREENS].values())
+        items = list(whole.tables[ITEMS].values())
+        known = {(row.get("画面ID") or "").strip() for row in screens}
+        groups = {(row.get("まとまり") or "").strip() for row in items}
+        for group in frame.get(FRAME_KEY, []):
+            if group not in groups:
+                self.report.warnings.append(f"{SETTINGS} {FRAME_KEY}: まとまり {group!r} の項目が {ITEMS} に無い")
+        named = [(CARD_KEY, key) for key in frame.get(CARD_KEY, [])]
+        for setting in (SELECTED_KEY, PRODUCT_KEY):
+            named += [(setting, key) for key in frame.get(setting, {})]
+        named += [(SELECTED_KEY, key) for key in frame.get(SELECTED_KEY, {}).values()]
+        for setting, key in named:
+            if key not in known:
+                self.report.warnings.append(f"{SETTINGS} {setting}: 画面 {key} が画面の表に無い")
+        for key, group, name in frame_missing(frame, screens, items):
+            self.report.warnings.append(f"{ITEMS}: 画面 {key} に外枠 {group!r} の項目 {name!r} が無い"
+                                        "（外枠はどの画面にも同じ項目を出す——モックは欠けた位置に印を描く）")
 
     # ---- 外部の profile（`references/profiles.md` の「外部の profile」。#1458）
 
@@ -744,6 +831,52 @@ class Checker:
         if values[0] not in EXPLAIN_VALUES:
             return None, f"{SETTINGS} {EXPLAIN_KEY}: {values[0]!r} は {'・'.join(EXPLAIN_VALUES)} のどちらでもない"
         return values[0], None
+
+    def frame_setting(self, whole) -> tuple[dict, list[str]]:
+        """`settings.csv` の外枠の行（#1810。`FRAME_KEYS`）と、決まりに反するときの理由の並び。UI モックの生成器（`build-mock.py`）も同じこれで読む。
+        値のある行だけを返す（`外枠`・`外枠の下`・`主ボタン`・`中央のカード` は要素の並び、`外枠のまとめ` は組の並び、`選択中の対応`・`製品の画面` は左 → 右の辞書）。
+        行が 2 つ以上（値のある行があれば空の行も数える）・空の要素・同じ要素・組の形でない・組の左右が同じ（`外枠のまとめ`・`選択中の対応`）・
+        組の左が 2 つ・外枠の中の指定（`FRAME_NEEDS`）があって `外枠` の行が無いなら理由を返し、値は空にする。設定が無い・見出し行が違う（`read_profile` が違反を出す）なら空。"""
+        text = self.text(whole, SETTINGS)
+        if text is None:
+            return {}, []
+        rows = list(csv.reader(io.StringIO(text, newline="")))  # 読めないことは read_profile が先に見ている
+        if not rows or [cell.strip() for cell in rows[0]] != SETTINGS_COLUMNS:
+            return {}, []
+        frame: dict = {}
+        problems: list[str] = []
+        for key in FRAME_KEYS:
+            values = [row[1].strip() if len(row) > 1 else "" for row in rows[1:] if row and row[0].strip() == key]
+            where = f"{SETTINGS} {key}"
+            if len(values) >= 2 and any(values):
+                problems.append(f"{where}: 行が {len(values)} つある（案件に 1 つまで）")
+                continue
+            if not values or not values[0]:
+                continue
+            parts = [part.strip() for part in values[0].split(SEPARATOR)]
+            if not all(parts):
+                problems.append(f"{where}: {values[0]!r} に空の要素がある（要素は {SEPARATOR} で区切る）")
+                continue
+            if len(set(parts)) != len(parts):
+                problems.append(f"{where}: {values[0]!r} に同じ要素が 2 つある")
+                continue
+            mark = FRAME_PAIRS.get(key)
+            if mark is None:
+                frame[key] = parts
+                continue
+            pairs = [[side.strip() for side in part.split(mark)] for part in parts]
+            if any(len(pair) != 2 or not all(pair) or (key != PRODUCT_KEY and pair[0] == pair[1]) for pair in pairs):
+                problems.append(f"{where}: {values[0]!r} は `<左>{mark}<右>`（左右は空でない{'' if key == PRODUCT_KEY else '・左右が違う'}）を {SEPARATOR} で区切った形でない")
+                continue
+            lefts = [pair[0] for pair in pairs] + ([pair[1] for pair in pairs] if key == FRAME_MERGE_KEY else [])
+            if len(set(lefts)) != len(lefts):
+                problems.append(f"{where}: {values[0]!r} で同じ{'項目名' if key == FRAME_MERGE_KEY else '画面ID'}が 2 つの組にある")
+                continue
+            frame[key] = pairs if key == FRAME_MERGE_KEY else dict(pairs)
+        needs = [key for key in FRAME_NEEDS if key in frame]
+        if needs and FRAME_KEY not in frame and not any(p.startswith(f"{SETTINGS} {FRAME_KEY}:") for p in problems):
+            problems.append(f"{SETTINGS} {'・'.join(needs)}: {FRAME_KEY} の行が無い（外枠の中の指定は、外枠のまとまりを名指してから書く）")
+        return ({} if problems else frame), problems
 
     def external_setting(self, whole) -> tuple[str, str, str] | None | bool:
         return self.named_setting(whole, EXTERNAL_KEY)

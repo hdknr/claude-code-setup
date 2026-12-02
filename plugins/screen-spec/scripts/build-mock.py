@@ -38,6 +38,10 @@ usage: python3 build-mock.py <docs ディレクトリ> [--upto <n>] [--since <�
 - **失敗の分岐**（#1815）: 種類 `ボタン` の項目の `エラーメッセージ`（`FAILURE_COLUMN`）を、押した操作が失敗したときに画面に出すエラーとして埋め込み、
   そのボタンを押すと `#stage` の外の分岐の欄に表の遷移と失敗を並べ、失敗を選ぶと画面を移さずにボタンの直後にエラーを出す（文に未決定の印があれば印を付ける）。
   失敗を持たない案件のモックは前と同じバイト。
+- **外枠**（#1810）: `settings.csv` の外枠の行（読み方は `check-screens.py` の `frame_setting`、メニューの並びは `frame_menu`——写さない）を埋め込み、
+  `外枠` のまとまりを根の画面の左の外枠（サイドメニュー）に、どの画面でも同じ項目を同じ順に並べ（欠けた項目は印の枠）、いまの画面を行き先にする項目を選択中にする。
+  `外枠のまとめ` の 2 項目を 1 つの部品に、`外枠の下` を下に寄せ、`主ボタン` を塗り、`中央のカード` の画面を外枠なしのカードに、`製品の画面` の見出しの横に注記を出す。
+  設定を置かない案件のモックは前と同じバイト。
 - 標準ライブラリだけを使う。
 
 終了コード:
@@ -45,7 +49,7 @@ usage: python3 build-mock.py <docs ディレクトリ> [--upto <n>] [--since <�
 - 0: 書いた
 - 1: 決まりに反する——重ね合わせ（基準の時点の重ね合わせを含む）が spec-loop の決まりに反する・3 つの表が揃っていない・見出し行が決まりと違う
   （外部の profile・デザインシステムを名指した案件は、それらが足しうる列を後ろに受け付ける——`check-screens.py` の `header_accepts`。#1606）・描き方のファイルが版の中に在る・
-  描き方のファイルか見本のデータのディレクトリが `docs/` の下と根の直下の両方に在る・`settings.csv` の `説明の既定` が `開く`・`閉じる` のほか、か行が 2 つ以上（#1807。読み方は `check-screens.py` の `explain_setting`）。書かない
+  描き方のファイルか見本のデータのディレクトリが `docs/` の下と根の直下の両方に在る・`settings.csv` の `説明の既定` が `開く`・`閉じる` のほか、か行が 2 つ以上（#1807。読み方は `check-screens.py` の `explain_setting`）・外枠の行が決まりに反する（#1810。読み方は `check-screens.py` の `frame_setting`）。書かない
 - 2: 判定していない——引数の誤り・`docs` が無い・`--upto` の版が無い・`--since` を解決できない（git の外・その時点に `docs` が無い）・読めない（見本のデータが UTF-8 でない・CSV として読めないときも）・書けない・想定外の例外
 - 4: 検査の前に止めた——spec-loop が見つからない・spec-loop の版が読めない・対応の範囲の外（`check-screens.py` と同じ）・
   名指したデザインシステムの描画キットを読めない（clone・タグ・層 `部品`・`参照`・行・ファイル・UTF-8・外を読む書き方・設定の行の形。#1614）。書かない
@@ -74,6 +78,11 @@ usage: python3 build-mock.py <docs ディレクトリ> [--upto <n>] [--since <�
 - 見本のデータは版の外の置き場所からだけ読み、どのセル（見出し・行の名前を含む）からも `D-` の番号を外して埋め込む。名前・見出し・指す項目（`項目,値` は種類が `SAMPLE_VALUE_KINDS` の項目だけ。読める行が無ければファイルごと）と行が決まりに合わないファイルは警告して読まない（止めない）。見本の無い案件には見本の JSON・JS・CSS・印を足さない（前と同じバイト）
 - 見本の一覧の行を押すと、表の `例` の行を押したときと同じ遷移で動き、遷移したとき（分岐の欄なら、その押下で開いた欄で選んで遷移したとき。行き先が表に無い選びは数えない）だけ押した行を一覧ごとに覚えて行き先の画面（タブ・ダイアログを含む）の中身をその行の見本にし（画面が複数の一覧の行ごとの見本を持てば、最後に押した一覧の行。同じ画面への遷移でも描き直した画面はその行で描く）、見出しに行の名前を出す。見本で描いたところには注記を出し、`?view=app` では隠す
 - 失敗の分岐（#1815）は種類 `ボタン` の `エラーメッセージ` が空でない項目だけ（入力の項目の `エラーメッセージ` は失敗の分岐にしない）。そのボタンを押すと遷移の数（0 も）に依らず分岐の欄に表の遷移と失敗を並べ、失敗を選ぶと `#screen=`・`data-current-screen`・画面の要素を変えずに、ボタンの直後にエラー（`data-role="failure"`。画面の中に 1 つ。文に未決定の印があれば `data-undecided`）を出してボタンにフォーカスを戻し、`#message` を消す。遷移の無いボタンも失敗を持てば `aria-disabled` を `false` にし、カーソルを押せる形にする（灰色のまま。検査の違反のまま描く）。ほかのきっかけの欄を開いたまま押すと、説明の欄は押したボタンのものにする。文から `D-` を外す。失敗を持たない案件には失敗の JSON・JS・CSS を足さない（前と同じバイト）
+- 外枠（#1810）は `settings.csv` の外枠の行を検査と同じ `frame_setting` で読み、決まりに反すれば 1 で止めて書かない。行の無い案件には外枠の JSON・JS・CSS を足さない（前と同じバイト）
+- 外枠を描く画面（根の画面が中央のカードでないとき）では、見出し（`.screen-head`）を上に残して高さを揃え、その下を左の外枠（`nav.frame-side`）と右の中身に分ける。外枠には `frame_menu` の並びの項目名ごとに枠（`data-frame-slot`）を置き、根の画面のその項目（そのまとまりのその名前の最初の項目）を印と注記ごと移し、無ければ印の枠（`data-frame-missing`）を置く。空になった外枠のまとまりの fieldset は外す。`外枠の下` の項目は外枠の下に寄せる
+- 外枠の項目を `きっかけ` にする遷移の `遷移先` が、いまの画面・根の画面・それらの `選択中の対応` の右の画面のどれかなら、その項目に `aria-current="page"` を付ける
+- `外枠のまとめ` の組は、見せる項目の枠に押す項目を移し、ラベルを見せる項目の値（見本の値を当てていればその値、無ければ `例`・`中身`・項目名の順）に ` ▾` を付けたものにして、見せる項目を外す。押す項目が入力なら隣の遷移の印をラベルにして入力欄を外す。押すと押す項目の遷移（失敗の分岐も）のまま。組の片方しか無い画面はある方をそのまま描く。主ボタンの塗りと選択中は、描画キットのトークンで描いた要素（インラインの style）にも当てる
+- `主ボタン` の項目名のボタンを塗りで描く（遷移の無いボタンと描画キットの部品を除く）。`中央のカード` の画面は外枠を描かず、見出しの下をカードに入れる。`製品の画面` の画面の見出しの h1 の直後に注記を出し、`?view=app` では隠す。設定のどの値からも `D-` を外して埋め込む
 - 遷移の分岐の選びは `#stage` の外の 1 つの欄に出し（`#stage` の中に出さない）、開くと最初の選びにフォーカスを移し、描き直し・きっかけを押す（前の選びを残さない）・行き先が表に無い選び・「閉じる」・Escape で閉じる（「閉じる」・Escape はフォーカスを持てるきっかけ——ボタンと「→」——にフォーカスを戻す）。`#stage` の `data-current-screen` は描き直すたびにいまの画面の ID（ダイアログならダイアログの ID）
 
 **守らないもの**:
@@ -98,6 +107,9 @@ usage: python3 build-mock.py <docs ディレクトリ> [--upto <n>] [--since <�
 | **説明の欄のボタンの失敗の文** | 説明の欄は汎用の描き方（`APP`）が描き、`エラーメッセージ` を種類 `入力` の項目にだけ出す。`APP` を変えると失敗を持たない案件のバイトが変わるので、ボタンの失敗の文は分岐の欄にだけ出す |
 | **ボタンのほかのきっかけの失敗**（入力の「→」・表示・一覧の行と列） | 失敗を引くのは種類 `ボタン` の `エラーメッセージ` だけ。ほかの種類の `エラーメッセージ` は表の検査が違反にする（入力は入力チェックの失敗で、説明の欄に出す） |
 | **1 つのボタンの複数の失敗** | `エラーメッセージ` は 1 つの文なので、失敗は 1 つ。失敗の理由ごとに分けたいときは、文の中に並べる |
+| **描き方の差し替えの画面の外枠** | 外枠に移すのは根の画面の中で描かれた項目の要素だけ。描き方の差し替えが描かなかった外枠の項目は、欠けた印の枠になる（表には在っても） |
+| **外枠の設定の項目名が表に在るか** | 名前は画面ごとの項目名で、表に無い名前は描かないだけ（検査も照らさない）。照らすのは画面ID とまとまりの名前（検査の警告）まで |
+| **ダイアログ・タブの画面の外枠** | 外枠は根の画面にだけ描く。ダイアログは根の画面の上に重なり、タブは根の画面の中身に入る（選択中は根の画面とダイアログ・タブの両方で決める） |
 | **`TMPDIR` が git の作業ツリーの中を指すとき** | 基準の時点を取り出した一時ディレクトリが別の git の作業ツリーの中にあると、spec-loop の重ね方がその index を読む。既定の一時ディレクトリでは起きない |
 """
 
@@ -181,6 +193,11 @@ CHOOSER_HEADING = "遷移の分岐（モックの操作の補助。実際の画�
 FAILURE_COLUMN = "エラーメッセージ"
 FAILURE_HEADING = " の遷移と失敗"  # 欄の見出し（項目名の後ろ）
 FAILURE_PREFIX = "失敗（画面は移らない）: "  # 欄の失敗の選びの前置き
+# 外枠（#1810）。設定の行の名前と読み方は検査と同じもの（check-screens.py の FRAME_KEYS・frame_setting・frame_menu）
+FRAME_SIDE_LABEL = "外枠"  # 外枠の nav の aria-label
+FRAME_MERGED_MARK = " ▾"  # まとめた部品のラベル（見せる項目の値）の後ろ
+FRAME_MISSING_NOTE = "この画面に無い外枠の項目（外枠はどの画面にも同じ項目を出す）"  # 欠けた位置の印の title
+FRAME_PRODUCT_NOTE = "外部の製品の画面: "  # 製品の画面の見出しの横の注記の前置き（続けて製品名）
 
 GIT_LOCATION = ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE")
 
@@ -532,6 +549,40 @@ def failures_of(items: list[dict[str, str]], checker) -> dict[str, dict[str, obj
     return out
 
 
+def frame_of(checker, whole) -> dict:
+    """外枠の設定（#1810）。読み方は検査（`check-screens.py` の `frame_setting`）と同じで、決まりに反すれば Refused（1。黙って外枠なしに落とさない）。"""
+    frame, problems = checker.frame_setting(whole)
+    if problems:
+        raise Refused("外枠の設定が決まりに反する（references/mock.md の「外枠（#1810）」）:\n" + "\n".join(f"  {p}" for p in problems))
+    return frame
+
+
+def frame_data(frame: dict, data: dict, sharer: Sharer) -> dict:
+    """埋め込む外枠の設定（#1810）。メニューの並びは検査と同じ `frame_menu` で、`D-` を外した後の表から作る（描き方が引く項目名と揃える）。"""
+    out: dict[str, object] = {"sideLabel": FRAME_SIDE_LABEL, "mergedMark": FRAME_MERGED_MARK, "missingNote": FRAME_MISSING_NOTE,
+                              "productNote": FRAME_PRODUCT_NOTE}
+    if screens_check.FRAME_KEY in frame:
+        menu = screens_check.frame_menu(cleaned(frame, sharer), data["screens"], data["items"])  # 設定も表と同じく D- を外してから並べる
+        out["menu"] = [{"group": group, "names": names} for group, names in menu.items()]
+    for key, name in ((screens_check.FRAME_MERGE_KEY, "merge"), (screens_check.FRAME_BOTTOM_KEY, "bottom"),
+                      (screens_check.PRIMARY_KEY, "primary"), (screens_check.CARD_KEY, "card"), (screens_check.SELECTED_KEY, "selected"),
+                      (screens_check.PRODUCT_KEY, "product")):
+        if key in frame:
+            out[name] = cleaned(frame[key], sharer)  # 設定のどの値からも内部の層の番号を外す（表のセルと同じ）
+    return out
+
+
+def cleaned(value: object, sharer: Sharer) -> object:
+    """設定の値（文字列・その並び・組・対応）の全部の文字列から `D-` を外す（#1810）。"""
+    if isinstance(value, str):
+        return sharer.clean(value)
+    if isinstance(value, dict):
+        return {sharer.clean(key): cleaned(item, sharer) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [cleaned(item, sharer) for item in value]
+    return value
+
+
 def shown_row(name: str, row: dict[str, str], sharer: Sharer, added: dict[str, list[str]] | None = None) -> dict[str, str]:
     """埋め込む列だけ（`added` はデザインシステムで描く案件の `部品` の列。#1614）。"""
     return {column: sharer.clean(row.get(column, "")) for column in SHOWN[name] + (added or {}).get(name, []) if column in row}
@@ -688,6 +739,7 @@ def build(docs: Path, upto: int | None, spec_loop: Path, spec_loop_version: str,
     kit = read_kit(checker, whole)
     # 説明を閉じて始めるか（#1807）——値が違えば 1（書かない）。描画キットの後に読む（検査も読めないデザインシステムで先に 4 で止まる）
     closed = explain_closed(checker, whole)
+    frame = frame_of(checker, whole)  # 外枠（#1810）——形が違えば 1（書かない）。置かない案件は前と同じバイト
     added = {"items": [screens_check.COMPONENT_COLUMN]} if kit else None
 
     sharer = Sharer(checker.qa)
@@ -808,6 +860,8 @@ def build(docs: Path, upto: int | None, spec_loop: Path, spec_loop_version: str,
     failures = failures_of(data["items"], checker)  # 失敗の分岐（#1815）——持つ案件だけ埋め込む。持たない案件は前と同じバイト
     if failures:
         data["failures"] = {"heading": FAILURE_HEADING, "prefix": FAILURE_PREFIX, "items": failures}
+    if frame:
+        data["frame"] = frame_data(frame, data, sharer)
     return out_dir, render_html(number, data, renderers, kit, closed), warnings
 
 
@@ -1742,6 +1796,185 @@ FAILURE_STYLE = ("#stage .mock-error { margin: 4px 0; padding: 4px 8px; border: 
                  "#stage .mock-error[data-undecided] { border-style: dashed; }")
 
 
+# 外枠（#1810）。汎用の描き方（`APP`）は変えずに、根の画面を描くたびに、外枠のまとまりの項目を左の外枠（サイドメニュー）に並べ替え、主ボタン・中央のカード・
+# 製品の画面の注記を当てる——`APP` を変えないので、設定を置かない案件のモックは前と同じバイトのまま。`APP` と見本・失敗・描画キットの描き方の後ろに置き（それらが描き終えた画面を並べ替える——見本の中身の箱も外枠の右に入る）、置いた時点の画面と、`#stage` に足された要素を描くたびに当てる
+FRAME_APP = r"""
+(function () {
+  "use strict";
+  var DATA = JSON.parse(document.getElementById("screen-spec-data").textContent);
+  var R = DATA.frame;
+  var stage = document.getElementById("stage");
+  var items = {}, byTrigger = {};
+  DATA.items.forEach(function (it) { items[it["番号"]] = it; });
+  DATA.transitions.forEach(function (t) { (byTrigger[t["きっかけ"]] = byTrigger[t["きっかけ"]] || []).push(t); });
+  var shows = {}, pressed = {};  // まとめた組: 見せる項目名 → 押す項目名・押す項目名 → 見せる項目名
+  (R.merge || []).forEach(function (p) { shows[p[0]] = p[1]; pressed[p[1]] = p[0]; });
+  function has(list, value) { return !!list && list.indexOf(value) >= 0; }
+  function own(map, key) { return !!map && Object.prototype.hasOwnProperty.call(map, key); }
+  function trim(value) { return (value || "").trim(); }
+  function el(tag, attrs, text) {
+    var node = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) { if (k === "class") node.className = attrs[k]; else node.setAttribute(k, attrs[k]); });
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+  function find(screen, group, name) {  // その画面の、そのまとまりのその名前の項目（表の順で最初の 1 つ）
+    for (var i = 0; i < DATA.items.length; i++) {
+      var it = DATA.items[i];
+      if (trim(it["画面ID"]) === screen && trim(it["まとまり"]) === group && trim(it["項目名"]) === name) return it;
+    }
+    return null;
+  }
+  function nodeOf(holder, no) {  // 項目を描いた要素——入力・表示は行ごと、一覧は包みごと
+    var node = holder.querySelector("[data-list=\"" + CSS.escape(no) + "\"], [data-item=\"" + CSS.escape(no) + "\"]");
+    if (!node) return null;
+    var row = node.closest("[data-field]");
+    return row && holder.contains(row) ? row : node;
+  }
+  function clickable(node, no) {
+    return node.getAttribute("data-item") === no ? node : (node.querySelector("[data-item=\"" + CSS.escape(no) + "\"]") || node);
+  }
+  function move(slot, holder, no) {  // 項目と、その印・注記を枠に移す
+    var node = nodeOf(holder, no);
+    if (!node) return null;
+    slot.appendChild(node);
+    var notes = holder.querySelector("[data-notes=\"" + CSS.escape(no) + "\"]");
+    if (notes) slot.appendChild(notes);
+    return node;
+  }
+  function select(node, no, targets) {  // 項目を きっかけ にする遷移の 遷移先 が、いまの画面（と対応で決めた画面）なら選択中
+    var hit = (byTrigger[no] || []).some(function (t) { return has(targets, t["遷移先"]); });
+    if (!hit) return;
+    var target = node.querySelector("[data-trigger=\"" + CSS.escape(no) + "\"]") || clickable(node, no);   // 入力の項目は隣の遷移の印
+    target.classList.add("frame-selected");
+    target.setAttribute("aria-current", "page");
+  }
+  function frame(holder, root, current) {
+    var targets = [current, root];
+    [current, root].forEach(function (k) { if (own(R.selected, k)) targets.push(R.selected[k]); });
+    var side = el("nav", {"class": "frame-side", "data-frame-side": "", "aria-label": R.sideLabel});
+    var bottom = el("div", {"class": "frame-bottom"});
+    R.menu.forEach(function (g) {
+      var box = el("div", {"class": "frame-group", "data-frame-group": g.group});
+      g.names.forEach(function (name) {
+        if (own(pressed, name) && has(g.names, pressed[name])) return;  // まとめた組の押す項目は、見せる項目の枠に描く
+        var slot = el("div", {"class": "frame-slot", "data-frame-slot": name});
+        var it = find(root, g.group, name);
+        var other = own(shows, name) && has(g.names, shows[name]) ? find(root, g.group, shows[name]) : null;
+        var drawn = null;
+        if (other) {
+          drawn = move(slot, holder, other["番号"]);
+          if (drawn && it) {  // 押す項目を、見せる項目の値に ▾ を付けたラベルで描く（押すと押す項目の遷移へ）。片方しか無い画面は在るほうをそのまま
+            var trig = drawn.querySelector("[data-trigger=\"" + CSS.escape(other["番号"]) + "\"]");   // 入力の項目は隣の印で遷移する
+            var target = trig || clickable(drawn, other["番号"]);
+          }
+          if (drawn && it && target.tagName === "INPUT") {  // 遷移の印の無い入力は 1 つの部品にできない——まとめずに 2 項目をそのまま描く
+            var both = nodeOf(holder, it["番号"]);
+            if (both) slot.insertBefore(both, drawn);
+          } else if (drawn && it) {
+            if (trig) Array.prototype.slice.call(drawn.querySelectorAll("input[data-item=\"" + CSS.escape(other["番号"]) + "\"]")).forEach(function (n) { n.parentNode.removeChild(n); });
+            var shown = nodeOf(holder, it["番号"]);
+            var value = shown ? clickable(shown, it["番号"]) : null;   // 見本の値を当てた後なら、その値をラベルにする
+            target.textContent = (value && value.hasAttribute("data-sample") ? (value.tagName === "INPUT" ? value.value : value.textContent)
+                                  : (it["例"] || it["中身"] || it["項目名"])) + R.mergedMark;
+            target.setAttribute("data-frame-merged", it["番号"]);
+            target.setAttribute("title", other["項目名"]);
+            if (shown) shown.parentNode.removeChild(shown);
+            var notes = holder.querySelector("[data-notes=\"" + CSS.escape(it["番号"]) + "\"]");
+            if (notes) slot.appendChild(notes);
+          }
+          if (drawn) select(drawn, other["番号"], targets);
+        }
+        if (!drawn && it) {
+          drawn = move(slot, holder, it["番号"]);
+          if (drawn) select(drawn, it["番号"], targets);
+        }
+        if (!drawn) {  // 欠けた項目——位置を保つ印（ほかの項目の位置を動かさない）
+          slot.setAttribute("data-frame-missing", "");
+          slot.appendChild(el("span", {"class": "frame-missing", "title": R.missingNote}, name));
+        }
+        (has(R.bottom, name) ? bottom : box).appendChild(slot);
+      });
+      if (box.firstChild) side.appendChild(box);
+    });
+    if (bottom.firstChild) side.appendChild(bottom);
+    var groups = R.menu.map(function (g) { return g.group; });
+    Array.prototype.slice.call(holder.querySelectorAll(":scope > fieldset[data-group]")).forEach(function (f) {
+      if (has(groups, f.getAttribute("data-group")) && !f.querySelector(":scope > :not(legend)")) f.parentNode.removeChild(f);
+    });
+    var head = holder.querySelector(":scope > .screen-head");
+    var layout = el("div", {"class": "frame-layout"});
+    var main = el("div", {"class": "frame-main"});
+    Array.prototype.slice.call(holder.childNodes).forEach(function (n) { if (n !== head) main.appendChild(n); });
+    layout.appendChild(side);
+    layout.appendChild(main);
+    holder.appendChild(layout);
+    holder.classList.add("frame-on");
+  }
+  function card(holder) {  // 外枠を描かずに、見出しの下を中央のカードに
+    var head = holder.querySelector(":scope > .screen-head");
+    var box = el("div", {"class": "frame-card", "data-frame-card": ""});
+    Array.prototype.slice.call(holder.childNodes).forEach(function (n) { if (n !== head) box.appendChild(n); });
+    holder.appendChild(box);
+  }
+  function decorate() {  // 製品の画面の注記（見出しの横）と主ボタン——ダイアログ・タブの画面にも当てる
+    var heads = stage.querySelectorAll("h1[data-role=\"screen-name\"][data-screen]");
+    for (var i = 0; i < heads.length; i++) {
+      var id = heads[i].getAttribute("data-screen");
+      var next = heads[i].nextElementSibling;
+      var inner = heads[i].closest(".frame-main, .frame-card");   // タブの画面の見出しは中身の中——注記は根の画面の見出しの末尾に出す
+      var top = inner ? inner.closest("[data-screen-root]").querySelector(":scope > .screen-head") : null;
+      if (!own(R.product, id)) continue;
+      if (top) {
+        if (!top.querySelector("[data-product-note=\"" + CSS.escape(id) + "\"]")) top.appendChild(el("span", {"class": "product-note", "data-product-note": id}, R.productNote + R.product[id]));
+      } else if (!(next && next.hasAttribute("data-product-note"))) {
+        heads[i].parentNode.insertBefore(el("span", {"class": "product-note", "data-product-note": id}, R.productNote + R.product[id]), next);
+      }
+    }
+    if (!R.primary) return;
+    var buttons = stage.querySelectorAll("[data-role=\"button\"][data-item]");
+    for (var j = 0; j < buttons.length; j++) {
+      var it = items[buttons[j].getAttribute("data-item")];
+      if (it && has(R.primary, trim(it["項目名"]))) buttons[j].classList.add("frame-primary");
+    }
+  }
+  function draw() {
+    var holder = stage.querySelector(":scope > [data-screen-root]");
+    if (holder && !holder.hasAttribute("data-frame-done")) {
+      holder.setAttribute("data-frame-done", "");
+      var root = holder.getAttribute("data-screen-root");
+      if (has(R.card, root)) card(holder);
+      else if (R.menu) frame(holder, root, stage.getAttribute("data-current-screen"));
+    }
+    decorate();   // 並べ替えの後——タブの見出しが中身に入った後で注記の置き場所を決める
+  }
+  // 汎用の描き方の後ろに置く——見本・失敗・描画キットの描き方（先に作った MutationObserver）が先に走り、外枠はその後の画面を並べ替える
+  new MutationObserver(draw).observe(stage, {childList: true, subtree: true});
+  draw();
+})();
+"""
+
+# 外枠の設定を置いた案件だけ足す CSS（#1810）。外枠を描く画面は見出しの高さを揃える（外枠の位置をどの画面でも同じにする）。
+# 主ボタンの塗りは、遷移の無いボタンと描画キットで描いた部品（`.ds-part`）には当てない
+FRAME_STYLE = ("#stage .frame-on > .screen-head { flex-wrap: nowrap; white-space: nowrap; height: 40px; overflow-x: auto; overflow-y: hidden; }\n"
+               "#stage .frame-layout { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 16px; }\n"
+               "#stage .frame-side { display: flex; flex-direction: column; gap: 4px; min-height: 320px; padding: 8px; background: #f0f2f5; border-radius: 4px; }\n"
+               "#stage .frame-group, #stage .frame-bottom { display: flex; flex-direction: column; gap: 2px; }\n"
+               "#stage .frame-bottom { margin-top: auto; padding-top: 8px; border-top: 1px solid var(--line); }\n"
+               "#stage .frame-slot > button.mock-button { display: block; width: 100%; margin: 0; text-align: left; }\n"
+               "#stage .frame-slot > .field { grid-template-columns: 1fr; margin: 0; }\n"
+               "#stage .frame-slot > .field > .label { display: none; }\n"
+               "#stage .frame-selected { background: #dde8f8 !important; border-color: var(--accent) !important; font-weight: bold; }\n"
+               "#stage .frame-slot button.mock-button.frame-selected.frame-primary { background: #dde8f8 !important; color: inherit !important; }\n"
+               "#stage .frame-missing { display: block; padding: 2px 8px; border: 1px dashed var(--off); border-radius: 4px; color: var(--off); font-size: 12px; }\n"
+               "#stage .frame-card { max-width: 420px; margin: 24px auto; padding: 16px 24px; background: #fff; border: 1px solid var(--line); "
+               "border-radius: 8px; box-shadow: 0 2px 12px rgba(0,0,0,.12); }\n"
+               "#stage button.mock-button.frame-primary:not(.no-transition):not(.ds-part) { background: var(--accent) !important; color: #fff !important; }\n"
+               "#stage .product-note { font-size: 11px; padding: 0 6px; border-radius: 4px; background: #f3eefb; color: #4a2d7a; border: 1px solid #b9a3dc; }\n"
+               "html.view-app #stage .product-note { display: none; }\n"
+               "@media (max-width: 700px) { #stage .frame-layout { grid-template-columns: 1fr; } }")
+
+
 def render_html(number: int, data: dict, renderers: dict[str, str], kit: Kit | None = None,
                 closed: bool = False) -> str:
     provenance = data["provenance"]
@@ -1764,6 +1997,9 @@ def render_html(number: int, data: dict, renderers: dict[str, str], kit: Kit | N
     failures = "failures" in data  # 失敗の分岐を持つ案件（#1815）。持たない案件は前と同じバイト
     failure_style = f'\n<style id="screen-spec-failures">{FAILURE_STYLE}</style>' if failures else ""
     failure_script = f"<script>{FAILURE_APP}</script>\n" if failures else ""
+    framed = "frame" in data  # 外枠の設定を置いた案件（#1810）。置かない案件は前と同じバイト
+    frame_style = f'\n<style id="screen-spec-frame">{FRAME_STYLE}</style>' if framed else ""
+    frame_script = f"<script>{FRAME_APP}</script>\n" if framed else ""
     footer = "".join(f"<dt>{html.escape(k)}</dt><dd>{html.escape(v)}</dd>" for k, v in provenance.items())
     # 描き方のファイルは 1 つずつ別の <script> に置く——構文の誤りが、ほかのファイルを巻き込まない
     blocks = ["<script>window.screenSpecRenderers = {};</script>"]
@@ -1781,7 +2017,7 @@ def render_html(number: int, data: dict, renderers: dict[str, str], kit: Kit | N
 <title>画面モック v{number}</title>
 {meta}
 <script>{VIEW_SCRIPT}</script>
-<style>{STYLE}</style>{kit_style}{sample_style}{failure_style}
+<style>{STYLE}</style>{kit_style}{sample_style}{failure_style}{frame_style}
 </head>
 <body{body_class}>
 <header class="bar"><span>画面モック（画面の表から生成した参考資料。受入基準ではない）。{html.escape(note)}</span><label>画面 <select id="screen-picker" aria-label="画面"></select></label><button type="button" id="explain-toggle" class="bar-button" aria-controls="explain">{toggle}</button><a id="app-view-link" href="?{APP_VIEW}" target="_blank" rel="noopener">画面だけを新しいタブで開く</a></header>
@@ -1793,7 +2029,7 @@ def render_html(number: int, data: dict, renderers: dict[str, str], kit: Kit | N
 <section id="chooser-panel" aria-label="遷移の分岐" hidden><div class="chooser-head"><strong>{html.escape(CHOOSER_HEADING)}</strong><button type="button" id="chooser-close">閉じる</button></div><div id="chooser-body"></div></section>
 <script type="application/json" id="screen-spec-data">{json_for_script(data)}</script>
 {renderer_script}
-{kit_script}{sample_script}{failure_script}<script>{APP}</script>
+{kit_script}{sample_script}{failure_script}<script>{APP}</script>{frame_script}
 </body>
 </html>
 """
