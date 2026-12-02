@@ -101,12 +101,12 @@ MkDocs の本物の `mkdocs build` でのサイトのモックの振る舞い（
 
 | 項目 | 書くもの |
 | --- | --- |
-| 旧 | （実装の後に書く——周の base `7c81d91852cd054222531ed44cbe51baffc548e4`。main を取り込んだら当て直す） |
-| 新 | （差分テストを回した成果物の SHA） |
-| 入力の出どころ | （回した後に書く） |
-| 正規化した項目 | （回した後に書く） |
-| 結果 | （回した後に書く） |
-| 回した場所 | （回した後に書く） |
+| 旧 | 周の base `7c81d91852cd054222531ed44cbe51baffc548e4` の木（`git archive` で `plugins/screen-spec`・`plugins/spec-loop`・`plugins/design-system`・`scripts` をリポジトリの外に取り出した） |
+| 新 | `5122c6d0`（実装のコミット。同じく `git archive` で取り出した木） |
+| 入力の出どころ | 旧の木の `scripts/test-build-mock.py` の `CASES` のうち本体を書き換える `pathcol` を除く全部（デザインシステムを名指す試料を含む）・空の見本のディレクトリ（`docs/screen-spec/samples/` と根の直下）・旧の木の `test-build-mock-design.py` の足場で作ったガイドを名指す案件と名指さない案件。CLI 50 件と MkDocs のフックの経路（`build` に `link` を渡して呼ぶ）33 件の計 83 件（フックの 13 件は旧・新とも同じ形で止まる試料）。終了コード・標準出力・標準エラー・書いたファイル（フックは返した HTML と警告）を比べた |
+| 正規化した項目 | プラグインの根の絶対パス（旧・新の置き場所が違う）→ `<PLUGINS>`、`screen-spec <版>`・`spec-loop <版>` の印（版を上げる決まりで周ごとに変わる）→ `<版>`、`--spec-loop` の写しの場所 → `<ALT>` |
+| 結果 | 差分 0 件。陽性対照（新の写しで見本が無くても見本の CSS を置く 1 行の変異）では 49 件の差分が出た |
+| 回した場所 | 手元の macOS（リポジトリの外の scratchpad。道具は scratchpad の `diff1814/tool/difftest.py`） |
 
 ### 承認済みの変更の一覧
 
