@@ -85,6 +85,11 @@ main への push で GitHub Actions がサイトを作り直すが、触るの�
 - 1 パス目の指摘対応の起点: `fa22f46c38fca0f21e9a7344beaefe39c050cb73`（1 パス目の 2 つの関門に渡した HEAD）
 - 関門 1 パス目: Verifier（sonnet・`dev-loop:dev-loop-verifier`。報告 `…/scratchpad/gate-1805-verifier-1.md`）**反証 0 件**。`/code-review high`（報告 `…/scratchpad/gate-1805-review-1.md`。
   起動の直後に受入基準の受け渡し（`prompts/review-handoff.md`）を SendMessage で送った——起動の引数には base しか渡していなかった）**指摘 4 件**（直す 1・残課題 2・計画の記述 1）。手順 4 への差し戻しなし
+- 割り目（2 パス目の前）: AskUserQuestion で利用者が「ここで割る」を選んだ（2026-12-02）
+- **再開点**: 1 パス目の指摘対応は済み（終点 `e1cd318d77bc6fce2ecf8962893260b250e3fd07`。起点 `fa22f46c…` からの差分は 0 行ではない）。
+  **残っているのは 2 つ**——(1) 手順 5 の Verifier の当て直し（2 パス目。base `3aa45d1f…` を渡し、指摘対応の差分 `fa22f46c..e1cd318d` を名指す）、
+  (2) 手順 6 の `/code-review` 2 パス目（受入基準の受け渡しを起動の文面に入れる——1 パス目は起動の後に SendMessage で送った）。
+  2 パス目の指摘対応を始める前に、その直前の HEAD を狭いパスの起点としてここに書く
 - 1 パス目の指摘対応: CR1-1 を直した（`cleanup_problems` も既定に戻した子で起こし、無視の下の検査に足した）。CR1-3 は計画の「根因」を確かめた事実で書き直した
 
 ### 交絡
@@ -98,6 +103,8 @@ main への push で GitHub Actions がサイトを作り直すが、触るの�
 
 ```dev-loop-gates
 周の base: 3aa45d1f77269689b87aff5404010606f6ce712c
+関門: Verifier 1 fa22f46c38fca0f21e9a7344beaefe39c050cb73 反証=0
+関門: /code-review 1 fa22f46c38fca0f21e9a7344beaefe39c050cb73 指摘=4
 ```
 
 ## 既知の限界・決着済みの論点
