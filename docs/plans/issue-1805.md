@@ -91,7 +91,9 @@ main への push で GitHub Actions がサイトを作り直すが、触るの�
   (2) 手順 6 の `/code-review` 2 パス目（受入基準の受け渡しを起動の文面に入れる——1 パス目は起動の後に SendMessage で送った）。
   2 パス目の指摘対応を始める前に、その直前の HEAD を狭いパスの起点としてここに書く
 - 2 パス目（2026-12-02 に `/clear` 後の再開で起動）: Verifier（sonnet・`dev-loop:dev-loop-verifier`。報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup--claude-worktrees-issue-1805/1884a601-03d0-4e01-940c-bb69ae36d45b/scratchpad/gate-1805-verifier-2-20261202T044110Z.md`）・
-  `/code-review high`（報告 同じ scratchpad の `gate-1805-code-review-2-20261202T044110Z.md`。受入基準の受け渡しを起動の引数に入れた）——結果待ち
+  `/code-review high`（報告 同じ scratchpad の `gate-1805-code-review-2-20261202T044110Z.md`。受入基準の受け渡しを起動の引数に入れた）。
+  結果: Verifier **反証 0 件**。`/code-review` **指摘 3 件**（CR2-1 直す・CR2-2 / CR2-3 残課題。採否の表（2 パス目））
+- 2 パス目の指摘対応の起点（狭いパスの起点）: `e25681f6`（指摘対応に入る直前の HEAD）
 - 1 パス目の指摘対応: CR1-1 を直した（`cleanup_problems` も既定に戻した子で起こし、無視の下の検査に足した）。CR1-3 は計画の「根因」を確かめた事実で書き直した
 
 ### 交絡
