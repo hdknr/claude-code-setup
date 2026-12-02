@@ -31,6 +31,10 @@ usage: python3 build-mock.py <docs ディレクトリ> [--upto <n>] [--since <�
 - **画面本体と説明を分けて見る**（#1807）: 道具の帯に「説明を閉じる／開く」のボタンと、いまの画面を `?view=app` で新しいタブに開くリンクを置く。
   説明を閉じる既定は `settings.csv` の `説明の既定`（`開く`・`閉じる`。無ければ開く）。遷移の分岐の選びは `#stage` の外の欄に出し、
   `#stage` の `data-current-screen` にいまの画面の ID を持たせる。
+- **見本のデータ**（#1814）: `<docs>/screen-spec/samples/` か `<docs の親>/screen-spec/samples/`（版の外。探す順と両方に在れば止めることは描き方の差し替えと同じ）の
+  `<一覧の項目の番号>.csv`（一覧の行。1 列目が行の名前）・`<画面ID>.csv`（画面の中身——`項目,値` なら項目の値、ほかの見出しなら表）・
+  `<画面ID>--<一覧の項目の番号>--<行の名前>.csv`（その一覧で押した行ごとの中身）を埋め込み、一覧に複数の行を描いて押した行で行き先の中身を出し分ける。
+  見本で描いたところに注記 `SAMPLE_NOTE` を出し、何で作ったかの印に見本のディレクトリのコミットを足す。見本を置かない案件のモックは前と同じバイト。
 - 標準ライブラリだけを使う。
 
 終了コード:
@@ -38,8 +42,8 @@ usage: python3 build-mock.py <docs ディレクトリ> [--upto <n>] [--since <�
 - 0: 書いた
 - 1: 決まりに反する——重ね合わせ（基準の時点の重ね合わせを含む）が spec-loop の決まりに反する・3 つの表が揃っていない・見出し行が決まりと違う
   （外部の profile・デザインシステムを名指した案件は、それらが足しうる列を後ろに受け付ける——`check-screens.py` の `header_accepts`。#1606）・描き方のファイルが版の中に在る・
-  `settings.csv` の `説明の既定` が `開く`・`閉じる` のほか、か行が 2 つ以上（#1807。読み方は `check-screens.py` の `explain_setting`）。書かない
-- 2: 判定していない——引数の誤り・`docs` が無い・`--upto` の版が無い・`--since` を解決できない（git の外・その時点に `docs` が無い）・読めない・書けない・想定外の例外
+  描き方のファイルか見本のデータのディレクトリが `docs/` の下と根の直下の両方に在る・`settings.csv` の `説明の既定` が `開く`・`閉じる` のほか、か行が 2 つ以上（#1807。読み方は `check-screens.py` の `explain_setting`）。書かない
+- 2: 判定していない——引数の誤り・`docs` が無い・`--upto` の版が無い・`--since` を解決できない（git の外・その時点に `docs` が無い）・読めない（見本のデータが UTF-8 でないときも）・書けない・想定外の例外
 - 4: 検査の前に止めた——spec-loop が見つからない・spec-loop の版が読めない・対応の範囲の外（`check-screens.py` と同じ）・
   名指したデザインシステムの描画キットを読めない（clone・タグ・層 `部品`・`参照`・行・ファイル・UTF-8・外を読む書き方・設定の行の形。#1614）。書かない
 
@@ -64,6 +68,8 @@ usage: python3 build-mock.py <docs ディレクトリ> [--upto <n>] [--since <�
 - 埋め込む Q&A は共有の層の行の許可した列だけ（内部の層の行を埋め込まない）
 - 説明を閉じると `#explain`・`#provenance`・`#agenda`・`#removed` を隠して `#stage` を幅いっぱいにし、`説明の既定` が `閉じる` なら閉じて始める。ほかの値・行が 2 つ以上（値のある行があれば空の行も数える）なら 1 で止めて書かない
 - `?view=app`（印は `<head>` で付ける）は道具の帯・会の進め方・消したもの・説明・何で作ったか・画面の見出しの ID と種別・未回答と差分の印とその入れ物を隠し、`#message`・描き方の失敗の表示・遷移の分岐の欄は出す。画面だけで開くリンクは描き直すたびにいまの画面を指す
+- 見本のデータは版の外の置き場所からだけ読み、どのセル（見出し・行の名前を含む）からも `D-` の番号を外して埋め込む。名前・見出し・指す項目と行が決まりに合わないファイルは警告して読まない（止めない）。見本の無い案件には見本の JSON・JS・CSS・印を足さない（前と同じバイト）
+- 見本の一覧の行を押すと、表の `例` の行を押したときと同じ遷移で動き、押した行を覚えて行き先の画面（タブ・ダイアログを含む）の中身をその行の見本にし、見出しに行の名前を出す。見本で描いたところには注記を出し、`?view=app` では隠す
 - 遷移の分岐の選びは `#stage` の外の 1 つの欄に出し（`#stage` の中に出さない）、開くと最初の選びにフォーカスを移し、描き直し・きっかけを押す（前の選びを残さない）・行き先が表に無い選び・「閉じる」・Escape で閉じる（「閉じる」・Escape はフォーカスを持てるきっかけ——ボタンと「→」——にフォーカスを戻す）。`#stage` の `data-current-screen` は描き直すたびにいまの画面の ID（ダイアログならダイアログの ID）
 
 **守らないもの**:
@@ -80,11 +86,15 @@ usage: python3 build-mock.py <docs ディレクトリ> [--upto <n>] [--since <�
 | **描画キットの中身**（部品の描き方・トークンの値） | design-system の生成器が作り、`--check` とタグの前の確かめが見る。ここは名指したタグの時点のバイトを、閉じる並びだけ崩して埋め込む。字句では `KIT_EXTERNAL` の書き方だけを見る（CSS のエスケープ・実行のときに組み立てる URL は字句で見ない）——それらは CSP（`KIT_CSP`）がブラウザで止める。CSP を守らないブラウザでの読み込みは守らない |
 | **描画キットのモード** | 既定のモードで描く（`data-ds-mode` を付けない） |
 | **フォントのファイル** | 埋め込まない。トークンの `fontFamily` の名前で、見る PC にあるフォントで描く |
+| **版の中に置いた見本のデータ**（`docs/v<k>/screen-spec/samples/` など） | 置き場所の名前で見る。版の中では読まないので見本は描かれないが、止めない（描き方の `renderers` と違い、版の中の名前を予約していない） |
+| **見本のデータの中身**（列が表と食い違う・値が仕様と違う） | 見本は架空で仕様ではない。表の検査（`check-screens.py`）も見本を読まない。注記で仕様ではないことを示すところまで |
+| **見本で描いた値と `ctx.value`** | 描き方の差し替えの `ctx.value` は表の `例` かモックの中で覚えた値を返し、見本の値を返さない（見本は描いた後に当てる） |
 | **`TMPDIR` が git の作業ツリーの中を指すとき** | 基準の時点を取り出した一時ディレクトリが別の git の作業ツリーの中にあると、spec-loop の重ね方がその index を読む。既定の一時ディレクトリでは起きない |
 """
 
 from __future__ import annotations
 
+import csv
 import html
 import importlib.util
 import io
@@ -96,6 +106,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import unicodedata
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -108,6 +119,12 @@ OUT_NAME = "index.html"
 RENDERERS = "screen-spec/renderers"  # リポジトリの直下（版の外）。`docs/` の下（`<docs>/screen-spec/renderers`。版のディレクトリ `docs/v<n>/` の外）にも置ける（#1542）
 RENDERER_SUFFIX = ".js"
 FORBIDDEN_DIR = "renderers"  # 版のディレクトリの下に在れば止める
+# 見本のデータ（#1814）。置き場所は描き方の差し替えと同じく版の外で、`<docs>/screen-spec/samples` を根の直下より先に探す
+SAMPLES = "screen-spec/samples"
+SAMPLE_SUFFIX = ".csv"
+SAMPLE_KEY_SEPARATOR = "--"  # `<画面ID>--<一覧の項目の番号>--<行の名前>`
+SAMPLE_VALUES_HEADER = ["項目", "値"]  # この見出しの画面の見本は、項目の値（ほかの見出しは中身の表）
+SAMPLE_NOTE = "見本（架空。列は仕様ではない）"
 # 埋め込む列（共有の層の列）。ここに無い列（profile の列のうち開発者が決めるもの——パスなど）は埋め込まない
 SHOWN = {
     "screens": ["画面ID", "画面名", "種別", "親画面", "主たる利用者", "ステータス", "参考資料", "目的と背景", "できること",
@@ -308,6 +325,98 @@ def read_renderers(directory: Path, screens: dict) -> tuple[dict[str, str], list
             raise screens_check.Unreadable(f"{path}: 読めない（{e}）") from None
         used.append(path)
     return embedded, used, warnings
+
+
+def sample_dir_of(docs: Path) -> Path:
+    """見本のデータのディレクトリ（#1814）。描き方の差し替え（`renderer_dir_of`）と同じ決め方——`<docs>/screen-spec/samples` を根の直下より先に探し、
+    **両方に在れば `Refused`**。どちらにも無ければ根の直下（無いのだから読まれない）。"""
+    inside, root = docs / SAMPLES, docs.resolve().parent / SAMPLES
+    found = [d for d in (inside, root) if d.exists() or d.is_symlink()]
+    if len(found) > 1:  # 描き方の `== 2` と字面を分ける（test-build-mock.py の変異がその行を 1 回だけ名指す）
+        raise Refused(f"見本のデータのディレクトリが 2 つある（どちらを正とするか決められない。片方を消す——references/mock.md）:\n  {inside.as_posix()}\n  {root.as_posix()}")
+    return found[0] if found else root
+
+
+def nfc(text: str) -> str:
+    """行の名前を比べる形（macOS のファイル名は NFD でありうる）。"""
+    return unicodedata.normalize("NFC", text)
+
+
+def read_samples(directory: Path, screens: dict, items: dict, sharer: Sharer) -> tuple[dict | None, list[Path], list[str]]:
+    """見本のデータ（#1814）を読む。(埋め込む形——無ければ None, 読んだファイル, 警告)。読めない（UTF-8 でない）なら `Unreadable`（2）。
+    名前が表に無い画面・一覧を指す・形が違う・見出しが無い・`.csv` でない・`項目,値` の行が画面に無い項目を指す・行の見本が一覧の見本に無い行を指すものは警告して読まない。
+    どのセル（見出し・行の名前を含む）からも `D-` を外し、NFC にそろえる。"""
+    if not directory.is_dir():
+        return None, [], []
+    lists_of = {no for no, it in items.items() if it.get("種類") == LIST}
+    lists: dict[str, dict] = {}
+    screens_out: dict[str, dict] = {}
+    by_row: list[tuple[Path, str, str, str, dict]] = []  # (ファイル, 画面, 一覧, 行の名前, 中身)——一覧の見本を読んだ後に照らす
+    used: list[Path] = []
+    warnings: list[str] = []
+
+    def cell(value: str) -> str:
+        return nfc(sharer.clean(value.strip()))
+
+    for path in sorted(directory.iterdir()):
+        if not path.is_file() or path.name.startswith("."):
+            continue
+        if not path.name.endswith(SAMPLE_SUFFIX):
+            warnings.append(f"{path}: 見本のデータ（<名前>{SAMPLE_SUFFIX}）でないので読まない")
+            continue
+        try:
+            text = path.read_text(encoding="utf-8-sig")
+        except (OSError, UnicodeDecodeError) as e:
+            raise screens_check.Unreadable(f"{path}: 読めない（{e}）") from None
+        rows = [r for r in csv.reader(io.StringIO(text)) if any(c.strip() for c in r)]
+        if not rows:
+            warnings.append(f"{path}: 見出しの行が無いので読まない")
+            continue
+        header = [cell(c) for c in rows[0]]
+        body = [[cell(c) for c in r][:len(header)] + [""] * max(0, len(header) - len(r)) for r in rows[1:]]
+        parts = nfc(path.name[:-len(SAMPLE_SUFFIX)]).split(SAMPLE_KEY_SEPARATOR, 2)
+        if len(parts) == 1 and parts[0] in lists_of and parts[0] not in screens:
+            lists[parts[0]] = {"columns": header, "rows": body}
+            used.append(path)
+            continue
+        if len(parts) not in (1, 3) or parts[0] not in screens:
+            warnings.append(f"{path}: 名前が <画面ID>{SAMPLE_SUFFIX}・<一覧の項目の番号>{SAMPLE_SUFFIX}・"
+                            f"<画面ID>{SAMPLE_KEY_SEPARATOR}<一覧の項目の番号>{SAMPLE_KEY_SEPARATOR}<行の名前>{SAMPLE_SUFFIX} のどれでもない"
+                            "（表に無い画面・一覧でない項目を指す）ので読まない")
+            continue
+        screen = parts[0]
+        if header == SAMPLE_VALUES_HEADER:
+            values: dict[str, str] = {}
+            for ref, value in ((r[0], r[1]) for r in body):
+                own = [no for no, it in items.items() if it.get("画面ID") == screen]
+                found = ref if ref in own else next((no for no in own if cell(items[no].get("項目名", "")) == ref), None)
+                if found is None:
+                    warnings.append(f"{path}: 項目 {ref!r} が画面 {screen} に無いので、その行を読まない")
+                    continue
+                if found in values:
+                    warnings.append(f"{path}: 項目 {found} を 2 度指すので、後の行（{ref!r}）を読まない")
+                    continue
+                values[found] = value
+            content = {"kind": "values", "values": values}
+        else:
+            content = {"kind": "table", "columns": header, "rows": body}
+        if len(parts) == 1:
+            screens_out.setdefault(screen, {"base": None, "byRow": {}})["base"] = content
+            used.append(path)
+        elif parts[1] not in lists_of:
+            warnings.append(f"{path}: {parts[1]} が一覧の項目でないので読まない")
+        else:
+            by_row.append((path, screen, parts[1], cell(parts[2]), content))
+    for path, screen, list_no, name, content in by_row:
+        names = {row[0] for row in lists.get(list_no, {}).get("rows", []) if row}
+        if name not in names:
+            warnings.append(f"{path}: 一覧 {list_no} の見本に行 {name!r} が無いので読まない")
+            continue
+        screens_out.setdefault(screen, {"base": None, "byRow": {}})["byRow"].setdefault(list_no, {})[name] = content
+        used.append(path)
+    if not used:
+        return None, [], warnings
+    return {"note": SAMPLE_NOTE, "lists": lists, "screens": screens_out}, sorted(used), warnings
 
 
 def script_safe(text: str) -> str:
@@ -622,7 +731,10 @@ def build(docs: Path, upto: int | None, spec_loop: Path, spec_loop_version: str,
     screens = {row["画面ID"]: row for row in screens_raw.values()}
     renderer_dir = renderer_dir_of(docs)
     renderers, used, renderer_warnings = read_renderers(renderer_dir, screens)
-    warnings = renderer_warnings + warnings
+    # 見本のデータ（#1814）——置いた案件だけ埋め込む。置かない案件（ディレクトリが無い・読める見本が 1 つも無い）は前と同じバイト
+    sample_dir = sample_dir_of(docs)
+    samples, sample_files, sample_warnings = read_samples(sample_dir, screens, {row["番号"]: row for row in items_raw.values()}, sharer)
+    warnings = renderer_warnings + sample_warnings + warnings
     provenance = {
         "版": f"v{number}",
         "表の出どころ": source_of_tables(docs),
@@ -630,6 +742,8 @@ def build(docs: Path, upto: int | None, spec_loop: Path, spec_loop_version: str,
         "描き方のファイル": source_of_renderers(renderer_dir, used),
         "spec-loop": spec_loop_version,
     }
+    if samples:
+        provenance["見本のデータ"] = source_of_renderers(sample_dir, sample_files)
     if kit:
         provenance["デザインシステム"] = kit.provenance
         data["design"] = {"source": kit.source, "byKind": kit.by_kind}
@@ -655,6 +769,8 @@ def build(docs: Path, upto: int | None, spec_loop: Path, spec_loop_version: str,
     data["appView"] = APP_VIEW
     data["qaWords"] = {"noRecommendation": qa.NO_RECOMMENDATION, "optionSeparator": qa.OPTION_SEPARATOR,
                        "unanswered": UNANSWERED, "unreflected": UNREFLECTED, "removed": diff_versions.REMOVED}
+    if samples:
+        data["samples"] = samples
     return out_dir, render_html(number, data, renderers, kit, closed), warnings
 
 
@@ -1357,6 +1473,117 @@ DESIGN_STYLE = ("#stage th.ds-part, #stage td.ds-part { display: table-cell; }\n
                 "#stage [data-list].ds-part:not(th):not(td) { display: block; }")
 
 
+# 見本のデータで描く（#1814）。汎用の描き方（`APP`）は変えずに、描いた一覧・画面に見本を当てる——`APP` を変えないので、見本を置かない案件のモックは
+# 前と同じバイトのまま。`APP` より前に置き、`#stage` に足された要素を描くたびに当てる（デザインシステムで描く `DESIGN_APP` と同じ形）。
+# 見本の行を押すと、行を覚えてから、汎用の描き方が作った例の行の押したときの動き（遷移・条件の分岐・遷移が無い旨）をそのまま起こす
+SAMPLE_APP = r"""
+(function () {
+  "use strict";
+  var DATA = JSON.parse(document.getElementById("screen-spec-data").textContent);
+  var S = DATA.samples;
+  var stage = document.getElementById("stage");
+  var items = {};
+  DATA.items.forEach(function (it) { items[it["番号"]] = it; });
+  var selected = null;  // 一覧で最後に押した見本の行 {list, name}
+  function el(tag, attrs, text) {
+    var node = document.createElement(tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) {
+      if (k === "class") node.className = attrs[k]; else node.setAttribute(k, attrs[k]);
+    });
+    if (text !== undefined && text !== null) node.textContent = text;
+    return node;
+  }
+  function note(what) { return el("p", {"class": "sample-note", "data-role": "sample-note", "data-sample-of": what}, S.note); }
+  function drawList(wrap) {  // 一覧を見本の列と行で描き直す。同じ名前の一覧の列の見出しはそのまま使う（並び替えの印・遷移）
+    var no = wrap.getAttribute("data-list");
+    var sample = S.lists[no];
+    var table = wrap.querySelector("table.mock-list");
+    wrap.setAttribute("data-sample", sample && table ? "list" : "none");
+    if (!sample || !table || table.rows.length < 2) return;
+    var head = table.rows[0], example = table.rows[1];
+    var heads = Array.prototype.slice.call(head.cells);
+    var byName = {};
+    heads.forEach(function (th) { var it = items[th.getAttribute("data-item")]; if (it && !byName[it["項目名"]]) byName[it["項目名"]] = th; });
+    var newHead = el("tr"), usedHeads = [];
+    sample.columns.forEach(function (c) {
+      var th = byName[c] && usedHeads.indexOf(byName[c]) < 0 ? byName[c] : null;
+      if (th) usedHeads.push(th); else th = el("th", {"data-sample": "column"}, c);
+      newHead.appendChild(th);
+    });
+    var rest = heads.filter(function (th) { return usedHeads.indexOf(th) < 0 && th.hasAttribute("data-item"); });
+    rest.forEach(function (th) { newHead.appendChild(th); });  // 見本に無い一覧の列は後ろに、空のセルで
+    var clickable = (" " + example.className + " ").indexOf(" clickable ") >= 0;
+    table.textContent = "";
+    table.appendChild(newHead);
+    sample.rows.forEach(function (row) {
+      var name = row[0] || "";
+      var tr = el("tr", {"data-sample": "row", "data-sample-name": name});
+      if (clickable) tr.className = "clickable";
+      if (selected && selected.list === no && selected.name === name) tr.className += (tr.className ? " " : "") + "sample-selected";
+      sample.columns.forEach(function (c, i) { tr.appendChild(el("td", null, row[i] || "")); });
+      rest.forEach(function () { tr.appendChild(el("td", null, "")); });
+      tr.addEventListener("click", function () {
+        selected = {list: no, name: name};
+        example.click();  // 例の行の押したときの動き（遷移・分岐の欄・遷移が無い旨）
+      });
+      tr.addEventListener("mouseenter", function () { example.dispatchEvent(new Event("mouseenter")); });
+      tr.addEventListener("mouseleave", function () { example.dispatchEvent(new Event("mouseleave")); });
+      table.appendChild(tr);
+    });
+    wrap.insertBefore(note("list"), table);
+  }
+  function drawContent(h1) {  // 画面の見出しごとに、その画面の見本（選んだ行の見本か、画面の見本）を当てる
+    var id = h1.getAttribute("data-screen");
+    h1.setAttribute("data-sample-drawn", "1");
+    var s = S.screens[id];
+    if (!s) return;
+    var byList = selected ? s.byRow[selected.list] : null;
+    var content = (byList && byList[selected.name]) || s.base;
+    var head = h1.parentNode, container = head.parentNode;
+    if (byList) h1.appendChild(el("span", {"class": "sample-selected-name", "data-role": "sample-selected"}, "（" + selected.name + "）"));
+    if (!content) return;
+    var box = el("div", {"data-sample": "content", "data-sample-screen": id});
+    box.appendChild(note(content.kind));
+    if (content.kind === "table") {
+      var table = el("table", {"class": "mock-list sample-table"});
+      var tr = el("tr");
+      content.columns.forEach(function (c) { tr.appendChild(el("th", null, c)); });
+      table.appendChild(tr);
+      content.rows.forEach(function (row) {
+        var r = el("tr", {"data-sample": "row"});
+        content.columns.forEach(function (c, i) { r.appendChild(el("td", null, row[i] || "")); });
+        table.appendChild(r);
+      });
+      box.appendChild(table);
+    } else {
+      Object.keys(content.values).forEach(function (no) {
+        var node = Array.prototype.filter.call(container.querySelectorAll("[data-item]"), function (n) { return n.getAttribute("data-item") === no; })[0];
+        if (!node) return;
+        if (node.tagName === "INPUT") { if (node.value === ((items[no] || {})["例"] || "")) node.value = content.values[no]; }
+        else node.textContent = content.values[no];
+        node.setAttribute("data-sample", "value");
+      });
+    }
+    container.insertBefore(box, head.nextSibling);
+  }
+  function draw() {
+    var lists = stage.querySelectorAll("[data-list]:not([data-sample])");
+    for (var i = 0; i < lists.length; i++) drawList(lists[i]);
+    var heads = stage.querySelectorAll('[data-role="screen-name"]:not([data-sample-drawn])');
+    for (var j = 0; j < heads.length; j++) drawContent(heads[j]);
+  }
+  new MutationObserver(draw).observe(stage, {childList: true, subtree: true});
+})();
+"""
+
+# 見本で描いたときだけ足す CSS（#1814）。`?view=app` では見本の注記を、ほかの注記と同じく隠す
+SAMPLE_STYLE = (".sample-note { display: inline-block; font-size: 11px; padding: 0 6px; margin: 4px 0; border-radius: 4px; "
+                "background: #fff3cd; color: #6b4e00; border: 1px dashed #e0c060; }\n"
+                "table.mock-list tr.sample-selected { background: #eef3fb; }\n"
+                ".sample-selected-name { font-weight: normal; margin-left: 4px; }\n"
+                "html.view-app .sample-note { display: none; }")
+
+
 def render_html(number: int, data: dict, renderers: dict[str, str], kit: Kit | None = None,
                 closed: bool = False) -> str:
     provenance = data["provenance"]
@@ -1364,6 +1591,9 @@ def render_html(number: int, data: dict, renderers: dict[str, str], kit: Kit | N
              ("generator", provenance["生成器"]), ("renderers", provenance["描き方のファイル"])]
     if kit:  # デザインシステムで描いた（#1614）。名指さない案件は前と同じバイト
         metas.append(("design-system", provenance["デザインシステム"]))
+    samples = "samples" in data  # 見本のデータを置いた案件（#1814）。置かない案件は前と同じバイト
+    if samples:
+        metas.append(("samples", provenance["見本のデータ"]))
     csp = f'\n<meta http-equiv="Content-Security-Policy" content="{html.escape(KIT_CSP, quote=True)}">' if kit else ""
     meta = "\n".join(f'<meta name="screen-spec-{key}" content="{html.escape(value, quote=True)}">' for key, value in metas)
     note = APPEARANCE_FROM_NOTE.format(kit.source) if kit else APPEARANCE_NOTE
@@ -1371,6 +1601,8 @@ def render_html(number: int, data: dict, renderers: dict[str, str], kit: Kit | N
     if kit:  # 表のセルと一覧の包みを、描画キットの .ds-part の表示に依らず表のセル・ブロックのまま（#1766）
         kit_style += f'\n<style id="design-system-cells">{DESIGN_STYLE}</style>'
     kit_script = (f"<script>\n{script_safe(kit.js)}\n</script>\n<script>{DESIGN_APP}</script>\n" if kit else "")
+    sample_style = f'\n<style id="screen-spec-samples">{SAMPLE_STYLE}</style>' if samples else ""
+    sample_script = f"<script>{SAMPLE_APP}</script>\n" if samples else ""
     footer = "".join(f"<dt>{html.escape(k)}</dt><dd>{html.escape(v)}</dd>" for k, v in provenance.items())
     # 描き方のファイルは 1 つずつ別の <script> に置く——構文の誤りが、ほかのファイルを巻き込まない
     blocks = ["<script>window.screenSpecRenderers = {};</script>"]
@@ -1388,7 +1620,7 @@ def render_html(number: int, data: dict, renderers: dict[str, str], kit: Kit | N
 <title>画面モック v{number}</title>
 {meta}
 <script>{VIEW_SCRIPT}</script>
-<style>{STYLE}</style>{kit_style}
+<style>{STYLE}</style>{kit_style}{sample_style}
 </head>
 <body{body_class}>
 <header class="bar"><span>画面モック（画面の表から生成した参考資料。受入基準ではない）。{html.escape(note)}</span><label>画面 <select id="screen-picker" aria-label="画面"></select></label><button type="button" id="explain-toggle" class="bar-button" aria-controls="explain">{toggle}</button><a id="app-view-link" href="?{APP_VIEW}" target="_blank" rel="noopener">画面だけを新しいタブで開く</a></header>
@@ -1400,7 +1632,7 @@ def render_html(number: int, data: dict, renderers: dict[str, str], kit: Kit | N
 <section id="chooser-panel" aria-label="遷移の分岐" hidden><div class="chooser-head"><strong>{html.escape(CHOOSER_HEADING)}</strong><button type="button" id="chooser-close">閉じる</button></div><div id="chooser-body"></div></section>
 <script type="application/json" id="screen-spec-data">{json_for_script(data)}</script>
 {renderer_script}
-{kit_script}<script>{APP}</script>
+{kit_script}{sample_script}<script>{APP}</script>
 </body>
 </html>
 """

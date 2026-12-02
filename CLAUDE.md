@@ -317,7 +317,8 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
       **案件がデザインシステムを名指していれば、その描画キット（索引の層 `参照` の `kit-css`・`kit-js`）を手元の clone のタグの時点から読んで埋め込み、`部品` のある項目をその部品の描き方で、
       無い項目を種類の部品の見た目（トークン）で描き、見出しの注記に見た目の出どころを出す——読めなければ書かずに 4。design-system のスクリプトは読み込まない。名指さない案件のモックは前と同じバイト**（#1614）。
       **説明の開閉（既定は `settings.csv` の `説明の既定`。値の読み方と違反は `check-screens.py` の `explain_setting`）・画面だけの表示（`?view=app`）・`#stage` の外の遷移の分岐の欄を持つ**（#1807。決まりは `references/mock.md` の「画面本体と説明を分けて見る」）。
-      決まりの原本は `references/mock.md`、守る／守らないは docstring を正とする。テストは `scripts/test-build-mock.py`・`scripts/test-build-mock-design.py`）
+      **版の外の見本のデータ（`screen-spec/samples/` の CSV。架空で仕様ではない）を埋め込み、一覧に複数の行を描いて押した行で行き先の中身を出し分ける——見本を置かない案件のモックは前と同じバイト**（#1814。決まりは `references/mock.md` の「見本のデータ」）。
+      決まりの原本は `references/mock.md`、守る／守らないは docstring を正とする。テストは `scripts/test-build-mock.py`・`scripts/test-build-mock-design.py`・`scripts/test-build-mock-samples.py`）
     - `scripts/mkdocs-pages.py`・`templates/mkdocs/screen_spec_pages.py` - **MkDocs のフック**（#1098）。正本に登録するのは薄いフック（screen-spec を環境変数 `SCREEN_SPEC_PLUGIN` か
       プラグインの記録から探して本体に渡すだけ）で、**`write-screens.py mkdocs` が spec-loop の `init-mkdocs.py --hook` で登録する（`mkdocs.yml` を書き換えない）**。
       本体は画面の表の行を仕様書の「表で持つ」節に表として出し（共有の層だけ・未決定のセルに `⚠️` の飾り）、ビルドのときに版ごとのモックを `build-mock.py` の `build` で作って（**基準の時点（`--since`）は渡さない**——サイトのモックに前回の会からの印は付かない）
@@ -661,6 +662,10 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
     キットのバイトのままの埋め込み・部品と種類の部品の引き当て・印と注記・外を読まない・同じバイト・**キットを変えると出力が変わる陽性対照**・読めない形ごとの 4（前の出力を変えない）・名指さない案件・読むだけ・
     design-system を読み込まない・本体の定数と原本（`mock.md`・`design-system.md`・spec-loop の `spec-scope.md`・`qa-to-pptx.py`・design-system の `build-outputs.py`）の一致・埋め込みのプロパティテスト（標準ライブラリの `random`。seed を出力に出す）を見る。
     **`--browser` は手元で回す部分**——ヘッドレスの Chrome で描いた要素の印と計算した色・ふるまい・キットを変えたモックの色を見て、本体を壊したモックで NG になる陽性対照も回す。**CI からは呼ばない**——結果を PR に貼る。道具が無ければ 3
+  - `test-build-mock-samples.py` - screen-spec の UI モックを見本のデータで描く部分（#1814）の回帰テスト（変異テストを含む）。**本体は `plugins/screen-spec/scripts/build-mock.py`**。
+    **一時ディレクトリに screen-spec と本物の spec-loop の写しを並べて `python3 -I` で走らせる**（正本の試料は `test-build-mock.py` の `base_files()` を読み込む）。埋め込み・`D-` を外す・NFD の名前・警告して読まないもの・置き場所（両方で 1・UTF-8 でなければ 2・版の中は読まない）・見本を置かない案件・
+    照合（`check-signoff.py`）に入らないこと（版の `requirements/` に置く陽性対照つき）・MkDocs のフック（`test-screen-spec-pages.py` の足場を読み込む）と、本体の定数が `references/mock.md` と一致すること（崩す陽性対照つき）を見る。
+    **`--browser` は手元で回す部分**——ヘッドレスの Chrome で見本の行を押し比べ、本体を壊したモックで NG になる陽性対照も回す。**CI からは呼ばない**——結果を PR に貼る。道具が無ければ 3
   - `test-screen-spec-pages.py` - screen-spec の MkDocs のフック（#1098）の回帰テスト（変異テストを含む）。**本体は `plugins/screen-spec/` にある**。
     **一時ディレクトリに screen-spec と本物の spec-loop（`templates/` を含む）の写しを並べ、`write-screens.py mkdocs` で登録した正本のフックを読み込んで MkDocs のイベントを直に呼ぶ**
     （`File` は偽物。`mkdocs build` は走らせない）。#1098 の受入基準（回し直しても登録が消えない・`docs/mocks.md` に版ごとの生成したモック・節に表）と、
