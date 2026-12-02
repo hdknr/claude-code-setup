@@ -10,6 +10,7 @@
 | `infra` | 各版の `docs/v<n>/shared/infra.csv`（基盤要件）を、版ごとの節に（決定表と同じく見出しの行どおりの表。#950） |
 | `glossary` | 各版の `docs/v<n>/shared/glossary.csv`（用語集）を、版ごとの節に（決定表と同じく見出しの行どおりの表。#1164） |
 | `mocks` | 各版の `docs/v<n>/requirements/mocks/` の UI モックへのリンクを、版ごとの節に（HTML の `<画面名>.html` と React の `<画面名>/index.html`。#952） |
+| `review` | レビューの目次（#1795）——レビュー成果物の並び（`REVIEW_ITEMS`）の目次と、項目ごとの節に、各版の表（見出しの行どおり）・図と文書へのリンク・表示用のページへのリンク。置いていないものは「表が無い（未検討）」など |
 
 **描くのは共有の層の表だけ**——内部の層の表（`docs/v<n>/spec/qa-dev.csv`）は描かない（開発者が決めて記録するもの。
 spec-loop の `references/qa-csv.md` の「層」）。
@@ -38,6 +39,9 @@ spec-loop の `references/qa-csv.md` の「層」）。
   リンクは印を書いたページからの相対で書き、MkDocs がサイトの URL に直す（`use_directory_urls` に従う）。**`.` で始まる名前は読まない**
   （重ね合わせが読まないので）。**入口の `index.html` の無いディレクトリ・`.html` でないファイル・綴りだけ違う `requirements/`・`mocks/`・一覧を読めない
   フォルダは、警告してリンクにしない**（黙って落とさない）。決まり（形式・置き場所）は spec-loop の `references/tree.md` の「UI モック」。
+- **レビューの目次（`review`）の並びと出どころは、spec-loop の `references/tree.md` の「ドキュメントのツール」の「レビューの目次」が原本**（`REVIEW_ITEMS` はその写し）。
+  **置いていない出どころは黙って空にせず、種類ごとの文（`REVIEW_KINDS`。表なら「表が無い（未検討）」）を書く**。表示用のページ（`glossary.md` など）を持つ表は、
+  ページがサイトに在ればリンクにし、無ければ表をそのまま描く。「前の版からの変更」は v2 以降の版に置いたもの（差分だけを置く決まり）と `removed.csv`——重ね合わせは読み込まない。
 - **決定表（`decision_table`）は列を決めない**——見出しの行をそのまま表の見出しにする（列の決まりは正本リポジトリが持つ）。
   **最初の行が見出し**で、空・空白だけなら警告する（次の行を見出しに繰り上げない）。見出しより長い行があれば、
   見出しの右を空で埋めて**全部の列を描く**（黙って切らない。`build-proposal.py` の仕様書と同じ）。版は重ね合わせない（Q&A 表と同じ）。
@@ -348,10 +352,21 @@ def render_glossary(docs_dir: Path) -> str:
 
 def render_shared_table(docs_dir: Path, name: str, title: str) -> str:
     """各版の `shared/<name>` を、見出しの行どおりの表にする（決定表・基盤要件の表・用語集。列は決めない）。"""
+    out = table_sections(docs_dir, (SHARED, name), "##")
+    if not out:
+        return f"{title}（`docs/v<n>/{SHARED}/{name}`）はまだ無い。\n"
+    return "\n".join(out)
+
+
+def table_sections(docs_dir: Path, parts: tuple[str, ...], level: str, only: int | None = None) -> list[str]:
+    """各版の `<parts>`（版の中のパス）を、見出しの行どおりの表にして版ごとの節（見出しの深さは `level`）に描く。
+    `only` を渡せばその版だけ。表がどの版にも無ければ（綴り違いの警告も無ければ）空。"""
     out: list[str] = []
     for version, root in versions(docs_dir):
-        path, wrong, unverified = lookup(root, SHARED, name)
-        for warning in misspelled_problems(docs_dir, wrong, f"{SHARED}/{name}", unverified):
+        if only is not None and version != only:
+            continue
+        path, wrong, unverified = lookup(root, *parts)
+        for warning in misspelled_problems(docs_dir, wrong, "/".join(parts), unverified):
             out += [warning, ""]
         if path is None:  # 表の無い版は飛ばす
             continue
@@ -367,14 +382,12 @@ def render_shared_table(docs_dir: Path, name: str, title: str) -> str:
             continue
         width = max([len(header)] + [len(row) for row in body])  # 見出しより長い行も切らない
         header = header + [""] * (width - len(header))
-        out += [f"## v{version}", "", "| " + " | ".join(text(cell) for cell in header) + " |",
+        out += [f"{level} v{version}", "", "| " + " | ".join(text(cell) for cell in header) + " |",
                 "| " + " | ".join("---" for _ in header) + " |"]
         out += ["| " + " | ".join(text(cell) for cell in row + [""] * (width - len(row))) + " |"
                 for row in body]
         out.append("")
-    if not out:
-        return f"{title}（`docs/v<n>/{SHARED}/{name}`）はまだ無い。\n"
-    return "\n".join(out)
+    return out
 
 
 def has_content(directory: Path) -> bool:
@@ -486,6 +499,182 @@ def plugin_mocks(docs_dir: Path) -> tuple[dict[int, tuple[list[tuple[str, str, s
     return found, loose
 
 
+# ---- レビューの目次（`review` の印。#1795）
+
+REMOVED = "removed.csv"
+SCREENS = "screens"
+
+# 項目の並びと出どころ——spec-loop の references/tree.md の「ドキュメントのツール」の「レビューの目次」の表の写し
+# （フックは正本リポジトリへ写されて単独で動くので読み込まない。テストが突き合わせる）。
+# 項目は (アンカーの名前, 見出し, 出どころ)。出どころは (種類, 版の中のパス, 表示用のページ)——種類は REVIEW_KINDS
+REVIEW_ITEMS = [
+    ("overview", "概要", [("表", "requirements/purposes.csv", None), ("表", "shared/stakeholders.csv", None),
+                          ("表", "shared/glossary.csv", "glossary.md")]),
+    ("features", "機能", [("表", "requirements/features.csv", None), ("表", "shared/decision_table.csv", "decision-table.md")]),
+    ("ui", "UI とモック", [("画面", "requirements/screens", None), ("モック", "requirements/mocks", "mocks.md")]),
+    ("data", "データ構造", [("表", "requirements/entities.csv", None), ("表", "requirements/crud.csv", None),
+                            ("図", "requirements/er.svg", None)]),
+    ("roles", "権限", [("表", "requirements/roles.csv", None)]),
+    ("integration", "外部連携", [("表", "requirements/io.csv", None), ("表", "requirements/io-layout.csv", None),
+                                 ("表", "requirements/reports.csv", None), ("表", "requirements/jobs.csv", None)]),
+    ("business-flows", "業務フロー", [("業務フロー", "requirements/flows", None)]),
+    ("operations", "運用フロー", [("表", "requirements/operations.csv", None)]),
+    ("system", "システム構成", [("図", "shared/infra.svg", None), ("表", "shared/infra.csv", "infra.md"),
+                                ("表", "shared/nfr.csv", None)]),
+    ("migration", "移行", [("表", "requirements/migration.csv", None)]),
+    ("acceptance", "受入", [("表", "requirements/acceptance.csv", None)]),
+    ("out-of-scope", "範囲の外", [("文書", "spec/scope.md", None)]),
+    ("cost-schedule", "費用とスケジュール", [("表", "feasibility/estimate.csv", None), ("表", "feasibility/schedule.csv", None)]),
+    ("changes", "前の版からの変更", [("変更", REMOVED, None)]),
+]
+# 種類ごとの、出どころが無いときの文（黙って空にしない。#1795）
+REVIEW_KINDS = {"表": "表が無い（未検討）", "図": "図が無い（未検討）", "業務フロー": "図が無い（未検討）",
+                "文書": "文書が無い（未検討）", "画面": "画面の表が無い（未検討）", "モック": "モックが無い（未検討）",
+                "変更": "前の版が無い（v1 だけ）"}
+# 出どころがディレクトリの種類（見出しに `/` を付ける）
+REVIEW_DIRS = ("画面", "モック", "業務フロー")
+REVIEW_ANCHOR = "review-"
+FLOW_SOURCE = ".bpmn"
+FLOW_EXPORT = ".svg"
+PROSE = ".md"
+
+
+def site_link(path: str, src: str) -> str:
+    """`docs/` からのパス `path` を、印を書いたページ（`src`）からの相対のリンク先にする。"""
+    return quote(posixpath.relpath(path, posixpath.dirname(src) or "."))
+
+
+def visible(directory: Path) -> list[str]:
+    """`.` で始まらない名前の一覧（名前の順）。読めなければ例外を上げる。"""
+    return sorted(name for name in os.listdir(directory) if not name.startswith("."))
+
+
+def review_files(docs_dir: Path, path: str, src: str) -> tuple[list[str], bool]:
+    """版の中の 1 つのファイル（図・文書）へのリンクを、在る版ごとに描く。"""
+    out, links = [], []
+    parts = tuple(path.split("/"))
+    for version, root in versions(docs_dir):
+        found, wrong, unverified = lookup(root, *parts)
+        out += [line for warning in misspelled_problems(docs_dir, wrong, path, unverified) for line in (warning, "")]
+        if found is not None:
+            links.append(f"[v{version}]({site_link(found.relative_to(docs_dir).as_posix(), src)})")
+    if links:
+        out += ["・".join(links), ""]
+    return out, bool(links)
+
+
+def review_dir(docs_dir: Path, path: str, src: str, kind: str) -> tuple[list[str], bool]:
+    """版の中のディレクトリ（業務フローの図・画面の表）の中身へのリンクを、在る版ごとに描く。"""
+    out, found_any = [], False
+    parts = tuple(path.split("/"))
+    for version, root in versions(docs_dir):
+        directory, wrong, unverified = lookup_dir(root, *parts)
+        out += [line for warning in misspelled_problems(docs_dir, wrong, path, unverified) for line in (warning, "")]
+        if directory is None or not has_content(directory):
+            continue
+        found_any = True
+        try:
+            names = visible(directory)
+        except OSError as e:
+            out += [problem(f"{directory.relative_to(docs_dir)}: 一覧を読めない（{e.strerror}）"), ""]
+            continue
+        files = [name for name in names if (directory / name).is_file()]
+        if kind == "業務フロー":
+            exports = [name for name in files if name.endswith(FLOW_EXPORT)]
+            missing = [name for name in files if name.endswith(FLOW_SOURCE) and name[:-len(FLOW_SOURCE)] + FLOW_EXPORT not in files]
+            items = [f"[{text(name[:-len(FLOW_EXPORT)])}]({site_link((directory / name).relative_to(docs_dir).as_posix(), src)})"
+                     for name in exports] + [f"{text(name)}（書き出しの `.svg` が無い）" for name in missing]
+            empty = "図（`.bpmn` と書き出しの `.svg`）は無い"
+        else:  # 画面——直下の散文の仕様書（screen-spec の `requirements/screens/<slug>.md`）
+            items = [f"[{text(name[:-len(PROSE)])}]({site_link((directory / name).relative_to(docs_dir).as_posix(), src)})"
+                     for name in files if name.endswith(PROSE)]
+            empty = "画面の仕様書（`.md`）は無い（表だけ）"
+        out += [f"- v{version}: " + ("・".join(items) if items else empty), ""]
+    return out, found_any
+
+
+def review_mocks(docs_dir: Path, page: str, src: str) -> tuple[list[str], bool]:
+    """UI モック——手で書いたモック（`requirements/mocks/`）か、画面の表から作るモック（`requirements/screens/`。
+    登録したフックが `mocks.md` に足す。#1098）がどれかの版に在れば、モックのページへリンクする。モックは描かない。"""
+    present, out = False, []
+    for _, root in versions(docs_dir):
+        for parts in ((REQUIREMENTS, MOCKS), (REQUIREMENTS, SCREENS)):
+            directory, wrong, unverified = lookup_dir(root, *parts)
+            # 綴り違い・一覧を読めないフォルダは、ほかの出どころと同じく警告する（黙って「無い」と読まない）
+            out += [line for warning in misspelled_problems(docs_dir, wrong, "/".join(parts), unverified) for line in (warning, "")]
+            present = present or (directory is not None and has_content(directory))
+    if not present:
+        return out, False
+    if (docs_dir / page).is_file():
+        return out + [f"[UI モックのページ]({site_link(page, src)})（版ごとの節）", ""], True
+    return out + [f"UI モックのページ（`{page}`）がサイトに無いので、モックへのリンクを描けない（雛形の `docs/{page}` を写す）", ""], True
+
+
+def review_changes(docs_dir: Path) -> tuple[list[str], bool]:
+    """前の版からの変更——v2 以降の版のディレクトリに置いたもの（差分だけを置く決まり。spec-loop の references/versions.md）と、
+    その版の `removed.csv`。重ね合わせは読み込まない（フックは単独で動く）。"""
+    out = []
+    later = [(version, root) for version, root in versions(docs_dir) if version >= 2]
+    for version, root in later:
+        placed: list[str] = []
+        problems: list[str] = []
+
+        def walk(directory: Path) -> None:
+            try:
+                names = visible(directory)
+            except OSError as e:
+                problems.append(problem(f"{directory.relative_to(docs_dir)}: 一覧を読めない（{e.strerror}）"))
+                return
+            for name in names:
+                path = directory / name
+                if path.is_dir() and not path.is_symlink():
+                    walk(path)
+                else:
+                    placed.append(path.relative_to(root).as_posix())
+
+        walk(root)
+        out += [f"### v{version}", ""]
+        out += [line for warning in problems for line in (warning, "")]
+        removed = [name for name in placed if name == REMOVED]
+        placed = [name for name in placed if name != REMOVED]
+        out += [f"置いたもの（足した・変えたもの）: {len(placed)} 件", ""]
+        out += [f"- `{text(name)}`" for name in placed] + ([""] if placed else [])
+        if removed:
+            out += ["消したもの（`removed.csv`）:", ""]
+            out += table_sections(docs_dir, (REMOVED,), "####", only=version)
+    return out, bool(later)
+
+
+def render_review(docs_dir: Path, src: str) -> str:
+    """レビューの目次（#1795）——REVIEW_ITEMS の並びの目次と、項目ごとの節。`src` は印を書いたページの `docs/` からのパス。"""
+    out = ["項目ごとに、正本のどの表・図・文書に描かれているかを並べる。置いていないものは「無い（未検討）」と書く（黙って空にしない）。", ""]
+    out += [f"{index}. [{text(title)}](#{REVIEW_ANCHOR}{name})" for index, (name, title, _) in enumerate(REVIEW_ITEMS, 1)]
+    out.append("")
+    for name, title, sources in REVIEW_ITEMS:
+        out += [f"## {text(title)} {{#{REVIEW_ANCHOR}{name}}}", ""]
+        for kind, path, page in sources:
+            if kind == "変更":
+                body, present = review_changes(docs_dir)
+                out += body if present else [REVIEW_KINDS[kind], ""]
+                continue
+            out += [f"### `{path}{'/' if kind in REVIEW_DIRS else ''}`", ""]
+            if kind == "表":
+                parts = tuple(path.split("/"))
+                present = any(lookup(root, *parts)[0] is not None for _, root in versions(docs_dir))
+                if present and page is not None and (docs_dir / page).is_file():  # 表はページに任せ、リンクだけ描く
+                    body = [f"[表示用のページ]({site_link(page, src)})（版ごとの節）", ""]
+                else:
+                    body = table_sections(docs_dir, parts, "####")
+            elif kind in ("図", "文書"):
+                body, present = review_files(docs_dir, path, src)
+            elif kind == "モック":
+                body, present = review_mocks(docs_dir, page, src)
+            else:
+                body, present = review_dir(docs_dir, path, src, kind)
+            out += body if present else body + [REVIEW_KINDS[kind], ""]
+    return "\n".join(out)
+
+
 RENDERERS = {
     "qa": render_qa,
     "decision_table": render_decision_table,
@@ -495,6 +684,7 @@ RENDERERS = {
 # リンクを印のページからの相対で書く描画関数（ページの `docs/` からのパスも受け取る）
 PAGE_RENDERERS = {
     "mocks": render_mocks,
+    "review": render_review,
 }
 
 
