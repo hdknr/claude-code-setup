@@ -1201,6 +1201,8 @@ class Checker:
                 self.one_of(f"{where} 必須", row.get("必須"), YES_NO, "必須")
             else:
                 for name in ("必須", "入力チェック", "エラーメッセージ"):
+                    if name == "エラーメッセージ" and kind == BUTTON:
+                        continue  # ボタンを押した操作が失敗したときのエラー（#1815。モックの失敗の分岐）
                     self.must_be_empty(f"{where} {name}", row.get(name), f"種類 {kind} の項目")
             for name in ("並び替え", "絞り込み"):
                 if kind == LIST_COLUMN:

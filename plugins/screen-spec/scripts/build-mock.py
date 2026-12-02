@@ -35,6 +35,9 @@ usage: python3 build-mock.py <docs ディレクトリ> [--upto <n>] [--since <�
   `<一覧の項目の番号>.csv`（一覧の行。1 列目が行の名前）・`<画面ID>.csv`（画面の中身——`項目,値` なら項目の値、ほかの見出しなら表）・
   `<画面ID>--<一覧の項目の番号>--<行の名前>.csv`（その一覧で押した行ごとの中身）を埋め込み、一覧に複数の行を描いて押した行で行き先の中身を出し分ける。
   見本で描いたところに注記 `SAMPLE_NOTE` を出し、何で作ったかの印に見本のディレクトリのコミットを足す。見本を置かない案件のモックは前と同じバイト。
+- **失敗の分岐**（#1815）: 種類 `ボタン` の項目の `エラーメッセージ`（`FAILURE_COLUMN`）を、押した操作が失敗したときに画面に出すエラーとして埋め込み、
+  そのボタンを押すと `#stage` の外の分岐の欄に表の遷移と失敗を並べ、失敗を選ぶと画面を移さずにボタンの直後にエラーを出す（文に未決定の印があれば印を付ける）。
+  失敗を持たない案件のモックは前と同じバイト。
 - 標準ライブラリだけを使う。
 
 終了コード:
@@ -70,6 +73,7 @@ usage: python3 build-mock.py <docs ディレクトリ> [--upto <n>] [--since <�
 - `?view=app`（印は `<head>` で付ける）は道具の帯・会の進め方・消したもの・説明・何で作ったか・画面の見出しの ID と種別・未回答と差分の印とその入れ物を隠し、`#message`・描き方の失敗の表示・遷移の分岐の欄は出す。画面だけで開くリンクは描き直すたびにいまの画面を指す
 - 見本のデータは版の外の置き場所からだけ読み、どのセル（見出し・行の名前を含む）からも `D-` の番号を外して埋め込む。名前・見出し・指す項目（`項目,値` は種類が `SAMPLE_VALUE_KINDS` の項目だけ。読める行が無ければファイルごと）と行が決まりに合わないファイルは警告して読まない（止めない）。見本の無い案件には見本の JSON・JS・CSS・印を足さない（前と同じバイト）
 - 見本の一覧の行を押すと、表の `例` の行を押したときと同じ遷移で動き、遷移したとき（分岐の欄なら、その押下で開いた欄で選んで遷移したとき。行き先が表に無い選びは数えない）だけ押した行を一覧ごとに覚えて行き先の画面（タブ・ダイアログを含む）の中身をその行の見本にし（画面が複数の一覧の行ごとの見本を持てば、最後に押した一覧の行。同じ画面への遷移でも描き直した画面はその行で描く）、見出しに行の名前を出す。見本で描いたところには注記を出し、`?view=app` では隠す
+- 失敗の分岐（#1815）は種類 `ボタン` の `エラーメッセージ` が空でない項目だけ（入力の項目の `エラーメッセージ` は失敗の分岐にしない）。そのボタンを押すと遷移の数（0 も）に依らず分岐の欄に表の遷移と失敗を並べ、失敗を選ぶと `#screen=`・`data-current-screen`・画面の要素を変えずに、ボタンの直後にエラー（`data-role="failure"`。画面の中に 1 つ。文に未決定の印があれば `data-undecided`）を出してボタンにフォーカスを戻す。文から `D-` を外す。失敗を持たない案件には失敗の JSON・JS・CSS を足さない（前と同じバイト）
 - 遷移の分岐の選びは `#stage` の外の 1 つの欄に出し（`#stage` の中に出さない）、開くと最初の選びにフォーカスを移し、描き直し・きっかけを押す（前の選びを残さない）・行き先が表に無い選び・「閉じる」・Escape で閉じる（「閉じる」・Escape はフォーカスを持てるきっかけ——ボタンと「→」——にフォーカスを戻す）。`#stage` の `data-current-screen` は描き直すたびにいまの画面の ID（ダイアログならダイアログの ID）
 
 **守らないもの**:
@@ -90,6 +94,8 @@ usage: python3 build-mock.py <docs ディレクトリ> [--upto <n>] [--since <�
 | **見本のデータの中身**（列が表と食い違う・値が仕様と違う） | 見本は架空で仕様ではない。表の検査（`check-screens.py`）も見本を読まない。注記で仕様ではないことを示すところまで |
 | **デザインシステムで描く案件の、見本が足した一覧の列** | 見本にだけある列の見出しとセルは表の項目でない（`data-item` を持たない）ので、描画キットの部品の見た目を当てず汎用の見た目のまま。見本の列が表の一覧の列と同じ名前なら、その列の見出しを使う（キットの見た目のまま） |
 | **見本で描いた値と `ctx.value`** | 描き方の差し替えの `ctx.value` は表の `例` かモックの中で覚えた値を返し、見本の値を返さない（見本は描いた後に当てる） |
+| **ボタンのほかのきっかけの失敗**（入力の「→」・表示・一覧の行と列） | 失敗を引くのは種類 `ボタン` の `エラーメッセージ` だけ。ほかの種類の `エラーメッセージ` は表の検査が違反にする（入力は入力チェックの失敗で、説明の欄に出す） |
+| **1 つのボタンの複数の失敗** | `エラーメッセージ` は 1 つの文なので、失敗は 1 つ。失敗の理由ごとに分けたいときは、文の中に並べる |
 | **`TMPDIR` が git の作業ツリーの中を指すとき** | 基準の時点を取り出した一時ディレクトリが別の git の作業ツリーの中にあると、spec-loop の重ね方がその index を読む。既定の一時ディレクトリでは起きない |
 """
 
@@ -169,6 +175,10 @@ APP_VIEW = "view=app"  # 画面だけで開く問い合わせ（`?view=app`）
 VIEW_SCRIPT = ("if (/(?:^\\?|&)" + re.escape(APP_VIEW).replace("/", "\\/") + "(?:&|$)/.test(location.search)) "
                'document.documentElement.classList.add("view-app");')
 CHOOSER_HEADING = "遷移の分岐（モックの操作の補助。実際の画面には出ない）"
+# 失敗の分岐（#1815）。種類 `ボタン` の項目の `エラーメッセージ` が、押した操作が失敗したときに画面に出すエラー（画面は移らない）
+FAILURE_COLUMN = "エラーメッセージ"
+FAILURE_HEADING = " の遷移と失敗"  # 欄の見出し（項目名の後ろ）
+FAILURE_PREFIX = "失敗（画面は移らない）: "  # 欄の失敗の選びの前置き
 
 GIT_LOCATION = ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE")
 
@@ -509,6 +519,17 @@ def baseline(docs: Path, ref: str, number: int, versions_module):
     return f"{ref}（コミット {commit}）", whole, used
 
 
+def failures_of(items: list[dict[str, str]], checker) -> dict[str, dict[str, object]]:
+    """失敗の分岐（#1815）——種類 `ボタン` の項目の番号 → エラーの文（`D-` を外した埋め込む値）と、文に未決定の印があるか。"""
+    out: dict[str, dict[str, object]] = {}
+    for item in items:
+        message = (item.get(FAILURE_COLUMN) or "").strip()
+        if item.get("種類") == screens_check.BUTTON and message:
+            out[item["番号"]] = {"message": message,
+                                 "undecided": bool(checker.find_markers(screens_check.mask_undecided(message)))}
+    return out
+
+
 def shown_row(name: str, row: dict[str, str], sharer: Sharer, added: dict[str, list[str]] | None = None) -> dict[str, str]:
     """埋め込む列だけ（`added` はデザインシステムで描く案件の `部品` の列。#1614）。"""
     return {column: sharer.clean(row.get(column, "")) for column in SHOWN[name] + (added or {}).get(name, []) if column in row}
@@ -782,6 +803,9 @@ def build(docs: Path, upto: int | None, spec_loop: Path, spec_loop_version: str,
                        "unanswered": UNANSWERED, "unreflected": UNREFLECTED, "removed": diff_versions.REMOVED}
     if samples:
         data["samples"] = samples
+    failures = failures_of(data["items"], checker)  # 失敗の分岐（#1815）——持つ案件だけ埋め込む。持たない案件は前と同じバイト
+    if failures:
+        data["failures"] = {"heading": FAILURE_HEADING, "prefix": FAILURE_PREFIX, "items": failures}
     return out_dir, render_html(number, data, renderers, kit, closed), warnings
 
 
@@ -1625,6 +1649,82 @@ SAMPLE_STYLE = (".sample-note { display: inline-block; font-size: 11px; padding:
                 "html.view-app .sample-note { display: none; }")
 
 
+# 失敗の分岐（#1815）。汎用の描き方（`APP`）は変えずに、失敗を持つボタンの押下を文書の捕捉の段で受け、`#stage` の外の分岐の欄に表の遷移と失敗を並べる——
+# `APP` を変えないので、失敗を持たない案件のモックは前と同じバイトのまま。`APP` より前に置く（「閉じる」・Escape の受け手を汎用の描き方より先に付ける）。
+# 失敗を選ぶと画面を描き直さずに、押したボタンの直後にエラーを出す
+FAILURE_APP = r"""
+(function () {
+  "use strict";
+  var DATA = JSON.parse(document.getElementById("screen-spec-data").textContent);
+  var F = DATA.failures;
+  var screens = {}, items = {}, byTrigger = {};
+  DATA.screens.forEach(function (s) { screens[s["画面ID"]] = s; });
+  DATA.items.forEach(function (it) { items[it["番号"]] = it; });
+  DATA.transitions.forEach(function (t) { (byTrigger[t["きっかけ"]] = byTrigger[t["きっかけ"]] || []).push(t); });
+  var stage = document.getElementById("stage");
+  var panel = document.getElementById("chooser-panel");
+  var body = document.getElementById("chooser-body");
+  var closer = document.getElementById("chooser-close");
+  var mine = null;  // この描き方が開いた欄 {box, from}——汎用の描き方が中身を入れ替えた・閉じたら、もう出ていない
+  function el(tag, attrs, text) {
+    var node = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) { if (k === "class") node.className = attrs[k]; else node.setAttribute(k, attrs[k]); });
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+  function nameOf(id) { return screens[id] ? screens[id]["画面名"] : id; }
+  function showing() { return mine && !panel.hidden && body.contains(mine.box) ? mine : null; }
+  function close(back) {
+    var m = showing();
+    mine = null;
+    body.textContent = "";
+    panel.hidden = true;
+    if (back && m && document.contains(m.from)) m.from.focus();
+  }
+  function fail(no, node) {  // 画面は移らない——描き直さずに、押したボタンの直後にエラーを出す（画面の中に 1 つ）
+    close(false);
+    var old = stage.querySelectorAll("[data-role=\"failure\"]");
+    for (var i = 0; i < old.length; i++) old[i].parentNode.removeChild(old[i]);
+    var f = F.items[no];
+    var box = el("div", {"class": "mock-error", "role": "alert", "data-role": "failure", "data-failure": no}, f.message);
+    if (f.undecided) box.setAttribute("data-undecided", "");
+    if (document.contains(node)) { node.parentNode.insertBefore(box, node.nextSibling); node.focus(); }
+  }
+  document.addEventListener("click", function (e) {  // 捕捉の段——汎用の描き方のボタンの押下より先に受ける
+    var node = e.target && e.target.closest ? e.target.closest("#stage [data-role=\"button\"][data-item]") : null;
+    var no = node ? node.getAttribute("data-item") : null;
+    if (!no || !F.items[no]) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!panel.hidden) closer.click();  // 前の選び（汎用の描き方の欄と、そのフォーカスを戻す先）を残さない
+    var box = el("div", {"class": "chooser", "data-role": "chooser"});
+    box.appendChild(el("div", null, items[no]["項目名"] + F.heading));
+    (byTrigger[no] || []).forEach(function (t) {
+      var b = el("button", {"type": "button", "data-transition": t["番号"]},
+        t["番号"] + ": " + (t["条件"] || "条件なし") + " → " + nameOf(t["遷移先"]));
+      b.addEventListener("click", function () { if (!window.screenSpecMock.follow(t["番号"])) close(false); });  // 行き先が表に無ければ描き直さないので、ここで閉じる
+      box.appendChild(b);
+    });
+    var b = el("button", {"type": "button", "data-failure": no}, F.prefix + F.items[no].message);
+    b.addEventListener("click", function () { fail(no, node); });
+    box.appendChild(b);
+    body.textContent = "";
+    body.appendChild(box);
+    panel.hidden = false;
+    mine = {box: box, from: node};
+    box.querySelector("button").focus();
+  }, true);
+  closer.addEventListener("click", function () { if (showing()) close(true); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && showing()) close(true); });
+})();
+"""
+
+# 失敗の分岐を持つ案件だけ足す CSS（#1815）。出し方が未定（文に未決定の印）なら破線で囲む
+FAILURE_STYLE = ("#stage .mock-error { margin: 4px 0; padding: 4px 8px; border: 1px solid #d08080; border-radius: 4px; "
+                 "background: #fdecea; color: #8a1c1c; }\n"
+                 "#stage .mock-error[data-undecided] { border-style: dashed; }")
+
+
 def render_html(number: int, data: dict, renderers: dict[str, str], kit: Kit | None = None,
                 closed: bool = False) -> str:
     provenance = data["provenance"]
@@ -1644,6 +1744,9 @@ def render_html(number: int, data: dict, renderers: dict[str, str], kit: Kit | N
     kit_script = (f"<script>\n{script_safe(kit.js)}\n</script>\n<script>{DESIGN_APP}</script>\n" if kit else "")
     sample_style = f'\n<style id="screen-spec-samples">{SAMPLE_STYLE}</style>' if samples else ""
     sample_script = f"<script>{SAMPLE_APP}</script>\n" if samples else ""
+    failures = "failures" in data  # 失敗の分岐を持つ案件（#1815）。持たない案件は前と同じバイト
+    failure_style = f'\n<style id="screen-spec-failures">{FAILURE_STYLE}</style>' if failures else ""
+    failure_script = f"<script>{FAILURE_APP}</script>\n" if failures else ""
     footer = "".join(f"<dt>{html.escape(k)}</dt><dd>{html.escape(v)}</dd>" for k, v in provenance.items())
     # 描き方のファイルは 1 つずつ別の <script> に置く——構文の誤りが、ほかのファイルを巻き込まない
     blocks = ["<script>window.screenSpecRenderers = {};</script>"]
@@ -1661,7 +1764,7 @@ def render_html(number: int, data: dict, renderers: dict[str, str], kit: Kit | N
 <title>画面モック v{number}</title>
 {meta}
 <script>{VIEW_SCRIPT}</script>
-<style>{STYLE}</style>{kit_style}{sample_style}
+<style>{STYLE}</style>{kit_style}{sample_style}{failure_style}
 </head>
 <body{body_class}>
 <header class="bar"><span>画面モック（画面の表から生成した参考資料。受入基準ではない）。{html.escape(note)}</span><label>画面 <select id="screen-picker" aria-label="画面"></select></label><button type="button" id="explain-toggle" class="bar-button" aria-controls="explain">{toggle}</button><a id="app-view-link" href="?{APP_VIEW}" target="_blank" rel="noopener">画面だけを新しいタブで開く</a></header>
@@ -1673,7 +1776,7 @@ def render_html(number: int, data: dict, renderers: dict[str, str], kit: Kit | N
 <section id="chooser-panel" aria-label="遷移の分岐" hidden><div class="chooser-head"><strong>{html.escape(CHOOSER_HEADING)}</strong><button type="button" id="chooser-close">閉じる</button></div><div id="chooser-body"></div></section>
 <script type="application/json" id="screen-spec-data">{json_for_script(data)}</script>
 {renderer_script}
-{kit_script}{sample_script}<script>{APP}</script>
+{kit_script}{sample_script}{failure_script}<script>{APP}</script>
 </body>
 </html>
 """
