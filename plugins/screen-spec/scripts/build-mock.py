@@ -82,7 +82,7 @@ usage: python3 build-mock.py <docs ディレクトリ> [--upto <n>] [--since <�
 - 外枠を描く画面（根の画面が中央のカードでないとき）では、見出し（`.screen-head`）を上に残して高さを揃え、その下を左の外枠（`nav.frame-side`）と右の中身に分ける。外枠には `frame_menu` の並びの項目名ごとに枠（`data-frame-slot`）を置き、根の画面のその項目（そのまとまりのその名前の最初の項目）を印と注記ごと移し、無ければ印の枠（`data-frame-missing`）を置く。空になった外枠のまとまりの fieldset は外す。`外枠の下` の項目は外枠の下に寄せる
 - 外枠の項目を `きっかけ` にする遷移の `遷移先` が、いまの画面・根の画面・それらの `選択中の対応` の右の画面のどれかなら、その項目に `aria-current="page"` を付ける
 - `外枠のまとめ` の組は、見せる項目の枠に押す項目を移し、ラベルを見せる項目の値（`例`・`中身`・項目名の順）に ` ▾` を付けたものにして、見せる項目を外す。押すと押す項目の遷移（失敗の分岐も）のまま。組の片方しか無い画面はある方をそのまま描く
-- `主ボタン` の項目名のボタンを塗りで描く（遷移の無いボタンと描画キットの部品を除く）。`中央のカード` の画面は外枠を描かず、見出しの下をカードに入れる。`製品の画面` の画面の見出しの h1 の直後に注記（`D-` を外した製品名）を出し、`?view=app` では隠す
+- `主ボタン` の項目名のボタンを塗りで描く（遷移の無いボタンと描画キットの部品を除く）。`中央のカード` の画面は外枠を描かず、見出しの下をカードに入れる。`製品の画面` の画面の見出しの h1 の直後に注記を出し、`?view=app` では隠す。設定のどの値からも `D-` を外して埋め込む
 - 遷移の分岐の選びは `#stage` の外の 1 つの欄に出し（`#stage` の中に出さない）、開くと最初の選びにフォーカスを移し、描き直し・きっかけを押す（前の選びを残さない）・行き先が表に無い選び・「閉じる」・Escape で閉じる（「閉じる」・Escape はフォーカスを持てるきっかけ——ボタンと「→」——にフォーカスを戻す）。`#stage` の `data-current-screen` は描き直すたびにいまの画面の ID（ダイアログならダイアログの ID）
 
 **守らないもの**:
@@ -563,14 +563,24 @@ def frame_data(frame: dict, data: dict, sharer: Sharer) -> dict:
                               "productNote": FRAME_PRODUCT_NOTE}
     if screens_check.FRAME_KEY in frame:
         menu = screens_check.frame_menu(frame, data["screens"], data["items"])
-        out["menu"] = [{"group": group, "names": names} for group, names in menu.items()]
+        out["menu"] = [{"group": sharer.clean(group), "names": names} for group, names in menu.items()]
     for key, name in ((screens_check.FRAME_MERGE_KEY, "merge"), (screens_check.FRAME_BOTTOM_KEY, "bottom"),
-                      (screens_check.PRIMARY_KEY, "primary"), (screens_check.CARD_KEY, "card"), (screens_check.SELECTED_KEY, "selected")):
+                      (screens_check.PRIMARY_KEY, "primary"), (screens_check.CARD_KEY, "card"), (screens_check.SELECTED_KEY, "selected"),
+                      (screens_check.PRODUCT_KEY, "product")):
         if key in frame:
-            out[name] = frame[key]
-    if screens_check.PRODUCT_KEY in frame:
-        out["product"] = {key: sharer.clean(value) for key, value in frame[screens_check.PRODUCT_KEY].items()}
+            out[name] = cleaned(frame[key], sharer)  # 設定のどの値からも内部の層の番号を外す（表のセルと同じ）
     return out
+
+
+def cleaned(value: object, sharer: Sharer) -> object:
+    """設定の値（文字列・その並び・組・対応）の全部の文字列から `D-` を外す（#1810）。"""
+    if isinstance(value, str):
+        return sharer.clean(value)
+    if isinstance(value, dict):
+        return {sharer.clean(key): cleaned(item, sharer) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [cleaned(item, sharer) for item in value]
+    return value
 
 
 def shown_row(name: str, row: dict[str, str], sharer: Sharer, added: dict[str, list[str]] | None = None) -> dict[str, str]:

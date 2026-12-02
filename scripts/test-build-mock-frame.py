@@ -11,7 +11,7 @@
 
 **CI で回す部分**（引数なし）が見るもの:
 
-1. **埋め込み**——外枠の設定（メニューの並び・まとめ・下・主ボタン・カード・対応・製品名から `D-` を外したもの）がテストの書いた期待のとおりに埋め込まれ、
+1. **埋め込み**——外枠の設定（メニューの並び・まとめ・下・主ボタン・カード・対応・製品名のどれからも `D-` を外したもの——試料は主ボタンと製品名に置く）がテストの書いた期待のとおりに埋め込まれ、
    外枠の描き方の JS・CSS が汎用の描き方より前に載り、外を指す読み込みが無く、書くのは出力の 1 ファイル。
 2. **設定を置かない案件**——外枠の JSON・JS・CSS が無い（前と同じバイトは差分テストが見る——計画ファイル `docs/plans/issue-1810.md`）。
 3. **形の誤り**——形ごとの設定で、検査が違反（終了コード 1）を出し、モックが 1 で止まって書かない（同じ `frame_setting` で読む）。
@@ -66,7 +66,7 @@ FRAMED = {"S-001": "1", "S-002": "2", "S-003": "3", "S-008": "8", "S-010": "0"}
 MENU_ITEMS = [("受注一覧", "ボタン", "", "S-001"), ("受注登録", "ボタン", "", "S-002"), ("テナント", "表示", "山田商店", None),
               ("選び直す", "ボタン", "", "S-009"), ("ログアウト", "ボタン", "", "S-009")]
 SETTINGS_TEXT = ("項目,値\n画面IDの接頭辞,S-\nprofile,未設定\n外枠,メニュー\n外枠のまとめ,テナント+選び直す\n外枠の下,ログアウト\n"
-                 "主ボタン,保存、ログイン\n中央のカード,S-009\n選択中の対応,S-003=S-001\n製品の画面,S-010=Grafana（D-S-001）\n")
+                 "主ボタン,保存、ログイン（D-001）\n中央のカード,S-009\n選択中の対応,S-003=S-001\n製品の画面,S-010=Grafana（D-S-001）\n")
 EXPECTED = {
     "sideLabel": "外枠", "mergedMark": " ▾", "missingNote": "この画面に無い外枠の項目（外枠はどの画面にも同じ項目を出す）",
     "productNote": "外部の製品の画面: ",
@@ -273,7 +273,8 @@ REFERENCE_MUTATIONS = [
 MUTATIONS = [
     ("外枠の設定を読まない", TARGET, "    frame = frame_of(checker, whole)  # 外枠", "    frame = {}  # 外枠", "good"),
     ("設定の誤りで止めない", TARGET, "    if problems:\n        raise Refused(\"外枠の設定が", "    if False:\n        raise Refused(\"外枠の設定が", "bad"),
-    ("製品名から D- を外さない", TARGET, "{key: sharer.clean(value) for key, value in frame[screens_check.PRODUCT_KEY]", "{key: value for key, value in frame[screens_check.PRODUCT_KEY]", "good"),
+    ("設定の値から D- を外さない", TARGET, "out[name] = cleaned(frame[key], sharer)", "out[name] = frame[key]", "good"),
+    ("設定の文字列から D- を外さない", TARGET, "        return sharer.clean(value)\n    if isinstance(value, dict)", "        return value\n    if isinstance(value, dict)", "good"),
     ("設定の無い案件にも CSS を載せる", TARGET, "    frame_style = f'\\n<style id=\"screen-spec-frame\">{FRAME_STYLE}</style>' if framed else \"\"\n",
      "    frame_style = f'\\n<style id=\"screen-spec-frame\">{FRAME_STYLE}</style>'\n", "absent"),
     ("外枠の描き方を汎用の描き方の後ろに置く", TARGET, "{frame_script}{kit_script}{sample_script}{failure_script}<script>{APP}</script>",
