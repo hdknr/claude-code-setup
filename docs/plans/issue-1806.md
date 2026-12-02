@@ -63,14 +63,33 @@ main へのマージ = GitHub Pages の再ビルドとプラグインの配布�
 
 - 周の在り処: ブランチ `issue/1806-review-report-anchors`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1806`・起点 `83bce0b1`・base は `origin/main`（`refs/remotes/origin/HEAD`）を解決した `83bce0b1223f22cb6cbe339caa3171685a694560`
 - 交絡を潰した手順: 実験なし
+- 1 つ目の割り目: `AskUserQuestion` に 300 秒応答なし → このまま続けた
+- 1 パス目: Verifier（`dev-loop:dev-loop-verifier`・sonnet。報告 `…/scratchpad/gate-1806-verifier-1.md`）と `/code-review`（high。報告 `…/scratchpad/gate-1806-code-review-1.md`）を `514ccda36a4de69045ec52e1a3206f8069e4c754` に当てた。**1 パス目の指摘対応の起点 = この SHA**
+- 1 パス目の結果: Verifier 反証 0 件（規定の穴の指摘 1 件 V1-1。読んだ行数 260・20）、`/code-review` 指摘 6 件（CR1-1〜CR1-6）。どちらも報告のファイルに終わりの印つきで在った
+- 1 パス目の指摘対応: V1-1/CR1-1・CR1-2・CR1-5 を直した。残っているのは手順 5 の当て直し（Verifier 2 パス目）と `/code-review` 2 パス目の両方
 
 ### 関門の記録
 
 ```dev-loop-gates
 周の base: 83bce0b1223f22cb6cbe339caa3171685a694560
+関門: Verifier 1 514ccda36a4de69045ec52e1a3206f8069e4c754 反証=1
+関門: /code-review 1 514ccda36a4de69045ec52e1a3206f8069e4c754 指摘=6
 マージの反映: ドキュメントとプラグインの配布
 ```
 
 ## 既知の限界・決着済みの論点
 
 - アンカーの表は `tree.md` だけに置き、手順 7 は指す——写しを作らない（採った。周の大きさの理由）。
+- autopilot では手順 7 の報告を出す起動が、どの成果物を直したかを文脈に持たない（#1793 の CR1-6 の残課題のまま）——A1 の経路「autopilot の spec-review の段」は、同じ `SKILL.md` を読むところまでで、一覧が届くことは守らない（CR1-4。採らなかった——この周の範囲の外）。
+- `docs/review.md` に印があっても、0.150.0 より前のフックのままなら印は描かれない（CR1-3）——条件にフックの版を入れない（採らなかった——フックの取り込みは `tree.md` の移行の手順 4 が受け持つ。残課題）。
+
+### 採否の表（1 パス目）
+
+| 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
+| --- | --- | --- | --- |
+| V1-1/CR1-1 `shared/infra.drawio`・`build/mock/v<n>/index.html` がどの「出どころ」にも無く、当てる項目が決まらない | 示せる——`tree.md` の表の出どころの列に両パスが無い（`infra.svg`・`requirements/mocks/` だけ） | A1 | 直す |
+| CR1-2 手順 7 の条件（`docs/review.md` の有無）と原本（印の有無を含む）が食い違う | 示せる——`SKILL.md` 530 行と `tree.md` 1278 行の文面 | A2 | 直す |
+| CR1-3 0.150.0 より前のフックでは印が描かれない | 示せない（この周で走らせて見ていない） | 無し | 残課題 |
+| CR1-4 autopilot では一覧が利用者に届かない（既存） | 示せる——#1793 の CR1-6 | 無し（計画の経路の書き方の問題で、成果物の基準ではない） | 残課題 |
+| CR1-5 `review.html#review-<名前>` に表のアンカー `review-ui` を入れると `review-review-ui` | 示せる——`tree.md` 1276 行と表の列の値 | A1 | 直す |
+| CR1-6 コミットに `Fixes #1806` が無い | 示せる | 無し | 残課題（PR の本文に `Fixes #1806` を書く） |
