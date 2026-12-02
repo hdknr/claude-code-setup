@@ -49,7 +49,7 @@ requirements/screens/
 - 基盤の profile が無い・名指しが無いときの `profile` の初期値は、`init` のスキルが spec-loop の基盤要件（`shared/infra.csv`）のフロントエンドの行（`項目` が `frontend`・`フロントエンド`）から推す。
   どちらの初期値も、`init` のスキルが利用者に確かめて決める（`hint` が材料を出す）。
   profile を選ぶと、表の見出し行に profile の列が入り、仕様書と共通仕様に profile の節が要る（`references/profiles.md`）。**profile は表を置く最初の版で決める**——見出し行は版の間で変えない。
-- UI モックの生成器（`build-mock.py`）は `説明の既定` を読む（違う値なら止まる）。検査（`check-screens.py`）は設定のうち `profile` と `外部の profile` と `デザインシステム` を読む（設定が無ければ `未設定` で、外部の profile とデザインシステムは使わない）——画面ID が接頭辞で始まるかは見ない（手で置いた画面ID を止めない）。
+- UI モックの生成器（`build-mock.py`）は `説明の既定` を読む（違う値なら止まる）。検査（`check-screens.py`）は設定のうち `profile` と `外部の profile` と `デザインシステム` と `説明の既定`（値が `開く`・`閉じる` のほか・行が 2 つ以上なら違反）を読む（設定が無ければ `未設定` で、外部の profile とデザインシステムは使わない）——画面ID が接頭辞で始まるかは見ない（手で置いた画面ID を止めない）。
 
 ## `init` と `add`
 

@@ -39,6 +39,7 @@ usage: python3 check-screens.py <docs ディレクトリ> [--upto <n>] [--spec-l
 - 表のセルと散文に残った未決定の印を「未決定」（3）にし、Q&A の番号の無いものを「起票の候補」に出す。`⚠️` だけのものは警告
 - 仕様書が無い・最初の見出しに画面ID が無い・節が無い／順が違う／重なる・空の節・理由の無い `N/A`・表から指されない仕様書を違反にする
 - 案件ごとの設定（`settings.csv`）の `profile` を読み、`未設定`（設定が無いときも）なら profile の列と節を求めない。このプラグインの profile でも `未設定` でもなければ違反
+- 案件ごとの設定の `説明の既定`（#1807）が `開く`・`閉じる` のほか、か行が 2 つ以上（値のある行があれば空の行も数える）なら違反。行が無い・値が空なら何も言わない
 - profile があれば、表の見出し行に profile の列を求め、仕様書の末尾（`## 未決の論点` の後ろ）と共通仕様（置いたときだけ）に profile の節を 1 つ求め、
   節の小見出しを全部・どれも空でなく理由の無い `N/A` でないことを求める。節が `N/A。実現方式が未定` で始まれば小見出しを求めない
 - profile の列の値（web-spa の `パス` の必須と形・遷移の `種類` の値）を見る。`N/A。実現方式が未定` のセルは値の決まりに当てない
@@ -262,6 +263,8 @@ EXTERNAL_SCRIPT = "external-profile.py"  # spec-loop の scripts/ に在る共�
 
 # ---- `references/design-system.md` の写し（#1606）。部品の層の形の作る側の原本は design-system の `references/outputs.md` の「索引」
 DESIGN_KEY = "デザインシステム"  # settings.csv の行。値は `<持ち主>/<リポジトリ> <名前> <タグ>`（外部の profile の行と同じ形）
+EXPLAIN_KEY = "説明の既定"  # settings.csv の行。UI モックが説明を閉じて始めるか（#1807。モックでの使い方は references/mock.md の「画面本体と説明を分けて見る」）
+EXPLAIN_VALUES = ("開く", "閉じる")
 DESIGN_LAYER = "部品"
 DESIGN_RANGE = ("1", "2")  # 形式の版。下限を含み、上限を含まない
 DESIGN_COLUMNS = ("名前", "項目の種類")  # 先頭の `ID,要約,リンク` の後ろ
@@ -642,6 +645,9 @@ class Checker:
             print("画面の表が無い（requirements/screens/data/ に 3 つの表のどれも無い）——検査するものが無い")
             return 0
         self.profile = self.read_profile(whole)
+        _, explain_problem = self.explain_setting(whole)  # UI モックの見せ方（#1807）——値の誤りは、モックを作る前にここで違反にする
+        if explain_problem:
+            self.report.violations.append(explain_problem)
         external = self.read_external(whole)
         if external is False:
             return self.finish()
@@ -714,6 +720,25 @@ class Checker:
             self.report.violations.append(f"{SETTINGS} {key}: {values[0]!r} は `<持ち主>/<リポジトリ> <名前> <タグ>` の形でない")
             return False
         return parts[0], parts[1], parts[2]
+
+    def explain_setting(self, whole) -> tuple[str | None, str | None]:
+        """`settings.csv` の `説明の既定`（#1807）の値と、決まりに反するときの理由。UI モックの生成器（`build-mock.py`）も同じこれで読む。
+        行が無い・値が空・設定が無い・見出し行が違う（`read_profile` が違反を出す）なら値は None（`開く`）。
+        値のある行があれば空の行も数え（`named_setting` と同じ）、2 つ以上か `開く`・`閉じる` のほかなら理由を返す。"""
+        text = self.text(whole, SETTINGS)
+        if text is None:
+            return None, None
+        rows = list(csv.reader(io.StringIO(text, newline="")))  # 読めないことは read_profile が先に見ている
+        if not rows or [cell.strip() for cell in rows[0]] != SETTINGS_COLUMNS:
+            return None, None
+        values = [row[1].strip() if len(row) > 1 else "" for row in rows[1:] if row and row[0].strip() == EXPLAIN_KEY]
+        if len(values) >= 2 and any(values):
+            return None, f"{SETTINGS} {EXPLAIN_KEY}: 行が {len(values)} つある（案件に 1 つまで）"
+        if not values or not values[0]:
+            return None, None
+        if values[0] not in EXPLAIN_VALUES:
+            return None, f"{SETTINGS} {EXPLAIN_KEY}: {values[0]!r} は {'・'.join(EXPLAIN_VALUES)} のどちらでもない"
+        return values[0], None
 
     def external_setting(self, whole) -> tuple[str, str, str] | None | bool:
         return self.named_setting(whole, EXTERNAL_KEY)

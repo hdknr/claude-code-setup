@@ -18,13 +18,16 @@
 - `plugins/screen-spec/references/tables.md` — 案件ごとの設定の表に `説明の既定` の行
 - `scripts/test-build-mock.py` — CI の部分（埋め込み・既定の設定・止まる形・references の突き合わせ・変異）と `--browser` の部分（開閉・`?view=app`・分岐の欄・`data-current-screen`）
 - `scripts/test-screen-spec-pages.py` — サイトのモックが同じ切り替えを持つこと（1 項）
-- `plugins/screen-spec/.claude-plugin/plugin.json`・`.claude-plugin/marketplace.json`・`plugins/screen-spec/skills/*/SKILL.md` — 版（0.17.1 → 0.18.0）
+- `plugins/screen-spec/scripts/check-screens.py`・`scripts/test-check-screens.py` — `説明の既定` の値の検査（/code-review 1 パス目の指摘で範囲に足した。値の誤りを scaffold の書く生成より前に止める。生成器は同じ関数で読む）
+- `plugins/screen-spec/.claude-plugin/plugin.json` — 版（0.17.1 → 0.18.0）
+- `.claude-plugin/marketplace.json` — 版
+- `plugins/screen-spec/skills/init/SKILL.md` — 版の 2 行
+- `plugins/screen-spec/skills/add/SKILL.md` — 版の 2 行
 - `CLAUDE.md` — `build-mock.py` の項に 1 句（指すだけ）
 - `docs/plans/issue-1807.md` — この計画
 
 触らない:
 
-- `check-screens.py`——`説明の既定` は検査が読まない（モックの見せ方で、表の決まりではない）。値が違えば生成器が 1 で止まる（下の「決めたこと」）
 - 外枠・選択中のメニュー・製品の画面の注記（#1810）・入力の形（#1811）・押した後に出すまとまり（#1812）・見ている利用者（#1813）・選んだ行による出し分け（#1814）
 - `plugin.json`・`marketplace.json` の description（モックの機能を全部は列挙していない。足さない）
 - `mkdocs-pages.py`——サイトのモックは `build-mock.py` の `build` の出力そのままなので、変えずに同じ切り替えを持つ
@@ -34,7 +37,7 @@
 
 ## 決めたこと（Issue が名前と値を決めていないもの。利用者の業務に関わらない内部の名前——spec-gap.md の「何が仕様の穴か」のとおり、穴でなく計画に書く）
 
-- 設定の行の名前は `説明の既定`、値は `開く`・`閉じる`。行が無い・値が空なら `開く`（今までと同じ見え方）。ほかの値・行が 2 つ以上なら、生成器が何も書かずに 1 で止める（黙って既定に落とさない）。
+- 設定の行の名前は `説明の既定`、値は `開く`・`閉じる`。行が無い・値が空なら `開く`（今までと同じ見え方）。ほかの値・行が 2 つ以上（値のある行があれば空の行も数える）なら、検査（`check-screens.py`）が違反にし、生成器も何も書かずに 1 で止める（黙って既定に落とさない。読み方は検査の `explain_setting` 1 つ）。
 - 説明を閉じると隠すのは `#explain`・`#provenance`・`#agenda`・`#removed` の 4 つ（追加の提案 1 回目の 1）。差分の印・未回答の注記は隠さない（それは `?view=app` が隠す）。
 - `?view=app` は URL の問い合わせ（`location.search`）の `view=app` で決める。隠すのは道具の帯・`#agenda`・`#removed`・`#explain`・`#provenance`・`.pending-note`・`.diff-mark`。`#message` と遷移の分岐の欄は出す。
 - 画面だけで開くリンクは道具の帯に置き、`?view=app#screen=<いまの画面>`（相対）を新しいタブで開く。画面が変わるたびに書き換える。
@@ -56,7 +59,7 @@ screen-spec を minor で上げる（0.17.1 → 0.18.0。能力の追加）—�
 
 | # | 不変条件 | 破りうる経路 | 守り方 |
 | --- | --- | --- | --- |
-| A1 | 「説明を閉じる」を押すと `#explain`・`#provenance`・`#agenda`・`#removed` が見えなくなり、`#stage` が `#app` の幅いっぱいに広がる。もう一度押すと元に戻る | 種別ごとの画面（`dialog`・`tab`・描き方の差し替え）・画面を変えた後（閉じたまま続く）・デザインシステムで描くモック | `body` の印のクラス（`explain-closed`）と CSS。`--browser` で開閉の前後の表示と幅を測る |
+| A1 | 「説明を閉じる」を押すと `#explain`・`#provenance`・`#agenda`・`#removed` が見えなくなり、`#stage` が `#app` の幅いっぱいに広がる。もう一度押すと元に戻る | 種別ごとの画面（`dialog`・`tab`・描き方の差し替え）・画面を変えた後（閉じたまま続く） | `body` の印のクラス（`explain-closed`）と CSS。`--browser` で開閉の前後の表示と幅を測る |
 | A2 | `index.html?view=app#screen=S-003` で開くと S-003 の画面本体だけが見え、道具の帯・会の進め方・消したもの・説明・何で作ったか・未決定と差分の印が見えない。遷移は `#screen=` で動く | ハッシュの書き換え・遷移のボタン・条件で分かれる遷移（分岐の欄）・`dialog` | `?view=app` で `body` に `view-app` を付け CSS で隠す。`--browser` で見える／見えないと遷移を測る |
 | A3 | 画面だけの表示でも `#message` が見える | 表に無い遷移・表に無い画面 | `#message` を隠さない。`--browser` |
 | A4 | 道具の帯に、いまの画面を `?view=app` で新しいタブに開くリンクがあり、画面が変わるたびにその画面を指す | ハッシュ・画面の選択・遷移・会の進め方 | 描き直しのたびに `href` を書き換える。`--browser` |
@@ -70,6 +73,7 @@ screen-spec を minor で上げる（0.17.1 → 0.18.0。能力の追加）—�
 | X1 | 必須の掛け算: 受入基準を Verifier と `/code-review` の両方 × 1・2 パス目に渡す | — | 再開点で記録 |
 
 **証明できないもの（未証明）**: Chrome のほかのブラウザでの見え方（`build-mock.py` の「守らないもの」と同じ。手元にあるのはヘッドレスの Chrome だけ）。
+デザインシステムで描くモックでの説明の開閉（描画キットの CSS が `#app`・`aside` の表示を上書きすれば効かない）——`--browser` で開閉を踏むのは名指さない試料だけで、`test-build-mock-design.py --browser` には開閉の行を足していない（/code-review 1 パス目の 4 番目で A1 の経路から外した。主張を測った範囲まで弱めた）。
 MkDocs の本物の `mkdocs build` でのサイトのモックの振る舞い（A8）は、サイトのモックが `build` の出力と同じ関数の出力であることと、偽の `File` で置いたモックの HTML に切り替えの要素があることまで——本物のサイトをブラウザで踏むことはしない（CI に MkDocs が無いのは `test-screen-spec-pages.py` の docstring のとおり）。
 
 **生成物**: モックは commit しない生成物（`references/mock.md`）。`SKILL.md` の測定値（設計 §8.2）は dev-loop の `SKILL.md` だけを測るので動かない——`skill-metrics.py --check` で確かめる。図の書き出しは無し。
@@ -102,6 +106,20 @@ MkDocs の本物の `mkdocs build` でのサイトのモックの振る舞い（
 - `--browser` は窓の幅を 1280px にして踏む（900px 以下では説明の欄がもともと画面の下に回り、幅の広がりを測れない）。開くのは 2 回（そのままと `?view=app`）なので、構文の誤りのある描き方の例外は 2 度まで数える。
 - 描き直しの中の `closeChooser()` は、同じ画面への遷移（`open` がハッシュを変えずに描き直す）でだけ効く。`--browser` の陽性対照はハッシュの書き換えで閉じる側（`fromHash`）だけを壊して見ている。
 
+### 1 パス目の採否（Verifier 反証 0 件・/code-review 指摘 8 件）
+
+| # | 出所 | 指摘 | 採否 | 理由・直し |
+| --- | --- | --- | --- | --- |
+| V-参考 | Verifier（参考） | 開閉のボタンの文言と `aria-pressed` の二重表現 | 直す | CR-7 と同じ |
+| CR-1 | /code-review（important） | `説明の既定` の誤りが検査を通り、scaffold の書く生成で初めて止まる | 直す | `check-screens.py` に `explain_setting` を置いて違反にし、生成器は同じ関数で読む（範囲に足した）。`test-check-screens.py` に試料 5・変異 4・崩し 1 |
+| CR-2 | /code-review（nit） | CI の「欄が #stage の外」が #stage の中に置いても赤にならない | 直す | `</main>` より後ろを求める。欄を #stage の中に移す変異を CI に足した |
+| CR-3 | /code-review（nit） | 分岐の欄にキーボードで届かない・Escape で閉じない | 直す | 開くと最初の選びにフォーカス、「閉じる」・Escape できっかけに戻す。`--browser` に 2 行・変異 3 |
+| CR-4 | /code-review（nit） | A1 の経路「デザインシステムで描くモック」を測っていない | 直す（主張を弱める） | A1 の経路から外し、未証明に移した |
+| CR-5 | /code-review（nit） | 空の行の数え方が隣の設定の行と食い違う | 直す | CR-1 の `explain_setting` で `named_setting` と同じ数え方（試料 `explain-twice-with-empty`・`explain-twice-empty`） |
+| CR-6 | /code-review（nit） | `?view=app` で隠すものが一瞬描かれる | 直す | 印を `<head>` のスクリプトで `<html>` に付け、CSS を `html.view-app` に |
+| CR-7 | /code-review（nit） | 文言と `aria-pressed` が食い違って読まれる | 直す | `aria-pressed` を外し `aria-controls="explain"`。文言が押したときの操作を言う |
+| CR-8 | /code-review（nit） | `?view=app` で `.item-notes` の入れ物が残る | 直す | `html.view-app .item-notes` も隠す（中身は印と注記だけ）。`--browser` の隠す一覧と変異に足した |
+
 （関門の指摘と採否はここに畳む）
 
 ## 経験の還元（手順 8）
@@ -110,4 +128,6 @@ MkDocs の本物の `mkdocs build` でのサイトのモックの振る舞い（
 
 ```dev-loop-gates
 周の base: 3aa45d1f77269689b87aff5404010606f6ce712c
+関門: Verifier 1 d7113d85e889e26e6fa1cd741d9c92ab77067338 反証=0
+関門: /code-review 1 d7113d85e889e26e6fa1cd741d9c92ab77067338 指摘=8
 ```

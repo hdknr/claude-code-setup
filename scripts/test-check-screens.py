@@ -405,6 +405,12 @@ CASES: list[tuple[str, dict, object, list[str], int, str, str]] = [
     ("unset-header-with-profile-column", with_files(web_spa(), **{SETTINGS_CSV: UNSET_SETTINGS}), None, [], 1, "screens.csv:1: 見出し行が決まり", ""),
     ("profile-unknown", web_spa(SETTINGS=WEB_SPA.replace("web-spa", "desktop")), None, [], 1, "'desktop' はこのプラグインの profile（web-spa）でも 未設定 でもない", ""),
     ("profile-twice", web_spa(SETTINGS=WEB_SPA + "profile,web-spa\n"), None, [], 1, "profile の行が 2 つある", ""),
+    # 説明の既定（#1807。UI モックの見せ方）——値の誤りはモックを作る前に検査が違反にする。行が無い・空・開く・閉じるは何も言わない
+    ("explain-closed-ok", web_spa(SETTINGS=WEB_SPA + "説明の既定,閉じる\n"), None, [], 0, "違反 0 件・必須の欄が空 0 件・未決定 0 件", "説明の既定"),
+    ("explain-two-empty-ok", web_spa(SETTINGS=WEB_SPA + "説明の既定,\n説明の既定,\n"), None, [], 0, "違反 0 件・必須の欄が空 0 件・未決定 0 件", "説明の既定"),
+    ("explain-unknown", web_spa(SETTINGS=WEB_SPA + "説明の既定,たたむ\n"), None, [], 1, "説明の既定: 'たたむ' は 開く・閉じる のどちらでもない", ""),
+    ("explain-twice", web_spa(SETTINGS=WEB_SPA + "説明の既定,開く\n説明の既定,閉じる\n"), None, [], 1, "説明の既定: 行が 2 つある", ""),
+    ("explain-empty-and-valued", web_spa(SETTINGS=WEB_SPA + "説明の既定,\n説明の既定,閉じる\n"), None, [], 1, "説明の既定: 行が 2 つある", ""),
     ("web-spa-path-empty", web_spa(S=SW_HEAD + S1.replace("\n", ",\n") + WS2), None, [], 3,
      "必須の欄が空: requirements/screens/data/screens.csv S-001 パス", ""),
     ("web-spa-tab-path-empty-ok", with_files(
@@ -1088,6 +1094,10 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
      "trigger-on-other-screen"),
     ("きっかけの項目が在るかを見ない", "if trigger not in items:", "if False:", "trigger-missing-item"),
     ("遷移が指す画面を見ない", "if value and value not in screens:", "if False:", "transition-to-missing"),
+    ("説明の既定を見ない", "        if explain_problem:\n", "        if False:\n", "explain-unknown"),
+    ("説明の既定の値を見ない", "        if values[0] not in EXPLAIN_VALUES:\n", "        if False:\n", "explain-unknown"),
+    ("説明の既定の空の行を数えない", "        if len(values) >= 2 and any(values):\n            return None, f", "        if len([v for v in values if v]) >= 2:\n            return None, f", "explain-empty-and-valued"),
+    ("説明の既定の空の行だけでも止める", "        if len(values) >= 2 and any(values):\n            return None, f", "        if len(values) >= 2:\n            return None, f", "explain-two-empty-ok"),
     ("項目が指す画面を見ない", "if screen and screen not in screens:", "if False:", "item-on-missing-screen"),
     ("表に無い Q&A を警告にする", "self.report.violations.append(f\"{where}: Q&A {number} が Q&A 表に無い\")",
      "self.report.warnings.append(f\"{where}: Q&A {number} が Q&A 表に無い\")", "qa-missing"),
@@ -1687,6 +1697,8 @@ def reference_mismatches(module, tables: str, prose: str, boundary: str) -> list
     same("設定のファイル", f"`{module.SETTINGS}`" in settings, True)
     same("設定の見出し行", f"見出し行は `{','.join(module.SETTINGS_COLUMNS)}`" in settings, True)
     same("設定の profile", re.findall(r"^\| `(profile)` \|.*\| `([^`]+)` \|$", settings, flags=re.MULTILINE), [(module.PROFILE_KEY, module.UNSET)])
+    explain = re.search(r"^\| `([^`]+)` \| [^|]*`([^`]+)` か `([^`]+)`（案件に 1 つまで", settings, flags=re.MULTILINE)
+    same("設定の説明の既定", explain.groups() if explain else None, (module.EXPLAIN_KEY, *module.EXPLAIN_VALUES))
     return problems
 
 
@@ -1707,6 +1719,7 @@ REFERENCE_MUTATIONS = [
     ("版の上限を変える", "boundary", "| `0.93.0` | `1.0.0` |", "| `0.93.0` | `0.94.0` |"),
     ("環境変数の名前を変える", "boundary", "環境変数 `SCREEN_SPEC_SPEC_LOOP`", "環境変数 `SPEC_LOOP_DIR`"),
     ("設定の profile の既定を変える", "tables", "か `未設定` | `未設定` |", "か `未設定` | `なし` |"),
+    ("設定の説明の既定の値を変える", "tables", "`開く` か `閉じる`（案件に 1 つまで", "`開く` か `たたむ`（案件に 1 つまで"),
 ]
 PROFILE_MUTATIONS = [
     ("profile を足す", "| `web-spa` | `profiles/web-spa/` |", "| `web-spa` | `profiles/web-spa/` |\n| `desktop` | `profiles/desktop/` |"),
