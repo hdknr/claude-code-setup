@@ -316,6 +316,7 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
       レビュー会の進め方（今回の会の質問 → 画面）・未回答の注記を出し、画面に掛かる回答の未反映を警告する（#1096）。
       **案件がデザインシステムを名指していれば、その描画キット（索引の層 `参照` の `kit-css`・`kit-js`）を手元の clone のタグの時点から読んで埋め込み、`部品` のある項目をその部品の描き方で、
       無い項目を種類の部品の見た目（トークン）で描き、見出しの注記に見た目の出どころを出す——読めなければ書かずに 4。design-system のスクリプトは読み込まない。名指さない案件のモックは前と同じバイト**（#1614）。
+      **説明の開閉（既定は `settings.csv` の `説明の既定`）・画面だけの表示（`?view=app`）・`#stage` の外の遷移の分岐の欄を持つ**（#1807。決まりは `references/mock.md` の「画面本体と説明を分けて見る」）。
       決まりの原本は `references/mock.md`、守る／守らないは docstring を正とする。テストは `scripts/test-build-mock.py`・`scripts/test-build-mock-design.py`）
     - `scripts/mkdocs-pages.py`・`templates/mkdocs/screen_spec_pages.py` - **MkDocs のフック**（#1098）。正本に登録するのは薄いフック（screen-spec を環境変数 `SCREEN_SPEC_PLUGIN` か
       プラグインの記録から探して本体に渡すだけ）で、**`write-screens.py mkdocs` が spec-loop の `init-mkdocs.py --hook` で登録する（`mkdocs.yml` を書き換えない）**。

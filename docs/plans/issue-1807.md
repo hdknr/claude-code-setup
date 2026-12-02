@@ -1,0 +1,113 @@
+# Issue #1807 — screen-spec: モックで画面本体と説明を分けて表示できるようにする（説明の開閉・?view=app）
+
+**不在の周である**——cruise（親 Issue #1816）の子として回す。出所: `/dev-loop:cruise 1816 --absent` の起動・2026-12-02T04:14:30Z。
+確かめた線（台帳 `issue-1816`。出所: 利用者の確認（起動時・2026-12-02T04:14:30Z、配布を見せて確かめた））:
+直す線 = 既定 / 仕様の穴 = 推奨で決めて起票 / マージ = 関門を通ればマージ / 周の途中の課題 = 外に出す / マージ前の判断 = 推奨で決めて起票（後退・未達を含む）。実機確認の線は無い。
+#1807 は spec-loop から来た Issue ではない（本文に `spec-loop-handoff` の印は無い）。
+
+**この周の範囲**は Issue のコメント「範囲の整理（cruise のため。2026-12-02）」のとおり:
+本文の 1〜3（説明の開閉・`?view=app`・既定の開き方の設定）、追加の提案（1 回目）の 2 つ（説明の開閉で `#agenda`・`#removed` も開閉する・遷移の分岐の選びを `#stage` の外の欄に出す）、
+追加の提案（4 回目）の 3（いまの画面の ID を `#stage` の属性 `data-current-screen` に持たせる）。ほかの追加の提案は #1810〜#1814 に分けてあり、この周では触らない。
+
+## 変更範囲
+
+触る:
+
+- `plugins/screen-spec/scripts/build-mock.py` — 説明の開閉のボタン・`?view=app`・画面だけで開くリンク・既定の開き方（`settings.csv` の `説明の既定`）・遷移の分岐の欄（`#stage` の外）・`#stage` の `data-current-screen`
+- `plugins/screen-spec/references/mock.md` — 上の決まりの原本（新しい節「画面本体と説明を分けて見る」と、描き方の分岐の行の書き換え）
+- `plugins/screen-spec/references/tables.md` — 案件ごとの設定の表に `説明の既定` の行
+- `scripts/test-build-mock.py` — CI の部分（埋め込み・既定の設定・止まる形・references の突き合わせ・変異）と `--browser` の部分（開閉・`?view=app`・分岐の欄・`data-current-screen`）
+- `scripts/test-screen-spec-pages.py` — サイトのモックが同じ切り替えを持つこと（1 項）
+- `plugins/screen-spec/.claude-plugin/plugin.json`・`.claude-plugin/marketplace.json`・`plugins/screen-spec/skills/*/SKILL.md` — 版（0.17.1 → 0.18.0）
+- `CLAUDE.md` — `build-mock.py` の項に 1 句（指すだけ）
+- `docs/plans/issue-1807.md` — この計画
+
+触らない:
+
+- `check-screens.py`——`説明の既定` は検査が読まない（モックの見せ方で、表の決まりではない）。値が違えば生成器が 1 で止まる（下の「決めたこと」）
+- 外枠・選択中のメニュー・製品の画面の注記（#1810）・入力の形（#1811）・押した後に出すまとまり（#1812）・見ている利用者（#1813）・選んだ行による出し分け（#1814）
+- `plugin.json`・`marketplace.json` の description（モックの機能を全部は列挙していない。足さない）
+- `mkdocs-pages.py`——サイトのモックは `build-mock.py` の `build` の出力そのままなので、変えずに同じ切り替えを持つ
+
+複製の数: 決まりの本体は `references/mock.md` の 1 箇所。`build-mock.py` の docstring は守る／守らないの正（定数は写しで、テストが突き合わせる）、`tables.md` は設定の行を 1 行（指し先つき）、`CLAUDE.md` は 1 句。
+分けない理由: ほかの箇所は指すだけで、列挙を持たない。
+
+## 決めたこと（Issue が名前と値を決めていないもの。利用者の業務に関わらない内部の名前——spec-gap.md の「何が仕様の穴か」のとおり、穴でなく計画に書く）
+
+- 設定の行の名前は `説明の既定`、値は `開く`・`閉じる`。行が無い・値が空なら `開く`（今までと同じ見え方）。ほかの値・行が 2 つ以上なら、生成器が何も書かずに 1 で止める（黙って既定に落とさない）。
+- 説明を閉じると隠すのは `#explain`・`#provenance`・`#agenda`・`#removed` の 4 つ（追加の提案 1 回目の 1）。差分の印・未回答の注記は隠さない（それは `?view=app` が隠す）。
+- `?view=app` は URL の問い合わせ（`location.search`）の `view=app` で決める。隠すのは道具の帯・`#agenda`・`#removed`・`#explain`・`#provenance`・`.pending-note`・`.diff-mark`。`#message` と遷移の分岐の欄は出す。
+- 画面だけで開くリンクは道具の帯に置き、`?view=app#screen=<いまの画面>`（相対）を新しいタブで開く。画面が変わるたびに書き換える。
+- 遷移の分岐の欄は `#stage` の外の 1 つの欄（下に重ねて出す。見出し「遷移の分岐（モックの操作の補助。実際の画面には出ない）」と「閉じる」）。描き直し（画面が変わる・`hashchange`）と「閉じる」で閉じ、別のきっかけを押すと中身を入れ替える。
+
+## デプロイ経路
+
+main へのマージで、プラグインの配布（カタログ・link-skills の利用者）と GitHub Pages の再ビルド（`CLAUDE.md` は公開しないが、マージの反映の宣言は `ドキュメントとプラグインの配布`）。
+
+## 版の上げ方
+
+screen-spec を minor で上げる（0.17.1 → 0.18.0。能力の追加）——`marketplace.json`・`plugin.json`・screen-spec の全 `SKILL.md`（`init`・`add` の 2 本）の 2 行。
+マージの直前に main が進んでいたら、main の先端の screen-spec の版から minor で 1 つ上げた値にする（cruise の `references/parallel.md` の「版とマージの順」）。
+
+## 受入基準（不変条件 × 経路）
+
+入口は、生成したモックの HTML を開く 2 つの経路（`build-mock.py` の CLI の出力・MkDocs のフックがサイトに置くモック——どちらも `build` の出力）と、その中の画面を変える経路
+（`#screen=` の書き換え・画面の選択・遷移のボタン／一覧の行／表示・入力の「→」・一覧の列・レビュー会の進め方・描き方の差し替えの `ctx.button`・`ctx.follow`）。
+
+| # | 不変条件 | 破りうる経路 | 守り方 |
+| --- | --- | --- | --- |
+| A1 | 「説明を閉じる」を押すと `#explain`・`#provenance`・`#agenda`・`#removed` が見えなくなり、`#stage` が `#app` の幅いっぱいに広がる。もう一度押すと元に戻る | 種別ごとの画面（`dialog`・`tab`・描き方の差し替え）・画面を変えた後（閉じたまま続く）・デザインシステムで描くモック | `body` の印のクラス（`explain-closed`）と CSS。`--browser` で開閉の前後の表示と幅を測る |
+| A2 | `index.html?view=app#screen=S-003` で開くと S-003 の画面本体だけが見え、道具の帯・会の進め方・消したもの・説明・何で作ったか・未決定と差分の印が見えない。遷移は `#screen=` で動く | ハッシュの書き換え・遷移のボタン・条件で分かれる遷移（分岐の欄）・`dialog` | `?view=app` で `body` に `view-app` を付け CSS で隠す。`--browser` で見える／見えないと遷移を測る |
+| A3 | 画面だけの表示でも `#message` が見える | 表に無い遷移・表に無い画面 | `#message` を隠さない。`--browser` |
+| A4 | 道具の帯に、いまの画面を `?view=app` で新しいタブに開くリンクがあり、画面が変わるたびにその画面を指す | ハッシュ・画面の選択・遷移・会の進め方 | 描き直しのたびに `href` を書き換える。`--browser` |
+| A5 | 案件の設定 `説明の既定` が `閉じる` なら説明を閉じて始め、`開く`・行が無いなら開いて始める。ほかの値・2 行は書かずに 1 | CLI・MkDocs のフック・v2 で設定のファイルを置き直した案件 | `build` が設定を読み、HTML の `body` の印とボタンの文言を決める。CI の試料（閉じる・開く・無い・違う値・2 行・v2 で置き直す） |
+| A6 | 遷移が 2 つ以上あるきっかけを押すと、分岐の選びが `#stage` の外に出て `#stage` の中には出ない。分岐を選ぶと遷移して欄は閉じ、別のきっかけを押し直しても選びは 1 つだけ。「閉じる」でも閉じる | ボタン・一覧の行・表示・入力の「→」・一覧の列（どれも `trigger` を通る）・画面だけの表示 | 分岐の欄（`#chooser-panel`）に描き、描き直しと「閉じる」で空にする。`--browser` |
+| A7 | `#stage` の `data-current-screen` が、いまの画面の ID（`dialog` を開いていればダイアログの ID）を持つ | `dialog`・`tab`・入れ子のタブ・ハッシュ・遷移 | 描き直しのたびに付ける。`--browser` |
+| A8 | MkDocs のサイトのモックも同じ切り替えを持つ（案件の側で後処理を置かなくてよい） | フックが書くモック | フックは `build` の出力をそのまま置く。`test-screen-spec-pages.py` でサイトのモックに切り替えの要素があることを見る |
+| A9 | 外を読まない（1 ファイルで完結する）・今までの振る舞いを変えない | 足した HTML・CSS・JS | 既存の CI の試料（外を読む書き方が無い・`</script>` の数）と `--browser` の今までの行が全部通る |
+| A10 | 本体の定数（設定の名前と値・分岐の欄の見出し）が `references/mock.md`・`tables.md` と一致し、崩すと落ちる | references の書き換え | `test-build-mock.py` の `reference_mismatches` と崩し |
+| A11 | 版が 3 種類で 0.18.0・指し先が実在する | `check-plugin-versions.py`・`check-version-bump.py`・`check-skill-pointers.py` | `check-all.py` |
+| X1 | 必須の掛け算: 受入基準を Verifier と `/code-review` の両方 × 1・2 パス目に渡す | — | 再開点で記録 |
+
+**証明できないもの（未証明）**: Chrome のほかのブラウザでの見え方（`build-mock.py` の「守らないもの」と同じ。手元にあるのはヘッドレスの Chrome だけ）。
+MkDocs の本物の `mkdocs build` でのサイトのモックの振る舞い（A8）は、サイトのモックが `build` の出力と同じ関数の出力であることと、偽の `File` で置いたモックの HTML に切り替えの要素があることまで——本物のサイトをブラウザで踏むことはしない（CI に MkDocs が無いのは `test-screen-spec-pages.py` の docstring のとおり）。
+
+**生成物**: モックは commit しない生成物（`references/mock.md`）。`SKILL.md` の測定値（設計 §8.2）は dev-loop の `SKILL.md` だけを測るので動かない——`skill-metrics.py --check` で確かめる。図の書き出しは無し。
+
+差分テスト: なし（振る舞いを足す周で、「振る舞いを変えない」を受入基準にしていない。今までの振る舞いは既存の回帰テストの試料と `--browser` の行で見る——A9）。
+プロパティテスト: なし（入力は設定の 2 値と画面の切り替えで、広い入力の空間を持たない）。
+依存の追加・更新: なし。
+
+## 実機確認
+
+`python3 scripts/test-build-mock.py --browser`（ヘッドレスの Chrome を `node` で動かし、ネットワークを切って `file://` で開いて踏む）に A1〜A4・A6・A7 の行と、それぞれを壊した陽性対照を足して回す。
+
+## 未解決の判断
+
+- 無し（Issue が名前と値を決めていないものは上の「決めたこと」）。
+
+## 直す線
+
+`既定`（出所: cruise の台帳の確かめた線。不在の周）。
+
+## 関門の進捗（再開点）
+
+- 周の在り処: ブランチ `issue/1807-mock-view-toggle`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1807`・起点 `3aa45d1f`・base `origin/main` → `3aa45d1f77269689b87aff5404010606f6ce712c`
+- 割り目（手順 4）: 割らない（cruise の周）
+
+- 実装（手順 4）: 済み。`test-build-mock.py`（CI: 試料 44・変異 50・references の崩し 11 と tables.md の崩し 1）、`--browser`（75 項目・陽性対照 32・失敗 0）、`test-screen-spec-pages.py`（サイトのモックの切り替えの要素。`app-view-link` を崩すと赤になる陽性対照を手で当てた）
+
+## 既知の限界・決着済みの論点
+
+- `--browser` は窓の幅を 1280px にして踏む（900px 以下では説明の欄がもともと画面の下に回り、幅の広がりを測れない）。開くのは 2 回（そのままと `?view=app`）なので、構文の誤りのある描き方の例外は 2 度まで数える。
+- 描き直しの中の `closeChooser()` は、同じ画面への遷移（`open` がハッシュを変えずに描き直す）でだけ効く。`--browser` の陽性対照はハッシュの書き換えで閉じる側（`fromHash`）だけを壊して見ている。
+
+（関門の指摘と採否はここに畳む）
+
+## 経験の還元（手順 8）
+
+- この周の起票: 0 件
+
+```dev-loop-gates
+周の base: 3aa45d1f77269689b87aff5404010606f6ce712c
+```

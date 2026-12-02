@@ -41,6 +41,7 @@ requirements/screens/
 | `profile` | 実現方式の profile の名前（このプラグインの `profiles/` にあるもの。`references/profiles.md`）か `未設定` | `未設定` |
 | `外部の profile` | 組み込みの profile の上に重ねる外部の profile。`<持ち主>/<リポジトリ> <名前> <タグ>` を空白で区切って書く（案件に 1 つまで。`references/profiles.md` の「外部の profile」） | 行を置かない（外部の profile を使わない）。基盤の profile が画面の profile を名指せばそれ（下の項） |
 | `デザインシステム` | 項目の部品を照らすデザインシステム。`<持ち主>/<リポジトリ> <名前> <タグ>` を空白で区切って書く（案件に 1 つまで。タグは `release-v<n>`。`references/design-system.md`） | 行を置かない（デザインシステムを使わない） |
+| `説明の既定` | UI モックを開いたときに説明（説明の欄・何で作ったか・レビュー会の進め方・消したもの）を開いて始めるか。`開く` か `閉じる`（案件に 1 つまで。`references/mock.md` の「画面本体と説明を分けて見る」） | 行を置かない（`開く`）。`init` は置かない |
 
 - **基盤の profile が画面の profile を名指せば、それが `profile` と `外部の profile` の初期値になる**——`init` の `--profile` と `--external` を両方省いたとき（#1460）。
   基盤の profile は platform-spec の案件の設定（重ねた全体の `shared/platform/settings.csv`）が名指す外部の profile で、名指しはそのタグの時点の `profile.csv` の層 `画面` の `重ねる先`
@@ -48,7 +49,7 @@ requirements/screens/
 - 基盤の profile が無い・名指しが無いときの `profile` の初期値は、`init` のスキルが spec-loop の基盤要件（`shared/infra.csv`）のフロントエンドの行（`項目` が `frontend`・`フロントエンド`）から推す。
   どちらの初期値も、`init` のスキルが利用者に確かめて決める（`hint` が材料を出す）。
   profile を選ぶと、表の見出し行に profile の列が入り、仕様書と共通仕様に profile の節が要る（`references/profiles.md`）。**profile は表を置く最初の版で決める**——見出し行は版の間で変えない。
-- 検査（`check-screens.py`）は設定のうち `profile` と `外部の profile` と `デザインシステム` を読む（設定が無ければ `未設定` で、外部の profile とデザインシステムは使わない）——画面ID が接頭辞で始まるかは見ない（手で置いた画面ID を止めない）。
+- UI モックの生成器（`build-mock.py`）は `説明の既定` を読む（違う値なら止まる）。検査（`check-screens.py`）は設定のうち `profile` と `外部の profile` と `デザインシステム` を読む（設定が無ければ `未設定` で、外部の profile とデザインシステムは使わない）——画面ID が接頭辞で始まるかは見ない（手で置いた画面ID を止めない）。
 
 ## `init` と `add`
 

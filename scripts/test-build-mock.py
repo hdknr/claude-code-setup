@@ -240,6 +240,19 @@ def added_columns(settings: str, screens: bool = True, items: bool = True) -> di
     return with_(base_files(), extra)
 
 
+SETTINGS_V1 = "docs/v1/requirements/screens/settings.csv"
+SETTINGS_V2 = "docs/v2/requirements/screens/settings.csv"
+EXPLAIN_SETTINGS = "項目,値\n画面IDの接頭辞,S-\nprofile,未設定\n説明の既定,{}\n"
+
+
+def explain_closed_in(files: dict[str, str], upto: int) -> bool:
+    """試料の側で読む `説明の既定`（#1807）——設定はファイルの単位で重なるので、upto までで最も後の版の settings.csv の値。"""
+    text = next((files[f"docs/v{n}/requirements/screens/settings.csv"] for n in range(upto, 0, -1)
+                 if f"docs/v{n}/requirements/screens/settings.csv" in files), "")
+    values = [line.split(",", 1)[1].strip() for line in text.splitlines() if line.startswith("説明の既定,")]
+    return values[:1] == ["閉じる"]
+
+
 CASES: list[tuple[str, dict, object, list[str], int, str | None, str]] = [
     ("good", base_files(), "git", [], 0, "build/mock/v2/index.html", "書いた:"),
     ("upto-1", base_files(), "git", ["--upto", "1"], 0, "build/mock/v1/index.html", "書いた:"),
@@ -304,6 +317,16 @@ CASES: list[tuple[str, dict, object, list[str], int, str | None, str]] = [
     ("reflected", with_(base_files(), {"docs/v1/shared/qa.csv": QA_V1.replace("A,理由,A,—,確認中,", "A,理由,A,requirements/screens/data/screen-items.csv,反映済み,"),
                                        "docs/v1/spec/qa-dev.csv": QA_DEV_V1.replace("A,理由,A,—,確認中,", "A,理由,A,spec/x.md,反映済み,")}),
      "git", [], 0, "build/mock/v2/index.html", "書いた:"),
+    # ---- 画面本体と説明を分けて見る（#1807）——案件の設定 `説明の既定`。v2 で置き直した設定が効く（ファイルの単位で重なる）
+    ("explain-closed", with_(base_files(), {SETTINGS_V1: EXPLAIN_SETTINGS.format("閉じる")}), "git", [], 0, "build/mock/v2/index.html", "書いた:"),
+    ("explain-open", with_(base_files(), {SETTINGS_V1: EXPLAIN_SETTINGS.format("開く")}), "git", [], 0, "build/mock/v2/index.html", "書いた:"),
+    ("explain-empty", with_(base_files(), {SETTINGS_V1: EXPLAIN_SETTINGS.format("")}), "git", [], 0, "build/mock/v2/index.html", "書いた:"),
+    ("explain-v2-open", with_(base_files(), {SETTINGS_V1: EXPLAIN_SETTINGS.format("閉じる"), SETTINGS_V2: EXPLAIN_SETTINGS.format("開く")}),
+     "git", [], 0, "build/mock/v2/index.html", "書いた:"),
+    ("explain-closed-upto-1", with_(base_files(), {SETTINGS_V1: EXPLAIN_SETTINGS.format("閉じる"), SETTINGS_V2: EXPLAIN_SETTINGS.format("開く")}),
+     "git", ["--upto", "1"], 0, "build/mock/v1/index.html", "書いた:"),
+    ("explain-bad", with_(base_files(), {SETTINGS_V1: EXPLAIN_SETTINGS.format("たたむ")}), "git", [], 1, None, "開く・閉じる のどちらでもない"),
+    ("explain-twice", with_(base_files(), {SETTINGS_V1: EXPLAIN_SETTINGS.format("閉じる") + "説明の既定,閉じる\n"}), "git", [], 1, None, "値のある行が 2 つある"),
     # ---- 止まる（1）
     ("renderers-in-version", with_(base_files(), {"docs/v1/requirements/screens/renderers/S-001.js": "ctx.root.textContent='x';\n"}),
      "git", [], 1, None, "描き方のファイルを版の中に置いている"),
@@ -713,6 +736,23 @@ def case_problems(case, result: dict) -> list[str]:
         problems.append("表に無い画面の描き方の警告が無い")
     if placed("README.txt") and "README.txt: 描き方のファイル" not in result["stdout"]:
         problems.append(".js でないファイルの警告が無い")
+    # 画面本体と説明を分けて見る（#1807）——既定の開き方・道具の帯のボタンとリンク・#stage の外の分岐の欄
+    closed = explain_closed_in(files, upto)
+    body = re.search(r"<body([^>]*)>", page)
+    if not body or (body.group(1) == ' class="explain-closed"') != closed or body.group(1) not in ("", ' class="explain-closed"'):
+        problems.append(f"body の印が説明の既定（{'閉じる' if closed else '開く'}）と違う: {body.group(0) if body else None!r}")
+    toggle = re.search(r'<button type="button" id="explain-toggle" class="bar-button" aria-pressed="(true|false)">([^<]*)</button>', page)
+    if not toggle or toggle.groups() != (("true", "説明を開く") if closed else ("false", "説明を閉じる")):
+        problems.append(f"説明の開閉のボタンが既定と違う: {toggle.groups() if toggle else None}")
+    bar = re.search(r'<header class="bar">(.*?)</header>', page)
+    if not bar or 'id="explain-toggle"' not in bar.group(1) or '<a id="app-view-link" href="?view=app" target="_blank" rel="noopener">' not in bar.group(1):
+        problems.append("道具の帯に説明の開閉のボタンか画面だけで開くリンクが無い")
+    panel = re.search(r'<section id="chooser-panel" aria-label="遷移の分岐" hidden><div class="chooser-head"><strong>([^<]*)</strong>'
+                      r'<button type="button" id="chooser-close">閉じる</button></div><div id="chooser-body"></div></section>', page)
+    if not panel or panel.group(1) != "遷移の分岐（モックの操作の補助。実際の画面には出ない）" or panel.start() < page.index('<main id="stage">'):
+        problems.append("遷移の分岐の欄が #stage の外に無い")
+    if data.get("appView") != "view=app":
+        problems.append(f"画面だけの表示の印が {data.get('appView')!r}")
     # M10 散文の節へのリンク（removed.csv で消した仕様書は指さない）
     if name == "removed" and "S-003" in data.get("documents", {}):
         problems.append(f"消した仕様書を指す: {data['documents']['S-003']!r}")
@@ -790,6 +830,17 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("文の途中の番号を外して余った空白を畳まない", '        text = re.sub(r"[ \\t]{2,}", " ", text)  # 文の途中の番号を外して余った空白\n', "", "good"),
     ("基準の時点を一時ディレクトリの外に取り出す", '    with tempfile.TemporaryDirectory(prefix="screen-spec-since-") as tmp:\n        target = Path(tmp) / "docs"\n',
      '    if True:\n        target = docs.resolve().parent / "since-docs"\n', "since"),
+    # ---- #1807
+    ("説明の既定を読まない", "    closed = explain_closed(checker, whole)  #", "    closed = False  #", "explain-closed"),
+    ("説明の既定をいつも閉じる", "    closed = explain_closed(checker, whole)  #", "    closed = True  #", "explain-open"),
+    ("説明の既定の空の値を閉じると読む", " and row[0].strip() == EXPLAIN_KEY and row[1].strip()]", " and row[0].strip() == EXPLAIN_KEY]", "explain-empty"),
+    ("違う値で止めない", "    if values[0] not in EXPLAIN_VALUES:\n", "    if values[0] not in EXPLAIN_VALUES and False:\n", "explain-bad"),
+    ("2 行で止めない", "    if len(values) > 1:\n        raise Refused", "    if False:\n        raise Refused", "explain-twice"),
+    ("body に印を付けない", """    body_class = ' class="explain-closed"' if closed else ""\n""", '    body_class = ""\n', "explain-closed"),
+    ("ボタンの文言を既定に揃えない", '    pressed, toggle = ("true", "説明を開く") if closed else ("false", "説明を閉じる")\n',
+     '    pressed, toggle = ("false", "説明を閉じる")\n', "explain-closed"),
+    ("分岐の欄を置かない", '<section id="chooser-panel" aria-label="遷移の分岐" hidden>', '<section id="chooser-gone" aria-label="遷移の分岐" hidden>', "good"),
+    ("画面だけで開くリンクを置かない", '<a id="app-view-link" href="?{APP_VIEW}" target="_blank" rel="noopener">画面だけを新しいタブで開く</a>', "", "good"),
 ]
 OO_MUTATIONS = [("-OO で docstring が無いと落ちる", "__doc__.splitlines()[2] if __doc__ else", "__doc__.splitlines()[2] if True else")]
 
@@ -843,6 +894,14 @@ def reference_mismatches(module, mock: str, tables: str) -> list[str]:
     same("Q&A の行の分け方", [module.UNANSWERED, module.UNREFLECTED, module.PROVISIONAL, module.REFLECTED], classes)
     kinds = re.findall(r"^\| `([^`]+)` \|", section(tables, "### 項目の種類"), flags=re.MULTILINE)
     same("一覧の種類", module.LIST in kinds and f"種類 `{module.LIST}`" in mock, True)
+    split = table_cells(section(mock, "## 画面本体と説明を分けて見る（#1807）"))
+    same("説明の既定の項目", f"`{module.EXPLAIN_KEY}`", split.get("説明の既定の項目"))
+    same("説明の既定の値", "・".join(f"`{v}`" for v in module.EXPLAIN_VALUES), split.get("説明の既定の値"))
+    same("説明の既定の値の向き", module.EXPLAIN_VALUES, {"開く": False, "閉じる": True})
+    same("画面だけの表示", f"`{module.APP_VIEW}`", split.get("画面だけの表示"))
+    same("遷移の分岐の欄の見出し", f"`{module.CHOOSER_HEADING}`", split.get("遷移の分岐の欄の見出し"))
+    setting = re.search(r"^\| `([^`]+)` \| [^|]*`開く` か `閉じる`", section(tables, "## 案件ごとの設定（`settings.csv`）"), flags=re.MULTILINE)
+    same("tables.md の設定の行", setting.group(1) if setting else None, module.EXPLAIN_KEY)
     codes = re.findall(r"^\| ([0-9]) \|", section(mock, "## 終了コード"), flags=re.MULTILINE)
     same("終了コード", codes, ["0", "1", "2", "4"])
     return problems
@@ -855,6 +914,10 @@ REFERENCE_MUTATIONS = [
     ("埋め込む列", "| 遷移 | `番号`・`遷移元`・`きっかけ`・`操作`・`条件`・", "| 遷移 | `番号`・`遷移元`・`きっかけ`・`条件`・"),
     ("埋め込む Q&A の列", "| Q&A | `No`・`質問`・`選択肢`・`推奨`・`回答`・`状態` |", "| Q&A | `No`・`質問`・`選択肢`・`推奨`・`回答`・`推奨の理由`・`状態` |"),
     ("Q&A の行の分け方", "| `未反映` | `回答` があり、", "| `回答はあるが未反映` | `回答` があり、"),
+    ("説明の既定の項目", "| 説明の既定の項目 | `説明の既定` |", "| 説明の既定の項目 | `説明` |"),
+    ("説明の既定の値", "| 説明の既定の値 | `開く`・`閉じる` |", "| 説明の既定の値 | `開く`・`たたむ` |"),
+    ("画面だけの表示", "| 画面だけの表示 | `view=app` |", "| 画面だけの表示 | `mode=app` |"),
+    ("遷移の分岐の欄の見出し", "| 遷移の分岐の欄の見出し | `遷移の分岐（モックの操作の補助。実際の画面には出ない）` |", "| 遷移の分岐の欄の見出し | `遷移の分岐` |"),
     ("見出しの注記", "| 見出しの注記 | `確かめるのは項目・操作・遷移で、見た目（色・余白・フォント）は確かめる対象ではない` |", "| 見出しの注記 | `見た目は確かめる対象ではない` |"),
 ]
 
@@ -916,6 +979,8 @@ await send('Network.enable');
 await send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
 await send('Runtime.enable');
 await send('Page.enable');
+// 説明の欄が画面の横に並ぶ幅（900px より広い）で開く——説明を閉じて #stage が広がることを幅で見る（#1807）
+await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
 const url = pathToFileURL(mockPath).href;
 await send('Page.navigate', { url });
 await sleep(1000);
@@ -1056,11 +1121,83 @@ const walker = async function (plan) {
   out.picker = [...document.querySelectorAll('#screen-picker option')].map((n) => n.textContent);
   out.provenance = document.getElementById('provenance').textContent;
   out.text = document.body.innerText;
+  // ---- #1807: 説明の開閉・画面だけで開くリンク・遷移の分岐の欄・data-current-screen
+  const stage = document.getElementById('stage');
+  const visible = (sel) => [...document.querySelectorAll(sel)].some((n) => n.getClientRects().length > 0);
+  const parts = () => Object.fromEntries(['#explain', '#provenance', '#agenda', '#removed'].map((s) => [s, visible(s)]));
+  const widths = () => ({ stage: Math.round(stage.getBoundingClientRect().width), app: Math.round(app.getBoundingClientRect().width) });
+  const toggle = document.getElementById('explain-toggle');
+  await reset(); await go(plan.split.screen);
+  out.split = { before: { parts: parts(), ...widths(), label: toggle.textContent, pressed: toggle.getAttribute('aria-pressed') } };
+  toggle.click(); await wait();
+  out.split.closed = { parts: parts(), ...widths(), label: toggle.textContent, pressed: toggle.getAttribute('aria-pressed') };
+  await go(plan.split.next);
+  out.split.moved = { parts: parts(), ...widths(), current: app.getAttribute('data-current') };
+  toggle.click(); await wait();
+  out.split.reopened = { parts: parts(), ...widths(), label: toggle.textContent, pressed: toggle.getAttribute('aria-pressed') };
+  const link = document.getElementById('app-view-link');
+  out.appLink = [];
+  for (const s of plan.screens) { await reset(); await go(s); out.appLink.push({ id: s, href: link.getAttribute('href'), target: link.getAttribute('target') }); }
+  await reset(); await go(plan.linkFollow.from);
+  const linkNode = document.querySelector(`[data-trigger="${plan.linkFollow.trigger}"]`) || document.querySelector(`[data-item="${plan.linkFollow.trigger}"]`);
+  if (linkNode) { linkNode.click(); await wait(); await wait(); }
+  out.appLinkAfter = { current: app.getAttribute('data-current'), href: link.getAttribute('href') };
+  const panel = document.getElementById('chooser-panel');
+  const trig = () => document.querySelector(`[data-trigger="${plan.branch.trigger}"]`) || document.querySelector(`[data-item="${plan.branch.trigger}"]`);
+  const inPanel = () => panel.querySelectorAll('[data-role=chooser]').length;
+  await reset(); await go(plan.branch.screen);
+  out.chooser = { closedAtStart: panel.hidden && !visible('#chooser-panel') };
+  trig().click(); await wait();
+  out.chooser.inStage = stage.querySelectorAll('[data-role=chooser], button[data-transition]').length;
+  out.chooser.inPanel = inPanel();
+  out.chooser.shown = !panel.hidden && visible('#chooser-panel');
+  out.chooser.heading = (panel.querySelector('.chooser-head strong') || {}).textContent || null;
+  out.chooser.choices = [...panel.querySelectorAll('button[data-transition]')].map((b) => b.getAttribute('data-transition'));
+  trig().click(); await wait();
+  out.chooser.again = inPanel();
+  document.getElementById('chooser-close').click(); await wait();
+  out.chooser.byButton = panel.hidden && inPanel() === 0 && !visible('#chooser-panel');
+  trig().click(); await wait();
+  location.hash = '#screen=S-NOT-IN-TABLE'; await wait(); await wait();
+  out.chooser.byHash = panel.hidden && inPanel() === 0;
+  await reset(); await go(plan.branch.screen);
+  trig().click(); await wait();
+  const pick = panel.querySelector(`button[data-transition="${plan.branch.ids[0]}"]`);
+  if (pick) { pick.click(); await wait(); await wait(); }
+  out.chooser.chosen = { found: pick !== null, current: app.getAttribute('data-current'), closed: panel.hidden && inPanel() === 0 };
+  out.currentScreen = [];
+  for (const s of plan.screens) { await reset(); await go(s); out.currentScreen.push({ id: s, attr: stage.getAttribute('data-current-screen') }); }
+  return out;
+};
+// 画面だけの表示（?view=app。#1807）——同じモックを問い合わせつきで開き直して踏む
+const appWalker = async function (plan) {
+  const wait = () => new Promise((r) => setTimeout(r, 40));
+  const app = document.getElementById('app');
+  const visible = (sel) => [...document.querySelectorAll(sel)].some((n) => n.getClientRects().length > 0);
+  const out = { current: app.getAttribute('data-current'), body: document.body.className,
+    present: Object.fromEntries(plan.appView.hidden.map((s) => [s, document.querySelectorAll(s).length])),
+    shown: Object.fromEntries(plan.appView.hidden.map((s) => [s, visible(s)])), stage: visible('#stage [data-role=screen-name]') };
+  const panel = document.getElementById('chooser-panel');
+  location.hash = '#screen=' + encodeURIComponent(plan.branch.screen); await wait(); await wait();
+  const trig = document.querySelector(`[data-trigger="${plan.branch.trigger}"]`) || document.querySelector(`[data-item="${plan.branch.trigger}"]`);
+  if (trig) { trig.click(); await wait(); }
+  out.panelShown = !panel.hidden && visible('#chooser-panel');
+  const pick = panel.querySelector(`button[data-transition="${plan.branch.ids[0]}"]`);
+  if (pick) { pick.click(); await wait(); await wait(); }
+  out.chosen = app.getAttribute('data-current');
+  location.hash = '#screen=S-NOT-IN-TABLE'; await wait(); await wait();
+  const m = document.getElementById('message');
+  out.message = { text: m.textContent, shown: m.getClientRects().length > 0 };
   return out;
 };
 const evaluated = await send('Runtime.evaluate', { expression: `(${walker.toString()})(${JSON.stringify(plan)})`, awaitPromise: true, returnByValue: true });
 if (evaluated.result.exceptionDetails) finish({ error: '踏む途中で例外: ' + JSON.stringify(evaluated.result.exceptionDetails).slice(0, 800) }, 3);
 const result = evaluated.result.result.value;
+await send('Page.navigate', { url: url + '?view=app#screen=' + encodeURIComponent(plan.appView.screen) });
+await sleep(1000);
+const viewed = await send('Runtime.evaluate', { expression: `(${appWalker.toString()})(${JSON.stringify(plan)})`, awaitPromise: true, returnByValue: true });
+if (viewed.result.exceptionDetails) finish({ error: '画面だけの表示を踏む途中で例外: ' + JSON.stringify(viewed.result.exceptionDetails).slice(0, 800) }, 3);
+result.appView = viewed.result.result.value;
 result.url = url;
 result.requests = requests;
 result.errors = errors;
@@ -1105,6 +1242,21 @@ BROWSER_MUTATIONS: list[tuple[str, str, str, str]] = [
     ("消したものを選んでも出さない", '        b.addEventListener("click", function () { drawRemoved(d, r); });\n', "", "消したもの（前の版から"),
     ("推奨なしを推奨案と出す", '    return (r && r !== W.noRecommendation ? "推奨案（"', '    return (r ? "推奨案（"', "推奨なしの質問"),
     ("未反映の行を説明の欄に出さない", "    if (unreflected.length) {\n", "    if (false) {\n", "回答はあるが未反映の行"),
+    # ---- #1807
+    ("説明の開閉で隠さない", "body.explain-closed #explain, body.explain-closed #provenance, body.explain-closed #agenda, body.explain-closed #removed { display: none; }\n",
+     "", "説明を閉じるを押すと"),
+    ("説明を閉じても幅を広げない", "body.explain-closed #app, body.view-app #app {", "body.view-app #app {", "説明を閉じるを押すと"),
+    ("分岐の選びを画面の中に出す", "      chooserBody.appendChild(chooser);\n", "      (node.closest(\"table\") || node).after(chooser);\n", "#stage の外の欄"),
+    ("分岐の欄の中身を入れ替えない", '      chooserBody.textContent = "";\n      chooserBody.appendChild', "      chooserBody.appendChild", "押し直しても選びは 1 つ"),
+    ("分岐の欄を閉じるで閉じない", 'document.getElementById("chooser-close").addEventListener("click", closeChooser);', "", "「閉じる」で閉じる"),
+    ("ハッシュの書き換えで分岐の欄を閉じない", "    closeChooser();\n    var found", "    var found", "ハッシュの書き換え"),
+    ("data-current-screen を付けない", '    stage.setAttribute("data-current-screen", id);', "", "data-current-screen"),
+    ("画面だけのリンクを書き換えない", "    if (appLink) appLink.setAttribute(", "    if (false) appLink.setAttribute(", "画面だけを新しいタブで開くリンク"),
+    ("?view=app を見ない", 'if (/(?:^\\?|&)view=app(?:&|$)/.test(location.search))', "if (false)", "?view=app で開くと"),
+    ("?view=app で差分の印を隠さない", "body.view-app .pending-note, body.view-app .diff-mark { display: none; }", "body.view-app .pending-note { display: none; }",
+     "?view=app で開くと"),
+    ("?view=app で #message も隠す", "body.view-app .pending-note, body.view-app .diff-mark { display: none; }",
+     "body.view-app .pending-note, body.view-app .diff-mark, body.view-app #message { display: none; }", "#message が見える"),
 ]
 
 
@@ -1135,6 +1287,16 @@ def walk(plugin: Path, sibling: Path, work: Path, chrome: str, node: str) -> tup
     plan["removed"] = [{"key": "T-015", "of": "version"}, {"key": "T-013", "of": "since"}]
     plan["unreflected"] = {"screen": "S-006"}
     plan["unansweredScreen"] = "S-002"
+    # #1807: 条件で分かれるきっかけ（遷移が 2 つ以上）と、分かれないきっかけ
+    by_trigger: dict[tuple[str, str], list[str]] = {}
+    for key, t in transitions.items():
+        by_trigger.setdefault((t["遷移元"], t["きっかけ"]), []).append(key)
+    (branch_from, branch_trigger), branch_ids = next((k, v) for k, v in by_trigger.items() if len(v) > 1)
+    plan["branch"] = {"screen": branch_from, "trigger": branch_trigger, "ids": branch_ids}
+    single = next(v[0] for (f, _), v in by_trigger.items() if len(v) == 1 and transitions[v[0]]["遷移先"] != f and f == "S-001")
+    plan["linkFollow"] = {"from": "S-001", "trigger": transitions[single]["きっかけ"], "to": transitions[single]["遷移先"]}
+    plan["split"] = {"screen": "S-001", "next": "S-003"}
+    plan["appView"] = {"screen": "S-002", "hidden": ["header.bar", "#agenda", "#removed", "#explain", "#provenance", ".pending-note", ".diff-mark"]}
     case = ("browser", files, ("since", base_files()), ["--since", "review-1"], 0, "build/mock/v2/index.html", "書いた:")
     result = run_one(plugin, sibling, work, case)
     if result["code"] != 0:
@@ -1161,7 +1323,8 @@ def walk(plugin: Path, sibling: Path, work: Path, chrome: str, node: str) -> tup
         out["url"].startswith("file://") and all(u.startswith("file:") for u in out["requests"]),
         f"要求 {len(out['requests'])} 件: " + ", ".join(sorted({u.split(':', 1)[0] for u in out['requests']})))
     others = [e for e in out["errors"] if "SyntaxError" not in e]
-    row("構文の誤りのある描き方（S-005）のほかに、ページの例外が 0 件", not others and len(out["errors"]) <= 1, "; ".join(out["errors"])[:300])
+    # 開くのは 2 回（そのままと ?view=app。#1807）——構文の誤りのある描き方は開くたびに 1 度
+    row("構文の誤りのある描き方（S-005）のほかに、ページの例外が 0 件", not others and len(out["errors"]) <= 2, "; ".join(out["errors"])[:300])
     row("ハッシュ無しで開くと入口（種別 top）の画面が出る", out["loaded"]["current"] == "S-001", str(out["loaded"]))
     for step in out["steps"]:
         t = transitions[step["id"]]
@@ -1241,6 +1404,42 @@ def walk(plugin: Path, sibling: Path, work: Path, chrome: str, node: str) -> tup
         "Q-R-003" in out["unansweredExplain"] and "Q-R-005" in out["unansweredExplain"] and "Q-R-002" not in out["unansweredExplain"], out["unansweredExplain"])
     row("画面の選択に差分の印が出る（S-002 は変更、S-001 は無し）",
         any(o.startswith("［変更］S-002") for o in out["picker"]) and any(o.startswith("S-001 ") for o in out["picker"]), str(out["picker"][:4]))
+    # ---- #1807
+    split = out["split"]
+    four = ("#explain", "#provenance", "#agenda", "#removed")
+    row("説明を閉じるを押すと #explain・#provenance・#agenda・#removed が見えなくなり、#stage が #app の幅いっぱいになる",
+        all(split["before"]["parts"][k] for k in four) and not any(split["closed"]["parts"][k] for k in four)
+        and split["closed"]["stage"] > split["before"]["stage"] and split["closed"]["stage"] >= split["closed"]["app"] - 33
+        and split["before"]["label"] == "説明を閉じる" and split["closed"]["label"] == "説明を開く" and split["closed"]["pressed"] == "true",
+        json.dumps(split, ensure_ascii=False)[:400])
+    row("説明を閉じたまま画面を変えても閉じたまま", split["moved"]["current"] == plan["split"]["next"] and not any(split["moved"]["parts"][k] for k in four)
+        and split["moved"]["stage"] >= split["moved"]["app"] - 33, json.dumps(split["moved"], ensure_ascii=False))
+    row("説明を開くを押すと元に戻る", all(split["reopened"]["parts"][k] for k in four) and split["reopened"]["stage"] < split["reopened"]["app"] - 33
+        and split["reopened"]["label"] == "説明を閉じる" and split["reopened"]["pressed"] == "false", json.dumps(split["reopened"], ensure_ascii=False))
+    bad_links = [a for a in out["appLink"] if a["href"] != "?view=app#screen=" + a["id"] or a["target"] != "_blank"]
+    row("画面だけを新しいタブで開くリンクが、どの画面でもいまの画面を ?view=app で指す", not bad_links and out["appLink"], json.dumps(bad_links, ensure_ascii=False)[:300])
+    row("遷移した後の画面だけを新しいタブで開くリンクが、行き先の画面を指す",
+        out["appLinkAfter"]["current"] == plan["linkFollow"]["to"] and out["appLinkAfter"]["href"] == "?view=app#screen=" + plan["linkFollow"]["to"],
+        json.dumps(out["appLinkAfter"], ensure_ascii=False))
+    ch = out["chooser"]
+    row(f"条件で分かれるきっかけ（{plan['branch']['trigger']}）を押すと、分岐の選びが #stage の外の欄に出て #stage の中には出ない",
+        ch["closedAtStart"] and ch["inStage"] == 0 and ch["inPanel"] == 1 and ch["shown"] and ch["choices"] == plan["branch"]["ids"]
+        and ch["heading"] == "遷移の分岐（モックの操作の補助。実際の画面には出ない）", json.dumps(ch, ensure_ascii=False)[:400])
+    row("分岐の欄は 1 つで、押し直しても選びは 1 つ", ch["again"] == 1, str(ch["again"]))
+    row("分岐の欄は「閉じる」で閉じる", ch["byButton"], str(ch["byButton"]))
+    row("分岐の欄はハッシュの書き換え（表に無い画面でも）で閉じる", ch["byHash"], str(ch["byHash"]))
+    row("分岐を選ぶと遷移して欄は閉じる", ch["chosen"]["found"] and ch["chosen"]["closed"] and ch["chosen"]["current"] == transitions[plan["branch"]["ids"][0]]["遷移先"],
+        json.dumps(ch["chosen"], ensure_ascii=False))
+    bad_current = [c for c in out["currentScreen"] if c["attr"] != c["id"]]
+    row("#stage の data-current-screen がいまの画面の ID（dialog・tab でも）", not bad_current and out["currentScreen"], json.dumps(bad_current, ensure_ascii=False)[:300])
+    view = out["appView"]
+    row(f"?view=app で開くと {plan['appView']['screen']} の画面本体だけが見え、道具の帯・会の進め方・消したもの・説明・何で作ったか・未回答と差分の印が見えない",
+        view["current"] == plan["appView"]["screen"] and view["stage"] and "view-app" in view["body"].split()
+        and all(view["present"][k] > 0 for k in plan["appView"]["hidden"]) and not any(view["shown"].values()),
+        json.dumps(view, ensure_ascii=False)[:400])
+    row("?view=app でも分岐の欄が出て、選ぶと遷移する",
+        view["panelShown"] and view["chosen"] == transitions[plan["branch"]["ids"][0]]["遷移先"], json.dumps({k: view[k] for k in ("panelShown", "chosen")}, ensure_ascii=False))
+    row("?view=app でも #message が見える", view["message"]["shown"] and "画面が表に無い" in view["message"]["text"], json.dumps(view["message"], ensure_ascii=False))
     return rows, ""
 
 
@@ -1327,6 +1526,10 @@ def main() -> int:
                 check(f"崩すと不一致になる: {name}", False, f"崩す箇所が {docs['mock'].count(before)} 回現れる")
                 continue
             check(f"崩すと不一致になる: {name}", bool(reference_mismatches(module, docs["mock"].replace(before, after), docs["tables"])))
+        # tables.md の設定の行（#1807）——名前を崩すと不一致になる
+        row = "| `説明の既定` | UI モックを開いたとき"
+        check("崩すと不一致になる: tables.md の説明の既定の行",
+              docs["tables"].count(row) == 1 and bool(reference_mismatches(module, docs["mock"], docs["tables"].replace(row, "| `説明の初期` | UI モックを開いたとき"))))
 
         source = (PLUGIN / "scripts" / TARGET).read_text(encoding="utf-8")
         for index, (name, before, after, killer) in enumerate(MUTATIONS):
