@@ -64,6 +64,7 @@ SD = "v1/requirements/screens/"
 QA_HEAD = "No,起票元,質問,選択肢,推奨,推奨の理由,回答,反映先,状態,費用への影響\n"
 S_HEAD = "画面ID,画面名,種別,親画面,主たる利用者,ステータス,参考資料,目的と背景,できること,機能,帳票,仕様書,根拠\n"
 I_HEAD = "番号,画面ID,まとまり,並び順,項目名,種類,中身,例,必須,入力チェック,エラーメッセージ,並び替え,絞り込み,根拠\n"
+I_INIT = I_HEAD.replace(",根拠\n", ",根拠,入力の形,選択肢\n")  # init が置く見出し行（入力の形と選択肢の列。#1811）
 T_HEAD = "番号,遷移元,きっかけ,操作,条件,遷移先,結果,根拠\n"
 SETTINGS = "項目,値\n画面IDの接頭辞,S-\nprofile,未設定\n"
 MARK = "<!-- screen-spec: 表 -->"
@@ -140,6 +141,7 @@ DS_VALUE = "org/guide acme-ds release-v1"
 DS_FILES = {"spec-profile/acme-ds/profile.csv": "層,形式の版,ファイル,重ねる先\n部品,1,components.csv,\n",
             "spec-profile/acme-ds/components.csv": "ID,要約,リンク,名前,項目の種類\nCMP-001,ボタン,,Button,ボタン\nCMP-002,データの表,,DataTable,一覧\n"}
 DS_ITEM = "I-001,S-001,上,1,受注日,表示,受注した日,,,,,,,業務ルール: 担当者が受注を探す,{}\n"
+DS_INIT_ITEM = DS_ITEM.replace(",{}\n", ",,,{}\n")  # init が置いた見出し行（入力の形と選択肢の列を持つ）の行
 DS_V1_ITEMS = "番号,画面ID,まとまり,並び順,項目名,種類,中身,例,必須,入力チェック,エラーメッセージ,並び替え,絞り込み,根拠,部品\nI-001,S-001,操作,1,新規,ボタン,,,,,,,,業務,Button\n"
 
 
@@ -298,7 +300,7 @@ CASES: list[tuple] = [
         (["init"], 0, "profile: web-spa、外部の profile: org/guide org v1"),
     ], (0, "違反 0 件・必須の欄が空 0 件・未決定 0 件・警告 0 件・起票の候補 0 件"), INIT_FILES,
      {SD + "settings.csv": EXT_SETTINGS, SD + "data/screens.csv": EXT_S_HEAD, SD + "data/transitions.csv": EXT_T_HEAD,
-      SD + "data/screen-items.csv": I_HEAD.replace(",根拠\n", ",根拠\n"), SD + "common.md": "\n## 実現方式: web-spa\n",
+      SD + "data/screen-items.csv": I_INIT, SD + "common.md": "\n## 実現方式: web-spa\n",
       SD + "templates/spec.md": "\n## 実現方式: web-spa\n"}, guide()),
     # #1606: 外部の profile が足した列のある案件で add が断らず、足した列のセルを空で置く（周の前は 3 で断っていた——下の変異「足した列を受け付けない」が陽性対照）
     ("base-names-screen-then-add", {"v1": DIR, PLATFORM: PLATFORM_SETTINGS}, [
@@ -418,29 +420,29 @@ CASES: list[tuple] = [
     ("ds-init-add-check", {"v1": DIR}, [
         (["init", "--design-system", DS_VALUE], 0, f"デザインシステム: {DS_VALUE}"),
         (add(), 0, "画面ID: S-001"),
-        (["<edit>", SD + "data/screen-items.csv", ",根拠,部品\n", ",根拠,部品\n" + DS_ITEM.format("Button")], 0, ""),
+        (["<edit>", SD + "data/screen-items.csv", ",選択肢,部品\n", ",選択肢,部品\n" + DS_INIT_ITEM.format("Button")], 0, ""),
     ], (0, "違反 0 件・必須の欄が空 0 件・未決定 0 件・警告 0 件"), [f for f in INIT_FILES if not f.endswith("screen-items.csv")] + added("S-001")[1:],
-     {SD + "settings.csv": SETTINGS + f"デザインシステム,{DS_VALUE}\n", SD + "data/screen-items.csv": I_HEAD.replace(",根拠\n", ",根拠,部品\n"),
+     {SD + "settings.csv": SETTINGS + f"デザインシステム,{DS_VALUE}\n", SD + "data/screen-items.csv": I_INIT.replace(",選択肢\n", ",選択肢,部品\n"),
       SD + "data/screens.csv": S_HEAD}, ds_guide()),
     ("ds-init-add-check-id", {"v1": DIR}, [
         (["init", "--design-system", DS_VALUE], 0, ""), (add(), 0, ""),
-        (["<edit>", SD + "data/screen-items.csv", ",根拠,部品\n", ",根拠,部品\n" + DS_ITEM.format("CMP-002")], 0, ""),
+        (["<edit>", SD + "data/screen-items.csv", ",選択肢,部品\n", ",選択肢,部品\n" + DS_INIT_ITEM.format("CMP-002")], 0, ""),
     ], (0, "違反 0 件・必須の欄が空 0 件・未決定 0 件"), None, {}, ds_guide()),
     ("ds-init-add-check-outside", {"v1": DIR}, [
         (["init", "--design-system", DS_VALUE], 0, ""), (add(), 0, ""),
-        (["<edit>", SD + "data/screen-items.csv", ",根拠,部品\n", ",根拠,部品\n" + DS_ITEM.format("DataGrid")], 0, ""),
+        (["<edit>", SD + "data/screen-items.csv", ",選択肢,部品\n", ",選択肢,部品\n" + DS_INIT_ITEM.format("DataGrid")], 0, ""),
     ], (1, "I-001 部品: 'DataGrid' は デザインシステム org/guide の acme-ds（タグ release-v1） の部品（ID か名前）に無い"), None, {}, ds_guide()),
     ("ds-init-unreadable", {"v1": DIR}, [(["init", "--design-system", "org/guide acme-ds release-v9"], 4, "タグ release-v9 が無い")], None, [], {}, ds_guide()),
     ("ds-init-no-layer", {"v1": DIR}, [(["init", "--design-system", "org/guide other release-v1"], 4, "デザインシステム org/guide の other（タグ release-v1） を読めない")],
      None, [], {}, ds_guide()),
     ("ds-init-bad-form", {"v1": DIR}, [(["init", "--design-system", "acme-ds"], 2, "--design-system 'acme-ds' は")], None, [], {}),
     ("ds-init-none", {"v1": DIR}, [(["init", "--design-system", "なし"], 0, "画面IDの接頭辞: S-、profile: 未設定）")], (0, "違反 0 件"), INIT_FILES,
-     {SD + "settings.csv": SETTINGS, SD + "data/screen-items.csv": I_HEAD}),
+     {SD + "settings.csv": SETTINGS, SD + "data/screen-items.csv": I_INIT}),
     ("ds-init-with-external", {"v1": DIR}, [
         (["init", "--profile", "web-spa", "--external", "org/guide org v1", "--design-system", DS_VALUE], 0, f"外部の profile: org/guide org v1、デザインシステム: {DS_VALUE}"),
         (add(path="/orders"), 0, "画面ID: S-001"),
     ], (0, "違反 0 件・必須の欄が空 0 件・未決定 0 件"), INIT_FILES + added("S-001")[1:],
-     {SD + "settings.csv": EXT_SETTINGS + f"デザインシステム,{DS_VALUE}\n", SD + "data/screen-items.csv": I_HEAD.replace(",根拠\n", ",根拠,部品\n"),
+     {SD + "settings.csv": EXT_SETTINGS + f"デザインシステム,{DS_VALUE}\n", SD + "data/screen-items.csv": I_INIT.replace(",選択肢\n", ",選択肢,部品\n"),
       SD + "data/screens.csv": EXT_S_HEAD}, DS_WITH_GUIDE),
     ("ds-init-external-adds-component", {"v1": DIR}, [
         (["init", "--profile", "web-spa", "--external", "org/guide org v1", "--design-system", DS_VALUE], 4, "外部の profile が screen-items.csv に列 部品 を足していて"),
@@ -631,7 +633,10 @@ def run_case(plugin: Path, case_dir: Path, case) -> tuple[bool, str]:
     for argv, code, text in steps:
         if argv[0] == "<edit>":
             path = docs / argv[1]
-            path.write_text(path.read_text(encoding="utf-8").replace(argv[2], argv[3]), encoding="utf-8")
+            text = path.read_text(encoding="utf-8")
+            if text.count(argv[2]) != 1:  # 直す箇所が無いまま進むと、手で直したつもりの試料が直していない形で通る
+                return False, f"{argv[1]}: 手で直す箇所 {argv[2]!r} が {text.count(argv[2])} 回現れる"
+            path.write_text(text.replace(argv[2], argv[3]), encoding="utf-8")
             start = {**start, argv[1]: path.read_bytes()}  # 手で直したのは書いたファイルに数えない
             continue
         script = plugin / "scripts" / TARGET

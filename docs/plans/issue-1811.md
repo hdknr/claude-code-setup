@@ -1,0 +1,136 @@
+# Issue #1811 — screen-spec: 画面の表の項目に入力の形と選択肢を持たせ、モックでラジオボタン・選択として描く
+
+**不在の周である**——cruise（親 Issue #1816）の子として回す。出所: `/dev-loop:cruise 1816 --absent` の起動・2026-12-02T04:14:30Z。
+確かめた線（台帳 `issue-1816`。出所: 利用者の確認（起動時・2026-12-02T04:14:30Z、配布を見せて確かめた））:
+直す線 = 既定 / 仕様の穴 = 推奨で決めて起票 / マージ = 関門を通ればマージ / 周の途中の課題 = 外に出す / マージ前の判断 = 推奨で決めて起票（後退・未達を含む）。実機確認の線は無い。
+#1811 は spec-loop から来た Issue ではない（本文に `spec-loop-handoff` の印は無い）。依存先 #1807（PR #1818）・#1810（PR #1826）・#1814（PR #1821）・#1815（PR #1823）はマージ済み（main `179a684d`。screen-spec 0.21.0）。
+
+直す線: 既定（出所: cruise の台帳の確かめた線）
+
+## 変更範囲
+
+触る:
+
+- `plugins/screen-spec/scripts/check-screens.py` — 任意の列の組 `入力の形`・`選択肢`（core の列の直後）を見出し行に受け、値を検査する（`INPUT_COLUMNS`・`INPUT_FORMS`・`core_columns`）
+- `plugins/screen-spec/scripts/build-mock.py` — 列を埋め込み（`SHOWN`）、入力の形の描き方（別の `<script>`。入力の形を持つ案件だけ）でラジオボタン・選択を描く
+- `plugins/screen-spec/scripts/mkdocs-pages.py` — 列を持つ案件の節「6. 入力とバリデーション」に列を出す
+- `plugins/screen-spec/scripts/write-screens.py` — `init` の新しい見出し行に列を入れる（`add` は両方の見出し行を受ける——`header_accepts`）
+- `plugins/screen-spec/references/tables.md` — 新しい小見出し「入力の形と選択肢（任意の列。#1811）」と検査の表の行
+- `plugins/screen-spec/references/mock.md` — 埋め込む列と、新しい節「入力の形（#1811）」
+- `plugins/screen-spec/references/mkdocs.md` — 節 6 の列の注記
+- `scripts/test-check-screens.py`・`scripts/test-write-screens.py`・`scripts/test-screen-spec-pages.py` — 試料・変異・references の突き合わせ
+- `scripts/test-build-mock-frame.py` — 変異の壊す箇所に入力の形の描き方（`{input_script}`）が入った並びを書く
+- `scripts/test-design-system-template.py` — 足す項目の行に、`init` が入れる 2 列の空のセルを足す
+- `scripts/test-build-mock-inputs.py` — 新しいテスト（CI の部分と `--browser` の部分）
+- `scripts/check-all.py`・`.github/workflows/plugins.yml` — 新しいテストの登録
+- `plugins/screen-spec/.claude-plugin/plugin.json`・`.claude-plugin/marketplace.json`・`plugins/screen-spec/skills/init/SKILL.md`・`plugins/screen-spec/skills/add/SKILL.md` — 版（0.21.0 → 0.22.0）
+- `CLAUDE.md` — `check-screens.py`・`build-mock.py` の項に 1 句と、新しいテストの項（指すだけ）
+- `docs/plans/issue-1811.md` — この計画
+
+触らない:
+
+- spec-loop——見出し行を版の間で変えない決まり（#1105。`merge-versions.py`）は変えない（下の「仕様の穴」の (b)）
+- `plugin.json`・`marketplace.json` の description
+- `scripts/test-build-mock.py`・`test-build-mock-design.py`・`test-build-mock-samples.py`・`test-build-mock-failures.py`——今の試料は列を持たない案件として前の振る舞いを見る
+
+依存の追加・更新: なし
+
+仕様の振る舞い: 対象外（このリポジトリに spec-loop の正本は無い）
+
+複製の数: 決まりの本体は `references/tables.md`（列と検査）と `references/mock.md`（モックの描き方）の 1 箇所ずつ。本体の定数はその写しで、テストが突き合わせる。
+分けない理由: ほかの箇所は指すだけで、列挙を持たない。
+
+## 決めたこと
+
+### 仕様の穴（推奨で決めて起票——確認の Issue）
+
+Issue の「決めていないこと」の 2 つと、そこから出た既存の案件の道。どれも表を書く人（画面の設計者）が何をどう書くかに関わるので、推奨で決めて確認の Issue に残す。
+
+- **(a) core の列か profile の列か**——**推奨（採った値）: core の任意の列の組**。`screen-items.csv` の core の列（`根拠` まで）の直後に `入力の形`・`選択肢` を 2 つ続けて置いてもよい（置かなくてもよい）。
+  profile（`web-spa`）の列・外部の profile が足す列・`部品` はその後ろ。理由: 選択肢は利用者に見える値で、実現方式（profile）に依らない。profile の列にすると profile `未設定` の案件で使えない。
+  外部の profile が `screen-items.csv` に同じ名前の列を足していれば 4（`部品` と同じ扱い）。
+- **(b) 既にある案件で列を足す道**——**推奨（採った値）: 足さない（spec-loop の決まりを変えない）**。列は表を置く最初の版で入れる（`init` が新しい見出し行に入れる）。
+  既に表を持つ案件は列の無い見出し行のまま今までどおり通り、入力の形は描けない（列を足す道は、spec-loop の見出し行の決まりを「後ろに任意の列を足す」まで緩める別の Issue）。
+- **(c) 自由に入れる欄の表し方**——**推奨（採った値）: `入力の形` を空にする**。語彙は `ラジオボタン`・`選択` の 2 つだけ。`テキスト` は語彙の外（違反）。理由: 列を持つ案件でも大半の入力の項目は自由に入れる欄で、空を既定にすれば書く量が増えない。
+
+### 周で決める内部の名前（spec-gap.md の「何が仕様の穴か」のとおり、穴でなく計画に書く）
+
+- **選択肢の区切り**: `、`（`references/tables.md` の「書き方の共通の決まり」の複数の値の区切り。Issue の「`;` 区切りなど」は例示）。前後の空白は外す。
+- **検査**（列を持つ案件だけ。印のあるセルは当てない）:
+  種類 `入力` でない項目に `入力の形`・`選択肢` を書けば違反／`入力の形` が語彙の外なら違反／`ラジオボタン`・`選択` で `選択肢` が空なら必須の欄が空（3）／
+  `入力の形` が空で `選択肢` があれば違反／選択肢の空の要素・同じ要素は違反／`ラジオボタン`・`選択` で `例` が選択肢に無ければ違反。
+- **描き方**: 入力の形を持つ項目がある案件にだけ、入力の形の描き方の JS（別の `<script>`。汎用の描き方 `APP` の後・外枠の描き方の前）と CSS を足す。
+  `APP` が描いた入力欄（`input[type=text][data-item]`）を隠して、同じ行にラジオボタンの組（`role="radiogroup"`）か `<select>` を置き、`入力欄の値` を最初の選びにする。
+  選ぶと入力欄の値を選んだ値にし、`input` の出来事を送る（`APP` がモックの中の値として覚え、画面を移って戻っても選んだまま）。
+  埋め込む JSON には入力の形を持つ案件だけ `inputs`（項目の番号 → 形と選択肢）を足す。`APP` は変えない（列を持たない案件は前と同じバイト）。
+
+## デプロイ経路
+
+main へのマージで、プラグインの配布（カタログ・link-skills の利用者）と GitHub Pages の再ビルド（マージの反映の宣言は `ドキュメントとプラグインの配布`）。
+
+## 版の上げ方
+
+screen-spec を minor で上げる（0.21.0 → 0.22.0。能力の追加）——`marketplace.json`・`plugin.json`・screen-spec の全 `SKILL.md`（`init`・`add` の 2 本）の 2 行。
+マージの直前に main が進んでいたら、main の先端の screen-spec の版から minor で 1 つ上げた値にする（cruise の `references/parallel.md` の「版とマージの順」）。
+取り込んだ後に、並行する周が同じ名前（`INPUT_COLUMNS`・`INPUT_FORMS`・`inputs`・新しいテストの名前）を足していないかを見る。
+
+## 受入基準（不変条件 × 経路）
+
+入口は、検査（`check-screens.py`）・モック（`build-mock.py` の CLI と MkDocs のフック——どちらも `build`）・サイトの仕様書の節（`mkdocs-pages.py`）・`init`／`add`（`write-screens.py`）の 4 つと、
+見出し行の形（列あり・列なし・profile `web-spa`・外部の profile・デザインシステム）。
+
+| # | 不変条件 | 破りうる経路 | 守り方 |
+| --- | --- | --- | --- |
+| A1 | 入力の形が `ラジオボタン` の項目は選択肢のラジオボタンで、`選択` は選択肢の `<select>` で描かれ、選んだ値が入力の値になる（モックの中で覚え、画面を移って戻っても選んだまま） | CLI・MkDocs のフック・見本のデータを置いた案件・外枠を描く案件・`?view=app` | 入力の形の描き方の JS。`--browser` で選んで見る |
+| A2 | 語彙の外の入力の形・`入力` でない項目の入力の形と選択肢を、検査が違反として名指す（陽性対照: 語彙の中・入力の項目なら通る） | 表示・ボタン・一覧・一覧の列・語彙の外・空の選択肢・空の要素・同じ要素・選択肢に無い例・入力の形の空と選択肢 | `test-check-screens.py` の試料と変異 |
+| A3 | 列を持たない既存の表は、検査もモックも前と同じ結果（モックは同じバイト） | 検査の全部の試料・CLI（`test-build-mock.py` の試料）・MkDocs のフック・デザインシステム・見本・失敗・外枠の案件 | 列が無ければ埋め込む JSON・HTML・JS・CSS を変えない。差分テスト（下の「差分テスト」） |
+| A4 | 列を持つ表と持たない表の両方が、検査・モック・`add`・サイトの節で通る | profile `未設定`・`web-spa`・外部の profile・デザインシステム | 各テストの試料 |
+| A5 | 本体の定数（列・語彙）が `references/tables.md` と一致し、崩すと落ちる | references の書き換え | `test-check-screens.py` の突き合わせと崩し。モックの定数は `references/mock.md` と（`test-build-mock-inputs.py`） |
+| A6 | `init` の新しい見出し行に列が入る | `init`（profile・外部の profile・デザインシステム） | `test-write-screens.py` |
+| A7 | 埋め込む選択肢から `D-` を外す。未決定の印のある入力の形・選択肢は自由に入れる欄のまま描く | 選択肢のセル | CI |
+| A8 | 版が 3 種類で 0.22.0・指し先が実在する・新しいテストが `check-all.py` と CI に登録されている | `check-plugin-versions.py`・`check-version-bump.py`・`check-skill-pointers.py`・`test-check-all.py` | `check-all.py` |
+| X1 | 必須の掛け算: 受入基準を Verifier と `/code-review` の両方 × 1・2 パス目に渡す | — | 再開点で記録 |
+
+**証明できないもの（未証明）**: Chrome のほかのブラウザでの見え方。デザインシステムで描く案件の入力の形の振る舞いは、描画キットの描き方が `data-item` の要素だけに見た目を当てること（読んで確かめる）と CI の試料まで——ブラウザで踏まない。
+MkDocs の本物の `mkdocs build` でのサイトの節は、`test-screen-spec-pages.py` の偽の `File` で呼ぶところまで。
+
+**生成物**: モックは commit しない生成物。`SKILL.md` の測定値（設計 §8.2）は dev-loop の `SKILL.md` だけを測るので動かない——`skill-metrics.py --check` で確かめる。図の書き出しは無し。
+
+プロパティテスト: なし（入力の空間は「項目の種類 × 入力の形（空・語彙・語彙の外・印）× 選択肢の形（空・要素の空・重なり）× 例の在り無し」で、境目の例で尽くせる。等価性の型の不変条件は A3 で、旧い実装との比較——差分テストが受け持つ）
+
+## 差分テスト
+
+差分テスト: あり（受入基準 A3「列を持たない表はモックが前と同じバイト」）
+
+| 項目 | 書くもの |
+| --- | --- |
+| 旧 | 周の base `179a684d32c5cff00c4007dd59174e5cb0495ca7` の木（`git archive` で取り出す） |
+| 新 | この周の作業ツリーの `plugins/screen-spec/`（版 0.22.0。spec-loop は両方とも作業ツリーの写し——この周は spec-loop を変えない） |
+| 入力の出どころ | `test-build-mock.py` の `CASES` のうち git の正本で引数なし・0 で終わる試料 14 件（デザインの表・外部の profile・`web-spa`・説明の開閉を含む）と、`test-build-mock-failures.py`・`test-build-mock-frame.py` の `project_files()`（失敗の分岐・外枠）の計 16 件——どれも列を持たない案件。同じ正本に旧と新の `build-mock.py`（CLI）と `check-screens.py` を当て、終了コード・モックのバイト・出力を比べる。MkDocs のフックは同じ `build` を呼ぶ（`test-screen-spec-pages.py` の期待は変えていない） |
+| 正規化した項目 | 写したプラグインの根の絶対パス（旧と新で別の一時ディレクトリ）・`screen-spec 0.21.0`／`0.22.0` の印 |
+| 結果 | **16 件とも同じ**（終了コード・モックのバイト・CLI の出力・検査の終了コードと出力）。陽性対照: 新の CSS を入力の形の無い案件にも載せる形に壊すと 16 件とも違う。道具は `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/67318bcb-e072-41aa-91cf-f3758bbe8ac6/scratchpad/difftest/difftest.py`（リポジトリの外。消えうる） |
+| 回した場所 | 手元の macOS（リポジトリの外の scratchpad） |
+
+### 承認済みの変更の一覧
+
+承認済みの変更: なし
+
+## 未解決の判断・確認待ち事項
+
+- 上の「仕様の穴」の (a)・(b)・(c)——確認の Issue（起票の後に番号を書く）
+
+## 関門の進捗（再開点）
+
+- 周の在り処: ブランチ `issue/1811-input-choices`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1811`・起点 `179a684d`・base `179a684d32c5cff00c4007dd59174e5cb0495ca7`（参照 `origin/main`）
+- 割り目（手順 4）: 割らない（cruise の周）
+- 実験なし（着手時）
+
+## 経験の還元（手順 8）
+
+仕様の穴 (a)・(b)・(c) の確認の Issue を起票した（番号は「未解決の判断」に書く）。
+
+- この周の起票: 3 件
+
+## 既知の限界・決着済みの論点
+
+（関門の後に書く）

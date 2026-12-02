@@ -640,6 +640,11 @@ jobs:
       - name: screen-spec の UI モックの外枠のテスト（#1810）
         run: python3 scripts/test-build-mock-frame.py
 
+      # 本体は plugins/screen-spec/scripts/build-mock.py。項目の表の任意の列 入力の形・選択肢 で、入力の項目をラジオボタン・選択として描く。
+      # ヘッドレスのブラウザで選ぶ部分（--browser）は CI に Chrome が無いので手元で回し、結果を PR に貼る（#1811）。
+      - name: screen-spec の UI モックの入力の形のテスト（#1811）
+        run: python3 scripts/test-build-mock-inputs.py
+
       # 本体は plugins/screen-spec/scripts/mkdocs-pages.py と templates/mkdocs/screen_spec_pages.py（spec-loop の登録の口に置く。
       # 本物の spec-loop の雛形のフックと init-mkdocs.py と並べて回す。mkdocs build は CI に無いので、フックを直に呼ぶ）。
       - name: screen-spec の MkDocs のフックのテスト（#1098）

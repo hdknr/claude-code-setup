@@ -937,6 +937,51 @@ PAIR_CASES: list[tuple[str, dict, object, list[str], int, str, str]] = [
 ]
 CASES += PAIR_CASES
 
+# ---- 入力の形と選択肢（#1811）——任意の列の組（core の列の直後）
+IN_HEAD = I_HEAD.replace(",根拠\n", ",根拠,入力の形,選択肢\n")
+
+
+def inputs(i1: str = ",,", i2: str = ",,", i3: str = ",,", example: str = "山田") -> dict[str, object]:
+    """入力の形と選択肢の列を持つ項目の表（行の末尾に `,<入力の形>,<選択肢>`）。I3 は種類 入力（例は `example`）、I1 は一覧の列、I2 はボタン。"""
+    rows = [r.replace("\n", tail + "\n") for r, tail in ((I1, i1), (I2, i2), (I3.replace(",山田,", f",{example},"), i3), (I4, ",,"))]
+    return good(I=IN_HEAD + "".join(rows))
+
+
+INPUT_CASES: list[tuple[str, dict, object, list[str], int, str, str]] = [
+    # ---- 陰性対照: 列を持つ表も通る（A4）
+    ("input-columns-free", inputs(), None, [], 0, "違反 0 件・必須の欄が空 0 件・未決定 0 件", "違反:"),
+    ("input-radio", inputs(i3=",ラジオボタン,山田、佐藤"), None, [], 0, "違反 0 件・必須の欄が空 0 件・未決定 0 件", "違反:"),
+    ("input-select", inputs(i3=",選択, 山田 、佐藤"), None, [], 0, "違反 0 件・必須の欄が空 0 件・未決定 0 件", "違反:"),
+    ("input-radio-no-example", inputs(i3=",ラジオボタン,佐藤、鈴木", example=""), None, [], 0, "違反 0 件・必須の欄が空 0 件・未決定 0 件", "違反:"),
+    ("input-web-spa", with_files(web_spa(), **{I: inputs(i3=",選択,山田、佐藤")[I]}), None, [], 0, "違反 0 件・必須の欄が空 0 件・未決定 0 件", "違反:"),
+    ("input-with-design", ds(items=IN_HEAD.replace(",選択肢\n", ",選択肢,部品\n") + "".join(
+        r.replace("\n", f"{t},{v}\n") for r, t, v in zip((I1, I2, I3, I4), (",,", ",,", ",ラジオボタン,山田、佐藤", ",,"), ("DataTable", "Button", "CMP-003", "Button")))),
+     dsp(), [], 0, "違反 0 件・必須の欄が空 0 件・未決定 0 件", "違反:"),
+    # ---- 陽性対照: 語彙の外・入力でない項目（A2）
+    ("input-form-outside", inputs(i3=",テキスト,"), None, [], 1, "I-003 入力の形: 入力の形 'テキスト' は決まった値（ラジオボタン・選択）でない", ""),
+    ("input-form-on-list-column", inputs(i1=",ラジオボタン,はい、いいえ"), None, [], 1, "I-001 入力の形: 種類 一覧の列 の項目には書かない", ""),
+    ("input-choices-on-button", inputs(i2=",,保存、取消"), None, [], 1, "I-002 選択肢: 種類 ボタン の項目には書かない", ""),
+    ("input-choices-without-form", inputs(i3=",,山田、佐藤"), None, [], 1, "I-003 選択肢: 入力の形 が空（自由に入れる欄）の項目には書かない", ""),
+    ("input-choices-empty-element", inputs(i3=",ラジオボタン,山田、、佐藤"), None, [], 1, "I-003 選択肢: 空の選択肢がある", ""),
+    ("input-choices-duplicate", inputs(i3=",選択,山田、佐藤、山田"), None, [], 1, "I-003 選択肢: 同じ選択肢が 2 つある（山田）", ""),
+    ("input-example-not-choice", inputs(i3=",ラジオボタン,佐藤、鈴木"), None, [], 1, "I-003 例: '山田' は 選択肢 に無い", ""),
+    ("input-choices-empty", inputs(i3=",ラジオボタン,"), None, [], 3, "I-003 選択肢（入力の形 が ラジオボタン の項目は書く）", "違反:"),
+    ("input-choices-undecided", inputs(i3=",ラジオボタン,未定（Q-R-002）"), None, [], 3, "未決定 1 件", "違反:"),
+    ("input-form-undecided", inputs(i3=",未定（Q-R-002）,山田、佐藤"), None, [], 3, "未決定 1 件", "違反:"),
+    # ---- 見出し行: 置き場所（core の列の直後に 2 つ続けて）
+    ("input-columns-swapped", good(I=I_HEAD.replace(",根拠\n", ",根拠,選択肢,入力の形\n") + "".join(r.replace("\n", ",,\n") for r in (I1, I2, I3, I4))),
+     None, [], 1, "screen-items.csv:1: 見出し行が決まり", ""),
+    ("input-columns-one", good(I=I_HEAD.replace(",根拠\n", ",根拠,入力の形\n") + "".join(r.replace("\n", ",\n") for r in (I1, I2, I3, I4))),
+     None, [], 1, "screen-items.csv:1: 見出し行が決まり", ""),
+    ("input-columns-after-component", ds(items=I_HEAD.replace(",根拠\n", ",根拠,部品,入力の形,選択肢\n") + "".join(
+        r.replace("\n", f",{v},,\n") for r, v in zip((I1, I2, I3, I4), ("DataTable", "Button", "CMP-003", "Button")))),
+     dsp(), [], 1, "screen-items.csv:1: 見出し行が決まり", ""),
+    ("input-ext-adds-form", with_files(ext(), **{I: I_HEAD.replace(",根拠\n", ",根拠,入力の形\n") + "".join(r.replace("\n", ",\n") for r in (I1, I2, I3, I4))}),
+     prof({"v1": guide(rows=L_ROWS + "C-3,入力の形の列,,列,screen-items.csv,入力の形,,\n")}), [], 4,
+     "外部の profile が screen-items.csv に足す列 入力の形 が、core の任意の列（入力の形・選択肢）と重なる", "違反"),
+]
+CASES += INPUT_CASES
+
 
 failures: list[str] = []
 
@@ -1291,8 +1336,21 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("親画面を書いてはならない種別を見ない", "self.must_be_empty(f\"{where} 親画面\", parent, f\"種別 {kind} の画面\")", "None", "parent-on-top"),
     ("タブの親画面の空を見ない", "self.report.empty.append(f\"{where} 親画面（種別 {kind} の画面は親画面を書く）\")", "pass", "tab-without-parent"),
     ("並び順を見ない", "if order and not re.fullmatch(r\"[1-9][0-9]{0,8}\", order):", "if False:", "order-not-positive"),
-    ("種類に合わない列を見ない", "self.must_be_empty(f\"{where} {name}\", row.get(name), f\"種類 {kind} の項目\")\n            for",
-     "None\n            for", "required-on-display"),
+    ("種類に合わない列を見ない", "self.must_be_empty(f\"{where} {name}\", row.get(name), f\"種類 {kind} の項目\")\n            self.check_input_form",
+     "None\n            self.check_input_form", "required-on-display"),
+    # 入力の形と選択肢（#1811）
+    ("入力でない項目の入力の形と選択肢を見ない", "        if kind != INPUT:\n            for name, value in ((INPUT_FORM, form), (CHOICES, choices)):",
+     "        if False:\n            for name, value in ((INPUT_FORM, form), (CHOICES, choices)):", "input-form-on-list-column"),
+    ("入力の形の語彙を見ない", "            self.one_of(f\"{where} {INPUT_FORM}\", form, INPUT_FORMS, INPUT_FORM)\n", "            pass\n", "input-form-outside"),
+    ("選ぶ形の空の選択肢を必須の欄の空にしない", "        if picks and choices == \"\":", "        if False:", "input-choices-empty"),
+    ("入力の形が空の項目の選択肢を見ない", "        if form == \"\":\n            self.report.violations", "        if False:\n            self.report.violations", "input-choices-without-form"),
+    ("空の選択肢を見ない", "        if \"\" in values:", "        if False:", "input-choices-empty-element"),
+    ("同じ選択肢を見ない", "        if doubled:", "        if False:", "input-choices-duplicate"),
+    ("選択肢に無い例を見ない", "        if picks and example and example not in values:", "        if False:", "input-example-not-choice"),
+    ("入力の形と選択肢を検査しない", "            self.check_input_form(where, kind, row)\n", "", "input-form-outside"),
+    ("任意の列の組を受けない", "    if path == ITEMS and header is not None and header[len(base):len(base) + len(INPUT_COLUMNS)] == INPUT_COLUMNS:",
+     "    if False:", "input-radio"),
+    ("外部の profile の入力の形の列との重なりを見ない", "    if clash:  # 入力の形と選択肢", "    if False:  # 入力の形と選択肢", "input-ext-adds-form"),
     ("ボタンのエラーメッセージを違反にする", '                    if name == "エラーメッセージ" and kind == BUTTON:\n', "                    if False:\n", "error-message-on-button"),
     ("一覧の列の並び替えの空を見ない", "self.report.empty.append(f\"{where} {name}（種類 {LIST_COLUMN} の項目は書く）\")", "pass", "list-column-without-sort"),
     ("必須の欄の空を見ない", "if not decided[name] and name not in MAY_BE_EMPTY[path] and name in COLUMNS[path]:", "if False:", "required-empty"),
@@ -1707,12 +1765,22 @@ def reference_mismatches(module, tables: str, prose: str, boundary: str) -> list
     same("設定のファイル", f"`{module.SETTINGS}`" in settings, True)
     same("設定の見出し行", f"見出し行は `{','.join(module.SETTINGS_COLUMNS)}`" in settings, True)
     same("設定の profile", re.findall(r"^\| `(profile)` \|.*\| `([^`]+)` \|$", settings, flags=re.MULTILINE), [(module.PROFILE_KEY, module.UNSET)])
+    heading = "### 入力の形と選択肢（任意の列。#1811）"
+    if heading in tables:
+        input_rows = {ticked(r[0])[0]: r for r in rows_of(section(tables, heading))}
+        same("入力の形と選択肢の列", module.INPUT_COLUMNS, list(input_rows))
+        same("入力の形の語彙", list(module.INPUT_FORMS), ticked(input_rows.get(module.INPUT_FORM, ["", ""])[1])[1:])
+    else:
+        problems.append(f"{heading} が無い")
     explain = re.search(r"^\| `([^`]+)` \| [^|]*`([^`]+)` か `([^`]+)`（案件に 1 つまで", settings, flags=re.MULTILINE)
     same("設定の説明の既定", explain.groups() if explain else None, (module.EXPLAIN_KEY, *module.EXPLAIN_VALUES))
     return problems
 
 
 REFERENCE_MUTATIONS = [
+    ("入力の形の語彙を増やす", "tables", "`ラジオボタン`・`選択` のどれか。ほかの種類では空", "`ラジオボタン`・`選択`・`チェックボックス` のどれか。ほかの種類では空"),
+    ("任意の列の名前を変える", "tables", "| `選択肢` | 入力の形が", "| `選べる値` | 入力の形が"),
+    ("任意の列の小見出しを消す", "tables", "### 入力の形と選択肢（任意の列。#1811）", "### 入力の形と選択肢"),
     ("画面の列の名前を変える", "tables", "| `ステータス` | `下書き`・`記入中` のどちらか | いいえ |", "| `状態` | `下書き`・`記入中` のどちらか | いいえ |"),
     ("画面の列を空でよいにする", "tables", "| `主たる利用者` | 主に使う人（ロール） | いいえ |", "| `主たる利用者` | 主に使う人（ロール） | はい |"),
     ("ステータスを増やす", "tables", "`下書き`・`記入中` のどちらか", "`下書き`・`記入中`・`確定` のどれか"),

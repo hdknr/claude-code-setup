@@ -48,6 +48,10 @@ usage: python3 check-screens.py <docs ディレクトリ> [--upto <n>] [--spec-l
 - `N/A。実現方式が未定` を未決定の印に数えない（言い回しを伏せてから印を探す）
 - 画面ID と項目・遷移の番号が表をまたいで重なるのを違反にする
 - 見出し行・決まった値・種別や種類に合わない列の値を違反にし、必須の欄の空を 3 にする（種類 `ボタン` の `エラーメッセージ`——押した操作が失敗したときのエラー。#1815——は種類に合う列に数える。原本は `references/tables.md` の「項目」）
+- 入力の形と選択肢（#1811）: `screen-items.csv` の見出し行が core の列（`根拠` まで）の直後に `入力の形`・`選択肢` を続けて持てば、それも core の列にする（`core_columns`）。持たない見出し行は今までどおり。
+  外部の profile が `screen-items.csv` に同じ名前の列を足せば 4（`部品` と同じ）
+- 列を持つ表で、種類 `入力` でない項目の `入力の形`・`選択肢`・語彙（`INPUT_FORMS`）の外の入力の形・入力の形が空（自由に入れる欄）の項目の選択肢・空の選択肢・同じ選択肢・
+  入力の形が `ラジオボタン`・`選択` の項目の選択肢に無い `例` を違反にし、入力の形が `ラジオボタン`・`選択` の項目の空の選択肢を 3 にする（印のあるセルは当てない。原本は `references/tables.md` の「入力の形と選択肢（任意の列。#1811）」）
 - spec-loop が見つからない・版が範囲の外なら、検査の前に 4 で止める（名指しした spec-loop が spec-loop でなければ、ほかを探さずに止める）
 - ファイルを書かない（Q&A の番号を振らない。spec-loop を読み込むときの `__pycache__` も書かない）
 - 外部の profile（#1458）: `settings.csv` に `外部の profile` の行が無ければ、spec-loop の `external-profile.py` を読み込まず、今までと同じに検査する（spec-loop にそのファイルが無くても）
@@ -109,6 +113,9 @@ usage: python3 check-screens.py <docs ディレクトリ> [--upto <n>] [--spec-l
 | **本物のプラグインのキャッシュの形が変わったとき**（`installed_plugins.json` の形） | 1 つの実測（`plugins` の下に `<名前>@<マーケットプレイス>` → 入れた先の一覧）に合わせて読む。読めなければ見つからないとして 4 |
 | **外部の profile のリンクが切れているか・本文の中身** | spec-loop の `external-profile.py check` が見る。ここは ID・値だけを使い、本文を読まない（`references/profiles.md` の「外部の profile」） |
 | **語彙のセルを `、` で区切ること** | セルの値をそのまま比べる |
+| **選択肢の中の `、`**（`、` を含む選択肢） | 選択肢は `、` で区切るので、`、` を含む値は 2 つの選択肢になる。書き方の決まり（`references/tables.md` の「書き方の共通の決まり」）の区切りと同じ |
+| **既に表を持つ案件に入力の形と選択肢の列を足すこと** | 見出し行は版の間で変えない（#1105。spec-loop の重ね方が止める）。列は表を置く最初の版で入れる（#1811 の確認の Issue） |
+| **外部の profile が入力の形と選択肢の列に語彙を足すこと** | 語彙の行が名指せる列は core（`COLUMNS`）・profile・外部の profile が足した列で、任意の列の組は数えない（どこにも無い列として 4）。入力の形の語彙はここの `INPUT_FORMS` だけ |
 | **既定の値が、組み込みの profile の列の形（`web-spa` の `パス` が `/` で始まる）に合うか** | 照らすのは語彙と決まった値への在る無しだけ（#1571）。形の規則は語彙ではない |
 | **外部の語彙が、決まった値と重なりつつ決まった値の外の値も持つか・重なりが入口の種別 `top` を欠くか** | 重なる値を書けば列の違反は消える（#1581 で止めるのは重なりが空のときだけ）。入口が無いのは入口の検査が違反にする |
 | **`screen-items.csv`・`transitions.csv` の決まった値の列（`種類`・`必須` など、`web-spa` の遷移の `種類`）の語彙が、決まった値と重なるか** | 照らすのは画面の表の `種別`・`ステータス` だけ（#1581 の範囲）。ほかの表の決まった値の列は、重ならない語彙でも検査の前には止めない |
@@ -182,6 +189,10 @@ INPUT = "入力"
 LIST_COLUMN = "一覧の列"
 YES_NO = ("はい", "いいえ")
 SEPARATOR = "、"
+# 入力の形と選択肢（#1811）——`screen-items.csv` の任意の列の組。置くなら core の列（`根拠` まで）の直後に 2 つ続けて置く（profile の列・外部の profile の列・`部品` はその後ろ）
+INPUT_COLUMNS = ["入力の形", "選択肢"]
+INPUT_FORM, CHOICES = INPUT_COLUMNS
+INPUT_FORMS = ("ラジオボタン", "選択")  # 入力の形の語彙。空は自由に入れる欄
 WARNING_SIGNS = ("⚠",)  # `⚠️` は `⚠` に異体字の印が付いたもの
 
 # ---- `references/prose.md` の写し
@@ -352,14 +363,31 @@ def in_release_range(n: int, low: int, high: int | None) -> bool:
     return low <= n and (high is None or n < high)
 
 
+def core_columns(path: str, header: list[str] | None) -> list[str]:
+    """core の列——`screen-items.csv` の見出し行が core の列の直後に `入力の形`・`選択肢` を持てば、それも含める（#1811。任意の列の組）。
+
+    検査（`check`）・`header_accepts`（`add`・モック・MkDocs）が読む。見出し行を渡さなければ（`None`）core の列だけ。
+    """
+    base = list(COLUMNS[path])
+    if path == ITEMS and header is not None and header[len(base):len(base) + len(INPUT_COLUMNS)] == INPUT_COLUMNS:
+        return base + INPUT_COLUMNS
+    return base
+
+
+def has_input_columns(header: list[str] | None) -> bool:
+    """`screen-items.csv` の見出し行が、入力の形と選択肢の列（#1811）を持つか。"""
+    return len(core_columns(ITEMS, header)) > len(COLUMNS[ITEMS])
+
+
 def header_accepts(path: str, header: list[str], profile: str | None, external: bool, design: bool) -> bool:
     """見出し行が、core＋profile の列で始まり、後ろに名指したものが足しうる列だけを持つか（`references/design-system.md` の「見出し行」）。
 
     `write-screens.py` の `add` と `build-mock.py`（MkDocs のフックも）が読み込む——外部の profile とデザインシステムを読まずに判定する（手元の clone の無い場所でも作れる）。
     外部の profile を名指せば後ろの列を何でも受け、デザインシステムを名指せば `screen-items.csv` の最後に `部品` を求める。足した列の名前と中身はこの検査（`check`）が見る。
     どちらも名指さなければ core＋profile の列と同じときだけ受ける（名指す前と同じ）。
+    core の列は `core_columns`——`screen-items.csv` は入力の形と選択肢の列（#1811）を持っても持たなくても受ける。
     """
-    base = COLUMNS[path] + (PROFILES[profile]["columns"].get(path, []) if profile in PROFILES else [])
+    base = core_columns(path, header) + (PROFILES[profile]["columns"].get(path, []) if profile in PROFILES else [])
     if header[:len(base)] != base:
         return False
     rest = header[len(base):]
@@ -373,9 +401,12 @@ def header_accepts(path: str, header: list[str], profile: str | None, external: 
 def added_columns(external: dict[str, list[str]] | None, design) -> dict[str, list[str]]:
     """core＋profile の列の後ろに足す列——外部の profile が足す列（宣言の順）と、デザインシステムを名指せば `screen-items.csv` の最後の `部品`。
 
-    外部の profile が `screen-items.csv` に `部品` を足していれば、同じ名前の列が 2 つになるので Stop（`check` と `write-screens.py` の `init` が使う）。
+    外部の profile が `screen-items.csv` に `部品` か入力の形と選択肢の列（#1811）を足していれば、同じ名前の列が 2 つになりうるので Stop（`check` と `write-screens.py` の `init` が使う）。
     """
     added = {path: list((external or {}).get(path, [])) for path in TABLES}
+    clash = [name for name in added[ITEMS] if name in INPUT_COLUMNS]
+    if clash:  # 入力の形と選択肢（#1811）は core の任意の列——外部の profile が同じ名前を足せば、どちらの列か決まらない
+        raise Stop(f"外部の profile が {ITEMS.rsplit('/', 1)[1]} に足す列 {'・'.join(clash)} が、core の任意の列（{'・'.join(INPUT_COLUMNS)}）と重なる")
     if design:
         if COMPONENT_COLUMN in added[ITEMS]:
             raise Stop(f"外部の profile が {ITEMS.rsplit('/', 1)[1]} に列 {COMPONENT_COLUMN} を足していて、{design.label} の列 {COMPONENT_COLUMN} と重なる")
@@ -727,7 +758,7 @@ class Checker:
             self.check_pairing(external, design)
         extra = PROFILES[self.profile]["columns"] if self.profile in PROFILES else {}
         added = added_columns(external.columns if external else None, design)
-        self.columns = {path: COLUMNS[path] + extra.get(path, []) + added.get(path, []) for path in TABLES}
+        self.columns = {path: core_columns(path, whole.headers.get(path)) + extra.get(path, []) + added.get(path, []) for path in TABLES}
         for path in TABLES:
             if path not in whole.headers:
                 self.report.violations.append(f"{path}: 表が無い（3 つの表は揃えて置く。行が無くても見出し行は置く）")
@@ -1337,6 +1368,7 @@ class Checker:
                     if name == "エラーメッセージ" and kind == BUTTON:
                         continue  # ボタンを押した操作が失敗したときのエラー（#1815。モックの失敗の分岐）
                     self.must_be_empty(f"{where} {name}", row.get(name), f"種類 {kind} の項目")
+            self.check_input_form(where, kind, row)
             for name in ("並び替え", "絞り込み"):
                 if kind == LIST_COLUMN:
                     if row.get(name) == "":
@@ -1344,6 +1376,32 @@ class Checker:
                     self.one_of(f"{where} {name}", row.get(name), YES_NO, name)
                 else:
                     self.must_be_empty(f"{where} {name}", row.get(name), f"種類 {kind} の項目")
+
+    def check_input_form(self, where: str, kind: str, row: dict[str, str]) -> None:
+        """入力の形と選択肢（#1811。`references/tables.md` の「入力の形と選択肢」）。列の無い表・印のあるセルは `row` に無い（`None`）ので当てない。"""
+        form, choices = row.get(INPUT_FORM), row.get(CHOICES)
+        if kind != INPUT:
+            for name, value in ((INPUT_FORM, form), (CHOICES, choices)):
+                self.must_be_empty(f"{where} {name}", value, f"種類 {kind} の項目")
+            return
+        picks = form in INPUT_FORMS
+        if form:
+            self.one_of(f"{where} {INPUT_FORM}", form, INPUT_FORMS, INPUT_FORM)
+        if picks and choices == "":
+            self.report.empty.append(f"{where} {CHOICES}（{INPUT_FORM} が {form} の項目は書く）")
+        if not choices:
+            return
+        if form == "":
+            self.report.violations.append(f"{where} {CHOICES}: {INPUT_FORM} が空（自由に入れる欄）の項目には書かない（{choices!r}）")
+        values = [value.strip() for value in choices.split(SEPARATOR)]
+        if "" in values:
+            self.report.violations.append(f"{where} {CHOICES}: 空の選択肢がある（{SEPARATOR} で区切る。{choices!r}）")
+        doubled = sorted({value for value in values if value and values.count(value) > 1})
+        if doubled:
+            self.report.violations.append(f"{where} {CHOICES}: 同じ選択肢が 2 つある（{'・'.join(doubled)}）")
+        example = row.get("例")
+        if picks and example and example not in values:
+            self.report.violations.append(f"{where} 例: {example!r} は {CHOICES} に無い（{INPUT_FORM} が {form} の項目の例は選択肢のどれか）")
 
     def check_transitions(self, screens, items, transitions) -> None:
         triggered: set[str] = set()

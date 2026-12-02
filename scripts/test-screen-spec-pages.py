@@ -446,6 +446,26 @@ def added_columns_site(plugin: Path, work: Path) -> bool:
             and not (work / "plugins" / "design-system-loaded").exists())  # #1606 の A10: 偽の design-system を読み込んでいない
 
 
+def input_columns_site(plugin: Path, work: Path) -> bool:
+    """項目の表が入力の形と選択肢の列（#1811）を持つ案件——節 `6. 入力とバリデーション` の `例` の前に列が出て、サイトのモックに入力の形が載る。
+    列を持たない案件の節は今までの列のまま（`tables_in_sections` が見る）。"""
+    files = base_files()
+    lines = V1_ITEMS.split("\n")
+    lines[0] = lines[0].replace(",根拠", ",根拠,入力の形,選択肢")
+    lines[1:] = [line + (",ラジオボタン,山田、佐藤" if line.startswith("I-020,") else ",,") if line else line for line in lines[1:]]
+    files["docs/v1/" + DATA + "screen-items.csv"] = "\n".join(lines)
+    root, _, _, env = project(work, plugin, files)
+    pages = {"mocks.md": (root / "docs" / "mocks.md").read_text(encoding="utf-8"), **spec_pages(root)}
+    _, out, warnings = build(root, env, pages)
+    s2 = section(out[f"v1/{SD}order-new.md"], "6. 入力とバリデーション")
+    mock = root / "build" / "mkdocs" / "mock" / "v1" / "index.html"
+    page_text = mock.read_text(encoding="utf-8") if mock.is_file() else ""
+    return (not warnings
+            and "| 番号 | 項目名 | 必須 | 入力チェック | エラーメッセージ | 入力の形 | 選択肢 | 例 | 根拠 |" in s2
+            and "| I-020 | 顧客名 | はい | 30 文字まで | 30 文字までで入れてください | ラジオボタン | 山田、佐藤 | 山田 | F-002 |" in s2
+            and '"I-020": {"form": "ラジオボタン", "choices": ["山田", "佐藤"]}' in page_text and "var P = DATA.inputs;" in page_text)
+
+
 def not_found(plugin: Path, work: Path) -> bool:
     """screen-spec が見つからない（記録が無い・環境変数が screen-spec でない）なら、警告し、仕様書の印とモックのページに注意書きを置く。"""
     root, _, spec_loop, env = project(work, plugin)
@@ -511,6 +531,7 @@ CASES = {
     "作れない版はモックのページに理由を出す": mocks_broken_version,
     "外部の profile とデザインシステムが列を足した案件でもサイトを作り、描画キットを読めない版のモックは置かない": added_columns_site,
     "サイトのモックに基準の時点からの印を付けない": mocks_no_since,
+    "入力の形と選択肢の列を持つ案件は節 6 に列を出し、サイトのモックに入力の形が載る": input_columns_site,
     "MkDocs のビルドは build-mock.py の出力を書き換えない": cli_mock_kept,
     "screen-spec が見つからなければ警告と注意書き": not_found,
     "記録から screen-spec を見つける": found_in_record,
@@ -520,6 +541,8 @@ CASES = {
 
 # (名前, 壊す対象, 壊す前, 壊した後, 殺すはずの試料の名前)
 MUTATIONS: list[tuple] = [
+    ("入力の形と選択肢の列を節 6 に出さない", IMPL, "        if name == INPUT_SECTION and self.input_columns:\n", "        if False:\n",
+     "入力の形と選択肢の列を持つ案件は節 6 に列を出し、サイトのモックに入力の形が載る"),
     ("D- を外さない", IMPL, "        shown = self.sharer.clean(value or \"\")\n", "        shown = value or \"\"\n", "画面の表の行が仕様書の節に表として出る"),
     ("⚠️ を付けない", IMPL, "        return DECORATION + text if self.find_markers(shown) else text\n", "        return text\n",
      "画面の表の行が仕様書の節に表として出る"),
