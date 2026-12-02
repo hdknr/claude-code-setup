@@ -43,7 +43,7 @@ usage: python3 build-mock.py <docs ディレクトリ> [--upto <n>] [--since <�
 - 1: 決まりに反する——重ね合わせ（基準の時点の重ね合わせを含む）が spec-loop の決まりに反する・3 つの表が揃っていない・見出し行が決まりと違う
   （外部の profile・デザインシステムを名指した案件は、それらが足しうる列を後ろに受け付ける——`check-screens.py` の `header_accepts`。#1606）・描き方のファイルが版の中に在る・
   描き方のファイルか見本のデータのディレクトリが `docs/` の下と根の直下の両方に在る・`settings.csv` の `説明の既定` が `開く`・`閉じる` のほか、か行が 2 つ以上（#1807。読み方は `check-screens.py` の `explain_setting`）。書かない
-- 2: 判定していない——引数の誤り・`docs` が無い・`--upto` の版が無い・`--since` を解決できない（git の外・その時点に `docs` が無い）・読めない（見本のデータが UTF-8 でないときも）・書けない・想定外の例外
+- 2: 判定していない——引数の誤り・`docs` が無い・`--upto` の版が無い・`--since` を解決できない（git の外・その時点に `docs` が無い）・読めない（見本のデータが UTF-8 でない・CSV として読めないときも）・書けない・想定外の例外
 - 4: 検査の前に止めた——spec-loop が見つからない・spec-loop の版が読めない・対応の範囲の外（`check-screens.py` と同じ）・
   名指したデザインシステムの描画キットを読めない（clone・タグ・層 `部品`・`参照`・行・ファイル・UTF-8・外を読む書き方・設定の行の形。#1614）。書かない
 
@@ -68,8 +68,8 @@ usage: python3 build-mock.py <docs ディレクトリ> [--upto <n>] [--since <�
 - 埋め込む Q&A は共有の層の行の許可した列だけ（内部の層の行を埋め込まない）
 - 説明を閉じると `#explain`・`#provenance`・`#agenda`・`#removed` を隠して `#stage` を幅いっぱいにし、`説明の既定` が `閉じる` なら閉じて始める。ほかの値・行が 2 つ以上（値のある行があれば空の行も数える）なら 1 で止めて書かない
 - `?view=app`（印は `<head>` で付ける）は道具の帯・会の進め方・消したもの・説明・何で作ったか・画面の見出しの ID と種別・未回答と差分の印とその入れ物を隠し、`#message`・描き方の失敗の表示・遷移の分岐の欄は出す。画面だけで開くリンクは描き直すたびにいまの画面を指す
-- 見本のデータは版の外の置き場所からだけ読み、どのセル（見出し・行の名前を含む）からも `D-` の番号を外して埋め込む。名前・見出し・指す項目と行が決まりに合わないファイルは警告して読まない（止めない）。見本の無い案件には見本の JSON・JS・CSS・印を足さない（前と同じバイト）
-- 見本の一覧の行を押すと、表の `例` の行を押したときと同じ遷移で動き、遷移したとき（分岐の欄なら選んで遷移したとき）だけ押した行を覚えて行き先の画面（タブ・ダイアログを含む）の中身をその行の見本にし、見出しに行の名前を出す。見本で描いたところには注記を出し、`?view=app` では隠す
+- 見本のデータは版の外の置き場所からだけ読み、どのセル（見出し・行の名前を含む）からも `D-` の番号を外して埋め込む。名前・見出し・指す項目（`項目,値` は種類が `SAMPLE_VALUE_KINDS` の項目だけ）と行が決まりに合わないファイルは警告して読まない（止めない）。見本の無い案件には見本の JSON・JS・CSS・印を足さない（前と同じバイト）
+- 見本の一覧の行を押すと、表の `例` の行を押したときと同じ遷移で動き、遷移したとき（分岐の欄なら、その押下で開いた欄で選んで遷移したとき。行き先が表に無い選びは数えない）だけ押した行を覚えて行き先の画面（タブ・ダイアログを含む）の中身をその行の見本にし、見出しに行の名前を出す。見本で描いたところには注記を出し、`?view=app` では隠す
 - 遷移の分岐の選びは `#stage` の外の 1 つの欄に出し（`#stage` の中に出さない）、開くと最初の選びにフォーカスを移し、描き直し・きっかけを押す（前の選びを残さない）・行き先が表に無い選び・「閉じる」・Escape で閉じる（「閉じる」・Escape はフォーカスを持てるきっかけ——ボタンと「→」——にフォーカスを戻す）。`#stage` の `data-current-screen` は描き直すたびにいまの画面の ID（ダイアログならダイアログの ID）
 
 **守らないもの**:
@@ -88,6 +88,7 @@ usage: python3 build-mock.py <docs ディレクトリ> [--upto <n>] [--since <�
 | **フォントのファイル** | 埋め込まない。トークンの `fontFamily` の名前で、見る PC にあるフォントで描く |
 | **版の中に置いた見本のデータ**（`docs/v<k>/screen-spec/samples/` など） | 置き場所の名前で見る。版の中では読まないので見本は描かれないが、止めない（描き方の `renderers` と違い、版の中の名前を予約していない） |
 | **見本のデータの中身**（列が表と食い違う・値が仕様と違う） | 見本は架空で仕様ではない。表の検査（`check-screens.py`）も見本を読まない。注記で仕様ではないことを示すところまで |
+| **デザインシステムで描く案件の、見本が足した一覧の列** | 見本にだけある列の見出しとセルは表の項目でない（`data-item` を持たない）ので、描画キットの部品の見た目を当てず汎用の見た目のまま。見本の列が表の一覧の列と同じ名前なら、その列の見出しを使う（キットの見た目のまま） |
 | **見本で描いた値と `ctx.value`** | 描き方の差し替えの `ctx.value` は表の `例` かモックの中で覚えた値を返し、見本の値を返さない（見本は描いた後に当てる） |
 | **`TMPDIR` が git の作業ツリーの中を指すとき** | 基準の時点を取り出した一時ディレクトリが別の git の作業ツリーの中にあると、spec-loop の重ね方がその index を読む。既定の一時ディレクトリでは起きない |
 """
@@ -142,6 +143,7 @@ UNANSWERED, UNREFLECTED, PROVISIONAL, REFLECTED = "未回答", "未反映", "暫
 # 見出しの見た目の注記（#1082。原本は spec-loop の `references/spec-scope.md` の「見た目」。この文書の写しは `references/mock.md` の「出力」）
 APPEARANCE_NOTE = "確かめるのは項目・操作・遷移で、見た目（色・余白・フォント）は確かめる対象ではない"
 LIST = "一覧"  # 項目の種類のうち、行の並ぶ表（`references/tables.md` の「項目の種類」）
+SAMPLE_VALUE_KINDS = ("表示", "入力")  # 見本の `項目,値` で値を置き換えられる項目の種類（#1814。`references/mock.md` の「見本のデータ」）
 
 # ---- デザインシステムで描く（#1614）。`references/mock.md` の「デザインシステムで描く」と `references/design-system.md` の「描画キット」の写し。
 # 作る側の原本は design-system の `references/outputs.md` の「索引」（層 `参照`）と「描画キット」
@@ -368,7 +370,10 @@ def read_samples(directory: Path, screens: dict, items: dict, sharer: Sharer) ->
             text = path.read_text(encoding="utf-8-sig")
         except (OSError, UnicodeDecodeError) as e:
             raise screens_check.Unreadable(f"{path}: 読めない（{e}）") from None
-        rows = [r for r in csv.reader(io.StringIO(text)) if any(c.strip() for c in r)]
+        try:
+            rows = [r for r in csv.reader(io.StringIO(text)) if any(c.strip() for c in r)]
+        except csv.Error as e:
+            raise screens_check.Unreadable(f"{path}: CSV として読めない（{e}）") from None
         if not rows:
             warnings.append(f"{path}: 見出しの行が無いので読まない")
             continue
@@ -392,6 +397,9 @@ def read_samples(directory: Path, screens: dict, items: dict, sharer: Sharer) ->
                 found = ref if ref in own else next((no for no in own if cell(items[no].get("項目名", "")) == ref), None)
                 if found is None:
                     warnings.append(f"{path}: 項目 {ref!r} が画面 {screen} に無いので、その行を読まない")
+                    continue
+                if items[found].get("種類") not in SAMPLE_VALUE_KINDS:
+                    warnings.append(f"{path}: 項目 {found} の種類が {'・'.join(SAMPLE_VALUE_KINDS)} でないので、その行を読まない")
                     continue
                 if found in values:
                     warnings.append(f"{path}: 項目 {found} を 2 度指すので、後の行（{ref!r}）を読まない")
@@ -1485,12 +1493,19 @@ SAMPLE_APP = r"""
   var items = {};
   DATA.items.forEach(function (it) { items[it["番号"]] = it; });
   var selected = null;  // 一覧で押して遷移した見本の行 {list, name}——遷移が起きたときだけ決める
-  var choice = null;    // 分岐の欄を開いた見本の行（欄の選びで遷移したら selected にする）
-  document.addEventListener("click", function (e) {  // 捕捉の段で、ほかのどの押下よりも先に見る
+  var choice = null;    // 見本の行の押下で開いた分岐の欄 {row, box}（その欄の選びで遷移したら selected にする）
+  var picking = null;   // 分岐の欄の選びを押している間 {row, hash, before}
+  var chooserBody = document.getElementById("chooser-body");
+  function nfc(text) { return String(text || "").normalize("NFC"); }
+  function moved(hash, before) { return location.hash !== hash || stage.firstElementChild !== before; }
+  document.addEventListener("click", function (e) {  // 捕捉の段——選びの処理より先に、押す前の画面を覚える
     var b = e.target && e.target.closest ? e.target.closest("#chooser-body [data-transition]") : null;
-    if (b && choice) selected = choice;
-    choice = null;  // 分岐の欄の選びのほかの押下（ほかのきっかけ・閉じる）で、開いた行を忘れる
+    picking = b && choice && choice.box.contains(b) ? {row: choice.row, hash: location.hash, before: stage.firstElementChild} : null;
   }, true);
+  document.addEventListener("click", function () {  // 浮上の段——選びの処理の後。遷移したときだけ行を決める（行き先が表に無ければ決めない）
+    if (picking && moved(picking.hash, picking.before)) selected = picking.row;
+    picking = null;
+  });
   function el(tag, attrs, text) {
     var node = document.createElement(tag);
     if (attrs) Object.keys(attrs).forEach(function (k) {
@@ -1509,7 +1524,7 @@ SAMPLE_APP = r"""
     var head = table.rows[0], example = table.rows[1];
     var heads = Array.prototype.slice.call(head.cells);
     var byName = {};
-    heads.forEach(function (th) { var it = items[th.getAttribute("data-item")]; if (it && !byName[it["項目名"]]) byName[it["項目名"]] = th; });
+    heads.forEach(function (th) { var it = items[th.getAttribute("data-item")]; if (it && !byName[nfc(it["項目名"])]) byName[nfc(it["項目名"])] = th; });
     var newHead = el("tr"), usedHeads = [];
     sample.columns.forEach(function (c) {
       var th = byName[c] && usedHeads.indexOf(byName[c]) < 0 ? byName[c] : null;
@@ -1529,12 +1544,12 @@ SAMPLE_APP = r"""
       sample.columns.forEach(function (c, i) { tr.appendChild(el("td", null, row[i] || "")); });
       rest.forEach(function () { tr.appendChild(el("td", null, "")); });
       tr.addEventListener("click", function () {
-        var before = stage.firstElementChild, hash = location.hash;
+        var before = stage.firstElementChild, hash = location.hash, box = chooserBody.firstChild;
         example.click();  // 例の行の押したときの動き（遷移・分岐の欄。遷移の無い一覧の例の行は何もしない）
         var row = {list: no, name: name};
         // 遷移した（行き先の #screen= を書いた——描き直しは hashchange の後——か、同じ画面をその場で描き直した）ときだけ行を決める
-        if (location.hash !== hash || stage.firstElementChild !== before) selected = row;
-        else if (!document.getElementById("chooser-panel").hidden) choice = row;  // 分岐の欄——選んで遷移したときに決める
+        if (moved(hash, before)) selected = row;
+        else if (chooserBody.firstChild && chooserBody.firstChild !== box) choice = {row: row, box: chooserBody.firstChild};  // この押下で開いた欄——選んで遷移したときに決める
       });
       tr.addEventListener("mouseenter", function () { example.dispatchEvent(new Event("mouseenter")); });
       tr.addEventListener("mouseleave", function () { example.dispatchEvent(new Event("mouseleave")); });
