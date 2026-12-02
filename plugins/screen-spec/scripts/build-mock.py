@@ -81,7 +81,7 @@ usage: python3 build-mock.py <docs ディレクトリ> [--upto <n>] [--since <�
 - 外枠（#1810）は `settings.csv` の外枠の行を検査と同じ `frame_setting` で読み、決まりに反すれば 1 で止めて書かない。行の無い案件には外枠の JSON・JS・CSS を足さない（前と同じバイト）
 - 外枠を描く画面（根の画面が中央のカードでないとき）では、見出し（`.screen-head`）を上に残して高さを揃え、その下を左の外枠（`nav.frame-side`）と右の中身に分ける。外枠には `frame_menu` の並びの項目名ごとに枠（`data-frame-slot`）を置き、根の画面のその項目（そのまとまりのその名前の最初の項目）を印と注記ごと移し、無ければ印の枠（`data-frame-missing`）を置く。空になった外枠のまとまりの fieldset は外す。`外枠の下` の項目は外枠の下に寄せる
 - 外枠の項目を `きっかけ` にする遷移の `遷移先` が、いまの画面・根の画面・それらの `選択中の対応` の右の画面のどれかなら、その項目に `aria-current="page"` を付ける
-- `外枠のまとめ` の組は、見せる項目の枠に押す項目を移し、ラベルを見せる項目の値（`例`・`中身`・項目名の順）に ` ▾` を付けたものにして、見せる項目を外す。押すと押す項目の遷移（失敗の分岐も）のまま。組の片方しか無い画面はある方をそのまま描く
+- `外枠のまとめ` の組は、見せる項目の枠に押す項目を移し、ラベルを見せる項目の値（見本の値を当てていればその値、無ければ `例`・`中身`・項目名の順）に ` ▾` を付けたものにして、見せる項目を外す。押す項目が入力なら隣の遷移の印をラベルにして入力欄を外す。押すと押す項目の遷移（失敗の分岐も）のまま。組の片方しか無い画面はある方をそのまま描く。主ボタンの塗りと選択中は、描画キットのトークンで描いた要素（インラインの style）にも当てる
 - `主ボタン` の項目名のボタンを塗りで描く（遷移の無いボタンと描画キットの部品を除く）。`中央のカード` の画面は外枠を描かず、見出しの下をカードに入れる。`製品の画面` の画面の見出しの h1 の直後に注記を出し、`?view=app` では隠す。設定のどの値からも `D-` を外して埋め込む
 - 遷移の分岐の選びは `#stage` の外の 1 つの欄に出し（`#stage` の中に出さない）、開くと最初の選びにフォーカスを移し、描き直し・きっかけを押す（前の選びを残さない）・行き先が表に無い選び・「閉じる」・Escape で閉じる（「閉じる」・Escape はフォーカスを持てるきっかけ——ボタンと「→」——にフォーカスを戻す）。`#stage` の `data-current-screen` は描き直すたびにいまの画面の ID（ダイアログならダイアログの ID）
 
@@ -562,8 +562,8 @@ def frame_data(frame: dict, data: dict, sharer: Sharer) -> dict:
     out: dict[str, object] = {"sideLabel": FRAME_SIDE_LABEL, "mergedMark": FRAME_MERGED_MARK, "missingNote": FRAME_MISSING_NOTE,
                               "productNote": FRAME_PRODUCT_NOTE}
     if screens_check.FRAME_KEY in frame:
-        menu = screens_check.frame_menu(frame, data["screens"], data["items"])
-        out["menu"] = [{"group": sharer.clean(group), "names": names} for group, names in menu.items()]
+        menu = screens_check.frame_menu(cleaned(frame, sharer), data["screens"], data["items"])  # 設定も表と同じく D- を外してから並べる
+        out["menu"] = [{"group": group, "names": names} for group, names in menu.items()]
     for key, name in ((screens_check.FRAME_MERGE_KEY, "merge"), (screens_check.FRAME_BOTTOM_KEY, "bottom"),
                       (screens_check.PRIMARY_KEY, "primary"), (screens_check.CARD_KEY, "card"), (screens_check.SELECTED_KEY, "selected"),
                       (screens_check.PRODUCT_KEY, "product")):
@@ -1797,7 +1797,7 @@ FAILURE_STYLE = ("#stage .mock-error { margin: 4px 0; padding: 4px 8px; border: 
 
 
 # 外枠（#1810）。汎用の描き方（`APP`）は変えずに、根の画面を描くたびに、外枠のまとまりの項目を左の外枠（サイドメニュー）に並べ替え、主ボタン・中央のカード・
-# 製品の画面の注記を当てる——`APP` を変えないので、設定を置かない案件のモックは前と同じバイトのまま。`APP` より前に置き、`#stage` に足された要素を描くたびに当てる
+# 製品の画面の注記を当てる——`APP` を変えないので、設定を置かない案件のモックは前と同じバイトのまま。`APP` と見本・失敗・描画キットの描き方の後ろに置き（それらが描き終えた画面を並べ替える——見本の中身の箱も外枠の右に入る）、置いた時点の画面と、`#stage` に足された要素を描くたびに当てる
 FRAME_APP = r"""
 (function () {
   "use strict";
@@ -1864,19 +1864,21 @@ FRAME_APP = r"""
         var drawn = null;
         if (other) {
           drawn = move(slot, holder, other["番号"]);
-          if (drawn) {  // 押す項目を、見せる項目の値に ▾ を付けたラベルで描く（押すと押す項目の遷移へ）
-            var target = clickable(drawn, other["番号"]);
-            target.textContent = (it ? (it["例"] || it["中身"] || it["項目名"]) : other["項目名"]) + R.mergedMark;
-            target.setAttribute("data-frame-merged", it ? it["番号"] : "");
+          if (drawn && it) {  // 押す項目を、見せる項目の値に ▾ を付けたラベルで描く（押すと押す項目の遷移へ）。片方しか無い画面は在るほうをそのまま
+            var trig = drawn.querySelector("[data-trigger=\"" + CSS.escape(other["番号"]) + "\"]");   // 入力の項目は隣の印で遷移する
+            var target = trig || clickable(drawn, other["番号"]);
+            if (trig) Array.prototype.slice.call(drawn.querySelectorAll("input[data-item=\"" + CSS.escape(other["番号"]) + "\"]")).forEach(function (n) { n.parentNode.removeChild(n); });
+            var shown = nodeOf(holder, it["番号"]);
+            var value = shown ? clickable(shown, it["番号"]) : null;   // 見本の値を当てた後なら、その値をラベルにする
+            target.textContent = (value && value.hasAttribute("data-sample") ? (value.tagName === "INPUT" ? value.value : value.textContent)
+                                  : (it["例"] || it["中身"] || it["項目名"])) + R.mergedMark;
+            target.setAttribute("data-frame-merged", it["番号"]);
             target.setAttribute("title", other["項目名"]);
-            if (it) {
-              var shown = nodeOf(holder, it["番号"]);
-              if (shown) shown.parentNode.removeChild(shown);
-              var notes = holder.querySelector("[data-notes=\"" + CSS.escape(it["番号"]) + "\"]");
-              if (notes) slot.appendChild(notes);
-            }
-            select(drawn, other["番号"], targets);
+            if (shown) shown.parentNode.removeChild(shown);
+            var notes = holder.querySelector("[data-notes=\"" + CSS.escape(it["番号"]) + "\"]");
+            if (notes) slot.appendChild(notes);
           }
+          if (drawn) select(drawn, other["番号"], targets);
         }
         if (!drawn && it) {
           drawn = move(slot, holder, it["番号"]);
@@ -1935,7 +1937,9 @@ FRAME_APP = r"""
     if (has(R.card, root)) card(holder);
     else if (R.menu) frame(holder, root, stage.getAttribute("data-current-screen"));
   }
+  // 汎用の描き方の後ろに置く——見本・失敗・描画キットの描き方（先に作った MutationObserver）が先に走り、外枠はその後の画面を並べ替える
   new MutationObserver(draw).observe(stage, {childList: true, subtree: true});
+  draw();
 })();
 """
 
@@ -1949,11 +1953,11 @@ FRAME_STYLE = ("#stage .frame-on > .screen-head { flex-wrap: nowrap; white-space
                "#stage .frame-slot > button.mock-button { display: block; width: 100%; margin: 0; text-align: left; }\n"
                "#stage .frame-slot > .field { grid-template-columns: 1fr; margin: 0; }\n"
                "#stage .frame-slot > .field > .label { display: none; }\n"
-               "#stage .frame-selected { background: #dde8f8; border-color: var(--accent); font-weight: bold; }\n"
+               "#stage .frame-selected { background: #dde8f8 !important; border-color: var(--accent) !important; font-weight: bold; }\n"
                "#stage .frame-missing { display: block; padding: 2px 8px; border: 1px dashed var(--off); border-radius: 4px; color: var(--off); font-size: 12px; }\n"
                "#stage .frame-card { max-width: 420px; margin: 24px auto; padding: 16px 24px; background: #fff; border: 1px solid var(--line); "
                "border-radius: 8px; box-shadow: 0 2px 12px rgba(0,0,0,.12); }\n"
-               "#stage button.mock-button.frame-primary:not(.no-transition):not(.ds-part) { background: var(--accent); color: #fff; }\n"
+               "#stage button.mock-button.frame-primary:not(.no-transition):not(.ds-part) { background: var(--accent) !important; color: #fff !important; }\n"
                "#stage .product-note { font-size: 11px; padding: 0 6px; border-radius: 4px; background: #f3eefb; color: #4a2d7a; border: 1px solid #b9a3dc; }\n"
                "html.view-app #stage .product-note { display: none; }\n"
                "@media (max-width: 700px) { #stage .frame-layout { grid-template-columns: 1fr; } }")
@@ -2013,7 +2017,7 @@ def render_html(number: int, data: dict, renderers: dict[str, str], kit: Kit | N
 <section id="chooser-panel" aria-label="遷移の分岐" hidden><div class="chooser-head"><strong>{html.escape(CHOOSER_HEADING)}</strong><button type="button" id="chooser-close">閉じる</button></div><div id="chooser-body"></div></section>
 <script type="application/json" id="screen-spec-data">{json_for_script(data)}</script>
 {renderer_script}
-{frame_script}{kit_script}{sample_script}{failure_script}<script>{APP}</script>
+{kit_script}{sample_script}{failure_script}<script>{APP}</script>{frame_script}
 </body>
 </html>
 """

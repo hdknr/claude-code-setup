@@ -75,15 +75,19 @@ EXPECTED = {
     "selected": {"S-003": "S-001"}, "product": {"S-010": "Grafana"},
 }
 MARKS = ('<style id="screen-spec-frame">', "var R = DATA.frame;", "html.view-app #stage .product-note { display: none; }")
+TENANT = ("テナント", "表示", "山田商店", None)
+SAMPLE_TENANT = "鈴木商会"   # S-002 の見本のデータのテナントの値——まとめた部品のラベルになる
 LONG_NAME = "外部の製品のダッシュボード（売上と在庫と出荷の推移をまとめて見る画面）"   # 見出しが折り返す長さ——外枠の位置が見出しの長さに依らないこと
 
 
-def frame_rows(missing: bool = True) -> tuple[str, str]:
+def frame_rows(missing: bool = True, pressed_only: bool = False) -> tuple[str, str]:
     items, transitions = "", ""
     for screen, digit in FRAMED.items():
         # 行は並び順の逆に書く——メニューの並びは表の行の順でなく並び順で決まる
         for k, (name, kind, example, to) in reversed(list(enumerate(MENU_ITEMS, start=1))):
             if missing and screen == "S-003" and name == "受注登録":
+                continue
+            if pressed_only and screen == "S-003" and name == "テナント":   # 組の押す項目だけがある画面
                 continue
             no = f"1{digit}{k}"
             items += f"I-{no},{screen},{MENU},{9 + k},{name},{kind},,{example},,,,,,F-001\n"
@@ -92,11 +96,14 @@ def frame_rows(missing: bool = True) -> tuple[str, str]:
     return items, transitions
 
 
-def project_files(frame: bool = True, missing: bool = True, settings: str | None = SETTINGS_TEXT) -> dict[str, str]:
+def project_files(frame: bool = True, missing: bool = True, settings: str | None = SETTINGS_TEXT, browser: bool = False) -> dict[str, str]:
+    """`browser` はブラウザで踏む正本——S-003 から組の見せる項目（テナント）を外し、S-002 に見本のデータ（テナントの値）を置く。"""
     files = TB.base_files()
     if not frame:
         return files
-    items, transitions = frame_rows(missing)
+    items, transitions = frame_rows(missing, pressed_only=browser)
+    if browser:
+        files["docs/" + TS.SAMPLES + "S-002.csv"] = f"項目,値\nI-12{MENU_ITEMS.index(TENANT) + 1},{SAMPLE_TENANT}\n"
     files["docs/v2/" + DATA + "screens.csv"] += ("S-009,ログイン,form,,担当者,記入中,,入る,ログインする,F-001,,,F-001\n"
                                                  f"S-010,{LONG_NAME},static,,担当者,記入中,,売上を見る,ダッシュボードを見る,F-001,,,F-001\n")
     files["docs/v2/" + DATA + "screen-items.csv"] += items + ("I-191,S-009,入力,1,ユーザー名,入力,,,はい,,,,,F-001\n"
@@ -121,8 +128,8 @@ def frame_problems(result: dict) -> list[str]:
     for mark in MARKS:
         if mark not in page:
             problems.append(f"外枠の描き方が載らない: {mark}")
-    if "var R = DATA.frame;" in page and page.index("var R = DATA.frame;") > page.index("var RENDERERS = window.screenSpecRenderers"):
-        problems.append("外枠の描き方が汎用の描き方より後ろにある")
+    if "var R = DATA.frame;" in page and page.index("var R = DATA.frame;") < page.index("var RENDERERS = window.screenSpecRenderers"):
+        problems.append("外枠の描き方が汎用の描き方より前にある（見本・描画キットの描き方より先に走る）")
     if EXTERNAL.search(page):
         problems.append(f"外を指す読み込みがある: {EXTERNAL.search(page).group(0)}")
     if result["built"] != ["mock/v2/index.html"]:
@@ -277,8 +284,8 @@ MUTATIONS = [
     ("設定の文字列から D- を外さない", TARGET, "        return sharer.clean(value)\n    if isinstance(value, dict)", "        return value\n    if isinstance(value, dict)", "good"),
     ("設定の無い案件にも CSS を載せる", TARGET, "    frame_style = f'\\n<style id=\"screen-spec-frame\">{FRAME_STYLE}</style>' if framed else \"\"\n",
      "    frame_style = f'\\n<style id=\"screen-spec-frame\">{FRAME_STYLE}</style>'\n", "absent"),
-    ("外枠の描き方を汎用の描き方の後ろに置く", TARGET, "{frame_script}{kit_script}{sample_script}{failure_script}<script>{APP}</script>",
-     "{kit_script}{sample_script}{failure_script}<script>{APP}</script>{frame_script}", "good"),
+    ("外枠の描き方を汎用の描き方の前に置く", TARGET, "{kit_script}{sample_script}{failure_script}<script>{APP}</script>{frame_script}",
+     "{frame_script}{kit_script}{sample_script}{failure_script}<script>{APP}</script>", "good"),
     ("メニューの名前を重ねる", CHECKER, "            if name and name not in names:\n", "            if name:\n", "good"),
     ("メニューを並び順で並べない", CHECKER, "        for _, row in sorted(members, key=place):\n", "        for _, row in members:\n", "good"),
     ("欠けを警告しない", CHECKER, "        for key, group, name in frame_missing(frame, screens, items):\n", "        for key, group, name in []:\n", "check"),
@@ -345,6 +352,8 @@ PAGE_PROBE = r"""async function () {
         inHead: !!n.closest('.screen-head'), inFrame: !!n.closest('.frame-layout, .frame-card'),
         afterTitle: !!(n.previousElementSibling && n.previousElementSibling.getAttribute('data-role') === 'screen-name') } : null; })(),
       card: !!(holder() && holder().querySelector(':scope > [data-frame-card]')),
+      sampleBox: (() => { const b = stage.querySelector('[data-sample="content"]'); return b ? { inMain: !!b.closest('.frame-main') } : null; })(),
+      tenantSlot: (() => { const m = s && s.querySelector('[data-frame-slot="テナント"] [data-item]'); return m ? { text: m.textContent, merged: m.hasAttribute('data-frame-merged') } : null; })(),
     };
   }
   // まとめた部品（テナント + 選び直す）——押すと選び直すの遷移（S-009）へ
@@ -392,7 +401,7 @@ BLUE = "rgb(31, 95, 191)"
 
 def browser_rows(world, chrome: str, node: str, script: Path | None = None) -> tuple[list[tuple[str, bool, str]] | None, str]:
     tag = f"b{world.count}"
-    repo = world.project(f"{tag}-browser", project_files())
+    repo = world.project(f"{tag}-browser", project_files(browser=True))
     got = world.run(repo, script)
     if got["code"] != 0:
         return None, f"モックを作れない: {got['out'][-300:]}"
@@ -430,7 +439,7 @@ def browser_rows(world, chrome: str, node: str, script: Path | None = None) -> t
         row(f"{tagged}外枠のまとまり（メニュー）の fieldset は、どの画面の中身にも残らない",
             all((sc.get(k) or {}).get("menuFieldsets") == 0 for k in framed), {k: (sc.get(k) or {}).get("menuFieldsets") for k in framed})
         expect_slots = {k: list(SLOTS) for k in framed}
-        expect_slots["S-003"] = ["受注一覧", "受注登録（欠け）", "テナント", "ログアウト"]
+        expect_slots["S-003"] = ["受注一覧", "受注登録（欠け）", "テナント", "ログアウト"]   # テナントの枠には押す項目（選び直す）だけ
         expect_slots["S-005"] = expect_slots["S-003"]   # タブの画面は根の画面（S-003）の外枠
         expect_slots["S-008"] = [s + "（欠け）" for s in SLOTS]   # 描き方の差し替えが外枠の項目を描かない
         row(f"{tagged}外枠のメニューはどの画面でも同じ項目を同じ順に出し、欠けた項目（S-003 の受注登録）は印の枠になる",
@@ -450,6 +459,13 @@ def browser_rows(world, chrome: str, node: str, script: Path | None = None) -> t
                 and note.get("afterTitle") and not others, {"note": note, "others": others})
         else:
             row("?view=app では製品の画面の注記が隠れる", note.get("text") == "外部の製品の画面: Grafana" and note.get("visible") is False, note)
+        row(f"{tagged}見本のデータを置いた画面（S-002）では、見本の中身の箱が外枠の右の中身に入る（外枠の位置は上の行で同じ）",
+            ((sc.get("S-002") or {}).get("sampleBox") or {}).get("inMain") is True, (sc.get("S-002") or {}).get("sampleBox"))
+        row(f"{tagged}まとめた部品のラベルは、見本の値を当てた画面（S-002）では見本の値（{SAMPLE_TENANT} ▾）",
+            (sc.get("S-002") or {}).get("tenantSlot") == {"text": SAMPLE_TENANT + " ▾", "merged": True}, (sc.get("S-002") or {}).get("tenantSlot"))
+        row(f"{tagged}組の押す項目だけがある画面（S-003・タブの S-005）は、押す項目をそのまま描く（ラベルを変えない）",
+            all((sc.get(k) or {}).get("tenantSlot") == {"text": "選び直す", "merged": False} for k in ("S-003", "S-005")),
+            {k: (sc.get(k) or {}).get("tenantSlot") for k in ("S-003", "S-005")})
         mg = p.get("merged") or {}
         row(f"{tagged}まとめた 2 項目（テナント + 選び直す）は 1 つの部品（「山田商店 ▾」。押す項目 I-114 のまま）に描かれ、テナントの表示は残らない",
             mg.get("text") == "山田商店 ▾" and mg.get("item") == "I-114" and mg.get("shows") == "I-113" and mg.get("tenantDrawn") is False
@@ -477,14 +493,18 @@ BROWSER_MUTATIONS = [
     ("対応で選択中を決めない", "    [current, root].forEach(function (k) { if (own(R.selected, k)) targets.push(R.selected[k]); });\n", "", "対応（S-003=S-001）"),
     ("欠けた項目の枠を置かない", '        if (!drawn) {  // 欠けた項目', '        if (false) {  // 欠けた項目', "欠けた項目（S-003 の受注登録）"),
     ("外枠の下に寄せない", "        (has(R.bottom, name) ? bottom : box).appendChild(slot);\n", "        box.appendChild(slot);\n", "外枠の下（ログアウト）"),
-    ("まとめた部品のラベルを変えない", "            target.textContent = (it ? (it[\"例\"] || it[\"中身\"] || it[\"項目名\"]) : other[\"項目名\"]) + R.mergedMark;\n", "", "1 つの部品"),
-    ("見せる項目を外さない", "              if (shown) shown.parentNode.removeChild(shown);\n", "", "1 つの部品"),
+    ("まとめた部品のラベルを変えない", "            target.textContent = (value && value.hasAttribute", "            target.textContent; (value && value.hasAttribute", "1 つの部品"),
+    ("見せる項目を外さない", "            if (shown) shown.parentNode.removeChild(shown);\n", "", "1 つの部品"),
+    ("見本の値をラベルにしない", "(value && value.hasAttribute(\"data-sample\")", "(false && value.hasAttribute(\"data-sample\")", "見本の値"),
+    ("押す項目だけの画面でもラベルを変える", "          if (drawn && it) {", "          if (drawn && (it = it || other)) {", "押す項目だけ"),
+    ("外枠の描き方を見本の描き方の前に置く", "{kit_script}{sample_script}{failure_script}<script>{APP}</script>{frame_script}",
+     "{frame_script}{kit_script}{sample_script}{failure_script}<script>{APP}</script>", "見本の中身の箱"),
     ("中央のカードにしない", "    if (has(R.card, root)) card(holder);\n", "    if (false) card(holder);\n", "中央のカード"),
     ("空の fieldset を外さない", '      if (has(groups, f.getAttribute("data-group")) && !f.querySelector(":scope > :not(legend)")) f.parentNode.removeChild(f);\n', "", "fieldset"),
     ("見出しの高さを揃えない", '"#stage .frame-on > .screen-head { flex-wrap: nowrap; white-space: nowrap; height: 40px; overflow-x: auto; overflow-y: hidden; }\\n"',
      '"#stage .frame-on > .screen-head { }\\n"', "同じ左上の座標"),
     ("製品の注記を ?view=app で隠さない", '"html.view-app #stage .product-note { display: none; }\\n"', '""', "注記が隠れる"),
-    ("主ボタンを塗らない", '"#stage button.mock-button.frame-primary:not(.no-transition):not(.ds-part) { background: var(--accent); color: #fff; }\\n"', '""', "主ボタン"),
+    ("主ボタンを塗らない", '"#stage button.mock-button.frame-primary:not(.no-transition):not(.ds-part) { background: var(--accent) !important; color: #fff !important; }\\n"', '""', "主ボタン"),
     ("製品の注記を中身の中に出す",   # 画面の根の末尾に 1 つだけ足す（外枠の描き方が中身に移す）
      "      if (own(R.product, id) && !(next && next.hasAttribute(\"data-product-note\"))) {\n"
      "        heads[i].parentNode.insertBefore(el(\"span\", {\"class\": \"product-note\", \"data-product-note\": id}, R.productNote + R.product[id]), next);\n",
