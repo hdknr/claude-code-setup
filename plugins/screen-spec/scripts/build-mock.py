@@ -69,7 +69,7 @@ usage: python3 build-mock.py <docs ディレクトリ> [--upto <n>] [--since <�
 - 説明を閉じると `#explain`・`#provenance`・`#agenda`・`#removed` を隠して `#stage` を幅いっぱいにし、`説明の既定` が `閉じる` なら閉じて始める。ほかの値・行が 2 つ以上（値のある行があれば空の行も数える）なら 1 で止めて書かない
 - `?view=app`（印は `<head>` で付ける）は道具の帯・会の進め方・消したもの・説明・何で作ったか・画面の見出しの ID と種別・未回答と差分の印とその入れ物を隠し、`#message`・描き方の失敗の表示・遷移の分岐の欄は出す。画面だけで開くリンクは描き直すたびにいまの画面を指す
 - 見本のデータは版の外の置き場所からだけ読み、どのセル（見出し・行の名前を含む）からも `D-` の番号を外して埋め込む。名前・見出し・指す項目と行が決まりに合わないファイルは警告して読まない（止めない）。見本の無い案件には見本の JSON・JS・CSS・印を足さない（前と同じバイト）
-- 見本の一覧の行を押すと、表の `例` の行を押したときと同じ遷移で動き、押した行を覚えて行き先の画面（タブ・ダイアログを含む）の中身をその行の見本にし、見出しに行の名前を出す。見本で描いたところには注記を出し、`?view=app` では隠す
+- 見本の一覧の行を押すと、表の `例` の行を押したときと同じ遷移で動き、遷移したとき（分岐の欄なら選んで遷移したとき）だけ押した行を覚えて行き先の画面（タブ・ダイアログを含む）の中身をその行の見本にし、見出しに行の名前を出す。見本で描いたところには注記を出し、`?view=app` では隠す
 - 遷移の分岐の選びは `#stage` の外の 1 つの欄に出し（`#stage` の中に出さない）、開くと最初の選びにフォーカスを移し、描き直し・きっかけを押す（前の選びを残さない）・行き先が表に無い選び・「閉じる」・Escape で閉じる（「閉じる」・Escape はフォーカスを持てるきっかけ——ボタンと「→」——にフォーカスを戻す）。`#stage` の `data-current-screen` は描き直すたびにいまの画面の ID（ダイアログならダイアログの ID）
 
 **守らないもの**:
@@ -1484,7 +1484,13 @@ SAMPLE_APP = r"""
   var stage = document.getElementById("stage");
   var items = {};
   DATA.items.forEach(function (it) { items[it["番号"]] = it; });
-  var selected = null;  // 一覧で最後に押した見本の行 {list, name}
+  var selected = null;  // 一覧で押して遷移した見本の行 {list, name}——遷移が起きたときだけ決める
+  var choice = null;    // 分岐の欄を開いた見本の行（欄の選びで遷移したら selected にする）
+  document.addEventListener("click", function (e) {  // 捕捉の段で、ほかのどの押下よりも先に見る
+    var b = e.target && e.target.closest ? e.target.closest("#chooser-body [data-transition]") : null;
+    if (b && choice) selected = choice;
+    choice = null;  // 分岐の欄の選びのほかの押下（ほかのきっかけ・閉じる）で、開いた行を忘れる
+  }, true);
   function el(tag, attrs, text) {
     var node = document.createElement(tag);
     if (attrs) Object.keys(attrs).forEach(function (k) {
@@ -1523,8 +1529,12 @@ SAMPLE_APP = r"""
       sample.columns.forEach(function (c, i) { tr.appendChild(el("td", null, row[i] || "")); });
       rest.forEach(function () { tr.appendChild(el("td", null, "")); });
       tr.addEventListener("click", function () {
-        selected = {list: no, name: name};
-        example.click();  // 例の行の押したときの動き（遷移・分岐の欄・遷移が無い旨）
+        var before = stage.firstElementChild, hash = location.hash;
+        example.click();  // 例の行の押したときの動き（遷移・分岐の欄。遷移の無い一覧の例の行は何もしない）
+        var row = {list: no, name: name};
+        // 遷移した（行き先の #screen= を書いた——描き直しは hashchange の後——か、同じ画面をその場で描き直した）ときだけ行を決める
+        if (location.hash !== hash || stage.firstElementChild !== before) selected = row;
+        else if (!document.getElementById("chooser-panel").hidden) choice = row;  // 分岐の欄——選んで遷移したときに決める
       });
       tr.addEventListener("mouseenter", function () { example.dispatchEvent(new Event("mouseenter")); });
       tr.addEventListener("mouseleave", function () { example.dispatchEvent(new Event("mouseleave")); });

@@ -74,6 +74,8 @@ GOOD = {
     "S-009.csv": "日付,出来事\n2026/11/01,受け付けた\n2026/11/02,送った\n",          # 項目を持たない画面
     "S-004.csv": "確かめること\n数量\n",                                             # ダイアログ
     "S-008.csv": "機器,場所\nA,1F\n",                                                 # 描き方の差し替えの画面
+    "I-061.csv": "版\n初版\n二版\n",                                                  # 遷移の無い一覧（タブ S-006 の中）
+    "S-003--I-061--初版.csv": "項目,値\nI-030,押せない行の値\n",                       # 押せない行で決まってはいけない見本
 }
 # 警告して読まないもの（ファイル名 → 警告に出る語）
 SKIPPED = {
@@ -93,12 +95,14 @@ EXPECTED = {
         "I-010": {"columns": ["顧客名", "受注日", "金額"],
                   "rows": [["山田商店", "2026/11/01", "1000"], ["鈴木商会", "2026/11/02", "2000"], ["佐藤", "2026/11/03", "3000"]]},
         "I-015": {"columns": ["名前", "メモ"], "rows": [["がっこう", "学校"], ["ほか", "—"]]},
+        "I-061": {"columns": ["版"], "rows": [["初版"], ["二版"]]},
     },
     "screens": {
         "S-002": {"base": {"kind": "values", "values": {"I-020": "田中"}}, "byRow": {}},
         "S-003": {"base": {"kind": "values", "values": {"I-030": "共通の番号"}},
                   "byRow": {"I-010": {"山田商店": {"kind": "values", "values": {"I-030": "A-0001", "I-032": "山田の補足"}},
-                                      "鈴木商会": {"kind": "table", "columns": ["明細", "数量"], "rows": [["ボルト", "5"], ["ナット", "8"]]}}}},
+                                      "鈴木商会": {"kind": "table", "columns": ["明細", "数量"], "rows": [["ボルト", "5"], ["ナット", "8"]]}},
+                             "I-061": {"初版": {"kind": "values", "values": {"I-030": "押せない行の値"}}}}},
         "S-004": {"base": {"kind": "table", "columns": ["確かめること"], "rows": [["数量"]]}, "byRow": {}},
         "S-005": {"base": None, "byRow": {"I-015": {"がっこう": {"kind": "table", "columns": ["品名", "数量"], "rows": [["えんぴつ", "3"]]}}}},
         "S-008": {"base": {"kind": "table", "columns": ["機器", "場所"], "rows": [["A", "1F"]]}, "byRow": {}},
@@ -112,6 +116,7 @@ def project_files(samples: dict[str, str] | None = None, where: str = "docs/") -
     files = TB.base_files()
     files["docs/v2/" + DATA + "screens.csv"] += "S-009,出来事の時系列,detail,,担当者,記入中,,経緯を見る,時系列を見る,F-001,,timeline.md,F-001\n"
     files["docs/v2/requirements/screens/timeline.md"] = TB.doc("S-009")
+    files["docs/v2/" + DATA + "screen-items.csv"] += "I-061,S-006,一覧,2,版の一覧,一覧,,,,,,,,F-001\n"   # 遷移の無い一覧
     files["docs/v2/" + DATA + "transitions.csv"] += "T-016,S-001,I-015,,明細から見るとき,S-005,,F-001\n"
     files["docs/v2/" + DATA + "transitions.csv"] = files["docs/v2/" + DATA + "transitions.csv"].replace(
         "T-007,", "T-014,S-001,I-015,,詳細から見るとき,S-003,,F-001\nT-007,", 1)   # T-014 に条件を足し、I-015 の行を分岐にする
@@ -465,6 +470,20 @@ PAGE_PROBE = r"""async function () {
   out.suzuki = await press('I-010', '鈴木商会') ? screenOf('S-003') : null;
   await go('S-001');
   out.sato = await press('I-010', '佐藤') ? screenOf('S-003') : null;
+  await go('S-006');
+  const fixed = stage.querySelector('[data-list="I-061"] tr[data-sample-name="初版"]');
+  out.unclickable = fixed ? { clickable: fixed.classList.contains('clickable') } : null;
+  if (fixed) { fixed.click(); await wait(); await wait(); out.unclickable.current = app.getAttribute('data-current'); }
+  await go('S-003');
+  out.afterUnclickable = screenOf('S-003');
+  await go('S-001');
+  if (await press('I-015', 'がっこう')) {
+    out.closedChoices = chooser();
+    const close = document.getElementById('chooser-close');
+    if (close) { close.click(); await wait(); }
+  }
+  await go('S-005');
+  out.afterClose = screenOf('S-005');
   await go('S-001');
   const pressed = await press('I-015', 'がっこう');
   out.choices = pressed ? chooser() : null;
@@ -524,6 +543,13 @@ def browser_rows(world: World, chrome: str, node: str, script: Path | None = Non
         and s.get("note") and s.get("values", {}).get("I-030") != "A-0001", s)
     row("その行の見本が無い行（佐藤）は画面の見本で描き、行の名前は出す", t.get("current") == "S-003" and t.get("selected") == "（佐藤）"
         and t.get("values") == {"I-030": "共通の番号"} and t.get("table") is None, t)
+    u, au = p.get("unclickable") or {}, p.get("afterUnclickable") or {}
+    row("遷移の無い一覧（I-061）の見本の行は押せる印を持たず、押しても遷移せず、選んだ行も前に押して遷移した行（佐藤）のまま変わらない",
+        u.get("clickable") is False and u.get("current") == "S-006" and au.get("values", {}).get("I-030") == "共通の番号" and au.get("selected") == "（佐藤）",
+        {"row": u, "S-003": au})
+    ac = p.get("afterClose") or {}
+    row("分岐の欄を開いて「閉じる」で閉じた行（がっこう）は、選んだ行として残らない",
+        p.get("closedChoices") == ["T-014", "T-016"] and ac.get("selected") is None and ac.get("table") is None, {"choices": p.get("closedChoices"), "S-005": ac})
     row("一覧に戻ると、最後に押した行に印が付く", p.get("selectedMark") == ["山田商店"], p.get("selectedMark"))
     tab, parent = p.get("tab") or {}, p.get("tabParent") or {}
     row("条件で分かれる行（I-015 の がっこう）は分岐の欄を出し、選んだ行き先のタブ S-005 の中身が NFD のファイル名の行の見本になる",
@@ -552,7 +578,10 @@ def browser_rows(world: World, chrome: str, node: str, script: Path | None = Non
 
 
 BROWSER_MUTATIONS = [
-    ("押した行を覚えない", "        selected = {list: no, name: name};\n", "", "見本の行（山田商店）を押すと"),
+    ("押した行を覚えない", "        if (location.hash !== hash || stage.firstElementChild !== before) selected = row;", "        if (false) selected = row;", "見本の行（山田商店）を押すと"),
+    ("遷移しなくても行を決める", "        if (location.hash !== hash || stage.firstElementChild !== before) selected = row;", "        selected = row;", "遷移の無い一覧（I-061）"),
+    ("分岐の欄を開いただけで行を決める", '        else if (!document.getElementById("chooser-panel").hidden) choice = row;', '        else if (!document.getElementById("chooser-panel").hidden) selected = row;', "「閉じる」で閉じた行"),
+    ("分岐の欄の選びで行を決めない", "    if (b && choice) selected = choice;\n", "", "条件で分かれる行（I-015 の がっこう）"),
     ("例の行の動きを起こさない", "        example.click();  //", "        void 0;  //", "見本の行（山田商店）を押すと"),
     ("一覧を見本で描き直さない", "    if (!sample || !table || table.rows.length < 2) return;\n", "    return;\n", "列のある一覧 I-010"),
     ("同じ名前の列の見出しを使わない", "      var th = byName[c] && usedHeads.indexOf(byName[c]) < 0 ? byName[c] : null;\n", "      var th = null;\n", "列のある一覧 I-010"),
