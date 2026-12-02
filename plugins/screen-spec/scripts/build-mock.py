@@ -68,8 +68,8 @@ usage: python3 build-mock.py <docs ディレクトリ> [--upto <n>] [--since <�
 - 埋め込む Q&A は共有の層の行の許可した列だけ（内部の層の行を埋め込まない）
 - 説明を閉じると `#explain`・`#provenance`・`#agenda`・`#removed` を隠して `#stage` を幅いっぱいにし、`説明の既定` が `閉じる` なら閉じて始める。ほかの値・行が 2 つ以上（値のある行があれば空の行も数える）なら 1 で止めて書かない
 - `?view=app`（印は `<head>` で付ける）は道具の帯・会の進め方・消したもの・説明・何で作ったか・画面の見出しの ID と種別・未回答と差分の印とその入れ物を隠し、`#message`・描き方の失敗の表示・遷移の分岐の欄は出す。画面だけで開くリンクは描き直すたびにいまの画面を指す
-- 見本のデータは版の外の置き場所からだけ読み、どのセル（見出し・行の名前を含む）からも `D-` の番号を外して埋め込む。名前・見出し・指す項目（`項目,値` は種類が `SAMPLE_VALUE_KINDS` の項目だけ）と行が決まりに合わないファイルは警告して読まない（止めない）。見本の無い案件には見本の JSON・JS・CSS・印を足さない（前と同じバイト）
-- 見本の一覧の行を押すと、表の `例` の行を押したときと同じ遷移で動き、遷移したとき（分岐の欄なら、その押下で開いた欄で選んで遷移したとき。行き先が表に無い選びは数えない）だけ押した行を覚えて行き先の画面（タブ・ダイアログを含む）の中身をその行の見本にし、見出しに行の名前を出す。見本で描いたところには注記を出し、`?view=app` では隠す
+- 見本のデータは版の外の置き場所からだけ読み、どのセル（見出し・行の名前を含む）からも `D-` の番号を外して埋め込む。名前・見出し・指す項目（`項目,値` は種類が `SAMPLE_VALUE_KINDS` の項目だけ。読める行が無ければファイルごと）と行が決まりに合わないファイルは警告して読まない（止めない）。見本の無い案件には見本の JSON・JS・CSS・印を足さない（前と同じバイト）
+- 見本の一覧の行を押すと、表の `例` の行を押したときと同じ遷移で動き、遷移したとき（分岐の欄なら、その押下で開いた欄で選んで遷移したとき。行き先が表に無い選びは数えない）だけ押した行を一覧ごとに覚えて行き先の画面（タブ・ダイアログを含む）の中身をその行の見本にし（画面が複数の一覧の行ごとの見本を持てば、最後に押した一覧の行。同じ画面への遷移でも描き直した画面はその行で描く）、見出しに行の名前を出す。見本で描いたところには注記を出し、`?view=app` では隠す
 - 遷移の分岐の選びは `#stage` の外の 1 つの欄に出し（`#stage` の中に出さない）、開くと最初の選びにフォーカスを移し、描き直し・きっかけを押す（前の選びを残さない）・行き先が表に無い選び・「閉じる」・Escape で閉じる（「閉じる」・Escape はフォーカスを持てるきっかけ——ボタンと「→」——にフォーカスを戻す）。`#stage` の `data-current-screen` は描き直すたびにいまの画面の ID（ダイアログならダイアログの ID）
 
 **守らないもの**:
@@ -405,6 +405,9 @@ def read_samples(directory: Path, screens: dict, items: dict, sharer: Sharer) ->
                     warnings.append(f"{path}: 項目 {found} を 2 度指すので、後の行（{ref!r}）を読まない")
                     continue
                 values[found] = value
+            if not values:
+                warnings.append(f"{path}: 読める行が無いので読まない")
+                continue
             content = {"kind": "values", "values": values}
         else:
             content = {"kind": "table", "columns": header, "rows": body}
@@ -1492,18 +1495,31 @@ SAMPLE_APP = r"""
   var stage = document.getElementById("stage");
   var items = {};
   DATA.items.forEach(function (it) { items[it["番号"]] = it; });
-  var selected = null;  // 一覧で押して遷移した見本の行 {list, name}——遷移が起きたときだけ決める
-  var choice = null;    // 見本の行の押下で開いた分岐の欄 {row, box}（その欄の選びで遷移したら selected にする）
-  var picking = null;   // 分岐の欄の選びを押している間 {row, hash, before}
+  var chosen = {};      // 一覧ごとに、押して遷移した見本の行 {name, at}——遷移が起きたときだけ決める
+  var order = 0;        // 押して遷移した順（画面が複数の一覧の見本を持つなら、最後に押した一覧の行で描く）
+  var choice = null;    // 見本の行の押下で開いた分岐の欄 {row, box}（その欄の選びで遷移したらその行に決める）
+  var picking = null;   // 分岐の欄の選びを押している間 {row, hash, before, prev}
+  function choose(row) { chosen[row.list] = {name: row.name, at: ++order}; }
+  function lastChosen(byRow) {  // その画面が行ごとの見本を持つ一覧のうち、最後に押して遷移した一覧と行
+    var best = null;
+    Object.keys(byRow).forEach(function (list) {
+      var c = chosen[list];
+      if (c && (!best || c.at > best.at)) best = {list: list, name: c.name, at: c.at};
+    });
+    return best;
+  }
   var chooserBody = document.getElementById("chooser-body");
   function nfc(text) { return String(text || "").normalize("NFC"); }
   function moved(hash, before) { return location.hash !== hash || stage.firstElementChild !== before; }
-  document.addEventListener("click", function (e) {  // 捕捉の段——選びの処理より先に、押す前の画面を覚える
+  document.addEventListener("click", function (e) {  // 捕捉の段——選びの処理より先に、押す前の画面を覚え、行を仮に決める
     var b = e.target && e.target.closest ? e.target.closest("#chooser-body [data-transition]") : null;
-    picking = b && choice && choice.box.contains(b) ? {row: choice.row, hash: location.hash, before: stage.firstElementChild} : null;
+    picking = b && choice && choice.box.contains(b) ? {row: choice.row, hash: location.hash, before: stage.firstElementChild, prev: chosen[choice.row.list]} : null;
+    // 同じ画面への遷移は選びの処理の中でその場で描き直し、利用者の押下では描き直し（MutationObserver）が浮上の段より先に走るので、
+    // 描き直す前に行を決めておく
+    if (picking) choose(picking.row);
   }, true);
-  document.addEventListener("click", function () {  // 浮上の段——選びの処理の後。遷移したときだけ行を決める（行き先が表に無ければ決めない）
-    if (picking && moved(picking.hash, picking.before)) selected = picking.row;
+  document.addEventListener("click", function () {  // 浮上の段——選びの処理の後。遷移しなかった（行き先が表に無い）なら仮に決めた行を戻す
+    if (picking && !moved(picking.hash, picking.before)) { if (picking.prev) chosen[picking.row.list] = picking.prev; else delete chosen[picking.row.list]; }
     picking = null;
   });
   function el(tag, attrs, text) {
@@ -1540,7 +1556,7 @@ SAMPLE_APP = r"""
       var name = row[0] || "";
       var tr = el("tr", {"data-sample": "row", "data-sample-name": name});
       if (clickable) tr.className = "clickable";
-      if (selected && selected.list === no && selected.name === name) tr.className += (tr.className ? " " : "") + "sample-selected";
+      if (chosen[no] && chosen[no].name === name) tr.className += (tr.className ? " " : "") + "sample-selected";
       sample.columns.forEach(function (c, i) { tr.appendChild(el("td", null, row[i] || "")); });
       rest.forEach(function () { tr.appendChild(el("td", null, "")); });
       tr.addEventListener("click", function () {
@@ -1548,7 +1564,7 @@ SAMPLE_APP = r"""
         example.click();  // 例の行の押したときの動き（遷移・分岐の欄。遷移の無い一覧の例の行は何もしない）
         var row = {list: no, name: name};
         // 遷移した（行き先の #screen= を書いた——描き直しは hashchange の後——か、同じ画面をその場で描き直した）ときだけ行を決める
-        if (moved(hash, before)) selected = row;
+        if (moved(hash, before)) choose(row);
         else if (chooserBody.firstChild && chooserBody.firstChild !== box) choice = {row: row, box: chooserBody.firstChild};  // この押下で開いた欄——選んで遷移したときに決める
       });
       tr.addEventListener("mouseenter", function () { example.dispatchEvent(new Event("mouseenter")); });
@@ -1562,10 +1578,10 @@ SAMPLE_APP = r"""
     h1.setAttribute("data-sample-drawn", "1");
     var s = S.screens[id];
     if (!s) return;
-    var byList = selected ? s.byRow[selected.list] : null;
-    var content = (byList && byList[selected.name]) || s.base;
+    var pick = lastChosen(s.byRow);
+    var content = (pick && s.byRow[pick.list][pick.name]) || s.base;
     var head = h1.parentNode, container = head.parentNode;
-    if (byList) h1.appendChild(el("span", {"class": "sample-selected-name", "data-role": "sample-selected"}, "（" + selected.name + "）"));
+    if (pick) h1.appendChild(el("span", {"class": "sample-selected-name", "data-role": "sample-selected"}, "（" + pick.name + "）"));
     if (!content) return;
     var box = el("div", {"data-sample": "content", "data-sample-screen": id});
     box.appendChild(note(content.kind));

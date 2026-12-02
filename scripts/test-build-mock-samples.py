@@ -87,6 +87,7 @@ SKIPPED = {
     "notes.txt": "でないので読まない",
     "S-006.csv": "見出しの行が無い",
     "S-003--I-010--いない人.csv": "行 'いない人' が無い",
+    "S-007.csv": "読める行が無い",                     # 項目,値 の行が全部読めない
 }
 PARTIAL = {"S-002.csv": ("項目,値\nI-020,田中\nI-999,x\n顧客名,二度目\n保存,押す\n",
                          ["項目 'I-999' が画面 S-002 に無い", "項目 I-020 を 2 度指す", "項目 I-021 の種類が 表示・入力 でない"])}
@@ -122,7 +123,8 @@ def project_files(samples: dict[str, str] | None = None, where: str = "docs/") -
     files["docs/v2/" + DATA + "screen-items.csv"] += ("I-061,S-006,一覧,2,版の一覧,一覧,,,,,,,,F-001\n"   # 遷移の無い一覧
                                                      "I-017,S-001,一覧,7,遷移の無い一覧,一覧,,,,,,,,F-001\n")  # 分岐の欄と同じ画面の、遷移の無い一覧
     files["docs/v2/" + DATA + "transitions.csv"] += ("T-016,S-001,I-015,,明細から見るとき,S-005,,F-001\n"
-                                                     "T-017,S-001,I-015,,消えた画面へ,S-404,,F-001\n")   # 行き先が画面の表に無い
+                                                     "T-017,S-001,I-015,,消えた画面へ,S-404,,F-001\n"   # 行き先が画面の表に無い
+                                                     "T-018,S-001,I-015,,もう一度見るとき,S-001,,F-001\n")   # いまの画面と同じ画面へ
     files["docs/v2/" + DATA + "transitions.csv"] = files["docs/v2/" + DATA + "transitions.csv"].replace(
         "T-007,", "T-014,S-001,I-015,,詳細から見るとき,S-003,,F-001\nT-007,", 1)   # T-014 に条件を足し、I-015 の行を分岐にする
     for name, body in (samples or {}).items():
@@ -134,6 +136,7 @@ def all_samples() -> dict[str, str]:
     out = dict(GOOD)
     out.update({name: "a,b\n1,2\n" for name in SKIPPED})
     out["S-006.csv"] = "\n\n"
+    out["S-007.csv"] = "項目,値\nI-999,x\n"
     out.update({name: body for name, (body, _) in PARTIAL.items()})
     return out
 
@@ -305,7 +308,7 @@ def test_cases(world: World, script: Path | None = None, only: list[str] | None 
         (repo / "docs" / SAMPLES / "README.md").unlink()
         results["empty-dir"] = absent_problems(world.run(repo, script))
     if want("only-skipped"):
-        results["only-skipped"] = absent_problems(world.run(world.project("only-skipped", project_files({"S-999.csv": "a\n1\n"})), script))
+        results["only-skipped"] = absent_problems(world.run(world.project("only-skipped", project_files({"S-999.csv": "a\n1\n", "S-007.csv": "項目,値\nI-999,x\n"})), script))
     if want("in-version"):
         results["in-version"] = absent_problems(world.run(world.project("in-version", project_files(GOOD, where="docs/v2/")), script))
     return results
@@ -356,6 +359,7 @@ MUTATIONS = [
     ("見本の無い案件にも描き方を載せる", '    sample_style = f\'\\n<style id="screen-spec-samples">{SAMPLE_STYLE}</style>\' if samples else ""\n',
      '    sample_style = f\'\\n<style id="screen-spec-samples">{SAMPLE_STYLE}</style>\'\n', "absent"),
     ("CSV の誤りを受けない", '            raise screens_check.Unreadable(f"{path}: CSV として読めない（{e}）") from None\n', "            raise\n", "csv-error"),
+    ("読める行の無い値の見本も読む", '            if not values:\n                warnings.append(f"{path}: 読める行が無いので読まない")\n                continue\n', "", "only-skipped"),
     ("項目の種類を見ない", '                if items[found].get("種類") not in SAMPLE_VALUE_KINDS:\n', "                if False:\n", "good"),
     ("何で作ったかに見本を書かない", '        provenance["見本のデータ"] = source_of_renderers(sample_dir, sample_files)\n',
      '        provenance["見本のデータ"] = "書かない"\n', "good"),
@@ -433,6 +437,20 @@ for (const mock of plan.mocks) {
   await sleep(800);
   const r = await send('Runtime.evaluate', { expression: `(${plan.probe})()`, awaitPromise: true, returnByValue: true });
   results[mock.name] = r.result && r.result.result ? r.result.result.value : { error: JSON.stringify(r).slice(0, 300) };
+}
+// 利用者の押下（script の click() ではリスナーの間にマイクロタスクが走らず、描き直しの順が変わる）——新しく読み込んだページで
+for (const real of plan.realClicks || []) {
+  await send('Page.navigate', { url: pathToFileURL(real.path).href + '?real' });
+  await sleep(800);
+  const at = await send('Runtime.evaluate', { expression: `(${real.setup})()`, awaitPromise: true, returnByValue: true });
+  const xy = at.result && at.result.result ? at.result.result.value : null;
+  if (!xy || typeof xy.x !== 'number') { results[real.name] = { error: 'setup: ' + JSON.stringify(at).slice(0, 300) }; continue; }
+  for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
+    await send('Input.dispatchMouseEvent', { type, x: xy.x, y: xy.y, button: 'left', clickCount: type === 'mouseMoved' ? 0 : 1 });
+  }
+  await sleep(300);
+  const r = await send('Runtime.evaluate', { expression: `(${real.check})()`, awaitPromise: true, returnByValue: true });
+  results[real.name] = r.result && r.result.result ? r.result.result.value : { error: JSON.stringify(r).slice(0, 300) };
 }
 await sleep(300);
 finish({ results, requests, errors }, 0);
@@ -516,6 +534,16 @@ PAGE_PROBE = r"""async function () {
   if (choice) { choice.click(); await wait(); await wait(); }
   out.tab = screenOf('S-005');
   out.tabParent = screenOf('S-003');
+  await go('S-001');
+  await press('I-010', '鈴木商会');   // 一覧 I-010 の行で詳細へ
+  await go('S-001');
+  if (await press('I-015', 'がっこう')) {   // 別の一覧 I-015 の行でタブへ
+    const tabChoice = document.querySelector('#chooser-panel:not([hidden]) button[data-transition="T-016"]');
+    if (tabChoice) { tabChoice.click(); await wait(); await wait(); }
+  }
+  out.otherList = screenOf('S-005');
+  await go('S-003');
+  out.backToDetail = screenOf('S-003');
   await go('S-009');
   out.timeline = screenOf('S-009');
   await go('S-004');
@@ -528,6 +556,26 @@ PAGE_PROBE = r"""async function () {
 }"""
 
 
+# 利用者の押下で、分岐の欄からいまの画面と同じ画面（T-018）を選ぶ。行の押下は script でよい（例の行の押下が押下の処理の中なので順は変わらない）
+REAL_SETUP = r"""async function () {
+  const wait = () => new Promise((r) => setTimeout(r, 60));
+  location.hash = '#screen=S-001'; await wait(); await wait();
+  const tr = document.querySelector('#stage [data-list="I-015"] tr[data-sample-name="がっこう"]');
+  if (!tr) return { error: '行が無い' };
+  tr.click(); await wait(); await wait();
+  const b = document.querySelector('#chooser-panel:not([hidden]) button[data-transition="T-018"]');
+  if (!b) return { error: '欄に T-018 が無い' };
+  b.scrollIntoView({ block: 'center' }); await wait();
+  const r = b.getBoundingClientRect();
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+}"""
+REAL_CHECK = r"""async function () {
+  await new Promise((r) => setTimeout(r, 60));
+  return { current: document.getElementById('app').getAttribute('data-current'),
+    marked: Array.from(document.querySelectorAll('#stage [data-list="I-015"] tr.sample-selected')).map((r) => r.getAttribute('data-sample-name')) };
+}"""
+
+
 def browser_rows(world: World, chrome: str, node: str, script: Path | None = None) -> tuple[list[tuple[str, bool, str]] | None, str]:
     tag = f"b{world.count}"
     repo = world.project(f"{tag}-browser", project_files(GOOD | {"S-002.csv": "項目,値\nI-020,田中\n"}))
@@ -537,7 +585,9 @@ def browser_rows(world: World, chrome: str, node: str, script: Path | None = Non
     path = str(repo / "build" / "mock" / "v2" / "index.html")
     plan = world.tmp / f"{tag}-plan.json"
     plan.write_text(json.dumps({"mocks": [{"name": "page", "path": path}, {"name": "app", "path": path, "query": "?view=app"}],
-                                "probe": PAGE_PROBE}, ensure_ascii=False), encoding="utf-8")
+                                "probe": PAGE_PROBE,
+                                "realClicks": [{"name": "same", "path": path, "setup": REAL_SETUP, "check": REAL_CHECK}]},
+                               ensure_ascii=False), encoding="utf-8")
     probe = world.tmp / f"{tag}-probe.mjs"
     probe.write_text(PROBE, encoding="utf-8")
     result = world.tmp / f"{tag}-result.json"
@@ -547,7 +597,7 @@ def browser_rows(world: World, chrome: str, node: str, script: Path | None = Non
     out = json.loads(result.read_text(encoding="utf-8"))
     if "error" in out:
         return None, out["error"]
-    p, a = out["results"]["page"], out["results"]["app"]
+    p, a, same = out["results"]["page"], out["results"]["app"], out["results"].get("same") or {}
     rows: list[tuple[str, bool, str]] = []
 
     def row(what: str, ok: bool, detail: object = "") -> None:
@@ -577,14 +627,20 @@ def browser_rows(world: World, chrome: str, node: str, script: Path | None = Non
     row("分岐の欄で行き先が画面の表に無い選び（T-017）を押した行（がっこう）は、選んだ行として残らない",
         p.get("missingCurrent") == "S-001" and am.get("selected") is None and am.get("table") is None, {"current": p.get("missingCurrent"), "S-005": am})
     row("分岐の欄を開いて「閉じる」で閉じた行（がっこう）は、選んだ行として残らない",
-        p.get("closedChoices") == ["T-014", "T-016", "T-017"] and ac.get("selected") is None and ac.get("table") is None, {"choices": p.get("closedChoices"), "S-005": ac})
+        p.get("closedChoices") == ["T-014", "T-016", "T-017", "T-018"] and ac.get("selected") is None and ac.get("table") is None, {"choices": p.get("closedChoices"), "S-005": ac})
     row("一覧に戻ると、最後に押した行に印が付く", p.get("selectedMark") == ["山田商店"], p.get("selectedMark"))
+    row("利用者の押下で分岐の欄からいまの画面と同じ画面への遷移（T-018）を選ぶと、描き直した一覧で押した行（がっこう）に印が付く",
+        same.get("current") == "S-001" and same.get("marked") == ["がっこう"], same)
     tab, parent = p.get("tab") or {}, p.get("tabParent") or {}
     row("条件で分かれる行（I-015 の がっこう）は分岐の欄を出し、欄を開いたまま遷移の無い一覧の行や欄の見出しを押してから選んでも、行き先のタブ S-005 の中身が NFD のファイル名の行の見本になる",
-        p.get("choices") == ["T-014", "T-016", "T-017"] and tab.get("current") == "S-005" and tab.get("selected") == "（がっこう）"
+        p.get("choices") == ["T-014", "T-016", "T-017", "T-018"] and tab.get("current") == "S-005" and tab.get("selected") == "（がっこう）"
         and tab.get("table") == [["品名", "数量"], ["えんぴつ", "3"]], {"choices": p.get("choices"), "tab": tab})
-    row("タブの親 S-003 は、押した一覧（I-015）に掛かる見本を持たないので行の名前を出さず、画面の見本で描く",
-        parent.get("selected") is None and parent.get("values", {}).get("I-030") == "共通の番号", parent)
+    row("タブの親 S-003 は、押した一覧（I-015）に掛かる見本を持たないので、一覧 I-010 で最後に押して遷移した行（佐藤。行の見本は無い）の名前と画面の見本で描く",
+        parent.get("selected") == "（佐藤）" and parent.get("values", {}).get("I-030") == "共通の番号", parent)
+    ol, bd = p.get("otherList") or {}, p.get("backToDetail") or {}
+    row("一覧 I-010 の行（鈴木商会）で詳細へ行き、別の一覧 I-015 の行（がっこう）でタブへ行った後に詳細に戻ると、詳細は一覧 I-010 の行（鈴木商会）の見本で描く",
+        ol.get("selected") == "（がっこう）" and bd.get("selected") == "（鈴木商会）" and bd.get("table") == [["明細", "数量"], ["ボルト", "5"], ["ナット", "8"]],
+        {"S-005": ol, "S-003": bd})
     tl = p.get("timeline") or {}
     row("項目を持たない画面 S-009 に、見出しの下の中身の表と注記が出る", tl.get("table") == [["日付", "出来事"], ["2026/11/01", "受け付けた"], ["2026/11/02", "送った"]]
         and tl.get("note"), tl)
@@ -601,24 +657,31 @@ def browser_rows(world: World, chrome: str, node: str, script: Path | None = Non
     outside = [u for u in out["requests"] if not u.startswith("file:")]
     row("file: のほかの要求が 0 件", not outside, outside)
     others = [e for e in out["errors"] if "SyntaxError" not in e]
-    row("構文の誤りのある描き方（試料の S-005。開くごとに 1 つ）のほかに、ページの例外が 0 件", not others and len(out["errors"]) <= 2, "; ".join(out["errors"]))
+    row("構文の誤りのある描き方（試料の S-005。読み込んだページごとに 1 つまで——ページは 3 つ）のほかに、ページの例外が 0 件", not others and len(out["errors"]) <= 3, "; ".join(out["errors"]))
     return rows, ""
 
 
 BROWSER_MUTATIONS = [
-    ("押した行を覚えない", "        if (moved(hash, before)) selected = row;", "        if (false) selected = row;", "見本の行（山田商店）を押すと"),
-    ("遷移しなくても行を決める", "        if (moved(hash, before)) selected = row;", "        selected = row;", "遷移の無い一覧（I-061）"),
+    ("押した行を覚えない", "        if (moved(hash, before)) choose(row);", "        if (false) choose(row);", "見本の行（山田商店）を押すと"),
+    ("遷移しなくても行を決める", "        if (moved(hash, before)) choose(row);", "        choose(row);", "遷移の無い一覧（I-061）"),
     ("分岐の欄を開いただけで行を決める", "        else if (chooserBody.firstChild && chooserBody.firstChild !== box) choice = {row: row, box: chooserBody.firstChild};",
-     "        else if (chooserBody.firstChild && chooserBody.firstChild !== box) selected = row;", "「閉じる」で閉じた行"),
+     "        else if (chooserBody.firstChild && chooserBody.firstChild !== box) choose(row);", "「閉じる」で閉じた行"),
     ("前から開いていた欄にも行を結ぶ", "        else if (chooserBody.firstChild && chooserBody.firstChild !== box) choice",
      "        else if (chooserBody.firstChild) choice", "条件で分かれる行（I-015 の がっこう）"),
-    ("行き先が表に無い選びでも行を決める", "    if (picking && moved(picking.hash, picking.before)) selected = picking.row;", "    if (picking) selected = picking.row;", "行き先が画面の表に無い選び"),
+    ("行き先が表に無い選びでも行を決める", "    if (picking && !moved(picking.hash, picking.before)) { if (picking.prev) chosen[picking.row.list] = picking.prev; else delete chosen[picking.row.list]; }\n", "", "行き先が画面の表に無い選び"),
     ("ほかの押下で欄の行を忘れる", "    picking = b && choice", "    if (!b) choice = null;\n    picking = b && choice", "条件で分かれる行（I-015 の がっこう）"),
-    ("分岐の欄の選びで行を決めない", "    if (picking && moved(picking.hash, picking.before)) selected = picking.row;", "", "条件で分かれる行（I-015 の がっこう）"),
+    ("分岐の欄の選びで行を決めない", "    if (picking) choose(picking.row);\n", "", "条件で分かれる行（I-015 の がっこう）"),
+    ("選びの後で行を決める（2 パス目の F1 の前の形）",
+     "    if (picking) choose(picking.row);\n  }, true);\n  document.addEventListener(\"click\", function () {  // 浮上の段——選びの処理の後。遷移しなかった（行き先が表に無い）なら仮に決めた行を戻す\n"
+     "    if (picking && !moved(picking.hash, picking.before)) { if (picking.prev) chosen[picking.row.list] = picking.prev; else delete chosen[picking.row.list]; }",
+     "  }, true);\n  document.addEventListener(\"click\", function () {\n    if (picking && moved(picking.hash, picking.before)) choose(picking.row);",
+     "いまの画面と同じ画面への遷移（T-018）"),
     ("例の行の動きを起こさない", "        example.click();  //", "        void 0;  //", "見本の行（山田商店）を押すと"),
     ("一覧を見本で描き直さない", "    if (!sample || !table || table.rows.length < 2) return;\n", "    return;\n", "列のある一覧 I-010"),
     ("同じ名前の列の見出しを使わない", "      var th = byName[c] && usedHeads.indexOf(byName[c]) < 0 ? byName[c] : null;\n", "      var th = null;\n", "列のある一覧 I-010"),
-    ("行の見本が無ければ画面の見本に落とさない", "    var content = (byList && byList[selected.name]) || s.base;\n", "    var content = byList ? byList[selected.name] : s.base;\n", "その行の見本が無い行（佐藤）"),
+    ("一覧ごとに覚えない（2 パス目の前の形）", "  function choose(row) { chosen[row.list] =", "  function choose(row) { chosen = {}; chosen[row.list] =",
+     "詳細に戻ると"),
+    ("行の見本が無ければ画面の見本に落とさない", "    var content = (pick && s.byRow[pick.list][pick.name]) || s.base;\n", "    var content = pick ? s.byRow[pick.list][pick.name] : s.base;\n", "その行の見本が無い行（佐藤）"),
     ("中身の注記を出さない", "    box.appendChild(note(content.kind));\n", "", "項目を持たない画面 S-009"),
     ("?view=app で注記を隠さない", '                "html.view-app .sample-note { display: none; }")', '                "")', "?view=app で開くと"),
     ("入力の初めの値を見本にしない", '        if (node.tagName === "INPUT") { if (node.value', '        if (node.tagName === "INPUT") { if (false && node.value', "入力の項目 I-020"),
