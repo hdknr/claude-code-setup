@@ -73,8 +73,36 @@ CI 定義だけ。`docs/plans/` の追加は main への push で Pages に載�
 
 - 周の在り処: ブランチ `issue/1819-split-spec-loop-tables`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1819`・起点 `6bfe658f`・base は `origin/main` を解決した `6bfe658f2d38d78bbbcfff26df9422f34723dca8`
 - 実験なし
+- 手順 4 完了（実装 `14da8386`）。手元: 受入基準 A の集合比較 OK（28 本 = 9 + 8 + 11、重複なし、ほかのジョブ不変）・pyyaml で 3 ジョブとも `needs: changes` と決まった `if:`・`check-all.py` で `test-check-all.py`・`test-ci-changes.py` OK
+- 1 パス目の起点: `14da838620dbc869f9683788c66c4366b3949dac`（関門に渡す前の HEAD）
+- 手順 4 の割り目: `AskUserQuestion` で訊いたが 300 秒応答なし——このまま続けた
+- Verifier 1 パス目（`dev-loop:dev-loop-verifier`・sonnet）: 報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/a8b6a100-99de-46d8-863c-8569e01c8184/scratchpad/gate-1819-verifier-1-20261202T081243Z.md`
+- `/code-review` 1 パス目: 報告 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/a8b6a100-99de-46d8-863c-8569e01c8184/scratchpad/gate-1819-code-review-1-20261202T081243Z.md`
+- Verifier 1 パス目（終点 `14da8386`）: **反証 0 件**。報告のファイルはヒアドキュメントを拒まれて書けず、返事（SubagentHandback）が全文。A を YAML で集合比較し一致・B・C を確認・`test-check-all.py`・`test-ci-changes.py` 緑。`plugins.yml` を壊す変異は当てていない（本人申告）
+- `/code-review` 1 パス目（終点 `14da8386`）: **指摘 2 件**（どちらも nit）。B の陽性対照（写しで `needs: check` にすると 11 本が条件つきに出る）を取った
+- 著者の陽性対照: A の集合比較のスクリプトに、写しで `test-handoff.py` を `test-canon-dir.py` に書き換えた `plugins.yml` を当てると NG（重複・集合違い）、本物では OK
+- 採否の表で「直す」は 0 件 → 1 パス目の指摘対応の差分は 0 行（`git diff 14da8386 -- ':(top)' ':(top,exclude)docs/plans/issue-1819.md'` が空・`git status --porcelain` は計画ファイルだけ）→ **2 パス目: 該当なし**・**狭いパス: 該当なし**
+- 次: PR を出し、PR 側の CI で D・E を測る
+
+```dev-loop-gates
+周の base: 6bfe658f2d38d78bbbcfff26df9422f34723dca8
+関門: Verifier 1 14da838620dbc869f9683788c66c4366b3949dac 反証=0
+関門: /code-review 1 14da838620dbc869f9683788c66c4366b3949dac 指摘=2
+関門: 2 パス目 該当なし 14da838620dbc869f9683788c66c4366b3949dac
+関門: 狭いパス 該当なし
+受入基準: A 満たす
+受入基準: B 満たす
+受入基準: C 満たす
+マージの反映: なし
+```
+
+- 効いた行: なし（Verifier の反証 0 件）
+- 効いた行: なし（`/code-review` 指摘 1——「とくに見てほしいこと」1 から。委譲文の台帳の行は引いていない）
+- 効いた行: なし（`/code-review` 指摘 2——該当なし）
 
 ## 既知の限界・決着済みの論点
 
 | 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
 | --- | --- | --- | --- |
+| CR1: E はジョブごとの長さしか見ず、ジョブが 22 本に増えて同時実行の上限（20）で待つと run 全体が縮まないかもしれない | 示せない（PR がまだ無い。上限で待った run は手元に無い） | 無し（E はジョブの長さで定義した） | 残課題——PR の実測に run 全体の時間とジョブごとの待ち（`createdAt`→`startedAt`）も貼る |
+| CR2: `spec-loop-tables` の見出しコメントが、残した `test-profile-gate.py`（外部の profile の関門）に触れていない | 示せる（`plugins.yml` 543 行） | 無し（動作は変わらない） | 残課題 |
