@@ -4,7 +4,7 @@
 
 ## 根因（この周で確かめたこと）
 
-**負荷ではない。テストを `cmd &` の下で走らせると、SIGINT が無視の扱いで継がれる**のが原因。
+**負荷ではない。テストを `cmd &` の下で走らせると、SIGINT が無視の扱いで継がれる**のが原因（確かめた範囲と推定の境は下の各行）。
 
 - 非対話のシェルの `cmd &` は、子の SIGINT（と SIGQUIT）を無視（SIG_IGN）にして起こす。無視の扱いは exec を越えて継がれる。
   `bash -c "python3 -c 'print(signal.getsignal(SIGINT))' & wait"` → `1`（SIG_IGN）。前景の Bash・道具の背景実行（`run_in_background`）では既定（`default_int_handler`）だった。
@@ -14,7 +14,10 @@
   - 負荷なし 5 回 × 3 信号: 全部緑。CPU の忙しいプロセス 40 本の下で 10 回 × 3 信号: 全部緑（30/30）——**負荷では再現しない**。
   - check-all と同じ起こし方（自分のプロセスグループ・パイプ）で 5 回 × 3 信号: 全部緑。
   - **`bash -c "… & wait"` で 1 回: SIGINT だけ FAIL（30.2 秒・`信号の後 30 秒で終わらない: ''`）、SIGTERM・SIGHUP は ok**——Issue の出力と同じ。
-- Issue の「単独で run-serial 越しに回すと緑」は前景で起こした回、「check-all の中で 4 回とも落ちた」は `&` で背景に回した回と読める（**どう起こしたかの記録は見ていない**——推定）。
+- **Issue の回が `&` で起こされたことは、トランスクリプトで確かめた**（1 パス目の /code-review の CR1-3 を受けて）: 落ちた回（2026-12-01T13:17。cruise #1633 の親＝この周と同じ会話の前半）の Bash は
+  `( python3 …/run-serial.py -- python3 scripts/check-all.py > … 2>&1; echo "__DONE__ exit=$?" >> … ) &`——サブシェルを `&` で起こしていた（道具の `run_in_background` も付いていたが、
+  `run_in_background` だけでは SIGINT は既定のままだった——この周の実測）。
+- **#1794 の周（PR #1804）の子の 4 回がどう起こされたかは見ていない**——推定（同じ形で落ちたので、同じく `&` の下だったと読むが、確かめていない）。
 
 ## 周の形
 
@@ -39,7 +42,7 @@
 - `plugins/spec-loop/scripts/formal-statechart.py`・`check-tlc.py`——本体の「親が無視にした信号は無視のまま」は正しい設計（#1594）で、直すのはテストの前提
 - `scripts/check-all.py`——子の SIGINT を既定に戻す案は採らない（下の「決着済みの論点」）
 - ほかの SIGINT を使うテスト（`test-check-alloy.py`・`test-check-formal-rerun.py`・`test-run-serial.py`・`test-check-all.py`・`test-check-mutation-claims.py`）——
-  同じ前提に乗るかは確かめて PR の残課題に書く（Issue に挙がっていない。広げない）
+  同じ前提に乗るかを確かめた: main の版を `bash -c "… & wait"` で 1 回ずつ回し、5 本とも緑（rc=0）——同じ形で落ちるのはこの 1 本だけ（広げない）
 - プラグインの版（`plugins/` を触らないので上げない）
 
 ## デプロイ経路
@@ -79,7 +82,10 @@ main への push で GitHub Actions がサイトを作り直すが、触るの�
 - 周の在り処: ブランチ `issue/1805-statechart-sigint-ignored`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1805`・
   起点 `3aa45d1f`・base の参照 `origin/main`・base の SHA `3aa45d1f77269689b87aff5404010606f6ce712c`
 - 割り目（手順 4）: AskUserQuestion で訊いたが 300 秒で答えが返らなかった（2026-12-02）——割らずに続けた
-- 関門: まだ当てていない
+- 1 パス目の指摘対応の起点: `fa22f46c38fca0f21e9a7344beaefe39c050cb73`（1 パス目の 2 つの関門に渡した HEAD）
+- 関門 1 パス目: Verifier（sonnet・`dev-loop:dev-loop-verifier`。報告 `…/scratchpad/gate-1805-verifier-1.md`）**反証 0 件**。`/code-review high`（報告 `…/scratchpad/gate-1805-review-1.md`。
+  起動の直後に受入基準の受け渡し（`prompts/review-handoff.md`）を SendMessage で送った——起動の引数には base しか渡していなかった）**指摘 4 件**（直す 1・残課題 2・計画の記述 1）。手順 4 への差し戻しなし
+- 1 パス目の指摘対応: CR1-1 を直した（`cleanup_problems` も既定に戻した子で起こし、無視の下の検査に足した）。CR1-3 は計画の「根因」を確かめた事実で書き直した
 
 ### 交絡
 
@@ -99,3 +105,13 @@ main への push で GitHub Actions がサイトを作り直すが、触るの�
 - **`check-all.py` で子の SIGINT を既定に戻す案は採らない**——直すのはテストの前提で、テストを `&` で直に走らせた場合（check-all を通らない）にも効く形にするため。check-all の `stop_all` が `&` の下で子に SIGINT を送っても子が無視する（GRACE の後の SIGKILL で止まる）ことは、この周の受入基準の外として残課題に書く。
 - **本体（`formal-statechart.py`）の「親が無視にした信号は無視のまま」は変えない**——#1594 で決めた設計（`nohup` で起こした実行を端末を閉じただけで止めない）。
 - 決着の理由が誤っていると判断したなら、それは新しい反証である。
+
+### 採否の表（1 パス目）
+
+| 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
+| --- | --- | --- | --- |
+| V1: 反証 0 件 | — | — | — |
+| CR1-1: `信号: 片付けの途中`（`cleanup_problems`）は信号の扱いを戻さずに本体を起こすので、走らせた側が SIGTERM を無視にしていると落ちる。新しい検査はそれを見ない | 示せる——`bash -c "trap '' TERM; exec python3 scripts/test-formal-statechart.py"` で `NG: 試料: 信号: 片付けの途中: … 終了コード 0（期待 143）`（レビューの実測） | A1 | 直す |
+| CR1-2: #1805 の検査の間、テスト自身が 3 つの信号を無視にしているので、Ctrl-C・check-all の `stop_all` の SIGINT がテストに効かない（数秒の窓） | 示せない（走らせていない。レビューの読解） | 無し（A1〜A6 は試料が前提を作るかを見る。テストを止められるかは基準の外） | 残課題 |
+| CR1-3: 計画の「根因」が、Issue の回が `&` で起こされたことを確かめた事実のように書いている | 記述の指摘（計画ファイルは関門の検査対象外） | 無し | 計画の記述を確かめた事実で書き直した（Issue の回は `&` だった——トランスクリプトで確認。#1794 の子は推定のまま） |
+| CR1-4: 最後の行 `OK: 試料 45 件・変異 53 件` が #1805 の試料を数えないので、新しい検査が走ったかを要約から読めない | 示せない（失敗ではない。検査が落ちればテストは NG で止まる） | 無し（A5 は既存の数が減らないこと） | 残課題 |

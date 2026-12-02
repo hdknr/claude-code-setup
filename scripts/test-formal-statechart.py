@@ -22,7 +22,8 @@
    偽の TLC が起動したときの cwd の `.dot` を記録し、前のモデルの状態グラフ・`_liveness.dot` が残ったまま次のモデルを走らせていないことを見る。
    眠る偽の TLC の間に SIGTERM・SIGINT・SIGHUP を送り、128+信号で終わり、偽の TLC のプロセスも一時ディレクトリも残らず、`--out` に触らないことを見る。
    **本体は信号の扱いを既定に戻した子で起こす**（`default_signals`。#1805）——テストを `cmd &`（SIGINT を無視にする）や `nohup` の下で走らせても、
-   本体が「親が無視にした信号は無視のまま」に従って止まらない形にならない。テスト自身が 3 つを無視にした下でも同じ試料が通ることと、戻さない子が無視を継ぐ陽性対照も見る。
+   本体が「親が無視にした信号は無視のまま」に従って止まらない形にならない（片付けの途中に自分へ SIGTERM を送る試料も同じ）。
+   テスト自身が 3 つを無視にした下でも同じ試料が通ることと、戻さない子が無視を継ぐ陽性対照も見る。
    持ち主の居ない pid つきの一時ディレクトリを起動時に消し、持ち主の居るもの・pid の無い古い名前を消さないことを見る。
 
 8. **呼び方に `-workers auto` があっても最初の反例の経路が揺れない**（#1602）——偽の TLC は、最後の `-workers` が 1・最後の `-fp` が 0 でなければ反例の並びを走らせるたびにずらす。
@@ -1282,7 +1283,8 @@ def cleanup_problems(script: Path, work: Path, fake: Path, fakebin: Path) -> lis
         wrapper = work / "in_cleanup.py"
         wrapper.write_text(IN_CLEANUP, encoding="utf-8")
         proc = subprocess.run([sys.executable, "-I", str(wrapper), str(script), str(repo), str(repo / T), *argv],
-                              capture_output=True, text=True, cwd=work, env=env, timeout=120)
+                              capture_output=True, text=True, cwd=work, env=env, timeout=120,
+                              preexec_fn=default_signals)  # 走らせた側が SIGTERM を無視にしていても、自分に送る SIGTERM を本体が受ける（#1805）
         if proc.returncode != 128 + signal.SIGTERM:
             problems.append(f"{name}: 終了コード {proc.returncode}（期待 {128 + signal.SIGTERM}）: {(proc.stdout + proc.stderr)[-300:]!r}")
         if leftovers(work):
@@ -1739,6 +1741,9 @@ def main() -> int:
             for sig in SIGNALS:
                 problems = signal_problems(scripts / TARGET, root / f"ign-{sig.name}", fake, fakebin, sig)
                 check(f"走らせた側が信号を無視にした下の試料: 信号: {sig.name}", not problems, "・".join(problems))
+            # 本体が自分に SIGTERM を送る試料も同じ前提に乗る（1 パス目の /code-review の CR1-1）
+            problems = cleanup_problems(scripts / TARGET, root / "ign-cleanup", fake, fakebin)
+            check("走らせた側が信号を無視にした下の試料: 信号: 片付けの途中", not problems, "・".join(problems))
         finally:
             for sig, handler in saved.items():
                 signal.signal(sig, handler)
