@@ -635,6 +635,11 @@ jobs:
       - name: screen-spec の UI モックの失敗の分岐のテスト（#1815）
         run: python3 scripts/test-build-mock-failures.py
 
+      # 本体は plugins/screen-spec/scripts/build-mock.py と check-screens.py。settings.csv の外枠の行で、外枠（サイドメニュー）・主ボタン・中央のカード・製品の注記を描く。検査とフックも当てる。
+      # ヘッドレスのブラウザで外枠の位置・並び・選択中を見る部分（--browser）は CI に Chrome が無いので手元で回し、結果を PR に貼る（#1810）。
+      - name: screen-spec の UI モックの外枠のテスト（#1810）
+        run: python3 scripts/test-build-mock-frame.py
+
       # 本体は plugins/screen-spec/scripts/mkdocs-pages.py と templates/mkdocs/screen_spec_pages.py（spec-loop の登録の口に置く。
       # 本物の spec-loop の雛形のフックと init-mkdocs.py と並べて回す。mkdocs build は CI に無いので、フックを直に呼ぶ）。
       - name: screen-spec の MkDocs のフックのテスト（#1098）

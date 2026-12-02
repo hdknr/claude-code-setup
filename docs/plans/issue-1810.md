@@ -16,7 +16,6 @@
 - `plugins/screen-spec/references/tables.md` — 「案件ごとの設定」の表に外枠の行
 - `plugins/screen-spec/references/mock.md` — 新しい節「外枠（#1810）」と、出力・終了コード・まだ無いものの関係する行
 - `scripts/test-build-mock-frame.py` — 新しいテスト（CI の部分と `--browser` の部分）
-- `scripts/test-check-screens.py` — 外枠の設定の違反と欠けの警告の試料と変異
 - `scripts/check-all.py` — 新しいテストの登録
 - `.github/workflows/plugins.yml` — 新しいテストの CI のステップ
 - `plugins/screen-spec/.claude-plugin/plugin.json` — 版（0.20.0 → 0.21.0）
@@ -31,6 +30,7 @@
 - spec-loop——外枠は screen-spec の設定だけで決まる。読み込みも写しも足さない
 - design-system——デザインシステムで描く案件でも、外枠は描画キットを読まずに並べ替えるだけ（下の「決めたこと」）
 - `scripts/test-build-mock.py`・`test-build-mock-design.py`・`test-build-mock-samples.py`・`test-build-mock-failures.py`——今の試料は外枠の設定を持たない案件として、そのまま前の振る舞いを見る
+- `scripts/test-check-screens.py`——外枠の設定の違反と欠けの警告は `test-build-mock-frame.py` が検査（`check-screens.py`）にも当てる（モックと同じ試料で、同じ `frame_setting`・`frame_menu` を見るため）
 - `mkdocs-pages.py`——サイトのモックは `build-mock.py` の `build` の出力そのまま
 - `write-screens.py`（`init`）——外枠の行は置かない（設定は案件が足す）
 - `plugin.json`・`marketplace.json` の description
@@ -93,10 +93,10 @@ screen-spec を minor で上げる（0.20.0 → 0.21.0。能力の追加）—�
 | C1 | `外枠` で名指したまとまりは、画面の中の fieldset でなく左の外枠（`nav.frame-side`）に描かれ、外枠を描く画面ではどの画面でも同じ位置（左上の座標）に出る | 画面ごと（見出しの長さ・差分の印・製品の注記の有無）・`dialog`・`tab`・`?view=app` | 外枠の描き方が根の画面を描くたびに並べ替える。`--browser` で座標を比べる |
 | C2 | `外枠のまとめ` の 2 項目は 1 つの部品（見せる項目の値 ＋ ` ▾`）に描かれ、押すと押す項目の遷移に進む | 見せる項目・押す項目の片方だけがある画面・両方ある画面 | `--browser` で押して遷移を見る |
 | C3 | 外枠のメニューは、外枠を描く画面ではどれも同じ項目を同じ順に出し（欠けた項目は印の枠）、いまの画面の項目（と `選択中の対応` で決めた画面の項目）が選択中になる | 入口・遷移の後・対応のある画面・`dialog`（根の画面の項目）・欠けのある画面 | `frame_menu` を検査とモックが共有。`--browser` で並びと選択中を見る |
-| C4 | 1 つの画面だけ外枠の項目が欠けた正本で、検査がその画面と項目を名指す（警告。終了コードは変えない）。欠けない正本では出ない | 子の種別の画面・中央のカードの画面・欠けの無い正本 | `test-check-screens.py` と `test-build-mock-frame.py` の試料（陽性対照つき） |
+| C4 | 1 つの画面だけ外枠の項目が欠けた正本で、検査がその画面と項目を名指す（警告。終了コードは変えない）。欠けない正本では出ない | 子の種別の画面・中央のカードの画面・欠けの無い正本 | `test-build-mock-frame.py` の試料（陽性対照つき） |
 | C5 | 製品の画面には見出しの横（外枠と画面の中身の外）に注記が出て、画面の中（外枠・中身）には出ない。`?view=app` では隠れる | 製品の画面・ほかの画面・`?view=app` | `--browser` |
 | C6 | `外枠の下` の項目は外枠の下に寄り、`主ボタン` は塗りで描かれ（遷移の無いボタンと描画キットの部品を除く）、`中央のカード` の画面は外枠なしで中央のカードに描かれる | 外枠の中と外のボタン・カードの画面 | `--browser` |
-| C7 | 設定の形の誤りは、検査で違反（1）、モックで止める（1。書かない）——同じ関数（`frame_setting`）で読む | 形ごとの試料 | `test-check-screens.py` と `test-build-mock-frame.py` |
+| C7 | 設定の形の誤りは、検査で違反（1）、モックで止める（1。書かない）——同じ関数（`frame_setting`）で読む | 形ごとの試料 | `test-build-mock-frame.py`（形の誤り 9 種を検査とモックの両方に当てる） |
 | C8 | 設定を置かない正本のモックは前と同じバイト | CLI（`build-mock.py` の全部の試料）・MkDocs のフックの経路・デザインシステムで描く案件・見本のデータを置いた案件・失敗の分岐を持つ案件 | 設定が無ければ埋め込む JSON・HTML・JS・CSS を変えない。差分テスト（下の「差分テスト」） |
 | C9 | MkDocs のサイトのモックでも同じに動く。外を読まず、出力は HTML 1 枚 | フックが書くモック | CI でフックを偽の `File` で呼び、サイトのモックに外枠の設定と描き方が載ることを見る。`--browser` で `file:` のほかの要求が 0 件 |
 | C10 | 本体の定数（設定の項目名・区切り・注記の文）が `references/mock.md`・`references/tables.md` と一致し、崩すと落ちる | references の書き換え | `test-build-mock-frame.py` の突き合わせと崩し |
@@ -137,3 +137,8 @@ MkDocs の本物の `mkdocs build` でのサイトのモックの振る舞い（
 - 周の在り処: ブランチ `issue/1810-mock-outer-frame`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1810`・起点 `69b45365`・base `69b453659376acf3aa486e7dc4b8c0b0a55c3e85`（参照 `origin/main`）
 - 割り目（手順 4）: 割らない（cruise の周）
 - 実験なし（着手時）
+- `check-all.py`（実装の後・コミットの前）: 124 本のうち落ちたのは `check-plan-counts.py`（件数の行が無い）と `test-check-screens.py`（試料 `ext-good`・`ds-layer-missing` で「正本か走らせた場所か読み込んだプラグインにファイルを書いた」）。件数の行を下に足し、`test-check-screens.py` は単独で回し直す
+
+## 経験の還元（手順 8）
+
+- この周の起票: 3 件

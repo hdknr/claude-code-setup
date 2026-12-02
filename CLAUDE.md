@@ -309,7 +309,8 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
       **`settings.csv` の `デザインシステム` の行（`<持ち主>/<リポジトリ> <名前> <タグ>`）が名指したときだけ、索引の層 `部品` を同じ `external-profile.py` で読み（design-system のスクリプトは読み込まない）、`screen-items.csv` の最後の列 `部品` の値を層の `ID` か `名前` に照らす——読めなければ 4、タグが `release-v<n>` でなければ警告**（#1606。決まりの原本は `references/design-system.md`）。
       **`add`・モック・MkDocs は、外部の profile かデザインシステムを名指した案件の見出し行の足した列を、それらを読まずに受け付ける（`header_accepts`）**。
       **種類 `ボタン` の `エラーメッセージ`（押した操作が失敗したときのエラー。モックの失敗の分岐——#1815）は違反にしない**（列の意味の原本は `references/tables.md`）。
-      守る／守らないは docstring を正とする。テストは `scripts/test-check-screens.py`）
+      **`settings.csv` の外枠の行（#1810）は `frame_setting` で読み（モックも同じこれで読む）、形の誤りを違反に、外枠を描く画面に欠けた外枠の項目（`frame_menu` の並び）を警告に出す——止めない**。
+      守る／守らないは docstring を正とする。テストは `scripts/test-check-screens.py`・`scripts/test-build-mock-frame.py`）
     - `scripts/build-mock.py` - 画面の表から **UI モック（HTML 1 枚）を生成する**（#1095。`check-screens.py` を読み込み、同じ重ね方の表から `<docs の親>/build/mock/v<n>/index.html` を書く——commit しない）。
       **外を読まず**、表は許可した列だけを JSON で埋め込み、**どのセルからも内部の層の番号（`D-`）を外す**。描き方の差し替えは版の外の `screen-spec/renderers/<画面ID>.js` で、
       **版の中に `renderers` のディレクトリが在れば止める**。版・表の出どころ・生成器の版・描き方のファイルのコミットを書き込む。**表の検査の結果に依らず作る**。
@@ -320,7 +321,8 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
       **説明の開閉（既定は `settings.csv` の `説明の既定`。値の読み方と違反は `check-screens.py` の `explain_setting`）・画面だけの表示（`?view=app`）・`#stage` の外の遷移の分岐の欄を持つ**（#1807。決まりは `references/mock.md` の「画面本体と説明を分けて見る」）。
       **版の外の見本のデータ（`screen-spec/samples/` の CSV。架空で仕様ではない）を埋め込み、一覧に複数の行を描いて押した行で行き先の中身を出し分ける——見本を置かない案件のモックは前と同じバイト**（#1814。決まりは `references/mock.md` の「見本のデータ」）。
       決まりの原本は `references/mock.md`、守る／守らないは docstring を正とする。**種類 `ボタン` の `エラーメッセージ` を失敗の分岐にし、押すと `#stage` の外の欄に遷移と失敗を並べ、失敗を選ぶと画面を移さずにボタンの直後にエラーを出す——失敗を持たない案件のモックは前と同じバイト**（#1815。決まりは `references/mock.md` の「失敗の分岐（#1815）」）。
-      テストは `scripts/test-build-mock.py`・`scripts/test-build-mock-design.py`・`scripts/test-build-mock-samples.py`・`scripts/test-build-mock-failures.py`）
+      **`settings.csv` の外枠の行（読み方は `check-screens.py` の `frame_setting`、メニューの並びは `frame_menu`）で、外枠のまとまりを左のサイドメニューにどの画面でも同じ並びで描き、いまの画面の項目を選択中にし、主ボタン・中央のカード・製品の画面の注記を描く——設定を置かない案件のモックは前と同じバイト**（#1810。決まりは `references/mock.md` の「外枠（#1810）」）。
+      テストは `scripts/test-build-mock.py`・`scripts/test-build-mock-design.py`・`scripts/test-build-mock-samples.py`・`scripts/test-build-mock-failures.py`・`scripts/test-build-mock-frame.py`）
     - `scripts/mkdocs-pages.py`・`templates/mkdocs/screen_spec_pages.py` - **MkDocs のフック**（#1098）。正本に登録するのは薄いフック（screen-spec を環境変数 `SCREEN_SPEC_PLUGIN` か
       プラグインの記録から探して本体に渡すだけ）で、**`write-screens.py mkdocs` が spec-loop の `init-mkdocs.py --hook` で登録する（`mkdocs.yml` を書き換えない）**。
       本体は画面の表の行を仕様書の「表で持つ」節に表として出し（共有の層だけ・未決定のセルに `⚠️` の飾り）、ビルドのときに版ごとのモックを `build-mock.py` の `build` で作って（**基準の時点（`--since`）は渡さない**——サイトのモックに前回の会からの印は付かない）
@@ -671,6 +673,9 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
   - `test-build-mock-failures.py` - screen-spec の UI モックの失敗の分岐（#1815）の回帰テスト（変異テストを含む）。**本体は `plugins/screen-spec/scripts/build-mock.py`**（と、ボタンの `エラーメッセージ` を違反にしない `check-screens.py`）。
     **一時ディレクトリに screen-spec と本物の spec-loop の写しを並べて `python3 -I` で走らせる**（正本の試料は `test-build-mock.py` の `base_files()`、足場は `test-build-mock-samples.py` を読み込む）。埋め込み・`D-` を外す・入力の項目の `エラーメッセージ` を失敗にしない・失敗を持たない案件・検査（表示の項目に書く陽性対照つき）・MkDocs のフックと、本体の定数が `references/mock.md` と一致すること（崩す陽性対照つき）を見る。
     **`--browser` は手元で回す部分**——ヘッドレスの Chrome で失敗を選び、画面が移らずにエラーが出ること・閉じ方とフォーカス・ダイアログとタブと描き方の差し替え・`?view=app`・利用者の押下を見て、本体を壊したモックで NG になる陽性対照も回す。**CI からは呼ばない**——結果を PR に貼る。道具が無ければ 3
+  - `test-build-mock-frame.py` - screen-spec の UI モックの外枠（#1810）と、`check-screens.py` の外枠の設定と欠けの警告の回帰テスト（変異テストを含む）。**本体は `plugins/screen-spec/scripts/build-mock.py` と `check-screens.py`**。
+    **一時ディレクトリに screen-spec と本物の spec-loop の写しを並べて `python3 -I` で走らせる**（正本の試料は `test-build-mock.py` の `base_files()`、足場は `test-build-mock-samples.py` を読み込む）。埋め込み・設定を置かない案件・形の誤り（検査の違反とモックの 1）・欠けの警告（欠けない正本の陽性対照つき）・MkDocs のフックと、本体の定数が `references/mock.md`・`references/tables.md` と一致すること（崩す陽性対照つき）を見る。
+    **`--browser` は手元で回す部分**——ヘッドレスの Chrome で外枠の位置がどの画面でも同じこと・並びと欠けの印・選択中（対応・ダイアログ・タブ）・まとめた部品・下に寄せた項目・主ボタン・中央のカード・製品の注記（`?view=app` で隠れる）・利用者の押下を見て、本体を壊したモックで NG になる陽性対照も回す。**CI からは呼ばない**——結果を PR に貼る。道具が無ければ 3
   - `test-screen-spec-pages.py` - screen-spec の MkDocs のフック（#1098）の回帰テスト（変異テストを含む）。**本体は `plugins/screen-spec/` にある**。
     **一時ディレクトリに screen-spec と本物の spec-loop（`templates/` を含む）の写しを並べ、`write-screens.py mkdocs` で登録した正本のフックを読み込んで MkDocs のイベントを直に呼ぶ**
     （`File` は偽物。`mkdocs build` は走らせない）。#1098 の受入基準（回し直しても登録が消えない・`docs/mocks.md` に版ごとの生成したモック・節に表）と、
