@@ -21,6 +21,9 @@
 7. **状態グラフを使い終わったら消す**（#1594）——どの試料の後も `TMPDIR`（試料ごとの空のディレクトリ）に `spec-loop-statechart-*` も `.dot` も残らない。
    偽の TLC が起動したときの cwd の `.dot` を記録し、前のモデルの状態グラフ・`_liveness.dot` が残ったまま次のモデルを走らせていないことを見る。
    眠る偽の TLC の間に SIGTERM・SIGINT・SIGHUP を送り、128+信号で終わり、偽の TLC のプロセスも一時ディレクトリも残らず、`--out` に触らないことを見る。
+   **本体は信号の扱いを既定に戻した子で起こす**（`default_signals`。#1805）——テストを `cmd &`（SIGINT を無視にする）や `nohup` の下で走らせても、
+   本体が「親が無視にした信号は無視のまま」に従って止まらない形にならない（片付けの途中に自分へ SIGTERM を送る試料も同じ）。
+   テスト自身が 3 つを無視にした下・ブロックした下でも同じ試料が通ることと、戻さない子が SIGINT の無視・ブロックを継ぐ陽性対照も見る。
    持ち主の居ない pid つきの一時ディレクトリを起動時に消し、持ち主の居るもの・pid の無い古い名前を消さないことを見る。
 
 8. **呼び方に `-workers auto` があっても最初の反例の経路が揺れない**（#1602）——偽の TLC は、最後の `-workers` が 1・最後の `-fp` が 0 でなければ反例の並びを走らせるたびにずらす。
@@ -1280,7 +1283,8 @@ def cleanup_problems(script: Path, work: Path, fake: Path, fakebin: Path) -> lis
         wrapper = work / "in_cleanup.py"
         wrapper.write_text(IN_CLEANUP, encoding="utf-8")
         proc = subprocess.run([sys.executable, "-I", str(wrapper), str(script), str(repo), str(repo / T), *argv],
-                              capture_output=True, text=True, cwd=work, env=env, timeout=120)
+                              capture_output=True, text=True, cwd=work, env=env, timeout=120,
+                              preexec_fn=default_signals)  # 走らせた側が SIGTERM を無視にしていても、自分に送る SIGTERM を本体が受ける（#1805）
         if proc.returncode != 128 + signal.SIGTERM:
             problems.append(f"{name}: 終了コード {proc.returncode}（期待 {128 + signal.SIGTERM}）: {(proc.stdout + proc.stderr)[-300:]!r}")
         if leftovers(work):
@@ -1363,12 +1367,26 @@ def killed_problems(script: Path, work: Path, fake: Path, fakebin: Path) -> list
     return problems
 
 
+SIGNALS = (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)
+
+
+def default_signals() -> None:
+    """本体を起こす子で、信号の扱いを既定に戻す（`preexec_fn`）。無視の扱いは exec を越えて継がれるので、テストを `cmd &`（非対話のシェルは SIGINT を無視にする）や
+    `nohup`（SIGHUP）の下で走らせると、本体は「親が無視にした信号は無視のまま」に従って止まらない——信号の試料の前提（親が無視にしていない）を、
+    走らせた側の扱いに依らずに作る（#1805。`&` の下の check-all で SIGINT の試料だけが「30 秒で終わらない」で落ちていた）。
+    信号のマスク（ブロック）も fork・exec を越えて継がれるので、3 つのブロックも外す（2 パス目の /code-review の CR2-1）。"""
+    for sig in SIGNALS:
+        signal.signal(sig, signal.SIG_DFL)
+    signal.pthread_sigmask(signal.SIG_UNBLOCK, SIGNALS)
+
+
 def signal_problems(script: Path, work: Path, fake: Path, fakebin: Path, sig: int) -> list[str]:
     """TLC が走っている間に信号を受けたら、TLC を止め、一時ディレクトリを消し、--out に触らず、128+信号で終わる（#1594）。"""
     case = (f"TLC の呼び方: {CALL}\n", target("Sleepy"), ["--out", OUT], 128 + sig, "", [])
     repo, argv, env = setup(work, fake, fakebin, case)
     proc = subprocess.Popen([sys.executable, "-I", str(script), str(repo), str(repo / T), *argv],
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, cwd=work, env=env)
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, cwd=work, env=env,
+                            preexec_fn=default_signals)
     pid_file = work / "tlc.pid"
     for _ in range(300):
         if pid_file.is_file() and pid_file.read_text().strip():
@@ -1446,7 +1464,7 @@ def ignored_problems(script: Path, work: Path, fake: Path, fakebin: Path, sig: i
     env = {**env, "FAKE_TLC_SLEEP": "3"}
     proc = subprocess.Popen([sys.executable, "-I", str(script), str(repo), str(repo / T), *argv],
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, cwd=work, env=env,
-                            preexec_fn=lambda: signal.signal(sig, signal.SIG_IGN))
+                            preexec_fn=lambda: (default_signals(), signal.signal(sig, signal.SIG_IGN)))  # 無視にするのはその信号だけ。走らせた側のブロックは外す（CR2-1）
     pid_file = work / "tlc.pid"
     for _ in range(300):
         if pid_file.is_file() and pid_file.read_text().strip():
@@ -1712,6 +1730,41 @@ def main() -> int:
             problems = special_problems(name, scripts / TARGET, root / f"s{i}", fake, fakebin)
             check(f"試料: {name}", not problems, "・".join(problems))
         print(f"  {len(SPECIAL)} 件 OK")
+
+        print("走らせた側が信号を無視にしていても、信号の試料の前提は崩れない（#1805）")
+        probe = [sys.executable, "-I", "-c", "import signal; print(signal.getsignal(signal.SIGINT) is signal.SIG_IGN)"]
+        saved = {sig: signal.signal(sig, signal.SIG_IGN) for sig in SIGNALS}  # `cmd &`・`nohup` の下で走らせた形
+        try:
+            inherited = subprocess.run(probe, capture_output=True, text=True, timeout=60).stdout.strip()
+            reset = subprocess.run(probe, capture_output=True, text=True, timeout=60, preexec_fn=default_signals).stdout.strip()
+            # 陽性対照: 戻さなければ、子は無視を継ぐ（これが #1805 で落ちた形）
+            check("陽性対照: 戻さない子は SIGINT の無視を継ぐ", inherited == "True", f"継がない: {inherited!r}")
+            check("default_signals で起こした子は SIGINT を無視にしていない", reset == "False", f"{reset!r}")
+            for sig in SIGNALS:
+                problems = signal_problems(scripts / TARGET, root / f"ign-{sig.name}", fake, fakebin, sig)
+                check(f"走らせた側が信号を無視にした下の試料: 信号: {sig.name}", not problems, "・".join(problems))
+            # 本体が自分に SIGTERM を送る試料も同じ前提に乗る（1 パス目の /code-review の CR1-1）
+            problems = cleanup_problems(scripts / TARGET, root / "ign-cleanup", fake, fakebin)
+            check("走らせた側が信号を無視にした下の試料: 信号: 片付けの途中", not problems, "・".join(problems))
+        finally:
+            for sig, handler in saved.items():
+                signal.signal(sig, handler)
+        # 走らせた側が 3 つをブロックした形（マスクも exec を越えて継がれる。2 パス目の /code-review の CR2-1）
+        mask = signal.pthread_sigmask(signal.SIG_BLOCK, SIGNALS)
+        try:
+            probe = [sys.executable, "-I", "-c", "import signal; print(signal.SIGINT in signal.pthread_sigmask(signal.SIG_BLOCK, []))"]
+            inherited = subprocess.run(probe, capture_output=True, text=True, timeout=60).stdout.strip()
+            reset = subprocess.run(probe, capture_output=True, text=True, timeout=60, preexec_fn=default_signals).stdout.strip()
+            check("陽性対照: 戻さない子は SIGINT のブロックを継ぐ", inherited == "True", f"継がない: {inherited!r}")
+            check("default_signals で起こした子は SIGINT をブロックしていない", reset == "False", f"{reset!r}")
+            for sig in SIGNALS:
+                problems = signal_problems(scripts / TARGET, root / f"blk-{sig.name}", fake, fakebin, sig)
+                check(f"走らせた側が信号をブロックした下の試料: 信号: {sig.name}", not problems, "・".join(problems))
+            problems = cleanup_problems(scripts / TARGET, root / "blk-cleanup", fake, fakebin)
+            check("走らせた側が信号をブロックした下の試料: 信号: 片付けの途中", not problems, "・".join(problems))
+        finally:
+            signal.pthread_sigmask(signal.SIG_SETMASK, mask)
+        print("  OK")
 
         print("変異テスト")
         rows = guard_rows(source)
