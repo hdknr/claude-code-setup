@@ -269,6 +269,7 @@ PAGE_PROBE = r"""async function () {
   };
   const focused = () => document.activeElement ? (document.activeElement.getAttribute('data-item') || document.activeElement.getAttribute('data-failure')
     && ('失敗:' + document.activeElement.getAttribute('data-failure')) || document.activeElement.getAttribute('data-transition') || document.activeElement.tagName) : null;
+  const explainText = () => (document.getElementById('explain') || {}).textContent || '';
   const escape = async () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await wait(); };
   const out = { view: document.documentElement.classList.contains('view-app') };
 
@@ -300,6 +301,16 @@ PAGE_PROBE = r"""async function () {
   await press('I-023');
   await pick('T-022');
   out.missing = { current: stage.getAttribute('data-current-screen'), panelHidden: panel.hidden, message: document.getElementById('message').textContent };
+  await press('I-022');
+  await pick('failure');
+  out.messageAfterFail = document.getElementById('message').textContent;
+  out.aria = { failing: btn('I-022') && btn('I-022').getAttribute('aria-disabled'), failingGray: btn('I-022') && btn('I-022').classList.contains('no-transition') };
+  // 失敗の欄どうしの入れ替え——前のボタン（I-021）にフォーカスを戻さない（戻すと説明の欄が I-021 の遷移になる）
+  await go('S-002');
+  await press('I-021');
+  await press('I-022');
+  out.ownSwitch = { options: options(), explain: explainText() };
+  await escape();
   out.formValue = (stage.querySelector('[data-item="I-020"]') || {}).value;
 
   // 閉じ方——Escape・「閉じる」はボタンにフォーカスを戻す
@@ -320,6 +331,7 @@ PAGE_PROBE = r"""async function () {
   out.plainOptions = options();
   await press('I-013');
   out.switchedOptions = options();
+  out.switchedExplain = explainText();
   document.getElementById('chooser-close').click(); await wait();
   out.switchedClose = { panelHidden: panel.hidden, focus: focused() };
   // 逆——失敗の欄を開いてから I-016 を押すと汎用の欄に入れ替わり、Escape で I-016 に戻る
@@ -333,6 +345,10 @@ PAGE_PROBE = r"""async function () {
   await press('I-031');
   out.plainFollow = { current: stage.getAttribute('data-current-screen'), panelHidden: panel.hidden };
 
+  // 失敗を持たない遷移の無いボタン（S-006 の I-060）は今までどおり押せないと読ませる
+  await go('S-006');
+  out.plainDisabled = btn('I-060') && btn('I-060').getAttribute('aria-disabled');
+
   // ダイアログ・タブ・描き方の差し替えの画面
   for (const [screen, no, key] of [['S-004', 'I-040', 'dialog'], ['S-005', 'I-050', 'tab'], ['S-008', 'I-080', 'renderer']]) {
     await go(screen);
@@ -345,6 +361,12 @@ PAGE_PROBE = r"""async function () {
   }
   return out;
 }"""
+
+# 見本のテストの足場（Chrome を CDP で動かす）に、フォーカスの再現を足す——ヘッドレスの Chrome はページにフォーカスが無く、
+# `focus()` で focus の受け手が走らない（利用者のウィンドウでは走る）。走らないと、前のきっかけにフォーカスが戻って説明の欄が書き換わる形を見られない
+FOCUS = "await send('Page.enable');\n"
+assert TS.PROBE.count(FOCUS) == 1
+PROBE = TS.PROBE.replace(FOCUS, FOCUS + "await send('Emulation.setFocusEmulationEnabled', { enabled: true });\n")
 
 # 利用者の押下（CDP のマウス）——ボタンを押して欄を開き、失敗の選びを押す
 REAL_SETUP_BUTTON = r"""async function () {
@@ -398,7 +420,7 @@ def browser_rows(world, chrome: str, node: str, script: Path | None = None) -> t
                                                {"name": "failure", "path": path, "setup": REAL_SETUP_FAILURE, "check": REAL_CHECK_FAILURE}]},
                                ensure_ascii=False), encoding="utf-8")
     probe = world.tmp / f"{tag}-probe.mjs"
-    probe.write_text(TS.PROBE, encoding="utf-8")
+    probe.write_text(PROBE, encoding="utf-8")
     result = world.tmp / f"{tag}-result.json"
     proc = subprocess.run([node, str(probe), chrome, str(plan), str(result)], capture_output=True, text=True, timeout=150)
     if proc.returncode != 0 or not result.is_file():
@@ -439,6 +461,13 @@ def browser_rows(world, chrome: str, node: str, script: Path | None = None) -> t
         row(f"{tagged}欄の遷移の行き先が画面の表に無い（T-022）なら、移らずに欄を閉じ「画面の表に無い」と出す",
             ms.get("current") == "S-002" and ms.get("panelHidden") and "S-404" in (ms.get("message") or ""), ms)
         row(f"{tagged}見本のデータを置いた案件でも、入力の項目（I-020）は見本の値のまま", p.get("formValue") == "田中", p.get("formValue"))
+        row(f"{tagged}失敗を選ぶと、前の操作の知らせ（「…が画面の表に無い」）は消える", p.get("messageAfterFail") == "", p.get("messageAfterFail"))
+        ar = p.get("aria") or {}
+        row(f"{tagged}遷移の無いボタンも失敗を持てば灰色のまま aria-disabled=false（押せると読ませる）。失敗を持たない遷移の無いボタン（I-060）は aria-disabled=true のまま",
+            ar.get("failing") == "false" and ar.get("failingGray") is True and p.get("plainDisabled") == "true", {"aria": ar, "plain": p.get("plainDisabled")})
+        os_ = p.get("ownSwitch") or {}
+        row(f"{tagged}失敗の欄（I-021）を開いたまま別の失敗を持つボタン（I-022）を押すと欄が入れ替わり、前のボタンにフォーカスを戻さない（説明の欄が I-021 の遷移にならない）",
+            [o[0] for o in os_.get("options") or []] == ["失敗:I-022"] and "T-003" not in (os_.get("explain") or ""), os_)
         es, cl, rr = p.get("escape") or {}, p.get("close") or {}, p.get("rerender") or {}
         row(f"{tagged}Escape・「閉じる」で欄が閉じ、押したボタンにフォーカスが戻る。描き直すと欄は閉じる",
             es.get("panelHidden") and es.get("focus") == "I-021" and cl.get("panelHidden") and cl.get("focus") == "I-022" and rr.get("panelHidden"),
@@ -447,6 +476,9 @@ def browser_rows(world, chrome: str, node: str, script: Path | None = None) -> t
         row(f"{tagged}汎用の欄（I-016）を開いたまま失敗を持つボタン（I-013）を押すと欄が入れ替わり、「閉じる」でフォーカスは I-013 に戻る",
             [o[0] for o in p.get("plainOptions") or []] == ["T-020", "T-021"] and [o[0] for o in p.get("switchedOptions") or []] == ["T-001", "失敗:I-013"]
             and sc.get("panelHidden") and sc.get("focus") == "I-013", {"plain": p.get("plainOptions"), "switched": p.get("switchedOptions"), "close": sc})
+        se = p.get("switchedExplain") or ""
+        row(f"{tagged}汎用の欄（I-016）から失敗を持つボタン（I-013）に入れ替えると、説明の欄は I-013 の遷移（T-001）になり、I-016 の遷移（T-020）は出ない",
+            "T-001" in se and "T-020" not in se, se[:200])
         be = p.get("backEscape") or {}
         row(f"{tagged}失敗の欄を開いたまま失敗を持たないボタン（I-016）を押すと汎用の欄に入れ替わり、Escape でフォーカスは I-016 に戻る",
             [o[0] for o in p.get("backOptions") or []] == ["T-020", "T-021"] and be.get("panelHidden") and be.get("focus") == "I-016",
@@ -481,12 +513,16 @@ BROWSER_MUTATIONS = [
     ("前のエラーを消さない", "    for (var i = 0; i < old.length; i++) old[i].parentNode.removeChild(old[i]);\n", "", "前のエラー（I-021）と入れ替わる"),
     ("Escape でフォーカスを戻さない", '  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && showing()) close(true); });',
      '  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && showing()) close(false); });', "Escape・「閉じる」"),
-    ("汎用の欄の戻す先を残す", "    if (!panel.hidden) closer.click();", "    if (false) closer.click();", "「閉じる」でフォーカスは I-013"),
+    ("汎用の欄の戻す先を残す", "      closer.click();\n", "      body.textContent = \"\"; panel.hidden = true;\n", "「閉じる」でフォーカスは I-013"),
     ("遷移の選びで遷移しない", '      b.addEventListener("click", function () { if (!window.screenSpecMock.follow(t["番号"])) close(false); });',
      '      b.addEventListener("click", function () { close(false); });', "同じボタンで遷移（T-001）"),
     ("行き先が表に無い選びで欄を閉じない", "if (!window.screenSpecMock.follow(t[\"番号\"])) close(false); });", "window.screenSpecMock.follow(t[\"番号\"]); });",
      "行き先が画面の表に無い"),
     ("未定を破線にしない", "                 \"#stage .mock-error[data-undecided] { border-style: dashed; }\")", "                 \"\")", "出し方が未定の失敗"),
+    ("前の知らせを消さない", '    document.getElementById("message").textContent = "";  // 前の操作の知らせ', '    void 0;  // 前の操作の知らせ', "前の操作の知らせ"),
+    ("遷移の無いボタンの aria-disabled を外さない", 'nodes[i].setAttribute("aria-disabled", "false");', "void 0;", "aria-disabled=false"),
+    ("説明の欄を押したボタンのものに描き直さない", '      node.dispatchEvent(new Event("mouseleave"));  // 説明の欄を、押したボタンのものに描き直す（汎用の描き方の受け手）\n      node.dispatchEvent(new Event("focus"));\n', "", "説明の欄は I-013 の遷移"),
+    ("前の失敗の欄でフォーカスを前のボタンに戻す", "    if (showing()) close(false);  // 前の失敗の欄", "    if (showing()) close(true);  // 前の失敗の欄", "前のボタンにフォーカスを戻さない"),
     ("失敗を欄に並べない", "    b.addEventListener(\"click\", function () { fail(no, node); });\n    box.appendChild(b);\n",
      "    b.addEventListener(\"click\", function () { fail(no, node); });\n", "遷移 1 つのボタン（I-013）を押すと"),
 ]

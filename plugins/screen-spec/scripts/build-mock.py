@@ -73,7 +73,7 @@ usage: python3 build-mock.py <docs ディレクトリ> [--upto <n>] [--since <�
 - `?view=app`（印は `<head>` で付ける）は道具の帯・会の進め方・消したもの・説明・何で作ったか・画面の見出しの ID と種別・未回答と差分の印とその入れ物を隠し、`#message`・描き方の失敗の表示・遷移の分岐の欄は出す。画面だけで開くリンクは描き直すたびにいまの画面を指す
 - 見本のデータは版の外の置き場所からだけ読み、どのセル（見出し・行の名前を含む）からも `D-` の番号を外して埋め込む。名前・見出し・指す項目（`項目,値` は種類が `SAMPLE_VALUE_KINDS` の項目だけ。読める行が無ければファイルごと）と行が決まりに合わないファイルは警告して読まない（止めない）。見本の無い案件には見本の JSON・JS・CSS・印を足さない（前と同じバイト）
 - 見本の一覧の行を押すと、表の `例` の行を押したときと同じ遷移で動き、遷移したとき（分岐の欄なら、その押下で開いた欄で選んで遷移したとき。行き先が表に無い選びは数えない）だけ押した行を一覧ごとに覚えて行き先の画面（タブ・ダイアログを含む）の中身をその行の見本にし（画面が複数の一覧の行ごとの見本を持てば、最後に押した一覧の行。同じ画面への遷移でも描き直した画面はその行で描く）、見出しに行の名前を出す。見本で描いたところには注記を出し、`?view=app` では隠す
-- 失敗の分岐（#1815）は種類 `ボタン` の `エラーメッセージ` が空でない項目だけ（入力の項目の `エラーメッセージ` は失敗の分岐にしない）。そのボタンを押すと遷移の数（0 も）に依らず分岐の欄に表の遷移と失敗を並べ、失敗を選ぶと `#screen=`・`data-current-screen`・画面の要素を変えずに、ボタンの直後にエラー（`data-role="failure"`。画面の中に 1 つ。文に未決定の印があれば `data-undecided`）を出してボタンにフォーカスを戻す。文から `D-` を外す。失敗を持たない案件には失敗の JSON・JS・CSS を足さない（前と同じバイト）
+- 失敗の分岐（#1815）は種類 `ボタン` の `エラーメッセージ` が空でない項目だけ（入力の項目の `エラーメッセージ` は失敗の分岐にしない）。そのボタンを押すと遷移の数（0 も）に依らず分岐の欄に表の遷移と失敗を並べ、失敗を選ぶと `#screen=`・`data-current-screen`・画面の要素を変えずに、ボタンの直後にエラー（`data-role="failure"`。画面の中に 1 つ。文に未決定の印があれば `data-undecided`）を出してボタンにフォーカスを戻し、`#message` を消す。遷移の無いボタンも失敗を持てば `aria-disabled` を `false` にする。ほかのきっかけの欄を開いたまま押すと、説明の欄は押したボタンのものにする。文から `D-` を外す。失敗を持たない案件には失敗の JSON・JS・CSS を足さない（前と同じバイト）
 - 遷移の分岐の選びは `#stage` の外の 1 つの欄に出し（`#stage` の中に出さない）、開くと最初の選びにフォーカスを移し、描き直し・きっかけを押す（前の選びを残さない）・行き先が表に無い選び・「閉じる」・Escape で閉じる（「閉じる」・Escape はフォーカスを持てるきっかけ——ボタンと「→」——にフォーカスを戻す）。`#stage` の `data-current-screen` は描き直すたびにいまの画面の ID（ダイアログならダイアログの ID）
 
 **守らないもの**:
@@ -1683,6 +1683,7 @@ FAILURE_APP = r"""
   }
   function fail(no, node) {  // 画面は移らない——描き直さずに、押したボタンの直後にエラーを出す（画面の中に 1 つ）
     close(false);
+    document.getElementById("message").textContent = "";  // 前の操作の知らせ（「遷移が表に無い」など）を残さない
     var old = stage.querySelectorAll("[data-role=\"failure\"]");
     for (var i = 0; i < old.length; i++) old[i].parentNode.removeChild(old[i]);
     var f = F.items[no];
@@ -1696,7 +1697,12 @@ FAILURE_APP = r"""
     if (!no || !F.items[no]) return;
     e.preventDefault();
     e.stopPropagation();
-    if (!panel.hidden) closer.click();  // 前の選び（汎用の描き方の欄と、そのフォーカスを戻す先）を残さない
+    if (showing()) close(false);  // 前の失敗の欄——フォーカスを前のボタンに戻さない
+    if (!panel.hidden) {  // 汎用の描き方の欄——その「閉じる」で、フォーカスを戻す先ごと閉じる（前のきっかけにフォーカスが戻り、説明の欄がそのきっかけの遷移になる）
+      closer.click();
+      node.dispatchEvent(new Event("mouseleave"));  // 説明の欄を、押したボタンのものに描き直す（汎用の描き方の受け手）
+      node.dispatchEvent(new Event("focus"));
+    }
     var box = el("div", {"class": "chooser", "data-role": "chooser"});
     box.appendChild(el("div", null, items[no]["項目名"] + F.heading));
     (byTrigger[no] || []).forEach(function (t) {
@@ -1715,6 +1721,11 @@ FAILURE_APP = r"""
     box.querySelector("button").focus();
   }, true);
   closer.addEventListener("click", function () { if (showing()) close(true); });
+  function enable() {  // 遷移の無いボタンも、失敗を持てば押せる——灰色のまま、支援技術に押せないと読ませない
+    var nodes = stage.querySelectorAll("[data-role=\"button\"][data-item][aria-disabled=\"true\"]");
+    for (var i = 0; i < nodes.length; i++) if (F.items[nodes[i].getAttribute("data-item")]) nodes[i].setAttribute("aria-disabled", "false");
+  }
+  new MutationObserver(enable).observe(stage, {childList: true, subtree: true});
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && showing()) close(true); });
 })();
 """
