@@ -97,6 +97,7 @@ main への push で GitHub Actions がサイトを作り直すが、触るの�
 - 2 パス目の指摘対応の終点: `267e70af4793721b2d53428214f9eb8ee067ad26`（CR2-1 を直した。check-all は緑——1 回目は回している間に計画ファイルを編集して `test-intake-code.py` の「作業ツリーを変えていない」が落ちた。編集せずに回し直して失敗 0）
 - 狭いパス: Verifier（sonnet・`dev-loop:dev-loop-verifier`。報告 同じ scratchpad の `gate-1805-narrow-1-20261202T045611Z.md`）**反証 0 件**（独立の変異 3 本——`ignored_problems` を戻す・SIGINT だけ外す・外す行を消す——はどれも赤、素通り 0）。
   **関門は全部済んだ**——残るのは PR の作成・PR 側の CI・マージの前の照合と承認
+- PR #1817（head `eb134cf0`）: PR 側の CI 21 pass・1 skipping・`MERGEABLE`。外部レビュー: 該当なし（`.claude/dev-loop.md` に `外部レビュー:` の宣言が無い——`external-reviews.py` が 3）。`check-gates.py` は照合を通った。マージは利用者の承認待ち
 - 1 パス目の指摘対応: CR1-1 を直した（`cleanup_problems` も既定に戻した子で起こし、無視の下の検査に足した）。CR1-3 は計画の「根因」を確かめた事実で書き直した
 
 ### 交絡
