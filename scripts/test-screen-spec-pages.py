@@ -330,7 +330,7 @@ def marks_left_alone(plugin: Path, work: Path) -> bool:
 
 def mocks_page(plugin: Path, work: Path) -> bool:
     """docs/mocks.md に、版ごとの生成したモックへのリンクが出る（受入基準 2）——手で書いたモックと並び、モックはサイトに置かれ（偽の File）、
-    中の仕様書へのリンクはサイトのページを指す。案件の雛形はサイトに出さない。"""
+    中の仕様書へのリンクはサイトのページを指す。案件の雛形はサイトに出さない。サイトのモックも説明の開閉と画面だけの表示を持つ（#1807）。"""
     root, _, _, env = project(work, plugin)
     pages = {"mocks.md": (root / "docs" / "mocks.md").read_text(encoding="utf-8")}
     files, out, warnings = build(root, env, pages, extra_files=[f"v1/{SD}templates/spec.md", f"v1/{SD}order-list.md"])
@@ -338,11 +338,14 @@ def mocks_page(plugin: Path, work: Path) -> bool:
     v1, v2 = text.find("## v1"), text.find("## v2")
     placed = {f.src_uri: f for f in files}
     mock_v1 = root / "build" / "mkdocs" / "mock" / "v1" / "index.html"
-    data = {}
+    data, page = {}, ""
     if mock_v1.is_file():
-        found = re.search(r'id="screen-spec-data">(.*?)</script>', mock_v1.read_text(encoding="utf-8"), re.S)
+        page = mock_v1.read_text(encoding="utf-8")
+        found = re.search(r'id="screen-spec-data">(.*?)</script>', page, re.S)
         data = json.loads(found.group(1)) if found else {}
-    return (not warnings and 0 <= v1 < v2
+    # サイトのモックも画面本体と説明を分けて見られる（#1807）——説明の開閉・画面だけで開くリンク・#stage の外の分岐の欄
+    split = all(mark in page for mark in ('id="explain-toggle"', 'id="app-view-link" href="?view=app"', '<section id="chooser-panel"'))
+    return (not warnings and 0 <= v1 < v2 and split
             and "| [画面モック（表から生成）](mock/v1/index.html) | HTML（screen-spec が生成） |" in text[v1:v2]
             and "手書き" in text[v1:v2]
             and "| [画面モック（表から生成）](mock/v2/index.html) | HTML（screen-spec が生成） |" in text[v2:]

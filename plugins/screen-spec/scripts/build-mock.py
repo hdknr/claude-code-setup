@@ -28,13 +28,17 @@ usage: python3 build-mock.py <docs ディレクトリ> [--upto <n>] [--since <�
   見出しの注記を見た目の出どころを名指す文にし、何で作ったかの印にデザインシステムを足し、書いたら標準出力に `見た目の出どころ: <出どころ>` を出す。
   **読めなければ書かずに 4**。design-system のスクリプトは読み込まない（読むのは spec-loop の `external-profile.py` で、clone の `git cat-file` だけ）。
   名指さない案件のモックは前と同じバイト。
+- **画面本体と説明を分けて見る**（#1807）: 道具の帯に「説明を閉じる／開く」のボタンと、いまの画面を `?view=app` で新しいタブに開くリンクを置く。
+  説明を閉じる既定は `settings.csv` の `説明の既定`（`開く`・`閉じる`。無ければ開く）。遷移の分岐の選びは `#stage` の外の欄に出し、
+  `#stage` の `data-current-screen` にいまの画面の ID を持たせる。
 - 標準ライブラリだけを使う。
 
 終了コード:
 
 - 0: 書いた
 - 1: 決まりに反する——重ね合わせ（基準の時点の重ね合わせを含む）が spec-loop の決まりに反する・3 つの表が揃っていない・見出し行が決まりと違う
-  （外部の profile・デザインシステムを名指した案件は、それらが足しうる列を後ろに受け付ける——`check-screens.py` の `header_accepts`。#1606）・描き方のファイルが版の中に在る。書かない
+  （外部の profile・デザインシステムを名指した案件は、それらが足しうる列を後ろに受け付ける——`check-screens.py` の `header_accepts`。#1606）・描き方のファイルが版の中に在る・
+  `settings.csv` の `説明の既定` が `開く`・`閉じる` のほか、か行が 2 つ以上（#1807。読み方は `check-screens.py` の `explain_setting`）。書かない
 - 2: 判定していない——引数の誤り・`docs` が無い・`--upto` の版が無い・`--since` を解決できない（git の外・その時点に `docs` が無い）・読めない・書けない・想定外の例外
 - 4: 検査の前に止めた——spec-loop が見つからない・spec-loop の版が読めない・対応の範囲の外（`check-screens.py` と同じ）・
   名指したデザインシステムの描画キットを読めない（clone・タグ・層 `部品`・`参照`・行・ファイル・UTF-8・外を読む書き方・設定の行の形。#1614）。書かない
@@ -58,6 +62,9 @@ usage: python3 build-mock.py <docs ディレクトリ> [--upto <n>] [--since <�
 - レビュー会の進め方は共有の層の `反映済み` でない行だけを Q&A 表の順に並べ、質問の画面（画面・その項目・その画面を遷移元にする遷移のセルに番号がある画面）へ飛ぶ
 - 未回答の注記は共有の層の未回答の行を指す項目・遷移にだけ出す。画面に掛かる行（共有と内部）に回答の未反映が残っていれば標準出力に警告する（0 のまま）
 - 埋め込む Q&A は共有の層の行の許可した列だけ（内部の層の行を埋め込まない）
+- 説明を閉じると `#explain`・`#provenance`・`#agenda`・`#removed` を隠して `#stage` を幅いっぱいにし、`説明の既定` が `閉じる` なら閉じて始める。ほかの値・行が 2 つ以上（値のある行があれば空の行も数える）なら 1 で止めて書かない
+- `?view=app`（印は `<head>` で付ける）は道具の帯・会の進め方・消したもの・説明・何で作ったか・画面の見出しの ID と種別・未回答と差分の印とその入れ物を隠し、`#message`・描き方の失敗の表示・遷移の分岐の欄は出す。画面だけで開くリンクは描き直すたびにいまの画面を指す
+- 遷移の分岐の選びは `#stage` の外の 1 つの欄に出し（`#stage` の中に出さない）、開くと最初の選びにフォーカスを移し、描き直し・きっかけを押す（前の選びを残さない）・行き先が表に無い選び・「閉じる」・Escape で閉じる（「閉じる」・Escape はフォーカスを持てるきっかけ——ボタンと「→」——にフォーカスを戻す）。`#stage` の `data-current-screen` は描き直すたびにいまの画面の ID（ダイアログならダイアログの ID）
 
 **守らないもの**:
 
@@ -135,6 +142,14 @@ KIT_EXTERNAL = {KIT_CSS_ROW: re.compile(r"url\(|@import|image-set\(|[\"']//", re
 # 書き方の列挙は字句に現れる形しか塞がない（CSS のエスケープ・組み立てた URL）——デザインシステムで描くモックには、外への要求を止める CSP を置く。
 # 許すのはページに埋め込んだ style と script だけ（#1614 の 2 パス目 V2-1）。名指さない案件には置かない（前と同じバイト）
 KIT_CSP = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"
+# 画面本体と説明を分けて見る（#1807）。`settings.csv` の `説明の既定` の名前と値の読み方は検査と同じもの（check-screens.py の
+# EXPLAIN_KEY・EXPLAIN_VALUES・explain_setting）。行が無い・値が空なら `開く`
+EXPLAIN_CLOSED = "閉じる"  # 説明を閉じて始める値
+APP_VIEW = "view=app"  # 画面だけで開く問い合わせ（`?view=app`）
+# 画面だけの表示の印は <head> で付ける——body の末尾の APP で付けると、隠すものが一瞬描かれる（/code-review 1 パス目）
+VIEW_SCRIPT = ("if (/(?:^\\?|&)" + re.escape(APP_VIEW).replace("/", "\\/") + "(?:&|$)/.test(location.search)) "
+               'document.documentElement.classList.add("view-app");')
+CHOOSER_HEADING = "遷移の分岐（モックの操作の補助。実際の画面には出ない）"
 
 GIT_LOCATION = ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE")
 
@@ -488,6 +503,15 @@ def read_kit(checker, whole) -> Kit | None:
     return Kit(design, texts[KIT_CSS_ROW], texts[KIT_JS_ROW], by_kind)
 
 
+def explain_closed(checker, whole) -> bool:
+    """`settings.csv` の `説明の既定`（#1807）が `閉じる` なら True。読み方は検査（`check-screens.py` の `explain_setting`）と同じで、
+    決まりに反すれば Refused（1。黙って既定に落とさない）。"""
+    value, problem = checker.explain_setting(whole)
+    if problem:
+        raise Refused(f"{problem}（references/mock.md の「画面本体と説明を分けて見る」）")
+    return value == EXPLAIN_CLOSED
+
+
 def build(docs: Path, upto: int | None, spec_loop: Path, spec_loop_version: str, since: str | None = None,
           link=None, info: dict | None = None) -> tuple[Path, str, list[str]]:
     """(出力のディレクトリ, HTML, 警告)。書かない（書くのは `main`。MkDocs のフック（`mkdocs-pages.py`）も読み込んで使う）。
@@ -519,6 +543,8 @@ def build(docs: Path, upto: int | None, spec_loop: Path, spec_loop_version: str,
 
     # デザインシステムを名指していれば描画キットを読む（#1614）——読めなければ Stop（4。書かない）。名指さなければ今までと同じバイト
     kit = read_kit(checker, whole)
+    # 説明を閉じて始めるか（#1807）——値が違えば 1（書かない）。描画キットの後に読む（検査も読めないデザインシステムで先に 4 で止まる）
+    closed = explain_closed(checker, whole)
     added = {"items": [screens_check.COMPONENT_COLUMN]} if kit else None
 
     sharer = Sharer(checker.qa)
@@ -626,9 +652,10 @@ def build(docs: Path, upto: int | None, spec_loop: Path, spec_loop_version: str,
     data["separator"] = screens_check.SEPARATOR
     data["kinds"] = {"button": screens_check.BUTTON, "input": screens_check.INPUT, "listColumn": screens_check.LIST_COLUMN,
                      "list": LIST}
+    data["appView"] = APP_VIEW
     data["qaWords"] = {"noRecommendation": qa.NO_RECOMMENDATION, "optionSeparator": qa.OPTION_SEPARATOR,
                        "unanswered": UNANSWERED, "unreflected": UNREFLECTED, "removed": diff_versions.REMOVED}
-    return out_dir, render_html(number, data, renderers, kit), warnings
+    return out_dir, render_html(number, data, renderers, kit, closed), warnings
 
 
 # ---- HTML
@@ -686,6 +713,16 @@ section.panel ol, section.panel ul { margin: 4px 0 8px; padding-left: 1.5em; }
 section.panel li { margin: 4px 0; }
 button.agenda-question, button.removed-entry, button.goto { font: inherit; border: none; background: none; color: var(--accent); text-decoration: underline; cursor: pointer; padding: 0; text-align: left; }
 .options { color: var(--muted); }
+header.bar button.bar-button { font: inherit; padding: 2px 10px; border: 1px solid #fff; background: none; color: #fff; border-radius: 4px; cursor: pointer; }
+header.bar a { color: #fff; }
+body.explain-closed #explain, body.explain-closed #provenance, body.explain-closed #agenda, body.explain-closed #removed { display: none; }
+body.explain-closed #app, html.view-app #app { grid-template-columns: minmax(0, 1fr); }
+html.view-app header.bar, html.view-app #agenda, html.view-app #removed, html.view-app #explain, html.view-app #provenance,
+html.view-app .screen-head .meta, html.view-app .item-notes, html.view-app .pending-note, html.view-app .diff-mark { display: none; }
+#chooser-panel { position: fixed; left: 16px; right: 16px; bottom: 16px; z-index: 10; max-width: 720px; margin: 0 auto; background: #fff;
+  border: 1px solid var(--accent); border-radius: 6px; padding: 8px 12px; box-shadow: 0 4px 24px rgba(0,0,0,.25); font-size: 13px; }
+#chooser-panel[hidden] { display: none; }
+#chooser-panel .chooser-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 """
 
 APP = r"""
@@ -727,6 +764,10 @@ APP = r"""
   var explain = document.getElementById("explain");
   var message = document.getElementById("message");
   var picker = document.getElementById("screen-picker");
+  var chooserPanel = document.getElementById("chooser-panel");
+  var chooserBody = document.getElementById("chooser-body");
+  var appLink = document.getElementById("app-view-link");
+  var explainToggle = document.getElementById("explain-toggle");
 
   function el(tag, attrs, text) {
     var node = document.createElement(tag);
@@ -814,6 +855,7 @@ APP = r"""
     node.addEventListener("mouseleave", function () { drawExplain(current); });
     node.addEventListener("click", function (event) {
       event.preventDefault();
+      closeChooser();  // 前のきっかけの選びを残さない（遷移が無い・1 つ・行き先が表に無いときも。#1807）
       if (!list.length) { say("遷移が表に無い: " + item["項目名"] + "（" + item["番号"] + "）を きっかけ にする遷移"); return; }
       if (list.length === 1) { follow(list[0]["番号"]); return; }
       var chooser = el("div", {"class": "chooser", "data-role": "chooser"});
@@ -821,13 +863,14 @@ APP = r"""
       list.forEach(function (t) {
         var b = el("button", {"type": "button", "data-transition": t["番号"]},
           t["番号"] + ": " + (t["条件"] || "条件なし") + " → " + nameOf(t["遷移先"]));
-        b.addEventListener("click", function () { follow(t["番号"]); });
+        b.addEventListener("click", function () { if (!follow(t["番号"])) closeChooser(); });  // 行き先が表に無ければ描き直さないので、ここで閉じる
         chooser.appendChild(b);
       });
-      var old = stage.querySelector("[data-role=chooser]");
-      if (old) old.remove();
-      var anchor = node.closest("table") || node;
-      anchor.parentNode.insertBefore(chooser, anchor.nextSibling);
+      // 分岐の選びはモックの操作の補助で、実際の画面には出ない——画面（#stage）の外の欄に出す。欄は 1 つで、中身を入れ替える（#1807）
+      chooserBody.appendChild(chooser);  // 中身は押した時点で空にしてある（上の closeChooser）
+      chooserPanel.hidden = false;
+      chooserFrom = node;  // 閉じたらフォーカスを戻す先
+      chooser.querySelector("button").focus();  // キーボードでも次に選べる（欄は文書の最後にある）
     });
     return node;
   }
@@ -992,10 +1035,21 @@ APP = r"""
     return out;
   }
 
+  var chooserFrom = null;
+  function closeChooser() { chooserBody.textContent = ""; chooserPanel.hidden = true; chooserFrom = null; }
+  function dismissChooser() {  // 「閉じる」・Escape——押したきっかけにフォーカスを戻す
+    var back = chooserFrom;
+    closeChooser();
+    if (back && document.contains(back)) back.focus();
+  }
+
   function render(id) {
+    closeChooser();  // 画面が移ったら遷移の分岐の欄を閉じる（#1807）
     stage.textContent = "";
     current = id;
     document.getElementById("app").setAttribute("data-current", id);
+    stage.setAttribute("data-current-screen", id);  // ダイアログなら、親でなくダイアログの ID（#1807）
+    if (appLink) appLink.setAttribute("href", "?" + DATA.appView + "#screen=" + encodeURIComponent(id));
     var path = chain(id);
     var base = path[0];
     // 根の画面と、その中のタブ（入れ子のタブは道筋のものを選ぶ）を描く。dialog は根から順に重ねる
@@ -1134,6 +1188,7 @@ APP = r"""
   }
 
   function fromHash() {
+    closeChooser();
     var found = /^#screen=(.*)$/.exec(location.hash);
     var id = null;
     if (found) {
@@ -1199,6 +1254,15 @@ APP = r"""
       picker.appendChild(el("option", {"value": k}, marks + k + " " + screens[k]["画面名"]));
     });
     picker.addEventListener("change", function () { open(picker.value); });
+  }
+  document.getElementById("chooser-close").addEventListener("click", dismissChooser);
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !chooserPanel.hidden) dismissChooser(); });
+  if (explainToggle) {  // 説明を開く／閉じる（#1807）——説明・何で作ったか・会の進め方・消したものを隠し、画面本体を幅いっぱいに出す
+    var syncToggle = function () {
+      explainToggle.textContent = document.body.classList.contains("explain-closed") ? "説明を開く" : "説明を閉じる";
+    };
+    explainToggle.addEventListener("click", function () { document.body.classList.toggle("explain-closed"); syncToggle(); });
+    syncToggle();
   }
   window.screenSpecMock = { follow: follow, open: open, history: history };
   window.addEventListener("hashchange", fromHash);
@@ -1293,7 +1357,8 @@ DESIGN_STYLE = ("#stage th.ds-part, #stage td.ds-part { display: table-cell; }\n
                 "#stage [data-list].ds-part:not(th):not(td) { display: block; }")
 
 
-def render_html(number: int, data: dict, renderers: dict[str, str], kit: Kit | None = None) -> str:
+def render_html(number: int, data: dict, renderers: dict[str, str], kit: Kit | None = None,
+                closed: bool = False) -> str:
     provenance = data["provenance"]
     metas = [("version", provenance["版"]), ("tables", provenance["表の出どころ"]),
              ("generator", provenance["生成器"]), ("renderers", provenance["描き方のファイル"])]
@@ -1312,6 +1377,9 @@ def render_html(number: int, data: dict, renderers: dict[str, str], kit: Kit | N
     for key in sorted(renderers):
         blocks.append(f"<script>\nwindow.screenSpecRenderers[{json_for_script(key)}] = function (ctx) {{\n{script_safe(renderers[key])}\n}};\n</script>")
     renderer_script = "\n".join(blocks)
+    # 説明の既定（#1807）——閉じて始める案件は body に印のクラスを付ける。ボタンの文言は描いた後に JS も揃える
+    body_class = ' class="explain-closed"' if closed else ""
+    toggle = "説明を開く" if closed else "説明を閉じる"  # 文言が押したときの操作を言う（状態の属性は置かない——文言と食い違って読まれる）
     return f"""<!doctype html>
 <html lang="ja">
 <head>
@@ -1319,15 +1387,17 @@ def render_html(number: int, data: dict, renderers: dict[str, str], kit: Kit | N
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>画面モック v{number}</title>
 {meta}
+<script>{VIEW_SCRIPT}</script>
 <style>{STYLE}</style>{kit_style}
 </head>
-<body>
-<header class="bar"><span>画面モック（画面の表から生成した参考資料。受入基準ではない）。{html.escape(note)}</span><label>画面 <select id="screen-picker" aria-label="画面"></select></label></header>
+<body{body_class}>
+<header class="bar"><span>画面モック（画面の表から生成した参考資料。受入基準ではない）。{html.escape(note)}</span><label>画面 <select id="screen-picker" aria-label="画面"></select></label><button type="button" id="explain-toggle" class="bar-button" aria-controls="explain">{toggle}</button><a id="app-view-link" href="?{APP_VIEW}" target="_blank" rel="noopener">画面だけを新しいタブで開く</a></header>
 <div id="message" role="status"></div>
 <section class="panel" id="agenda"><details open><summary>レビュー会の進め方（今回の会の質問。選ぶとその画面に飛ぶ）</summary><ol id="agenda-list"></ol></details></section>
 <section class="panel" id="removed"><details><summary>消したもの</summary><ul id="removed-list"></ul></details></section>
 <div id="app"><main id="stage"></main><aside id="explain" aria-label="説明"></aside></div>
 <footer id="provenance"><dl>{footer}</dl></footer>
+<section id="chooser-panel" aria-label="遷移の分岐" hidden><div class="chooser-head"><strong>{html.escape(CHOOSER_HEADING)}</strong><button type="button" id="chooser-close">閉じる</button></div><div id="chooser-body"></div></section>
 <script type="application/json" id="screen-spec-data">{json_for_script(data)}</script>
 {renderer_script}
 {kit_script}<script>{APP}</script>
