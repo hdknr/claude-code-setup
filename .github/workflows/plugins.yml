@@ -540,8 +540,8 @@ jobs:
       - name: spec-loop のスケジュールと見積りの表の検査のテスト（#218）
         run: python3 scripts/test-check-feasibility-csv.py
 
-  # spec-loop のシステム設計書の成果物・基盤要件・指摘の表と仕様レビューの記録の検査と、
-  # spec-loop の重ね方を読み込む screen-spec の表の検査・書き込み・UI モック・MkDocs のフックと画面の表の関門と、platform-spec の照合（#1465・#1456）
+  # spec-loop のシステム設計書の成果物・基盤要件・指摘の表と仕様レビューの記録の検査と、platform-spec の照合（#1465・#1456）。
+  # screen-spec と design-system のテストは別のジョブ（#1819）
   spec-loop-tables:
     runs-on: ubuntu-latest
     needs: changes
@@ -588,6 +588,17 @@ jobs:
       - name: spec-loop の指摘の機能ごとの数え方のテスト（#1045）
         run: python3 scripts/test-findings-by-feature.py
 
+  # screen-spec の表の検査・デザインシステムの版の差分・書き込み・UI モック・MkDocs のフック・照らし合わせの道具と、spec-loop の画面の表の関門（#1819 で spec-loop-tables から分けた）
+  screen-spec:
+    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.skip != 'true'
+    steps:
+      # 全履歴を取る（冒頭のコメント）
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
       # 本体は plugins/screen-spec/scripts/ にある（spec-loop の重ね方を読み込むので、本物の spec-loop と並べて回す）。
       - name: screen-spec の画面・項目・遷移の表の検査のテスト（#1092）
         run: python3 scripts/test-check-screens.py
@@ -599,6 +610,45 @@ jobs:
       # 本体は plugins/spec-loop/scripts/ にある（画面の表の関門。本物の screen-spec の写しを隣に置いて回す）。
       - name: spec-loop の画面の表の関門のテスト（#1097）
         run: python3 scripts/test-screen-gate.py
+
+      # 本体は plugins/screen-spec/scripts/ にある（init・add のスキルが呼ぶ。spec-loop の重ね方を読み込むので、本物の spec-loop と並べて回す）。
+      - name: screen-spec の init・add の書き込みと雛形のテスト（#1093）
+        run: python3 scripts/test-write-screens.py
+
+      # 本体は plugins/screen-spec/scripts/build-mock.py（check-screens.py と spec-loop の重ね方を読み込む）。
+      # ヘッドレスのブラウザで踏む部分（--browser）は CI に Chrome が無いので手元で回し、結果を PR に貼る（#1095）。
+      - name: screen-spec の UI モックの生成器のテスト（#1095）
+        run: python3 scripts/test-build-mock.py
+
+      # 本体は plugins/screen-spec/scripts/build-mock.py。デザインシステムは一時の git リポジトリのガイドに本物の design-system の build-outputs.py で作る。
+      # ヘッドレスのブラウザで描いた要素を見る部分（--browser）は CI に Chrome が無いので手元で回し、結果を PR に貼る（#1614）。
+      - name: screen-spec の UI モックをデザインシステムの描画キットで描くテスト（#1614）
+        run: python3 scripts/test-build-mock-design.py
+
+      # 本体は plugins/screen-spec/scripts/build-mock.py。見本のデータは正本の版の外（screen-spec/samples/）に置き、照合（check-signoff.py）とフックも当てる。
+      # ヘッドレスのブラウザで見本の行を押し比べる部分（--browser）は CI に Chrome が無いので手元で回し、結果を PR に貼る（#1814）。
+      - name: screen-spec の UI モックを見本のデータで描くテスト（#1814）
+        run: python3 scripts/test-build-mock-samples.py
+
+      # 本体は plugins/screen-spec/scripts/mkdocs-pages.py と templates/mkdocs/screen_spec_pages.py（spec-loop の登録の口に置く。
+      # 本物の spec-loop の雛形のフックと init-mkdocs.py と並べて回す。mkdocs build は CI に無いので、フックを直に呼ぶ）。
+      - name: screen-spec の MkDocs のフックのテスト（#1098）
+        run: python3 scripts/test-screen-spec-pages.py
+
+      # 本体は plugins/screen-spec/scripts/survey-input-contract.py（調べる道具。check-screens.py と spec-loop の重ね方を読み込むので、本物の spec-loop と並べて回す）。
+      - name: screen-spec の画面の入力と API の入力の照らし合わせの道具のテスト（#1596）
+        run: python3 scripts/test-survey-input-contract.py
+
+  # design-system の検査・書き込み・生成器・頁・引き渡し・雛形・レビューの記録と、spec-loop のデザインシステムの表の関門・正本のディレクトリの名前（#1819 で spec-loop-tables から分けた）
+  design-system:
+    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.skip != 'true'
+    steps:
+      # 全履歴を取る（冒頭のコメント）
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       # 本体は plugins/spec-loop/scripts/ にある（デザインシステムの表の関門。表の検査は偽物を隣に置く・名指す）。
       - name: spec-loop のデザインシステムの表の関門のテスト（#1620）
@@ -644,34 +694,6 @@ jobs:
       # 本体は plugins/spec-loop/scripts/merge-versions.py の canon_dir と、dev-loop の check-spec-writeback.py の写し。
       - name: 正本のディレクトリの名前を変えた正本のテスト（#1620）
         run: python3 scripts/test-canon-dir.py
-
-      # 本体は plugins/screen-spec/scripts/ にある（init・add のスキルが呼ぶ。spec-loop の重ね方を読み込むので、本物の spec-loop と並べて回す）。
-      - name: screen-spec の init・add の書き込みと雛形のテスト（#1093）
-        run: python3 scripts/test-write-screens.py
-
-      # 本体は plugins/screen-spec/scripts/build-mock.py（check-screens.py と spec-loop の重ね方を読み込む）。
-      # ヘッドレスのブラウザで踏む部分（--browser）は CI に Chrome が無いので手元で回し、結果を PR に貼る（#1095）。
-      - name: screen-spec の UI モックの生成器のテスト（#1095）
-        run: python3 scripts/test-build-mock.py
-
-      # 本体は plugins/screen-spec/scripts/build-mock.py。デザインシステムは一時の git リポジトリのガイドに本物の design-system の build-outputs.py で作る。
-      # ヘッドレスのブラウザで描いた要素を見る部分（--browser）は CI に Chrome が無いので手元で回し、結果を PR に貼る（#1614）。
-      - name: screen-spec の UI モックをデザインシステムの描画キットで描くテスト（#1614）
-        run: python3 scripts/test-build-mock-design.py
-
-      # 本体は plugins/screen-spec/scripts/build-mock.py。見本のデータは正本の版の外（screen-spec/samples/）に置き、照合（check-signoff.py）とフックも当てる。
-      # ヘッドレスのブラウザで見本の行を押し比べる部分（--browser）は CI に Chrome が無いので手元で回し、結果を PR に貼る（#1814）。
-      - name: screen-spec の UI モックを見本のデータで描くテスト（#1814）
-        run: python3 scripts/test-build-mock-samples.py
-
-      # 本体は plugins/screen-spec/scripts/mkdocs-pages.py と templates/mkdocs/screen_spec_pages.py（spec-loop の登録の口に置く。
-      # 本物の spec-loop の雛形のフックと init-mkdocs.py と並べて回す。mkdocs build は CI に無いので、フックを直に呼ぶ）。
-      - name: screen-spec の MkDocs のフックのテスト（#1098）
-        run: python3 scripts/test-screen-spec-pages.py
-
-      # 本体は plugins/screen-spec/scripts/survey-input-contract.py（調べる道具。check-screens.py と spec-loop の重ね方を読み込むので、本物の spec-loop と並べて回す）。
-      - name: screen-spec の画面の入力と API の入力の照らし合わせの道具のテスト（#1596）
-        run: python3 scripts/test-survey-input-contract.py
 
   # spec-loop の autopilot の外側のループのテスト（1 本で重い）。変異の観測を --shard K/4 で 4 つのジョブに分ける（#1475）——
   # 試料の組・陽性対照・変異以外の検査はどのシャードでも回す。4 本で K=1..4 を覆うことは test-check-all.py が見る（matrix にしない——run: の行に名前を残す）
