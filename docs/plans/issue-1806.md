@@ -66,7 +66,11 @@ main へのマージ = GitHub Pages の再ビルドとプラグインの配布�
 - 1 つ目の割り目: `AskUserQuestion` に 300 秒応答なし → このまま続けた
 - 1 パス目: Verifier（`dev-loop:dev-loop-verifier`・sonnet。報告 `…/scratchpad/gate-1806-verifier-1.md`）と `/code-review`（high。報告 `…/scratchpad/gate-1806-code-review-1.md`）を `514ccda36a4de69045ec52e1a3206f8069e4c754` に当てた。**1 パス目の指摘対応の起点 = この SHA**
 - 1 パス目の結果: Verifier 反証 0 件（規定の穴の指摘 1 件 V1-1。読んだ行数 260・20）、`/code-review` 指摘 6 件（CR1-1〜CR1-6）。どちらも報告のファイルに終わりの印つきで在った
-- 1 パス目の指摘対応: V1-1/CR1-1・CR1-2・CR1-5 を直した。残っているのは手順 5 の当て直し（Verifier 2 パス目）と `/code-review` 2 パス目の両方
+- 1 パス目の指摘対応: V1-1/CR1-1・CR1-2・CR1-5 を直した（`4fc010b1`）
+- 2 つ目の割り目: 1 つ目の割り目と手順 3 の問いが 2 度続けて応答なしだったので訊かずに続けた（申告）
+- 2 パス目: Verifier（sonnet。報告 `…/scratchpad/gate-1806-verifier-2.md`）と `/code-review`（high。報告 `…/scratchpad/gate-1806-code-review-2.md`）を `4fc010b191397532ebccb0a2a37d13058867c740` に当てた
+- 2 パス目の結果: Verifier 反証 0 件、`/code-review` 指摘 8 件（CR2-1〜CR2-8）。どちらも報告のファイルに終わりの印つきで在った
+- 狭いパスの起点（2 パス目の指摘対応を始める直前の HEAD）: `4fc010b191397532ebccb0a2a37d13058867c740`
 
 ### 関門の記録
 
@@ -74,6 +78,8 @@ main へのマージ = GitHub Pages の再ビルドとプラグインの配布�
 周の base: 83bce0b1223f22cb6cbe339caa3171685a694560
 関門: Verifier 1 514ccda36a4de69045ec52e1a3206f8069e4c754 反証=1
 関門: /code-review 1 514ccda36a4de69045ec52e1a3206f8069e4c754 指摘=6
+関門: Verifier 2 4fc010b191397532ebccb0a2a37d13058867c740 反証=0
+関門: /code-review 2 4fc010b191397532ebccb0a2a37d13058867c740 指摘=8
 マージの反映: ドキュメントとプラグインの配布
 ```
 
@@ -93,3 +99,16 @@ main へのマージ = GitHub Pages の再ビルドとプラグインの配布�
 | CR1-4 autopilot では一覧が利用者に届かない（既存） | 示せる——#1793 の CR1-6 | 無し（計画の経路の書き方の問題で、成果物の基準ではない） | 残課題 |
 | CR1-5 `review.html#review-<名前>` に表のアンカー `review-ui` を入れると `review-review-ui` | 示せる——`tree.md` 1276 行と表の列の値 | A1 | 直す |
 | CR1-6 コミットに `Fixes #1806` が無い | 示せる | 無し | 残課題（PR の本文に `Fixes #1806` を書く） |
+
+### 採否の表（2 パス目）
+
+| 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
+| --- | --- | --- | --- |
+| CR2-1 `requirements/er.drawio` が当て先の補いに無い（報告の見本も） | 示せる——表の出どころは `requirements/er.svg` だけで、補いは `infra.drawio` だけを名指していた | A1 | 直す（drawio のソースは書き出しの項目、と一般の形にした。報告の見本は追従の成果物に入らないので扱わない） |
+| CR2-2 `/` で終わる出どころの下のファイルが当たるか書いていない | 示せる——`requirements/screens/data/*.csv`（追従する画面の表）は出どころの文字列に無い | A1 | 直す |
+| CR2-3 印の空白の有無で目次が無いと誤読する | 示せる——フックの `MARKER` は `\s*` で空白を問わない（`spec_loop_pages.py` 98 行） | A2 | 直す |
+| CR2-4 `use_directory_urls: true` では URL の形が違う | 示せない（この周で走らせていない） | 無し（アンカーは添わる） | 残課題 |
+| CR2-5 `review.md#<アンカー>` は `docs/` 直下のページからしか効かない | 示せない（この周で走らせていない） | 無し | 残課題 |
+| CR2-6 生成したモックがモックのページに載るのは screen-spec のフックを登録した正本だけ | 示せない | 無し | 残課題 |
+| CR2-7 回の終わりの時点ではサイトがまだ古い | 示せない | 無し | 残課題 |
+| CR2-8 コミットに `Fixes #1806` が無い（CR1-6 と同じ） | 示せる | 無し | 残課題（PR の本文に書く） |
