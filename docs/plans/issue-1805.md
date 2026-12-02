@@ -86,7 +86,7 @@ main への push で GitHub Actions がサイトを作り直すが、触るの�
 - 関門 1 パス目: Verifier（sonnet・`dev-loop:dev-loop-verifier`。報告 `…/scratchpad/gate-1805-verifier-1.md`）**反証 0 件**。`/code-review high`（報告 `…/scratchpad/gate-1805-review-1.md`。
   起動の直後に受入基準の受け渡し（`prompts/review-handoff.md`）を SendMessage で送った——起動の引数には base しか渡していなかった）**指摘 4 件**（直す 1・残課題 2・計画の記述 1）。手順 4 への差し戻しなし
 - 割り目（2 パス目の前）: AskUserQuestion で利用者が「ここで割る」を選んだ（2026-12-02）
-- **再開点**: 1 パス目の指摘対応は済み（終点 `e1cd318d77bc6fce2ecf8962893260b250e3fd07`。起点 `fa22f46c…` からの差分は 0 行ではない）。
+- **再開点**（2 パス目の前に書いたもの。いまは関門が全部済んだ——上の狭いパスの行）: 1 パス目の指摘対応は済み（終点 `e1cd318d77bc6fce2ecf8962893260b250e3fd07`。起点 `fa22f46c…` からの差分は 0 行ではない）。
   **残っているのは 2 つ**——(1) 手順 5 の Verifier の当て直し（2 パス目。base `3aa45d1f…` を渡し、指摘対応の差分 `fa22f46c..e1cd318d` を名指す）、
   (2) 手順 6 の `/code-review` 2 パス目（受入基準の受け渡しを起動の文面に入れる——1 パス目は起動の後に SendMessage で送った）。
   2 パス目の指摘対応を始める前に、その直前の HEAD を狭いパスの起点としてここに書く
@@ -95,7 +95,8 @@ main への push で GitHub Actions がサイトを作り直すが、触るの�
   結果: Verifier **反証 0 件**。`/code-review` **指摘 3 件**（CR2-1 直す・CR2-2 / CR2-3 残課題。採否の表（2 パス目））
 - 2 パス目の指摘対応の起点（狭いパスの起点）: `e25681f6c1fc9ca08f6dc839aa9e57456429579c`（指摘対応に入る直前の HEAD）
 - 2 パス目の指摘対応の終点: `267e70af4793721b2d53428214f9eb8ee067ad26`（CR2-1 を直した。check-all は緑——1 回目は回している間に計画ファイルを編集して `test-intake-code.py` の「作業ツリーを変えていない」が落ちた。編集せずに回し直して失敗 0）
-- 狭いパス: Verifier（sonnet・`dev-loop:dev-loop-verifier`。報告 同じ scratchpad の `gate-1805-narrow-1-20261202T045611Z.md`）——結果待ち
+- 狭いパス: Verifier（sonnet・`dev-loop:dev-loop-verifier`。報告 同じ scratchpad の `gate-1805-narrow-1-20261202T045611Z.md`）**反証 0 件**（独立の変異 3 本——`ignored_problems` を戻す・SIGINT だけ外す・外す行を消す——はどれも赤、素通り 0）。
+  **関門は全部済んだ**——残るのは PR の作成・PR 側の CI・マージの前の照合と承認
 - 1 パス目の指摘対応: CR1-1 を直した（`cleanup_problems` も既定に戻した子で起こし、無視の下の検査に足した）。CR1-3 は計画の「根因」を確かめた事実で書き直した
 
 ### 交絡
@@ -111,6 +112,16 @@ main への push で GitHub Actions がサイトを作り直すが、触るの�
 周の base: 3aa45d1f77269689b87aff5404010606f6ce712c
 関門: Verifier 1 fa22f46c38fca0f21e9a7344beaefe39c050cb73 反証=0
 関門: /code-review 1 fa22f46c38fca0f21e9a7344beaefe39c050cb73 指摘=4
+関門: Verifier 2 e25681f6c1fc9ca08f6dc839aa9e57456429579c 反証=0
+関門: /code-review 2 e25681f6c1fc9ca08f6dc839aa9e57456429579c 指摘=3
+関門: 狭いパス e25681f6c1fc9ca08f6dc839aa9e57456429579c 267e70af4793721b2d53428214f9eb8ee067ad26 反証=0
+受入基準: A1 満たす
+受入基準: A2 満たす
+受入基準: A3 満たす
+受入基準: A4 満たす
+受入基準: A5 満たす
+受入基準: A6 満たす
+マージの反映: ドキュメントとプラグインの配布
 ```
 
 ## 既知の限界・決着済みの論点
