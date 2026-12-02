@@ -134,7 +134,12 @@ def check_problems(world, repo: Path) -> list[str]:
                           capture_output=True, text=True, cwd=repo.parent, env=world.env(repo.parent / "home"))
     # 未定（Q-R-003）は未決定として挙がる（違反ではない）——種類に合わない列の違反（「…の項目には書かない」）だけを見る
     lines = [line for line in (proc.stdout + proc.stderr).splitlines() if "エラーメッセージ" in line and "には書かない" in line]
-    return [f"ボタンのエラーメッセージを検査が挙げる: {lines}"] if lines else []
+    problems = [f"ボタンのエラーメッセージを検査が挙げる: {lines}"] if lines else []
+    # 遷移の無いボタンは、失敗を持っても違反のまま（`references/mock.md` の「失敗の分岐（#1815）」）
+    if "I-022" in (repo / "docs" / "v2" / DATA / "screen-items.csv").read_text(encoding="utf-8") and \
+            "I-022: ボタン '下書き' を きっかけ にする遷移が無い" not in proc.stdout + proc.stderr:
+        problems.append("失敗だけを持つ遷移の無いボタン（I-022）を検査が違反にしない")
+    return problems
 
 
 def hook_problems(world, work: Path) -> list[str]:
@@ -304,7 +309,8 @@ PAGE_PROBE = r"""async function () {
   await press('I-022');
   await pick('failure');
   out.messageAfterFail = document.getElementById('message').textContent;
-  out.aria = { failing: btn('I-022') && btn('I-022').getAttribute('aria-disabled'), failingGray: btn('I-022') && btn('I-022').classList.contains('no-transition') };
+  out.aria = { failing: btn('I-022') && btn('I-022').getAttribute('aria-disabled'), failingGray: btn('I-022') && btn('I-022').classList.contains('no-transition'),
+    cursor: btn('I-022') && getComputedStyle(btn('I-022')).cursor };
   // 失敗の欄どうしの入れ替え——前のボタン（I-021）にフォーカスを戻さない（戻すと説明の欄が I-021 の遷移になる）
   await go('S-002');
   await press('I-021');
@@ -348,6 +354,7 @@ PAGE_PROBE = r"""async function () {
   // 失敗を持たない遷移の無いボタン（S-006 の I-060）は今までどおり押せないと読ませる
   await go('S-006');
   out.plainDisabled = btn('I-060') && btn('I-060').getAttribute('aria-disabled');
+  out.plainCursor = btn('I-060') && getComputedStyle(btn('I-060')).cursor;
 
   // ダイアログ・タブ・描き方の差し替えの画面
   for (const [screen, no, key] of [['S-004', 'I-040', 'dialog'], ['S-005', 'I-050', 'tab'], ['S-008', 'I-080', 'renderer']]) {
@@ -463,8 +470,9 @@ def browser_rows(world, chrome: str, node: str, script: Path | None = None) -> t
         row(f"{tagged}見本のデータを置いた案件でも、入力の項目（I-020）は見本の値のまま", p.get("formValue") == "田中", p.get("formValue"))
         row(f"{tagged}失敗を選ぶと、前の操作の知らせ（「…が画面の表に無い」）は消える", p.get("messageAfterFail") == "", p.get("messageAfterFail"))
         ar = p.get("aria") or {}
-        row(f"{tagged}遷移の無いボタンも失敗を持てば灰色のまま aria-disabled=false（押せると読ませる）。失敗を持たない遷移の無いボタン（I-060）は aria-disabled=true のまま",
-            ar.get("failing") == "false" and ar.get("failingGray") is True and p.get("plainDisabled") == "true", {"aria": ar, "plain": p.get("plainDisabled")})
+        row(f"{tagged}遷移の無いボタンも失敗を持てば灰色のまま aria-disabled=false・カーソルは pointer（押せると見せる）。失敗を持たない遷移の無いボタン（I-060）は aria-disabled=true・not-allowed のまま",
+            ar.get("failing") == "false" and ar.get("failingGray") is True and ar.get("cursor") == "pointer"
+            and p.get("plainDisabled") == "true" and p.get("plainCursor") == "not-allowed", {"aria": ar, "plain": [p.get("plainDisabled"), p.get("plainCursor")]})
         os_ = p.get("ownSwitch") or {}
         row(f"{tagged}失敗の欄（I-021）を開いたまま別の失敗を持つボタン（I-022）を押すと欄が入れ替わり、前のボタンにフォーカスを戻さない（説明の欄が I-021 の遷移にならない）",
             [o[0] for o in os_.get("options") or []] == ["失敗:I-022"] and "T-003" not in (os_.get("explain") or ""), os_)
@@ -519,6 +527,7 @@ BROWSER_MUTATIONS = [
     ("行き先が表に無い選びで欄を閉じない", "if (!window.screenSpecMock.follow(t[\"番号\"])) close(false); });", "window.screenSpecMock.follow(t[\"番号\"]); });",
      "行き先が画面の表に無い"),
     ("未定を破線にしない", "                 \"#stage .mock-error[data-undecided] { border-style: dashed; }\")", "                 \"\")", "出し方が未定の失敗"),
+    ("遷移の無いボタンのカーソルを押せる形にしない", '      nodes[i].style.cursor = "pointer";', "      void 0;", "カーソルは pointer"),
     ("前の知らせを消さない", '    document.getElementById("message").textContent = "";  // 前の操作の知らせ', '    void 0;  // 前の操作の知らせ', "前の操作の知らせ"),
     ("遷移の無いボタンの aria-disabled を外さない", 'nodes[i].setAttribute("aria-disabled", "false");', "void 0;", "aria-disabled=false"),
     ("説明の欄を押したボタンのものに描き直さない", '      node.dispatchEvent(new Event("mouseleave"));  // 説明の欄を、押したボタンのものに描き直す（汎用の描き方の受け手）\n      node.dispatchEvent(new Event("focus"));\n', "", "説明の欄は I-013 の遷移"),
