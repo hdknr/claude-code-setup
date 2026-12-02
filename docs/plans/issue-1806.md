@@ -37,13 +37,14 @@ main へのマージ = GitHub Pages の再ビルドとプラグインの配布�
 
 ## verify の受入基準（不変条件 × 経路）
 
-- **A1** 手順 7 の「追従した成果物の一覧」が、成果物ごとにレビューの目次の項目のアンカーを添えることを求める。
-  経路: spec-review の手順 7 を読む Planner（スキル本体）・autopilot の spec-review の段（同じ `SKILL.md` を読む）。
-- **A2** 正本に `docs/review.md` が無い（MkDocs の雛形を使っていない）ときの書き方が決まっている——アンカーを添えずにそう書く。原本（`tree.md`）と手順 7 が食い違わない。
-- **A3** 手順 7 の指し先（`../../references/tree.md` の「レビューの目次」）が `check-skill-pointers.py` を通る（陽性対照: 指し先の名前を崩すと落ちる）。
-- **A4** アンカーの表・URL の形を手順 7 に写していない（原本は `tree.md` の 1 箇所）。
-- **A5** 版が 3 種類（`marketplace.json`・`plugin.json`・spec-loop の 7 つの `SKILL.md` の 2 行）で 0.151.0 に揃う（`check-plugin-versions.py`）。
-- **A6** 歯止めの全部（`check-all.py`）が緑——とくに `test-init-mkdocs.py`（`tree.md` の「レビューの目次」の表と `REVIEW_ITEMS` の突き合わせ）が、`tree.md` に項を足しても通る。
+| # | 不変条件 | 経路 |
+| --- | --- | --- |
+| A1 | 手順 7 の「追従した成果物の一覧」が、成果物ごとにレビューの目次の項目のアンカーを添えることを求める | spec-review の手順 7 を読む Planner（スキル本体）・autopilot の spec-review の段（同じ `SKILL.md` を読む） |
+| A2 | 正本に `docs/review.md` が無い（MkDocs の雛形を使っていない）ときの書き方が決まっている——アンカーを添えずにそう書く。原本（`tree.md`）と手順 7 が食い違わない | 同上 |
+| A3 | 手順 7 の指し先（`../../references/tree.md` の「レビューの目次」）が `check-skill-pointers.py` を通る（陽性対照: 指し先の名前を崩すと落ちる） | `check-skill-pointers.py` |
+| A4 | アンカーの表・URL の形を手順 7 に写していない（原本は `tree.md` の 1 箇所） | 差分 |
+| A5 | 版が 3 種類（`marketplace.json`・`plugin.json`・spec-loop の 7 つの `SKILL.md` の 2 行）で 0.151.0 に揃う | `check-plugin-versions.py` |
+| A6 | 歯止めの全部（`check-all.py`）が緑——とくに `test-init-mkdocs.py`（`tree.md` の「レビューの目次」の表と `REVIEW_ITEMS` の突き合わせ）が、`tree.md` に項を足しても通る | `check-all.py` |
 
 - 掛け算: A1〜A6 を Verifier と `/code-review` の両方に、1 パス目と 2 パス目（ある場合）に渡す。
 - 未証明: なし（散文の決まりで、読む側が従うかは Eval の範囲。この周では Eval を回さない——受入基準は決まりがあることで、従わせることではない）。
