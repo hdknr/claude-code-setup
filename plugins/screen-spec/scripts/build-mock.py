@@ -63,8 +63,8 @@ usage: python3 build-mock.py <docs ディレクトリ> [--upto <n>] [--since <�
 - 未回答の注記は共有の層の未回答の行を指す項目・遷移にだけ出す。画面に掛かる行（共有と内部）に回答の未反映が残っていれば標準出力に警告する（0 のまま）
 - 埋め込む Q&A は共有の層の行の許可した列だけ（内部の層の行を埋め込まない）
 - 説明を閉じると `#explain`・`#provenance`・`#agenda`・`#removed` を隠して `#stage` を幅いっぱいにし、`説明の既定` が `閉じる` なら閉じて始める。ほかの値・行が 2 つ以上（値のある行があれば空の行も数える）なら 1 で止めて書かない
-- `?view=app`（印は `<head>` で付ける）は道具の帯・会の進め方・消したもの・説明・何で作ったか・未回答と差分の印とその入れ物を隠し、`#message` と遷移の分岐の欄は出す。画面だけで開くリンクは描き直すたびにいまの画面を指す
-- 遷移の分岐の選びは `#stage` の外の 1 つの欄に出し（`#stage` の中に出さない）、開くと最初の選びにフォーカスを移し、描き直しと「閉じる」・Escape で閉じる（「閉じる」・Escape はきっかけにフォーカスを戻す）。`#stage` の `data-current-screen` は描き直すたびにいまの画面の ID（ダイアログならダイアログの ID）
+- `?view=app`（印は `<head>` で付ける）は道具の帯・会の進め方・消したもの・説明・何で作ったか・画面の見出しの ID と種別・未回答と差分の印とその入れ物を隠し、`#message`・描き方の失敗の表示・遷移の分岐の欄は出す。画面だけで開くリンクは描き直すたびにいまの画面を指す
+- 遷移の分岐の選びは `#stage` の外の 1 つの欄に出し（`#stage` の中に出さない）、開くと最初の選びにフォーカスを移し、描き直し・きっかけを押す（前の選びを残さない）・行き先が表に無い選び・「閉じる」・Escape で閉じる（「閉じる」・Escape はフォーカスを持てるきっかけ——ボタンと「→」——にフォーカスを戻す）。`#stage` の `data-current-screen` は描き直すたびにいまの画面の ID（ダイアログならダイアログの ID）
 
 **守らないもの**:
 
@@ -147,7 +147,8 @@ KIT_CSP = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inl
 EXPLAIN_CLOSED = "閉じる"  # 説明を閉じて始める値
 APP_VIEW = "view=app"  # 画面だけで開く問い合わせ（`?view=app`）
 # 画面だけの表示の印は <head> で付ける——body の末尾の APP で付けると、隠すものが一瞬描かれる（/code-review 1 パス目）
-VIEW_SCRIPT = 'if (/(?:^\\?|&)view=app(?:&|$)/.test(location.search)) document.documentElement.classList.add("view-app");'
+VIEW_SCRIPT = ("if (/(?:^\\?|&)" + re.escape(APP_VIEW).replace("/", "\\/") + "(?:&|$)/.test(location.search)) "
+               'document.documentElement.classList.add("view-app");')
 CHOOSER_HEADING = "遷移の分岐（モックの操作の補助。実際の画面には出ない）"
 
 GIT_LOCATION = ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE")
@@ -539,10 +540,11 @@ def build(docs: Path, upto: int | None, spec_loop: Path, spec_loop_version: str,
         expected = screens_check.COLUMNS[path] + extra.get(path, [])
         if not screens_check.header_accepts(path, whole.headers[path], profile, *named):
             raise Refused(f"{path}: 見出し行が決まり（{','.join(expected)}）と違う: {','.join(whole.headers[path])}")
-    closed = explain_closed(checker, whole)  # 説明を閉じて始めるか（#1807）——値が違えば 1（書かない）
 
     # デザインシステムを名指していれば描画キットを読む（#1614）——読めなければ Stop（4。書かない）。名指さなければ今までと同じバイト
     kit = read_kit(checker, whole)
+    # 説明を閉じて始めるか（#1807）——値が違えば 1（書かない）。描画キットの後に読む（検査も読めないデザインシステムで先に 4 で止まる）
+    closed = explain_closed(checker, whole)
     added = {"items": [screens_check.COMPONENT_COLUMN]} if kit else None
 
     sharer = Sharer(checker.qa)
@@ -716,7 +718,7 @@ header.bar a { color: #fff; }
 body.explain-closed #explain, body.explain-closed #provenance, body.explain-closed #agenda, body.explain-closed #removed { display: none; }
 body.explain-closed #app, html.view-app #app { grid-template-columns: minmax(0, 1fr); }
 html.view-app header.bar, html.view-app #agenda, html.view-app #removed, html.view-app #explain, html.view-app #provenance,
-html.view-app .item-notes, html.view-app .pending-note, html.view-app .diff-mark { display: none; }
+html.view-app .screen-head .meta, html.view-app .item-notes, html.view-app .pending-note, html.view-app .diff-mark { display: none; }
 #chooser-panel { position: fixed; left: 16px; right: 16px; bottom: 16px; z-index: 10; max-width: 720px; margin: 0 auto; background: #fff;
   border: 1px solid var(--accent); border-radius: 6px; padding: 8px 12px; box-shadow: 0 4px 24px rgba(0,0,0,.25); font-size: 13px; }
 #chooser-panel[hidden] { display: none; }
@@ -853,6 +855,7 @@ APP = r"""
     node.addEventListener("mouseleave", function () { drawExplain(current); });
     node.addEventListener("click", function (event) {
       event.preventDefault();
+      closeChooser();  // 前のきっかけの選びを残さない（遷移が無い・1 つ・行き先が表に無いときも。#1807）
       if (!list.length) { say("遷移が表に無い: " + item["項目名"] + "（" + item["番号"] + "）を きっかけ にする遷移"); return; }
       if (list.length === 1) { follow(list[0]["番号"]); return; }
       var chooser = el("div", {"class": "chooser", "data-role": "chooser"});
@@ -860,12 +863,11 @@ APP = r"""
       list.forEach(function (t) {
         var b = el("button", {"type": "button", "data-transition": t["番号"]},
           t["番号"] + ": " + (t["条件"] || "条件なし") + " → " + nameOf(t["遷移先"]));
-        b.addEventListener("click", function () { follow(t["番号"]); });
+        b.addEventListener("click", function () { if (!follow(t["番号"])) closeChooser(); });  // 行き先が表に無ければ描き直さないので、ここで閉じる
         chooser.appendChild(b);
       });
       // 分岐の選びはモックの操作の補助で、実際の画面には出ない——画面（#stage）の外の欄に出す。欄は 1 つで、中身を入れ替える（#1807）
-      chooserBody.textContent = "";
-      chooserBody.appendChild(chooser);
+      chooserBody.appendChild(chooser);  // 中身は押した時点で空にしてある（上の closeChooser）
       chooserPanel.hidden = false;
       chooserFrom = node;  // 閉じたらフォーカスを戻す先
       chooser.querySelector("button").focus();  // キーボードでも次に選べる（欄は文書の最後にある）

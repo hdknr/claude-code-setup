@@ -18,7 +18,8 @@
 - `plugins/screen-spec/references/tables.md` — 案件ごとの設定の表に `説明の既定` の行
 - `scripts/test-build-mock.py` — CI の部分（埋め込み・既定の設定・止まる形・references の突き合わせ・変異）と `--browser` の部分（開閉・`?view=app`・分岐の欄・`data-current-screen`）
 - `scripts/test-screen-spec-pages.py` — サイトのモックが同じ切り替えを持つこと（1 項）
-- `plugins/screen-spec/scripts/check-screens.py`・`scripts/test-check-screens.py` — `説明の既定` の値の検査（/code-review 1 パス目の指摘で範囲に足した。値の誤りを scaffold の書く生成より前に止める。生成器は同じ関数で読む）
+- `scripts/test-check-screens.py` — 下の検査の試料・変異・崩し
+- `plugins/screen-spec/scripts/check-screens.py` — `説明の既定` の値の検査（/code-review 1 パス目の指摘で範囲に足した。値の誤りを scaffold の書く生成より前に止める。生成器は同じ関数で読む）
 - `plugins/screen-spec/.claude-plugin/plugin.json` — 版（0.17.1 → 0.18.0）
 - `.claude-plugin/marketplace.json` — 版
 - `plugins/screen-spec/skills/init/SKILL.md` — 版の 2 行
@@ -99,7 +100,8 @@ MkDocs の本物の `mkdocs build` でのサイトのモックの振る舞い（
 - 周の在り処: ブランチ `issue/1807-mock-view-toggle`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1807`・起点 `3aa45d1f`・base `origin/main` → `3aa45d1f77269689b87aff5404010606f6ce712c`
 - 割り目（手順 4）: 割らない（cruise の周）
 
-- 実装（手順 4）: 済み。`test-build-mock.py`（CI: 試料 44・変異 50・references の崩し 11 と tables.md の崩し 1）、`--browser`（75 項目・陽性対照 32・失敗 0）、`test-screen-spec-pages.py`（サイトのモックの切り替えの要素。`app-view-link` を崩すと赤になる陽性対照を手で当てた）
+- 2 パス目の指摘対応の起点: `9580f5c4002b11a656c21f282ba325ae47e02c5a`（狭いパスの起点）
+- 実装（手順 4）と 2 パス目の指摘対応の後: `test-build-mock.py`（CI: 試料 47・変異 52・references の崩し 11 と tables.md の崩し 1）、`--browser`（79 項目・陽性対照 38・失敗 0）、`test-check-screens.py`（試料 313・変異 241・崩し 59）、`test-build-mock-design.py`（CI と `--browser` 19 項目・陽性対照 12・失敗 0）、`test-screen-spec-pages.py`（サイトのモックの切り替えの要素。`app-view-link` を崩すと赤になる陽性対照を手で当てた）
 
 ## 既知の限界・決着済みの論点
 
@@ -120,6 +122,20 @@ MkDocs の本物の `mkdocs build` でのサイトのモックの振る舞い（
 | CR-7 | /code-review（nit） | 文言と `aria-pressed` が食い違って読まれる | 直す | `aria-pressed` を外し `aria-controls="explain"`。文言が押したときの操作を言う |
 | CR-8 | /code-review（nit） | `?view=app` で `.item-notes` の入れ物が残る | 直す | `html.view-app .item-notes` も隠す（中身は印と注記だけ）。`--browser` の隠す一覧と変異に足した |
 
+### 2 パス目の採否（Verifier 反証 0 件・/code-review 指摘 9 件）
+
+| # | 出所 | 指摘 | 採否 | 理由・直し |
+| --- | --- | --- | --- | --- |
+| CR2-1 | /code-review（important） | `説明の既定` の誤りだけで表・散文の検査が全部止まる | 直す | 違反に足すのを最後（早く返す道も含めて `finish` の直前）にした。試料 `explain-unknown-tables-still-checked`・変異 1 |
+| CR2-2 | /code-review（nit） | CR-2 の陽性対照が `</main>` を消して倒れ、順序の句を判別しない | 直す | 欄だけを #stage の中へ移し、`</main>` を欄の後ろに残す変異にした |
+| CR2-3 | /code-review（nit） | フォーカスを戻せるのはボタンと「→」だけ | 直す（主張を弱める） | mock.md と docstring をフォーカスを持てるきっかけに絞った（tabindex は足さない——表示・行・列をキーボードで押せるようにするのはこの周の範囲の外） |
+| CR2-4 | /code-review（nit） | きっかけにフォーカスを戻すと説明の欄が「ボタンの遷移」になる | 記録だけ | Tab でそのきっかけにフォーカスしたときと同じ既存の振る舞い（focus で遷移を出し、blur で戻さない）で、この周が変えたものではない |
+| CR2-5 | /code-review（nit） | 遷移の無いきっかけ・行き先が表に無い選びで前の選びが残る | 直す | きっかけを押したら先に閉じ、行き先が表に無い選びでも閉じる。`--browser` に行と変異（試料に遷移の無いボタン I-029 を S-002 に足した） |
+| CR2-6 | /code-review（nit） | 読めないデザインシステムと誤った値で検査（4）と生成器（1）の止まる順が違う | 直す | 生成器で描画キットの後に読む。試料 `explain-bad-kit-unreadable`・変異 1 |
+| CR2-7 | /code-review（nit） | `VIEW_SCRIPT` が `APP_VIEW` から作られていない | 直す | `APP_VIEW` から組み立てる |
+| CR2-8 | /code-review（nit） | 同じ変異を 2 回当てている | 直す | 重複を消した（2 行の判定は `test-check-screens.py` が崩す） |
+| CR2-9 | /code-review（nit） | `?view=app` で画面の ID と種別・描き方の失敗の表示が出る | 直す | ID と種別（`.screen-head .meta`）は隠し、描き方の失敗の表示は出すと mock.md に書いた |
+
 （関門の指摘と採否はここに畳む）
 
 ## 経験の還元（手順 8）
@@ -130,4 +146,6 @@ MkDocs の本物の `mkdocs build` でのサイトのモックの振る舞い（
 周の base: 3aa45d1f77269689b87aff5404010606f6ce712c
 関門: Verifier 1 d7113d85e889e26e6fa1cd741d9c92ab77067338 反証=0
 関門: /code-review 1 d7113d85e889e26e6fa1cd741d9c92ab77067338 指摘=8
+関門: Verifier 2 9580f5c4002b11a656c21f282ba325ae47e02c5a 反証=0
+関門: /code-review 2 9580f5c4002b11a656c21f282ba325ae47e02c5a 指摘=9
 ```

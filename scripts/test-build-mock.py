@@ -325,6 +325,9 @@ CASES: list[tuple[str, dict, object, list[str], int, str | None, str]] = [
      "git", [], 0, "build/mock/v2/index.html", "書いた:"),
     ("explain-closed-upto-1", with_(base_files(), {SETTINGS_V1: EXPLAIN_SETTINGS.format("閉じる"), SETTINGS_V2: EXPLAIN_SETTINGS.format("開く")}),
      "git", ["--upto", "1"], 0, "build/mock/v1/index.html", "書いた:"),
+    # 読めないデザインシステムと誤った説明の既定——検査と同じく、先に 4（/code-review 2 パス目の 6 番目）
+    ("explain-bad-kit-unreadable", added_columns("項目,値\n画面IDの接頭辞,S-\nprofile,未設定\nデザインシステム,org/guide acme-ds release-v1\n説明の既定,たたむ\n", screens=False),
+     "git", [], 4, None, "を読めない"),
     ("explain-bad", with_(base_files(), {SETTINGS_V1: EXPLAIN_SETTINGS.format("たたむ")}), "git", [], 1, None, "開く・閉じる のどちらでもない"),
     ("explain-twice", with_(base_files(), {SETTINGS_V1: EXPLAIN_SETTINGS.format("閉じる") + "説明の既定,閉じる\n"}), "git", [], 1, None, "行が 2 つある"),
     # 値のある行があれば空の行も数える（検査の `named_setting` と同じ。/code-review 1 パス目の 5 番目）
@@ -837,15 +840,16 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("基準の時点を一時ディレクトリの外に取り出す", '    with tempfile.TemporaryDirectory(prefix="screen-spec-since-") as tmp:\n        target = Path(tmp) / "docs"\n',
      '    if True:\n        target = docs.resolve().parent / "since-docs"\n', "since"),
     # ---- #1807
-    ("説明の既定を読まない", "    closed = explain_closed(checker, whole)  #", "    closed = False  #", "explain-closed"),
-    ("説明の既定をいつも閉じる", "    closed = explain_closed(checker, whole)  #", "    closed = True  #", "explain-open"),
+    ("説明の既定を読まない", "    closed = explain_closed(checker, whole)\n", "    closed = False\n", "explain-closed"),
+    ("説明の既定をいつも閉じる", "    closed = explain_closed(checker, whole)\n", "    closed = True\n", "explain-open"),
     ("説明の既定の空の値を閉じると読む", "    return value == EXPLAIN_CLOSED\n", '    return value != "開く"\n', "explain-empty"),
+    ("説明の既定を描画キットより先に読む", "    kit = read_kit(checker, whole)\n", "    explain_closed(checker, whole)\n    kit = read_kit(checker, whole)\n", "explain-bad-kit-unreadable"),
     ("説明の既定の誤りで止めない", "    if problem:\n        raise Refused", "    if False:\n        raise Refused", "explain-bad"),
-    ("説明の既定の 2 行で止めない", "    if problem:\n        raise Refused", "    if False:\n        raise Refused", "explain-twice"),
     ("body に印を付けない", """    body_class = ' class="explain-closed"' if closed else ""\n""", '    body_class = ""\n', "explain-closed"),
     ("ボタンの文言を既定に揃えない", '    toggle = "説明を開く" if closed else "説明を閉じる"', '    toggle = "説明を閉じる"', "explain-closed"),
-    ("分岐の欄を #stage の中に置く", '<main id="stage"></main><aside id="explain" aria-label="説明"></aside></div>\n<footer id="provenance"><dl>{footer}</dl></footer>\n<section id="chooser-panel"',
-     '<main id="stage"><section id="chooser-panel"', "good"),
+    # 欄だけを #stage の中へ移す（</main> は欄の後ろに残る）——順序の句だけが倒す（/code-review 2 パス目の 2 番目）
+    ("分岐の欄を #stage の中に置く", '<div id="app"><main id="stage"></main><aside id="explain" aria-label="説明"></aside></div>\n<footer id="provenance"><dl>{footer}</dl></footer>\n<section id="chooser-panel" aria-label="遷移の分岐" hidden><div class="chooser-head"><strong>{html.escape(CHOOSER_HEADING)}</strong><button type="button" id="chooser-close">閉じる</button></div><div id="chooser-body"></div></section>',
+     '<div id="app"><main id="stage"><section id="chooser-panel" aria-label="遷移の分岐" hidden><div class="chooser-head"><strong>{html.escape(CHOOSER_HEADING)}</strong><button type="button" id="chooser-close">閉じる</button></div><div id="chooser-body"></div></section></main><aside id="explain" aria-label="説明"></aside></div>\n<footer id="provenance"><dl>{footer}</dl></footer>', "good"),
     ("画面だけの表示の印を <head> で付けない", "<script>{VIEW_SCRIPT}</script>\n<style>{STYLE}</style>", "<style>{STYLE}</style>", "good"),
     ("分岐の欄を置かない", '<section id="chooser-panel" aria-label="遷移の分岐" hidden>', '<section id="chooser-gone" aria-label="遷移の分岐" hidden>', "good"),
     ("画面だけで開くリンクを置かない", '<a id="app-view-link" href="?{APP_VIEW}" target="_blank" rel="noopener">画面だけを新しいタブで開く</a>', "", "good"),
@@ -1168,6 +1172,9 @@ const walker = async function (plan) {
   trig().click(); await wait();
   trig().click(); await wait();
   out.chooser.again = inPanel();
+  const none = document.querySelector(`[data-item="${plan.branch.none}"]`);
+  out.chooser.byNone = null;
+  if (none) { none.click(); await wait(); out.chooser.byNone = panel.hidden && inPanel() === 0; trig().click(); await wait(); }
   document.getElementById('chooser-close').click(); await wait();
   out.chooser.byButton = panel.hidden && inPanel() === 0 && !visible('#chooser-panel');
   trig().click(); await wait();
@@ -1259,8 +1266,8 @@ BROWSER_MUTATIONS: list[tuple[str, str, str, str]] = [
     ("説明の開閉で隠さない", "body.explain-closed #explain, body.explain-closed #provenance, body.explain-closed #agenda, body.explain-closed #removed { display: none; }\n",
      "", "説明を閉じるを押すと"),
     ("説明を閉じても幅を広げない", "body.explain-closed #app, html.view-app #app {", "html.view-app #app {", "説明を閉じるを押すと"),
-    ("分岐の選びを画面の中に出す", "      chooserBody.appendChild(chooser);\n", "      (node.closest(\"table\") || node).after(chooser);\n", "#stage の外の欄"),
-    ("分岐の欄の中身を入れ替えない", '      chooserBody.textContent = "";\n      chooserBody.appendChild', "      chooserBody.appendChild", "押し直しても選びは 1 つ"),
+    ("分岐の選びを画面の中に出す", "      chooserBody.appendChild(chooser);  //", "      (node.closest(\"table\") || node).after(chooser);  //", "#stage の外の欄"),
+    ("分岐の欄の中身を入れ替えない", "      closeChooser();  // 前のきっかけの選びを残さない", "      // 前のきっかけの選びを残さない", "押し直しても選びは 1 つ"),
     ("分岐の欄を閉じるで閉じない", 'document.getElementById("chooser-close").addEventListener("click", dismissChooser);', "", "「閉じる」で閉じる"),
     ("分岐の欄でフォーカスを動かさない", '      chooser.querySelector("button").focus();', "", "最初の選びにフォーカス"),
     ("Escape で分岐の欄を閉じない", 'if (e.key === "Escape" && !chooserPanel.hidden) dismissChooser();', "", "Escape で閉じ"),
@@ -1268,10 +1275,12 @@ BROWSER_MUTATIONS: list[tuple[str, str, str, str]] = [
     ("ハッシュの書き換えで分岐の欄を閉じない", "    closeChooser();\n    var found", "    var found", "ハッシュの書き換え"),
     ("data-current-screen を付けない", '    stage.setAttribute("data-current-screen", id);', "", "data-current-screen"),
     ("画面だけのリンクを書き換えない", "    if (appLink) appLink.setAttribute(", "    if (false) appLink.setAttribute(", "画面だけを新しいタブで開くリンク"),
-    ("?view=app を見ない", 'if (/(?:^\\\\?|&)view=app(?:&|$)/.test(location.search))', "if (false)", "?view=app で開くと"),
+    ("?view=app を見ない", """'document.documentElement.classList.add("view-app");'""", "'void 0;'", "?view=app で開くと"),
     ("?view=app で差分の印を隠さない", "html.view-app .pending-note, html.view-app .diff-mark { display: none; }", "html.view-app .pending-note { display: none; }",
      "?view=app で開くと"),
     ("?view=app で印の入れ物を残す", "html.view-app .item-notes, html.view-app .pending-note", "html.view-app .pending-note", "?view=app で開くと"),
+    ("?view=app で画面の ID と種別を出す", "html.view-app .screen-head .meta, html.view-app .item-notes", "html.view-app .item-notes", "?view=app で開くと"),
+    ("前のきっかけの選びを残す", "      closeChooser();  // 前のきっかけの選びを残さない", "      // 前のきっかけの選びを残さない", "遷移の無いきっかけを押すと分岐の欄が閉じる"),
     ("?view=app で #message も隠す", "html.view-app .pending-note, html.view-app .diff-mark { display: none; }",
      "html.view-app .pending-note, html.view-app .diff-mark, html.view-app #message { display: none; }", "#message が見える"),
 ]
@@ -1279,6 +1288,8 @@ BROWSER_MUTATIONS: list[tuple[str, str, str, str]] = [
 
 def walk(plugin: Path, sibling: Path, work: Path, chrome: str, node: str) -> tuple[list[tuple[str, bool, str]] | None, str]:
     files = after_review()  # 前の版（v1）からの差分と、基準の時点（review-1）からの差分の両方を持つ
+    # 分岐のあるきっかけ（S-002 の I-021）と同じ画面に、遷移の無いボタンを 1 つ置く（#1807——欄を開いたまま押すと閉じる）
+    files["docs/v2/" + DATA + "screen-items.csv"] += "I-029,S-002,操作,9,下書きに保存,ボタン,,,,,,,,F-002\n"
     screens = merged_rows(files, 2, "screens.csv")
     items = merged_rows(files, 2, "screen-items.csv")
     transitions = merged_rows(files, 2, "transitions.csv")
@@ -1309,11 +1320,11 @@ def walk(plugin: Path, sibling: Path, work: Path, chrome: str, node: str) -> tup
     for key, t in transitions.items():
         by_trigger.setdefault((t["遷移元"], t["きっかけ"]), []).append(key)
     (branch_from, branch_trigger), branch_ids = next((k, v) for k, v in by_trigger.items() if len(v) > 1)
-    plan["branch"] = {"screen": branch_from, "trigger": branch_trigger, "ids": branch_ids}
+    plan["branch"] = {"screen": branch_from, "trigger": branch_trigger, "ids": branch_ids, "none": "I-029"}
     single = next(v[0] for (f, _), v in by_trigger.items() if len(v) == 1 and transitions[v[0]]["遷移先"] != f and f == "S-001")
     plan["linkFollow"] = {"from": "S-001", "trigger": transitions[single]["きっかけ"], "to": transitions[single]["遷移先"]}
     plan["split"] = {"screen": "S-001", "next": "S-003"}
-    plan["appView"] = {"screen": "S-002", "hidden": ["header.bar", "#agenda", "#removed", "#explain", "#provenance", ".item-notes", ".pending-note", ".diff-mark"]}
+    plan["appView"] = {"screen": "S-002", "hidden": ["header.bar", "#agenda", "#removed", "#explain", "#provenance", ".screen-head .meta", ".item-notes", ".pending-note", ".diff-mark"]}
     case = ("browser", files, ("since", base_files()), ["--since", "review-1"], 0, "build/mock/v2/index.html", "書いた:")
     result = run_one(plugin, sibling, work, case)
     if result["code"] != 0:
@@ -1445,6 +1456,7 @@ def walk(plugin: Path, sibling: Path, work: Path, chrome: str, node: str) -> tup
     row("分岐の欄を開くと最初の選びにフォーカスが移る（キーボードで次に選べる）", ch["focused"] == plan["branch"]["ids"][0], str(ch["focused"]))
     row("分岐の欄は Escape で閉じ、押したきっかけにフォーカスが戻る", ch["byEscape"], str(ch["byEscape"]))
     row("分岐の欄は 1 つで、押し直しても選びは 1 つ", ch["again"] == 1, str(ch["again"]))
+    row("分岐の欄を開いたまま遷移の無いきっかけを押すと分岐の欄が閉じる", ch["byNone"] is True, str(ch["byNone"]))
     row("分岐の欄は「閉じる」で閉じる", ch["byButton"], str(ch["byButton"]))
     row("分岐の欄はハッシュの書き換え（表に無い画面でも）で閉じる", ch["byHash"], str(ch["byHash"]))
     row("分岐を選ぶと遷移して欄は閉じる", ch["chosen"]["found"] and ch["chosen"]["closed"] and ch["chosen"]["current"] == transitions[plan["branch"]["ids"][0]]["遷移先"],

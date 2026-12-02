@@ -645,15 +645,20 @@ class Checker:
             print("画面の表が無い（requirements/screens/data/ に 3 つの表のどれも無い）——検査するものが無い")
             return 0
         self.profile = self.read_profile(whole)
-        _, explain_problem = self.explain_setting(whole)  # UI モックの見せ方（#1807）——値の誤りは、モックを作る前にここで違反にする
-        if explain_problem:
-            self.report.violations.append(explain_problem)
+        # UI モックの見せ方（#1807）——値の誤りは、モックを作る前にここで違反にする。表の検査を止めないよう、違反に足すのは最後（列にも行にも効かない設定）
+        _, explain_problem = self.explain_setting(whole)
+
+        def finish() -> int:
+            if explain_problem:
+                self.report.violations.append(explain_problem)
+            return self.finish()
+
         external = self.read_external(whole)
         if external is False:
-            return self.finish()
+            return finish()
         design = self.read_design(whole)
         if design is False:
-            return self.finish()
+            return finish()
         if external and design:
             self.check_pairing(external, design)
         extra = PROFILES[self.profile]["columns"] if self.profile in PROFILES else {}
@@ -668,7 +673,7 @@ class Checker:
                 shown = f"決まり（{'・'.join(parts)}を足した）" if parts else "決まり"
                 self.report.violations.append(f"{path}:1: 見出し行が{shown}（{','.join(self.columns[path])}）と違う: {','.join(whole.headers[path])}")
         if self.report.violations:
-            return self.finish()
+            return finish()
 
         self.all_qa = {**whole.qa, **whole.internal}
         self.removed = self.removed_qa(versions)
@@ -695,7 +700,7 @@ class Checker:
         if design:
             self.check_design(design, items)
         self.check_prose(whole, screens)
-        return self.finish()
+        return finish()
 
     # ---- 外部の profile（`references/profiles.md` の「外部の profile」。#1458）
 
