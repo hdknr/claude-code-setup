@@ -319,7 +319,7 @@ def frame_menu(frame: dict, screens, items) -> dict[str, list[str]]:
     def place(entry):
         at, row = entry
         number = (row.get("並び順") or "").strip()
-        return order[(row.get("画面ID") or "").strip()], int(number) if number.isdigit() else float("inf"), at
+        return order[(row.get("画面ID") or "").strip()], int(number) if re.fullmatch(r"[0-9]+", number) else float("inf"), at  # `①` などは int にしない
 
     menu: dict[str, list[str]] = {}
     for group in frame.get(FRAME_KEY, []):
@@ -335,11 +335,16 @@ def frame_menu(frame: dict, screens, items) -> dict[str, list[str]]:
 
 
 def frame_missing(frame: dict, screens, items) -> list[tuple[str, str, str]]:
-    """外枠を描く画面のうち、メニューの項目が無い組 (画面ID, まとまり, 項目名)——検査が警告に出す（#1810。止めない）。"""
+    """外枠を描く画面のうち、メニューの項目が無い組 (画面ID, まとまり, 項目名)——検査が警告に出す（#1810。止めない）。
+    `外枠のまとめ` の組の片方だけが無い画面は数えない——モックは在るほうをその枠に描き、欠けの印を出さない。"""
     menu = frame_menu(frame, screens, items)
     have = {((row.get("画面ID") or "").strip(), (row.get("まとまり") or "").strip(), (row.get("項目名") or "").strip()) for row in items}
+    partner = {}
+    for left, right in frame.get(FRAME_MERGE_KEY, []):
+        partner[left], partner[right] = right, left
     return [(key, group, name) for key in frame_screens(frame, screens) for group, names in menu.items() for name in names
-            if (key, group, name) not in have]
+            if (key, group, name) not in have
+            and not (name in partner and partner[name] in names and (key, group, partner[name]) in have)]
 
 
 def in_release_range(n: int, low: int, high: int | None) -> bool:

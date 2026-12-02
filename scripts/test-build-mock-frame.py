@@ -12,7 +12,7 @@
 **CI で回す部分**（引数なし）が見るもの:
 
 1. **埋め込み**——外枠の設定（メニューの並び・まとめ・下・主ボタン・カード・対応・製品名のどれからも `D-` を外したもの——試料は主ボタンと製品名に置く）がテストの書いた期待のとおりに埋め込まれ、
-   外枠の描き方の JS・CSS が汎用の描き方より前に載り、外を指す読み込みが無く、書くのは出力の 1 ファイル。
+   外枠の描き方の JS・CSS が汎用の描き方（と見本・失敗・描画キットの描き方）の後ろに載り、外を指す読み込みが無く、書くのは出力の 1 ファイル。
 2. **設定を置かない案件**——外枠の JSON・JS・CSS が無い（前と同じバイトは差分テストが見る——計画ファイル `docs/plans/issue-1810.md`）。
 3. **形の誤り**——形ごとの設定で、検査が違反（終了コード 1）を出し、モックが 1 で止まって書かない（同じ `frame_setting` で読む）。
 4. **欠けの警告**——検査が S-003 の受注登録だけを名指し（陽性対照: 欠けない正本では出ない）、外枠の設定を外した同じ正本と終了コードが同じ。
@@ -77,6 +77,8 @@ EXPECTED = {
 MARKS = ('<style id="screen-spec-frame">', "var R = DATA.frame;", "html.view-app #stage .product-note { display: none; }")
 TENANT = ("テナント", "表示", "山田商店", None)
 SAMPLE_TENANT = "鈴木商会"   # S-002 の見本のデータのテナントの値——まとめた部品のラベルになる
+PRODUCT_ROW = "製品の画面,S-010=Grafana（D-S-001）"
+TAB_PRODUCT = "S-005=Kibana"
 LONG_NAME = "外部の製品のダッシュボード（売上と在庫と出荷の推移をまとめて見る画面）"   # 見出しが折り返す長さ——外枠の位置が見出しの長さに依らないこと
 
 
@@ -103,6 +105,7 @@ def project_files(frame: bool = True, missing: bool = True, settings: str | None
         return files
     items, transitions = frame_rows(missing, pressed_only=browser)
     if browser:
+        settings = (settings or "").replace(PRODUCT_ROW, PRODUCT_ROW + "、" + TAB_PRODUCT)   # タブの画面（S-005。根は S-003）も製品の画面
         files["docs/" + TS.SAMPLES + "S-002.csv"] = f"項目,値\nI-12{MENU_ITEMS.index(TENANT) + 1},{SAMPLE_TENANT}\n"
     files["docs/v2/" + DATA + "screens.csv"] += ("S-009,ログイン,form,,担当者,記入中,,入る,ログインする,F-001,,,F-001\n"
                                                  f"S-010,{LONG_NAME},static,,担当者,記入中,,売上を見る,ダッシュボードを見る,F-001,,,F-001\n")
@@ -165,6 +168,19 @@ def check_problems(world, name: str = "check") -> list[str]:
         problems.append(f"欠けの警告が S-003 の受注登録だけでない: {lines}")
     if any("settings.csv" in line and "違反" in line for line in out.splitlines()):
         problems.append(f"正しい設定を違反にした: {[l for l in out.splitlines() if 'settings.csv' in l]}")
+    # 組の片方（テナント）だけが無い画面（S-003）は数えない——モックは在るほう（選び直す）をその枠に描く
+    _, pair_out = run_check(world, world.project(name + "-pair", project_files(browser=True)))
+    pair_lines = sorted(line for line in pair_out.splitlines() if "に外枠" in line)
+    if pair_lines != lines:
+        problems.append(f"組の片方だけが無い画面を欠けに数える: {pair_lines}")
+    # 並び順が `①`（isdigit で真・int で落ちる）でも、検査は違反（1）で、モックは書く（0）——例外で落ちない
+    circled = project_files()
+    circled["docs/v2/" + DATA + "screen-items.csv"] = circled["docs/v2/" + DATA + "screen-items.csv"].replace(f"I-111,S-001,{MENU},10,", f"I-111,S-001,{MENU},①,", 1)
+    repo = world.project(name + "-circled", circled)
+    circled_code, circled_out = run_check(world, repo)
+    made = world.run(repo)
+    if circled_code != 1 or made["code"] != 0:
+        problems.append(f"並び順の ① で落ちる（検査 {circled_code}・モック {made['code']}）: {(circled_out + made['out'])[-300:]}")
     full_code, full_out = run_check(world, world.project(name + "-full", project_files(missing=False)))
     if any("に外枠" in line for line in full_out.splitlines()):
         problems.append("陽性対照: 欠けない正本で欠けの警告が出る")
@@ -293,6 +309,8 @@ MUTATIONS = [
     ("カードの画面も外枠に数える", CHECKER, "not in CHILD_KINDS and key not in card", "not in CHILD_KINDS", "check"),
     ("設定の誤りを違反に足さない", CHECKER, "            self.report.violations.extend(frame_problems)\n", "", "bad"),
     ("外枠の無い指定を見ない", CHECKER, "        if needs and FRAME_KEY not in frame", "        if False and needs and FRAME_KEY not in frame", "bad"),
+    ("組の片方の欠けも警告する", CHECKER, "\n            and not (name in partner and partner[name] in names and (key, group, partner[name]) in have)]", "]", "check"),
+    ("並び順を isdigit で読む", CHECKER, 're.fullmatch(r"[0-9]+", number)', "number.isdigit()", "check"),
     ("組の左右が同じでも通す", CHECKER, " or (key != PRODUCT_KEY and pair[0] == pair[1])", "", "bad"),
 ]
 
@@ -352,6 +370,8 @@ PAGE_PROBE = r"""async function () {
         inHead: !!n.closest('.screen-head'), inFrame: !!n.closest('.frame-layout, .frame-card'),
         afterTitle: !!(n.previousElementSibling && n.previousElementSibling.getAttribute('data-role') === 'screen-name') } : null; })(),
       card: !!(holder() && holder().querySelector(':scope > [data-frame-card]')),
+      tabNote: (() => { const n = stage.querySelector('[data-product-note="S-005"]'); return n ? { text: n.textContent, visible: visible(n),
+        inHead: !!n.closest('.screen-head'), inFrame: !!n.closest('.frame-layout, .frame-card') } : null; })(),
       sampleBox: (() => { const b = stage.querySelector('[data-sample="content"]'); return b ? { inMain: !!b.closest('.frame-main') } : null; })(),
       tenantSlot: (() => { const m = s && s.querySelector('[data-frame-slot="テナント"] [data-item]'); return m ? { text: m.textContent, merged: m.hasAttribute('data-frame-merged') } : null; })(),
     };
@@ -452,7 +472,13 @@ def browser_rows(world, chrome: str, node: str, script: Path | None = None) -> t
             all((sc.get(k) or {}).get("bottom") == ["ログアウト"] and (sc.get(k) or {}).get("bottomBelow") for k in framed),
             {k: [(sc.get(k) or {}).get("bottom"), (sc.get(k) or {}).get("bottomBelow")] for k in framed})
         note = (sc.get("S-010") or {}).get("note") or {}
-        others = [k for k in framed if k != "S-010" and (sc.get(k) or {}).get("note")]
+        others = [k for k in framed if k not in ("S-010", "S-005", "S-003") and (sc.get(k) or {}).get("note")]   # S-003 はタブの S-005 を描きうる
+        tab = (sc.get("S-005") or {}).get("tabNote") or {}
+        if label == "page":
+            row("タブの製品の画面（S-005。根は S-003）の注記は根の画面の見出しに出て、外枠と画面の中身の中には出ない",
+                tab.get("text") == "外部の製品の画面: Kibana" and tab.get("visible") and tab.get("inHead") and not tab.get("inFrame"), tab)
+        else:
+            row("?view=app ではタブの製品の画面の注記も隠れる", tab.get("text") == "外部の製品の画面: Kibana" and tab.get("visible") is False, tab)
         if label == "page":
             row("製品の画面（S-010）には見出しの横（見出しの h1 の直後）に注記が出て、外枠と画面の中身（外枠の右）の中には出ない。ほかの画面には出ない",
                 note.get("text") == "外部の製品の画面: Grafana" and note.get("visible") and note.get("inHead") and not note.get("inFrame")
@@ -505,12 +531,12 @@ BROWSER_MUTATIONS = [
      '"#stage .frame-on > .screen-head { }\\n"', "同じ左上の座標"),
     ("製品の注記を ?view=app で隠さない", '"html.view-app #stage .product-note { display: none; }\\n"', '""', "注記が隠れる"),
     ("主ボタンを塗らない", '"#stage button.mock-button.frame-primary:not(.no-transition):not(.ds-part) { background: var(--accent) !important; color: #fff !important; }\\n"', '""', "主ボタン"),
-    ("製品の注記を中身の中に出す",   # 画面の根の末尾に 1 つだけ足す（外枠の描き方が中身に移す）
-     "      if (own(R.product, id) && !(next && next.hasAttribute(\"data-product-note\"))) {\n"
+    ("製品の注記を見出しの外に出す",   # 画面の根の末尾に 1 つだけ足す（外枠の後ろ）
      "        heads[i].parentNode.insertBefore(el(\"span\", {\"class\": \"product-note\", \"data-product-note\": id}, R.productNote + R.product[id]), next);\n",
-     "      if (own(R.product, id) && !stage.querySelector(\"[data-product-note]\")) {\n"
-     "        (heads[i].closest(\"[data-screen-root]\") || heads[i].parentNode).appendChild(el(\"span\", {\"class\": \"product-note\", \"data-product-note\": id}, R.productNote + R.product[id]));\n",
+     "        var m = heads[i].closest(\"[data-screen-root]\"); if (m && !m.querySelector(\":scope > [data-product-note]\")) m.appendChild(el(\"span\", {\"class\": \"product-note\", \"data-product-note\": id}, R.productNote + R.product[id]));\n",
      "見出しの横"),
+    ("タブの製品の注記を中身の中に出す", "      var top = inner ? inner.closest(\"[data-screen-root]\").querySelector(\":scope > .screen-head\") : null;\n",
+     "      var top = null;\n", "タブの製品の画面"),
     ("選択中を付けない", '    target.setAttribute("aria-current", "page");\n', "", "選択中"),
 ]
 

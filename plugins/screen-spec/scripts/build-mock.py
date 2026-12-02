@@ -1845,7 +1845,7 @@ FRAME_APP = r"""
   function select(node, no, targets) {  // 項目を きっかけ にする遷移の 遷移先 が、いまの画面（と対応で決めた画面）なら選択中
     var hit = (byTrigger[no] || []).some(function (t) { return has(targets, t["遷移先"]); });
     if (!hit) return;
-    var target = clickable(node, no);
+    var target = node.querySelector("[data-trigger=\"" + CSS.escape(no) + "\"]") || clickable(node, no);   // 入力の項目は隣の遷移の印
     target.classList.add("frame-selected");
     target.setAttribute("aria-current", "page");
   }
@@ -1867,6 +1867,11 @@ FRAME_APP = r"""
           if (drawn && it) {  // 押す項目を、見せる項目の値に ▾ を付けたラベルで描く（押すと押す項目の遷移へ）。片方しか無い画面は在るほうをそのまま
             var trig = drawn.querySelector("[data-trigger=\"" + CSS.escape(other["番号"]) + "\"]");   // 入力の項目は隣の印で遷移する
             var target = trig || clickable(drawn, other["番号"]);
+          }
+          if (drawn && it && target.tagName === "INPUT") {  // 遷移の印の無い入力は 1 つの部品にできない——まとめずに 2 項目をそのまま描く
+            var both = nodeOf(holder, it["番号"]);
+            if (both) slot.insertBefore(both, drawn);
+          } else if (drawn && it) {
             if (trig) Array.prototype.slice.call(drawn.querySelectorAll("input[data-item=\"" + CSS.escape(other["番号"]) + "\"]")).forEach(function (n) { n.parentNode.removeChild(n); });
             var shown = nodeOf(holder, it["番号"]);
             var value = shown ? clickable(shown, it["番号"]) : null;   // 見本の値を当てた後なら、その値をラベルにする
@@ -1917,7 +1922,12 @@ FRAME_APP = r"""
     for (var i = 0; i < heads.length; i++) {
       var id = heads[i].getAttribute("data-screen");
       var next = heads[i].nextElementSibling;
-      if (own(R.product, id) && !(next && next.hasAttribute("data-product-note"))) {
+      var inner = heads[i].closest(".frame-main, .frame-card");   // タブの画面の見出しは中身の中——注記は根の画面の見出しの末尾に出す
+      var top = inner ? inner.closest("[data-screen-root]").querySelector(":scope > .screen-head") : null;
+      if (!own(R.product, id)) continue;
+      if (top) {
+        if (!top.querySelector("[data-product-note=\"" + CSS.escape(id) + "\"]")) top.appendChild(el("span", {"class": "product-note", "data-product-note": id}, R.productNote + R.product[id]));
+      } else if (!(next && next.hasAttribute("data-product-note"))) {
         heads[i].parentNode.insertBefore(el("span", {"class": "product-note", "data-product-note": id}, R.productNote + R.product[id]), next);
       }
     }
@@ -1929,13 +1939,14 @@ FRAME_APP = r"""
     }
   }
   function draw() {
-    decorate();
     var holder = stage.querySelector(":scope > [data-screen-root]");
-    if (!holder || holder.hasAttribute("data-frame-done")) return;
-    holder.setAttribute("data-frame-done", "");
-    var root = holder.getAttribute("data-screen-root");
-    if (has(R.card, root)) card(holder);
-    else if (R.menu) frame(holder, root, stage.getAttribute("data-current-screen"));
+    if (holder && !holder.hasAttribute("data-frame-done")) {
+      holder.setAttribute("data-frame-done", "");
+      var root = holder.getAttribute("data-screen-root");
+      if (has(R.card, root)) card(holder);
+      else if (R.menu) frame(holder, root, stage.getAttribute("data-current-screen"));
+    }
+    decorate();   // 並べ替えの後——タブの見出しが中身に入った後で注記の置き場所を決める
   }
   // 汎用の描き方の後ろに置く——見本・失敗・描画キットの描き方（先に作った MutationObserver）が先に走り、外枠はその後の画面を並べ替える
   new MutationObserver(draw).observe(stage, {childList: true, subtree: true});
@@ -1954,6 +1965,7 @@ FRAME_STYLE = ("#stage .frame-on > .screen-head { flex-wrap: nowrap; white-space
                "#stage .frame-slot > .field { grid-template-columns: 1fr; margin: 0; }\n"
                "#stage .frame-slot > .field > .label { display: none; }\n"
                "#stage .frame-selected { background: #dde8f8 !important; border-color: var(--accent) !important; font-weight: bold; }\n"
+               "#stage .frame-slot button.mock-button.frame-selected.frame-primary { background: #dde8f8 !important; color: inherit !important; }\n"
                "#stage .frame-missing { display: block; padding: 2px 8px; border: 1px dashed var(--off); border-radius: 4px; color: var(--off); font-size: 12px; }\n"
                "#stage .frame-card { max-width: 420px; margin: 24px auto; padding: 16px 24px; background: #fff; border: 1px solid var(--line); "
                "border-radius: 8px; box-shadow: 0 2px 12px rgba(0,0,0,.12); }\n"
