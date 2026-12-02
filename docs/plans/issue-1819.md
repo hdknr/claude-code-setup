@@ -63,7 +63,9 @@ CI 定義だけ。`docs/plans/` の追加は main への push で Pages に載�
 
 ## 起票（手順 8）
 
-- この周の起票: 0 件（マージの前に起票の候補を利用者に訊いて確定する）
+- この周の起票: 0 件（起票の 3 条件を満たす候補が無い——CR1 は失敗を示せず、CR2 は受入基準の外の nit で PR コメントの残課題に残した。2026-12-02 にマージの可否と合わせて `AskUserQuestion` で訊いたが応答なし）
+
+手順 8 の焼き戻し: 学びなし。切り分けの層も見たが、ジョブの分け方は CI 定義の話で、親 Issue・まとめの基準・spec-loop の切り分けのどれにも戻し先が無い。
 
 ## 直す線
 
@@ -82,7 +84,11 @@ CI 定義だけ。`docs/plans/` の追加は main への push で Pages に載�
 - `/code-review` 1 パス目（終点 `14da8386`）: **指摘 2 件**（どちらも nit）。B の陽性対照（写しで `needs: check` にすると 11 本が条件つきに出る）を取った
 - 著者の陽性対照: A の集合比較のスクリプトに、写しで `test-handoff.py` を `test-canon-dir.py` に書き換えた `plugins.yml` を当てると NG（重複・集合違い）、本物では OK
 - 採否の表で「直す」は 0 件 → 1 パス目の指摘対応の差分は 0 行（`git diff 14da8386 -- ':(top)' ':(top,exclude)docs/plans/issue-1819.md'` が空・`git status --porcelain` は計画ファイルだけ）→ **2 パス目: 該当なし**・**狭いパス: 該当なし**
-- 次: PR を出し、PR 側の CI で D・E を測る
+- PR #1820。PR 側の CI（plugins.yml の run 46841461108、先端 `8dc3b576`）: 22 ジョブすべて success。`spec-loop-tables` 118 秒・`screen-spec` 273 秒・`design-system` 332 秒（D・E）。
+  最長のジョブは `spec-loop-render` 490 秒・次が `spec-loop-tools` 474 秒。run 全体（最初のジョブの開始から最後の完了まで）は 564 秒（分ける前の run 46814121603 は 890 秒）。
+  `spec-loop-render` だけ開始がほかより約 1 分遅かった（08:28:53。ほかは 08:27:47 前後）——同時実行の上限で待った可能性（CR1）。ジョブの `createdAt` は API が返さず、待ちの原因は確かめていない
+- 外部レビュー: 該当なし（`external-reviews.py` が 3。`.claude/dev-loop.md` に宣言が無い）
+- マージ: 2026-12-02 に `AskUserQuestion` で可否を訊いたが応答なし——**承認待ちで止めた**（マージしていない）
 
 ```dev-loop-gates
 周の base: 6bfe658f2d38d78bbbcfff26df9422f34723dca8
@@ -93,6 +99,8 @@ CI 定義だけ。`docs/plans/` の追加は main への push で Pages に載�
 受入基準: A 満たす
 受入基準: B 満たす
 受入基準: C 満たす
+受入基準: D 満たす
+受入基準: E 満たす
 マージの反映: なし
 ```
 
