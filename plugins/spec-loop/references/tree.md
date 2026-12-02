@@ -1278,7 +1278,7 @@ python3 <spec-loop の base ディレクトリ>/scripts/init-mkdocs.py [<正本�
     **`/` で終わる出どころ（`requirements/screens/` など）は、その下のファイルも当たる**（画面の表 `requirements/screens/data/*.csv` は `review-ui`）。
     **出どころに無いパスの成果物は次に当てる**——drawio のソース（`shared/infra.drawio`・`requirements/er.drawio` など）は書き出し（`.svg`）の項目（`review-system`・`review-data`）、作り直したモック（`build/mock/v<n>/index.html`。画面の表から生成したモックはモックのページに載る）は `review-ui`。
     **それでも当たる項目が無い成果物は、アンカーを添えずに「レビューの目次の項目なし」と書く**——推して当てない。
-    **正本の `docs/review.md` に `review` の印（`<!-- spec-loop: review -->`。フックと同じく、`<!--`・`:`・`-->` の前後の空白は問わない）が無い（ファイルが無い・印を置いていない）なら、アンカーを添えずに「サイトのレビューの目次が無い（`docs/review.md` に `review` の印が無い）」と書く**——無いページを指すアンカーを書かない。
+    **正本の `docs/review.md` に `review` の印（`<!-- spec-loop: review -->`。フックと同じく、`<!--` の後・`:` の後・`-->` の前の空白は問わない（`spec-loop` と `:` の間には置かない））が無い（ファイルが無い・印を置いていない）なら、アンカーを添えずに「サイトのレビューの目次が無い（`docs/review.md` に `review` の印が無い）」と書く**——無いページを指すアンカーを書かない。
     人がレビューする場所はこのサイトで、提案書・仕様書（proposal）は回の終わりには作らない（2 つのサインオフのタグの時点の中身から作る——上の「仕様書」）。
 - **ほかのプラグインのフックを登録する口**（spec-loop 0.99.0。#1098）——ほかのプラグイン（screen-spec など）がページを描き足すときも、
   **どちらのプラグインも `mkdocs.yml` を書き換えない**。フックを正本の `hooks/spec_loop_plugins/<名前>.py` に置けば、spec-loop のフック
