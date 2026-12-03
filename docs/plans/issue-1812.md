@@ -108,10 +108,10 @@ screen-spec を minor で上げる（0.22.0 → 0.23.0。能力の追加）—�
 | 項目 | 書くもの |
 | --- | --- |
 | 旧 | 周の base `ea983fbb3059f34d7bbb68d1b1a593aa9b9c03fa` の木（`git archive` で取り出す） |
-| 新 | （実装を入れたコミット。下の結果の欄に書く） |
+| 新 | `4bedde19`（実装を入れたコミット。計画ファイルと同じコミットに入っている——#1811 と同じ形。`7b1b6169` はテストだけを直し `plugins/` を変えない） |
 | 入力の出どころ | #1811 の周と同じ道具（`test-build-mock.py` の `CASES` のうち git の正本で引数なし・0 で終わる試料・`test-build-mock-failures.py`・`test-build-mock-frame.py` の `project_files()`・見本 3 件・描画キット 1 件）に、`test-build-mock-inputs.py` の `project_files()`（入力の形を持つ案件）を足したもの——どれも遷移の表に列を持たない案件 |
 | 正規化した項目 | 写したプラグインの根の絶対パス・`screen-spec 0.22.0`／`0.23.0` の印 |
-| 結果 | （回した後に書く） |
+| 結果 | 同じ 22 件・違う 0 件（`check-screens.py` の出力と終了コード・`build-mock.py` のモックのバイトと出力。18 件 + 見本と描画キットの 4 件）。陽性対照: 新の側の出すまとまりの描き方を列が無くても埋め込む変異（`--mutate`）で 22 件とも違う。道具と出力は scratchpad の `difftest-1812/`（`difftest.py`・`difftest2.py`・`run.txt`） |
 | 回した場所 | 手元の macOS（リポジトリの外の scratchpad） |
 
 ### 承認済みの変更の一覧
@@ -128,7 +128,7 @@ screen-spec を minor で上げる（0.22.0 → 0.23.0。能力の追加）—�
 - 周の在り処: ブランチ `issue/1812-reveal-after-button`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1812`・起点 `ea983fbb`・base `ea983fbb3059f34d7bbb68d1b1a593aa9b9c03fa`（参照 `origin/main`）
 - 割り目（手順 4）: 割らない（cruise の周）
 - 交絡を潰した手順: 差分テスト（上の「差分テスト」）の陽性対照。ほかに実験なし
-- 再開点: 実装を入れた。check-all と差分テストを回す
+- 再開点: 実装を入れた。差分テストは同じ 22 件（陽性対照で 22 件とも違う）。check-all の 1 回目で 4 本落ちた（init の遷移の見出し行・描き方の並びの変異・件数の行）——`7b1b6169` で直し、2 回目を回す。次は 1 パス目の関門
 
 ## 関門の記録
 
