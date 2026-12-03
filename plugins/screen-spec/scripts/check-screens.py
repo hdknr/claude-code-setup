@@ -52,6 +52,10 @@ usage: python3 check-screens.py <docs ディレクトリ> [--upto <n>] [--spec-l
   外部の profile が `screen-items.csv` に同じ名前の列を足していれば、その列を外部の profile の列と読み、入力の形と選択肢の検査を当てない（#1811 より前の案件の結果を変えない。`init` は止める——`added_columns`）
 - 列を持つ表で、種類 `入力` でない項目の `入力の形`・`選択肢`・語彙（`INPUT_FORMS`）の外の入力の形・入力の形が空（自由に入れる欄）の項目の選択肢・空の選択肢・同じ選択肢・
   入力の形が `ラジオボタン`・`選択` の項目の選択肢に無い `例` を違反にし、入力の形が `ラジオボタン`・`選択` の項目の空の選択肢を 3 にする（印のあるセルは当てない。原本は `references/tables.md` の「入力の形と選択肢（任意の列。#1811）」）
+- 押すと出すまとまり（#1812）: `transitions.csv` の見出し行が core の列（`根拠` まで）の直後に `出すまとまり` を持てば、それも core の列にする（`core_columns`・`OPTIONAL_COLUMNS`）。持たない見出し行は今までどおり。
+  外部の profile が `transitions.csv` に同じ名前の列を足していれば、その列を外部の profile の列と読み、押すと出すまとまりの検査を当てない（`init` は止める——`added_columns`）
+- 列を持つ表で、`出すまとまり` の空の値・同じ値・遷移元と遷移先が違う遷移の値・種類 `ボタン` でない `きっかけ` の遷移の値・遷移元の画面の項目のまとまりでない名前（一覧の中に描く一覧の列のまとまりは数えない）・
+  `きっかけ` のボタンを含むまとまりを違反にする。項目の `画面ID`・`まとまり`・`種類` に未決定のセルがあって在るか決められない名前は警告にする（印のあるセルは当てない。原本は `references/tables.md` の「押すと出すまとまり（任意の列。#1812）」）
 - spec-loop が見つからない・版が範囲の外なら、検査の前に 4 で止める（名指しした spec-loop が spec-loop でなければ、ほかを探さずに止める）
 - ファイルを書かない（Q&A の番号を振らない。spec-loop を読み込むときの `__pycache__` も書かない）
 - 外部の profile（#1458）: `settings.csv` に `外部の profile` の行が無ければ、spec-loop の `external-profile.py` を読み込まず、今までと同じに検査する（spec-loop にそのファイルが無くても）
@@ -115,6 +119,8 @@ usage: python3 check-screens.py <docs ディレクトリ> [--upto <n>] [--spec-l
 | **語彙のセルを `、` で区切ること** | セルの値をそのまま比べる |
 | **選択肢の中の `、`**（`、` を含む選択肢） | 選択肢は `、` で区切るので、`、` を含む値は 2 つの選択肢になる。書き方の決まり（`references/tables.md` の「書き方の共通の決まり」）の区切りと同じ |
 | **既に表を持つ案件に入力の形と選択肢の列を足すこと** | 見出し行は版の間で変えない（#1105。spec-loop の重ね方が止める）。列は表を置く最初の版で入れる（#1811 の確認の Issue） |
+| **既に表を持つ案件に押すと出すまとまりの列を足すこと** | 入力の形と選択肢の列と同じ（#1812） |
+| **出すまとまりを出した後に、隠すボタン・再び隠す振る舞い** | 書けるのは押すと出すことだけ。隠すのはほかの画面に移ったとき（モックの決まり） |
 | **外部の profile が入力の形と選択肢の列に語彙を足すこと** | 語彙の行が名指せる列は core（`COLUMNS`）・profile・外部の profile が足した列で、任意の列の組は数えない（どこにも無い列として 4）。入力の形の語彙はここの `INPUT_FORMS` だけ |
 | **既定の値が、組み込みの profile の列の形（`web-spa` の `パス` が `/` で始まる）に合うか** | 照らすのは語彙と決まった値への在る無しだけ（#1571）。形の規則は語彙ではない |
 | **外部の語彙が、決まった値と重なりつつ決まった値の外の値も持つか・重なりが入口の種別 `top` を欠くか** | 重なる値を書けば列の違反は消える（#1581 で止めるのは重なりが空のときだけ）。入口が無いのは入口の検査が違反にする |
@@ -187,12 +193,16 @@ SCREEN_FIXED = {"種別": SCREEN_KINDS, "ステータス": STATUSES}  # 画面�
 BUTTON = "ボタン"
 INPUT = "入力"
 LIST_COLUMN = "一覧の列"
+LIST = "一覧"  # 行の並ぶ表（一覧の列はこの項目名をまとまりに書き、一覧の中に描く）
 YES_NO = ("はい", "いいえ")
 SEPARATOR = "、"
 # 入力の形と選択肢（#1811）——`screen-items.csv` の任意の列の組。置くなら core の列（`根拠` まで）の直後に 2 つ続けて置く（profile の列・外部の profile の列・`部品` はその後ろ）
 INPUT_COLUMNS = ["入力の形", "選択肢"]
 INPUT_FORM, CHOICES = INPUT_COLUMNS
 INPUT_FORMS = ("ラジオボタン", "選択")  # 入力の形の語彙。空は自由に入れる欄
+# 押すと出すまとまり（#1812）——`transitions.csv` の任意の列。置くなら core の列（`根拠` まで）の直後に置く（profile の列 `種類`・外部の profile の列はその後ろ）
+REVEAL_COLUMN = "出すまとまり"
+OPTIONAL_COLUMNS = {ITEMS: INPUT_COLUMNS, TRANSITIONS: [REVEAL_COLUMN]}  # 表ごとの core の任意の列（置くなら core の列の直後に、この並びで全部）
 WARNING_SIGNS = ("⚠",)  # `⚠️` は `⚠` に異体字の印が付いたもの
 
 # ---- `references/prose.md` の写し
@@ -364,13 +374,15 @@ def in_release_range(n: int, low: int, high: int | None) -> bool:
 
 
 def core_columns(path: str, header: list[str] | None) -> list[str]:
-    """core の列——`screen-items.csv` の見出し行が core の列の直後に `入力の形`・`選択肢` を持てば、それも含める（#1811。任意の列の組）。
+    """core の列——見出し行が core の列の直後に、その表の任意の列（`OPTIONAL_COLUMNS`）を全部この並びで持てば、それも含める。
+    `screen-items.csv` の `入力の形`・`選択肢`（#1811）と、`transitions.csv` の `出すまとまり`（#1812）。
 
     検査（`check`）・`header_accepts`（`add`・モック・MkDocs）が読む。見出し行を渡さなければ（`None`）core の列だけ。
     """
     base = list(COLUMNS[path])
-    if path == ITEMS and header is not None and header[len(base):len(base) + len(INPUT_COLUMNS)] == INPUT_COLUMNS:
-        return base + INPUT_COLUMNS
+    optional = OPTIONAL_COLUMNS.get(path, [])
+    if optional and header is not None and header[len(base):len(base) + len(optional)] == optional:
+        return base + optional
     return base
 
 
@@ -398,22 +410,35 @@ def header_accepts(path: str, header: list[str], profile: str | None, external: 
     return external or not rest
 
 
+def has_reveal_column(header: list[str] | None) -> bool:
+    """`transitions.csv` の見出し行が、押すと出すまとまりの列（#1812）を持つか。"""
+    return len(core_columns(TRANSITIONS, header)) > len(COLUMNS[TRANSITIONS])
+
+
 def input_columns_taken(external: dict[str, list[str]] | None) -> list[str]:
     """外部の profile が `screen-items.csv` に足す列のうち、入力の形と選択肢の列（#1811）と同じ名前のもの。"""
     return [name for name in (external or {}).get(ITEMS, []) if name in INPUT_COLUMNS]
+
+
+def reveal_column_taken(external: dict[str, list[str]] | None) -> list[str]:
+    """外部の profile が `transitions.csv` に足す列のうち、押すと出すまとまりの列（#1812）と同じ名前のもの。"""
+    return [name for name in (external or {}).get(TRANSITIONS, []) if name == REVEAL_COLUMN]
 
 
 def added_columns(external: dict[str, list[str]] | None, design, init: bool = False) -> dict[str, list[str]]:
     """core＋profile の列の後ろに足す列——外部の profile が足す列（宣言の順）と、デザインシステムを名指せば `screen-items.csv` の最後の `部品`。
 
     外部の profile が `screen-items.csv` に `部品` を足していれば、同じ名前の列が 2 つになるので Stop（`check` と `write-screens.py` の `init` が使う）。
-    入力の形と選択肢の列（#1811）と同じ名前を足していれば、`init`（`init=True`。core の任意の列の組を入れるので 2 つになる）だけ Stop。
-    検査は止めず、その案件の見出し行の同じ名前の列を外部の profile の列と読む（`input_columns_taken`。#1811 より前の案件の結果を変えない）。
+    入力の形と選択肢の列（#1811）・押すと出すまとまりの列（#1812）と同じ名前を足していれば、`init`（`init=True`。core の任意の列を入れるので 2 つになる）だけ Stop。
+    検査は止めず、その案件の見出し行の同じ名前の列を外部の profile の列と読む（`input_columns_taken`・`reveal_column_taken`。前の案件の結果を変えない）。
     """
     added = {path: list((external or {}).get(path, [])) for path in TABLES}
     clash = input_columns_taken(external) if init else []
     if clash:  # 入力の形と選択肢（#1811）は core の任意の列——外部の profile が同じ名前を足せば、どちらの列か決まらない
         raise Stop(f"外部の profile が {ITEMS.rsplit('/', 1)[1]} に足す列 {'・'.join(clash)} が、core の任意の列（{'・'.join(INPUT_COLUMNS)}）と重なる")
+    clash = reveal_column_taken(external) if init else []
+    if clash:  # 押すと出すまとまり（#1812）も core の任意の列——同じ形
+        raise Stop(f"外部の profile が {TRANSITIONS.rsplit('/', 1)[1]} に足す列 {REVEAL_COLUMN} が、core の任意の列（{REVEAL_COLUMN}）と重なる")
     if design:
         if COMPONENT_COLUMN in added[ITEMS]:
             raise Stop(f"外部の profile が {ITEMS.rsplit('/', 1)[1]} に列 {COMPONENT_COLUMN} を足していて、{design.label} の列 {COMPONENT_COLUMN} と重なる")
@@ -768,7 +793,9 @@ class Checker:
         added = added_columns(external.columns if external else None, design)
         # 外部の profile が入力の形・選択肢と同じ名前の列を足していれば、その列は外部の profile の列（core の任意の列の組と読まない——#1811 より前と同じ結果）
         self.inputs_taken = bool(external and input_columns_taken(external.columns))
-        self.columns = {path: (list(COLUMNS[path]) if self.inputs_taken else core_columns(path, whole.headers.get(path))) + extra.get(path, []) + added.get(path, [])
+        self.reveal_taken = bool(external and reveal_column_taken(external.columns))  # 押すと出すまとまり（#1812）も同じ形
+        taken = {ITEMS: self.inputs_taken, TRANSITIONS: self.reveal_taken}
+        self.columns = {path: (list(COLUMNS[path]) if taken.get(path) else core_columns(path, whole.headers.get(path))) + extra.get(path, []) + added.get(path, [])
                         for path in TABLES}
         for path in TABLES:
             if path not in whole.headers:
@@ -1434,6 +1461,8 @@ class Checker:
             operation = row.get("操作")
             if operation:
                 self.listed(f"{where} 操作", operation, self.roles, self.design.ROLES, "操作")
+            if not self.reveal_taken:  # 同じ名前の列が外部の profile の列なら当てない
+                self.check_reveal(where, row, items)
         # きっかけが未決定の遷移は、遷移元の画面（遷移元も未決定ならどの画面でも）のボタンを 1 つずつ指しうる。
         # 指しうる数より遷移の無いボタンが多ければ、どれかは確かに遷移が無い（違反）。指しうる数に収まれば決められない（警告）
         open_by_source: dict[str | None, int] = {}
@@ -1455,6 +1484,47 @@ class Checker:
                                                   f"{len(keys) - room} 個は遷移が無い）")
                 else:
                     self.report.violations.append(message)
+
+    def check_reveal(self, where: str, row: dict[str, str], items) -> None:
+        """押すと出すまとまり（#1812。`references/tables.md` の「押すと出すまとまり」）。列の無い表・印のあるセルは `row` に無い（`None`）ので当てない。"""
+        value = row.get(REVEAL_COLUMN)
+        if not value:
+            return
+        groups = [group.strip() for group in value.split(SEPARATOR)]
+        if "" in groups:
+            self.report.violations.append(f"{where} {REVEAL_COLUMN}: 空のまとまりがある（{SEPARATOR} で区切る。{value!r}）")
+        repeated = sorted({group for group in groups if group and groups.count(group) > 1})
+        if repeated:
+            self.report.violations.append(f"{where} {REVEAL_COLUMN}: 同じまとまりが 2 つある（{'・'.join(repeated)}）")
+        source, target = row.get("遷移元"), row.get("遷移先")
+        if source and target and source != target:
+            self.report.violations.append(f"{where} {REVEAL_COLUMN}: 遷移元 {source} と遷移先 {target} が違う遷移には書かない（同じ画面に留まる遷移に書く）")
+        trigger = row.get("きっかけ")
+        button = items.get(trigger) if trigger else None
+        if button is not None and button.get("種類") is not None and button.get("種類") != BUTTON:
+            self.report.violations.append(f"{where} {REVEAL_COLUMN}: きっかけ {trigger} は種類 {button['種類']} の項目（ボタンを押して出すまとまりに書く）")
+        if not source:  # 遷移元が未決定——どの画面のまとまりか決められない
+            return
+        known, unsure = set(), False  # 遷移元の画面のまとまり（一覧の中に描く一覧の列は数えない）・未決定のセルで決められないか
+        lists = {item.get("項目名") for item in items.values() if item.get("画面ID") == source and item.get("種類") == LIST}
+        for key, item in items.items():
+            cell = lambda name: (ITEMS, key, name) in self.undecided_cells
+            if item.get("画面ID") != source:
+                unsure = unsure or cell("画面ID")
+                continue
+            if cell("まとまり") or cell("種類"):
+                unsure = True
+            if item.get("まとまり") and not (item.get("種類") == LIST_COLUMN and item.get("まとまり") in lists):
+                known.add(item["まとまり"])
+        for group in dict.fromkeys(group for group in groups if group):
+            if group not in known:
+                message = f"{where} {REVEAL_COLUMN}: まとまり {group!r} が遷移元 {source} の項目に無い"
+                if unsure:
+                    self.report.warnings.append(f"{message}かもしれない（項目の画面ID・まとまり・種類に未決定のセルがあるので決められない）")
+                else:
+                    self.report.violations.append(message)
+        if button is not None and button.get("画面ID") == source and button.get("まとまり") in groups:
+            self.report.violations.append(f"{where} {REVEAL_COLUMN}: まとまり {button['まとまり']!r} はきっかけのボタン {trigger} を含む（押す前は隠れて押せない）")
 
     def check_reach(self, screens, transitions) -> None:
         if not screens:

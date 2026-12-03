@@ -66,6 +66,7 @@ S_HEAD = "画面ID,画面名,種別,親画面,主たる利用者,ステータス
 I_HEAD = "番号,画面ID,まとまり,並び順,項目名,種類,中身,例,必須,入力チェック,エラーメッセージ,並び替え,絞り込み,根拠\n"
 I_INIT = I_HEAD.replace(",根拠\n", ",根拠,入力の形,選択肢\n")  # init が置く見出し行（入力の形と選択肢の列。#1811）
 T_HEAD = "番号,遷移元,きっかけ,操作,条件,遷移先,結果,根拠\n"
+T_INIT = T_HEAD.replace(",根拠\n", ",根拠,出すまとまり\n")  # init が置く見出し行（押すと出すまとまりの列。#1812）
 SETTINGS = "項目,値\n画面IDの接頭辞,S-\nprofile,未設定\n"
 MARK = "<!-- screen-spec: 表 -->"
 INIT_FILES = [SD + p for p in ("data/screens.csv", "data/screen-items.csv", "data/transitions.csv", "settings.csv", "common.md", "templates/spec.md")]
@@ -148,7 +149,7 @@ DS_V1_ITEMS = "番号,画面ID,まとまり,並び順,項目名,種類,中身,�
 def ds_guide() -> dict[str, dict[str, str]]:
     return {"guide": {"release-v1": DS_FILES}}
 EXT_S_HEAD = S_HEAD.replace(",根拠\n", ",根拠,パス,レイアウト\n")
-EXT_T_HEAD = T_HEAD.replace(",根拠\n", ",根拠,種類,備考\n")
+EXT_T_HEAD = T_INIT.replace(",出すまとまり\n", ",出すまとまり,種類,備考\n")
 BASE_INITIAL = "init の初期値（--profile と --external を省いたとき）: profile web-spa、外部の profile org/guide org v1"
 # 画面の層の行が決まりに合わない基盤の profile（#1582）——#1571（既定が語彙の外）と #1581（ステータスの語彙が決まった値と重ならない）の形
 GUIDE_WIDE = {"guide": {"v1": {**guide()["guide"]["v1"], f"{GUIDE_DIR}/screens/layout.csv": GUIDE_LAYOUT.replace("list,standard\n", "list,wide\n")}}}
@@ -274,7 +275,7 @@ CASES: list[tuple] = [
         (add(path="/orders"), 0, "画面ID: S-001"),
     ], (0, "違反 0 件・必須の欄が空 0 件・未決定 0 件・警告 0 件・起票の候補 0 件"), INIT_FILES + added("S-001")[1:],
      {SD + "data/screens.csv": S_HEAD.replace(",根拠\n", ",根拠,パス\n") + "S-001,受注一覧,top,,担当者,下書き,,受注を探す,一覧と絞り込み,,,S-001.md,業務ルール: 担当者が受注を探す,/orders\n",
-      SD + "data/transitions.csv": T_HEAD.replace(",根拠\n", ",根拠,種類\n"),
+      SD + "data/transitions.csv": T_INIT.replace(",出すまとまり\n", ",出すまとまり,種類\n"),
       SD + "settings.csv": SETTINGS.replace("未設定", "web-spa"), SD + "common.md": "\n## 実現方式: web-spa\n",
       SD + "templates/spec.md": "## 未決の論点", SD + "S-001.md": "\n## 実現方式: web-spa\n"}),
     ("web-spa-add-without-path", {"v1": DIR}, [(["init", "--profile", "web-spa"], 0, ""), (add(), 2, "--path（パス）が要る")], None, INIT_FILES, {}),

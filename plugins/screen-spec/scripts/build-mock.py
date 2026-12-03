@@ -40,6 +40,8 @@ usage: python3 build-mock.py <docs ディレクトリ> [--upto <n>] [--since <�
   失敗を持たない案件のモックは前と同じバイト。
 - **入力の形**（#1811）: 項目の表が入力の形と選択肢の列（`check-screens.py` の `INPUT_COLUMNS`）を持てば列を埋め込み、入力の形が `ラジオボタン` の項目を選択肢のラジオボタンで、
   `選択` の項目を選択肢の選択（`<select>`）で描き、選んだ値を入力の値にする。入力の形を持たない案件のモックは前と同じバイト。
+- **押すと出すまとまり**（#1812）: 遷移の表が押すと出すまとまりの列（`check-screens.py` の `REVEAL_COLUMN`）を持てば列を埋め込み、遷移元と遷移先が同じ遷移の `出すまとまり` が名指すまとまりを
+  そのボタンを押すまで隠し、同じ画面に留まる描き直しの間は出したまま、ほかの画面に移ると（戻っても）また隠す。持たない案件のモックは前と同じバイト。
 - **外枠**（#1810）: `settings.csv` の外枠の行（読み方は `check-screens.py` の `frame_setting`、メニューの並びは `frame_menu`——写さない）を埋め込み、
   `外枠` のまとまりを根の画面の左の外枠（サイドメニュー）に、どの画面でも同じ項目を同じ順に並べ（欠けた項目は印の枠）、いまの画面を行き先にする項目を選択中にする。
   `外枠のまとめ` の 2 項目を 1 つの部品に、`外枠の下` を下に寄せ、`主ボタン` を塗り、`中央のカード` の画面を外枠なしのカードに、`製品の画面` の見出しの横に注記を出す。
@@ -83,6 +85,9 @@ usage: python3 build-mock.py <docs ディレクトリ> [--upto <n>] [--since <�
 - 入力の形（#1811）は種類 `入力` で入力の形が `ラジオボタン`・`選択` の項目だけ（選択肢から空の値と重なりを除き、`D-` を外す。入力の形か選択肢のセルに未決定の印があれば自由に入れる欄のまま）。
   汎用の描き方の入力欄を隠して同じ行にラジオボタンの組（`role="radiogroup"`）か選択を置き、入力欄の値（モックの中で覚えた値・`例`・見本の値）を最初の選びにする（選択肢に無ければ、ラジオボタンはどれも選ばず、選択は `INPUT_PLACEHOLDER` の選び）。
   選ぶと入力欄の値を選んだ値にして `input` の出来事を送る（画面を移って戻っても選んだまま）。入力の形を持たない案件には入力の形の JSON・JS・CSS を足さない（前と同じバイト）
+- 押すと出すまとまり（#1812）は遷移元と遷移先が同じ遷移の `出すまとまり` だけ（空の値と重なりを除き、`D-` を外す。セルに未決定の印があればその遷移は何も隠さない）。
+  名指したまとまり（`fieldset[data-group]`。画面はいちばん近い `data-tab-panel`・`data-dialog`・`data-screen-root`）を印 `data-reveal="hidden"` と `hidden` で隠し、その遷移を通ると `data-reveal="shown"` で出す。
+  ほかの画面に移る（遷移でも、画面の選び・タブ・`#screen=` でも）と出したまとまりを忘れる。持たない案件には JSON・JS を足さない（前と同じバイト）
 - 外枠（#1810）は `settings.csv` の外枠の行を検査と同じ `frame_setting` で読み、決まりに反すれば 1 で止めて書かない。行の無い案件には外枠の JSON・JS・CSS を足さない（前と同じバイト）
 - 外枠を描く画面（根の画面が中央のカードでないとき）では、見出し（`.screen-head`）を上に残して高さを揃え、その下を左の外枠（`nav.frame-side`）と右の中身に分ける。外枠には `frame_menu` の並びの項目名ごとに枠（`data-frame-slot`）を置き、根の画面のその項目（そのまとまりのその名前の最初の項目）を印と注記ごと移し、無ければ印の枠（`data-frame-missing`）を置く。空になった外枠のまとまりの fieldset は外す。`外枠の下` の項目は外枠の下に寄せる
 - 外枠の項目を `きっかけ` にする遷移の `遷移先` が、いまの画面・根の画面・それらの `選択中の対応` の右の画面のどれかなら、その項目に `aria-current="page"` を付ける
@@ -118,6 +123,9 @@ usage: python3 build-mock.py <docs ディレクトリ> [--upto <n>] [--since <�
 | **入力の形の項目を きっかけ にする遷移の「→」と、外枠のまとめの押す項目にした入力** | 「→」は今までどおり入力欄の隣に残る（選んでから押す）。外枠のまとめは入力欄を外すので、選択肢も描かない |
 | **選択肢の値の意味**（選んだ値で画面の中身が変わる） | 選んだ値は入力の値になるだけ。値で変わる振る舞いは遷移の `条件` と分岐の欄で確かめる |
 | **描き方の差し替えの画面の入力の形** | 描き方の差し替えが `ctx.item` で描いた入力欄（汎用の描き方の `input[type=text][data-item]`）には当てるが、描き方が別の要素で描いた入力には当てない |
+| **描き方の差し替えの画面の出すまとまり** | 隠すのは汎用の描き方が描いたまとまりの枠（`fieldset[data-group]`）だけ。描き方の差し替えが枠を描かない画面のまとまりは隠さない |
+| **外枠に移した項目の出すまとまり** | 外枠の描き方が外枠に移した項目は、もとのまとまりの枠の外にあるので隠さない |
+| **説明の欄の遷移の行の出すまとまり** | 説明の欄は汎用の描き方（`APP`）が描く。`APP` を変えると列を持たない案件のバイトが変わるので出さない |
 | **`TMPDIR` が git の作業ツリーの中を指すとき** | 基準の時点を取り出した一時ディレクトリが別の git の作業ツリーの中にあると、spec-loop の重ね方がその index を読む。既定の一時ディレクトリでは起きない |
 """
 
@@ -160,7 +168,7 @@ SHOWN = {
                 "機能", "帳票", "仕様書", "根拠"],
     "items": ["番号", "画面ID", "まとまり", "並び順", "項目名", "種類", "中身", "例", "必須", "入力チェック", "エラーメッセージ",
               "並び替え", "絞り込み", "根拠", "入力の形", "選択肢"],  # 入力の形と選択肢（#1811）は任意の列——列を持つ表の行にだけ入る
-    "transitions": ["番号", "遷移元", "きっかけ", "操作", "条件", "遷移先", "結果", "根拠"],
+    "transitions": ["番号", "遷移元", "きっかけ", "操作", "条件", "遷移先", "結果", "根拠", "出すまとまり"],  # 出すまとまり（#1812）は任意の列——列を持つ表の行にだけ入る
 }
 
 # 埋め込む Q&A の列（共有の層の行だけ。レビュー会の進め方・未回答の注記・未反映の印に使う）
@@ -580,6 +588,30 @@ def inputs_of(items: list[dict[str, str]], checker) -> dict[str, dict[str, objec
     return out
 
 
+def reveals_of(transitions: list[dict[str, str]], checker) -> dict[str, dict[str, list[str]]]:
+    """押すと出すまとまり（#1812）——遷移元と遷移先が同じ遷移の番号 → 出すまとまり（`D-` を外した埋め込む値。空の値と重なりを除いた並び）と、
+    画面 → 押すまで隠すまとまり。セルに未決定の印があれば、その遷移は何も出さない（まとまりは隠さずに描く）。"""
+    by_transition: dict[str, list[str]] = {}
+    by_screen: dict[str, list[str]] = {}
+    for row in transitions:
+        value = row.get(screens_check.REVEAL_COLUMN) or ""
+        source = (row.get("遷移元") or "").strip()
+        if not value.strip() or not source or source != (row.get("遷移先") or "").strip() \
+                or checker.find_markers(screens_check.mask_undecided(value)):
+            continue
+        groups: list[str] = []
+        for group in value.split(screens_check.SEPARATOR):
+            group = group.strip()
+            if group and group not in groups:
+                groups.append(group)
+        if not groups:
+            continue
+        by_transition[row["番号"]] = groups
+        held = by_screen.setdefault(source, [])
+        held.extend(group for group in groups if group not in held)
+    return {"transitions": by_transition, "screens": by_screen} if by_transition else {}
+
+
 def frame_of(checker, whole) -> dict:
     """外枠の設定（#1810）。読み方は検査（`check-screens.py` の `frame_setting`）と同じで、決まりに反すれば Refused（1。黙って外枠なしに落とさない）。"""
     frame, problems = checker.frame_setting(whole)
@@ -895,6 +927,9 @@ def build(docs: Path, upto: int | None, spec_loop: Path, spec_loop_version: str,
     if inputs:
         data["inputs"] = {"radio": screens_check.INPUT_FORMS[0], "select": screens_check.INPUT_FORMS[1], "placeholder": INPUT_PLACEHOLDER,
                           "items": inputs}
+    reveals = reveals_of(data["transitions"], checker)  # 押すと出すまとまり（#1812）——持つ案件だけ埋め込む。持たない案件は前と同じバイト
+    if reveals:
+        data["reveals"] = reveals
     if frame:
         data["frame"] = frame_data(frame, data, sharer)
     return out_dir, render_html(number, data, renderers, kit, closed), warnings
@@ -1910,6 +1945,51 @@ INPUT_STYLE = ("#stage .mock-choices { display: inline-flex; flex-wrap: wrap; ga
                "#stage .mock-choice { display: inline-flex; gap: 4px; align-items: center; }")
 
 
+# 押すと出すまとまり（#1812）。汎用の描き方（`APP`）は変えずに、遷移元と遷移先が同じ遷移の `出すまとまり` の列が名指すまとまり（`fieldset[data-group]`）を、
+# そのボタンを押すまで隠す。押した（`APP` の通った遷移 `history` に入った）まとまりは、同じ画面に留まる描き直しの間は出したまま、ほかの画面に移ると（戻っても）また隠す。
+# まとまりの画面は、いちばん近いタブ（`data-tab-panel`）・ダイアログ（`data-dialog`）・根の画面（`data-screen-root`）で決める。
+# `APP`・入力の形の後ろ・外枠の描き方の前に置き、置いた時点の画面と、`#stage` に足された要素を描くたびに当てる——`APP` を変えないので、持たない案件のモックは前と同じバイトのまま
+REVEAL_APP = r"""
+(function () {
+  "use strict";
+  var DATA = JSON.parse(document.getElementById("screen-spec-data").textContent);
+  var V = DATA.reveals;
+  var stage = document.getElementById("stage");
+  var mock = window.screenSpecMock || {history: []};
+  var seen = 0, last = null, shown = {};  // 読んだ通った遷移の数・出したまとまりの画面・出したまとまり（画面 + "\n" + まとまり）
+  function own(map, key) { return !!map && Object.prototype.hasOwnProperty.call(map, key); }
+  function sync() {
+    var history = mock.history || [];
+    for (; seen < history.length; seen++) {  // 通った遷移を順に——ほかの画面に移ったら出したまとまりを忘れる
+      var t = history[seen];
+      if (t["遷移先"] !== last) { shown = {}; last = t["遷移先"]; }
+      if (t["遷移元"] === t["遷移先"] && own(V.transitions, t["番号"])) {
+        V.transitions[t["番号"]].forEach(function (g) { shown[last + "\n" + g] = true; });
+      }
+    }
+    var now = stage.getAttribute("data-current-screen");
+    if (now !== last) { shown = {}; last = now; }  // 遷移を通らずに移った（画面の選び・タブ・#screen=）
+    var boxes = stage.querySelectorAll("fieldset[data-group]");
+    for (var i = 0; i < boxes.length; i++) {
+      var box = boxes[i];
+      var owner = box.closest("[data-tab-panel], [data-dialog], [data-screen-root]");
+      if (!owner) continue;
+      var id = owner.getAttribute("data-tab-panel") || owner.getAttribute("data-dialog") || owner.getAttribute("data-screen-root");
+      var group = box.getAttribute("data-group");
+      if (!own(V.screens, id) || V.screens[id].indexOf(group) < 0) continue;
+      var open = !!shown[id + "\n" + group];
+      if (box.getAttribute("data-reveal") === (open ? "shown" : "hidden")) continue;
+      box.setAttribute("data-reveal", open ? "shown" : "hidden");
+      box.hidden = !open;
+      box.style.display = open ? "" : "none";  // 汎用の見た目・描画キットの見た目（display）に勝つ
+    }
+  }
+  new MutationObserver(sync).observe(stage, {childList: true, subtree: true, attributes: true, attributeFilter: ["data-current-screen"]});
+  sync();  // 置いた時点の画面
+})();
+"""
+
+
 # 外枠（#1810）。汎用の描き方（`APP`）は変えずに、根の画面を描くたびに、外枠のまとまりの項目を左の外枠（サイドメニュー）に並べ替え、主ボタン・中央のカード・
 # 製品の画面の注記を当てる——`APP` を変えないので、設定を置かない案件のモックは前と同じバイトのまま。`APP` と見本・失敗・描画キットの描き方の後ろに置き（それらが描き終えた画面を並べ替える——見本の中身の箱も外枠の右に入る）、置いた時点の画面と、`#stage` に足された要素を描くたびに当てる
 FRAME_APP = r"""
@@ -2114,6 +2194,8 @@ def render_html(number: int, data: dict, renderers: dict[str, str], kit: Kit | N
     picked = "inputs" in data  # 入力の形を持つ案件（#1811）。持たない案件は前と同じバイト
     input_style = f'\n<style id="screen-spec-inputs">{INPUT_STYLE}</style>' if picked else ""
     input_script = f"<script>{INPUT_APP}</script>\n" if picked else ""
+    revealed = "reveals" in data  # 押すと出すまとまりを持つ案件（#1812）。持たない案件は前と同じバイト
+    reveal_script = f"<script>{REVEAL_APP}</script>\n" if revealed else ""
     framed = "frame" in data  # 外枠の設定を置いた案件（#1810）。置かない案件は前と同じバイト
     frame_style = f'\n<style id="screen-spec-frame">{FRAME_STYLE}</style>' if framed else ""
     frame_script = f"<script>{FRAME_APP}</script>\n" if framed else ""
@@ -2146,7 +2228,7 @@ def render_html(number: int, data: dict, renderers: dict[str, str], kit: Kit | N
 <section id="chooser-panel" aria-label="遷移の分岐" hidden><div class="chooser-head"><strong>{html.escape(CHOOSER_HEADING)}</strong><button type="button" id="chooser-close">閉じる</button></div><div id="chooser-body"></div></section>
 <script type="application/json" id="screen-spec-data">{json_for_script(data)}</script>
 {renderer_script}
-{kit_script}{sample_script}{failure_script}<script>{APP}</script>{input_script}{frame_script}
+{kit_script}{sample_script}{failure_script}<script>{APP}</script>{input_script}{reveal_script}{frame_script}
 </body>
 </html>
 """
