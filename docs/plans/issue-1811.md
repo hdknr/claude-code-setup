@@ -140,6 +140,7 @@ MkDocs の本物の `mkdocs build` でのサイトの節は、`test-screen-spec-
 - 割り目（手順 6 の 2 パス目の前）: 割らない（cruise の周）
 - 狭いパス: 通した——反証 1 件（NF1。記録だけ）。報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/6586cc54-8d9d-43bb-8eeb-402df80d256d/scratchpad/gate-1811-verifier-narrow-20261203T083000Z.md`
 - 残る関門: なし。PR #1833 を作った（CI の `check-plan-scope.py` が `references/profiles.md` を範囲の外と名指した——2 パス目の直しで触ったのに範囲に足していなかった。範囲に足した）
+- 外部レビュー: 該当なし（`.claude/dev-loop.md` に `外部レビュー:` の宣言が無い——`external-reviews.py` が 3）
 - 再開点: PR 側の CI が通るのを見る（マージは親）
 - check-all（2 パス目の指摘対応の後）: 125 本・失敗 0（37 本を回し、88 本はキャッシュ）
 - check-all（指摘対応の後）: 125 本・失敗 0（35 本を回し、90 本はキャッシュ）
