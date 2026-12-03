@@ -664,14 +664,18 @@ def viewers_of(data: dict, checker, whole) -> dict:
             "items": hidden_items, "transitions": hidden_transitions}
 
 
-def viewer_menu(viewers: dict, data: dict) -> dict[str, dict[str, list[str]]]:
-    """見ている利用者（#1813）のロールごとに、外枠（#1810）のメニューから外す項目名（まとまり → 項目名）——そのまとまりのその項目名の項目がどの画面でも隠れるもの。"""
+def viewer_menu(viewers: dict, data: dict, frame: dict) -> dict[str, dict[str, list[str]]]:
+    """見ている利用者（#1813）のロールごとに、外枠（#1810）のメニューから外す項目名（まとまり → 項目名）——外枠を描くどの画面でも、そのまとまりのその項目名の項目が隠れるもの。
+    照らし方はメニューの並び（`frame_menu`）と同じ——外枠を描く画面（`frame_screens`）の項目だけを、`まとまり`・`項目名`・`画面ID` の前後の空白を外して見る。"""
+    drawn = set(screens_check.frame_screens(frame, data["screens"]))
+    trim = lambda item, key: (item.get(key) or "").strip()
     out: dict[str, dict[str, list[str]]] = {}
     for role, hidden in viewers["items"].items():
         drop: dict[str, list[str]] = {}
         for entry in data["frame"].get("menu", []):
             for name in entry["names"]:
-                mine = [item["番号"] for item in data["items"] if item.get("まとまり") == entry["group"] and item.get("項目名") == name]
+                mine = [item["番号"] for item in data["items"] if trim(item, "画面ID") in drawn
+                        and trim(item, "まとまり") == entry["group"] and trim(item, "項目名") == name]
                 if mine and all(no in hidden for no in mine):
                     drop.setdefault(entry["group"], []).append(name)
         if drop:
@@ -999,9 +1003,13 @@ def build(docs: Path, upto: int | None, spec_loop: Path, spec_loop_version: str,
         data["reveals"] = reveals
     if frame:
         data["frame"] = frame_data(frame, data, sharer)
-    viewers = viewers_of(data, checker, whole)  # 見ている利用者（#1813）——隠すものがある案件だけ埋め込む。ほかの案件は前と同じバイト
+    try:
+        viewers = viewers_of(data, checker, whole)  # 見ている利用者（#1813）——隠すものがある案件だけ埋め込む。ほかの案件は前と同じバイト
+    except screens_check.Unreadable as e:  # 読めない権限一覧でモックを止めない（表の検査の結果に依らず作る。検査は前から 2 で止める）
+        viewers = {}
+        warnings.append(f"見ている利用者を切り替えずに作った——{e}")
     if viewers:
-        menu = viewer_menu(viewers, data) if "frame" in data else {}
+        menu = viewer_menu(viewers, data, frame) if "frame" in data else {}
         if menu:
             viewers["menu"] = menu
         data["viewers"] = viewers

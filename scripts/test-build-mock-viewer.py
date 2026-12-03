@@ -161,6 +161,39 @@ def denied_only_problems(result: dict) -> list[str]:
     return problems
 
 
+def unreadable_problems(result: dict) -> list[str]:
+    """権限一覧が UTF-8 で読めない案件——モックは作り（表の検査の結果に依らず作る）、切り替えを載せずに警告する（#1813 の 1 パス目の指摘 1）。"""
+    if result["code"] != 0 or result["page"] is None:
+        return [f"読めない権限一覧でモックを作らない: exit={result['code']}: {result['out'][-300:]}"]
+    found = [mark for mark in ABSENT_MARKS if mark in result["page"]]
+    problems = [f"読めない権限一覧なのに見ている利用者の印がある: {found}"] if found else []
+    if "見ている利用者を切り替えずに作った" not in result["out"]:
+        problems.append(f"読めない権限一覧を警告しない: {result['out'][-300:]}")
+    return problems
+
+
+def menu_problems(module) -> list[str]:
+    """外枠のメニューから外す項目名（`viewer_menu`）の照らし方が、メニューの並び（`frame_menu`）と同じこと——前後の空白を外し、外枠を描く画面の項目だけを数える
+    （#1813 の 1 パス目の指摘 2）。陽性対照: 外枠を描く画面に見える項目が残れば外さない。"""
+    check = module.screens_check
+    frame = {check.FRAME_KEY: ["メニュー"]}
+    screens = [{"画面ID": "S-001", "種別": "list"}, {"画面ID": "S-002", "種別": "dialog"}, {"画面ID": "S-003", "種別": "detail"}]
+    menu = {"menu": [{"group": "メニュー", "names": ["受注登録"]}]}
+    cases = {  # 名前: (項目, 期待)
+        "空白": ([{"番号": "I-1", "画面ID": " S-001", "まとまり": " メニュー", "項目名": "受注登録 "}], {"閲覧者": {"メニュー": ["受注登録"]}}),
+        "ダイアログ": ([{"番号": "I-1", "画面ID": "S-001", "まとまり": "メニュー", "項目名": "受注登録"},
+                     {"番号": "I-2", "画面ID": "S-002", "まとまり": "メニュー", "項目名": "受注登録"}], {"閲覧者": {"メニュー": ["受注登録"]}}),
+        "残る": ([{"番号": "I-1", "画面ID": "S-001", "まとまり": "メニュー", "項目名": "受注登録"},
+                 {"番号": "I-3", "画面ID": "S-003", "まとまり": "メニュー", "項目名": "受注登録"}], {}),
+    }
+    problems = []
+    for name, (items, expected) in cases.items():
+        got = module.viewer_menu({"items": {"閲覧者": ["I-1"]}}, {"screens": screens, "items": items, "frame": menu}, frame)
+        if got != expected:
+            problems.append(f"外枠のメニューから外す項目名（{name}）が期待と違う: {got}（期待 {expected}）")
+    return problems
+
+
 def test_cases(world, script: Path | None = None, only: list[str] | None = None) -> dict[str, list[str]]:
     results: dict[str, list[str]] = {}
 
@@ -177,6 +210,11 @@ def test_cases(world, script: Path | None = None, only: list[str] | None = None)
         results["no-roles"] = absent_problems(world.run(world.project("no-roles", project_files(roles=False)), script), True)
     if want("denied-only"):
         results["denied-only"] = denied_only_problems(world.run(world.project("denied-only", project_files(column=False)), script))
+    if want("unreadable"):
+        raw = {ROLES: ROLES_DENIED.encode("cp932")}
+        results["unreadable"] = unreadable_problems(world.run(world.project("unreadable", project_files(column=False, denied=False), raw), script))
+    if want("menu"):
+        results["menu"] = menu_problems(load(script or SCREEN_SPEC / "scripts" / TARGET, f"bm_viewer_menu_{world.count}_{len(results)}"))
     return results
 
 
@@ -259,6 +297,9 @@ MUTATIONS = [
      "            if False:", "denied-only"),
     ("遷移の一部だけ隠れたボタンも隠す", "and mine and all(no in gone for no in mine):", "and mine and any(no in gone for no in mine):", "good"),
     ("不可でない値も隠す", "row[index].strip() == ROLE_DENIED}", "row[index].strip() != \"\"}", "good"),
+    ("読めない権限一覧でモックを止める", "    except screens_check.Unreadable as e:  # 読めない権限一覧", "    except ZeroDivisionError as e:  # 読めない権限一覧", "unreadable"),
+    ("メニューの照らし方で空白を外さない", 'trim = lambda item, key: (item.get(key) or "").strip()', 'trim = lambda item, key: item.get(key) or ""', "menu"),
+    ("メニューにダイアログの項目も数える", 'if trim(item, "画面ID") in drawn\n', 'if True\n', "menu"),
     ("項目の行に列を埋め込まない", '"入力の形", "選択肢", "出す利用者"],', '"入力の形", "選択肢"],', "good"),
 ]
 CHECK_SCREENS_MUTATIONS = {"不可でない値も隠す"}  # 権限一覧の読み方は check-screens.py の role_matrix にある
@@ -455,7 +496,7 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="build-mock-viewer-test-") as tmp:
         world = TS.World(Path(tmp))
         results = test_cases(world)
-        expected = {"good", "absent", "empty", "no-roles", "denied-only"}
+        expected = {"good", "absent", "empty", "no-roles", "denied-only", "unreadable", "menu"}
         if set(results) != expected:
             failures.append(f"回った試料が {sorted(results)}（期待 {sorted(expected)}）")
         for name, problems in results.items():
