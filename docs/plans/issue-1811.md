@@ -111,10 +111,10 @@ MkDocs の本物の `mkdocs build` でのサイトの節は、`test-screen-spec-
 | 項目 | 書くもの |
 | --- | --- |
 | 旧 | 周の base `179a684d32c5cff00c4007dd59174e5cb0495ca7` の木（`git archive` で取り出す） |
-| 新 | `26c9d586c4e860de091830e684243d50ff47ad52` の `plugins/screen-spec/`（版 0.22.0。spec-loop は両方とも作業ツリーの写し——この周は spec-loop を変えない）。そこから作業ツリーまでの差は計画ファイルだけ |
-| 入力の出どころ | `test-build-mock.py` の `CASES` のうち git の正本で引数なし・0 で終わる試料 14 件（デザインの表・外部の profile・`web-spa`・説明の開閉を含む）と、`test-build-mock-failures.py`・`test-build-mock-frame.py` の `project_files()`（失敗の分岐・外枠）の計 16 件——どれも列を持たない案件。同じ正本に旧と新の `build-mock.py`（CLI）と `check-screens.py` を当て、終了コード・モックのバイト・出力を比べる。MkDocs のフックは同じ `build` を呼ぶ（`test-screen-spec-pages.py` の期待は変えていない） |
+| 新 | `37cfcd1c184f0467753386a0d1aecf29e79d6cf9`（1 パス目の指摘対応の後。前は `26c9d586`）の `plugins/screen-spec/`（版 0.22.0。spec-loop は両方とも作業ツリーの写し——この周は spec-loop を変えない）。そこから作業ツリーまでの差は計画ファイルだけ |
+| 入力の出どころ | （1 パス目の指摘 CR1-3 で足した）見本のデータ 3 件（`test-build-mock-samples.py` の `project_files(GOOD)`・`project_files(all_samples())`・版の `requirements/` に置いた見本）とデザインシステムの描画キットで描く案件 1 件（`test-build-mock-design.py` の `project_files()` と、本物の design-system の `build-outputs.py` で作ったガイド）——道具は `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/6586cc54-8d9d-43bb-8eeb-402df80d256d/scratchpad/difftest/difftest2.py`。加えて `test-build-mock.py` の `CASES` のうち git の正本で引数なし・0 で終わる試料 14 件（デザインの表・外部の profile・`web-spa`・説明の開閉を含む）と、`test-build-mock-failures.py`・`test-build-mock-frame.py` の `project_files()`（失敗の分岐・外枠）の計 16 件——どれも列を持たない案件。同じ正本に旧と新の `build-mock.py`（CLI）と `check-screens.py` を当て、終了コード・モックのバイト・出力を比べる。MkDocs のフックは同じ `build` を呼ぶ（`test-screen-spec-pages.py` の期待は変えていない） |
 | 正規化した項目 | 写したプラグインの根の絶対パス（旧と新で別の一時ディレクトリ）・`screen-spec 0.21.0`／`0.22.0` の印 |
-| 結果 | **16 件とも同じ**（終了コード・モックのバイト・CLI の出力・検査の終了コードと出力）。陽性対照: 新の CSS を入力の形の無い案件にも載せる形に壊すと 16 件とも違う。2026-12-03 に回し直した（新 = `26c9d586`）——16 件とも同じ・陽性対照で 16 件とも違う。道具は `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/6586cc54-8d9d-43bb-8eeb-402df80d256d/scratchpad/difftest/difftest.py`（リポジトリの外。消えうる。陽性対照は `--mutate`） |
+| 結果 | **16 件とも同じ**（終了コード・モックのバイト・CLI の出力・検査の終了コードと出力）。陽性対照: 新の CSS を入力の形の無い案件にも載せる形に壊すと 16 件とも違う。2026-12-03 に新 = `37cfcd1c` で回し直した——`difftest.py` は 16 件とも同じ（陽性対照 `--mutate` で 16 件とも違う）、`difftest2.py` は 4 件とも同じ（`--mutate` で 4 件とも違う）。1 パス目の指摘対応で外枠の描き方に手を入れた形は `frame` の 1 件が違った——外枠の描き方を変えずに入力の形の描き方の側で直した。道具は `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/6586cc54-8d9d-43bb-8eeb-402df80d256d/scratchpad/difftest/difftest.py`（リポジトリの外。消えうる。陽性対照は `--mutate`） |
 | 回した場所 | 手元の macOS（リポジトリの外の scratchpad） |
 
 ### 承認済みの変更の一覧
@@ -131,13 +131,22 @@ MkDocs の本物の `mkdocs build` でのサイトの節は、`test-screen-spec-
 - 割り目（手順 4）: 割らない（cruise の周）
 - 交絡を潰した手順: 差分テスト（上の「差分テスト」）の陽性対照（新の CSS を無条件に載せる形に壊すと 16 件とも違う）。ほかに実験なし
 - 再開（2026-12-03、cruise の子・前の子は週の利用上限で止まった）: check-all を回し直し、`check-plan-scope.py` だけが落ちた（`触る:` の 1 行に複数のパターンを書いており、行の先頭のパターンしか読まれなかった）——1 行 1 パターンに直した（範囲は広げていない）。ほかは 125 本中キャッシュを含めて緑
-- 1 パス目の指摘対応の起点: （関門に渡すときに書く）
-- 関門の報告のファイル: （関門に渡すときに書く）
+- 1 パス目の指摘対応の起点: `b00861eca332ae14bfded34a4568d8cc882f5bd4`（1 パス目の関門に渡した時点の HEAD）
+- 関門の報告のファイル: Verifier 1 パス目 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/6586cc54-8d9d-43bb-8eeb-402df80d256d/scratchpad/gate-1811-verifier-1-20261203T052400Z.md`・/code-review 1 パス目 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/6586cc54-8d9d-43bb-8eeb-402df80d256d/scratchpad/gate-1811-code-review-1-20261203T052400Z.md`
+- Verifier 1 パス目: 通した——反証 1 件（差分テストの承認済みの変更の一覧の確定のコミットに成果物が混ざる。成果物の反証 0 件）
+- /code-review 1 パス目: 通した——指摘 6 件（important 2・nit 4）
+- 1 パス目の指摘対応: 済んだ（`37cfcd1c`。採否の表で直すとした CR1-1・CR1-2・CR1-4 と、差分テストを見本とデザインシステムへ広げた CR1-3）。手順 4 への差し戻し 1 回（この指摘対応）
+- 割り目（手順 6 の 2 パス目の前）: 割らない（cruise の周）
+- 残る関門: 手順 5 の当て直し（Verifier 2 パス目）と /code-review 2 パス目の両方
+- check-all（指摘対応の後）: 125 本・失敗 0（35 本を回し、90 本はキャッシュ）
+- 2 パス目の報告のファイル: Verifier 2 パス目 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/6586cc54-8d9d-43bb-8eeb-402df80d256d/scratchpad/gate-1811-verifier-2-20261203T070000Z.md`・/code-review 2 パス目 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/6586cc54-8d9d-43bb-8eeb-402df80d256d/scratchpad/gate-1811-code-review-2-20261203T070000Z.md`
 
 ## 関門の記録
 
 ```dev-loop-gates
 周の base: 179a684d32c5cff00c4007dd59174e5cb0495ca7
+関門: Verifier 1 b00861eca332ae14bfded34a4568d8cc882f5bd4 反証=1
+関門: /code-review 1 b00861eca332ae14bfded34a4568d8cc882f5bd4 指摘=6
 ```
 
 ## 経験の還元（手順 8）
@@ -154,4 +163,11 @@ MkDocs の本物の `mkdocs build` でのサイトの節は、`test-screen-spec-
 | 仕様の穴 (b) 既にある案件で列を足す道 | 採った: 足さない（spec-loop の見出し行の決まり #1105 を変えない） | 同上 |
 | 仕様の穴 (c) 自由に入れる欄の表し方 | 採った: `入力の形` を空にする（`テキスト` は語彙の外） | 同上 |
 | 選択肢の区切り | 採った: `、`（Issue の「`;` 区切りなど」は例示） | `references/tables.md` の「書き方の共通の決まり」の複数の値の区切りに揃える。穴ではなく内部の決め（上の「周で決める内部の名前」） |
+| V1-1（Verifier 1）差分テストの承認済みの変更の一覧の確定のコミット `26c9d586` に成果物が混ざる | 残課題（実物: `git show --stat 26c9d586` が 21 ファイル。破る受入基準: 無し——A3 は同じバイトの比較で、一覧の確定は受入基準の表に無い） | 下の行の決着のまま。PR コメントに残す |
+| CR1-1（/code-review 1）外枠のまとめの押す項目が入力の形を持つ入力だと、ラジオボタンの組が残って見える | 直した（実物: 本物の Chrome で `radiogroupVisible: true`。破る: A1（外枠の経路で選んだ値が入力の値にならない）） | 入力の形の描き方の側で、対の入力欄が外された選ぶ形を外す。外枠の描き方を変えると外枠の案件のモックが前と違う（差分テストの `frame` が違った）ので変えない。直した後は `radiogroupPresent: false` |
+| CR1-2（/code-review 1）--browser が外枠の経路を踏まない | 直した（破る: A1 の守り方「--browser で選んで見る」の外枠の経路） | --browser に外枠のまとめの試料の行と陽性対照を足した |
+| CR1-3（/code-review 1）差分テストが見本とデザインシステムの経路を当てていない | 直した（実物: `difftest.py` の見本の試料は見本を持たない。破る: A3 の経路の守り方） | `difftest2.py` で見本 3 件・描画キット 1 件を足した（成果物の差分は無し） |
+| CR1-4（/code-review 1）選択で「（選ぶ）」を選び直しても入力の値が前の値のまま | 直した（実物: 本物の Chrome で選び直した後の値が `速い`。破る: A1） | 値の無い選びで入力の値を空にする。--browser に行と陽性対照 |
+| CR1-5（/code-review 1）A2 の `表示`・`一覧` の試料が無い | 残課題（示せない——いまは同じ分岐で違反になる） | PR コメントに残す |
+| CR1-6（/code-review 1）外部の profile で列を持つ表のモックの試料が無い | 残課題（示せない） | PR コメントに残す |
 | 差分テストの承認済みの変更の一覧の確定 | 確かめられない（認める） | 計画ファイルを最初に入れたコミット `26c9d586` が成果物の変更も含む（前の子が計画と実装を同じコミットに入れた）。一覧は `承認済みの変更: なし` で、不在の周なので行を足す者もいない。履歴を書き換えて計画だけのコミットを先に作ることはしない（書き換えは履歴から見えず、確定の確かめを装うことになる） |
