@@ -984,6 +984,58 @@ INPUT_CASES: list[tuple[str, dict, object, list[str], int, str, str]] = [
 ]
 CASES += INPUT_CASES
 
+# ---- 押すと出すまとまり（#1812）——遷移の表の任意の列（core の列の直後）
+TR_HEAD = T_HEAD.replace(",根拠\n", ",根拠,出すまとまり\n")
+I5 = "I-005,S-002,詳細,3,備考,入力,備考の欄,なし,いいえ,,,,,F-002\n"
+I6 = "I-006,S-002,操作,4,詳しく入れる,ボタン,,,,,,,,F-002\n"
+
+
+def reveals(value: str = "詳細", t3: str | None = None, items: str = "") -> dict[str, object]:
+    """押すと出すまとまりの列を持つ遷移の表。S-002 のボタン I-006 の遷移 T-003（S-002 → S-002）が `value` を出す。I-005 はまとまり 詳細 の入力。"""
+    row = t3 if t3 is not None else f"T-003,S-002,I-006,,,S-002,,F-002,{value}\n"
+    return good(I=I_HEAD + I1 + I2 + I3 + I4 + I5 + I6 + items, T=TR_HEAD + T1.replace("\n", ",\n") + T2.replace("\n", ",\n") + row)
+
+
+LIST_ITEMS = ("I-007,S-002,明細,5,明細の一覧,一覧,明細の並び,,,,,,,F-002\n"
+              "I-008,S-002,明細の一覧,6,品名,一覧の列,品の名前,ねじ,,,,いいえ,いいえ,F-002\n")
+REVEAL_CASES: list[tuple[str, dict, object, list[str], int, str, str]] = [
+    # ---- 陰性対照: 列を持つ表も通る（A4）
+    ("reveal-good", reveals(), None, [], 0, "違反 0 件・必須の欄が空 0 件・未決定 0 件・警告 0 件", "違反:"),
+    ("reveal-two-groups", reveals("詳細、 明細 ", items=LIST_ITEMS), None, [], 0, "違反 0 件・必須の欄が空 0 件・未決定 0 件・警告 0 件", "違反:"),
+    ("reveal-column-empty", good(T=TR_HEAD + T1.replace("\n", ",\n") + T2.replace("\n", ",\n")), None, [], 0,
+     "違反 0 件・必須の欄が空 0 件・未決定 0 件・警告 0 件", "違反:"),
+    ("reveal-web-spa", with_files(web_spa(), **{I: I_HEAD + I1 + I2 + I3 + I4 + I5 + I6,
+                                                 T: TR_HEAD.replace(",出すまとまり\n", ",出すまとまり,種類\n") + T1.replace("\n", ",,\n")
+                                                 + T2.replace("\n", ",,同じタブ\n") + "T-003,S-002,I-006,,,S-002,,F-002,詳細,\n"}),
+     None, [], 0, "違反 0 件・必須の欄が空 0 件・未決定 0 件", "違反:"),
+    # ---- 陽性対照: 無いまとまり・ボタン（A2）
+    ("reveal-group-missing", reveals("無いもの"), None, [], 1, "T-003 出すまとまり: まとまり '無いもの' が遷移元 S-002 の項目に無い", ""),
+    ("reveal-group-on-other-screen", reveals("一覧"), None, [], 1, "T-003 出すまとまり: まとまり '一覧' が遷移元 S-002 の項目に無い", ""),
+    ("reveal-list-column-group", reveals("明細の一覧", items=LIST_ITEMS), None, [], 1, "T-003 出すまとまり: まとまり '明細の一覧' が遷移元 S-002 の項目に無い", ""),
+    ("reveal-other-target", reveals(t3="T-003,S-002,I-006,,,S-001,,F-002,詳細\n"), None, [], 1,
+     "T-003 出すまとまり: 遷移元 S-002 と遷移先 S-001 が違う遷移には書かない", ""),
+    ("reveal-trigger-not-button", reveals(t3="T-003,S-002,I-003,,,S-002,,F-002,詳細\nT-004,S-002,I-006,,,S-002,,F-002,\n"), None, [], 1,
+     "T-003 出すまとまり: きっかけ I-003 は種類 入力 の項目", ""),
+    ("reveal-trigger-missing", reveals(t3="T-003,S-002,I-009,,,S-002,,F-002,詳細\nT-004,S-002,I-006,,,S-002,,F-002,\n"), None, [], 1,
+     "T-003 きっかけ: I-009 が項目の表に無い", "T-003 出すまとまり: きっかけ"),
+    ("reveal-includes-trigger", reveals("操作"), None, [], 1, "T-003 出すまとまり: まとまり '操作' はきっかけのボタン I-006 を含む", ""),
+    ("reveal-empty-element", reveals("詳細、"), None, [], 1, "T-003 出すまとまり: 空のまとまりがある", ""),
+    ("reveal-duplicate", reveals("詳細、詳細"), None, [], 1, "T-003 出すまとまり: 同じまとまりが 2 つある（詳細）", ""),
+    # ---- 未決定
+    ("reveal-undecided", reveals("未定（Q-R-002）"), None, [], 3, "未決定 1 件", "違反:"),
+    ("reveal-group-undecided", with_files(reveals("詳細"), **{I: I_HEAD + I1 + I2 + I3 + I4 + I5.replace(",詳細,", ",未定（Q-R-002）,") + I6}), None, [], 3,
+     "T-003 出すまとまり: まとまり '詳細' が遷移元 S-002 の項目に無いかもしれない", "違反:"),
+    # ---- 見出し行: 置き場所（core の列の直後。profile の列の前）
+    ("reveal-column-after-type", with_files(web_spa(), **{T: TW_HEAD.replace(",種類\n", ",種類,出すまとまり\n") + T1.replace("\n", ",,\n")
+                                                          + T2.replace("\n", ",同じタブ,\n")}),
+     None, [], 1, "transitions.csv:1: 見出し行が決まり", ""),
+    # 外部の profile が同じ名前の列を足す——その列は外部の profile の列で、押すと出すまとまりの検査を当てない（無いまとまりを書いても 0）
+    ("reveal-ext-adds-column", ext(T=TW_HEAD.replace(",種類\n", ",種類,出すまとまり\n") + WT1.replace("\n", ",\n") + WT2.replace("\n", ",無いもの\n")),
+     prof({"v1": guide(rows=L_ROWS + "C-5,出すまとまりの列,,列,transitions.csv,出すまとまり,,\n")}), [], 0,
+     "違反 0 件・必須の欄が空 0 件・未決定 0 件", "違反:"),
+]
+CASES += REVEAL_CASES
+
 
 failures: list[str] = []
 
@@ -1350,10 +1402,30 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("同じ選択肢を見ない", "        if doubled:", "        if False:", "input-choices-duplicate"),
     ("選択肢に無い例を見ない", "        if picks and example and example not in values:", "        if False:", "input-example-not-choice"),
     ("入力の形と選択肢を検査しない", "            self.check_input_form(where, kind, row)\n", "", "input-form-outside"),
-    ("任意の列の組を受けない", "    if path == ITEMS and header is not None and header[len(base):len(base) + len(INPUT_COLUMNS)] == INPUT_COLUMNS:",
+    ("任意の列の組を受けない", "    if optional and header is not None and header[len(base):len(base) + len(optional)] == optional:",
      "    if False:", "input-radio"),
-    ("外部の profile の入力の形の列を core の組と読む", "(list(COLUMNS[path]) if self.inputs_taken else core_columns(path, whole.headers.get(path)))",
+    ("外部の profile の入力の形の列を core の組と読む", "(list(COLUMNS[path]) if taken.get(path) else core_columns(path, whole.headers.get(path)))",
      "core_columns(path, whole.headers.get(path))", "input-ext-adds-form"),
+    # 押すと出すまとまり（#1812）
+    ("遷移の任意の列を受けない", "OPTIONAL_COLUMNS = {ITEMS: INPUT_COLUMNS, TRANSITIONS: [REVEAL_COLUMN]}", "OPTIONAL_COLUMNS = {ITEMS: INPUT_COLUMNS}", "reveal-good"),
+    ("押すと出すまとまりを検査しない", "                self.check_reveal(where, row, items)\n", "                pass\n", "reveal-group-missing"),
+    ("外部の profile の出すまとまりの列にも検査を当てる", "            if not self.reveal_taken:  # 同じ名前の列", "            if True:  # 同じ名前の列", "reveal-ext-adds-column"),
+    ("外部の profile の出すまとまりの列を外部の列と読まない", "        self.reveal_taken = bool(external and reveal_column_taken(external.columns))",
+     "        self.reveal_taken = False", "reveal-ext-adds-column"),
+    ("空のまとまりを見ない", "        if \"\" in groups:", "        if False:", "reveal-empty-element"),
+    ("同じまとまりを見ない", "        repeated = sorted({group for group in groups if group and groups.count(group) > 1})",
+     "        repeated = []", "reveal-duplicate"),
+    ("遷移元と遷移先が違う遷移を見ない", "        if source and target and source != target:", "        if False:", "reveal-other-target"),
+    ("ボタンでないきっかけを見ない", "        if button is not None and button.get(\"種類\") is not None and button.get(\"種類\") != BUTTON:", "        if False:", "reveal-trigger-not-button"),
+    ("一覧の列のまとまりも数える", " and not (item.get(\"種類\") == LIST_COLUMN and item.get(\"まとまり\") in lists)", "", "reveal-list-column-group"),
+    ("ほかの画面のまとまりも数える", "            if item.get(\"画面ID\") != source:\n                unsure = unsure or cell(\"画面ID\")\n                continue\n",
+     "            if item.get(\"画面ID\") != source:\n                unsure = unsure or cell(\"画面ID\")\n", "reveal-group-on-other-screen"),
+    ("無いまとまりを違反にしない", "                    self.report.violations.append(message)\n        if button is not None and button.get(\"画面ID\") == source",
+     "                    pass\n        if button is not None and button.get(\"画面ID\") == source", "reveal-group-missing"),
+    ("未決定で決められないまとまりも違反にする", "            if cell(\"まとまり\") or cell(\"種類\"):\n                unsure = True",
+     "            if False:\n                unsure = True", "reveal-group-undecided"),
+    ("きっかけのボタンを含むまとまりを見ない", "        if button is not None and button.get(\"画面ID\") == source and button.get(\"まとまり\") in groups:",
+     "        if False:", "reveal-includes-trigger"),
     ("外部の profile の入力の形の列にも入力の形の検査を当てる", "            if not self.inputs_taken:  # 同じ名前の列", "            if True:  # 同じ名前の列", "input-ext-adds-form"),
     ("外部の profile の入力の形の列で検査も止める", "    clash = input_columns_taken(external) if init else []", "    clash = input_columns_taken(external)", "input-ext-adds-form"),
     ("ボタンのエラーメッセージを違反にする", '                    if name == "エラーメッセージ" and kind == BUTTON:\n', "                    if False:\n", "error-message-on-button"),
@@ -1777,6 +1849,12 @@ def reference_mismatches(module, tables: str, prose: str, boundary: str) -> list
         same("入力の形の語彙", list(module.INPUT_FORMS), ticked(input_rows.get(module.INPUT_FORM, ["", ""])[1])[1:])
     else:
         problems.append(f"{heading} が無い")
+    heading = "### 押すと出すまとまり（任意の列。#1812）"
+    if heading in tables:
+        same("押すと出すまとまりの列", [module.REVEAL_COLUMN], [ticked(r[0])[0] for r in rows_of(section(tables, heading))])
+        same("遷移の任意の列", module.OPTIONAL_COLUMNS[module.TRANSITIONS], [module.REVEAL_COLUMN])
+    else:
+        problems.append(f"{heading} が無い")
     explain = re.search(r"^\| `([^`]+)` \| [^|]*`([^`]+)` か `([^`]+)`（案件に 1 つまで", settings, flags=re.MULTILINE)
     same("設定の説明の既定", explain.groups() if explain else None, (module.EXPLAIN_KEY, *module.EXPLAIN_VALUES))
     return problems
@@ -1786,6 +1864,8 @@ REFERENCE_MUTATIONS = [
     ("入力の形の語彙を増やす", "tables", "`ラジオボタン`・`選択` のどれか。ほかの種類では空", "`ラジオボタン`・`選択`・`チェックボックス` のどれか。ほかの種類では空"),
     ("任意の列の名前を変える", "tables", "| `選択肢` | 入力の形が", "| `選べる値` | 入力の形が"),
     ("任意の列の小見出しを消す", "tables", "### 入力の形と選択肢（任意の列。#1811）", "### 入力の形と選択肢"),
+    ("出すまとまりの列の名前を変える", "tables", "| `出すまとまり` | 遷移元と遷移先が", "| `出すもの` | 遷移元と遷移先が"),
+    ("出すまとまりの小見出しを消す", "tables", "### 押すと出すまとまり（任意の列。#1812）", "### 押すと出すまとまり"),
     ("画面の列の名前を変える", "tables", "| `ステータス` | `下書き`・`記入中` のどちらか | いいえ |", "| `状態` | `下書き`・`記入中` のどちらか | いいえ |"),
     ("画面の列を空でよいにする", "tables", "| `主たる利用者` | 主に使う人（ロール） | いいえ |", "| `主たる利用者` | 主に使う人（ロール） | はい |"),
     ("ステータスを増やす", "tables", "`下書き`・`記入中` のどちらか", "`下書き`・`記入中`・`確定` のどれか"),

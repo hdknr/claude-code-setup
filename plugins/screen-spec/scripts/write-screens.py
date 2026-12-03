@@ -55,7 +55,7 @@ spec-loop の決まりは spec-loop のスクリプトを読み込む——版�
   profile が `未設定` なら `--path` を受けない（2）。設定の `profile` がこのプラグインの profile でも `未設定` でもなければ書かない（3）
 - `init` は、profile を選べば表の見出し行を決まりの列＋profile の列にし、共通仕様と案件の雛形の末尾に profile の節の雛形を足す。
   `add` は、案件の雛形が無くこのプラグインの雛形を使うときも、profile の節の雛形を足す
-- `init` は `screen-items.csv` の見出し行の core の列の直後に入力の形と選択肢の列（`check-screens.py` の `INPUT_COLUMNS`。#1811）を入れる。`add` は列を持つ見出し行と持たない見出し行の両方を受ける（`header_accepts`）
+- `init` は `screen-items.csv` の見出し行の core の列の直後に入力の形と選択肢の列（`check-screens.py` の `INPUT_COLUMNS`。#1811）を、`transitions.csv` の見出し行の core の列の直後に押すと出すまとまりの列（`REVEAL_COLUMN`。#1812）を入れる。`add` は列を持つ見出し行と持たない見出し行の両方を受ける（`header_accepts`）
 - `add` の仕様書は、重ねた全体に案件の雛形（`templates/spec.md`）があればそれを、無ければこのプラグインの雛形を使う
 - 書く前に全部を決め、決まらなければ 1 つも書かない（引数・状態・重ね合わせ・spec-loop の版・表の見出し行・置き場所の形・UTF-8 にできない値）。
   1 つのファイルは一時のファイルに書いてから置き換える（書いている途中で止まっても、前の中身を空にしない）
@@ -300,8 +300,9 @@ def profiles() -> list[str]:
 
 
 def columns(path: str, profile: str) -> list[str]:
-    """`init` が置く新しい表の見出し行——決まりの列（`screen-items.csv` は入力の形と選択肢の列も。#1811）＋profile の列（`未設定` なら profile の列は無し）。"""
-    core = checks.COLUMNS[path] + (checks.INPUT_COLUMNS if path == checks.ITEMS else [])
+    """`init` が置く新しい表の見出し行——決まりの列（`screen-items.csv` は入力の形と選択肢の列も。#1811。`transitions.csv` は押すと出すまとまりの列も。#1812）
+    ＋profile の列（`未設定` なら profile の列は無し）。"""
+    core = checks.COLUMNS[path] + checks.OPTIONAL_COLUMNS.get(path, [])
     return core + checks.PROFILES.get(profile, {}).get("columns", {}).get(path, [])
 
 
