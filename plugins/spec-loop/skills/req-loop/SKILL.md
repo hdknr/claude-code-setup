@@ -5,8 +5,8 @@ description: "要求確定のループを 1 周（= レビュー会 1 回分）�
 
 # req-loop スキル
 
-<!-- skill-version: 0.151.0 -->
-> **このスキルの版: 0.151.0**（プラグイン `spec-loop`）。
+<!-- skill-version: 0.152.0 -->
+> **このスキルの版: 0.152.0**（プラグイン `spec-loop`）。
 > 手元で読まれている版がリポジトリの最新より古いなら、
 > `/plugin marketplace update` → `/plugin update spec-loop@claude-code-setup` の順に実行し、
 > Claude Code を再起動する（[#63](https://github.com/hdknr/claude-code-setup/issues/63)）。
@@ -414,3 +414,5 @@ python3 <このスキルの base ディレクトリ>/../../scripts/qa-to-pptx.py
   **この会話で番号ごとに答えてもらう**（その場合は転記だけして、反映は次の実行で行う）か、
   **会で出た回答と指摘を会の記録（`reviews/<会の日付>/notes.csv`。列は `../../references/tree.md` の「レビュー会の記録」）に書いてもらう**（次の実行の手順 1 で候補として読み、確かめてから書く）
 - 次の実行の始め方: レビュー会のあとで `/spec-loop:req-loop` を呼び直す（別のセッションでよい）
+- **モックレビューが確かめ中なら**（`python3 <このスキルの base ディレクトリ>/../../scripts/mock-review.py status <正本の根>` が 3。#1808）、そのことを伝え、
+  **仕様レビュー（`/spec-loop:spec-review`）と scaffold を勧めない**——続けるなら `/spec-loop:mock-review` を呼び直すよう伝える（`../../references/tree.md` の「モックレビューの記録」）

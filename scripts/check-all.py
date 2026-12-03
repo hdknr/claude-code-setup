@@ -308,6 +308,7 @@ TESTS: list[str] = [
     "test-intake-code.py",
     "test-external-profile.py",
     "test-review-meeting.py",
+    "test-mock-review.py",
     "test-parent-checklist.py",
     "test-green-list.py",
     "test-scaffold-estimate.py",
