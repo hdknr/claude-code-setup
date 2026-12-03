@@ -328,6 +328,10 @@ CASES: list[tuple] = [
      (0, "違反 0 件・必須の欄が空 0 件・未決定 0 件"), INIT_FILES, {SD + "settings.csv": EXT_SETTINGS, SD + "data/screens.csv": EXT_S_HEAD}, guide()),
     ("explicit-external-bad-form", {"v1": DIR}, [(["init", "--profile", "web-spa", "--external", "org"], 2, "--external 'org' は")], None, [], {}),
     ("explicit-external-on-unset", {"v1": DIR}, [(["init", "--external", "org/guide org v1"], 4, "重ねる組み込みの profile が無い")], None, [], {}, guide()),
+    # #1811: 外部の profile が screen-items.csv に入力の形・選択肢と同じ名前の列を足していれば、init は書く前に 4 で止める（任意の列の組と 2 つになる）。検査は止めない（test-check-screens.py の input-ext-adds-form）
+    ("explicit-external-adds-input-column", {"v1": DIR}, [(["init", "--profile", "web-spa", "--external", "org/guide org v1"], 4,
+     "外部の profile が screen-items.csv に足す列 選択肢 が、core の任意の列（入力の形・選択肢）と重なる")], None, [], {},
+     {"guide": {"v1": {**guide()["guide"]["v1"], f"{GUIDE_DIR}/screens/layout.csv": GUIDE_LAYOUT + "C-1,選択肢の列,docs/guide.md#画面,列,screen-items.csv,選択肢,,\n"}}}),
     # #1571: 既定がその列の語彙に無い画面の層は、init も書く前に 4 で止める（check-screens.py の load_external を共有する）
     ("explicit-external-default-outside-vocab", {"v1": DIR}, [(["init", "--profile", "web-spa", "--external", "org/guide org v1"], 4,
      "種別 list の列 レイアウト の既定 'wide' が")], None, [], {}, GUIDE_WIDE),
@@ -879,10 +883,10 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("デザインシステムの行を書かない", "    settings += [[DESIGN_KEY, \" \".join(design_setting)]] if design_setting else []\n", "", "ds-init-add-check"),
     ("デザインシステムを読まずに書く", "design = checker.load_design(*design_setting) if design_setting else None",
      "design = checks.Design(*design_setting, \"\") if design_setting else None", "ds-init-unreadable"),
-    ("デザインシステムの部品の列を足さない", "added = checks.added_columns(checker.load_external(*external).columns if external else None, design)",
-     "added = checks.added_columns(checker.load_external(*external).columns if external else None, None)", "ds-init-add-check"),
-    ("外部の profile の足す列を読まない（デザインシステムのとき）", "added = checks.added_columns(checker.load_external(*external).columns if external else None, design)",
-     "added = checks.added_columns(None, design)", "ds-init-with-external"),
+    ("デザインシステムの部品の列を足さない", "added = checks.added_columns(checker.load_external(*external).columns if external else None, design, init=True)",
+     "added = checks.added_columns(checker.load_external(*external).columns if external else None, None, init=True)", "ds-init-add-check"),
+    ("外部の profile の足す列を読まない（デザインシステムのとき）", "added = checks.added_columns(checker.load_external(*external).columns if external else None, design, init=True)",
+     "added = checks.added_columns(None, design, init=True)", "ds-init-with-external"),
     ("最大の番号の次でなく最大を採る", "max(numbers, default=0) + 1", "max(numbers, default=0)", "numbering-v2-removed"),
     ("項目と遷移の表の鍵を数えない", "            for path in checks.TABLES:\n                file = root / path",
      "            for path in checks.TABLES[:1]:\n                file = root / path", "numbering-avoids-item-keys"),
@@ -933,7 +937,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("基盤の profile の重ねる先を profile にしない", "    return row.base, (repo, name, tag), f\"画面は",
      "    return UNSET, (repo, name, tag), f\"画面は", "base-names-screen"),
     ("外部の profile を settings.csv に書かない", "+ ([[EXTERNAL_KEY, \" \".join(external)]] if external else [])", "", "base-names-screen"),
-    ("外部の profile の足す列を見出し行に入れない", "checker.load_external(*external).columns if external else None, design)", "None, design)", "base-names-screen"),
+    ("外部の profile の足す列を見出し行に入れない", "checker.load_external(*external).columns if external else None, design, init=True)", "None, design, init=True)", "base-names-screen"),
     ("足す列を transitions.csv に入れない", "files = {path: table(columns(path, profile) + added.get(path, []), []) for path in checks.TABLES}",
      "files = {path: table(columns(path, profile) + (added.get(path, []) if path == checks.SCREENS else []), []) for path in checks.TABLES}", "base-names-screen"),
     ("hint が初期値を出さない", "        print(f\"init の初期値（--profile と --external を省いたとき）", "        print(f\"init の初期値（--profile を省いたとき）", "base-names-screen"),
@@ -991,6 +995,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
 
 # `check-screens.py`（write-screens.py が読み込む検査）を壊す変異（#1582）——層の行の決まりと読めないのを分ける `LayerRule` は向こうに在る
 CHECK_MUTATIONS: list[tuple[str, str, str, str]] = [
+    ("init で入力の形の列との重なりを見ない（#1811）", "    if clash:  # 入力の形と選択肢", "    if False:  # 入力の形と選択肢", "explicit-external-adds-input-column"),
     ("層の行の決まりを LayerRule にしない", "        except Stop as e:  # 行の決まり（#1582）——読めないのと分けて名指す\n            raise LayerRule(str(e)) from None",
      "        except Stop as e:  # 行の決まり（#1582）——読めないのと分けて名指す\n            raise", "base-layer-default-outside-vocab"),
     ("層のファイルの中身の欠陥を LayerRule にしない", "        except getattr(ext, \"ProfileContent\", getattr(ext, \"LayerContent\", ())) as e:", "        except ZeroDivisionError as e:", "base-layer-dup-id"),

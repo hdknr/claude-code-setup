@@ -54,7 +54,7 @@ Issue の「決めていないこと」の 2 つと、そこから出た既存�
 
 - **(a) core の列か profile の列か**——**推奨（採った値）: core の任意の列の組**。`screen-items.csv` の core の列（`根拠` まで）の直後に `入力の形`・`選択肢` を 2 つ続けて置いてもよい（置かなくてもよい）。
   profile（`web-spa`）の列・外部の profile が足す列・`部品` はその後ろ。理由: 選択肢は利用者に見える値で、実現方式（profile）に依らない。profile の列にすると profile `未設定` の案件で使えない。
-  外部の profile が `screen-items.csv` に同じ名前の列を足していれば 4（`部品` と同じ扱い）。
+  外部の profile が `screen-items.csv` に同じ名前の列を足していれば、`init` だけ 4（組を入れると 2 つになる）。検査はその列を外部の profile の列と読み、入力の形と選択肢の検査を当てない（#1811 より前の案件の結果を変えない。/code-review 2 パス目の CR2-1 で `部品` と同じ扱い——検査でも 4——から改めた）。
 - **(b) 既にある案件で列を足す道**——**推奨（採った値）: 足さない（spec-loop の決まりを変えない）**。列は表を置く最初の版で入れる（`init` が新しい見出し行に入れる）。
   既に表を持つ案件は列の無い見出し行のまま今までどおり通り、入力の形は描けない（列を足す道は、spec-loop の見出し行の決まりを「後ろに任意の列を足す」まで緩める別の Issue）。
 - **(c) 自由に入れる欄の表し方**——**推奨（採った値）: `入力の形` を空にする**。語彙は `ラジオボタン`・`選択` の 2 つだけ。`テキスト` は語彙の外（違反）。理由: 列を持つ案件でも大半の入力の項目は自由に入れる欄で、空を既定にすれば書く量が増えない。
@@ -97,7 +97,7 @@ screen-spec を minor で上げる（0.21.0 → 0.22.0。能力の追加）—�
 | A8 | 版が 3 種類で 0.22.0・指し先が実在する・新しいテストが `check-all.py` と CI に登録されている | `check-plugin-versions.py`・`check-version-bump.py`・`check-skill-pointers.py`・`test-check-all.py` | `check-all.py` |
 | X1 | 必須の掛け算: 受入基準を Verifier と `/code-review` の両方 × 1・2 パス目に渡す | — | 再開点で記録 |
 
-**証明できないもの（未証明）**: Chrome のほかのブラウザでの見え方。デザインシステムで描く案件の入力の形の振る舞いは、描画キットの描き方が `data-item` の要素だけに見た目を当てること（読んで確かめる）と CI の試料まで——ブラウザで踏まない。
+**証明できないもの（未証明）**: Chrome のほかのブラウザでの見え方。デザインシステムで描く案件の入力の形の振る舞いは、CI の試料まで——**道具（Chrome）は在るので未証明ではなく「測れるが測っていない」**。読んだ限りでは、描画キットの部品の印と見た目は隠した入力欄にだけ当たり、見える選ぶ形は汎用の見た目のまま（/code-review 2 パス目の CR2-2。残課題）。
 MkDocs の本物の `mkdocs build` でのサイトの節は、`test-screen-spec-pages.py` の偽の `File` で呼ぶところまで。
 
 **生成物**: モックは commit しない生成物。`SKILL.md` の測定値（設計 §8.2）は dev-loop の `SKILL.md` だけを測るので動かない——`skill-metrics.py --check` で確かめる。図の書き出しは無し。
@@ -114,7 +114,7 @@ MkDocs の本物の `mkdocs build` でのサイトの節は、`test-screen-spec-
 | 新 | `37cfcd1c184f0467753386a0d1aecf29e79d6cf9`（1 パス目の指摘対応の後。前は `26c9d586`）の `plugins/screen-spec/`（版 0.22.0。spec-loop は両方とも作業ツリーの写し——この周は spec-loop を変えない）。そこから作業ツリーまでの差は計画ファイルだけ |
 | 入力の出どころ | （1 パス目の指摘 CR1-3 で足した）見本のデータ 3 件（`test-build-mock-samples.py` の `project_files(GOOD)`・`project_files(all_samples())`・版の `requirements/` に置いた見本）とデザインシステムの描画キットで描く案件 1 件（`test-build-mock-design.py` の `project_files()` と、本物の design-system の `build-outputs.py` で作ったガイド）——道具は `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/6586cc54-8d9d-43bb-8eeb-402df80d256d/scratchpad/difftest/difftest2.py`。加えて `test-build-mock.py` の `CASES` のうち git の正本で引数なし・0 で終わる試料 14 件（デザインの表・外部の profile・`web-spa`・説明の開閉を含む）と、`test-build-mock-failures.py`・`test-build-mock-frame.py` の `project_files()`（失敗の分岐・外枠）の計 16 件——どれも列を持たない案件。同じ正本に旧と新の `build-mock.py`（CLI）と `check-screens.py` を当て、終了コード・モックのバイト・出力を比べる。MkDocs のフックは同じ `build` を呼ぶ（`test-screen-spec-pages.py` の期待は変えていない） |
 | 正規化した項目 | 写したプラグインの根の絶対パス（旧と新で別の一時ディレクトリ）・`screen-spec 0.21.0`／`0.22.0` の印 |
-| 結果 | **16 件とも同じ**（終了コード・モックのバイト・CLI の出力・検査の終了コードと出力）。陽性対照: 新の CSS を入力の形の無い案件にも載せる形に壊すと 16 件とも違う。2026-12-03 に新 = `37cfcd1c` で回し直した——`difftest.py` は 16 件とも同じ（陽性対照 `--mutate` で 16 件とも違う）、`difftest2.py` は 4 件とも同じ（`--mutate` で 4 件とも違う）。1 パス目の指摘対応で外枠の描き方に手を入れた形は `frame` の 1 件が違った——外枠の描き方を変えずに入力の形の描き方の側で直した。道具は `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/6586cc54-8d9d-43bb-8eeb-402df80d256d/scratchpad/difftest/difftest.py`（リポジトリの外。消えうる。陽性対照は `--mutate`） |
+| 結果 | **16 件とも同じ**（終了コード・モックのバイト・CLI の出力・検査の終了コードと出力）。陽性対照: 新の CSS を入力の形の無い案件にも載せる形に壊すと 16 件とも違う。2026-12-03 に新 = `37cfcd1c` で回し直した——`difftest.py` は 16 件とも同じ（陽性対照 `--mutate` で 16 件とも違う）、`difftest2.py` は 4 件とも同じ（`--mutate` で 4 件とも違う）。1 パス目の指摘対応で外枠の描き方に手を入れた形は `frame` の 1 件が違った——外枠の描き方を変えずに入力の形の描き方の側で直した。道具は `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/6586cc54-8d9d-43bb-8eeb-402df80d256d/scratchpad/difftest/difftest.py`（リポジトリの外。消えうる。陽性対照は `--mutate`）。**陽性対照が壊すのはモックの CSS だけで、検査の側には陽性対照が無い**。外部の profile の試料（`added-columns-external-only`）は旧新とも手元の clone が無く 4 で止まるので、**検査 × 外部の profile の経路はこの差分テストでは当てていない**（/code-review 2 パス目の CR2-3。その経路は `test-check-screens.py` の `input-ext-adds-form` が周の前と同じ 0 を見る） |
 | 回した場所 | 手元の macOS（リポジトリの外の scratchpad） |
 
 ### 承認済みの変更の一覧
@@ -137,9 +137,14 @@ MkDocs の本物の `mkdocs build` でのサイトの節は、`test-screen-spec-
 - /code-review 1 パス目: 通した——指摘 6 件（important 2・nit 4）
 - 1 パス目の指摘対応: 済んだ（`37cfcd1c`。採否の表で直すとした CR1-1・CR1-2・CR1-4 と、差分テストを見本とデザインシステムへ広げた CR1-3）。手順 4 への差し戻し 1 回（この指摘対応）
 - 割り目（手順 6 の 2 パス目の前）: 割らない（cruise の周）
-- 残る関門: 手順 5 の当て直し（Verifier 2 パス目）と /code-review 2 パス目の両方
+- 残る関門: 2 パス目の指摘対応の狭いパス（Verifier 1 回）
+- check-all（2 パス目の指摘対応の後）: 125 本・失敗 0（37 本を回し、88 本はキャッシュ）
 - check-all（指摘対応の後）: 125 本・失敗 0（35 本を回し、90 本はキャッシュ）
 - 2 パス目の報告のファイル: Verifier 2 パス目 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/6586cc54-8d9d-43bb-8eeb-402df80d256d/scratchpad/gate-1811-verifier-2-20261203T070000Z.md`・/code-review 2 パス目 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/6586cc54-8d9d-43bb-8eeb-402df80d256d/scratchpad/gate-1811-code-review-2-20261203T070000Z.md`
+- Verifier 2 パス目: 通した——反証 0 件（軽微な点: 入力の形・例の前後の空白で検査とモックが食い違う。受入基準に掛からない——記録だけ）
+- /code-review 2 パス目: 通した——指摘 6 件（important 2・nit 4）。採否は「既知の限界」の表の CR2-1〜CR2-6
+- 2 パス目の指摘対応の起点: `5e4d7a6693b0e57d2b184774fad73aa18555aa5d`（2 パス目の関門に渡した時点の HEAD）
+- 2 パス目の指摘対応: CR2-1 を直す（本体）・CR2-2・CR2-3 は計画の主張を弱める（計画ファイルだけ）。直した後は狭いパス（Verifier 1 回）
 
 ## 関門の記録
 
@@ -147,6 +152,8 @@ MkDocs の本物の `mkdocs build` でのサイトの節は、`test-screen-spec-
 周の base: 179a684d32c5cff00c4007dd59174e5cb0495ca7
 関門: Verifier 1 b00861eca332ae14bfded34a4568d8cc882f5bd4 反証=1
 関門: /code-review 1 b00861eca332ae14bfded34a4568d8cc882f5bd4 指摘=6
+関門: Verifier 2 5e4d7a6693b0e57d2b184774fad73aa18555aa5d 反証=0
+関門: /code-review 2 5e4d7a6693b0e57d2b184774fad73aa18555aa5d 指摘=6
 ```
 
 ## 経験の還元（手順 8）
@@ -170,4 +177,11 @@ MkDocs の本物の `mkdocs build` でのサイトの節は、`test-screen-spec-
 | CR1-4（/code-review 1）選択で「（選ぶ）」を選び直しても入力の値が前の値のまま | 直した（実物: 本物の Chrome で選び直した後の値が `速い`。破る: A1） | 値の無い選びで入力の値を空にする。--browser に行と陽性対照 |
 | CR1-5（/code-review 1）A2 の `表示`・`一覧` の試料が無い | 残課題（示せない——いまは同じ分岐で違反になる） | PR コメントに残す |
 | CR1-6（/code-review 1）外部の profile で列を持つ表のモックの試料が無い | 残課題（示せない） | PR コメントに残す |
+| CR2-1（/code-review 2）外部の profile が `screen-items.csv` に `入力の形`・`選択肢` の列を足していると、列を持たない案件でも検査と init が 4 で止まる | 直した（実物: `test-check-screens.py` の試料 `input-ext-adds-form` が周の前は 0。破る: A3——列を持たない既存の表の検査の結果が変わる。決めたこと (a) の「`部品` と同じ扱い」の理由が誤り——`部品` はデザインシステムを名指して 2 つの列が本当にできるときだけ止める） | 検査はその列を外部の profile の列と読み、入力の形の検査を当てない（周の前と同じ 0）。`init` だけ止める（組を入れると 2 つになる）。`references/tables.md`・`profiles.md` に書いた（CR2-6 も兼ねる） |
+| CR2-2（/code-review 2）デザインシステムで描く案件の入力の形の項目は、部品の印と見た目が隠した入力欄にだけ当たる | 残課題（破る受入基準: 無し——A1 は選んだ値が入力の値になること、A4 は通ること。部品の見た目は表に無い）。未証明の分類は「測れるが測っていない」に改めた | PR コメントに残す |
+| CR2-3（/code-review 2）差分テストの検査の側に陽性対照が無く、外部の profile の試料は旧新とも 4 で止まる | 計画の主張を弱めた（「差分テスト」の結果の欄）——成果物の差分は無し | 検査 × 外部の profile は CR2-1 の試料が見る |
+| CR2-4（/code-review 2）入力欄だけを別の親へ移す描き方の差し替えで、選ぶ形が消え入力欄も隠れたまま | 残課題（示せない——いまの外枠は行ごと動かし、リポジトリにそう描く差し替えは無い） | PR コメントに残す |
+| CR2-5（/code-review 2）選択肢のセルの Q&A の番号の注記で、検査とモックの `例` の判定が食い違う・選択肢の番号を Q&A 表に照らさない | 残課題（破る受入基準: 無し——A7 は `D-` を外すこと。選択肢に番号を書くかは決めていない） | PR コメントに残す |
+| CR2-6（/code-review 2）`references/profiles.md` に予約した名前が書いていない | 直した（CR2-1 と一緒に） | — |
+| V2 の軽微な点（入力の形・例の前後の空白） | 記録だけ（受入基準に掛からない） | — |
 | 差分テストの承認済みの変更の一覧の確定 | 確かめられない（認める） | 計画ファイルを最初に入れたコミット `26c9d586` が成果物の変更も含む（前の子が計画と実装を同じコミットに入れた）。一覧は `承認済みの変更: なし` で、不在の周なので行を足す者もいない。履歴を書き換えて計画だけのコミットを先に作ることはしない（書き換えは履歴から見えず、確定の確かめを装うことになる） |

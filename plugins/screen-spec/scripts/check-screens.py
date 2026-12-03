@@ -49,7 +49,7 @@ usage: python3 check-screens.py <docs ディレクトリ> [--upto <n>] [--spec-l
 - 画面ID と項目・遷移の番号が表をまたいで重なるのを違反にする
 - 見出し行・決まった値・種別や種類に合わない列の値を違反にし、必須の欄の空を 3 にする（種類 `ボタン` の `エラーメッセージ`——押した操作が失敗したときのエラー。#1815——は種類に合う列に数える。原本は `references/tables.md` の「項目」）
 - 入力の形と選択肢（#1811）: `screen-items.csv` の見出し行が core の列（`根拠` まで）の直後に `入力の形`・`選択肢` を続けて持てば、それも core の列にする（`core_columns`）。持たない見出し行は今までどおり。
-  外部の profile が `screen-items.csv` に同じ名前の列を足せば 4（`部品` と同じ）
+  外部の profile が `screen-items.csv` に同じ名前の列を足していれば、その列を外部の profile の列と読み、入力の形と選択肢の検査を当てない（#1811 より前の案件の結果を変えない。`init` は止める——`added_columns`）
 - 列を持つ表で、種類 `入力` でない項目の `入力の形`・`選択肢`・語彙（`INPUT_FORMS`）の外の入力の形・入力の形が空（自由に入れる欄）の項目の選択肢・空の選択肢・同じ選択肢・
   入力の形が `ラジオボタン`・`選択` の項目の選択肢に無い `例` を違反にし、入力の形が `ラジオボタン`・`選択` の項目の空の選択肢を 3 にする（印のあるセルは当てない。原本は `references/tables.md` の「入力の形と選択肢（任意の列。#1811）」）
 - spec-loop が見つからない・版が範囲の外なら、検査の前に 4 で止める（名指しした spec-loop が spec-loop でなければ、ほかを探さずに止める）
@@ -398,13 +398,20 @@ def header_accepts(path: str, header: list[str], profile: str | None, external: 
     return external or not rest
 
 
-def added_columns(external: dict[str, list[str]] | None, design) -> dict[str, list[str]]:
+def input_columns_taken(external: dict[str, list[str]] | None) -> list[str]:
+    """外部の profile が `screen-items.csv` に足す列のうち、入力の形と選択肢の列（#1811）と同じ名前のもの。"""
+    return [name for name in (external or {}).get(ITEMS, []) if name in INPUT_COLUMNS]
+
+
+def added_columns(external: dict[str, list[str]] | None, design, init: bool = False) -> dict[str, list[str]]:
     """core＋profile の列の後ろに足す列——外部の profile が足す列（宣言の順）と、デザインシステムを名指せば `screen-items.csv` の最後の `部品`。
 
-    外部の profile が `screen-items.csv` に `部品` か入力の形と選択肢の列（#1811）を足していれば、同じ名前の列が 2 つになりうるので Stop（`check` と `write-screens.py` の `init` が使う）。
+    外部の profile が `screen-items.csv` に `部品` を足していれば、同じ名前の列が 2 つになるので Stop（`check` と `write-screens.py` の `init` が使う）。
+    入力の形と選択肢の列（#1811）と同じ名前を足していれば、`init`（`init=True`。core の任意の列の組を入れるので 2 つになる）だけ Stop。
+    検査は止めず、その案件の見出し行の同じ名前の列を外部の profile の列と読む（`input_columns_taken`。#1811 より前の案件の結果を変えない）。
     """
     added = {path: list((external or {}).get(path, [])) for path in TABLES}
-    clash = [name for name in added[ITEMS] if name in INPUT_COLUMNS]
+    clash = input_columns_taken(external) if init else []
     if clash:  # 入力の形と選択肢（#1811）は core の任意の列——外部の profile が同じ名前を足せば、どちらの列か決まらない
         raise Stop(f"外部の profile が {ITEMS.rsplit('/', 1)[1]} に足す列 {'・'.join(clash)} が、core の任意の列（{'・'.join(INPUT_COLUMNS)}）と重なる")
     if design:
@@ -615,6 +622,7 @@ class Checker:
         self.undecided_cells: set[tuple[str, str, str]] = set()  # 印のあったセル（表のパス, 鍵, 列）
         self.profile: str | None = UNSET
         self.columns = dict(COLUMNS)
+        self.inputs_taken = False  # 外部の profile が入力の形・選択肢と同じ名前の列を足すか（#1811）
         self.patterns: list[tuple[str, str, str, str]] = []  # 組み合わせが合ったときのパターンの答え (項目, パターンの ID, 要約, リンク)（#1612）
         self.pattern_label = ""
 
@@ -758,7 +766,10 @@ class Checker:
             self.check_pairing(external, design)
         extra = PROFILES[self.profile]["columns"] if self.profile in PROFILES else {}
         added = added_columns(external.columns if external else None, design)
-        self.columns = {path: core_columns(path, whole.headers.get(path)) + extra.get(path, []) + added.get(path, []) for path in TABLES}
+        # 外部の profile が入力の形・選択肢と同じ名前の列を足していれば、その列は外部の profile の列（core の任意の列の組と読まない——#1811 より前と同じ結果）
+        self.inputs_taken = bool(external and input_columns_taken(external.columns))
+        self.columns = {path: (list(COLUMNS[path]) if self.inputs_taken else core_columns(path, whole.headers.get(path))) + extra.get(path, []) + added.get(path, [])
+                        for path in TABLES}
         for path in TABLES:
             if path not in whole.headers:
                 self.report.violations.append(f"{path}: 表が無い（3 つの表は揃えて置く。行が無くても見出し行は置く）")
@@ -1368,7 +1379,8 @@ class Checker:
                     if name == "エラーメッセージ" and kind == BUTTON:
                         continue  # ボタンを押した操作が失敗したときのエラー（#1815。モックの失敗の分岐）
                     self.must_be_empty(f"{where} {name}", row.get(name), f"種類 {kind} の項目")
-            self.check_input_form(where, kind, row)
+            if not self.inputs_taken:  # 同じ名前の列が外部の profile の列なら当てない
+                self.check_input_form(where, kind, row)
             for name in ("並び替え", "絞り込み"):
                 if kind == LIST_COLUMN:
                     if row.get(name) == "":

@@ -976,9 +976,11 @@ INPUT_CASES: list[tuple[str, dict, object, list[str], int, str, str]] = [
     ("input-columns-after-component", ds(items=I_HEAD.replace(",根拠\n", ",根拠,部品,入力の形,選択肢\n") + "".join(
         r.replace("\n", f",{v},,\n") for r, v in zip((I1, I2, I3, I4), ("DataTable", "Button", "CMP-003", "Button")))),
      dsp(), [], 1, "screen-items.csv:1: 見出し行が決まり", ""),
-    ("input-ext-adds-form", with_files(ext(), **{I: I_HEAD.replace(",根拠\n", ",根拠,入力の形\n") + "".join(r.replace("\n", ",\n") for r in (I1, I2, I3, I4))}),
-     prof({"v1": guide(rows=L_ROWS + "C-3,入力の形の列,,列,screen-items.csv,入力の形,,\n")}), [], 4,
-     "外部の profile が screen-items.csv に足す列 入力の形 が、core の任意の列（入力の形・選択肢）と重なる", "違反"),
+    # 外部の profile が同じ名前の列を足す（#1811 より前からありうる）——その列は外部の profile の列で、入力の形と選択肢の検査を当てない（周の前と同じ 0）。
+    # 列の位置は core の任意の列の組と同じ（core の列の直後に 入力の形・選択肢）で、一覧の列の行に ラジオボタン を書く——core の組と読めば違反になる
+    ("input-ext-adds-form", with_files(ext(), **{I: IN_HEAD + "".join(r.replace("\n", t + "\n") for r, t in zip((I1, I2, I3, I4), (",ラジオボタン,はい、いいえ", ",,", ",テキスト,", ",,")))}),
+     prof({"v1": guide(rows=L_ROWS + "C-3,入力の形の列,,列,screen-items.csv,入力の形,,\nC-4,選択肢の列,,列,screen-items.csv,選択肢,,\n")}), [], 0,
+     "違反 0 件・必須の欄が空 0 件・未決定 0 件", "違反:"),
 ]
 CASES += INPUT_CASES
 
@@ -1205,7 +1207,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
      "        for target, column, rid in uses:\n", "ext-two-columns-order-in-file"),
     ("空の値の行を数えない", "== key]\n        if not values:", "== key]\n        values = [v for v in values if v]\n        if not values:", "ext-setting-empty-and-valued"),
     ("足す列を宣言の逆の順にする", "external.columns[target].append(column)", "external.columns[target].insert(0, column)", "ext-two-columns-order"),
-    ("足す列を名前の順にする", " + added.get(path, []) for path in TABLES}", " + sorted(added.get(path, [])) for path in TABLES}", "ext-two-columns-order-in-file"),
+    ("足す列を名前の順にする", " + added.get(path, [])\n                        for path in TABLES}", " + sorted(added.get(path, []))\n                        for path in TABLES}", "ext-two-columns-order-in-file"),
     ("足す列を見出し行に求めない", " + added.get(path, [])", "", "ext-good"),
     ("案件の根を docs の親にしない", "clone, source = ext.find_clone(repo, project=self.docs.resolve().parent)", "clone, source = ext.find_clone(repo, project=None)", "ext-good"),
     ("形式の版の範囲を変える", "EXTERNAL_RANGE = (\"1\", \"2\")", "EXTERNAL_RANGE = (\"1\", \"3\")", "ext-version-out"),
@@ -1336,8 +1338,8 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("親画面を書いてはならない種別を見ない", "self.must_be_empty(f\"{where} 親画面\", parent, f\"種別 {kind} の画面\")", "None", "parent-on-top"),
     ("タブの親画面の空を見ない", "self.report.empty.append(f\"{where} 親画面（種別 {kind} の画面は親画面を書く）\")", "pass", "tab-without-parent"),
     ("並び順を見ない", "if order and not re.fullmatch(r\"[1-9][0-9]{0,8}\", order):", "if False:", "order-not-positive"),
-    ("種類に合わない列を見ない", "self.must_be_empty(f\"{where} {name}\", row.get(name), f\"種類 {kind} の項目\")\n            self.check_input_form",
-     "None\n            self.check_input_form", "required-on-display"),
+    ("種類に合わない列を見ない", "self.must_be_empty(f\"{where} {name}\", row.get(name), f\"種類 {kind} の項目\")\n            if not self.inputs_taken:",
+     "None\n            if not self.inputs_taken:", "required-on-display"),
     # 入力の形と選択肢（#1811）
     ("入力でない項目の入力の形と選択肢を見ない", "        if kind != INPUT:\n            for name, value in ((INPUT_FORM, form), (CHOICES, choices)):",
      "        if False:\n            for name, value in ((INPUT_FORM, form), (CHOICES, choices)):", "input-form-on-list-column"),
@@ -1350,7 +1352,10 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("入力の形と選択肢を検査しない", "            self.check_input_form(where, kind, row)\n", "", "input-form-outside"),
     ("任意の列の組を受けない", "    if path == ITEMS and header is not None and header[len(base):len(base) + len(INPUT_COLUMNS)] == INPUT_COLUMNS:",
      "    if False:", "input-radio"),
-    ("外部の profile の入力の形の列との重なりを見ない", "    if clash:  # 入力の形と選択肢", "    if False:  # 入力の形と選択肢", "input-ext-adds-form"),
+    ("外部の profile の入力の形の列を core の組と読む", "(list(COLUMNS[path]) if self.inputs_taken else core_columns(path, whole.headers.get(path)))",
+     "core_columns(path, whole.headers.get(path))", "input-ext-adds-form"),
+    ("外部の profile の入力の形の列にも入力の形の検査を当てる", "            if not self.inputs_taken:  # 同じ名前の列", "            if True:  # 同じ名前の列", "input-ext-adds-form"),
+    ("外部の profile の入力の形の列で検査も止める", "    clash = input_columns_taken(external) if init else []", "    clash = input_columns_taken(external)", "input-ext-adds-form"),
     ("ボタンのエラーメッセージを違反にする", '                    if name == "エラーメッセージ" and kind == BUTTON:\n', "                    if False:\n", "error-message-on-button"),
     ("一覧の列の並び替えの空を見ない", "self.report.empty.append(f\"{where} {name}（種類 {LIST_COLUMN} の項目は書く）\")", "pass", "list-column-without-sort"),
     ("必須の欄の空を見ない", "if not decided[name] and name not in MAY_BE_EMPTY[path] and name in COLUMNS[path]:", "if False:", "required-empty"),

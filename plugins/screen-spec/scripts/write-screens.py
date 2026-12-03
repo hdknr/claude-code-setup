@@ -467,7 +467,7 @@ def init(docs: Docs, prefix: str, profile_arg: str | None, external_arg: str | N
         checker = checks.Checker(docs.spec_loop, docs.docs, None)
         checker.profile = profile
         design = checker.load_design(*design_setting) if design_setting else None  # 読めなければ 4（検査と同じ読み方）
-        added = checks.added_columns(checker.load_external(*external).columns if external else None, design)
+        added = checks.added_columns(checker.load_external(*external).columns if external else None, design, init=True)
     files = {path: table(columns(path, profile) + added.get(path, []), []) for path in checks.TABLES}
     settings = [[PREFIX_KEY, prefix], [PROFILE_KEY, profile]] + ([[EXTERNAL_KEY, " ".join(external)]] if external else [])
     settings += [[DESIGN_KEY, " ".join(design_setting)]] if design_setting else []
