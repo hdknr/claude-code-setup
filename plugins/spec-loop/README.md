@@ -8,6 +8,7 @@
 `proposal`（提案書）・`scaffold`（dev-loop への引き渡し）の 5 本です**（計画は [#214](https://github.com/hdknr/claude-code-setup/issues/214)）。
 **それらを利用者の不在のあいだに 1 単位ずつ回す入口 `autopilot` も持ちます**（下の「`autopilot` — 不在のあいだに回す入口」）。
 **レビューをせずに今の仕様から形式検査のモデルを組んで残す `formal-baseline` も持ちます**（下の「`formal-baseline` — 形式検査のモデルを基準として残す」）。
+**モックを利用者と 1 対 1 で確かめて直し、確かめが終わってから仕様レビューへ渡す `mock-review` も持ちます**（手順は [`skills/mock-review/SKILL.md`](skills/mock-review/SKILL.md)、記録の決まりは `references/tree.md` の「モックレビューの記録」を正とします）。
 
 設計の背景（なぜ dev-loop と分けるか・なぜ 1 つのプラグインにまとめるか）は記事を参照:
 <https://hdknr.github.io/blogs/posts/2026/10/spec-loop-plugin/>
@@ -29,6 +30,7 @@
 | `scripts/external-profile.py` | 外部の profile を中身を知らずに読む——手元の clone の探し方・タグの時点の読み出し（checkout しない）・形式の版の範囲・リンクの検査・2 つのタグの間の差分。platform-spec と screen-spec が読み込んで使う（標準ライブラリと `git`） |
 | `scripts/intake-code.py` | 取り込みの段の機械で決まる部分——持ち込まれたコードを読むだけで写し（`snapshot`）、候補の JSON を検査して Q&A 表の回答待ちの行にし、基盤要件との食い違いを照らす（`rows`）（標準ライブラリと `git`） |
 | `scripts/review-meeting.py` | モックと Q&A 表で進めるレビュー会の機械で決まる部分——会の記録（`reviews/<日付>/notes.csv`）を読んで回答の候補と指摘を出し（`notes`。何も書かない）、指摘の振り分けを検査して回答待ちの行として起票し（`rows`）、資料に載る質問を画面の表の逆引きで画面ごとにまとめる（`groups`。`qa-to-pptx.py --groups` に渡す）（標準ライブラリだけ） |
+| `scripts/mock-review.py` | モックレビューの機械で決まる部分——記録（`mock-review/v<n>.csv`）の書き込みと検査・確かめ中か・確かめの間の変更（仕様レビューの対象）・画面の表があるときのモックの生成（screen-spec の `build-mock.py` を子のプロセスで呼ぶ）（標準ライブラリと `git`） |
 | `references/feasibility-csv.md` | スケジュール（`schedule.csv`）と見積り（`estimate.csv`）の列 |
 | `references/test-effort.md` | テストの工数の見積り方（工程の分け方・要求のつなぎ口から数える結合テストのケースと仕様のテストケースの区別・生産性と係数の目安と出典・受け入れテストの支援の張り付きと範囲・費用付きの質問）と、規模の文書の「テストの工数の突き合わせ」の節 |
 | `scripts/check-spec-exit.py` | 仕様レビューを抜ける条件のうち、機械で決まる条件 1 の判定（標準ライブラリのみ） |
@@ -68,6 +70,7 @@
 | `skills/scaffold/` | 確定した仕様を Red テストと Issue に変え、dev-loop に渡すスキル |
 | `skills/autopilot/` | 仕様レビューと実現性・コストのループを、利用者の不在のあいだに 1 単位ずつ進める入口 |
 | `skills/formal-baseline/` | レビューをせずに、今の仕様から形式検査のモデルを組んで `spec/formal/` に基準として残すスキル |
+| `skills/mock-review/` | モックを利用者と 1 対 1 で確かめて直し、確かめが終わってから仕様レビューへ渡すスキル |
 | `agents/` | 仕様を批判する 3 つの判定役（`red-team`・`domain-checker`・`formal-checker`）と見積りの検証役（`estimate-checker`）。**書き込みツールを持たない** |
 
 **運用の決まりを 1 か所で追いたいとき**（なぜ質問が増えたのか・抜けたあとに回し直すのはいつか・上限に達すると何を訊かれるのか、など）は、[`references/operations.md`](references/operations.md) から読んでください。

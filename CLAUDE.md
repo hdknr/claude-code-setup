@@ -86,6 +86,8 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
       **手で提案書を書かない**。**決裁者の承認待ちで止まる**）。素のスキルとして張れないのは同上
     - `skills/scaffold/` - dev-loop への引き渡し（#219。**中間表現 `spec_ir.json` を書くのがスキル、
       そこから先の生成はスクリプト**。**Issue の登録で止まり、登録の前に利用者に確かめる**）。素のスキルとして張れないのは同上
+    - `skills/mock-review/` - モックレビュー（#1808。`/spec-loop:mock-review`）。**利用者と 1 対 1 でモックを確かめ、指摘を 1 件ずつ振り分けて直し、確かめの途中では仕様レビューと scaffold を勧めない**——
+      確かめを終えたときだけ、確かめの間の変更を仕様レビューの対象として示す。記録は `scripts/mock-review.py` が書く。素のスキルとして張れないのは同上
     - `evals/` - **差分モード（#263）の振る舞いの Eval**（`claude plugin eval`。#274。4 スキルに 1 ケースずつ。**CI からは呼ばない**——
       `claude` を起こして課金する。陽性対照・差分モードが入る前の版への当て方と、判別の実測は `docs/plans/issue-274.md` を正とする。
       proposal の判別の実測（git が動く形で回した結果）は `docs/plans/issue-832.md`）
@@ -114,6 +116,10 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
     - `scripts/review-meeting.py` - **モックと Q&A 表で進めるレビュー会の機械で決まる部分**（#1082）——会の記録（`reviews/<日付>/notes.csv`。版の外で、サインオフで比べない）を読んで回答の候補と指摘を出し（`notes`。**何も書かない**——回答は req-loop が利用者に確かめてから書く）、
       指摘の振り分け（`triage.json`）を検査して `確認中`・`未回答` の行として起票し（`rows`。**指摘を 1 件も落とさない**・起票元にレビュー会の日付・質問の文に対象の番号）、資料に載る質問を画面の表の逆引きで画面ごとにまとめる（`groups`。`qa-to-pptx.py --groups` に渡す）。
       決まりの原本は `references/tree.md` の「レビュー会の記録」、守る／守らないは docstring を正とする。番号の振り方は `intake-code.py` の `next_number` を読み込む——写さない。テストは `scripts/test-review-meeting.py`）
+    - `scripts/mock-review.py` - **モックを利用者と 1 対 1 で確かめる間（モックレビュー）の記録と状態**（#1808。スキル `/spec-loop:mock-review` が呼ぶ）——正本の根の `mock-review/v<n>.csv` に確かめの開始・指摘 1 件ずつの振り分け（`モックだけ直す`・`起票`・`見た目`）・終了を書き（`start`・`add`・`finish`。**記録全体を検査してから書き、`起票` は重ね合わせた全体の共有の Q&A の番号だけを通す**）、
+      `status` は確かめ中なら 3 で仕様レビューと scaffold を勧めない行を出し（req-loop の手順 5 が読む）、`changes`・`finish` は開始のコミットからの正本のディレクトリの下の変更とテストケースの足した・変えた・消したを仕様レビューの対象として出す（**`finish` は commit していない変更があれば書かない**）。
+      `mock` は画面の表があれば screen-spec の `build-mock.py` を子のプロセスで呼ぶ（確かめ中なら `--since <開始のコミット>`。見つけ方は `screen-gate.py` を読み込む——spec-loop は screen-spec に依存しない）。**Q&A 表・仕様・モックは書かない**。
+      決まりの原本は `references/tree.md` の「モックレビューの記録」、守る／守らないは docstring を正とする。テストは `scripts/test-mock-review.py`）
     - `scripts/check-spec-exit.py` - 仕様レビューを抜ける条件のうち**機械で決まる条件 1 だけ**を判定する
       （**0 でも「抜けた」ではない**。Q&A 表は `qa-to-pptx.py` の `read_rows` で読み、**仕様に反映した状態**
       （`check-qa-csv.py` の `REFLECTED`——`暫定反映` を含む）でない行を数える——**資料に載る行とは別の定義**（#325）。
@@ -727,6 +733,9 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
   - `test-review-meeting.py` - spec-loop のレビュー会の記録の口（#1082）の回帰テスト（変異テストを含む）。
     **本体は `plugins/spec-loop/scripts/` にある**。**正本（2 つの版・画面の表・`reviews/<日付>/`）は試料ごとに一時ディレクトリに作り、写した `scripts/` を `python3 -I` で走らせる**。
     `notes` が何も書かないこと・起票の番号と起票元と対象・指摘を落とさないこと・画面の表の逆引き（遷移先では引かない）と、**本体の定数が `references/tree.md` の「レビュー会の記録」と一致すること**を見る
+  - `test-mock-review.py` - spec-loop のモックレビューの記録と状態の口（#1808）の回帰テスト（変異テストを含む）。
+    **本体は `plugins/spec-loop/scripts/` にある**。**正本は試料ごとに一時ディレクトリに本物の git リポジトリで作り、写した `scripts/` を `python3 -I` で走らせ、`mock` は偽の screen-spec を名指して当てる**。
+    記録と順の決まり・書けないときに書かないこと・確かめ中の `status` が 3・開始からの変更とテストケースの差・名前を変えた正本のディレクトリ・BOM と CRLF と、**本体の定数が `references/tree.md` の「モックレビューの記録」と一致すること**（崩す陽性対照つき）を見る。**変異の数は docstring の「守ること」の行の数以上**
   - `test-rework-report.py` - spec-loop の作り直しの量の記録を分析するスクリプト（#989）の回帰テスト（変異テストを含む）。
     **本体は `plugins/spec-loop/scripts/` にある**。**記録のファイルは一時ディレクトリに書き、`HOME` と子プロセスの cwd を一時ディレクトリに差し替える**——利用者の `~/.claude/spec-loop/` は読まない。
     **記録の形を `rework-metrics.py` から読み込むこと（写さないこと）も見る**

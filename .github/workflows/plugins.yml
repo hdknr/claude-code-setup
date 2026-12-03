@@ -435,6 +435,10 @@ jobs:
       - name: spec-loop のレビュー会の記録の口のテスト（#1082）
         run: python3 scripts/test-review-meeting.py
 
+      # 本体は plugins/spec-loop/scripts/mock-review.py（モックを 1 対 1 で確かめる間の記録と状態・確かめの間の変更。正本は一時の git リポジトリで作り、screen-spec は偽物）。
+      - name: spec-loop のモックレビューの記録と状態の口のテスト（#1808）
+        run: python3 scripts/test-mock-review.py
+
       # 本体は plugins/spec-loop/scripts/parent-checklist.py（登録した Issue から依存の連鎖を cruise の親 Issue の書式で出す。
       # 索引と本文は本物の scaffold.py で作り、出した行を本物の parent-issue.py show に通す）。
       - name: spec-loop の親 Issue の一覧を出すスクリプトのテスト（#876）
