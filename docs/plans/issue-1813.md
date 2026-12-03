@@ -138,7 +138,8 @@ screen-spec を minor で上げる（0.23.0 → 0.24.0。能力の追加）—�
   - Verifier（軽い指摘）: 読めない権限一覧で止めずに警告する振る舞いが原本と docstring に無い——**直す**（`mock.md` の「見ている利用者」と終了コードの表、docstring に書いた）
 - 狭いパス（`42f31081..a9119a27`）: Verifier 反証 0 件
 - check-all（`a9119a27`・clean な木）: 127 本・失敗 0（35 本を回し 92 本は CACHED。その前の `42f31081` の回も失敗 0。最初の回の `test-intake-code.py` の赤は、回している間に著者が作業ツリーを直したため——clean な木の回で緑）
-- 再開点: 関門を全部通した（終点 `a9119a27`）。次は PR の前の 1 行の検査・push・PR・PR 側の CI
+- PR #1843（head `3246532b` で PR 側の CI 23 pass・1 skipping（deploy））。PR の前の 1 行の検査（前提・依存・仕様への戻し・形式検査）は全部 0
+- 再開点: PR を出して CI が通った。マージは親が受け持つ（cruise の周）
 
 ```dev-loop-gates
 周の base: 9bc34b1b97bbb25f75f87323d9521c2556c7f753
