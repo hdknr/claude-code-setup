@@ -22,7 +22,7 @@ test-mock-review.py が突き合わせる。
 - **`status`**——確かめ中か（最後の `開始` の後に `終了` が無い）を終了コードで返し、振り分けごとの件数を出す。**何も書かない**。
 - **`check`**——記録を検査する。**何も書かない**。
 - **`changes`**——最後の `開始` のコミットから、`終了` のコミット（確かめ中なら作業ツリー）までに、正本のディレクトリの下で足した・変えた・消したファイルと、
-  確かめを始めた版から作業中の版までの `spec/` のテストケースの番号（`check-spec-exit.py` の `case_rows`）の足した・変えた・消したを出す。**何も書かない**。
+  重ね合わせた全体の `spec/` のテストケースの番号（`check-spec-exit.py` の `case_rows`）の足した・変えた・消したを出す。**何も書かない**。
 - **`finish`**——確かめを終える。`終了` の行（日付と `HEAD`）を足し、`changes` と同じものを仕様レビューの対象として出す。
 - **`mock`**——画面の表があれば、screen-spec の `build-mock.py` を子のプロセスで呼んでモックを作る（確かめ中なら `--since <開始のコミット>`）。
 
@@ -35,7 +35,7 @@ test-mock-review.py が突き合わせる。
 - 順の決まり——`指摘` と `終了` は確かめ中にだけ、`開始` は確かめ中でないときだけ置ける。反すれば 1
 - `start`・`add`・`finish` は、足した後の記録全体を検査に当て、通らなければ書かない（1）。確かめ中に `start`、確かめ中でないときの `add`・`finish` は 1 で書かない
 - `start`・`finish` は正本のディレクトリに commit していない変更（追跡していないファイルを含む）があれば 1 で書かない
-- 前の版の記録に確かめ中のものがあれば、作業中の版が進んでもそれを読み書きする。確かめ中の記録が 2 つ以上なら 1。前の版の記録は確かめ中かだけを見て、使う記録だけを検査する。空白と改行だけの記録のファイルは無いのと同じで、見出しから書く
+- 前の版の記録に確かめ中のものがあれば、作業中の版が進んでもそれを読み書きする。確かめ中の記録が 2 つ以上なら 1。前の版の記録は見出しと確かめ中か（開始・終了の並び）だけを見て、使う記録だけを全部検査する（前の版の記録の見出しが違えば 1）。空白と改行だけの記録のファイルは無いのと同じで、見出しから書く
 - `status` は確かめ中なら 3、そうでなければ 0（記録が無いときも 0）。確かめ中の出力は、仕様レビューと scaffold を勧めない行を含む
 - `changes` と `finish` が出すのは、最後の `開始` のコミットからの正本のディレクトリの下の変更だけ（開始より前の変更・正本のディレクトリの外は出さない）。確かめ中は commit していない変更と追跡していないファイルも出す
 - `mock` は、画面の表が無ければ screen-spec を探さずに 3、見つからなければ 4、見つかれば `build-mock.py <docs> --spec-loop <このプラグインの根>`（確かめ中なら `--since <開始のコミット>`）の終了コードをそのまま返す
@@ -60,7 +60,6 @@ test-mock-review.py が突き合わせる。
 | **`モックだけ直す` の `記録` の場所に、本当に直しが入ったか** | 場所の文字列を写すだけ。直したものは確かめの間の変更（`changes`）と利用者の目で見る |
 | **`起票` の番号が、その指摘から起票した行か** | 番号が共有の表に在ることだけを見る |
 | **確かめの間に、正本のディレクトリの外（`screen-spec/samples/` などの版の外の見本・描き方の差し替え）で変えたもの** | 仕様レビューの対象ではない（仕様でない）。`モックだけ直す` の `記録` に残る |
-| **確かめを始めた版より前の版の `spec/` のテストケース** | 確かめの間に直すのは始めた時点の作業中の版（とその後の版）で、それより前の版は凍結（リリース済み）か、始める前からの版である |
 | **spec-review・scaffold・autopilot を、確かめ中に止めること** | 決まりは「勧めない」で、利用者が直に呼んだときは止めない（`references/tree.md` の「モックレビューの記録」） |
 | **記録を git の履歴で書き換えたこと**（commit した記録の行を後から消す） | 見るのはいまの記録だけ |
 """
@@ -72,8 +71,11 @@ import datetime
 import importlib.util
 import io
 import re
+import shutil
 import subprocess
 import sys
+import tarfile
+import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -284,8 +286,10 @@ def load(canon: Canon) -> tuple[bytes | None, list[dict[str, str]], dict | None]
         else:
             # 前の版の記録は確かめ中か（最後の開始・終了の種類）だけを見る——終えた記録の番号やコミットを
             # いまの全体と git に照らし直すと、版が進んで消した Q&A の行・書き換えた履歴で、全部の口が止まる
+            if header is not None and header != COLUMNS:
+                raise Violation([f"{canon.rel()}: 見出しが {','.join(COLUMNS)} でない（{','.join(header)}）——確かめ中かを読めない"])
             kinds = [r.get("種類", "").strip() for r in rows if r.get("種類", "").strip() in (KIND_START, KIND_END)]
-            is_open = header == COLUMNS and bool(kinds) and kinds[-1] == KIND_START
+            is_open = bool(kinds) and kinds[-1] == KIND_START
         if is_open:
             opened.append(version)
     if len(opened) > 1:
@@ -373,26 +377,38 @@ def spec_cases(files: dict[str, str]) -> dict[str, tuple[str, str]]:
     return cases
 
 
-def spec_files_at(canon: Canon, sha: str, spec_dir: str) -> dict[str, str]:
-    listing = git_text(canon.root, "ls-tree", "-r", "-z", "--name-only", sha, "--", spec_dir)
-    files = {}
-    for path in (p for p in listing.split("\0") if p):
-        if not path.endswith(".md"):
-            continue
-        blob = git(canon.root, "cat-file", "blob", f"{sha}:./{path}")  # ls-tree は cwd（正本の根）からのパスを出す
-        if blob.returncode == 0:
-            files[path] = blob.stdout.decode("utf-8-sig", "replace")
-    return files
-
-
-def spec_files_now(canon: Canon, spec_dir: str) -> dict[str, str]:
-    base = canon.root / spec_dir
-    files = {}
-    if base.is_dir():
-        for path in sorted(base.rglob("*.md")):
-            if path.is_file():
-                files[path.relative_to(canon.root).as_posix()] = path.read_bytes().decode("utf-8-sig", "replace")
-    return files
+def merged_spec(canon: Canon, sha: str | None) -> dict[str, str]:
+    """重ね合わせた全体の `spec/` の Markdown（{`spec/` からのパス: 本文}）。`sha` が None なら作業ツリーの全体（`canon.canon`）、
+    あればそのコミットの正本のディレクトリを一時ディレクトリに取り出して `merge-versions.py` の `merge` で重ねる——
+    後の版が同じパスのファイルで置き換えた・`removed.csv` で消したテストケースも、版の決まりのとおりに数える。"""
+    if sha is None:
+        whole = canon.canon
+    else:
+        # 正本の根が git のトップレベルでないときも同じ木を取る——archive は走らせた場所の下に絞るので、トップレベルで走らせる
+        prefix = git_text(canon.root, "rev-parse", "--show-prefix").strip()
+        top = Path(git_text(canon.root, "rev-parse", "--show-toplevel").strip())
+        proc = git(top, "archive", "--format=tar", f"{sha}:{prefix}{canon.name}")
+        if proc.returncode != 0:
+            raise Stop(f"{sha[:8]} の {canon.name}/ を取り出せない: {proc.stderr.decode('utf-8', 'replace').strip()}")
+        work = Path(tempfile.mkdtemp(prefix="mock-review-"))
+        try:
+            docs = work / "docs"
+            docs.mkdir()
+            with tarfile.open(fileobj=io.BytesIO(proc.stdout)) as tar:
+                try:
+                    tar.extractall(docs, filter="data")
+                except TypeError:  # filter を持たない古い Python（git archive の出力なので中身は信頼できる）
+                    tar.extractall(docs)
+            try:
+                problems, _, _, whole = mv.merge(docs)
+            except mv.Unreadable as e:
+                raise Stop(f"{sha[:8]} の版を重ねられない: {e}") from None
+            if problems:
+                raise Stop(f"{sha[:8]} の版を重ねられない:\n" + "\n".join(f"  {p}" for p in problems))
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+    return {path: data.decode("utf-8-sig", "replace") for path, data in whole.items()
+            if path.startswith(SPEC_PREFIX) and path.endswith(".md")}
 
 
 def changes(canon: Canon, state: dict) -> list[str]:
@@ -404,10 +420,9 @@ def changes(canon: Canon, state: dict) -> list[str]:
     if end is None:
         others = git_text(canon.root, "ls-files", "--others", "--exclude-standard", "--", path)
         lines += [f"A\t{p}（追跡していない）" for p in others.splitlines() if p.strip()]
-    # 確かめを始めた版から作業中の版までの `spec/`（確かめ中に作業中の版が進んでも、始めた版の変更を落とさない）
-    spec_dirs = [f"{canon.name}/v{n}/{SPEC_PREFIX}" for n in range(canon.record_version, canon.version + 1)]
-    before = spec_cases({k: v for d in spec_dirs for k, v in spec_files_at(canon, start, d).items()})
-    after = spec_cases({k: v for d in spec_dirs for k, v in (spec_files_at(canon, end, d) if end else spec_files_now(canon, d)).items()})
+    # 重ね合わせた全体どうしで比べる（確かめ中に作業中の版が進んでも、後の版が同じパスで置き換えても・消しても数える）
+    before = spec_cases(merged_spec(canon, start))
+    after = spec_cases(merged_spec(canon, end))
     added = [n for n in after if n not in before]
     changed = [n for n in after if n in before and after[n][1] != before[n][1]]
     removed = [n for n in before if n not in after]
@@ -420,7 +435,7 @@ def changes(canon: Canon, state: dict) -> list[str]:
     for label, numbers, table in (("足したテストケース", added, after), ("変えたテストケース", changed, after),
                                   ("消したテストケース", removed, before)):
         if numbers:
-            out.append(f"  {label}: " + "、".join(f"{n}（{table[n][0]}）" for n in numbers))
+            out.append(f"  {label}: " + "、".join(f"{n}（重ね合わせた全体の {table[n][0]}）" for n in numbers))
         else:
             out.append(f"  {label}: なし")
     return out

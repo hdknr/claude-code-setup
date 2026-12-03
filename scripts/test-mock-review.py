@@ -263,8 +263,8 @@ def case_changes(e: Env, canon: str = "docs") -> str | None:
     if tree_files(root) != before:
         return "changes が書いた"
     for want in (f"M\t{canon}/v2/spec/a.md", f"A\t{canon}/v2/requirements/new.md（追跡していない）",
-                 f"足したテストケース: TC-002（{canon}/v2/spec/a.md）", f"変えたテストケース: TC-001（{canon}/v2/spec/a.md）",
-                 f"消したテストケース: TC-003（{canon}/v2/spec/a.md）", f"{start_sha[:8]} から作業ツリーまで"):
+                 f"足したテストケース: TC-002（重ね合わせた全体の spec/a.md）", f"変えたテストケース: TC-001（重ね合わせた全体の spec/a.md）",
+                 f"消したテストケース: TC-003（重ね合わせた全体の spec/a.md）", f"{start_sha[:8]} から作業ツリーまで"):
         if want not in out:
             return f"changes に {want!r} が無い: {out}"
     for unwanted in ("pre.md", "outside.md"):
@@ -329,7 +329,7 @@ def case_next_version(e: Env) -> str | None:
     write(root / "docs/v3/shared/qa.csv", "\n".join([HEADER, qa_row("Q-R-003", "次の版の質問")]) + "\n")
     write(root / "docs/v2/spec/a.md", SPEC_V2.replace("一つ目", "一つ目（直した）"))
     code, out = e.run("changes", str(root))
-    if code != 0 or "変えたテストケース: TC-001（docs/v2/spec/a.md）" not in out:
+    if code != 0 or "変えたテストケース: TC-001（重ね合わせた全体の spec/a.md）" not in out:
         return f"始めた版の spec/ の変更を落とした: {code}: {out}"
     code, out = e.run("status", str(root))
     if code != 3 or "確かめ中" not in out:
@@ -352,6 +352,38 @@ def case_next_version(e: Env) -> str | None:
     code, out = e.run("status", str(root))
     if code != 1 or "確かめ中の記録が 2 つ以上" not in out:
         return f"確かめ中の記録が 2 つで {code}: {out}"
+    return None
+
+
+def case_replaced(e: Env) -> str | None:
+    """確かめ中に後の版が同じパスで spec/ のファイルを置き換えた・removed.csv で消したテストケースも数える（版の決まりのとおり）。"""
+    root, _ = started(e)
+    write(root / "docs/v3/spec/a.md", SPEC_V2.replace("一つ目", "一つ目（v3 で直した）").replace("| TC-003 | 三つ目 |\n", ""))
+    write(root / "docs/v3/spec/b.md", "# 仕様\n\n| テストケース | 内容 |\n| --- | --- |\n| TC-005 | 五つ目 |\n")
+    e.git(root, "add", "-A")
+    e.git(root, "commit", "-qm", "v3")
+    code, out = e.run("changes", str(root))
+    for want in ("変えたテストケース: TC-001（重ね合わせた全体の spec/a.md）", "消したテストケース: TC-003（重ね合わせた全体の spec/a.md）",
+                 "足したテストケース: TC-005（重ね合わせた全体の spec/b.md）"):
+        if code != 0 or want not in out:
+            return f"後の版の置き換えで {want!r} が無い: {code}: {out}"
+    write(root / "docs/v4/removed.csv", "種類,対象,理由\nファイル,spec/b.md,要らなくなった\n")
+    write(root / "docs/v4/shared/qa.csv", "\n".join([HEADER, qa_row("Q-R-004", "四つ目")]) + "\n")
+    code, out = e.run("changes", str(root))
+    if code != 0 or "TC-005" in out:
+        return f"removed.csv で消したファイルのケースが出た（足して消したので出ない）: {code}: {out}"
+    return None
+
+
+def case_old_header(e: Env) -> str | None:
+    """前の版の記録の見出しが決まりに反していたら、確かめ中を黙って見失わずに 1。"""
+    root, _ = started(e)
+    record = e.record(root)
+    record.write_text(record.read_text(encoding="utf-8").replace("種類,日付", "区分,日付", 1), encoding="utf-8")
+    write(root / "docs/v3/shared/qa.csv", "\n".join([HEADER, qa_row("Q-R-003", "次の版の質問")]) + "\n")
+    code, out = e.run("status", str(root))
+    if code != 1 or "mock-review/v2.csv" not in out:
+        return f"前の版の記録の見出しの誤りで {code}: {out}"
     return None
 
 
@@ -524,6 +556,8 @@ CASES = {
     "empty_record": case_empty_record,
     "next_version": case_next_version,
     "removed_later": case_removed_later,
+    "replaced": case_replaced,
+    "old_header": case_old_header,
     "subdir": case_subdir,
     "crlf_bom": case_crlf_bom,
     "mock_none": case_mock_none,
@@ -534,7 +568,7 @@ CASES = {
 
 MUTATIONS = [
     # 記録の決まり
-    ("見出しを見ない", "    if header is not None and header != COLUMNS:", "    if False:", "bad_record"),
+    ("見出しを見ない", "    if header is not None and header != COLUMNS:\n        problems.append(", "    if False:\n        problems.append(", "bad_record"),
     ("種類を見ない", "        if kind not in KINDS:", "        if False:", "bad_record"),
     ("日付を見ない", '        if not DATE.fullmatch(row.get("日付", "").strip()):', "        if False:", "bad_record"),
     ("改行を通す", '            if "\\n" in value or "\\r" in value:', "            if False:", "bad_add"),
@@ -569,8 +603,11 @@ MUTATIONS = [
     ("空白だけの記録を空と読まない", "    if not text.strip():  # 空白と改行だけ", "    if not text:  # 空白と改行だけ", "empty_record"),
     ("空の記録の BOM を落とす", '        out = (b"\\xef\\xbb\\xbf" if bom else b"") + (head.getvalue() + line)', '        out = (head.getvalue() + line)', "empty_record"),
     ("前の版の記録も全部検査する", "        if version == canon.version:\n", "        if True:\n", "removed_later"),
-    ("前の版の確かめ中を見ない", "            is_open = header == COLUMNS and bool(kinds) and kinds[-1] == KIND_START", "            is_open = False", "next_version"),
-    ("始めた版の spec/ を見ない", "for n in range(canon.record_version, canon.version + 1)]", "for n in range(canon.version, canon.version + 1)]", "next_version"),
+    ("前の版の確かめ中を見ない", "            is_open = bool(kinds) and kinds[-1] == KIND_START", "            is_open = False", "next_version"),
+    ("開始の時点を重ね合わせない", "    before = spec_cases(merged_spec(canon, start))", "    before = spec_cases(merged_spec(canon, None))", "next_version"),
+    ("後の版の置き換えを見ない", '            if path.startswith(SPEC_PREFIX) and path.endswith(".md")}', '            if path.startswith(SPEC_PREFIX) and path.endswith(".md") and False}', "replaced"),
+    ("前の版の記録の見出しを見ない", "            if header is not None and header != COLUMNS:\n                raise Violation", "            if False:\n                raise Violation", "old_header"),
+    ("開始の時点をトップレベルで取り出さない", '        proc = git(top, "archive",', '        proc = git(canon.root, "archive",', "subdir"),
     ("正本の根からのパスにしない", '"diff", "--relative", ', '"diff", ', "subdir"),
     # status
     ("確かめ中を 0 にする", "        return EXIT_PENDING, lines", "        return EXIT_OK, lines", "flow"),
