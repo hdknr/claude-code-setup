@@ -1878,10 +1878,15 @@ INPUT_APP = r"""
     if (!known) s.appendChild(el("option", {"value": "", "data-placeholder": ""}, P.placeholder));  // 最初の値が選択肢に無い——選んでいない
     p.choices.forEach(function (c) { s.appendChild(el("option", {"value": c}, c)); });
     s.value = known ? input.value : "";
-    s.addEventListener("change", function () { if (p.choices.indexOf(s.value) >= 0) choose(input, s.value); });
+    s.addEventListener("change", function () { choose(input, p.choices.indexOf(s.value) >= 0 ? s.value : ""); });  // 「（選ぶ）」を選び直したら入力の値を空にする
     return s;
   }
   function draw() {
+    // 入力欄が外された（外枠のまとめの押す項目など）か、別の場所へ移された選ぶ形は外す——外枠の描き方は変えない（外枠を描く案件のモックは前と同じバイトのまま）
+    var held = stage.querySelectorAll("[data-choices-for]");
+    for (var j = 0; j < held.length; j++) {
+      if (!held[j].screenSpecInput || held[j].screenSpecInput.parentNode !== held[j].parentNode) held[j].parentNode.removeChild(held[j]);
+    }
     var nodes = stage.querySelectorAll("input[type=\"text\"][data-item]:not([data-input-form])");
     for (var i = 0; i < nodes.length; i++) {
       var input = nodes[i], no = input.getAttribute("data-item"), p = P.items[no];
@@ -1889,7 +1894,9 @@ INPUT_APP = r"""
       input.setAttribute("data-input-form", p.form);
       input.hidden = true;
       input.style.display = "none";  // 描画キットの見た目（インラインの display）に勝つ
-      input.parentNode.insertBefore(p.form === P.radio ? radios(input, no, p) : select(input, no, p), input.nextSibling);
+      var shape = p.form === P.radio ? radios(input, no, p) : select(input, no, p);
+      shape.screenSpecInput = input;  // 対の入力欄——入力欄が外されたら選ぶ形も外す
+      input.parentNode.insertBefore(shape, input.nextSibling);
     }
   }
   new MutationObserver(draw).observe(stage, {childList: true, subtree: true});

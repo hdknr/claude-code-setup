@@ -20,7 +20,7 @@
 4. **変異**——本体を 1 箇所ずつ壊し、名指しした試料が期待どおりでなくなる（壊す箇所が本体にちょうど 1 回現れることを先に確かめる）。
 
 **手元で回す部分**（`--browser`）は、`test-build-mock.py` と同じヘッドレスの Chrome と `node` で、ネットワークを切ってモックを `file://` で開き、
-ラジオボタン・選択の描き方と最初の選び・選ぶと入力の値になること・画面を移って戻っても選んだままのこと・見本の値・未定の選択肢・`?view=app`・
+ラジオボタン・選択の描き方と最初の選び・選ぶと入力の値になること・画面を移って戻っても選んだままのこと・「（選ぶ）」の選び直し・外枠のまとめ・見本の値・未定の選択肢・`?view=app`・
 利用者の押下（CDP のマウス）を見る。本体を壊したモックで NG になる陽性対照も回す。道具が無ければ 3 で終わる（回せなかったことを緑にしない）。
 
 **このテストは実環境を触らない。** 試料はすべて一時ディレクトリに書き、`HOME` を一時ディレクトリにし、`CLAUDE_CONFIG_DIR`・`SCREEN_SPEC_SPEC_LOOP`・`SPEC_PROFILE_CLONE` を外す。
@@ -267,10 +267,26 @@ PAGE_PROBE = r"""async function () {
   await go('S-001'); await go('S-002');
   out.selectBack = shape('I-024');
   out.placeholder = shape('I-028');
+  const ph = holder('I-028');   // 選んでから「（選ぶ）」を選び直すと、入力の値は空になり、画面を移って戻っても選んでいない
+  if (ph) { ph.value = '速い'; ph.dispatchEvent(new Event('change', { bubbles: true })); await wait();
+            ph.value = ''; ph.dispatchEvent(new Event('change', { bubbles: true })); await wait(); }
+  out.placeholderAgain = shape('I-028');
+  await go('S-001'); await go('S-002');
+  out.placeholderBack = shape('I-028');
   out.undecided = shape('I-025');
   out.cleaned = shape('I-026');
   out.deduped = shape('I-027');
   return out;
+}"""
+# 外枠のまとめ（#1810）の押す項目が入力の形を持つ入力（遷移の きっかけ）——まとめた部品にするとき、入力欄と一緒に選ぶ形も外す
+FRAME_MERGE_SETTINGS = "項目,値\n画面IDの接頭辞,S-\nprofile,未設定\n外枠,入力\n外枠のまとめ,経路+顧客名\n"
+FRAME_PROBE = r"""async function () {
+  const wait = () => new Promise((r) => setTimeout(r, 60));
+  const stage = document.getElementById('stage');
+  location.hash = '#screen=S-002'; await wait(); await wait();
+  const g = stage.querySelector('[data-choices-for="I-020"]');
+  const merged = stage.querySelector('[data-frame-merged]');
+  return { choices: !!g, merged: merged ? merged.getAttribute('data-frame-merged') : null };
 }"""
 REAL_SETUP = r"""async function () {
   const wait = () => new Promise((r) => setTimeout(r, 60));
@@ -353,6 +369,25 @@ def browser_rows(world, chrome: str, node: str, script: Path | None = None) -> t
     rr = out["results"].get("radio") or {}
     row("利用者の押下（CDP のマウス）でラジオボタンの文字（鈴木）を押すと、鈴木を選び入力の値になる（画面は移らない）",
         rr.get("value") == "鈴木" and rr.get("checked") == "鈴木" and rr.get("hash") == "#screen=S-002", rr)
+    ph, pa, pb = (out["results"]["page"].get(k) or {} for k in ("placeholder", "placeholderAgain", "placeholderBack"))
+    row("選択（I-028）で選んでから「（選ぶ）」を選び直すと、入力の値は空になり、画面を移って戻っても選んでいない",
+        pa.get("value") == "" and pb.get("value") == "" and [o[2] for o in pb.get("options") or []] == [True, False, False], {"again": pa, "back": pb})
+    frame_files = project_files()
+    frame_files[TB.SETTINGS_V1] = FRAME_MERGE_SETTINGS
+    frame_repo = world.project(f"{tag}-frame", frame_files)
+    framed = world.run(frame_repo, script)
+    if framed["code"] != 0:
+        return None, f"外枠のモックを作れない: {framed['out'][-300:]}"
+    fplan = world.tmp / f"{tag}-frame-plan.json"
+    fplan.write_text(json.dumps({"mocks": [{"name": "page", "path": str(frame_repo / "build" / "mock" / "v2" / "index.html")}], "probe": FRAME_PROBE},
+                                ensure_ascii=False), encoding="utf-8")
+    fresult = world.tmp / f"{tag}-frame-result.json"
+    proc = subprocess.run([node, str(probe), chrome, str(fplan), str(fresult)], capture_output=True, text=True, timeout=150)
+    if proc.returncode != 0 or not fresult.is_file():
+        return None, f"node が失敗した（外枠）: {proc.returncode} {(proc.stdout + proc.stderr)[-300:]}"
+    fp = json.loads(fresult.read_text(encoding="utf-8"))["results"]["page"]
+    row("外枠のまとめの押す項目が入力の形を持つ入力（I-020）なら、まとめた部品にしたとき選ぶ形も外す（ラジオボタンの組が残らない）",
+        fp.get("choices") is False and fp.get("merged") == "I-024", fp)
     outside = [u for u in out["requests"] if not u.startswith("file:")]
     row("file: のほかの要求が 0 件", not outside, outside)
     others = [e for e in out["errors"] if "SyntaxError" not in e]
@@ -368,9 +403,12 @@ BROWSER_MUTATIONS = [
     ("選択の最初の選びを入力の値にしない", '    s.value = known ? input.value : "";\n', '    s.value = p.choices[0];\n', "選択（select・項目名の読み上げ名）"),
     ("置いた時点の画面に当てない", "  draw();  // 置いた時点の画面\n", "", "置いた時点の画面"),
     ("入力欄を隠さない", '      input.hidden = true;\n      input.style.display = "none";', "      void 0;", "入力欄は隠れる"),
-    ("選ぶ形を別の行に置く", "      input.parentNode.insertBefore(p.form === P.radio", "      stage.insertBefore(p.form === P.radio", "同じ行に描かれ"),
+    ("選ぶ形を別の行に置く", "      input.parentNode.insertBefore(shape, input.nextSibling);", "      stage.insertBefore(shape, null);", "同じ行に描かれ"),
     ("ラジオボタンと選択を取り違える", "p.form === P.radio ? radios(input, no, p) : select(input, no, p)", "p.form === P.radio ? select(input, no, p) : radios(input, no, p)",
      "選択肢の順のラジオボタンの組"),
+    ("「（選ぶ）」を選び直しても入力の値を空にしない", 'choose(input, p.choices.indexOf(s.value) >= 0 ? s.value : "")',
+     'if (p.choices.indexOf(s.value) >= 0) choose(input, s.value)', "「（選ぶ）」を選び直すと"),
+    ("入力欄を外された選ぶ形を残す", "held[j].parentNode.removeChild(held[j]);", "void 0;", "選ぶ形も外す"),
     ("選択肢に無い最初の値で「（選ぶ）」を置かない", "    if (!known) s.appendChild(", "    if (false) s.appendChild(", "（選ぶ）"),
 ]
 
