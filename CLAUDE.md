@@ -310,6 +310,7 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
       **`add`・モック・MkDocs は、外部の profile かデザインシステムを名指した案件の見出し行の足した列を、それらを読まずに受け付ける（`header_accepts`）**。
       **種類 `ボタン` の `エラーメッセージ`（押した操作が失敗したときのエラー。モックの失敗の分岐——#1815）は違反にしない**（列の意味の原本は `references/tables.md`）。
       **`settings.csv` の外枠の行（#1810）は `frame_setting` で読み（モックも同じこれで読む）、形の誤りを違反に、外枠を描く画面に欠けた外枠の項目（`frame_menu` の並び）を警告に出す——止めない**。
+      **項目の表の任意の列 `入力の形`・`選択肢`（#1811。core の列の直後に組で置く——`core_columns`）を見て、語彙の外の入力の形・入力でない項目に書いた値・選択肢の空の要素と重なり・選択肢に無い `例` を違反に、ラジオボタン・選択で選択肢が空を 3 に数える**（列の原本は `references/tables.md` の「入力の形と選択肢」）。
       守る／守らないは docstring を正とする。テストは `scripts/test-check-screens.py`・`scripts/test-build-mock-frame.py`）
     - `scripts/build-mock.py` - 画面の表から **UI モック（HTML 1 枚）を生成する**（#1095。`check-screens.py` を読み込み、同じ重ね方の表から `<docs の親>/build/mock/v<n>/index.html` を書く——commit しない）。
       **外を読まず**、表は許可した列だけを JSON で埋め込み、**どのセルからも内部の層の番号（`D-`）を外す**。描き方の差し替えは版の外の `screen-spec/renderers/<画面ID>.js` で、
@@ -322,7 +323,8 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
       **版の外の見本のデータ（`screen-spec/samples/` の CSV。架空で仕様ではない）を埋め込み、一覧に複数の行を描いて押した行で行き先の中身を出し分ける——見本を置かない案件のモックは前と同じバイト**（#1814。決まりは `references/mock.md` の「見本のデータ」）。
       決まりの原本は `references/mock.md`、守る／守らないは docstring を正とする。**種類 `ボタン` の `エラーメッセージ` を失敗の分岐にし、押すと `#stage` の外の欄に遷移と失敗を並べ、失敗を選ぶと画面を移さずにボタンの直後にエラーを出す——失敗を持たない案件のモックは前と同じバイト**（#1815。決まりは `references/mock.md` の「失敗の分岐（#1815）」）。
       **`settings.csv` の外枠の行（読み方は `check-screens.py` の `frame_setting`、メニューの並びは `frame_menu`）で、外枠のまとまりを左のサイドメニューにどの画面でも同じ並びで描き、いまの画面の項目を選択中にし、主ボタン・中央のカード・製品の画面の注記を描く——設定を置かない案件のモックは前と同じバイト**（#1810。決まりは `references/mock.md` の「外枠（#1810）」）。
-      テストは `scripts/test-build-mock.py`・`scripts/test-build-mock-design.py`・`scripts/test-build-mock-samples.py`・`scripts/test-build-mock-failures.py`・`scripts/test-build-mock-frame.py`）
+      **項目の表の `入力の形` が `ラジオボタン`・`選択` の入力の項目を、`選択肢` のラジオボタンの組・選択（`<select>`）で描き、選んだ値を入力の値にする——列を持たない案件・列が空の案件のモックは前と同じバイト**（#1811。決まりは `references/mock.md` の「入力の形（#1811）」）。
+      テストは `scripts/test-build-mock.py`・`scripts/test-build-mock-design.py`・`scripts/test-build-mock-samples.py`・`scripts/test-build-mock-failures.py`・`scripts/test-build-mock-frame.py`・`scripts/test-build-mock-inputs.py`）
     - `scripts/mkdocs-pages.py`・`templates/mkdocs/screen_spec_pages.py` - **MkDocs のフック**（#1098）。正本に登録するのは薄いフック（screen-spec を環境変数 `SCREEN_SPEC_PLUGIN` か
       プラグインの記録から探して本体に渡すだけ）で、**`write-screens.py mkdocs` が spec-loop の `init-mkdocs.py --hook` で登録する（`mkdocs.yml` を書き換えない）**。
       本体は画面の表の行を仕様書の「表で持つ」節に表として出し（共有の層だけ・未決定のセルに `⚠️` の飾り）、ビルドのときに版ごとのモックを `build-mock.py` の `build` で作って（**基準の時点（`--since`）は渡さない**——サイトのモックに前回の会からの印は付かない）
@@ -676,6 +678,9 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
   - `test-build-mock-frame.py` - screen-spec の UI モックの外枠（#1810）と、`check-screens.py` の外枠の設定と欠けの警告の回帰テスト（変異テストを含む）。**本体は `plugins/screen-spec/scripts/build-mock.py` と `check-screens.py`**。
     **一時ディレクトリに screen-spec と本物の spec-loop の写しを並べて `python3 -I` で走らせる**（正本の試料は `test-build-mock.py` の `base_files()`、足場は `test-build-mock-samples.py` を読み込む）。埋め込み・設定を置かない案件・形の誤り（検査の違反とモックの 1）・欠けの警告（欠けない正本の陽性対照つき）・MkDocs のフックと、本体の定数が `references/mock.md`・`references/tables.md` と一致すること（崩す陽性対照つき）を見る。
     **`--browser` は手元で回す部分**——ヘッドレスの Chrome で外枠の位置がどの画面でも同じこと・並びと欠けの印・選択中（対応・ダイアログ・タブ）・まとめた部品・下に寄せた項目・主ボタン・中央のカード・製品の注記（`?view=app` で隠れる）・利用者の押下を見て、本体を壊したモックで NG になる陽性対照も回す。**CI からは呼ばない**——結果を PR に貼る。道具が無ければ 3
+  - `test-build-mock-inputs.py` - screen-spec の UI モックの入力の形（#1811）の回帰テスト（変異テストを含む）。**本体は `plugins/screen-spec/scripts/build-mock.py`**。
+    **一時ディレクトリに screen-spec と本物の spec-loop の写しを並べて `python3 -I` で走らせる**（正本の試料は `test-build-mock.py` の `base_files()` の項目の表に `入力の形`・`選択肢` の列を足したもの、足場は `test-build-mock-samples.py` を読み込む）。埋め込み（`D-` を外す・空の値と重なりを除く・未定の選択肢と入力でない項目を入れない）・描き方の並び（汎用の後ろ・外枠の前）・列を持たない案件と列が空の案件に印が無いことと、本体の定数が `references/mock.md` と一致すること（崩す陽性対照つき）を見る。列を持たない案件のモックが前と同じバイトであることは計画ファイルの差分テストが見る。
+    **`--browser` は手元で回す部分**——ヘッドレスの Chrome でラジオボタン・選択の描き方と最初の選び・選ぶと入力の値になり画面を移っても残ること・見本の値・未定の選択肢・`?view=app`・利用者の押下を見て、本体を壊したモックで NG になる陽性対照も回す。**CI からは呼ばない**——結果を PR に貼る。道具が無ければ 3
   - `test-screen-spec-pages.py` - screen-spec の MkDocs のフック（#1098）の回帰テスト（変異テストを含む）。**本体は `plugins/screen-spec/` にある**。
     **一時ディレクトリに screen-spec と本物の spec-loop（`templates/` を含む）の写しを並べ、`write-screens.py mkdocs` で登録した正本のフックを読み込んで MkDocs のイベントを直に呼ぶ**
     （`File` は偽物。`mkdocs build` は走らせない）。#1098 の受入基準（回し直しても登録が消えない・`docs/mocks.md` に版ごとの生成したモック・節に表）と、

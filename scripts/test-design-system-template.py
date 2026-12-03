@@ -113,7 +113,7 @@ def publish(out: Path, env: dict, edit=None) -> None:
             raise RuntimeError(f"git {args}: {r.stderr[-300:]}")
 
 
-ITEM = "I-001,S-001,上,1,受注番号,入力,受注の番号,A-0001,はい,,,,,業務ルール: 担当者が受注を探す,{}\n"
+ITEM = "I-001,S-001,上,1,受注番号,入力,受注の番号,A-0001,はい,,,,,業務ルール: 担当者が受注を探す,,,{}\n"  # 入力の形・選択肢（#1811。init が見出し行に入れる）は空
 
 
 def consumer(tmp: Path, src: Path, out: Path, env: dict, component: str = "TextField") -> list[str]:

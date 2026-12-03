@@ -38,6 +38,8 @@ usage: python3 build-mock.py <docs ディレクトリ> [--upto <n>] [--since <�
 - **失敗の分岐**（#1815）: 種類 `ボタン` の項目の `エラーメッセージ`（`FAILURE_COLUMN`）を、押した操作が失敗したときに画面に出すエラーとして埋め込み、
   そのボタンを押すと `#stage` の外の分岐の欄に表の遷移と失敗を並べ、失敗を選ぶと画面を移さずにボタンの直後にエラーを出す（文に未決定の印があれば印を付ける）。
   失敗を持たない案件のモックは前と同じバイト。
+- **入力の形**（#1811）: 項目の表が入力の形と選択肢の列（`check-screens.py` の `INPUT_COLUMNS`）を持てば列を埋め込み、入力の形が `ラジオボタン` の項目を選択肢のラジオボタンで、
+  `選択` の項目を選択肢の選択（`<select>`）で描き、選んだ値を入力の値にする。入力の形を持たない案件のモックは前と同じバイト。
 - **外枠**（#1810）: `settings.csv` の外枠の行（読み方は `check-screens.py` の `frame_setting`、メニューの並びは `frame_menu`——写さない）を埋め込み、
   `外枠` のまとまりを根の画面の左の外枠（サイドメニュー）に、どの画面でも同じ項目を同じ順に並べ（欠けた項目は印の枠）、いまの画面を行き先にする項目を選択中にする。
   `外枠のまとめ` の 2 項目を 1 つの部品に、`外枠の下` を下に寄せ、`主ボタン` を塗り、`中央のカード` の画面を外枠なしのカードに、`製品の画面` の見出しの横に注記を出す。
@@ -78,6 +80,9 @@ usage: python3 build-mock.py <docs ディレクトリ> [--upto <n>] [--since <�
 - 見本のデータは版の外の置き場所からだけ読み、どのセル（見出し・行の名前を含む）からも `D-` の番号を外して埋め込む。名前・見出し・指す項目（`項目,値` は種類が `SAMPLE_VALUE_KINDS` の項目だけ。読める行が無ければファイルごと）と行が決まりに合わないファイルは警告して読まない（止めない）。見本の無い案件には見本の JSON・JS・CSS・印を足さない（前と同じバイト）
 - 見本の一覧の行を押すと、表の `例` の行を押したときと同じ遷移で動き、遷移したとき（分岐の欄なら、その押下で開いた欄で選んで遷移したとき。行き先が表に無い選びは数えない）だけ押した行を一覧ごとに覚えて行き先の画面（タブ・ダイアログを含む）の中身をその行の見本にし（画面が複数の一覧の行ごとの見本を持てば、最後に押した一覧の行。同じ画面への遷移でも描き直した画面はその行で描く）、見出しに行の名前を出す。見本で描いたところには注記を出し、`?view=app` では隠す
 - 失敗の分岐（#1815）は種類 `ボタン` の `エラーメッセージ` が空でない項目だけ（入力の項目の `エラーメッセージ` は失敗の分岐にしない）。そのボタンを押すと遷移の数（0 も）に依らず分岐の欄に表の遷移と失敗を並べ、失敗を選ぶと `#screen=`・`data-current-screen`・画面の要素を変えずに、ボタンの直後にエラー（`data-role="failure"`。画面の中に 1 つ。文に未決定の印があれば `data-undecided`）を出してボタンにフォーカスを戻し、`#message` を消す。遷移の無いボタンも失敗を持てば `aria-disabled` を `false` にし、カーソルを押せる形にする（灰色のまま。検査の違反のまま描く）。ほかのきっかけの欄を開いたまま押すと、説明の欄は押したボタンのものにする。文から `D-` を外す。失敗を持たない案件には失敗の JSON・JS・CSS を足さない（前と同じバイト）
+- 入力の形（#1811）は種類 `入力` で入力の形が `ラジオボタン`・`選択` の項目だけ（選択肢から空の値と重なりを除き、`D-` を外す。入力の形か選択肢のセルに未決定の印があれば自由に入れる欄のまま）。
+  汎用の描き方の入力欄を隠して同じ行にラジオボタンの組（`role="radiogroup"`）か選択を置き、入力欄の値（モックの中で覚えた値・`例`・見本の値）を最初の選びにする（選択肢に無ければ、ラジオボタンはどれも選ばず、選択は `INPUT_PLACEHOLDER` の選び）。
+  選ぶと入力欄の値を選んだ値にして `input` の出来事を送る（画面を移って戻っても選んだまま）。入力の形を持たない案件には入力の形の JSON・JS・CSS を足さない（前と同じバイト）
 - 外枠（#1810）は `settings.csv` の外枠の行を検査と同じ `frame_setting` で読み、決まりに反すれば 1 で止めて書かない。行の無い案件には外枠の JSON・JS・CSS を足さない（前と同じバイト）
 - 外枠を描く画面（根の画面が中央のカードでないとき）では、見出し（`.screen-head`）を上に残して高さを揃え、その下を左の外枠（`nav.frame-side`）と右の中身に分ける。外枠には `frame_menu` の並びの項目名ごとに枠（`data-frame-slot`）を置き、根の画面のその項目（そのまとまりのその名前の最初の項目）を印と注記ごと移し、無ければ印の枠（`data-frame-missing`）を置く。空になった外枠のまとまりの fieldset は外す。`外枠の下` の項目は外枠の下に寄せる
 - 外枠の項目を `きっかけ` にする遷移の `遷移先` が、いまの画面・根の画面・それらの `選択中の対応` の右の画面のどれかなら、その項目に `aria-current="page"` を付ける
@@ -110,6 +115,9 @@ usage: python3 build-mock.py <docs ディレクトリ> [--upto <n>] [--since <�
 | **描き方の差し替えの画面の外枠** | 外枠に移すのは根の画面の中で描かれた項目の要素だけ。描き方の差し替えが描かなかった外枠の項目は、欠けた印の枠になる（表には在っても） |
 | **外枠の設定の項目名が表に在るか** | 名前は画面ごとの項目名で、表に無い名前は描かないだけ（検査も照らさない）。照らすのは画面ID とまとまりの名前（検査の警告）まで |
 | **ダイアログ・タブの画面の外枠** | 外枠は根の画面にだけ描く。ダイアログは根の画面の上に重なり、タブは根の画面の中身に入る（選択中は根の画面とダイアログ・タブの両方で決める） |
+| **入力の形の項目を きっかけ にする遷移の「→」と、外枠のまとめの押す項目にした入力** | 「→」は今までどおり入力欄の隣に残る（選んでから押す）。外枠のまとめは入力欄を外すので、選択肢も描かない |
+| **選択肢の値の意味**（選んだ値で画面の中身が変わる） | 選んだ値は入力の値になるだけ。値で変わる振る舞いは遷移の `条件` と分岐の欄で確かめる |
+| **描き方の差し替えの画面の入力の形** | 描き方の差し替えが `ctx.item` で描いた入力欄（汎用の描き方の `input[type=text][data-item]`）には当てるが、描き方が別の要素で描いた入力には当てない |
 | **`TMPDIR` が git の作業ツリーの中を指すとき** | 基準の時点を取り出した一時ディレクトリが別の git の作業ツリーの中にあると、spec-loop の重ね方がその index を読む。既定の一時ディレクトリでは起きない |
 """
 
@@ -151,7 +159,7 @@ SHOWN = {
     "screens": ["画面ID", "画面名", "種別", "親画面", "主たる利用者", "ステータス", "参考資料", "目的と背景", "できること",
                 "機能", "帳票", "仕様書", "根拠"],
     "items": ["番号", "画面ID", "まとまり", "並び順", "項目名", "種類", "中身", "例", "必須", "入力チェック", "エラーメッセージ",
-              "並び替え", "絞り込み", "根拠"],
+              "並び替え", "絞り込み", "根拠", "入力の形", "選択肢"],  # 入力の形と選択肢（#1811）は任意の列——列を持つ表の行にだけ入る
     "transitions": ["番号", "遷移元", "きっかけ", "操作", "条件", "遷移先", "結果", "根拠"],
 }
 
@@ -193,6 +201,8 @@ CHOOSER_HEADING = "遷移の分岐（モックの操作の補助。実際の画�
 FAILURE_COLUMN = "エラーメッセージ"
 FAILURE_HEADING = " の遷移と失敗"  # 欄の見出し（項目名の後ろ）
 FAILURE_PREFIX = "失敗（画面は移らない）: "  # 欄の失敗の選びの前置き
+# 入力の形（#1811）。列の名前と語彙は検査と同じもの（check-screens.py の INPUT_COLUMNS・INPUT_FORMS）
+INPUT_PLACEHOLDER = "（選ぶ）"  # 選択の最初の値が選択肢に無いとき（例が空など）の選びの文
 # 外枠（#1810）。設定の行の名前と読み方は検査と同じもの（check-screens.py の FRAME_KEYS・frame_setting・frame_menu）
 FRAME_SIDE_LABEL = "外枠"  # 外枠の nav の aria-label
 FRAME_MERGED_MARK = " ▾"  # まとめた部品のラベル（見せる項目の値）の後ろ
@@ -549,6 +559,27 @@ def failures_of(items: list[dict[str, str]], checker) -> dict[str, dict[str, obj
     return out
 
 
+def inputs_of(items: list[dict[str, str]], checker) -> dict[str, dict[str, object]]:
+    """入力の形（#1811）——種類 `入力` で入力の形が `ラジオボタン`・`選択` の項目の番号 → 形と選択肢（`D-` を外した埋め込む値。空の値と重なりを除いた並び）。
+    入力の形か選択肢のセルに未決定の印があれば、自由に入れる欄のまま描く（入れない）。"""
+    out: dict[str, dict[str, object]] = {}
+    for item in items:
+        if item.get("種類") != screens_check.INPUT:
+            continue
+        form = (item.get(screens_check.INPUT_FORM) or "").strip()
+        choices = item.get(screens_check.CHOICES) or ""
+        if form not in screens_check.INPUT_FORMS or checker.find_markers(screens_check.mask_undecided(choices)):
+            continue
+        values: list[str] = []
+        for value in choices.split(screens_check.SEPARATOR):
+            value = value.strip()
+            if value and value not in values:
+                values.append(value)
+        if values:
+            out[item["番号"]] = {"form": form, "choices": values}
+    return out
+
+
 def frame_of(checker, whole) -> dict:
     """外枠の設定（#1810）。読み方は検査（`check-screens.py` の `frame_setting`）と同じで、決まりに反すれば Refused（1。黙って外枠なしに落とさない）。"""
     frame, problems = checker.frame_setting(whole)
@@ -731,7 +762,7 @@ def build(docs: Path, upto: int | None, spec_loop: Path, spec_loop_version: str,
     extra = screens_check.PROFILES[profile]["columns"] if profile in screens_check.PROFILES else {}
     named = (checker.named(whole, screens_check.EXTERNAL_KEY), checker.named(whole, screens_check.DESIGN_KEY))
     for path in screens_check.TABLES:
-        expected = screens_check.COLUMNS[path] + extra.get(path, [])
+        expected = screens_check.core_columns(path, whole.headers[path]) + extra.get(path, [])
         if not screens_check.header_accepts(path, whole.headers[path], profile, *named):
             raise Refused(f"{path}: 見出し行が決まり（{','.join(expected)}）と違う: {','.join(whole.headers[path])}")
 
@@ -860,6 +891,10 @@ def build(docs: Path, upto: int | None, spec_loop: Path, spec_loop_version: str,
     failures = failures_of(data["items"], checker)  # 失敗の分岐（#1815）——持つ案件だけ埋め込む。持たない案件は前と同じバイト
     if failures:
         data["failures"] = {"heading": FAILURE_HEADING, "prefix": FAILURE_PREFIX, "items": failures}
+    inputs = inputs_of(data["items"], checker)  # 入力の形（#1811）——持つ案件だけ埋め込む。持たない案件は前と同じバイト
+    if inputs:
+        data["inputs"] = {"radio": screens_check.INPUT_FORMS[0], "select": screens_check.INPUT_FORMS[1], "placeholder": INPUT_PLACEHOLDER,
+                          "items": inputs}
     if frame:
         data["frame"] = frame_data(frame, data, sharer)
     return out_dir, render_html(number, data, renderers, kit, closed), warnings
@@ -1796,6 +1831,85 @@ FAILURE_STYLE = ("#stage .mock-error { margin: 4px 0; padding: 4px 8px; border: 
                  "#stage .mock-error[data-undecided] { border-style: dashed; }")
 
 
+# 入力の形（#1811）。汎用の描き方（`APP`）は変えずに、`APP` が描いた入力欄（`input[type=text][data-item]`）を隠し、同じ行に選択肢のラジオボタンの組か
+# 選択（`<select>`）を置く——`APP` を変えないので、入力の形を持たない案件のモックは前と同じバイトのまま。最初の選びは入力欄の値（モックの中で覚えた値か `例`。
+# 見本の値を当てていればその値）。選ぶと入力欄の値を選んだ値にして `input` の出来事を送る（`APP` がモックの中の値として覚える）。
+# `APP` の後ろ・外枠の描き方の前に置く——見本・描画キットの描き方（先に作った MutationObserver）が描き終えた入力欄に当て、外枠はその後に行ごと動かす
+INPUT_APP = r"""
+(function () {
+  "use strict";
+  var DATA = JSON.parse(document.getElementById("screen-spec-data").textContent);
+  var P = DATA.inputs;
+  var stage = document.getElementById("stage");
+  var serial = 0;
+  function el(tag, attrs, text) {
+    var node = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) { if (k === "class") node.className = attrs[k]; else node.setAttribute(k, attrs[k]); });
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+  function nameOf(input) {  // 項目名（同じ行の見出し）——ラジオボタンの組と選択の読み上げの名前
+    var row = input.closest(".field");
+    var label = row ? row.querySelector("[data-role=\"item-name\"]") : null;
+    return label ? label.textContent : "";
+  }
+  function choose(input, value) {  // 選んだ値を入力の値にする——汎用の描き方の入力欄の受け手がモックの中の値として覚える
+    input.value = value;
+    input.dispatchEvent(new Event("input", {bubbles: true}));
+  }
+  function radios(input, no, p) {
+    var group = el("span", {"class": "mock-choices", "role": "radiogroup", "data-role": "choices", "data-choices-for": no,
+                            "data-input-form": p.form, "aria-label": nameOf(input)});
+    var name = "screen-spec-choice-" + no + "-" + (++serial);  // 描き直すたびに別の名前（前の画面の組と混ざらない）
+    p.choices.forEach(function (c) {
+      var label = el("label", {"class": "mock-choice"});
+      var r = el("input", {"type": "radio", "name": name, "value": c, "data-choice-for": no});
+      r.checked = input.value === c;
+      r.addEventListener("change", function () { if (r.checked) choose(input, c); });
+      label.appendChild(r);
+      label.appendChild(document.createTextNode(c));
+      group.appendChild(label);
+    });
+    return group;
+  }
+  function select(input, no, p) {
+    var s = el("select", {"class": "mock-choices", "data-role": "choices", "data-choices-for": no, "data-input-form": p.form, "aria-label": nameOf(input)});
+    var known = p.choices.indexOf(input.value) >= 0;
+    if (!known) s.appendChild(el("option", {"value": "", "data-placeholder": ""}, P.placeholder));  // 最初の値が選択肢に無い——選んでいない
+    p.choices.forEach(function (c) { s.appendChild(el("option", {"value": c}, c)); });
+    s.value = known ? input.value : "";
+    s.addEventListener("change", function () { choose(input, p.choices.indexOf(s.value) >= 0 ? s.value : ""); });  // 「（選ぶ）」を選び直したら入力の値を空にする
+    return s;
+  }
+  function draw() {
+    // 入力欄が外された（外枠のまとめの押す項目など）か、別の場所へ移された選ぶ形は外す——外枠の描き方は変えない（外枠を描く案件のモックは前と同じバイトのまま）
+    var held = stage.querySelectorAll("[data-choices-for]");
+    for (var j = 0; j < held.length; j++) {
+      if (!held[j].screenSpecInput || held[j].screenSpecInput.parentNode !== held[j].parentNode) held[j].parentNode.removeChild(held[j]);
+    }
+    var nodes = stage.querySelectorAll("input[type=\"text\"][data-item]:not([data-input-form])");
+    for (var i = 0; i < nodes.length; i++) {
+      var input = nodes[i], no = input.getAttribute("data-item"), p = P.items[no];
+      if (!p || !input.parentNode) continue;
+      input.setAttribute("data-input-form", p.form);
+      input.hidden = true;
+      input.style.display = "none";  // 描画キットの見た目（インラインの display）に勝つ
+      var shape = p.form === P.radio ? radios(input, no, p) : select(input, no, p);
+      shape.screenSpecInput = input;  // 対の入力欄——入力欄が外されたら選ぶ形も外す
+      input.parentNode.insertBefore(shape, input.nextSibling);
+    }
+  }
+  new MutationObserver(draw).observe(stage, {childList: true, subtree: true});
+  // 置いた時点の画面——前の <script> の後のマイクロタスクの区切りで、先に作った MutationObserver（見本・描画キット）は当て終えている
+  draw();  // 置いた時点の画面
+})();
+"""
+
+# 入力の形を持つ案件だけ足す CSS（#1811）
+INPUT_STYLE = ("#stage .mock-choices { display: inline-flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }\n"
+               "#stage .mock-choice { display: inline-flex; gap: 4px; align-items: center; }")
+
+
 # 外枠（#1810）。汎用の描き方（`APP`）は変えずに、根の画面を描くたびに、外枠のまとまりの項目を左の外枠（サイドメニュー）に並べ替え、主ボタン・中央のカード・
 # 製品の画面の注記を当てる——`APP` を変えないので、設定を置かない案件のモックは前と同じバイトのまま。`APP` と見本・失敗・描画キットの描き方の後ろに置き（それらが描き終えた画面を並べ替える——見本の中身の箱も外枠の右に入る）、置いた時点の画面と、`#stage` に足された要素を描くたびに当てる
 FRAME_APP = r"""
@@ -1997,6 +2111,9 @@ def render_html(number: int, data: dict, renderers: dict[str, str], kit: Kit | N
     failures = "failures" in data  # 失敗の分岐を持つ案件（#1815）。持たない案件は前と同じバイト
     failure_style = f'\n<style id="screen-spec-failures">{FAILURE_STYLE}</style>' if failures else ""
     failure_script = f"<script>{FAILURE_APP}</script>\n" if failures else ""
+    picked = "inputs" in data  # 入力の形を持つ案件（#1811）。持たない案件は前と同じバイト
+    input_style = f'\n<style id="screen-spec-inputs">{INPUT_STYLE}</style>' if picked else ""
+    input_script = f"<script>{INPUT_APP}</script>\n" if picked else ""
     framed = "frame" in data  # 外枠の設定を置いた案件（#1810）。置かない案件は前と同じバイト
     frame_style = f'\n<style id="screen-spec-frame">{FRAME_STYLE}</style>' if framed else ""
     frame_script = f"<script>{FRAME_APP}</script>\n" if framed else ""
@@ -2017,7 +2134,7 @@ def render_html(number: int, data: dict, renderers: dict[str, str], kit: Kit | N
 <title>画面モック v{number}</title>
 {meta}
 <script>{VIEW_SCRIPT}</script>
-<style>{STYLE}</style>{kit_style}{sample_style}{failure_style}{frame_style}
+<style>{STYLE}</style>{kit_style}{sample_style}{failure_style}{input_style}{frame_style}
 </head>
 <body{body_class}>
 <header class="bar"><span>画面モック（画面の表から生成した参考資料。受入基準ではない）。{html.escape(note)}</span><label>画面 <select id="screen-picker" aria-label="画面"></select></label><button type="button" id="explain-toggle" class="bar-button" aria-controls="explain">{toggle}</button><a id="app-view-link" href="?{APP_VIEW}" target="_blank" rel="noopener">画面だけを新しいタブで開く</a></header>
@@ -2029,7 +2146,7 @@ def render_html(number: int, data: dict, renderers: dict[str, str], kit: Kit | N
 <section id="chooser-panel" aria-label="遷移の分岐" hidden><div class="chooser-head"><strong>{html.escape(CHOOSER_HEADING)}</strong><button type="button" id="chooser-close">閉じる</button></div><div id="chooser-body"></div></section>
 <script type="application/json" id="screen-spec-data">{json_for_script(data)}</script>
 {renderer_script}
-{kit_script}{sample_script}{failure_script}<script>{APP}</script>{frame_script}
+{kit_script}{sample_script}{failure_script}<script>{APP}</script>{input_script}{frame_script}
 </body>
 </html>
 """
