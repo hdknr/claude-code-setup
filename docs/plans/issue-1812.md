@@ -28,6 +28,8 @@
 - `scripts/test-screen-spec-pages.py`
 - `scripts/test-design-system-template.py`
 - `scripts/test-build-mock-reveal.py`
+- `scripts/test-build-mock-frame.py`
+- `scripts/test-build-mock-inputs.py`
 - `scripts/check-all.py`
 - `.github/workflows/plugins.yml`
 - `CLAUDE.md`
@@ -37,9 +39,10 @@
 
 - spec-loop——見出し行を版の間で変えない決まり（#1105。`merge-versions.py`）は変えない
 - `plugin.json`・`marketplace.json` の description
-- `scripts/test-build-mock.py`・`test-build-mock-design.py`・`test-build-mock-samples.py`・`test-build-mock-failures.py`・`test-build-mock-frame.py`・`test-build-mock-inputs.py`——今の試料は列を持たない案件として前の振る舞いを見る
+- `scripts/test-build-mock.py`・`test-build-mock-design.py`・`test-build-mock-samples.py`・`test-build-mock-failures.py`——今の試料は列を持たない案件として前の振る舞いを見る
 
 （`test-write-screens.py`・`test-screen-spec-pages.py`・`test-design-system-template.py` は `init` の新しい見出し行が列を持つことに合わせて試料を直す見込みで範囲に入れた。直さずに済めば触らない。）
+（`test-build-mock-frame.py`・`test-build-mock-inputs.py` は実装の後に足した——描き方の並びを崩す変異の文字列が `render_html` の 1 行を写しており、出すまとまりの描き方 `{reveal_script}` が間に入ったので変異が当たらなくなった（check-all の 1 回目で落ちた）。試料は変えず、変異の文字列だけを直す。）
 
 依存の追加・更新: なし
 
