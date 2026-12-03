@@ -18,6 +18,7 @@
 - `plugins/screen-spec/references/tables.md` — 新しい小見出し「入力の形と選択肢（任意の列。#1811）」と検査の表の行
 - `plugins/screen-spec/references/mock.md` — 埋め込む列と、新しい節「入力の形（#1811）」
 - `plugins/screen-spec/references/mkdocs.md` — 節 6 の列の注記
+- `plugins/screen-spec/references/profiles.md` — 外部の profile の `列` の行に、入力の形と選択肢の名前を足さないこと（/code-review 2 パス目の CR2-1・CR2-6 で広げた。受入基準は A3 の経路「外部の profile」のまま）
 - `scripts/test-check-screens.py` — 試料・変異・references の突き合わせ
 - `scripts/test-write-screens.py` — 同上
 - `scripts/test-screen-spec-pages.py` — 同上
@@ -123,7 +124,7 @@ MkDocs の本物の `mkdocs build` でのサイトの節は、`test-screen-spec-
 
 ## 未解決の判断・確認待ち事項
 
-- 上の「仕様の穴」の (a)・(b)・(c)——確認の Issue（起票の後に番号を書く）
+- 上の「仕様の穴」の (a)・(b)・(c)——確認の Issue #1834（(a)）・#1835（(b)）・#1836（(c)）。閉じない（閉じるのは利用者）
 
 ## 関門の進捗（再開点）
 
@@ -137,7 +138,9 @@ MkDocs の本物の `mkdocs build` でのサイトの節は、`test-screen-spec-
 - /code-review 1 パス目: 通した——指摘 6 件（important 2・nit 4）
 - 1 パス目の指摘対応: 済んだ（`37cfcd1c`。採否の表で直すとした CR1-1・CR1-2・CR1-4 と、差分テストを見本とデザインシステムへ広げた CR1-3）。手順 4 への差し戻し 1 回（この指摘対応）
 - 割り目（手順 6 の 2 パス目の前）: 割らない（cruise の周）
-- 残る関門: 2 パス目の指摘対応の狭いパス（Verifier 1 回）
+- 狭いパス: 通した——反証 1 件（NF1。記録だけ）。報告のファイル `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/6586cc54-8d9d-43bb-8eeb-402df80d256d/scratchpad/gate-1811-verifier-narrow-20261203T083000Z.md`
+- 残る関門: なし。PR #1833 を作った（CI の `check-plan-scope.py` が `references/profiles.md` を範囲の外と名指した——2 パス目の直しで触ったのに範囲に足していなかった。範囲に足した）
+- 再開点: PR 側の CI が通るのを見る（マージは親）
 - check-all（2 パス目の指摘対応の後）: 125 本・失敗 0（37 本を回し、88 本はキャッシュ）
 - check-all（指摘対応の後）: 125 本・失敗 0（35 本を回し、90 本はキャッシュ）
 - 2 パス目の報告のファイル: Verifier 2 パス目 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/6586cc54-8d9d-43bb-8eeb-402df80d256d/scratchpad/gate-1811-verifier-2-20261203T070000Z.md`・/code-review 2 パス目 `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/6586cc54-8d9d-43bb-8eeb-402df80d256d/scratchpad/gate-1811-code-review-2-20261203T070000Z.md`
@@ -154,13 +157,30 @@ MkDocs の本物の `mkdocs build` でのサイトの節は、`test-screen-spec-
 関門: /code-review 1 b00861eca332ae14bfded34a4568d8cc882f5bd4 指摘=6
 関門: Verifier 2 5e4d7a6693b0e57d2b184774fad73aa18555aa5d 反証=0
 関門: /code-review 2 5e4d7a6693b0e57d2b184774fad73aa18555aa5d 指摘=6
+関門: 狭いパス 5e4d7a6693b0e57d2b184774fad73aa18555aa5d 9fef28ffa0b109c2b0f9ceca6482ae85215a9cc0 反証=1
+受入基準: A1 満たす
+受入基準: A2 満たす
+受入基準: A3 満たす
+受入基準: A4 満たす
+受入基準: A5 満たす
+受入基準: A6 満たす
+受入基準: A7 満たす
+受入基準: A8 満たす
+受入基準: X1 満たす
+マージの反映: ドキュメントとプラグインの配布
 ```
 
 ## 経験の還元（手順 8）
 
-仕様の穴 (a)・(b)・(c) の確認の Issue を起票した（番号は「未解決の判断」に書く）。
+仕様の穴 (a)・(b)・(c) の確認の Issue を起票した（#1834・#1835・#1836）。関門の指摘から起票したものは無い（採否の表で直すに当たった行は周で直した。残課題・記録だけは PR コメントに残した）。
 
 - この周の起票: 3 件
+- 効いた行: R-04（/code-review 1 パス目が docstring の限界の表「外枠のまとめは入力欄を外すので選択肢も描かない」を本物の Chrome で当てて偽と示した——CR1-1）
+- 効いた行: R-02（/code-review 2 パス目が決めたこと (a) の「`部品` と同じ扱い」の理由を事実として確かめ、誤りと示した——CR2-1）
+- 効いた行: R-01（/code-review 2 パス目が差分テストの検査の側に陽性対照が無く、外部の profile の試料が旧新とも 4 で止まって判別していないと示した——CR2-3）
+- 効いた行: R-06（/code-review 2 パス目が未証明の分類を、道具が在るのに測っていないと示した——CR2-2）
+- 効いた行: V-11（Verifier 1 パス目が差分テストの承認済みの変更の一覧の確定のコミットに成果物が混ざると示した——V1-1）
+- 還元: 周の規範（SKILL.md・references）を変える学びは無し。外部の profile が足す列と同じ名前を core の任意の列にした周は、「列を持たない既存の案件」に外部の profile が同じ名前を足していた形を A3 の経路に数える（CR2-1 はこの数え漏れ）——この周の計画と決めたこと (a) に書いた
 
 ## 既知の限界・決着済みの論点
 
@@ -184,4 +204,5 @@ MkDocs の本物の `mkdocs build` でのサイトの節は、`test-screen-spec-
 | CR2-5（/code-review 2）選択肢のセルの Q&A の番号の注記で、検査とモックの `例` の判定が食い違う・選択肢の番号を Q&A 表に照らさない | 残課題（破る受入基準: 無し——A7 は `D-` を外すこと。選択肢に番号を書くかは決めていない） | PR コメントに残す |
 | CR2-6（/code-review 2）`references/profiles.md` に予約した名前が書いていない | 直した（CR2-1 と一緒に） | — |
 | V2 の軽微な点（入力の形・例の前後の空白） | 記録だけ（受入基準に掛からない） | — |
+| 狭いパスの NF1（Verifier）UI モックと MkDocs のフックは外部の profile を読まないので、外部の profile が `入力の形`・`選択肢` を core の直後に足していた #1811 より前の案件では、値が語彙に当たればモックが選ぶ形を描きうる（A3 の「前と同じバイト」から外れうる） | 記録だけ（実物で示していない——静的読解。`references/tables.md` には書いてあり、外部の profile にこの 2 つの名前を足さないと `profiles.md` に書いた） | 狭いパスの指摘は直さず人間に渡す。PR コメントに残す |
 | 差分テストの承認済みの変更の一覧の確定 | 確かめられない（認める） | 計画ファイルを最初に入れたコミット `26c9d586` が成果物の変更も含む（前の子が計画と実装を同じコミットに入れた）。一覧は `承認済みの変更: なし` で、不在の周なので行を足す者もいない。履歴を書き換えて計画だけのコミットを先に作ることはしない（書き換えは履歴から見えず、確定の確かめを装うことになる） |
