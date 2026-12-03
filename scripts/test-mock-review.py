@@ -288,6 +288,88 @@ def case_canon_dir(e: Env) -> str | None:
     return case_changes(e, "design-docs")
 
 
+def case_start_dirty(e: Env) -> str | None:
+    root = e.repo()
+    write(root / "docs/v2/requirements/pre.md", "開始より前の commit していない変更\n")
+    code, out = e.run("start", str(root))
+    if code != 1 or "commit していない変更" not in out or e.record(root).exists():
+        return f"commit していない変更があるのに start: {code}: {out}"
+    e.git(root, "add", "-A")
+    e.git(root, "commit", "-qm", "pre")
+    code, out = e.run("start", str(root))
+    if code != 0:
+        return f"commit した後の start: {code}: {out}"
+    code, out = e.run("changes", str(root))
+    if code != 0 or "pre.md" in out:
+        return f"開始より前の変更が出た: {code}: {out}"
+    return None
+
+
+def case_empty_record(e: Env) -> str | None:
+    root = e.repo()
+    write(e.record(root), b"")
+    code, out = e.run("start", str(root), "--date", "2026-12-03")
+    if code != 0:
+        return f"空の記録に start: {code}: {out}"
+    want = REC_HEAD + f"開始,2026-12-03,,,,{head(e, root)}\n"
+    if e.record(root).read_text(encoding="utf-8") != want:
+        return f"空の記録に見出しを書いていない: {e.record(root).read_text(encoding='utf-8')!r}"
+    code, out = e.run("status", str(root))
+    if code != 3:
+        return f"書いた後の status: {code}: {out}"
+    return None
+
+
+def case_next_version(e: Env) -> str | None:
+    root, _ = started(e)
+    write(root / "docs/v3/shared/qa.csv", "\n".join([HEADER, qa_row("Q-R-003", "次の版の質問")]) + "\n")
+    code, out = e.run("status", str(root))
+    if code != 3 or "確かめ中" not in out:
+        return f"次の版のディレクトリを作った後に確かめ中を見失った: {code}: {out}"
+    code, out = e.run("add", str(root), "--finding", "x", "--triage", "起票", "--record", "Q-R-003")
+    if code != 0 or "mock-review/v2.csv" not in out or e.record(root, 3).exists():
+        return f"次の版の後の add が始めた版の記録に書かない: {code}: {out}"
+    e.git(root, "add", "-A")
+    e.git(root, "commit", "-qm", "v3")
+    code, out = e.run("finish", str(root))
+    if code != 0 or "mock-review/v2.csv" not in out or e.record(root, 3).exists():
+        return f"次の版の後の finish: {code}: {out}"
+    code, out = e.run("status", str(root))
+    if code != 0:
+        return f"終えた後の status: {code}: {out}"
+    # 確かめ中の記録が 2 つ
+    sha = head(e, root)
+    write(e.record(root, 3), REC_HEAD + f"開始,2026-12-03,,,,{sha}\n")
+    write(e.record(root, 2), e.record(root, 2).read_text(encoding="utf-8") + f"開始,2026-12-03,,,,{sha}\n")
+    code, out = e.run("status", str(root))
+    if code != 1 or "確かめ中の記録が 2 つ以上" not in out:
+        return f"確かめ中の記録が 2 つで {code}: {out}"
+    return None
+
+
+def case_subdir(e: Env) -> str | None:
+    """正本の根が git のトップレベルでないときも、正本の根からのパスで出す。"""
+    e.n += 1
+    top = e.work / f"mono-{e.n}"
+    root = top / "proj"
+    write(root / "docs/v1/shared/qa.csv", "\n".join([HEADER, qa_row("Q-R-001", "一覧の列は？")]) + "\n")
+    write(top / "other.md", "正本の外\n")
+    e.git(top, "init", "-q")
+    e.git(top, "add", "-A")
+    e.git(top, "commit", "-qm", "init")
+    code, out = e.run("start", str(root))
+    if code != 0:
+        return f"start: {code}: {out}"
+    write(root / "docs/v1/shared/qa.csv", "\n".join([HEADER, qa_row("Q-R-001", "一覧の列は？（直した）")]) + "\n")
+    write(top / "other.md", "正本の外（直した）\n")
+    e.git(top, "add", "-A")
+    e.git(top, "commit", "-qm", "during")
+    code, out = e.run("changes", str(root))
+    if code != 0 or "M\tdocs/v1/shared/qa.csv" not in out or "proj/" in out or "other.md" in out:
+        return f"正本の根からのパスで出していない: {code}: {out}"
+    return None
+
+
 def case_crlf_bom(e: Env) -> str | None:
     root = e.repo()
     sha = head(e, root)
@@ -411,6 +493,10 @@ CASES = {
     "bad_record": case_bad_record,
     "changes": case_changes,
     "canon_dir": case_canon_dir,
+    "start_dirty": case_start_dirty,
+    "empty_record": case_empty_record,
+    "next_version": case_next_version,
+    "subdir": case_subdir,
     "crlf_bom": case_crlf_bom,
     "mock_none": case_mock_none,
     "mock": case_mock,
@@ -445,7 +531,14 @@ MUTATIONS = [
     ("確かめ中でない finish を断らない", '    if state is None or not state["open"]:\n        return EXIT_FAIL, [f"確かめ中でない（{canon.rel()}）"]',
      '    if False:\n        return EXIT_FAIL, [f"確かめ中でない（{canon.rel()}）"]', "not_open"),
     # finish
-    ("commit していない変更で終える", "    if dirty.strip():", "    if False:", "changes"),
+    ("commit していない変更で終える", "    dirty = uncommitted(canon)\n    if dirty:\n        return EXIT_FAIL, [f\"{canon.name}/ に commit していない変更がある——確かめの間",
+     "    dirty = uncommitted(canon)\n    if False:\n        return EXIT_FAIL, [f\"{canon.name}/ に commit していない変更がある——確かめの間", "changes"),
+    ("commit していない変更で始める", "    dirty = uncommitted(canon)\n    if dirty:\n        return EXIT_FAIL, [f\"{canon.name}/ に commit していない変更がある——始める",
+     "    dirty = uncommitted(canon)\n    if False:\n        return EXIT_FAIL, [f\"{canon.name}/ に commit していない変更がある——始める", "start_dirty"),
+    ("空の記録に見出しを書かない", '    if data is None or not data.decode("utf-8-sig").strip():', "    if data is None:", "empty_record"),
+    ("前の版の確かめ中を追わない", "    canon.use(opened[0] if opened else canon.version)", "    canon.use(canon.version)", "next_version"),
+    ("確かめ中の記録が 2 つを通す", "    if len(opened) > 1:", "    if False:", "next_version"),
+    ("正本の根からのパスにしない", '"diff", "--relative", ', '"diff", ', "subdir"),
     # status
     ("確かめ中を 0 にする", "        return EXIT_PENDING, lines", "        return EXIT_OK, lines", "flow"),
     ("勧めない行を出さない", '        lines.append("確かめを終えるまで、仕様レビュー（spec-review）と scaffold は勧めない——終えるときは finish")\n', "", "flow"),

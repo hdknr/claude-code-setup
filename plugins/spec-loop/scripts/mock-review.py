@@ -14,9 +14,10 @@ usage:
 起票元の詳細）はそこに書いた決まりの写しで、写しがずれていないかは、このプラグインを置いているリポジトリ（hdknr/claude-code-setup）のテスト
 test-mock-review.py が突き合わせる。
 
-記録は正本の根の直下の `mock-review/v<n>.csv`（`n` は作業中の版——正本のディレクトリの版で番号が最大のもの）。口:
+記録は正本の根の直下の `mock-review/v<n>.csv`（`n` は作業中の版——正本のディレクトリの版で番号が最大のもの。ただし前の版の記録に確かめ中のものがあれば、
+終えるまでそちらを使う）。口:
 
-- **`start`**——確かめを始める。`開始` の行（日付と、いまの `HEAD` のコミット）を足す。記録が無ければ見出しから作る。
+- **`start`**——確かめを始める。`開始` の行（日付と、いまの `HEAD` のコミット）を足す。記録が無い（空のファイルも）なら見出しから作る。
 - **`add`**——利用者の指摘を 1 件、振り分けと一緒に `指摘` の行として足す。
 - **`status`**——確かめ中か（最後の `開始` の後に `終了` が無い）を終了コードで返し、振り分けごとの件数を出す。**何も書かない**。
 - **`check`**——記録を検査する。**何も書かない**。
@@ -33,7 +34,8 @@ test-mock-review.py が突き合わせる。
 - `開始`・`終了` の行は `対象`・`指摘`・`振り分け` を空にし、`記録` はこの正本の git に在るコミットの 40 桁の SHA。反すれば 1
 - 順の決まり——`指摘` と `終了` は確かめ中にだけ、`開始` は確かめ中でないときだけ置ける。反すれば 1
 - `start`・`add`・`finish` は、足した後の記録全体を検査に当て、通らなければ書かない（1）。確かめ中に `start`、確かめ中でないときの `add`・`finish` は 1 で書かない
-- `finish` は正本のディレクトリに commit していない変更（追跡していないファイルを含む）があれば 1 で書かない
+- `start`・`finish` は正本のディレクトリに commit していない変更（追跡していないファイルを含む）があれば 1 で書かない
+- 前の版の記録に確かめ中のものがあれば、作業中の版が進んでもそれを読み書きする。確かめ中の記録が 2 つ以上なら 1。空の記録のファイルには見出しから書く
 - `status` は確かめ中なら 3、そうでなければ 0（記録が無いときも 0）。確かめ中の出力は、仕様レビューと scaffold を勧めない行を含む
 - `changes` と `finish` が出すのは、最後の `開始` のコミットからの正本のディレクトリの下の変更だけ（開始より前の変更・正本のディレクトリの外は出さない）。確かめ中は commit していない変更と追跡していないファイルも出す
 - `mock` は、画面の表が無ければ screen-spec を探さずに 3、見つからなければ 4、見つかれば `build-mock.py <docs> --spec-loop <このプラグインの根>`（確かめ中なら `--since <開始のコミット>`）の終了コードをそのまま返す
@@ -151,12 +153,17 @@ class Canon:
             raise Stop("版を重ねられない:\n" + "\n".join(f"  {p}" for p in problems))
         self.version = max(n for n, _ in versions)
         self.canon = canon
+        self.record_version = self.version
         self.record = root / RECORD_DIR / RECORD_NAME.format(n=self.version)
         rows = list(csv.DictReader(io.StringIO(canon.get(QA_PATH, b"").decode("utf-8-sig"), newline="")))
         self.shared = {(r.get("No") or "").strip() for r in rows}
 
     def rel(self) -> str:
-        return f"{RECORD_DIR}/{RECORD_NAME.format(n=self.version)}"
+        return f"{RECORD_DIR}/{RECORD_NAME.format(n=self.record_version)}"
+
+    def use(self, version: int) -> None:
+        self.record_version = version
+        self.record = self.root / RECORD_DIR / RECORD_NAME.format(n=version)
 
 
 def read_record(canon: Canon) -> tuple[bytes | None, list[str] | None, list[dict[str, str]]]:
@@ -259,6 +266,22 @@ def validate(canon: Canon, header: list[str] | None, rows: list[dict[str, str]])
 
 
 def load(canon: Canon) -> tuple[bytes | None, list[dict[str, str]], dict | None]:
+    """作業中の版の記録を読む。ただし前の版の記録に確かめ中のものがあれば、そちらを読む
+    （確かめ中に次の版のディレクトリを作っても、開いた確かめを見失わない）。確かめ中の記録が 2 つ以上なら 1。"""
+    opened = []
+    for version in range(1, canon.version + 1):
+        canon.use(version)
+        if not canon.record.is_file():
+            continue
+        _, header, rows = read_record(canon)
+        problems, state = validate(canon, header, rows)
+        if problems:
+            raise Violation(problems)
+        if state is not None and state["open"]:
+            opened.append(version)
+    if len(opened) > 1:
+        raise Violation([f"確かめ中の記録が 2 つ以上ある: " + "・".join(f"{RECORD_DIR}/{RECORD_NAME.format(n=v)}" for v in opened)])
+    canon.use(opened[0] if opened else canon.version)
     data, header, rows = read_record(canon)
     problems, state = validate(canon, header, rows)
     if problems:
@@ -284,7 +307,7 @@ def append(canon: Canon, data: bytes | None, rows: list[dict[str, str]], new: di
     writer = csv.writer(buffer, lineterminator="\n")
     writer.writerow([new.get(column, "") for column in COLUMNS])
     line = buffer.getvalue()
-    if data is None:
+    if data is None or not data.decode("utf-8-sig").strip():
         head = io.StringIO()
         csv.writer(head, lineterminator="\n").writerow(header)
         out = (head.getvalue() + line).encode("utf-8")
@@ -366,7 +389,7 @@ def changes(canon: Canon, state: dict) -> list[str]:
     start = state["start"]["記録"].strip()
     end = None if state["open"] else state["end"]["記録"].strip()
     path = canon.name + "/"
-    status = git_text(canon.root, "diff", "--name-status", "--no-renames", start, *([end] if end else []), "--", path)
+    status = git_text(canon.root, "diff", "--relative", "--name-status", "--no-renames", start, *([end] if end else []), "--", path)
     lines = [line for line in status.splitlines() if line.strip()]
     if end is None:
         others = git_text(canon.root, "ls-files", "--others", "--exclude-standard", "--", path)
@@ -394,10 +417,19 @@ def changes(canon: Canon, state: dict) -> list[str]:
 
 # ---------------------------------------------------------------- 口
 
+def uncommitted(canon: Canon) -> list[str]:
+    status = git_text(canon.root, "status", "--porcelain", "--untracked-files=all", "--", canon.name + "/")
+    return [f"  {line}" for line in status.splitlines() if line.strip()]
+
+
 def cmd_start(canon: Canon, date: str | None) -> tuple[int, list[str]]:
     data, rows, state = load(canon)
     if state is not None and state["open"]:
         return EXIT_FAIL, [f"もう確かめ中である（{canon.rel()}）——続けるなら add、終えるなら finish"]
+    dirty = uncommitted(canon)
+    if dirty:
+        return EXIT_FAIL, [f"{canon.name}/ に commit していない変更がある——始める前の変更を commit してから始める"
+                           "（開始のコミットより前の変更を、確かめの間の変更に混ぜないため）:"] + dirty
     sha, date = head_sha(canon), today(date)
     append(canon, data, rows, {"種類": KIND_START, "日付": date, "記録": sha})
     return EXIT_OK, [f"書いた: {canon.rel()}（{KIND_START} {sha[:8]}。作業中の版 v{canon.version}）",
@@ -439,10 +471,9 @@ def cmd_finish(canon: Canon, date: str | None) -> tuple[int, list[str]]:
     data, rows, state = load(canon)
     if state is None or not state["open"]:
         return EXIT_FAIL, [f"確かめ中でない（{canon.rel()}）"]
-    dirty = git_text(canon.root, "status", "--porcelain", "--untracked-files=all", "--", canon.name + "/")
-    if dirty.strip():
-        return EXIT_FAIL, [f"{canon.name}/ に commit していない変更がある——確かめの間の変更を commit してから終える:"] + \
-            [f"  {line}" for line in dirty.splitlines()]
+    dirty = uncommitted(canon)
+    if dirty:
+        return EXIT_FAIL, [f"{canon.name}/ に commit していない変更がある——確かめの間の変更を commit してから終える:"] + dirty
     sha = head_sha(canon)
     end = {"種類": KIND_END, "日付": today(date), "記録": sha}
     append(canon, data, rows, end)
