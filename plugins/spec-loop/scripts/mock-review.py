@@ -22,7 +22,7 @@ test-mock-review.py が突き合わせる。
 - **`status`**——確かめ中か（最後の `開始` の後に `終了` が無い）を終了コードで返し、振り分けごとの件数を出す。**何も書かない**。
 - **`check`**——記録を検査する。**何も書かない**。
 - **`changes`**——最後の `開始` のコミットから、`終了` のコミット（確かめ中なら作業ツリー）までに、正本のディレクトリの下で足した・変えた・消したファイルと、
-  作業中の版の `spec/` のテストケースの番号（`check-spec-exit.py` の `case_rows`）の足した・変えた・消したを出す。**何も書かない**。
+  確かめを始めた版から作業中の版までの `spec/` のテストケースの番号（`check-spec-exit.py` の `case_rows`）の足した・変えた・消したを出す。**何も書かない**。
 - **`finish`**——確かめを終える。`終了` の行（日付と `HEAD`）を足し、`changes` と同じものを仕様レビューの対象として出す。
 - **`mock`**——画面の表があれば、screen-spec の `build-mock.py` を子のプロセスで呼んでモックを作る（確かめ中なら `--since <開始のコミット>`）。
 
@@ -35,7 +35,7 @@ test-mock-review.py が突き合わせる。
 - 順の決まり——`指摘` と `終了` は確かめ中にだけ、`開始` は確かめ中でないときだけ置ける。反すれば 1
 - `start`・`add`・`finish` は、足した後の記録全体を検査に当て、通らなければ書かない（1）。確かめ中に `start`、確かめ中でないときの `add`・`finish` は 1 で書かない
 - `start`・`finish` は正本のディレクトリに commit していない変更（追跡していないファイルを含む）があれば 1 で書かない
-- 前の版の記録に確かめ中のものがあれば、作業中の版が進んでもそれを読み書きする。確かめ中の記録が 2 つ以上なら 1。空の記録のファイルには見出しから書く
+- 前の版の記録に確かめ中のものがあれば、作業中の版が進んでもそれを読み書きする。確かめ中の記録が 2 つ以上なら 1。前の版の記録は確かめ中かだけを見て、使う記録だけを検査する。空白と改行だけの記録のファイルは無いのと同じで、見出しから書く
 - `status` は確かめ中なら 3、そうでなければ 0（記録が無いときも 0）。確かめ中の出力は、仕様レビューと scaffold を勧めない行を含む
 - `changes` と `finish` が出すのは、最後の `開始` のコミットからの正本のディレクトリの下の変更だけ（開始より前の変更・正本のディレクトリの外は出さない）。確かめ中は commit していない変更と追跡していないファイルも出す
 - `mock` は、画面の表が無ければ screen-spec を探さずに 3、見つからなければ 4、見つかれば `build-mock.py <docs> --spec-loop <このプラグインの根>`（確かめ中なら `--since <開始のコミット>`）の終了コードをそのまま返す
@@ -60,7 +60,7 @@ test-mock-review.py が突き合わせる。
 | **`モックだけ直す` の `記録` の場所に、本当に直しが入ったか** | 場所の文字列を写すだけ。直したものは確かめの間の変更（`changes`）と利用者の目で見る |
 | **`起票` の番号が、その指摘から起票した行か** | 番号が共有の表に在ることだけを見る |
 | **確かめの間に、正本のディレクトリの外（`screen-spec/samples/` などの版の外の見本・描き方の差し替え）で変えたもの** | 仕様レビューの対象ではない（仕様でない）。`モックだけ直す` の `記録` に残る |
-| **前の版の `spec/` のテストケース** | 確かめの間に直すのは作業中の版で、前の版は凍結（リリース済み）か作業中の版より前である |
+| **確かめを始めた版より前の版の `spec/` のテストケース** | 確かめの間に直すのは始めた時点の作業中の版（とその後の版）で、それより前の版は凍結（リリース済み）か、始める前からの版である |
 | **spec-review・scaffold・autopilot を、確かめ中に止めること** | 決まりは「勧めない」で、利用者が直に呼んだときは止めない（`references/tree.md` の「モックレビューの記録」） |
 | **記録を git の履歴で書き換えたこと**（commit した記録の行を後から消す） | 見るのはいまの記録だけ |
 """
@@ -178,6 +178,8 @@ def read_record(canon: Canon) -> tuple[bytes | None, list[str] | None, list[dict
         text = data.decode("utf-8-sig")
     except UnicodeDecodeError:
         raise Stop(f"{canon.record}: UTF-8 で読めない") from None
+    if not text.strip():  # 空白と改行だけのファイルは、記録が無いのと同じ（足すときは見出しから書く）
+        return data, None, []
     reader = csv.reader(io.StringIO(text, newline=""))
     header = next(reader, None)
     rows = []
@@ -274,10 +276,17 @@ def load(canon: Canon) -> tuple[bytes | None, list[dict[str, str]], dict | None]
         if not canon.record.is_file():
             continue
         _, header, rows = read_record(canon)
-        problems, state = validate(canon, header, rows)
-        if problems:
-            raise Violation(problems)
-        if state is not None and state["open"]:
+        if version == canon.version:
+            problems, state = validate(canon, header, rows)
+            if problems:
+                raise Violation(problems)
+            is_open = state is not None and state["open"]
+        else:
+            # 前の版の記録は確かめ中か（最後の開始・終了の種類）だけを見る——終えた記録の番号やコミットを
+            # いまの全体と git に照らし直すと、版が進んで消した Q&A の行・書き換えた履歴で、全部の口が止まる
+            kinds = [r.get("種類", "").strip() for r in rows if r.get("種類", "").strip() in (KIND_START, KIND_END)]
+            is_open = header == COLUMNS and bool(kinds) and kinds[-1] == KIND_START
+        if is_open:
             opened.append(version)
     if len(opened) > 1:
         raise Violation([f"確かめ中の記録が 2 つ以上ある: " + "・".join(f"{RECORD_DIR}/{RECORD_NAME.format(n=v)}" for v in opened)])
@@ -310,7 +319,8 @@ def append(canon: Canon, data: bytes | None, rows: list[dict[str, str]], new: di
     if data is None or not data.decode("utf-8-sig").strip():
         head = io.StringIO()
         csv.writer(head, lineterminator="\n").writerow(header)
-        out = (head.getvalue() + line).encode("utf-8")
+        bom = data is not None and data.startswith(b"\xef\xbb\xbf")
+        out = (b"\xef\xbb\xbf" if bom else b"") + (head.getvalue() + line).encode("utf-8")
     else:
         text = data.decode("utf-8-sig")
         bom = data.startswith(b"\xef\xbb\xbf")
@@ -394,9 +404,10 @@ def changes(canon: Canon, state: dict) -> list[str]:
     if end is None:
         others = git_text(canon.root, "ls-files", "--others", "--exclude-standard", "--", path)
         lines += [f"A\t{p}（追跡していない）" for p in others.splitlines() if p.strip()]
-    spec_dir = f"{canon.name}/v{canon.version}/{SPEC_PREFIX}"
-    before = spec_cases(spec_files_at(canon, start, spec_dir))
-    after = spec_cases(spec_files_at(canon, end, spec_dir) if end else spec_files_now(canon, spec_dir))
+    # 確かめを始めた版から作業中の版までの `spec/`（確かめ中に作業中の版が進んでも、始めた版の変更を落とさない）
+    spec_dirs = [f"{canon.name}/v{n}/{SPEC_PREFIX}" for n in range(canon.record_version, canon.version + 1)]
+    before = spec_cases({k: v for d in spec_dirs for k, v in spec_files_at(canon, start, d).items()})
+    after = spec_cases({k: v for d in spec_dirs for k, v in (spec_files_at(canon, end, d) if end else spec_files_now(canon, d)).items()})
     added = [n for n in after if n not in before]
     changed = [n for n in after if n in before and after[n][1] != before[n][1]]
     removed = [n for n in before if n not in after]

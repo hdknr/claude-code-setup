@@ -306,23 +306,31 @@ def case_start_dirty(e: Env) -> str | None:
 
 
 def case_empty_record(e: Env) -> str | None:
-    root = e.repo()
-    write(e.record(root), b"")
-    code, out = e.run("start", str(root), "--date", "2026-12-03")
-    if code != 0:
-        return f"空の記録に start: {code}: {out}"
-    want = REC_HEAD + f"開始,2026-12-03,,,,{head(e, root)}\n"
-    if e.record(root).read_text(encoding="utf-8") != want:
-        return f"空の記録に見出しを書いていない: {e.record(root).read_text(encoding='utf-8')!r}"
-    code, out = e.run("status", str(root))
-    if code != 3:
-        return f"書いた後の status: {code}: {out}"
+    for original, bom in ((b"", b""), (b"\n", b""), (b"  \r\n\r\n", b""), (b"\xef\xbb\xbf", b"\xef\xbb\xbf")):
+        root = e.repo()
+        write(e.record(root), original)
+        code, out = e.run("status", str(root))
+        if code != 0:
+            return f"空の記録 {original!r} の status: {code}: {out}"
+        code, out = e.run("start", str(root), "--date", "2026-12-03")
+        if code != 0:
+            return f"空の記録 {original!r} に start: {code}: {out}"
+        want = bom + (REC_HEAD + f"開始,2026-12-03,,,,{head(e, root)}\n").encode("utf-8")
+        if e.record(root).read_bytes() != want:
+            return f"空の記録 {original!r} に見出しを書いていない: {e.record(root).read_bytes()!r}"
+        code, out = e.run("status", str(root))
+        if code != 3:
+            return f"書いた後の status: {code}: {out}"
     return None
 
 
 def case_next_version(e: Env) -> str | None:
     root, _ = started(e)
     write(root / "docs/v3/shared/qa.csv", "\n".join([HEADER, qa_row("Q-R-003", "次の版の質問")]) + "\n")
+    write(root / "docs/v2/spec/a.md", SPEC_V2.replace("一つ目", "一つ目（直した）"))
+    code, out = e.run("changes", str(root))
+    if code != 0 or "変えたテストケース: TC-001（docs/v2/spec/a.md）" not in out:
+        return f"始めた版の spec/ の変更を落とした: {code}: {out}"
     code, out = e.run("status", str(root))
     if code != 3 or "確かめ中" not in out:
         return f"次の版のディレクトリを作った後に確かめ中を見失った: {code}: {out}"
@@ -344,6 +352,25 @@ def case_next_version(e: Env) -> str | None:
     code, out = e.run("status", str(root))
     if code != 1 or "確かめ中の記録が 2 つ以上" not in out:
         return f"確かめ中の記録が 2 つで {code}: {out}"
+    return None
+
+
+def case_removed_later(e: Env) -> str | None:
+    """終えた前の版の記録で起票した Q&A の行を後の版で消しても、口は止まらない（前の版の記録は確かめ中かだけを見る）。"""
+    root, _ = started(e)
+    code, out = e.run("add", str(root), "--finding", "x", "--triage", "起票", "--record", "Q-R-002")
+    code2, out2 = e.run("finish", str(root))
+    if code or code2:
+        return f"add・finish: {code} {code2}: {out}{out2}"
+    write(root / "docs/v3/removed.csv", "種類,対象,理由\nQ&A,Q-R-002,要らなくなった\n")
+    e.git(root, "add", "-A")
+    e.git(root, "commit", "-qm", "v3")
+    code, out = e.run("status", str(root))
+    if code != 0:
+        return f"後の版で Q&A の行を消した後の status: {code}: {out}"
+    code, out = e.run("start", str(root))
+    if code != 0 or "mock-review/v3.csv" not in out:
+        return f"後の版で Q&A の行を消した後の start: {code}: {out}"
     return None
 
 
@@ -496,6 +523,7 @@ CASES = {
     "start_dirty": case_start_dirty,
     "empty_record": case_empty_record,
     "next_version": case_next_version,
+    "removed_later": case_removed_later,
     "subdir": case_subdir,
     "crlf_bom": case_crlf_bom,
     "mock_none": case_mock_none,
@@ -538,6 +566,11 @@ MUTATIONS = [
     ("空の記録に見出しを書かない", '    if data is None or not data.decode("utf-8-sig").strip():', "    if data is None:", "empty_record"),
     ("前の版の確かめ中を追わない", "    canon.use(opened[0] if opened else canon.version)", "    canon.use(canon.version)", "next_version"),
     ("確かめ中の記録が 2 つを通す", "    if len(opened) > 1:", "    if False:", "next_version"),
+    ("空白だけの記録を空と読まない", "    if not text.strip():  # 空白と改行だけ", "    if not text:  # 空白と改行だけ", "empty_record"),
+    ("空の記録の BOM を落とす", '        out = (b"\\xef\\xbb\\xbf" if bom else b"") + (head.getvalue() + line)', '        out = (head.getvalue() + line)', "empty_record"),
+    ("前の版の記録も全部検査する", "        if version == canon.version:\n", "        if True:\n", "removed_later"),
+    ("前の版の確かめ中を見ない", "            is_open = header == COLUMNS and bool(kinds) and kinds[-1] == KIND_START", "            is_open = False", "next_version"),
+    ("始めた版の spec/ を見ない", "for n in range(canon.record_version, canon.version + 1)]", "for n in range(canon.version, canon.version + 1)]", "next_version"),
     ("正本の根からのパスにしない", '"diff", "--relative", ', '"diff", ', "subdir"),
     # status
     ("確かめ中を 0 にする", "        return EXIT_PENDING, lines", "        return EXIT_OK, lines", "flow"),
