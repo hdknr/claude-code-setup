@@ -64,7 +64,7 @@ SD = "v1/requirements/screens/"
 QA_HEAD = "No,起票元,質問,選択肢,推奨,推奨の理由,回答,反映先,状態,費用への影響\n"
 S_HEAD = "画面ID,画面名,種別,親画面,主たる利用者,ステータス,参考資料,目的と背景,できること,機能,帳票,仕様書,根拠\n"
 I_HEAD = "番号,画面ID,まとまり,並び順,項目名,種類,中身,例,必須,入力チェック,エラーメッセージ,並び替え,絞り込み,根拠\n"
-I_INIT = I_HEAD.replace(",根拠\n", ",根拠,入力の形,選択肢\n")  # init が置く見出し行（入力の形と選択肢の列。#1811）
+I_INIT = I_HEAD.replace(",根拠\n", ",根拠,入力の形,選択肢,出す利用者\n")  # init が置く見出し行（入力の形と選択肢の列。#1811。出す利用者の列。#1813）
 T_HEAD = "番号,遷移元,きっかけ,操作,条件,遷移先,結果,根拠\n"
 T_INIT = T_HEAD.replace(",根拠\n", ",根拠,出すまとまり\n")  # init が置く見出し行（押すと出すまとまりの列。#1812）
 SETTINGS = "項目,値\n画面IDの接頭辞,S-\nprofile,未設定\n"
@@ -142,7 +142,7 @@ DS_VALUE = "org/guide acme-ds release-v1"
 DS_FILES = {"spec-profile/acme-ds/profile.csv": "層,形式の版,ファイル,重ねる先\n部品,1,components.csv,\n",
             "spec-profile/acme-ds/components.csv": "ID,要約,リンク,名前,項目の種類\nCMP-001,ボタン,,Button,ボタン\nCMP-002,データの表,,DataTable,一覧\n"}
 DS_ITEM = "I-001,S-001,上,1,受注日,表示,受注した日,,,,,,,業務ルール: 担当者が受注を探す,{}\n"
-DS_INIT_ITEM = DS_ITEM.replace(",{}\n", ",,,{}\n")  # init が置いた見出し行（入力の形と選択肢の列を持つ）の行
+DS_INIT_ITEM = DS_ITEM.replace(",{}\n", ",,,,{}\n")  # init が置いた見出し行（入力の形と選択肢の列・出す利用者の列を持つ）の行
 DS_V1_ITEMS = "番号,画面ID,まとまり,並び順,項目名,種類,中身,例,必須,入力チェック,エラーメッセージ,並び替え,絞り込み,根拠,部品\nI-001,S-001,操作,1,新規,ボタン,,,,,,,,業務,Button\n"
 
 
@@ -333,6 +333,10 @@ CASES: list[tuple] = [
     ("explicit-external-adds-input-column", {"v1": DIR}, [(["init", "--profile", "web-spa", "--external", "org/guide org v1"], 4,
      "外部の profile が screen-items.csv に足す列 選択肢 が、core の任意の列（入力の形・選択肢）と重なる")], None, [], {},
      {"guide": {"v1": {**guide()["guide"]["v1"], f"{GUIDE_DIR}/screens/layout.csv": GUIDE_LAYOUT + "C-1,選択肢の列,docs/guide.md#画面,列,screen-items.csv,選択肢,,\n"}}}),
+    # #1813: 出す利用者の列も同じ（検査は止めない——test-check-screens.py の viewer-ext-adds-column）
+    ("explicit-external-adds-viewer-column", {"v1": DIR}, [(["init", "--profile", "web-spa", "--external", "org/guide org v1"], 4,
+     "外部の profile が screen-items.csv に足す列 出す利用者 が、core の任意の列（出す利用者）と重なる")], None, [], {},
+     {"guide": {"v1": {**guide()["guide"]["v1"], f"{GUIDE_DIR}/screens/layout.csv": GUIDE_LAYOUT + "C-1,出す利用者の列,docs/guide.md#画面,列,screen-items.csv,出す利用者,,\n"}}}),
     # #1571: 既定がその列の語彙に無い画面の層は、init も書く前に 4 で止める（check-screens.py の load_external を共有する）
     ("explicit-external-default-outside-vocab", {"v1": DIR}, [(["init", "--profile", "web-spa", "--external", "org/guide org v1"], 4,
      "種別 list の列 レイアウト の既定 'wide' が")], None, [], {}, GUIDE_WIDE),
@@ -425,17 +429,17 @@ CASES: list[tuple] = [
     ("ds-init-add-check", {"v1": DIR}, [
         (["init", "--design-system", DS_VALUE], 0, f"デザインシステム: {DS_VALUE}"),
         (add(), 0, "画面ID: S-001"),
-        (["<edit>", SD + "data/screen-items.csv", ",選択肢,部品\n", ",選択肢,部品\n" + DS_INIT_ITEM.format("Button")], 0, ""),
+        (["<edit>", SD + "data/screen-items.csv", ",出す利用者,部品\n", ",出す利用者,部品\n" + DS_INIT_ITEM.format("Button")], 0, ""),
     ], (0, "違反 0 件・必須の欄が空 0 件・未決定 0 件・警告 0 件"), [f for f in INIT_FILES if not f.endswith("screen-items.csv")] + added("S-001")[1:],
-     {SD + "settings.csv": SETTINGS + f"デザインシステム,{DS_VALUE}\n", SD + "data/screen-items.csv": I_INIT.replace(",選択肢\n", ",選択肢,部品\n"),
+     {SD + "settings.csv": SETTINGS + f"デザインシステム,{DS_VALUE}\n", SD + "data/screen-items.csv": I_INIT.replace(",出す利用者\n", ",出す利用者,部品\n"),
       SD + "data/screens.csv": S_HEAD}, ds_guide()),
     ("ds-init-add-check-id", {"v1": DIR}, [
         (["init", "--design-system", DS_VALUE], 0, ""), (add(), 0, ""),
-        (["<edit>", SD + "data/screen-items.csv", ",選択肢,部品\n", ",選択肢,部品\n" + DS_INIT_ITEM.format("CMP-002")], 0, ""),
+        (["<edit>", SD + "data/screen-items.csv", ",出す利用者,部品\n", ",出す利用者,部品\n" + DS_INIT_ITEM.format("CMP-002")], 0, ""),
     ], (0, "違反 0 件・必須の欄が空 0 件・未決定 0 件"), None, {}, ds_guide()),
     ("ds-init-add-check-outside", {"v1": DIR}, [
         (["init", "--design-system", DS_VALUE], 0, ""), (add(), 0, ""),
-        (["<edit>", SD + "data/screen-items.csv", ",選択肢,部品\n", ",選択肢,部品\n" + DS_INIT_ITEM.format("DataGrid")], 0, ""),
+        (["<edit>", SD + "data/screen-items.csv", ",出す利用者,部品\n", ",出す利用者,部品\n" + DS_INIT_ITEM.format("DataGrid")], 0, ""),
     ], (1, "I-001 部品: 'DataGrid' は デザインシステム org/guide の acme-ds（タグ release-v1） の部品（ID か名前）に無い"), None, {}, ds_guide()),
     ("ds-init-unreadable", {"v1": DIR}, [(["init", "--design-system", "org/guide acme-ds release-v9"], 4, "タグ release-v9 が無い")], None, [], {}, ds_guide()),
     ("ds-init-no-layer", {"v1": DIR}, [(["init", "--design-system", "org/guide other release-v1"], 4, "デザインシステム org/guide の other（タグ release-v1） を読めない")],
@@ -447,7 +451,7 @@ CASES: list[tuple] = [
         (["init", "--profile", "web-spa", "--external", "org/guide org v1", "--design-system", DS_VALUE], 0, f"外部の profile: org/guide org v1、デザインシステム: {DS_VALUE}"),
         (add(path="/orders"), 0, "画面ID: S-001"),
     ], (0, "違反 0 件・必須の欄が空 0 件・未決定 0 件"), INIT_FILES + added("S-001")[1:],
-     {SD + "settings.csv": EXT_SETTINGS + f"デザインシステム,{DS_VALUE}\n", SD + "data/screen-items.csv": I_INIT.replace(",選択肢\n", ",選択肢,部品\n"),
+     {SD + "settings.csv": EXT_SETTINGS + f"デザインシステム,{DS_VALUE}\n", SD + "data/screen-items.csv": I_INIT.replace(",出す利用者\n", ",出す利用者,部品\n"),
       SD + "data/screens.csv": EXT_S_HEAD}, DS_WITH_GUIDE),
     ("ds-init-external-adds-component", {"v1": DIR}, [
         (["init", "--profile", "web-spa", "--external", "org/guide org v1", "--design-system", DS_VALUE], 4, "外部の profile が screen-items.csv に列 部品 を足していて"),
@@ -997,6 +1001,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
 # `check-screens.py`（write-screens.py が読み込む検査）を壊す変異（#1582）——層の行の決まりと読めないのを分ける `LayerRule` は向こうに在る
 CHECK_MUTATIONS: list[tuple[str, str, str, str]] = [
     ("init で入力の形の列との重なりを見ない（#1811）", "    if clash:  # 入力の形と選択肢", "    if False:  # 入力の形と選択肢", "explicit-external-adds-input-column"),
+    ("init で出す利用者の列との重なりを見ない（#1813）", "    if clash:  # 出す利用者", "    if False:  # 出す利用者", "explicit-external-adds-viewer-column"),
     ("層の行の決まりを LayerRule にしない", "        except Stop as e:  # 行の決まり（#1582）——読めないのと分けて名指す\n            raise LayerRule(str(e)) from None",
      "        except Stop as e:  # 行の決まり（#1582）——読めないのと分けて名指す\n            raise", "base-layer-default-outside-vocab"),
     ("層のファイルの中身の欠陥を LayerRule にしない", "        except getattr(ext, \"ProfileContent\", getattr(ext, \"LayerContent\", ())) as e:", "        except ZeroDivisionError as e:", "base-layer-dup-id"),

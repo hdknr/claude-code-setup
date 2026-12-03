@@ -17,7 +17,7 @@
 - `build-mock.py` の出力（`<docs の親>/build/mock/v<n>/index.html`。`--since` で作ったレビュー会のモック・req-loop の PPTX が指すモック）を書き換えない——置き場所を分ける
 - 表を出すのは `docs/v<k>/requirements/screens/` の直下の Markdown の、表で持つ節の印だけ（ほかのページ・コードブロックの中は変えない）
 - 版 `v<k>` の仕様書には、後の版が同じ名前の仕様書を置くまでの版を重ねた行を出す（表だけを変えた版の行も出る）。その範囲で画面を消した版・重ね合わせが決まりに反する版は飛ばして下の版を探し（v<k> より下へは行かない）、表の上にどの版まで重ねたかを書く。同じ名前の仕様書を指す画面が 2 つ以上なら注意書き
-- 出す列は `references/mkdocs.md` の表の列だけ（`build-mock.py` の許可の列の中）。項目の表が入力の形と選択肢の列（#1811）を持てば、節 `6. 入力とバリデーション` の `例` の前に足す。遷移の表が押すと出すまとまりの列（#1812）を持てば、節 `5. 操作とアクション` の `結果` の後ろに足す。どのセルからも `D-` の番号を外す。
+- 出す列は `references/mkdocs.md` の表の列だけ（`build-mock.py` の許可の列の中）。項目の表が入力の形と選択肢の列（#1811）を持てば、節 `6. 入力とバリデーション` の `例` の前に足す。遷移の表が押すと出すまとまりの列（#1812）を持てば、節 `5. 操作とアクション` の `結果` の後ろに足す。項目の表が出す利用者の列（#1813）を持てば、節 `3. レイアウト` の `種類` の後ろに足す。どのセルからも `D-` の番号を外す。
   外部の profile・デザインシステムが足した列（`部品` など）は出さない。足した列のある案件でも、モックは `build-mock.py` の `build` が見出し行を受け付けて作る（#1606）。
   デザインシステムを名指した案件のモックは描画キットで描き、読めない版は作れなかったモックとして警告する（#1614）
 - 未決定の印を含むセルの頭に `⚠️ ` を付ける（見せるときだけ。正本には書かない）
@@ -79,6 +79,9 @@ INPUT_BEFORE = "例"
 # 押すと出すまとまりの列（#1812。遷移の表の任意の列——`check-screens.py` の `REVEAL_COLUMN`）を持つ案件だけ、この節の `結果` の後ろに足す
 REVEAL_SECTION = "5. 操作とアクション"
 REVEAL_AFTER = "結果"
+# 出す利用者の列（#1813。項目の表の任意の列——`check-screens.py` の `VIEWER_COLUMN`）を持つ案件だけ、この節の `種類` の後ろに足す
+VIEWER_SECTION = "3. レイアウト"
+VIEWER_AFTER = "種類"
 CALLERS = "呼び出し元"  # `1. 基本情報` に足す行
 NO_ROWS = "この画面に当たる行は無い"
 RANGE = "（v1〜v{upto} を重ねた表の行）"  # 表の上に置く、どの版まで重ねたか
@@ -153,6 +156,7 @@ class Tables:
         self.transitions = list(whole.tables[checks.TRANSITIONS].values())
         self.input_columns = checks.has_input_columns(whole.headers[checks.ITEMS])
         self.reveal_column = checks.has_reveal_column(whole.headers[checks.TRANSITIONS])
+        self.viewer_column = checks.has_viewer_column(whole.headers[checks.ITEMS])
 
     def cell(self, value: str) -> str:
         shown = self.sharer.clean(value or "")
@@ -191,6 +195,9 @@ class Tables:
         if name == REVEAL_SECTION and self.reveal_column:
             at = columns.index(REVEAL_AFTER) + 1
             columns = columns[:at] + [checks.REVEAL_COLUMN] + columns[at:]
+        if name == VIEWER_SECTION and self.viewer_column:
+            at = columns.index(VIEWER_AFTER) + 1
+            columns = columns[:at] + [checks.VIEWER_COLUMN] + columns[at:]
         screen_id = screen.get("画面ID", "").strip()
         if kind == "画面":
             pairs = [(column, screen.get(column, "")) for column in columns]

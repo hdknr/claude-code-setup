@@ -312,6 +312,7 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
       **`settings.csv` の外枠の行（#1810）は `frame_setting` で読み（モックも同じこれで読む）、形の誤りを違反に、外枠を描く画面に欠けた外枠の項目（`frame_menu` の並び）を警告に出す——止めない**。
       **項目の表の任意の列 `入力の形`・`選択肢`（#1811。core の列の直後に組で置く——`core_columns`）を見て、語彙の外の入力の形・入力でない項目に書いた値・選択肢の空の要素と重なり・選択肢に無い `例` を違反に、ラジオボタン・選択で選択肢が空を 3 に数える**（列の原本は `references/tables.md` の「入力の形と選択肢」）。
       **遷移の表の任意の列 `出すまとまり`（#1812。core の列の直後——`OPTIONAL_COLUMNS`）を見て、遷移元と遷移先が違う遷移・ボタンでない `きっかけ`・遷移元の画面に無いまとまり・きっかけのボタンを含むまとまり・空の要素と重なりを違反に数える**（列の原本は `references/tables.md` の「押すと出すまとまり」）。
+      **項目の表の任意の列 `出す利用者`（#1813。入力の形・選択肢の組の後ろ——任意の列の組 `OPTIONAL_GROUPS` は組ごとに置いても置かなくてもよい）を、spec-loop の権限一覧（`roles.csv`）の見出しのロールに照らし（`role_matrix`——モックも読む）、一覧に無い利用者・権限一覧が無いのに書いた利用者・空の要素と重なりを違反に数える**（列の原本は `references/tables.md` の「出す利用者」）。
       守る／守らないは docstring を正とする。テストは `scripts/test-check-screens.py`・`scripts/test-build-mock-frame.py`）
     - `scripts/build-mock.py` - 画面の表から **UI モック（HTML 1 枚）を生成する**（#1095。`check-screens.py` を読み込み、同じ重ね方の表から `<docs の親>/build/mock/v<n>/index.html` を書く——commit しない）。
       **外を読まず**、表は許可した列だけを JSON で埋め込み、**どのセルからも内部の層の番号（`D-`）を外す**。描き方の差し替えは版の外の `screen-spec/renderers/<画面ID>.js` で、
@@ -326,7 +327,8 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
       **`settings.csv` の外枠の行（読み方は `check-screens.py` の `frame_setting`、メニューの並びは `frame_menu`）で、外枠のまとまりを左のサイドメニューにどの画面でも同じ並びで描き、いまの画面の項目を選択中にし、主ボタン・中央のカード・製品の画面の注記を描く——設定を置かない案件のモックは前と同じバイト**（#1810。決まりは `references/mock.md` の「外枠（#1810）」）。
       **項目の表の `入力の形` が `ラジオボタン`・`選択` の入力の項目を、`選択肢` のラジオボタンの組・選択（`<select>`）で描き、選んだ値を入力の値にする——列を持たない案件・列が空の案件のモックは前と同じバイト**（#1811。決まりは `references/mock.md` の「入力の形（#1811）」）。
       **遷移の表の `出すまとまり`（遷移元と遷移先が同じ遷移）が名指すまとまりを、そのボタンを押すまで隠し、ほかの画面に移ると（戻っても）また隠す——列を持たない案件・列が空の案件のモックは前と同じバイト**（#1812。決まりは `references/mock.md` の「押すと出すまとまり（#1812）」）。
-      テストは `scripts/test-build-mock.py`・`scripts/test-build-mock-design.py`・`scripts/test-build-mock-samples.py`・`scripts/test-build-mock-failures.py`・`scripts/test-build-mock-frame.py`・`scripts/test-build-mock-inputs.py`・`scripts/test-build-mock-reveal.py`）
+      **道具の帯の「見ている利用者」で権限一覧（spec-loop の `roles.csv`。読み方は `check-screens.py` の `role_matrix`）のロールを選ぶと `?viewer=<ロール>` で開き直し、項目の `出す利用者` がそのロールを挙げない項目・`操作` がそのロールに `不可` の遷移を表から外して描く——隠すものの無い案件のモックは前と同じバイト**（#1813。決まりは `references/mock.md` の「見ている利用者（#1813）」）。
+      テストは `scripts/test-build-mock.py`・`scripts/test-build-mock-design.py`・`scripts/test-build-mock-samples.py`・`scripts/test-build-mock-failures.py`・`scripts/test-build-mock-frame.py`・`scripts/test-build-mock-inputs.py`・`scripts/test-build-mock-reveal.py`・`scripts/test-build-mock-viewer.py`）
     - `scripts/mkdocs-pages.py`・`templates/mkdocs/screen_spec_pages.py` - **MkDocs のフック**（#1098）。正本に登録するのは薄いフック（screen-spec を環境変数 `SCREEN_SPEC_PLUGIN` か
       プラグインの記録から探して本体に渡すだけ）で、**`write-screens.py mkdocs` が spec-loop の `init-mkdocs.py --hook` で登録する（`mkdocs.yml` を書き換えない）**。
       本体は画面の表の行を仕様書の「表で持つ」節に表として出し（共有の層だけ・未決定のセルに `⚠️` の飾り）、ビルドのときに版ごとのモックを `build-mock.py` の `build` で作って（**基準の時点（`--since`）は渡さない**——サイトのモックに前回の会からの印は付かない）
@@ -686,6 +688,9 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
   - `test-build-mock-reveal.py` - screen-spec の UI モックの押すと出すまとまり（#1812）の回帰テスト（変異テストを含む）。**本体は `plugins/screen-spec/scripts/build-mock.py`**。
     **一時ディレクトリに screen-spec と本物の spec-loop の写しを並べて `python3 -I` で走らせる**（正本の試料は `test-build-mock.py` の `base_files()` の遷移の表に `出すまとまり` の列を足したもの、足場は `test-build-mock-samples.py` を読み込む）。埋め込み（`D-` を外す・空の値と重なりを除く・未定のセルと遷移元と遷移先が違う遷移を入れない）・描き方の並び（汎用・入力の形の後ろ・外枠の前）・列を持たない案件と列が空の案件に印が無いこと・MkDocs のフック（節 5 の列とサイトのモック）と、本体の定数が `references/mock.md` と一致すること（崩す陽性対照つき）を見る。列を持たない案件のモックが前と同じバイトであることは計画ファイルの差分テストが見る。
     **`--browser` は手元で回す部分**——ヘッドレスの Chrome で押すまで隠れること・押すと出ること・同じ画面の描き直しで出したまま・ほかの画面（遷移・`#screen=`・タブ）へ移って戻るとまた隠れること・置いた時点の画面・未定のセル・`?view=app`・利用者の押下を見て、本体を壊したモックで NG になる陽性対照も回す。**CI からは呼ばない**——結果を PR に貼る。道具が無ければ 3
+  - `test-build-mock-viewer.py` - screen-spec の UI モックの見ている利用者（#1813）の回帰テスト（変異テストを含む）。**本体は `plugins/screen-spec/scripts/build-mock.py`**（権限一覧の読み方は `check-screens.py` の `role_matrix`）。
+    **一時ディレクトリに screen-spec と本物の spec-loop の写しを並べて `python3 -I` で走らせる**（正本の試料は `test-build-mock.py` の `base_files()` の項目の表に `出す利用者` の列を足し、権限一覧に `不可` を置いたもの、足場は `test-build-mock-samples.py` を読み込む）。ロールごとに隠す項目と遷移の埋め込み（未定のセルを隠さない・隠した一覧の列・行ける遷移の無くなったボタン・隠した項目をきっかけにする遷移）・描き方の並び（埋め込んだ表の直後）・隠すものの無い案件（列が無い・列が空・権限一覧が無い）に印が無いこと・列が無くても `不可` だけで遷移を隠すこと・MkDocs のフック（節 3 の列とサイトのモック）と、本体の定数が `references/mock.md` と一致すること（崩す陽性対照つき）を見る。隠すものの無い案件のモックが前と同じバイトであることは計画ファイルの差分テストが見る。
+    **`--browser` は手元で回す部分**——ヘッドレスの Chrome で選ばないときは全部が出ること・`?viewer=` で隠した項目と分岐の欄の遷移・一覧に無い値・`?view=app`・画面だけのリンク・選び直しの開き直しを見て、本体を壊したモックで NG になる陽性対照も回す。**CI からは呼ばない**——結果を PR に貼る。道具が無ければ 3
   - `test-screen-spec-pages.py` - screen-spec の MkDocs のフック（#1098）の回帰テスト（変異テストを含む）。**本体は `plugins/screen-spec/` にある**。
     **一時ディレクトリに screen-spec と本物の spec-loop（`templates/` を含む）の写しを並べ、`write-screens.py mkdocs` で登録した正本のフックを読み込んで MkDocs のイベントを直に呼ぶ**
     （`File` は偽物。`mkdocs build` は走らせない）。#1098 の受入基準（回し直しても登録が消えない・`docs/mocks.md` に版ごとの生成したモック・節に表）と、
