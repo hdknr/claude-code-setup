@@ -105,10 +105,10 @@ screen-spec を minor で上げる（0.23.0 → 0.24.0。能力の追加）—�
 | 項目 | 書くもの |
 | --- | --- |
 | 旧 | 周の base `9bc34b1b97bbb25f75f87323d9521c2556c7f753` の木（`git archive` で取り出す） |
-| 新 | （実装のコミットで当てる——下の再開点） |
+| 新 | `b09f3179`（実装のコミット） |
 | 入力の出どころ | #1812 の周と同じ道具（`test-build-mock.py` の `CASES` のうち git の正本で引数なし・0 で終わる試料・`test-build-mock-failures.py`・`test-build-mock-frame.py`・`test-build-mock-inputs.py` の `project_files()`・見本・描画キット）に、`test-build-mock-reveal.py` の `project_files()`（出すまとまりを持つ案件と列が空の案件）を足したもの——どれも項目の表に `出す利用者` を持たず、権限一覧に `不可` が無い |
 | 正規化した項目 | 写したプラグインの根の絶対パス・`screen-spec 0.23.0`／`0.24.0` の印 |
-| 結果 | （下の再開点） |
+| 結果 | 同じ 20 件・違う 0 件（`check-screens.py` の出力と終了コード・`build-mock.py` のモックのバイトと出力）。陽性対照: 新の側の見ている利用者の描き方を隠すものが無くても載せる変異（`--mutate`）で 20 件とも違う。道具と出力は scratchpad の `difftest-1813/`（`difftest.py`・`run.txt`・`run-mut.txt`）。描画キットで描く案件は試料に入れていない（`test-build-mock-design.py` の試料は権限一覧に `不可` を持たず、隠すものの無い案件として緑） |
 | 回した場所 | 手元の macOS（リポジトリの外の scratchpad の `difftest-1813/`） |
 
 ### 承認済みの変更の一覧
@@ -125,7 +125,7 @@ screen-spec を minor で上げる（0.23.0 → 0.24.0。能力の追加）—�
 - 周の在り処: ブランチ `issue/1813-mock-viewer-switch`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1813`・起点 `9bc34b1b`・base `9bc34b1b97bbb25f75f87323d9521c2556c7f753`（参照 `origin/main`）
 - 割り目（手順 4）: 割らない（cruise の周）
 - 交絡を潰した手順: 差分テストの陽性対照。ほかに実験なし
-- 再開点: 実装を終えた。次は差分テスト・check-all・関門の 1 パス目
+- 再開点: 実装と差分テストを終えた（`b09f3179`）。次は check-all・関門の 1 パス目
 - 割り目（2 パス目の前）: 割らない（cruise の周）
 
 ## 経験の還元（手順 8）
