@@ -18,12 +18,18 @@
 - `plugins/screen-spec/references/tables.md` — 新しい小見出し「入力の形と選択肢（任意の列。#1811）」と検査の表の行
 - `plugins/screen-spec/references/mock.md` — 埋め込む列と、新しい節「入力の形（#1811）」
 - `plugins/screen-spec/references/mkdocs.md` — 節 6 の列の注記
-- `scripts/test-check-screens.py`・`scripts/test-write-screens.py`・`scripts/test-screen-spec-pages.py` — 試料・変異・references の突き合わせ
+- `scripts/test-check-screens.py` — 試料・変異・references の突き合わせ
+- `scripts/test-write-screens.py` — 同上
+- `scripts/test-screen-spec-pages.py` — 同上
 - `scripts/test-build-mock-frame.py` — 変異の壊す箇所に入力の形の描き方（`{input_script}`）が入った並びを書く
 - `scripts/test-design-system-template.py` — 足す項目の行に、`init` が入れる 2 列の空のセルを足す
 - `scripts/test-build-mock-inputs.py` — 新しいテスト（CI の部分と `--browser` の部分）
-- `scripts/check-all.py`・`.github/workflows/plugins.yml` — 新しいテストの登録
-- `plugins/screen-spec/.claude-plugin/plugin.json`・`.claude-plugin/marketplace.json`・`plugins/screen-spec/skills/init/SKILL.md`・`plugins/screen-spec/skills/add/SKILL.md` — 版（0.21.0 → 0.22.0）
+- `scripts/check-all.py` — 新しいテストの登録
+- `.github/workflows/plugins.yml` — 同上
+- `plugins/screen-spec/.claude-plugin/plugin.json` — 版（0.21.0 → 0.22.0）
+- `.claude-plugin/marketplace.json` — 同上
+- `plugins/screen-spec/skills/init/SKILL.md` — 同上
+- `plugins/screen-spec/skills/add/SKILL.md` — 同上
 - `CLAUDE.md` — `check-screens.py`・`build-mock.py` の項に 1 句と、新しいテストの項（指すだけ）
 - `docs/plans/issue-1811.md` — この計画
 
@@ -105,10 +111,10 @@ MkDocs の本物の `mkdocs build` でのサイトの節は、`test-screen-spec-
 | 項目 | 書くもの |
 | --- | --- |
 | 旧 | 周の base `179a684d32c5cff00c4007dd59174e5cb0495ca7` の木（`git archive` で取り出す） |
-| 新 | この周の作業ツリーの `plugins/screen-spec/`（版 0.22.0。spec-loop は両方とも作業ツリーの写し——この周は spec-loop を変えない） |
+| 新 | `26c9d586c4e860de091830e684243d50ff47ad52` の `plugins/screen-spec/`（版 0.22.0。spec-loop は両方とも作業ツリーの写し——この周は spec-loop を変えない）。そこから作業ツリーまでの差は計画ファイルだけ |
 | 入力の出どころ | `test-build-mock.py` の `CASES` のうち git の正本で引数なし・0 で終わる試料 14 件（デザインの表・外部の profile・`web-spa`・説明の開閉を含む）と、`test-build-mock-failures.py`・`test-build-mock-frame.py` の `project_files()`（失敗の分岐・外枠）の計 16 件——どれも列を持たない案件。同じ正本に旧と新の `build-mock.py`（CLI）と `check-screens.py` を当て、終了コード・モックのバイト・出力を比べる。MkDocs のフックは同じ `build` を呼ぶ（`test-screen-spec-pages.py` の期待は変えていない） |
 | 正規化した項目 | 写したプラグインの根の絶対パス（旧と新で別の一時ディレクトリ）・`screen-spec 0.21.0`／`0.22.0` の印 |
-| 結果 | **16 件とも同じ**（終了コード・モックのバイト・CLI の出力・検査の終了コードと出力）。陽性対照: 新の CSS を入力の形の無い案件にも載せる形に壊すと 16 件とも違う。道具は `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/67318bcb-e072-41aa-91cf-f3758bbe8ac6/scratchpad/difftest/difftest.py`（リポジトリの外。消えうる） |
+| 結果 | **16 件とも同じ**（終了コード・モックのバイト・CLI の出力・検査の終了コードと出力）。陽性対照: 新の CSS を入力の形の無い案件にも載せる形に壊すと 16 件とも違う。2026-12-03 に回し直した（新 = `26c9d586`）——16 件とも同じ・陽性対照で 16 件とも違う。道具は `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/6586cc54-8d9d-43bb-8eeb-402df80d256d/scratchpad/difftest/difftest.py`（リポジトリの外。消えうる。陽性対照は `--mutate`） |
 | 回した場所 | 手元の macOS（リポジトリの外の scratchpad） |
 
 ### 承認済みの変更の一覧
@@ -123,7 +129,16 @@ MkDocs の本物の `mkdocs build` でのサイトの節は、`test-screen-spec-
 
 - 周の在り処: ブランチ `issue/1811-input-choices`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1811`・起点 `179a684d`・base `179a684d32c5cff00c4007dd59174e5cb0495ca7`（参照 `origin/main`）
 - 割り目（手順 4）: 割らない（cruise の周）
-- 実験なし（着手時）
+- 交絡を潰した手順: 差分テスト（上の「差分テスト」）の陽性対照（新の CSS を無条件に載せる形に壊すと 16 件とも違う）。ほかに実験なし
+- 再開（2026-12-03、cruise の子・前の子は週の利用上限で止まった）: check-all を回し直し、`check-plan-scope.py` だけが落ちた（`触る:` の 1 行に複数のパターンを書いており、行の先頭のパターンしか読まれなかった）——1 行 1 パターンに直した（範囲は広げていない）。ほかは 125 本中キャッシュを含めて緑
+- 1 パス目の指摘対応の起点: （関門に渡すときに書く）
+- 関門の報告のファイル: （関門に渡すときに書く）
+
+## 関門の記録
+
+```dev-loop-gates
+周の base: 179a684d32c5cff00c4007dd59174e5cb0495ca7
+```
 
 ## 経験の還元（手順 8）
 
@@ -133,4 +148,10 @@ MkDocs の本物の `mkdocs build` でのサイトの節は、`test-screen-spec-
 
 ## 既知の限界・決着済みの論点
 
-（関門の後に書く）
+| 論点 | 決着 | 理由 |
+| --- | --- | --- |
+| 仕様の穴 (a) core の列か profile の列か | 採った: core の任意の列の組（`根拠` の直後に `入力の形`・`選択肢`） | 上の「仕様の穴」。不在の線（仕様の穴 = 推奨で決めて起票）で推奨により決め、確認の Issue に残す。受入基準は足さない |
+| 仕様の穴 (b) 既にある案件で列を足す道 | 採った: 足さない（spec-loop の見出し行の決まり #1105 を変えない） | 同上 |
+| 仕様の穴 (c) 自由に入れる欄の表し方 | 採った: `入力の形` を空にする（`テキスト` は語彙の外） | 同上 |
+| 選択肢の区切り | 採った: `、`（Issue の「`;` 区切りなど」は例示） | `references/tables.md` の「書き方の共通の決まり」の複数の値の区切りに揃える。穴ではなく内部の決め（上の「周で決める内部の名前」） |
+| 差分テストの承認済みの変更の一覧の確定 | 確かめられない（認める） | 計画ファイルを最初に入れたコミット `26c9d586` が成果物の変更も含む（前の子が計画と実装を同じコミットに入れた）。一覧は `承認済みの変更: なし` で、不在の周なので行を足す者もいない。履歴を書き換えて計画だけのコミットを先に作ることはしない（書き換えは履歴から見えず、確定の確かめを装うことになる） |
