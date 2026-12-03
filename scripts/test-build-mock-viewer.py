@@ -1,0 +1,487 @@
+#!/usr/bin/env python3
+"""`build-mock.py` の見ている利用者（#1813）の回帰テスト。
+
+    python3 scripts/test-build-mock-viewer.py              # CI で回す部分（埋め込み・印・置き場所・MkDocs のフック・原本との一致・変異）
+    python3 scripts/test-build-mock-viewer.py --browser    # 手元で回す部分（ヘッドレスの Chrome で `?viewer=` を付けて開き、隠れた項目と遷移を見る）
+
+**本体はプラグインの中にある**（`plugins/screen-spec/scripts/build-mock.py`。権限一覧の読み方は `check-screens.py` の `role_matrix`）。
+正本の試料は `test-build-mock.py` の `base_files()` に次を足したもの:
+
+- 権限一覧（`roles.csv`）のロールを `担当者`・`閲覧者` にし、操作 `受注の登録` を `閲覧者` に `不可` にする（遷移 `T-001`・`T-003` が `閲覧者` に隠れる）。
+- 項目の表（v1・v2）に出す利用者の列（`check-screens.py` の `VIEWER_COLUMN`）を足し、一覧 `I-010` を `担当者` だけ（`閲覧者` には一覧の列 `I-011`・`I-012` と、
+  それらをきっかけにする遷移 `T-002`・`T-012` も隠れる）、表示 `I-032` を `閲覧者` だけ、表示 `I-030` を `未定（Q-R-003）`（隠さない）にする。
+- ボタン `I-013` は遷移が `T-001` だけ——`閲覧者` には行ける遷移が無くなるので隠れる。ボタン `I-021` は `T-003`（隠れる）と `T-004` を持つので隠れない。
+
+一時ディレクトリに screen-spec と本物の spec-loop の写しを並べ、`python3 -I` で走らせる（足場は `test-build-mock-samples.py` を読み込む）。
+
+**CI で回す部分**（引数なし）が見るもの:
+
+1. **埋め込み**——ロールごとに隠す項目と遷移がテストの書いた期待のとおりに埋め込まれ（未定のセル・遷移の無いボタンは隠さない）、項目の行に `出す利用者` が入る。
+   選びが道具の帯に、描き方の JS が埋め込んだ表の直後（どの描き方よりも前）に載り、外を指す読み込みが無く、書くのは出力の 1 ファイル。
+2. **隠すものの無い案件**——列を持たず `不可` も無い・列が空で `不可` も無い・権限一覧が無い案件は、見ている利用者の JSON・JS・選びが無い
+   （列を持たず `不可` も無い案件が前と同じバイトであることは差分テストが見る——計画ファイル `docs/plans/issue-1813.md`）。列を持たなくても `不可` があれば遷移だけを隠す。
+3. **MkDocs のフック**——`write-screens.py mkdocs` で登録した正本のフックを偽の `File` で呼び、サイトのモックに見ている利用者が載り、節 `3. レイアウト` の `種類` の後ろに列が出る
+   （`test-screen-spec-pages.py` の足場を読み込む）。
+4. **本体の定数が `references/mock.md` の「見ている利用者（#1813）」と一致する**（崩すと不一致になる陽性対照つき）。
+5. **変異**——本体を 1 箇所ずつ壊し、名指しした試料が期待どおりでなくなる（壊す箇所が本体にちょうど 1 回現れることを先に確かめる）。
+
+**手元で回す部分**（`--browser`）は、`test-build-mock.py` と同じヘッドレスの Chrome と `node` で、ネットワークを切ってモックを `file://` で開き、
+選ばない（既定）ときは全部が出ること・`?viewer=閲覧者` で開くと隠す項目が画面に無く、分岐の欄に `閲覧者` の遷移だけが出ること・`?viewer=担当者`・一覧に無い値・
+`?view=app&viewer=閲覧者`・画面だけで開くリンクが同じ利用者を持つこと・選びを変えると問い合わせを変えて開き直すことを見る。本体を壊したモックで NG になる陽性対照も回す。
+道具が無ければ 3 で終わる（回せなかったことを緑にしない）。
+
+**このテストは実環境を触らない。** 試料はすべて一時ディレクトリに書き、`HOME` を一時ディレクトリにし、`CLAUDE_CONFIG_DIR`・`SCREEN_SPEC_SPEC_LOOP`・`SPEC_PROFILE_CLONE` を外す。
+"""
+from __future__ import annotations
+
+import csv
+import importlib.util
+import io
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+REAL_REPO = Path(__file__).resolve().parent.parent
+SCREEN_SPEC = REAL_REPO / "plugins" / "screen-spec"
+TARGET = "build-mock.py"
+
+
+def load(path: Path, name: str):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+TB = load(REAL_REPO / "scripts" / "test-build-mock.py", "test_build_mock_for_viewer")
+TS = load(REAL_REPO / "scripts" / "test-build-mock-samples.py", "test_build_mock_samples_for_viewer")
+TP = TS.TP
+
+DATA = "requirements/screens/data/"
+ROLES = "docs/v1/requirements/roles.csv"
+EXTERNAL = TS.EXTERNAL
+COLUMN = "出す利用者"
+VIEWER = "閲覧者"
+ROLES_DENIED = "操作,担当者,閲覧者\n受注の登録,可,不可\n"
+ROLES_ALLOWED = "操作,担当者,閲覧者\n受注の登録,可,可\n"
+VALUES = {"I-010": " 担当者 ", "I-032": "閲覧者", "I-030": "未定（Q-R-003）"}
+EXPECTED_ITEMS = {"担当者": ["I-032"], VIEWER: ["I-010", "I-011", "I-012", "I-013"]}
+EXPECTED_TRANSITIONS = {VIEWER: ["T-001", "T-002", "T-003", "T-012"]}
+MARKS = ("var V = DATA.viewers;", 'id="viewer-picker"')
+ABSENT_MARKS = ('"viewers"', "DATA.viewers", "viewer-picker", "data-viewer")
+
+
+def with_column(text: str, values: dict[str, str] | None = None) -> str:
+    """項目の表に出す利用者の列を足す（見出し行の core の列の直後＝最後）。"""
+    rows = list(csv.reader(io.StringIO(text)))
+    out = io.StringIO()
+    writer = csv.writer(out, lineterminator="\n")
+    writer.writerow(rows[0] + [COLUMN])
+    for row in rows[1:]:
+        writer.writerow(row + [(values or {}).get(row[0], "")])
+    return out.getvalue()
+
+
+def project_files(column: bool = True, values: bool = True, denied: bool = True, roles: bool = True) -> dict[str, str]:
+    files = TB.base_files()
+    if column:
+        for version in ("v1", "v2"):
+            key = f"docs/{version}/{DATA}screen-items.csv"
+            files[key] = with_column(files[key], VALUES if values else None)
+    files[ROLES] = ROLES_DENIED if denied else ROLES_ALLOWED
+    if not roles:
+        files.pop(ROLES)
+    return files
+
+
+def sorted_lists(mapping: object) -> object:
+    return {key: sorted(value) for key, value in mapping.items()} if isinstance(mapping, dict) else mapping
+
+
+def good_problems(result: dict) -> list[str]:
+    if result["code"] != 0 or result["page"] is None:
+        return [f"exit={result['code']}: {result['out'][-500:]}"]
+    page = result["page"]
+    data = TB.embedded(page)
+    viewers = data.get("viewers") or {}
+    problems = []
+    if viewers.get("roles") != ["担当者", VIEWER]:
+        problems.append(f"埋め込んだロールが期待と違う: {viewers.get('roles')}")
+    if sorted_lists(viewers.get("items")) != EXPECTED_ITEMS:
+        problems.append(f"埋め込んだ隠す項目が期待と違う: {json.dumps(viewers.get('items'), ensure_ascii=False)}")
+    if sorted_lists(viewers.get("transitions")) != EXPECTED_TRANSITIONS:
+        problems.append(f"埋め込んだ隠す遷移が期待と違う: {json.dumps(viewers.get('transitions'), ensure_ascii=False)}")
+    row = next((r for r in data.get("items", []) if r.get("番号") == "I-032"), {})
+    if row.get(COLUMN) != VIEWER:
+        problems.append(f"項目の行に出す利用者が入らない: {row}")
+    for mark in MARKS:
+        if mark not in page:
+            problems.append(f"見ている利用者の描き方・選びが載らない: {mark}")
+    if MARKS[0] in page:
+        at = page.index(MARKS[0])
+        if not page.index('id="screen-spec-data"') < at < page.index("window.screenSpecRenderers = {};"):
+            problems.append("見ている利用者の描き方が、埋め込んだ表の直後（描き方の差し替えより前）にない")
+    if MARKS[1] in page and page.index(MARKS[1]) > page.index('id="app-view-link"'):
+        problems.append("選びが道具の帯の「画面だけを新しいタブで開く」の前にない")
+    if EXTERNAL.search(page):
+        problems.append(f"外を指す読み込みがある: {EXTERNAL.search(page).group(0)}")
+    if result["built"] != ["mock/v2/index.html"]:
+        problems.append(f"書いたファイルが {result['built']}")
+    if result["wrote_elsewhere"]:
+        problems.append("出力のほかを書いた")
+    return problems
+
+
+def absent_problems(result: dict, rows_have_column: bool) -> list[str]:
+    if result["code"] != 0 or result["page"] is None:
+        return [f"exit={result['code']}: {result['out'][-500:]}"]
+    page = result["page"]
+    found = [mark for mark in ABSENT_MARKS if mark in page]
+    problems = [f"隠すものの無い案件なのに見ている利用者の印がある: {found}"] if found else []
+    row = next((r for r in TB.embedded(page).get("items", []) if r.get("番号") == "I-010"), {})
+    if (COLUMN in row) != rows_have_column:
+        problems.append(f"項目の行の出す利用者の列が{'無い' if rows_have_column else '在る'}: {row}")
+    return problems
+
+
+def denied_only_problems(result: dict) -> list[str]:
+    """列を持たず、権限一覧に `不可` だけがある案件——遷移だけを隠す（列は要らない）。"""
+    if result["code"] != 0 or result["page"] is None:
+        return [f"exit={result['code']}: {result['out'][-500:]}"]
+    viewers = TB.embedded(result["page"]).get("viewers") or {}
+    problems = []
+    if sorted_lists(viewers.get("transitions")) != {VIEWER: ["T-001", "T-003"]}:
+        problems.append(f"不可の遷移だけを隠さない: {json.dumps(viewers.get('transitions'), ensure_ascii=False)}")
+    if sorted_lists(viewers.get("items")) != {VIEWER: ["I-013"]}:
+        problems.append(f"行ける遷移の無くなったボタンだけを隠さない: {json.dumps(viewers.get('items'), ensure_ascii=False)}")
+    return problems
+
+
+def test_cases(world, script: Path | None = None, only: list[str] | None = None) -> dict[str, list[str]]:
+    results: dict[str, list[str]] = {}
+
+    def want(name: str) -> bool:
+        return only is None or name in only
+
+    if want("good"):
+        results["good"] = good_problems(world.run(world.project("good", project_files()), script))
+    if want("absent"):
+        results["absent"] = absent_problems(world.run(world.project("absent", project_files(column=False, denied=False)), script), False)
+    if want("empty"):
+        results["empty"] = absent_problems(world.run(world.project("empty", project_files(values=False, denied=False)), script), True)
+    if want("no-roles"):
+        results["no-roles"] = absent_problems(world.run(world.project("no-roles", project_files(roles=False)), script), True)
+    if want("denied-only"):
+        results["denied-only"] = denied_only_problems(world.run(world.project("denied-only", project_files(column=False)), script))
+    return results
+
+
+def hook_problems(world, work: Path) -> list[str]:
+    """正本のフックが作るサイトのモックにも見ている利用者が載り、節 3 に列が出る。"""
+    files = TP.base_files()
+    key = "docs/v1/" + DATA + "screen-items.csv"
+    files[key] = with_column(files[key], {"I-022": "担当者"})
+    files[key] += "I-022,S-002,操作,3,取り消す,ボタン,,,,,,,,F-002,担当者\n"
+    transitions = "docs/v1/" + DATA + "transitions.csv"
+    files[transitions] += "T-004,S-002,I-022,,,S-002,,F-002\n"
+    files["docs/v1/requirements/roles.csv"] = "操作,担当者,閲覧者\n受注の登録,可,可\n"
+    root, _, _, env = TP.project(work, world.screen_spec, files)
+    pages = {"mocks.md": (root / "docs" / "mocks.md").read_text(encoding="utf-8"), **TP.spec_pages(root)}
+    _, out, warnings = TP.build(root, env, pages)
+    problems = [f"警告: {warnings}"] if warnings else []
+    mock = root / "build" / "mkdocs" / "mock" / "v1" / "index.html"
+    if not mock.is_file():
+        return problems + ["サイトのモック v1 が無い"]
+    page = mock.read_text(encoding="utf-8")
+    got = sorted_lists((TB.embedded(page).get("viewers") or {}).get("items"))
+    if got != {VIEWER: ["I-022"]}:
+        problems.append(f"サイトのモックに見ている利用者が載らない: {got}")
+    if MARKS[0] not in page:
+        problems.append("サイトのモックに見ている利用者の描き方が載らない")
+    s3 = TP.section(out.get(f"v1/{TP.SD}order-new.md", ""), "3. レイアウト")
+    if "| まとまり | 並び順 | 番号 | 項目名 | 種類 | 出す利用者 |" not in s3 or "| 操作 | 3 | I-022 | 取り消す | ボタン | 担当者 |" not in s3:
+        problems.append(f"節 3 の 種類 の後ろに出す利用者の列が出ない: {s3[:400]}")
+    return problems
+
+
+def reference_mismatches(module, mock_md: str) -> list[str]:
+    problems = []
+    cells = TB.table_cells(TB.section(mock_md, "## 見ている利用者（#1813）"))
+
+    def same(what: str, ours, theirs) -> None:
+        if ours != theirs:
+            problems.append(f"{what}: 本体 {ours!r} ／ references {theirs!r}")
+
+    same("問い合わせ", f"`{module.VIEWER_PARAM}`", cells.get("問い合わせ"))
+    same("選びの名前", f"`{module.VIEWER_LABEL}`", cells.get("選びの名前"))
+    same("選ばない値の文言", f"`{module.VIEWER_NONE}`", cells.get("選ばない値の文言"))
+    same("選んだ印", '`<html data-viewer="<ロール>">`' if 'document.documentElement.setAttribute("data-viewer", role);' in module.VIEWER_APP else None,
+         cells.get("選んだ印"))
+    shown = TB.table_cells(TB.section(mock_md, "## 共有の層だけを出す")).get("項目", "")
+    same("項目の埋め込む列の最後", module.SHOWN["items"][-1:], shown.replace("`", "").split("・")[-1:])
+    return problems
+
+
+REFERENCE_MUTATIONS = [
+    ("| 問い合わせ | `viewer` |", "| 問い合わせ | `as` |"),
+    ("| 選びの名前 | `見ている利用者` |", "| 選びの名前 | `利用者` |"),
+    ("| 選ばない値の文言 | `（選ばない——全部を出す）` |", "| 選ばない値の文言 | `全員` |"),
+    ("| 選んだ印 | `<html data-viewer=\"<ロール>\">` |", "| 選んだ印 | `data-role` |"),
+    ("`入力の形`・`選択肢`・`出す利用者` |", "`入力の形`・`選択肢` |"),
+]
+
+# 本体の変異（名前, 壊す前, 壊した後, 落ちるはずの試料）
+MUTATIONS = [
+    ("見ている利用者を埋め込まない", "    if viewers:\n        menu = viewer_menu", "    if False:\n        menu = viewer_menu", "good"),
+    ("描き方を載せない", '    viewer_script = f"<script>{VIEWER_APP}</script>\\n" if viewed else ""\n', '    viewer_script = ""\n', "good"),
+    ("選びを載せない", "{toggle}</button>{viewer_picker}<a id=", "{toggle}</button><a id=", "good"),
+    ("隠すものの無い案件にも描き方を載せる", '    viewer_script = f"<script>{VIEWER_APP}</script>\\n" if viewed else ""\n',
+     '    viewer_script = f"<script>{VIEWER_APP}</script>\\n"\n', "absent"),
+    ("描き方を汎用の描き方の後ろに置く", "{json_for_script(data)}</script>\n{viewer_script}{renderer_script}", "{json_for_script(data)}</script>\n{renderer_script}{viewer_script}", "good"),
+    ("隠すものが無くても埋め込む", "    if not hidden_items and not hidden_transitions:\n        return {}\n", "", "empty"),
+    ("権限一覧が無くても埋め込む", "    if matrix is None or not matrix.roles:\n        return {}\n",
+     "    if matrix is None:\n        from types import SimpleNamespace\n        matrix = SimpleNamespace(roles=[\"担当者\"], denied={})\n", "no-roles"),
+    ("出す利用者を読まない", "            if names and not undecided(value) and role not in names:", "            if False:", "good"),
+    ("未定のセルも隠す", "            if names and not undecided(value) and role not in names:", "            if names and role not in names:", "good"),
+    ("前後の空白を外さない", "            names = {name.strip() for name in value.split(screens_check.SEPARATOR) if name.strip()}",
+     "            names = {name for name in value.split(screens_check.SEPARATOR) if name}", "good"),
+    ("隠した一覧の列を隠さない", "        hidden += [item[\"番号\"] for item in items if item[\"番号\"] not in hidden and item.get(\"種類\") == screens_check.LIST_COLUMN",
+     "        hidden += [item[\"番号\"] for item in items if False and item.get(\"種類\") == screens_check.LIST_COLUMN", "good"),
+    ("不可の遷移を隠さない", "            if role in matrix.denied.get(operation, ()) or (row.get(\"きっかけ\") or \"\") in hidden:",
+     "            if (row.get(\"きっかけ\") or \"\") in hidden:", "denied-only"),
+    ("隠した項目をきっかけにする遷移を隠さない", "            if role in matrix.denied.get(operation, ()) or (row.get(\"きっかけ\") or \"\") in hidden:",
+     "            if role in matrix.denied.get(operation, ()):", "good"),
+    ("行ける遷移の無くなったボタンを隠さない", "            if item.get(\"種類\") == screens_check.BUTTON and item[\"番号\"] not in hidden and mine and all(no in gone for no in mine):",
+     "            if False:", "denied-only"),
+    ("遷移の一部だけ隠れたボタンも隠す", "and mine and all(no in gone for no in mine):", "and mine and any(no in gone for no in mine):", "good"),
+    ("不可でない値も隠す", "row[index].strip() == ROLE_DENIED}", "row[index].strip() != \"\"}", "good"),
+    ("項目の行に列を埋め込まない", '"入力の形", "選択肢", "出す利用者"],', '"入力の形", "選択肢"],', "good"),
+]
+CHECK_SCREENS_MUTATIONS = {"不可でない値も隠す"}  # 権限一覧の読み方は check-screens.py の role_matrix にある
+
+
+def mutation_results(world) -> list[tuple[str, bool, str]]:
+    out = []
+    sources = {name: (SCREEN_SPEC / "scripts" / name).read_text(encoding="utf-8") for name in (TARGET, "check-screens.py")}
+    for index, (name, before, after, case) in enumerate(MUTATIONS):
+        file = "check-screens.py" if name in CHECK_SCREENS_MUTATIONS else TARGET
+        source = sources[file]
+        if source.count(before) != 1:
+            out.append((name, False, f"壊す箇所が {file} に {source.count(before)} 回現れる"))
+            continue
+        root = world.tmp / "mut" / str(index)
+        shutil.copytree(world.screen_spec, root / "screen-spec", ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copytree(world.plugins / "spec-loop", root / "spec-loop")
+        (root / "screen-spec" / "scripts" / file).write_text(source.replace(before, after), encoding="utf-8")
+        problems = test_cases(world, root / "screen-spec" / "scripts" / TARGET, only=[case]).get(case, [])
+        out.append((name, bool(problems), problems[0] if problems else f"試料 {case} が緑のまま"))
+    return out
+
+
+# ---- 手元で回す部分
+
+PAGE_PROBE = r"""async function () {
+  const wait = () => new Promise((r) => setTimeout(r, 60));
+  const stage = document.getElementById('stage');
+  const app = document.getElementById('app');
+  const go = async (id) => { location.hash = '#'; await wait(); location.hash = '#screen=' + encodeURIComponent(id); await wait(); await wait(); };
+  const has = (no) => !!stage.querySelector(`[data-item="${no}"]`);
+  const chooser = () => Array.from(document.querySelectorAll('#chooser-panel:not([hidden]) button[data-transition]')).map((b) => b.getAttribute('data-transition'));
+  const picker = document.getElementById('viewer-picker');
+  const out = { view: document.documentElement.classList.contains('view-app'), viewer: document.documentElement.getAttribute('data-viewer'),
+    options: picker ? Array.from(picker.options).map((o) => o.value) : null, picked: picker ? picker.value : null };
+  await go('S-001');
+  out.s001 = { I010: has('I-010'), I012: has('I-012'), I013: has('I-013'), I014: has('I-014') };
+  await go('S-003');
+  out.s003 = { I030: has('I-030'), I032: has('I-032') };
+  await go('S-002');
+  const save = stage.querySelector('button[data-item="I-021"]');
+  if (save) { save.click(); await wait(); await wait(); }
+  out.save = { found: !!save, choices: chooser(), current: app.getAttribute('data-current') };
+  const close = document.getElementById('chooser-close');
+  if (close && chooser().length) { close.click(); await wait(); }
+  await go('S-002');
+  const link = document.getElementById('app-view-link');
+  out.link = link ? link.getAttribute('href') : null;
+  return out;
+}"""
+# 選びを変えると、問い合わせを変えて開き直す——新しいページで確かめる（押下は害の無い帯の文字の上）
+PICK_SETUP = r"""async function () {
+  const picker = document.getElementById('viewer-picker');
+  if (!picker) return { error: '選びが無い' };
+  location.hash = '#screen=S-002';
+  await new Promise((r) => setTimeout(r, 60));
+  picker.value = '閲覧者';
+  picker.dispatchEvent(new Event('change', { bubbles: true }));
+  return { x: 5, y: 5 };
+}"""
+PICK_CHECK = r"""async function () {
+  await new Promise((r) => setTimeout(r, 400));
+  return { search: decodeURIComponent(location.search), hash: location.hash, viewer: document.documentElement.getAttribute('data-viewer'),
+    I013: !!document.querySelector('#stage [data-item="I-013"]') };
+}"""
+
+
+def browser_rows(world, chrome: str, node: str, script: Path | None = None) -> tuple[list[tuple[str, bool, str]] | None, str]:
+    tag = f"b{world.count}"
+    repo = world.project(f"{tag}-browser", project_files())
+    got = world.run(repo, script)
+    if got["code"] != 0:
+        return None, f"モックを作れない: {got['out'][-300:]}"
+    path = str(repo / "build" / "mock" / "v2" / "index.html")
+    plan = world.tmp / f"{tag}-plan.json"
+    plan.write_text(json.dumps({"mocks": [{"name": "none", "path": path},
+                                          {"name": "viewer", "path": path, "query": "?viewer=" + VIEWER},
+                                          {"name": "staff", "path": path, "query": "?viewer=担当者"},
+                                          {"name": "unknown", "path": path, "query": "?viewer=経理"},
+                                          {"name": "app", "path": path, "query": "?view=app&viewer=" + VIEWER}],
+                                "probe": PAGE_PROBE,
+                                "realClicks": [{"name": "pick", "path": path, "setup": PICK_SETUP, "check": PICK_CHECK}]},
+                               ensure_ascii=False), encoding="utf-8")
+    probe = world.tmp / f"{tag}-probe.mjs"
+    probe.write_text(TS.PROBE, encoding="utf-8")
+    result = world.tmp / f"{tag}-result.json"
+    proc = subprocess.run([node, str(probe), chrome, str(plan), str(result)], capture_output=True, text=True, timeout=150)
+    if proc.returncode != 0 or not result.is_file():
+        return None, f"node が失敗した: {proc.returncode} {(proc.stdout + proc.stderr)[-300:]}"
+    out = json.loads(result.read_text(encoding="utf-8"))
+    if "error" in out:
+        return None, out["error"]
+    rows: list[tuple[str, bool, str]] = []
+
+    def row(what: str, ok: bool, detail: object = "") -> None:
+        rows.append((what, bool(ok), json.dumps(detail, ensure_ascii=False)[:300] if not isinstance(detail, str) else detail[:300]))
+
+    every = {"I010": True, "I012": True, "I013": True, "I014": True}
+    r = out["results"]
+    none, viewer, staff, unknown, app = (r.get(k) or {} for k in ("none", "viewer", "staff", "unknown", "app"))
+    row("選びに 選ばない・担当者・閲覧者 が並ぶ", none.get("options") == ["", "担当者", VIEWER], none.get("options"))
+    row("選ばない（既定）ときは、印が無く全部の項目が出る", none.get("viewer") is None and none.get("s001") == every
+        and none.get("s003") == {"I030": True, "I032": True}, {k: none.get(k) for k in ("viewer", "s001", "s003")})
+    row("選ばないときは、保存（I-021）を押すと分岐の欄に T-003・T-004 の 2 つが出る", sorted(none.get("save", {}).get("choices") or []) == ["T-003", "T-004"], none.get("save"))
+    for label, p, tagged in (("viewer", viewer, ""), ("app", app, "?view=app で")):
+        if label == "app":
+            row("?view=app で開いている", p.get("view") is True, p.get("view"))
+        row(f"{tagged}?viewer=閲覧者 で開くと印が付き、選びが 閲覧者 を指す", p.get("viewer") == VIEWER and p.get("picked") == VIEWER, {k: p.get(k) for k in ("viewer", "picked")})
+        row(f"{tagged}閲覧者 には一覧（I-010）とその列（I-012）・行ける遷移の無くなったボタン（I-013）が出ず、ほかのボタン（I-014）は出る",
+            p.get("s001") == {"I010": False, "I012": False, "I013": False, "I014": True}, p.get("s001"))
+        row(f"{tagged}出す利用者が未定のセルの項目（I-030）は隠さない・閲覧者 だけに見せる項目（I-032）は出る",
+            p.get("s003") == {"I030": True, "I032": True}, p.get("s003"))
+        row(f"{tagged}保存（I-021）を押すと、閲覧者 の遷移（T-004）だけで分岐の欄を出さずに S-004 へ移る",
+            p.get("save", {}).get("choices") == [] and p.get("save", {}).get("current") == "S-004", p.get("save"))
+    row("画面だけを新しいタブで開くリンクが同じ利用者を持つ", (viewer.get("link") or "").startswith("?view=app&viewer=%E9%96%B2%E8%A6%A7%E8%80%85#screen="), viewer.get("link"))
+    row("?viewer=担当者 では 閲覧者 だけに見せる項目（I-032）が出ず、遷移は全部出る",
+        staff.get("s003") == {"I030": True, "I032": False} and staff.get("s001") == every and sorted(staff.get("save", {}).get("choices") or []) == ["T-003", "T-004"],
+        {k: staff.get(k) for k in ("s003", "s001", "save")})
+    row("一覧に無い値（?viewer=経理）は選ばないのと同じ", unknown.get("viewer") is None and unknown.get("picked") == "" and unknown.get("s001") == every,
+        {k: unknown.get(k) for k in ("viewer", "picked", "s001")})
+    pick = r.get("pick") or {}
+    row("選びを 閲覧者 に変えると、問い合わせに viewer=閲覧者 を足して同じ画面で開き直す",
+        "viewer=" + VIEWER in (pick.get("search") or "") and pick.get("hash") == "#screen=S-002" and pick.get("viewer") == VIEWER, pick)
+    outside = [u for u in out["requests"] if not u.startswith("file:")]
+    row("file: のほかの要求が 0 件", not outside, outside)
+    others = [e for e in out["errors"] if "SyntaxError" not in e]
+    row("構文の誤りのある描き方（試料の S-005。読み込んだページごとに 1 つまで——ページは 7 つ）のほかに、ページの例外が 0 件", not others and len(out["errors"]) <= 7,
+        "; ".join(out["errors"]))
+    return rows, ""
+
+
+BROWSER_MUTATIONS = [
+    ("表から外さない", '  DATA.items = DATA.items.filter(function (row) { return !items[row["番号"]]; });\n', "", "には一覧（I-010）"),
+    ("遷移を表から外さない", '  DATA.transitions = DATA.transitions.filter(function (row) { return !transitions[row["番号"]]; });\n', "", "の遷移（T-004）だけで"),
+    ("書き戻さない", "  holder.textContent = JSON.stringify(DATA);\n", "", "には一覧（I-010）"),
+    ("画面だけのリンクに利用者を足さない", '  DATA.appView = DATA.appView + "&"', '  void ("&"', "同じ利用者を持つ"),
+    ("一覧に無い値も選ぶ", "  if (V.roles.indexOf(role) < 0) role = null;", "", "一覧に無い値"),
+    ("選び直しで開き直さない", "      location.href = location.pathname", "      void location.pathname", "開き直す"),
+]
+
+
+def browser() -> int:
+    chrome = TB.find_chrome()
+    node = shutil.which("node")
+    if not chrome or not node:
+        print(f"手元で回せない（Chrome: {chrome or '無い'}・node: {node or '無い'}）——回していない")
+        return 3
+    with tempfile.TemporaryDirectory(prefix="build-mock-viewer-browser-") as tmp:
+        world = TS.World(Path(tmp))
+        rows, why = browser_rows(world, chrome, node)
+        if rows is None:
+            print(why)
+            return 3
+        controls = []
+        source = (SCREEN_SPEC / "scripts" / TARGET).read_text(encoding="utf-8")
+        for index, (name, before, after, expect) in enumerate(BROWSER_MUTATIONS):
+            if source.count(before) != 1:
+                controls.append((name, False, f"壊す箇所が {source.count(before)} 回現れる"))
+                continue
+            root = world.tmp / "bmut" / str(index)
+            shutil.copytree(world.screen_spec, root / "screen-spec", ignore=shutil.ignore_patterns("__pycache__"))
+            shutil.copytree(world.plugins / "spec-loop", root / "spec-loop")
+            script = root / "screen-spec" / "scripts" / TARGET
+            script.write_text(source.replace(before, after), encoding="utf-8")
+            got, why = browser_rows(world, chrome, node, script)
+            if got is None:
+                controls.append((name, False, why))
+                continue
+            caught = [what for what, ok, _ in got if not ok and expect in what]
+            controls.append((name, bool(caught), caught[0] if caught else "NG にならなかった"))
+    print("| 確かめたこと | 結果 |")
+    print("| --- | --- |")
+    for what, ok, detail in rows:
+        print(f"| {what} | {'OK' if ok else 'NG: ' + detail} |")
+    print("\n陽性対照（本体を壊したモックでは、その行が NG になる）:\n")
+    print("| 壊し方 | 結果 |")
+    print("| --- | --- |")
+    for name, ok, detail in controls:
+        print(f"| {name} | {'NG になった（' + detail + '）' if ok else '捕まえられなかった: ' + detail} |")
+    bad = [r for r in rows if not r[1]] + [c for c in controls if not c[1]]
+    print(f"\n{len(rows)} 項目・陽性対照 {len(controls)} 件・失敗 {len(bad)} 件（Chrome: {chrome}・node: {node}）")
+    return 1 if bad else 0
+
+
+# ---- 本体
+
+def main() -> int:
+    if sys.argv[1:] == ["--browser"]:
+        return browser()
+    if sys.argv[1:]:
+        print(__doc__.splitlines()[2] if __doc__ else "usage", file=sys.stderr)
+        return 2
+    failures: list[str] = []
+    with tempfile.TemporaryDirectory(prefix="build-mock-viewer-test-") as tmp:
+        world = TS.World(Path(tmp))
+        results = test_cases(world)
+        expected = {"good", "absent", "empty", "no-roles", "denied-only"}
+        if set(results) != expected:
+            failures.append(f"回った試料が {sorted(results)}（期待 {sorted(expected)}）")
+        for name, problems in results.items():
+            failures += [f"試料 {name}: {p}" for p in problems]
+        work = world.tmp / "hook"
+        failures += [f"MkDocs のフック: {p}" for p in hook_problems(world, work)]
+        if (world.plugins / "design-system-loaded").exists() or (work / "plugins" / "design-system-loaded").exists():
+            failures.append("design-system を読み込んだ")
+        module = load(SCREEN_SPEC / "scripts" / TARGET, "bm_viewer_reference")
+        mock_md = (SCREEN_SPEC / "references" / "mock.md").read_text(encoding="utf-8")
+        failures += [f"原本と食い違う: {p}" for p in reference_mismatches(module, mock_md)]
+        for before, after in REFERENCE_MUTATIONS:
+            if mock_md.count(before) != 1:
+                failures.append(f"原本の変異の箇所が mock.md にちょうど 1 回無い: {before!r}")
+            elif not reference_mismatches(module, mock_md.replace(before, after)):
+                failures.append(f"mock.md を崩しても食い違いが出ない: {before!r}")
+        for name, caught, detail in mutation_results(world):
+            if not caught:
+                failures.append(f"変異「{name}」を捕まえられない: {detail}")
+    print(f"試料 {len(results)} 件・変異 {len(MUTATIONS)} 件・原本の変異 {len(REFERENCE_MUTATIONS)} 件")
+    if failures:
+        print("\n".join(f"NG: {f}" for f in failures))
+        return 1
+    print("OK")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

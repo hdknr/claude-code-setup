@@ -187,7 +187,7 @@ def reference_mismatches(module, mock_md: str) -> list[str]:
     same("選択で描く入力の形", f"`{module.screens_check.INPUT_FORMS[1]}`", cells.get("選択（`<select>`）で描く入力の形"))
     same("選択の最初の選び", f"`{module.INPUT_PLACEHOLDER}`", cells.get("選択の最初の値が選択肢に無いときの選び"))
     shown = TB.table_cells(TB.section(mock_md, "## 共有の層だけを出す")).get("項目", "")
-    same("項目の埋め込む列の最後", module.SHOWN["items"][-2:], shown.replace("`", "").split("・")[-2:])
+    same("項目の埋め込む列の入力の形と選択肢", module.SHOWN["items"][-3:-1], shown.replace("`", "").split("・")[-3:-1])  # 最後は 出す利用者（#1813）
     return problems
 
 
@@ -195,7 +195,7 @@ REFERENCE_MUTATIONS = [
     ("| ラジオボタンで描く入力の形 | `ラジオボタン` |", "| ラジオボタンで描く入力の形 | `ラジオ` |"),
     ("| 選択（`<select>`）で描く入力の形 | `選択` |", "| 選択（`<select>`）で描く入力の形 | `プルダウン` |"),
     ("| 選択の最初の値が選択肢に無いときの選び | `（選ぶ）` |", "| 選択の最初の値が選択肢に無いときの選び | `（選んでください）` |"),
-    ("`絞り込み`・`根拠`・`入力の形`・`選択肢` |", "`絞り込み`・`根拠` |"),
+    ("`絞り込み`・`根拠`・`入力の形`・`選択肢`・`出す利用者` |", "`絞り込み`・`根拠`・`出す利用者` |"),
 ]
 
 # 本体の変異（名前, 壊す前, 壊した後, 落ちるはずの試料）
@@ -211,7 +211,7 @@ MUTATIONS = [
     ("D- を外す前の行から引く", "    inputs = inputs_of(data[\"items\"], checker)", "    inputs = inputs_of(list(items_raw.values()), checker)", "good"),
     ("入力でない項目も選ぶ形にする", "        if item.get(\"種類\") != screens_check.INPUT:\n            continue\n        form",
      "        if False:\n            continue\n        form", "good"),
-    ("項目の行に列を埋め込まない", '"並び替え", "絞り込み", "根拠", "入力の形", "選択肢"],', '"並び替え", "絞り込み", "根拠"],', "good"),
+    ("項目の行に列を埋め込まない", '"並び替え", "絞り込み", "根拠", "入力の形", "選択肢", "出す利用者"],', '"並び替え", "絞り込み", "根拠", "出す利用者"],', "good"),
     ("入力の形の列を持たない案件にも空の一覧を埋め込む", "    if inputs:\n        data[\"inputs\"]", "    if True:\n        data[\"inputs\"]", "free"),
 ]
 

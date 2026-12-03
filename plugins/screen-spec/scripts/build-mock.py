@@ -42,6 +42,10 @@ usage: python3 build-mock.py <docs ディレクトリ> [--upto <n>] [--since <�
   `選択` の項目を選択肢の選択（`<select>`）で描き、選んだ値を入力の値にする。入力の形を持たない案件のモックは前と同じバイト。
 - **押すと出すまとまり**（#1812）: 遷移の表が押すと出すまとまりの列（`check-screens.py` の `REVEAL_COLUMN`）を持てば列を埋め込み、遷移元と遷移先が同じ遷移の `出すまとまり` が名指すまとまりを
   そのボタンを押すまで隠し、同じ画面に留まる描き直しの間は出したまま、ほかの画面に移ると（戻っても）また隠す。持たない案件のモックは前と同じバイト。
+- **見ている利用者**（#1813）: 権限一覧（spec-loop の `requirements/roles.csv`。読み方は `check-screens.py` の `role_matrix`）のロールごとに隠す項目と遷移を埋め込み、
+  道具の帯の「見ている利用者」で選んだロールを `?viewer=<ロール>` にして開き直し、そのロールに見せない項目（`出す利用者` がそのロールを挙げない・隠した一覧の一覧の列・行ける遷移が無くなったボタン）と
+  遷移（`操作` がそのロールに `不可`・隠した項目をきっかけにする）を外して描く（分岐の欄にもそのロールの遷移だけが出る）。選ばないと全部を出す。
+  隠すものが 1 つも無い案件（権限一覧が無い・`出す利用者` も `不可` も無い）のモックは前と同じバイト。
 - **外枠**（#1810）: `settings.csv` の外枠の行（読み方は `check-screens.py` の `frame_setting`、メニューの並びは `frame_menu`——写さない）を埋め込み、
   `外枠` のまとまりを根の画面の左の外枠（サイドメニュー）に、どの画面でも同じ項目を同じ順に並べ（欠けた項目は印の枠）、いまの画面を行き先にする項目を選択中にする。
   `外枠のまとめ` の 2 項目を 1 つの部品に、`外枠の下` を下に寄せ、`主ボタン` を塗り、`中央のカード` の画面を外枠なしのカードに、`製品の画面` の見出しの横に注記を出す。
@@ -126,6 +130,10 @@ usage: python3 build-mock.py <docs ディレクトリ> [--upto <n>] [--since <�
 | **描き方の差し替えの画面の出すまとまり** | 隠すのは汎用の描き方が描いたまとまりの枠（`fieldset[data-group]`）だけ。描き方の差し替えが枠を描かない画面のまとまりは隠さない |
 | **外枠に移した項目の出すまとまり** | 外枠の描き方が外枠に移した項目は、もとのまとまりの枠の外にあるので隠さない |
 | **説明の欄の遷移の行の出すまとまり** | 説明の欄は汎用の描き方（`APP`）が描く。`APP` を変えると列を持たない案件のバイトが変わるので出さない |
+| **ロールでない状態（テナントの状態など）での出し分け** | 見ている利用者に並べるのは権限一覧のロールだけ（#1842）。状態で変わる振る舞いは遷移の `条件` と分岐の欄で確かめる |
+| **画面そのものの出し分け**（そのロールが開けない画面） | 隠すのは項目と遷移だけ。画面の選び・`#screen=` ではどの画面も開ける（行ける遷移が無くなった画面も） |
+| **描き方の差し替えが描いた要素と、説明の欄の Q&A・差分の印** | 隠すのは埋め込んだ表から外した項目と遷移だけ。描き方の差し替えが表のほかに描いた要素は隠さない。差分の印・Q&A の欄は隠した項目の番号も挙げうる |
+| **外部の profile が `screen-items.csv` に `出す利用者` と同じ名前の列を足した案件** | 検査はその列を外部の profile の列と読むが、モックは列の名前で読む（入力の形・出すまとまりと同じ。`init` はその案件を止める） |
 | **`TMPDIR` が git の作業ツリーの中を指すとき** | 基準の時点を取り出した一時ディレクトリが別の git の作業ツリーの中にあると、spec-loop の重ね方がその index を読む。既定の一時ディレクトリでは起きない |
 """
 
@@ -167,7 +175,7 @@ SHOWN = {
     "screens": ["画面ID", "画面名", "種別", "親画面", "主たる利用者", "ステータス", "参考資料", "目的と背景", "できること",
                 "機能", "帳票", "仕様書", "根拠"],
     "items": ["番号", "画面ID", "まとまり", "並び順", "項目名", "種類", "中身", "例", "必須", "入力チェック", "エラーメッセージ",
-              "並び替え", "絞り込み", "根拠", "入力の形", "選択肢"],  # 入力の形と選択肢（#1811）は任意の列——列を持つ表の行にだけ入る
+              "並び替え", "絞り込み", "根拠", "入力の形", "選択肢", "出す利用者"],  # 入力の形と選択肢（#1811）・出す利用者（#1813）は任意の列——列を持つ表の行にだけ入る
     "transitions": ["番号", "遷移元", "きっかけ", "操作", "条件", "遷移先", "結果", "根拠", "出すまとまり"],  # 出すまとまり（#1812）は任意の列——列を持つ表の行にだけ入る
 }
 
@@ -212,6 +220,9 @@ FAILURE_PREFIX = "失敗（画面は移らない）: "  # 欄の失敗の選び�
 # 入力の形（#1811）。列の名前と語彙は検査と同じもの（check-screens.py の INPUT_COLUMNS・INPUT_FORMS）
 INPUT_PLACEHOLDER = "（選ぶ）"  # 選択の最初の値が選択肢に無いとき（例が空など）の選びの文
 # 外枠（#1810）。設定の行の名前と読み方は検査と同じもの（check-screens.py の FRAME_KEYS・frame_setting・frame_menu）
+VIEWER_PARAM = "viewer"  # 見ている利用者で開く問い合わせ（`?viewer=<ロール>`。#1813）
+VIEWER_LABEL = "見ている利用者"  # 道具の帯の選びの名前
+VIEWER_NONE = "（選ばない——全部を出す）"  # 選ばない値の文言
 FRAME_SIDE_LABEL = "外枠"  # 外枠の nav の aria-label
 FRAME_MERGED_MARK = " ▾"  # まとめた部品のラベル（見せる項目の値）の後ろ
 FRAME_MISSING_NOTE = "この画面に無い外枠の項目（外枠はどの画面にも同じ項目を出す）"  # 欠けた位置の印の title
@@ -612,6 +623,62 @@ def reveals_of(transitions: list[dict[str, str]], checker) -> dict[str, dict[str
     return {"transitions": by_transition, "screens": by_screen} if by_transition else {}
 
 
+def viewers_of(data: dict, checker, whole) -> dict:
+    """見ている利用者（#1813）——権限一覧（`roles.csv`。読み方は検査と同じ `role_matrix`）のロールごとに、隠す項目と遷移の番号。
+    項目は `出す利用者` が決まっていて（空でも印のあるセルでもない）そのロールを挙げないもの・隠した一覧の一覧の列（同じ画面の、項目名がまとまりの一覧）・
+    遷移が全部隠れるボタン、遷移は `操作` が権限一覧でそのロールに `不可` のもの・隠した項目をきっかけにするもの。
+    権限一覧が無い・ロールが無い・どのロールにも隠すものが無ければ {}（埋め込まない——前と同じバイト）。"""
+    matrix = checker.role_matrix(whole)
+    if matrix is None or not matrix.roles:
+        return {}
+    items, transitions = data["items"], data["transitions"]
+    undecided = lambda value: bool(checker.find_markers(screens_check.mask_undecided(value)))
+    hidden_items: dict[str, list[str]] = {}
+    hidden_transitions: dict[str, list[str]] = {}
+    for role in matrix.roles:
+        hidden: list[str] = []
+        for item in items:
+            value = item.get(screens_check.VIEWER_COLUMN) or ""
+            names = {name.strip() for name in value.split(screens_check.SEPARATOR) if name.strip()}
+            if names and not undecided(value) and role not in names:
+                hidden.append(item["番号"])
+        lists = {(item.get("画面ID"), item.get("項目名")) for item in items if item["番号"] in hidden and item.get("種類") == LIST}
+        hidden += [item["番号"] for item in items if item["番号"] not in hidden and item.get("種類") == screens_check.LIST_COLUMN
+                   and (item.get("画面ID"), item.get("まとまり")) in lists]
+        gone: list[str] = []
+        for row in transitions:
+            operation = (row.get("操作") or "").strip()
+            if role in matrix.denied.get(operation, ()) or (row.get("きっかけ") or "") in hidden:
+                gone.append(row["番号"])
+        for item in items:  # 押しても行ける遷移が 1 つも無いボタン（遷移の無いボタンは隠さない——灰色のまま「遷移が表に無い」と出す）
+            mine = [row["番号"] for row in transitions if row.get("きっかけ") == item["番号"]]
+            if item.get("種類") == screens_check.BUTTON and item["番号"] not in hidden and mine and all(no in gone for no in mine):
+                hidden.append(item["番号"])
+        if hidden:
+            hidden_items[role] = [item["番号"] for item in items if item["番号"] in hidden]
+        if gone:
+            hidden_transitions[role] = gone
+    if not hidden_items and not hidden_transitions:
+        return {}
+    return {"roles": matrix.roles, "param": VIEWER_PARAM, "label": VIEWER_LABEL, "none": VIEWER_NONE,
+            "items": hidden_items, "transitions": hidden_transitions}
+
+
+def viewer_menu(viewers: dict, data: dict) -> dict[str, dict[str, list[str]]]:
+    """見ている利用者（#1813）のロールごとに、外枠（#1810）のメニューから外す項目名（まとまり → 項目名）——そのまとまりのその項目名の項目がどの画面でも隠れるもの。"""
+    out: dict[str, dict[str, list[str]]] = {}
+    for role, hidden in viewers["items"].items():
+        drop: dict[str, list[str]] = {}
+        for entry in data["frame"].get("menu", []):
+            for name in entry["names"]:
+                mine = [item["番号"] for item in data["items"] if item.get("まとまり") == entry["group"] and item.get("項目名") == name]
+                if mine and all(no in hidden for no in mine):
+                    drop.setdefault(entry["group"], []).append(name)
+        if drop:
+            out[role] = drop
+    return out
+
+
 def frame_of(checker, whole) -> dict:
     """外枠の設定（#1810）。読み方は検査（`check-screens.py` の `frame_setting`）と同じで、決まりに反すれば Refused（1。黙って外枠なしに落とさない）。"""
     frame, problems = checker.frame_setting(whole)
@@ -932,6 +999,12 @@ def build(docs: Path, upto: int | None, spec_loop: Path, spec_loop_version: str,
         data["reveals"] = reveals
     if frame:
         data["frame"] = frame_data(frame, data, sharer)
+    viewers = viewers_of(data, checker, whole)  # 見ている利用者（#1813）——隠すものがある案件だけ埋め込む。ほかの案件は前と同じバイト
+    if viewers:
+        menu = viewer_menu(viewers, data) if "frame" in data else {}
+        if menu:
+            viewers["menu"] = menu
+        data["viewers"] = viewers
     return out_dir, render_html(number, data, renderers, kit, closed), warnings
 
 
@@ -1992,6 +2065,49 @@ REVEAL_APP = r"""
 
 # 外枠（#1810）。汎用の描き方（`APP`）は変えずに、根の画面を描くたびに、外枠のまとまりの項目を左の外枠（サイドメニュー）に並べ替え、主ボタン・中央のカード・
 # 製品の画面の注記を当てる——`APP` を変えないので、設定を置かない案件のモックは前と同じバイトのまま。`APP` と見本・失敗・描画キットの描き方の後ろに置き（それらが描き終えた画面を並べ替える——見本の中身の箱も外枠の右に入る）、置いた時点の画面と、`#stage` に足された要素を描くたびに当てる
+# 見ている利用者（#1813）——埋め込んだ表の後ろ、ほかのどの描き方よりも前に置く。`?viewer=<ロール>` で開いたら、そのロールに隠す項目と遷移を
+# 埋め込んだ JSON から外して書き戻す（後ろの描き方は全部、書き戻した表を読む）。選び直すと問い合わせを変えて開き直す
+VIEWER_APP = r"""
+(function () {
+  var holder = document.getElementById("screen-spec-data");
+  var DATA = JSON.parse(holder.textContent);
+  var V = DATA.viewers;
+  var role = new URLSearchParams(location.search).get(V.param);
+  if (V.roles.indexOf(role) < 0) role = null;  // 一覧に無い値は選ばないのと同じ
+  var picker = document.getElementById("viewer-picker");
+  if (picker) {
+    [""].concat(V.roles).forEach(function (r) {
+      var option = document.createElement("option");
+      option.value = r;
+      option.textContent = r || V.none;
+      picker.appendChild(option);
+    });
+    picker.value = role || "";
+    picker.addEventListener("change", function () {
+      var params = new URLSearchParams(location.search);
+      if (picker.value) params.set(V.param, picker.value); else params.delete(V.param);
+      var query = params.toString();
+      location.href = location.pathname + (query ? "?" + query : "") + location.hash;
+    });
+  }
+  if (!role) return;
+  document.documentElement.setAttribute("data-viewer", role);
+  var gone = function (list) { var out = {}; (list || []).forEach(function (no) { out[no] = true; }); return out; };
+  var items = gone(V.items[role]), transitions = gone(V.transitions[role]);
+  DATA.items = DATA.items.filter(function (row) { return !items[row["番号"]]; });
+  DATA.transitions = DATA.transitions.filter(function (row) { return !transitions[row["番号"]]; });
+  var menu = (V.menu || {})[role];
+  if (menu && DATA.frame && DATA.frame.menu) {
+    DATA.frame.menu = DATA.frame.menu.map(function (entry) {
+      var drop = menu[entry.group] || [];
+      return { group: entry.group, names: entry.names.filter(function (name) { return drop.indexOf(name) < 0; }) };
+    });
+  }
+  DATA.appView = DATA.appView + "&" + encodeURIComponent(V.param) + "=" + encodeURIComponent(role);  // 画面だけで開いても同じ利用者で見る
+  holder.textContent = JSON.stringify(DATA);
+})();
+"""
+
 FRAME_APP = r"""
 (function () {
   "use strict";
@@ -2196,6 +2312,10 @@ def render_html(number: int, data: dict, renderers: dict[str, str], kit: Kit | N
     input_script = f"<script>{INPUT_APP}</script>\n" if picked else ""
     revealed = "reveals" in data  # 押すと出すまとまりを持つ案件（#1812）。持たない案件は前と同じバイト
     reveal_script = f"<script>{REVEAL_APP}</script>\n" if revealed else ""
+    viewed = "viewers" in data  # 見ている利用者で隠すものがある案件（#1813）。ほかの案件は前と同じバイト
+    viewer_script = f"<script>{VIEWER_APP}</script>\n" if viewed else ""
+    viewer_picker = (f'<label id="viewer-choice">{html.escape(VIEWER_LABEL)} <select id="viewer-picker" aria-label="{html.escape(VIEWER_LABEL, quote=True)}"></select></label>'
+                     if viewed else "")
     framed = "frame" in data  # 外枠の設定を置いた案件（#1810）。置かない案件は前と同じバイト
     frame_style = f'\n<style id="screen-spec-frame">{FRAME_STYLE}</style>' if framed else ""
     frame_script = f"<script>{FRAME_APP}</script>\n" if framed else ""
@@ -2219,7 +2339,7 @@ def render_html(number: int, data: dict, renderers: dict[str, str], kit: Kit | N
 <style>{STYLE}</style>{kit_style}{sample_style}{failure_style}{input_style}{frame_style}
 </head>
 <body{body_class}>
-<header class="bar"><span>画面モック（画面の表から生成した参考資料。受入基準ではない）。{html.escape(note)}</span><label>画面 <select id="screen-picker" aria-label="画面"></select></label><button type="button" id="explain-toggle" class="bar-button" aria-controls="explain">{toggle}</button><a id="app-view-link" href="?{APP_VIEW}" target="_blank" rel="noopener">画面だけを新しいタブで開く</a></header>
+<header class="bar"><span>画面モック（画面の表から生成した参考資料。受入基準ではない）。{html.escape(note)}</span><label>画面 <select id="screen-picker" aria-label="画面"></select></label><button type="button" id="explain-toggle" class="bar-button" aria-controls="explain">{toggle}</button>{viewer_picker}<a id="app-view-link" href="?{APP_VIEW}" target="_blank" rel="noopener">画面だけを新しいタブで開く</a></header>
 <div id="message" role="status"></div>
 <section class="panel" id="agenda"><details open><summary>レビュー会の進め方（今回の会の質問。選ぶとその画面に飛ぶ）</summary><ol id="agenda-list"></ol></details></section>
 <section class="panel" id="removed"><details><summary>消したもの</summary><ul id="removed-list"></ul></details></section>
@@ -2227,7 +2347,7 @@ def render_html(number: int, data: dict, renderers: dict[str, str], kit: Kit | N
 <footer id="provenance"><dl>{footer}</dl></footer>
 <section id="chooser-panel" aria-label="遷移の分岐" hidden><div class="chooser-head"><strong>{html.escape(CHOOSER_HEADING)}</strong><button type="button" id="chooser-close">閉じる</button></div><div id="chooser-body"></div></section>
 <script type="application/json" id="screen-spec-data">{json_for_script(data)}</script>
-{renderer_script}
+{viewer_script}{renderer_script}
 {kit_script}{sample_script}{failure_script}<script>{APP}</script>{input_script}{reveal_script}{frame_script}
 </body>
 </html>

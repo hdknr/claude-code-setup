@@ -56,6 +56,10 @@ usage: python3 check-screens.py <docs ディレクトリ> [--upto <n>] [--spec-l
   外部の profile が `transitions.csv` に同じ名前の列を足していれば、その列を外部の profile の列と読み、押すと出すまとまりの検査を当てない（`init` は止める——`added_columns`）
 - 列を持つ表で、`出すまとまり` の空の値・同じ値・遷移元と遷移先が違う遷移の値・種類 `ボタン` でない `きっかけ` の遷移の値・遷移元の画面の項目のまとまりでない名前（一覧の中に描く一覧の列のまとまりは数えない）・
   `きっかけ` のボタンを含むまとまりを違反にする。項目の `画面ID`・`まとまり`・`種類` に未決定のセルがあって在るか決められない名前は警告にする（印のあるセルは当てない。原本は `references/tables.md` の「押すと出すまとまり（任意の列。#1812）」）
+- 出す利用者（#1813）: `screen-items.csv` の見出し行が core の列（入力の形・選択肢の組を持てばその後ろ）の直後に `出す利用者` を持てば、それも core の列にする（`core_columns`・`OPTIONAL_GROUPS`——任意の列の組は組ごとに置いても置かなくてもよい）。
+  外部の profile が同じ名前の列を足していれば、その列を外部の profile の列と読み、出す利用者の検査を当てない（`init` は止める——`added_columns`）
+- 列を持つ表で、`出す利用者` の空の値・同じ値・spec-loop の権限一覧（`requirements/roles.csv`）の見出しのロールに無い利用者・権限一覧が無いのに書いた利用者を違反にする。
+  見出しのロール名に未決定の印があって在るか決められない利用者は警告にする（印のあるセルは当てない。権限一覧の読み方は `role_matrix`——モックも読む。原本は `references/tables.md` の「出す利用者（任意の列。#1813）」）
 - spec-loop が見つからない・版が範囲の外なら、検査の前に 4 で止める（名指しした spec-loop が spec-loop でなければ、ほかを探さずに止める）
 - ファイルを書かない（Q&A の番号を振らない。spec-loop を読み込むときの `__pycache__` も書かない）
 - 外部の profile（#1458）: `settings.csv` に `外部の profile` の行が無ければ、spec-loop の `external-profile.py` を読み込まず、今までと同じに検査する（spec-loop にそのファイルが無くても）
@@ -202,7 +206,12 @@ INPUT_FORM, CHOICES = INPUT_COLUMNS
 INPUT_FORMS = ("ラジオボタン", "選択")  # 入力の形の語彙。空は自由に入れる欄
 # 押すと出すまとまり（#1812）——`transitions.csv` の任意の列。置くなら core の列（`根拠` まで）の直後に置く（profile の列 `種類`・外部の profile の列はその後ろ）
 REVEAL_COLUMN = "出すまとまり"
-OPTIONAL_COLUMNS = {ITEMS: INPUT_COLUMNS, TRANSITIONS: [REVEAL_COLUMN]}  # 表ごとの core の任意の列（置くなら core の列の直後に、この並びで全部）
+# 見ている利用者（#1813）——`screen-items.csv` の任意の列。置くなら core の列（入力の形・選択肢の組を置くならその後ろ）の直後に置く。値は spec-loop の権限一覧（`roles.csv`）の見出しのロール
+VIEWER_COLUMN = "出す利用者"
+# 表ごとの core の任意の列の組（置くなら core の列の直後に、組の中はこの並びで全部、組どうしもこの順。置かない組は飛ばしてよい）
+OPTIONAL_GROUPS = {ITEMS: [INPUT_COLUMNS, [VIEWER_COLUMN]], TRANSITIONS: [[REVEAL_COLUMN]]}
+OPTIONAL_COLUMNS = {path: [name for group in groups for name in group] for path, groups in OPTIONAL_GROUPS.items()}  # 表ごとの core の任意の列の全部（`init` が入れる並び）
+ROLE_DENIED = "不可"  # 権限一覧のセルのうち、そのロールにその操作をさせない値（spec-loop の `check-design-csv.py` の `ROLES_VALUES` の 1 つ）
 WARNING_SIGNS = ("⚠",)  # `⚠️` は `⚠` に異体字の印が付いたもの
 
 # ---- `references/prose.md` の写し
@@ -373,22 +382,30 @@ def in_release_range(n: int, low: int, high: int | None) -> bool:
     return low <= n and (high is None or n < high)
 
 
-def core_columns(path: str, header: list[str] | None) -> list[str]:
-    """core の列——見出し行が core の列の直後に、その表の任意の列（`OPTIONAL_COLUMNS`）を全部この並びで持てば、それも含める。
-    `screen-items.csv` の `入力の形`・`選択肢`（#1811）と、`transitions.csv` の `出すまとまり`（#1812）。
+def core_columns(path: str, header: list[str] | None, taken: tuple[str, ...] | list[str] = ()) -> list[str]:
+    """core の列——見出し行が core の列の直後に、その表の任意の列の組（`OPTIONAL_GROUPS`）を組ごとに全部この並びで持てば、それも含める（組の順はこの順。置かない組は飛ばす）。
+    `screen-items.csv` の `入力の形`・`選択肢`（#1811）と `出す利用者`（#1813）、`transitions.csv` の `出すまとまり`（#1812）。
+    `taken`（外部の profile が足す列の名前）を含む組は core の列と読まない——外部の profile の列と読む。
 
     検査（`check`）・`header_accepts`（`add`・モック・MkDocs）が読む。見出し行を渡さなければ（`None`）core の列だけ。
     """
-    base = list(COLUMNS[path])
-    optional = OPTIONAL_COLUMNS.get(path, [])
-    if optional and header is not None and header[len(base):len(base) + len(optional)] == optional:
-        return base + optional
-    return base
+    out = list(COLUMNS[path])
+    if header is None:
+        return out
+    for group in OPTIONAL_GROUPS.get(path, []):
+        if not any(name in taken for name in group) and header[len(out):len(out) + len(group)] == group:
+            out += group
+    return out
 
 
 def has_input_columns(header: list[str] | None) -> bool:
     """`screen-items.csv` の見出し行が、入力の形と選択肢の列（#1811）を持つか。"""
-    return len(core_columns(ITEMS, header)) > len(COLUMNS[ITEMS])
+    return INPUT_FORM in core_columns(ITEMS, header)
+
+
+def has_viewer_column(header: list[str] | None) -> bool:
+    """`screen-items.csv` の見出し行が、出す利用者の列（#1813）を持つか。"""
+    return VIEWER_COLUMN in core_columns(ITEMS, header)
 
 
 def header_accepts(path: str, header: list[str], profile: str | None, external: bool, design: bool) -> bool:
@@ -412,7 +429,7 @@ def header_accepts(path: str, header: list[str], profile: str | None, external: 
 
 def has_reveal_column(header: list[str] | None) -> bool:
     """`transitions.csv` の見出し行が、押すと出すまとまりの列（#1812）を持つか。"""
-    return len(core_columns(TRANSITIONS, header)) > len(COLUMNS[TRANSITIONS])
+    return REVEAL_COLUMN in core_columns(TRANSITIONS, header)
 
 
 def input_columns_taken(external: dict[str, list[str]] | None) -> list[str]:
@@ -425,12 +442,17 @@ def reveal_column_taken(external: dict[str, list[str]] | None) -> list[str]:
     return [name for name in (external or {}).get(TRANSITIONS, []) if name == REVEAL_COLUMN]
 
 
+def viewer_column_taken(external: dict[str, list[str]] | None) -> list[str]:
+    """外部の profile が `screen-items.csv` に足す列のうち、出す利用者の列（#1813）と同じ名前のもの。"""
+    return [name for name in (external or {}).get(ITEMS, []) if name == VIEWER_COLUMN]
+
+
 def added_columns(external: dict[str, list[str]] | None, design, init: bool = False) -> dict[str, list[str]]:
     """core＋profile の列の後ろに足す列——外部の profile が足す列（宣言の順）と、デザインシステムを名指せば `screen-items.csv` の最後の `部品`。
 
     外部の profile が `screen-items.csv` に `部品` を足していれば、同じ名前の列が 2 つになるので Stop（`check` と `write-screens.py` の `init` が使う）。
-    入力の形と選択肢の列（#1811）・押すと出すまとまりの列（#1812）と同じ名前を足していれば、`init`（`init=True`。core の任意の列を入れるので 2 つになる）だけ Stop。
-    検査は止めず、その案件の見出し行の同じ名前の列を外部の profile の列と読む（`input_columns_taken`・`reveal_column_taken`。前の案件の結果を変えない）。
+    入力の形と選択肢の列（#1811）・押すと出すまとまりの列（#1812）・出す利用者の列（#1813）と同じ名前を足していれば、`init`（`init=True`。core の任意の列を入れるので 2 つになる）だけ Stop。
+    検査は止めず、その案件の見出し行の同じ名前の列を外部の profile の列と読む（`input_columns_taken`・`reveal_column_taken`・`viewer_column_taken`。前の案件の結果を変えない）。
     """
     added = {path: list((external or {}).get(path, [])) for path in TABLES}
     clash = input_columns_taken(external) if init else []
@@ -439,6 +461,9 @@ def added_columns(external: dict[str, list[str]] | None, design, init: bool = Fa
     clash = reveal_column_taken(external) if init else []
     if clash:  # 押すと出すまとまり（#1812）も core の任意の列——同じ形
         raise Stop(f"外部の profile が {TRANSITIONS.rsplit('/', 1)[1]} に足す列 {REVEAL_COLUMN} が、core の任意の列（{REVEAL_COLUMN}）と重なる")
+    clash = viewer_column_taken(external) if init else []
+    if clash:  # 出す利用者（#1813）も core の任意の列——同じ形
+        raise Stop(f"外部の profile が {ITEMS.rsplit('/', 1)[1]} に足す列 {VIEWER_COLUMN} が、core の任意の列（{VIEWER_COLUMN}）と重なる")
     if design:
         if COMPONENT_COLUMN in added[ITEMS]:
             raise Stop(f"外部の profile が {ITEMS.rsplit('/', 1)[1]} に列 {COMPONENT_COLUMN} を足していて、{design.label} の列 {COMPONENT_COLUMN} と重なる")
@@ -626,6 +651,15 @@ class Design:
         return f"デザインシステム {self.repo} の {self.name}（タグ {self.tag}）"
 
 
+class RoleMatrix:
+    """権限一覧（spec-loop の `requirements/roles.csv`）の読み——見出しのロール（決まったもの・左から・重なりを除く）と、操作 → `不可` のロール（#1813）。"""
+
+    def __init__(self, roles: list[str], denied: dict[str, set[str]], unsure: bool) -> None:
+        self.roles = roles
+        self.denied = denied
+        self.unsure = unsure  # 見出しのロール名に未決定の印がある
+
+
 class Checker:
     def __init__(self, spec_loop: Path, docs: Path, upto: int | None) -> None:
         scripts = spec_loop / "scripts"
@@ -648,6 +682,9 @@ class Checker:
         self.profile: str | None = UNSET
         self.columns = dict(COLUMNS)
         self.inputs_taken = False  # 外部の profile が入力の形・選択肢と同じ名前の列を足すか（#1811）
+        self.reveal_taken = False  # 同じく押すと出すまとまり（#1812）
+        self.viewer_taken = False  # 同じく出す利用者（#1813）
+        self.viewers: RoleMatrix | None = None
         self.patterns: list[tuple[str, str, str, str]] = []  # 組み合わせが合ったときのパターンの答え (項目, パターンの ID, 要約, リンク)（#1612）
         self.pattern_label = ""
 
@@ -794,8 +831,10 @@ class Checker:
         # 外部の profile が入力の形・選択肢と同じ名前の列を足していれば、その列は外部の profile の列（core の任意の列の組と読まない——#1811 より前と同じ結果）
         self.inputs_taken = bool(external and input_columns_taken(external.columns))
         self.reveal_taken = bool(external and reveal_column_taken(external.columns))  # 押すと出すまとまり（#1812）も同じ形
-        taken = {ITEMS: self.inputs_taken, TRANSITIONS: self.reveal_taken}
-        self.columns = {path: (list(COLUMNS[path]) if taken.get(path) else core_columns(path, whole.headers.get(path))) + extra.get(path, []) + added.get(path, [])
+        self.viewer_taken = bool(external and viewer_column_taken(external.columns))  # 出す利用者（#1813）も同じ形
+        # 外部の profile が足す列と同じ名前の任意の列の組は core の列と読まない（`core_columns` の `taken`）
+        self.columns = {path: core_columns(path, whole.headers.get(path), external.columns.get(path, []) if external else ())
+                        + extra.get(path, []) + added.get(path, [])
                         for path in TABLES}
         for path in TABLES:
             if path not in whole.headers:
@@ -813,6 +852,7 @@ class Checker:
         self.features = self.column(whole, self.design.FEATURES, "id")
         self.reports = self.column(whole, self.design.REPORTS, "id")
         self.roles = self.column(whole, self.design.ROLES, None)
+        self.viewers = self.role_matrix(whole)  # 出す利用者（#1813）の照らし先——権限一覧の見出しのロール
 
         screens = {k: self.cells(SCREENS, k, row) for k, row in whole.tables[SCREENS].items()}
         items = {k: self.cells(ITEMS, k, row) for k, row in whole.tables[ITEMS].items()}
@@ -1408,6 +1448,8 @@ class Checker:
                     self.must_be_empty(f"{where} {name}", row.get(name), f"種類 {kind} の項目")
             if not self.inputs_taken:  # 同じ名前の列が外部の profile の列なら当てない
                 self.check_input_form(where, kind, row)
+            if not self.viewer_taken:
+                self.check_viewers(where, row)
             for name in ("並び替え", "絞り込み"):
                 if kind == LIST_COLUMN:
                     if row.get(name) == "":
@@ -1441,6 +1483,60 @@ class Checker:
         example = row.get("例")
         if picks and example and example not in values:
             self.report.violations.append(f"{where} 例: {example!r} は {CHOICES} に無い（{INPUT_FORM} が {form} の項目の例は選択肢のどれか）")
+
+    def check_viewers(self, where: str, row: dict[str, str]) -> None:
+        """出す利用者（#1813。`references/tables.md` の「出す利用者」）。列の無い表・印のあるセル・空のセルは当てない。"""
+        value = row.get(VIEWER_COLUMN)
+        if not value:
+            return
+        names = [name.strip() for name in value.split(SEPARATOR)]
+        if "" in names:
+            self.report.violations.append(f"{where} {VIEWER_COLUMN}: 空の利用者がある（{SEPARATOR} で区切る。{value!r}）")
+        repeated_names = sorted({name for name in names if name and names.count(name) > 1})
+        if repeated_names:
+            self.report.violations.append(f"{where} {VIEWER_COLUMN}: 同じ利用者が 2 つある（{'・'.join(repeated_names)}）")
+        matrix = self.viewers
+        for name in dict.fromkeys(name for name in names if name):
+            if matrix is None:
+                self.report.violations.append(f"{where} {VIEWER_COLUMN}: 利用者 {name} を指すが {self.design.ROLES} が無い")
+            elif name not in matrix.roles:
+                message = f"{where} {VIEWER_COLUMN}: 利用者 {name} が {self.design.ROLES} の見出しのロールに無い"
+                if matrix.unsure:
+                    self.report.warnings.append(f"{message}かもしれない（見出しのロール名に未決定の印があるので決められない）")
+                else:
+                    self.report.violations.append(message)
+
+    def role_matrix(self, whole) -> RoleMatrix | None:
+        """権限一覧（spec-loop の `requirements/roles.csv`）の見出しのロール（決まったものを左から、重なりを除いて）と、操作 → そのロールの可否。表が無ければ None。
+        検査の `出す利用者`（#1813）とモック（`build-mock.py`）の見ている利用者の切り替えが読む。表の形の検査は spec-loop の `check-design-csv.py` が受け持つ。"""
+        text = self.text(whole, self.design.ROLES)
+        if text is None:
+            return None
+        try:
+            rows = list(csv.reader(io.StringIO(text, newline="")))
+        except csv.Error as e:
+            raise Unreadable(f"{self.design.ROLES}: CSV として読めない（{e}）") from None
+        header = rows[0] if rows else []
+        roles: list[str] = []
+        at: dict[str, int] = {}
+        unsure = False
+        for index, name in enumerate(header[1:], start=1):
+            name = name.strip()
+            if not name:
+                continue
+            if self.find_markers(name):
+                unsure = True
+                continue
+            if name not in at:
+                roles.append(name)
+                at[name] = index
+        denied: dict[str, set[str]] = {}
+        for row in rows[1:]:
+            operation = row[0].strip() if row else ""
+            if not operation or self.find_markers(operation):
+                continue
+            denied[operation] = {role for role, index in at.items() if len(row) > index and row[index].strip() == ROLE_DENIED}
+        return RoleMatrix(roles, denied, unsure)
 
     def check_transitions(self, screens, items, transitions) -> None:
         triggered: set[str] = set()

@@ -1036,6 +1036,47 @@ REVEAL_CASES: list[tuple[str, dict, object, list[str], int, str, str]] = [
 ]
 CASES += REVEAL_CASES
 
+# ---- 出す利用者（#1813）——項目の表の任意の列（core の列と入力の形・選択肢の組の後ろ）。照らし先は roles.csv の見出しのロール（試料は 管理者・担当者）
+VI_HEAD = I_HEAD.replace(",根拠\n", ",根拠,出す利用者\n")
+
+
+def viewers(i3: str = "管理者", head: str = VI_HEAD, before: str = "") -> dict[str, object]:
+    """出す利用者の列を持つ項目の表。I-003（S-002 の入力）の `出す利用者` が `i3`、ほかの項目は空（だれにも見せる）。`before` は `出す利用者` の前に足すセル。"""
+    rows = [r.replace("\n", f",{before}{v}\n") for r, v in ((I1, ""), (I2, ""), (I3, i3), (I4, ""))]
+    return good(I=head + "".join(rows))
+
+
+VIEWER_CASES: list[tuple[str, dict, object, list[str], int, str, str]] = [
+    # ---- 陰性対照: 列を持つ表も通る（A4）
+    ("viewer-good", viewers(), None, [], 0, "違反 0 件・必須の欄が空 0 件・未決定 0 件・警告 0 件", "違反:"),
+    ("viewer-two", viewers(" 管理者 、担当者"), None, [], 0, "違反 0 件・必須の欄が空 0 件・未決定 0 件・警告 0 件", "違反:"),
+    ("viewer-column-empty", viewers(""), None, [], 0, "違反 0 件・必須の欄が空 0 件・未決定 0 件・警告 0 件", "違反:"),
+    ("viewer-with-inputs", viewers(head=IN_HEAD.replace(",選択肢\n", ",選択肢,出す利用者\n"), before=",,"), None, [], 0,
+     "違反 0 件・必須の欄が空 0 件・未決定 0 件・警告 0 件", "違反:"),
+    ("viewer-web-spa", with_files(web_spa(), **{I: viewers()[I]}), None, [], 0, "違反 0 件・必須の欄が空 0 件・未決定 0 件", "違反:"),
+    # ---- 陽性対照: 一覧に無い利用者（A2）
+    ("viewer-missing", viewers("経理"), None, [], 1, "I-003 出す利用者: 利用者 経理 が requirements/roles.csv の見出しのロールに無い", ""),
+    ("viewer-missing-one-of-two", viewers("管理者、経理"), None, [], 1, "I-003 出す利用者: 利用者 経理 が requirements/roles.csv の見出しのロールに無い", "利用者 管理者"),
+    ("viewer-operation-name", viewers("受注の登録"), None, [], 1, "I-003 出す利用者: 利用者 受注の登録 が requirements/roles.csv の見出しのロールに無い", ""),
+    # 権限一覧が無い（遷移の 操作 は空にして、遷移の 操作 の違反と分ける）
+    ("viewer-roles-absent", {k: v for k, v in with_files(viewers(), **{T: T_HEAD + T1.replace("受注の登録", "") + T2.replace("受注の登録", "")}).items() if k != ROLES},
+     None, [], 1, "I-003 出す利用者: 利用者 管理者 を指すが requirements/roles.csv が無い", ""),
+    ("viewer-empty-element", viewers("管理者、"), None, [], 1, "I-003 出す利用者: 空の利用者がある", ""),
+    ("viewer-duplicate", viewers("管理者、管理者"), None, [], 1, "I-003 出す利用者: 同じ利用者が 2 つある（管理者）", ""),
+    # ---- 未決定
+    ("viewer-undecided", viewers("未定（Q-R-002）"), None, [], 3, "未決定 1 件", "違反:"),
+    ("viewer-role-undecided", with_files(viewers("経理"), **{ROLES: "操作,管理者,未定（Q-R-002）\n受注の登録,可,可\n"}), None, [], 0,
+     "I-003 出す利用者: 利用者 経理 が requirements/roles.csv の見出しのロールに無いかもしれない", "違反:"),
+    # ---- 見出し行: 置き場所（入力の形・選択肢の組の後ろ）
+    ("viewer-before-inputs", good(I=I_HEAD.replace(",根拠\n", ",根拠,出す利用者,入力の形,選択肢\n") + "".join(r.replace("\n", ",,,\n") for r in (I1, I2, I3, I4))), None, [], 1,
+     "screen-items.csv:1: 見出し行が決まり", ""),
+    # 外部の profile が同じ名前の列を足す——その列は外部の profile の列で、出す利用者の検査を当てない（一覧に無い利用者を書いても 0）
+    ("viewer-ext-adds-column", with_files(ext(), **{I: VI_HEAD + "".join(r.replace("\n", f",{v}\n") for r, v in ((I1, ""), (I2, ""), (I3, "経理"), (I4, "")))}),
+     prof({"v1": guide(rows=L_ROWS + "C-6,出す利用者の列,,列,screen-items.csv,出す利用者,,\n")}), [], 0,
+     "違反 0 件・必須の欄が空 0 件・未決定 0 件", "違反:"),
+]
+CASES += VIEWER_CASES
+
 
 failures: list[str] = []
 
@@ -1402,12 +1443,27 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("同じ選択肢を見ない", "        if doubled:", "        if False:", "input-choices-duplicate"),
     ("選択肢に無い例を見ない", "        if picks and example and example not in values:", "        if False:", "input-example-not-choice"),
     ("入力の形と選択肢を検査しない", "            self.check_input_form(where, kind, row)\n", "", "input-form-outside"),
-    ("任意の列の組を受けない", "    if optional and header is not None and header[len(base):len(base) + len(optional)] == optional:",
-     "    if False:", "input-radio"),
-    ("外部の profile の入力の形の列を core の組と読む", "(list(COLUMNS[path]) if taken.get(path) else core_columns(path, whole.headers.get(path)))",
+    ("任意の列の組を受けない", "        if not any(name in taken for name in group) and header[len(out):len(out) + len(group)] == group:",
+     "        if False:", "input-radio"),
+    ("外部の profile の入力の形の列を core の組と読む", "core_columns(path, whole.headers.get(path), external.columns.get(path, []) if external else ())",
      "core_columns(path, whole.headers.get(path))", "input-ext-adds-form"),
     # 押すと出すまとまり（#1812）
-    ("遷移の任意の列を受けない", "OPTIONAL_COLUMNS = {ITEMS: INPUT_COLUMNS, TRANSITIONS: [REVEAL_COLUMN]}", "OPTIONAL_COLUMNS = {ITEMS: INPUT_COLUMNS}", "reveal-good"),
+    ("遷移の任意の列を受けない", "OPTIONAL_GROUPS = {ITEMS: [INPUT_COLUMNS, [VIEWER_COLUMN]], TRANSITIONS: [[REVEAL_COLUMN]]}",
+     "OPTIONAL_GROUPS = {ITEMS: [INPUT_COLUMNS, [VIEWER_COLUMN]]}", "reveal-good"),
+    # 出す利用者（#1813）
+    ("出す利用者の組を受けない", "OPTIONAL_GROUPS = {ITEMS: [INPUT_COLUMNS, [VIEWER_COLUMN]], TRANSITIONS: [[REVEAL_COLUMN]]}",
+     "OPTIONAL_GROUPS = {ITEMS: [INPUT_COLUMNS], TRANSITIONS: [[REVEAL_COLUMN]]}", "viewer-good"),
+    ("組を飛ばせない（入力の形の組が無いと出す利用者を受けない）", "        if not any(name in taken for name in group) and header[len(out):len(out) + len(group)] == group:\n            out += group\n",
+     "        if not any(name in taken for name in group) and header[len(out):len(out) + len(group)] == group:\n            out += group\n        else:\n            break\n", "viewer-good"),
+    ("出す利用者を検査しない", "                self.check_viewers(where, row)\n", "                pass\n", "viewer-missing"),
+    ("空の利用者を見ない", "        if \"\" in names:", "        if False:", "viewer-empty-element"),
+    ("同じ利用者を見ない", "        if repeated_names:", "        if False:", "viewer-duplicate"),
+    ("権限一覧に無い利用者を通す", "            elif name not in matrix.roles:", "            elif False:", "viewer-missing"),
+    ("権限一覧が無いのを通す", "        self.viewers = self.role_matrix(whole)", "        self.viewers = self.role_matrix(whole) or RoleMatrix([], {}, True)", "viewer-roles-absent"),
+    ("見出しの未決定のロールでも違反にする", "                if matrix.unsure:", "                if False:", "viewer-role-undecided"),
+    ("印のある見出しのロールも利用者に数える", "            if self.find_markers(name):\n                unsure = True\n                continue\n", "", "viewer-role-undecided"),
+    ("外部の profile の出す利用者の列にも検査を当てる", "            if not self.viewer_taken:", "            if True:", "viewer-ext-adds-column"),
+    ("外部の profile の出す利用者の列で検査も止める", "    clash = viewer_column_taken(external) if init else []", "    clash = viewer_column_taken(external)", "viewer-ext-adds-column"),
     ("押すと出すまとまりを検査しない", "                self.check_reveal(where, row, items)\n", "                pass\n", "reveal-group-missing"),
     ("外部の profile の出すまとまりの列にも検査を当てる", "            if not self.reveal_taken:  # 同じ名前の列", "            if True:  # 同じ名前の列", "reveal-ext-adds-column"),
     ("外部の profile の出すまとまりの列を外部の列と読まない", "        self.reveal_taken = bool(external and reveal_column_taken(external.columns))",
@@ -1855,6 +1911,13 @@ def reference_mismatches(module, tables: str, prose: str, boundary: str) -> list
         same("遷移の任意の列", module.OPTIONAL_COLUMNS[module.TRANSITIONS], [module.REVEAL_COLUMN])
     else:
         problems.append(f"{heading} が無い")
+    heading = "### 出す利用者（任意の列。#1813）"
+    if heading in tables:
+        same("出す利用者の列", [module.VIEWER_COLUMN], [ticked(r[0])[0] for r in rows_of(section(tables, heading))])
+        same("項目の任意の列の組", module.OPTIONAL_GROUPS[module.ITEMS], [module.INPUT_COLUMNS, [module.VIEWER_COLUMN]])
+        same("組の順（入力の形と選択肢の組の後ろ）", "入力の形と選択肢の組を置くならその後ろ" in section(tables, heading), True)
+    else:
+        problems.append(f"{heading} が無い")
     explain = re.search(r"^\| `([^`]+)` \| [^|]*`([^`]+)` か `([^`]+)`（案件に 1 つまで", settings, flags=re.MULTILINE)
     same("設定の説明の既定", explain.groups() if explain else None, (module.EXPLAIN_KEY, *module.EXPLAIN_VALUES))
     return problems
@@ -1866,6 +1929,9 @@ REFERENCE_MUTATIONS = [
     ("任意の列の小見出しを消す", "tables", "### 入力の形と選択肢（任意の列。#1811）", "### 入力の形と選択肢"),
     ("出すまとまりの列の名前を変える", "tables", "| `出すまとまり` | 遷移元と遷移先が", "| `出すもの` | 遷移元と遷移先が"),
     ("出すまとまりの小見出しを消す", "tables", "### 押すと出すまとまり（任意の列。#1812）", "### 押すと出すまとまり"),
+    ("出す利用者の列の名前を変える", "tables", "| `出す利用者` | その項目を見せる利用者", "| `見せる相手` | その項目を見せる利用者"),
+    ("出す利用者の小見出しを消す", "tables", "### 出す利用者（任意の列。#1813）", "### 出す利用者"),
+    ("出す利用者の組の順を変える", "tables", "入力の形と選択肢の組を置くならその後ろ", "入力の形と選択肢の組を置くならその前"),
     ("画面の列の名前を変える", "tables", "| `ステータス` | `下書き`・`記入中` のどちらか | いいえ |", "| `状態` | `下書き`・`記入中` のどちらか | いいえ |"),
     ("画面の列を空でよいにする", "tables", "| `主たる利用者` | 主に使う人（ロール） | いいえ |", "| `主たる利用者` | 主に使う人（ロール） | はい |"),
     ("ステータスを増やす", "tables", "`下書き`・`記入中` のどちらか", "`下書き`・`記入中`・`確定` のどれか"),
