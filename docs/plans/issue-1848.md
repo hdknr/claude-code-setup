@@ -76,10 +76,10 @@ screen-spec を patch で上げる（0.24.2 → 0.24.3。不具合の修正）�
 | 項目 | 書くもの |
 | --- | --- |
 | 旧 | 周の base `3c9b48dd750be9fba3cc66cd761b48da3ca10bf3` の木（`git archive` で `plugins/screen-spec` をリポジトリの外に取り出す） |
-| 新 | （実装の後に書く） |
+| 新 | `5d086015`（実装のコミット。回したのはこのコミットの作業ツリー——未コミットの変更なし） |
 | 入力の出どころ | `scripts/test-check-screens.py` の試料（`CASES` の全部。base の時点の試料と、この周で足した試料の両方を新旧に当てる） |
-| 正規化した項目 | （実装の後に書く） |
-| 結果 | （実装の後に書く） |
+| 正規化した項目 | 一時ディレクトリの根のパスだけ（`<ROOT>` に置き換え。新旧を別の一時ディレクトリで走らせるので、パスは入力でも出力でもない）。行の並び・版・件数の行は正規化しない |
+| 結果 | 比べた試料 376 件・同じ 369 件・違う 7 件。違う 7 件はどれもこの周で足した `viewer-*-kind-*` の試料（`種類` が決まらない I-003 に `出す利用者` の違反か警告を持つもの——A1・A4 の意図した変化）で、base の時点の試料には差分 0 件。一覧に無い差分（`種類` の決まった行の差分）は 0 件。道具と出力は scratchpad の `d1848/`（`difftest.py`・`difftest-run2.txt`。run-serial 越し） |
 | 回した場所 | 手元の macOS（scratchpad） |
 
 ### 承認済みの変更の一覧
@@ -95,8 +95,16 @@ screen-spec を patch で上げる（0.24.2 → 0.24.3。不具合の修正）�
 ## 関門の進捗（再開点）
 
 - 周の在り処: ブランチ `issue/1848-viewers-before-kind-gate`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1848`・起点 `3c9b48dd`・base `origin/main` → `3c9b48dd750be9fba3cc66cd761b48da3ca10bf3`
+- 割り目（手順 4）: 割らない（cruise の周）
+- 計画の確定: `2866e721`（計画ファイルだけ）。実装: `5d086015`
+- 再現（陽性対照）: base の木（`git archive 3c9b48dd plugins/screen-spec`）に #1848 の試料 9 件を当てると、A1・A4 の 7 件が期待どおりでない（例: `viewer-missing-kind-undecided` は旧 exit=3 で `経理` の違反が出ない）。新の木では 9 件とも期待どおり。陰性対照 2 件（`viewer-good-kind-undecided`・`viewer-ext-adds-column-kind-undecided`）は新旧とも期待どおり
+- `check-all.py`（run-serial 越し。`5d086015`）: 落ちたのは `check-plan-counts.py` だけ（件数の行がまだ無かった——このコミットで足す）。`test-check-screens.py` は OK（455.5 秒）
 
 ## 既知の限界・決着済みの論点
 
 - Issue の直し方の案（`check_viewers` を `種類` の関門より前で 1 回呼ぶ）を採らず、呼ぶ箇所を 2 つにした——決まった行の報告の並びを変えないため（上の「決めたこと」）。
 - モックが `経理` だけを挙げた項目をどのロールでも隠すのは、モックの描き方のとおり（検査の漏れが直れば、検査がその行を違反として名指す）。この周では触らない（決着: 範囲の外）。
+
+## 経験の還元（手順 8）
+
+- この周の起票: 0 件（不在の cruise の周——起票は訊かない。確認の Issue は親が立てる）
