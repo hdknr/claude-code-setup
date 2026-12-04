@@ -35,9 +35,9 @@ usage: python3 readiness.py scan   --spec-loop <dir> --judgments <判断のフ�
 
 | 鍵 | 中身（**太字**は理由で残せない——直すか Issue にする） |
 | --- | --- |
-| `case:<番号>` | 仕様のケースに、つながるテストが無い・**つながるテストの結果が無い**（どの組にも入っていない——回していない）・**つながるテストが全部落ちた**。中間表現の `excluded` に理由つきで挙げたケースは穴にしない |
+| `case:<番号>` | **仕様のケースに、つながるテストが無い・つながるテストの結果が無い（どの組にも入っていない——回していない）・つながるテストが全部落ちた**。中間表現の `excluded` に理由つきで挙げたケースは穴にしない |
 | `qa:<No>` | 仕様に引かれていない決定を `振る舞い` に振り分けた・**`暫定反映` の行**・**`確認中` の行**（共有と内部の表。開いている差し戻し） |
-| `screen:<画面ID>` | 画面の要求に、つながるテストが無い・**結果が無い**・**全部落ちた** |
+| `screen:<画面ID>` | **画面の要求に、つながるテストが無い・結果が無い・全部落ちた** |
 | `suite:<名前>` | **テストの組が `fail`** |
 | `issue:#<番号>` | **開いている spec-loop の Issue** |
 | `visual:<対象>` | 見た目の比較で `違い（直す）` |
@@ -53,13 +53,15 @@ usage: python3 readiness.py scan   --spec-loop <dir> --judgments <判断のフ�
      "focus": [{"theme": "本物に近いデータでの通し", "detail": "…"}],
      "guide": {"test_guide": "…", "bug_report": "…"}}
 
-- `suites`（`scan`・`report` とも必須）: 1 つ以上。`name`（空でない・重ならない）・`command`（空でない）・`paths`（`--repo` の中の在るパス。1 つ以上。`./` つき・絶対パスも `--repo` からの相対に揃えて読む）・`result`（`pass`・`fail`）。
+- `suites`（`scan`・`report` とも必須）: 1 つ以上。`name`（空でない・重ならない）・`command`（空でない）・`paths`（`--repo` の中の在るパス。1 つ以上。`./` つき・絶対パスも `--repo` からの相対に揃えて読む——symlink は解かない）・`result`（`pass`・`fail`）。
+  `paths` の下でも、正本のディレクトリ（`--canon` の `docs`）と scaffold の生成物（`scaffold/` の `tests/`・`perf/` の外）は引用を探さない——仕様書と Issue の本文に番号が出るのは確かめたことにならない。
 - `qa`: **仕様に引かれていない決定の全部**を、`class` が `振る舞い`・`範囲の外`・`非機能・基盤` のどれかに振り分ける。`範囲の外`・`非機能・基盤` は `reason`（空でない 1 行）が要る。
   引かれていない決定に無い番号は書かない。**`振る舞い` だけが穴**で、`範囲の外` は理由つきで外し、`非機能・基盤` は「実環境で確かめる」として方向づけの既知の制約に渡す。
 - `visual`・`flow_errors`: 配列か、`{"none": "<比べる相手・異常の定義が無い理由>"}`。`visual` の要素は `target`・`against`（モック・見本・デザインの正本など）・`result`
   （`一致`・`違い（直す）`・`違い（そのまま）`・`比べられない`。後の 2 つは `reason` が要る）。`flow_errors` の要素は `scenario`・`allowed`（シナリオか受け入れの文書が
   「足してよい」とした異常）・`defined`（真偽）。`target`・`scenario` は重ならない。
-- `holes`: 穴の鍵 → `{"reason": "<そのまま残す理由>"}`（理由つきの穴——開いた穴に数えない。上の表の太字の穴には書けない）か `{"issue": <番号>}`（Issue にした穴——開いた穴のまま、親 Issue のチェックリストに載る）。
+- `holes`: 穴の鍵 → `{"reason": "<そのまま残す理由>"}`（理由つきの穴——開いた穴に数えない。上の表の太字の穴には書けない——組を書かなければ引用は探されず「テストが無い」に見えるので、
+  ケースと画面はどれも理由で残せない。テストにしないケースは正本の中間表現の `excluded` に理由つきで挙げる）か `{"issue": <番号>}`（Issue にした穴——開いた穴のまま、親 Issue のチェックリストに載る）。
   **今の穴に無い鍵は書かない**（直して消えた穴の古い行を残さない）。
 - `focus`: 1 つ以上。`theme`・`detail`（空でない）。`guide`: `test_guide`（テストガイドの使い方）・`bug_report`（不具合の報告の経路）（空でない）。
 
@@ -75,7 +77,7 @@ usage: python3 readiness.py scan   --spec-loop <dir> --judgments <判断のフ�
 判断のファイルの自由記述・Q&A の質問・中間表現の理由・組の名前に書かれていても `（内部の番号）` に置き換えて出さず（仕様のケースの番号・画面ID は置き換えない）。
 
 終了コード: 0 実装の完了（開いた穴が無い。`scan` は出し終えた）／ 1 判断のファイルの形か網羅の違反（`report` は書かない）／ 2 判定していない（引数・ファイルが無いか読めない・
-正本のディレクトリや版が無い・重ね合わせが決まりに反する・中間表現の形が違う・`--spec-loop` が違うか古い）／ 3 開いた穴が残る（`report` は書いた）／ 5 `--out` が印 `.readiness` の無い、空でないディレクトリ（書かない）。
+正本のディレクトリや版が無い・重ね合わせが決まりに反する・中間表現の形が違う・`--spec-loop` が違うか古い）／ 3 開いた穴が残る（`report` は書いた）／ 5 `--out` が印 `.readiness` の無い、空でないディレクトリ（書かない）か、書けない。
 
 **守ること**:
 
@@ -87,7 +89,7 @@ usage: python3 readiness.py scan   --spec-loop <dir> --judgments <判断のフ�
 - `visual`・`flow_errors` が無いか形が違えば 1、`違い（直す）`・定義に無い異常を穴にする
 - `suites` の `fail` の組と、開いている spec-loop の Issue を穴にする
 - 開いた穴が残れば 3 で「実装の完了」と出さず、無ければ 0。割合では決めない
-- `holes` の理由つきの穴は開いた穴に数えず（落ちた・回していないテスト・暫定反映・確認中・開いている spec-loop の Issue に理由を書けば 1）、Issue にした穴は開いた穴のまま `- [ ] #<番号>` の行（同じ Issue の穴は 1 行）で出し、その行の題に `#<数>`・依存の語を残さない（`parent-issue.py` が読める）
+- `holes` の理由つきの穴は開いた穴に数えず（仕様のケース・画面・落ちた組・暫定反映・確認中・開いている spec-loop の Issue の穴に理由を書けば 1）、Issue にした穴は開いた穴のまま `- [ ] #<番号>` の行（同じ Issue の穴は 1 行）で出し、その行の題に `#<数>`・依存の語を残さない（`parent-issue.py` が読める）
 - 今の穴に無い `holes` の鍵は 1
 - 方向づけの文書は 4 つの節とテスト環境の構築を範囲の外とする行を持ち、開いた穴が残れば頭に下書きと書き、`D-` の番号をどの欄から来ても出さない
 - 書くのは `--out` の `table.md`・`guide.md`・`.readiness` だけで、印の無い空でないディレクトリには書かずに 5
@@ -109,6 +111,7 @@ import csv
 import importlib.util
 import io
 import json
+import os
 import re
 import sys
 import unicodedata
@@ -130,6 +133,7 @@ TABLE, GUIDE = "table.md", "guide.md"
 OUT_OF_STAGE = "テスト環境の構築（テストチームが使う環境へのデプロイ・テストデータ・実環境でのシナリオの実走）は、この文書の範囲の外である（次の段階）。"
 READ_LIMIT = 4 * 1024 * 1024
 INTERNAL_REDACTED = "（内部の番号）"
+EXCLUDED_NAME = "excluded"
 
 
 class Unjudged(Exception):
@@ -172,6 +176,8 @@ def load_spec_loop(directory: Path):
 def handoff_prefix(scaffold) -> str:
     """spec-loop の Issue の本文の印の版の手前まで（`<!-- spec-loop-handoff: v`）——どの版の印も同じ Issue と読む。"""
     marker = scaffold.HANDOFF_MARKER
+    if not isinstance(marker, str) or " v" not in marker:
+        raise Unjudged(f"spec-loop の HANDOFF_MARKER の形が違う（{marker!r}。版の印 ` v<数>` が無い）——readiness が対応していない spec-loop")
     return marker[:marker.rindex(" v") + 2]
 
 
@@ -221,7 +227,7 @@ class Facts:
         self.repo = repo
         rendered = merged(scaffold, canon)
         qa = scaffold.qa
-        self.internal = re.compile(r"(?<![A-Za-z0-9_-])(?:" + qa.INTERNAL_NUMBER.pattern + r")(?![A-Za-z0-9_])")
+        self.internal = re.compile(r"(?<![A-Za-z0-9_])(?:" + qa.INTERNAL_NUMBER.pattern + r")(?![A-Za-z0-9_])")
         spec_texts = []
         for rel in sorted(rendered):
             if not rel.startswith("spec/") or rel == scaffold.versions.INTERNAL_QA_PATH or scaffold.versions.is_formal(rel):
@@ -282,7 +288,12 @@ class Facts:
             for item in excluded:
                 if isinstance(item, dict) and isinstance(item.get("ref"), str):
                     self.excluded[normalize(item["ref"])] = str(item.get("reason", "")).strip()
-        # 組ごとのファイルと引用
+        # 組ごとのファイルと引用（正本の文書と scaffold の生成物は、paths の下にあってもテストでないので外す）
+        skipped = [scaffold.OUT_DIR + "/"]
+        allowed = (f"{scaffold.OUT_DIR}/tests/", f"{scaffold.OUT_DIR}/perf/")
+        docs = (canon / scaffold.DOCS).resolve()
+        if docs == repo.resolve() or repo.resolve() in docs.parents:
+            skipped.append(docs.relative_to(repo.resolve()).as_posix() + "/")
         self.file_results: dict[str, str] = {}
         self.unreadable = 0
         texts: dict[str, str] = {}
@@ -290,6 +301,8 @@ class Facts:
             for path in suite["paths"]:
                 for file in files_under(repo, path):
                     rel = file.relative_to(repo).as_posix()
+                    if any(rel.startswith(d) for d in skipped) and not rel.startswith(allowed):
+                        continue
                     previous = self.file_results.get(rel)
                     self.file_results[rel] = FAIL if FAIL in (previous, suite["result"]) else PASS
                     if rel in texts:
@@ -364,15 +377,21 @@ def check_suites(data, repo: Path) -> list[dict]:
             problems.append(f"{label}: paths が 1 つ以上のパスの配列でない")
             continue
         for p in paths:
-            target = (repo / p).resolve()
+            if "\x00" in p:
+                problems.append(f"{label}: paths の {p!r} に NUL がある")
+                continue
+            try:
+                target = (repo / p).resolve()
+            except (OSError, ValueError, RuntimeError) as exc:
+                problems.append(f"{label}: paths の {p!r} を解決できない（{type(exc).__name__}）")
+                continue
             if not (target == repo.resolve() or repo.resolve() in target.parents):
                 problems.append(f"{label}: paths の {p} が --repo の外を指す")
             elif not target.exists():
                 problems.append(f"{label}: paths の {p} が無い（--repo からの相対パス）")
     if problems:
         raise Violation(problems)
-    root = repo.resolve()
-    return [{**s, "name": s["name"].strip(), "paths": [(repo / p).resolve().relative_to(root).as_posix() for p in s["paths"]]} for s in suites]
+    return [{**s, "name": s["name"].strip(), "paths": [Path(os.path.relpath(os.path.normpath(repo / p), repo)).as_posix() for p in s["paths"]]} for s in suites]
 
 
 def judge_items(value, what: str, key: str, check_item) -> list[str]:
@@ -423,7 +442,8 @@ def flow_item(item) -> list[str]:
 
 
 def holes_of(facts: Facts, suites: list[dict], qa_judged: dict, visual, flows, issues: list[dict] | None) -> tuple[dict[str, str], set[str]]:
-    """(穴の鍵 → 中身, 理由で残せない穴の鍵)。落ちた・回していないテスト・暫定反映・確認中・開いている spec-loop の Issue は、理由をつけても確かめ終えたことにならない。"""
+    """(穴の鍵 → 中身, 理由で残せない穴の鍵)。仕様のケースと画面の穴（テストが無い・回していない・落ちた）・落ちた組・暫定反映・確認中・開いている spec-loop の Issue は、
+    理由をつけても確かめ終えたことにならない——組を書かなければ引用は探されず「テストが無い」に見えるので、テストが無いも残せない。テストにしないケースは正本の中間表現の `excluded` に挙げる。"""
     holes: dict[str, str] = {}
     fixed_only: set[str] = set()
     for number, (rel, line) in facts.cases.items():
@@ -433,14 +453,12 @@ def holes_of(facts: Facts, suites: list[dict], qa_judged: dict, visual, flows, i
         outcome = facts.outcome(files)
         if outcome != "確かめた":
             holes[f"case:{number}"] = f"仕様のケース {number}（{rel}:{line}）: {outcome}"
-            if outcome != "テストが無い":
-                fixed_only.add(f"case:{number}")
+            fixed_only.add(f"case:{number}")
     for ident in facts.screens:
         outcome = facts.outcome(facts.citations.get(ident, []))
         if outcome != "確かめた":
             holes[f"screen:{ident}"] = f"画面 {ident}: {outcome}"
-            if outcome != "テストが無い":
-                fixed_only.add(f"screen:{ident}")
+            fixed_only.add(f"screen:{ident}")
     for number, question in facts.unreferenced.items():
         if (qa_judged.get(number) or {}).get("class") == BEHAVIOR:
             holes[f"qa:{number}"] = f"Q&A {number}（{question}）: 振る舞いの決定が仕様に引かれていない"
@@ -535,7 +553,8 @@ def check_judgments(data, facts: Facts, suites: list[dict], issues: list[dict]) 
                 ("reason" in item and one_line(item["reason"])) or ("issue" in item and isinstance(item["issue"], int) and not isinstance(item["issue"], bool) and item["issue"] > 0)):
             problems.append(f"holes: {key}: {{\"reason\": \"<1 行>\"}} か {{\"issue\": <番号>}} のどちらか 1 つ")
         elif "reason" in item and key in fixed_only:
-            problems.append(f"holes: {key}: 落ちた・回していないテスト・暫定反映・確認中・開いている spec-loop の Issue は理由で残せない（直すか、{{\"issue\": <番号>}} にする）")
+            problems.append(f"holes: {key}: 仕様のケース・画面・落ちた組・暫定反映・確認中・開いている spec-loop の Issue の穴は理由で残せない（直すか、{{\"issue\": <番号>}} にする。"
+                            f"テストにしないケースは正本の中間表現の {EXCLUDED_NAME} に理由つきで挙げる）")
     if problems:
         raise Violation(problems)
     return holes, marks
@@ -567,15 +586,35 @@ def summary_lines(facts: Facts) -> list[str]:
             + (f"（UTF-8 で読めず引用を探していないファイル {facts.unreadable} 本）" if facts.unreadable else "")]
 
 
-def checklist_title(text: str) -> str:
-    """親 Issue のチェックリストの題——cruise の `parent-issue.py` が題に許さない `#<数>`・依存の語を言い換える（Issue の題・Q&A の質問から来る）。"""
+def checklist_title(text: str, internal: re.Pattern[str]) -> str:
+    """親 Issue のチェックリストの題——cruise の `parent-issue.py` が題に許さない `#<数>`・依存の語を言い換え（Issue の題・Q&A の質問から来る）、
+    内部の Q&A の番号を置き換える（親 Issue は GitHub に貼る）。"""
+    text = redact(internal, text)
     text = re.sub(r"#(?=[0-9])", "No.", text)
     text = re.sub(r"depend", "dep.", text, flags=re.IGNORECASE).replace("依存", "依拠")
     return " ".join(text.split())
 
 
+def redact(internal: re.Pattern[str], text: str) -> str:
+    """内部の Q&A の番号を `（内部の番号）` に置き換える。全角で書いた番号（`Ｄ－００１`）も、1 文字ずつ NFKC で揃えた写しで探す——置き換えない部分は元の文字のまま。"""
+    shadow = "".join(n if len(n := unicodedata.normalize("NFKC", c)) == 1 else c for c in text)
+    out, last = [], 0
+    for m in internal.finditer(shadow):
+        out += [text[last:m.start()], INTERNAL_REDACTED]
+        last = m.end()
+    return "".join(out) + text[last:]
+
+
 def cell(value: str) -> str:
-    return value.replace("|", "\\|").replace("\n", " ")
+    return " ".join(value.replace("|", "\\|").split())
+
+
+def code(value: str) -> str:
+    """コードスパン——中のバッククォートの並びより長いバッククォートで囲む。"""
+    value = " ".join(value.split())
+    fence = "`" * (max((len(m) for m in re.findall(r"`+", value)), default=0) + 1)
+    pad = " " if value.startswith("`") or value.endswith("`") else ""
+    return f"{fence}{pad}{value}{pad}{fence}"
 
 
 def table_text(facts: Facts, suites, data, holes, marks) -> tuple[str, list[str], list[str]]:
@@ -583,7 +622,7 @@ def table_text(facts: Facts, suites, data, holes, marks) -> tuple[str, list[str]
     grouped: dict[int, list[str]] = {}
     for k in holes:
         if "issue" in (marks.get(k) or {}):
-            grouped.setdefault(marks[k]["issue"], []).append(checklist_title(holes[k]))
+            grouped.setdefault(marks[k]["issue"], []).append(checklist_title(holes[k], facts.internal))
     checklist = [f"- [ ] #{number} {' / '.join(texts)}" for number, texts in grouped.items()]  # 同じ Issue の穴は 1 行（parent-issue.py は同じ番号の 2 行を拒む）
     verdict = "実装の完了（開いた穴が無い）" if not open_holes else f"まだ（開いた穴 {len(open_holes)} 件）"
     out = ["# テストフェーズへの引き渡しの確認表", "", f"判定: {verdict}", "", *[f"- {line}" for line in summary_lines(facts)], "",
@@ -606,7 +645,7 @@ def table_text(facts: Facts, suites, data, holes, marks) -> tuple[str, list[str]
     out += ["", "## 仕様のケース → テスト → 結果", "", "| 番号 | 場所 | ref（Red テスト） | 引用（ファイル） | 結果 |", "| --- | --- | --- | --- | --- |"]
     out += [f"| {n} | {where} | {r} | {c} | {cell(s)} |" for n, where, r, c, s in case_rows(facts)]
     out += ["", "## テストの組（ローカル）", "", "| 名前 | コマンド | パス | 結果 |", "| --- | --- | --- | --- |"]
-    out += [f"| {cell(s['name'])} | `{cell(s['command'].strip())}` | {cell(', '.join(s['paths']))} | {s['result']} |" for s in suites]
+    out += [f"| {cell(s['name'])} | {cell(code(s['command']))} | {cell(', '.join(s['paths']))} | {s['result']} |" for s in suites]
     out += ["", "## 見た目", ""] + items_text(data["visual"], ("target", "against", "result", "reason"), ("対象", "比べた相手", "結果", "理由"))
     out += ["", "## 流れの途中のエラー", ""] + items_text(data["flow_errors"], ("scenario", "allowed", "defined", "reason"), ("シナリオ", "足してよいとした異常", "定義に入っている", "理由"))
     out += ["", "## 穴", ""]
@@ -644,7 +683,7 @@ def guide_text(facts: Facts, suites, data, holes, marks, open_holes) -> str:
     """方向づけの文書。内部の Q&A の番号（`D-`。spec-loop の `INTERNAL_NUMBER`）は、判断のファイルの自由記述・Q&A の質問・中間表現の理由・組の名前に書かれていても出さない
     ——置き換えるのは自由記述だけで、仕様のケースの番号・画面ID（`D-` の形でも Q&A の番号ではない）は置き換えない。"""
     def t(value: str) -> str:
-        return facts.internal.sub(INTERNAL_REDACTED, value.strip())
+        return redact(facts.internal, " ".join(value.split()))
 
     out = ["# テストチームへの方向づけ", ""]
     if open_holes:
@@ -657,11 +696,13 @@ def guide_text(facts: Facts, suites, data, holes, marks, open_holes) -> str:
             continue
         numbers = []
         for number, (rel, _) in facts.cases.items():
+            if number in facts.excluded:
+                continue  # テストにしないと決めたケースは節 3 に載る
             files = sorted(facts.refs.get(number, set()) | set(facts.citations.get(number, [])))
             if any(facts.file_results.get(f) == PASS and in_suite(f, suite) for f in files):
                 numbers.append(number)
         screens = [s for s in facts.screens if any(in_suite(f, suite) for f in facts.citations.get(s, []))]
-        out.append(f"- **{t(suite['name'])}**（`{t(suite['command'])}`）: 仕様のケース {len(numbers)} 件"
+        out.append(f"- **{t(suite['name'])}**（{code(t(suite['command']))}）: 仕様のケース {len(numbers)} 件"
                    + (f"（{', '.join(numbers)}）" if numbers else "") + (f"・画面 {', '.join(screens)}" if screens else ""))
     out += ["", "根拠は確認表の「仕様のケース → テスト → 結果」（ref は Red テストとの機械のつながり、引用はテストのファイルに番号が出ること）。", "",
             "## 2. 人に重点的に見てほしいこと", ""]
@@ -686,8 +727,7 @@ def guide_text(facts: Facts, suites, data, holes, marks, open_holes) -> str:
         mark = marks.get(key) or {}
         if "reason" not in mark:
             continue  # 内部の Q&A の行の穴（暫定反映・確認中）は理由で残せないので、ここには来ない
-        shown_text = text if key.startswith(("case:", "screen:")) else t(text)
-        out.append(f"- **残した穴**: {shown_text}——{t(mark['reason'])}")
+        out.append(f"- **残した穴**: {t(text)}——{t(mark['reason'])}")
     out += ["", "## 4. テストガイドの使い方と不具合の報告の経路", "", f"- テストガイド: {t(data['guide']['test_guide'])}",
             f"- 不具合の報告: {t(data['guide']['bug_report'])}"]
     return "\n".join(out) + "\n"
@@ -703,10 +743,13 @@ def write_out(out: Path, table: str, guide: str) -> None:
         raise Refused(f"{out}: ディレクトリでない。書かない")
     if out.is_dir() and any(out.iterdir()) and not (out / MARKER).is_file():
         raise Refused(f"{out}: 印 {MARKER} の無い、空でないディレクトリ。書かない（このスクリプトが作ったディレクトリか、空のディレクトリを渡す）")
-    out.mkdir(parents=True, exist_ok=True)
-    (out / MARKER).write_text("readiness.py の出力（table.md・guide.md）。作り直すと上書きする\n", encoding="utf-8")
-    (out / TABLE).write_text(table, encoding="utf-8")
-    (out / GUIDE).write_text(guide, encoding="utf-8")
+    try:
+        out.mkdir(parents=True, exist_ok=True)
+        (out / MARKER).write_text("readiness.py の出力（table.md・guide.md）。作り直すと上書きする\n", encoding="utf-8")
+        (out / TABLE).write_text(table, encoding="utf-8")
+        (out / GUIDE).write_text(guide, encoding="utf-8")
+    except OSError as exc:
+        raise Refused(f"{out}: 書けない（{type(exc).__name__}: {exc}）。書けたものが残っていれば作り直すまで使わない")
 
 
 def scan(facts: Facts) -> list[str]:
