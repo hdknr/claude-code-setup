@@ -79,10 +79,10 @@ screen-spec を patch で上げる（0.24.0 → 0.24.1。不具合の修正）�
 | 項目 | 書くもの |
 | --- | --- |
 | 旧 | 周の base `33b8643ebe12812e32db995655955c2dc65ef4d0` の木（`git archive` で取り出す） |
-| 新 | （実装のコミット——関門に渡す前に書く） |
-| 入力の出どころ | `test-build-mock-viewer.py`・`test-build-mock-samples.py` の `project_files()` の試料（見ている利用者あり・見本あり・両方あり（一覧を隠す））と `test-build-mock.py` の `base_files()` |
-| 正規化した項目 | 写したプラグインの根の絶対パス・`screen-spec 0.24.0`／`0.24.1` の印 |
-| 結果 | （回したら書く） |
+| 新 | `983d9337`（実装のコミット。差分テストはこのコミットと同じ作業ツリーで回した） |
+| 入力の出どころ | `test-build-mock.py` の `base_files()`・`test-build-mock-viewer.py` の `project_files()`（見ている利用者・`不可` だけ・一覧を隠す見本・同じ名前の見える列の見本・同じ名前の列の無い見本）・`test-build-mock-samples.py` の `all_samples()` と `GOOD` の 8 件と、陽性対照に外す見本の列がある試料 1 件 |
+| 正規化した項目 | 一時ディレクトリの根・試料の git リポジトリのコミットの SHA（40 桁の 16 進）・`screen-spec 0.24.0`／`0.24.1` の印。比べたのは終了コード・モックの全バイト・出力（パスを伏せる） |
+| 結果 | 同じ 8 件・違う 0 件。陽性対照（外す見本の列がある試料）は違う 1 件。道具と出力は scratchpad の `difftest-1847/`（`difftest.py`・`run.txt`）。旧は `git archive 33b8643e plugins/screen-spec` |
 | 回した場所 | 手元の macOS（scratchpad の `difftest-1847/`） |
 
 ### 承認済みの変更の一覧
@@ -106,6 +106,8 @@ screen-spec を patch で上げる（0.24.0 → 0.24.1。不具合の修正）�
 ## 経験の還元（手順 8）
 
 （周の終わりに書く）
+
+- この周の起票: 0 件（不在の cruise の周——起票は訊かない。確認の Issue は親が立てる）
 
 ## 既知の限界・決着済みの論点
 
