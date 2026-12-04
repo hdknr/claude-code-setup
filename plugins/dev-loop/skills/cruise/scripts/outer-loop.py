@@ -185,7 +185,7 @@ JSON として読めない行は、文言 `usage limit reached`・`hit your limi
 - **出力の置き場（`cruise-issue-<親>-loop/`）を消すこと・大きさ**——起動ごとにファイルが増える。
 - **本物の `claude -p` が使用量の上限で何を出して終わるか**（#1872）——上の「上限の読み方」は、`references/child-process.md` の表 3（子の出力に `rate_limit_event` と
   `result` の `api_error_status` が載る。試しでは `allowed` しか見ていない）・トランスクリプトの記録の形（`scripts/count-usage-limit-resumes.py`）・利用者の調べた記事の文言から決めた想定である。
-  上限は狙って作れないので、本物で確かめていない。**読めなかった上限は、`claude` が 0 以外で終わったなら 8、0 で終わったなら前進なし（6）で止まって通知する**——空回りはしないが、待って再開もしない。
+  上限は狙って作れないので、本物で確かめていない。**読めなかった上限は、`claude` が 0 以外で終わったなら 8、0 で終わったなら前進なし（6）で止まって通知する——`--max-total-usd` を渡していて費用を取れなければ 12、起動の総数が `--max-launches` に届けば 7 でも止まりうる**——空回りはしないが、待って再開もしない。
   次に上限に当たったら、`cruise-issue-<親>-loop/` に残った出力で読み方を確かめる（`references/usage-limit.md`）。
 - **表示の時刻（`resets 5am (Asia/Tokyo)` など）を読むこと**——時間帯と書式に依るので読まず、`--limit-wait` 秒待つ。
 - **`rate_limit_event` の `rateLimitType` で週の上限を見分けること**——値を測っていない。時刻が読めれば、遠い待ちは `--max-limit-wait` が止める。
