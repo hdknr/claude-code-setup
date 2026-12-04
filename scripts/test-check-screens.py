@@ -1112,6 +1112,45 @@ VIEWER_CASES: list[tuple[str, dict, object, list[str], int, str, str]] = [
 ]
 CASES += VIEWER_CASES
 
+# ---- 親を指すだけの子の画面（#1603）。警告だけで止めない
+CHILD_MD = "v1/requirements/screens/order-tab.md"
+TAB_ROW = "S-003,受注の明細,tab,S-002,担当者,記入中,,明細を見る,明細の一覧,F-002,,order-tab.md,F-002\n"
+PARENT_ONLY = "種別 tab の画面 S-003 の節が親の画面 S-002 の仕様書を指すだけで"
+POINT_ID = {h: f"親の画面 S-002 の仕様書の {h} のとおり" for h in ("7. 状態", "9. 他システム連携", "10. 同時編集", "11. 表示ルール")}
+
+
+def child(bodies: dict[str, str], row: str = TAB_ROW, **extra: object) -> dict[str, object]:
+    return with_files(good(S=S_HEAD + S1 + S2 + row), **{CHILD_MD: doc("S-003", "受注の明細", bodies)}, **extra)
+
+
+def dialog_child(bodies: dict[str, str]) -> dict[str, object]:
+    return with_files(good(S=S_HEAD + S1 + S2 + TAB_ROW.replace(",tab,", ",dialog,"),
+                           I=I_HEAD + I1 + I2 + I3 + I4 + "I-005,S-002,操作,3,明細,ボタン,,,,,,,,F-002\n",
+                           T=T_HEAD + T1 + T2 + "T-003,S-002,I-005,,,S-003,,F-002\n"),
+                      **{CHILD_MD: doc("S-003", "受注の明細", bodies)})
+
+
+PARENT_ONLY_CASES: list[tuple[str, dict, object, list[str], int, str, str]] = [
+    # 陽性対照: 親を指す文の形 3 つ（画面ID・仕様書のファイル名のリンク・`N/A。` の後ろ）と、dialog
+    ("parent-only-tab-id", child(POINT_ID), None, [], 0, PARENT_ONLY, "違反:"),
+    ("parent-only-tab-link", child({**POINT_ID, "7. 状態": "- **[受注登録](order-new.md#7-状態) と同じ**",
+                                    "10. 同時編集": "受注登録（order-new.md）の 10. 同時編集 のとおり．"}), None, [], 0, PARENT_ONLY, "違反:"),
+    ("parent-only-tab-na", child({**POINT_ID, "9. 他システム連携": "N/A。S-002 のとおり"}), None, [], 0, PARENT_ONLY, "違反:"),
+    ("parent-only-dialog", dialog_child(POINT_ID), None, [], 0,
+     "種別 dialog の画面 S-003 の節が親の画面 S-002 の仕様書を指すだけで", "違反:"),
+    # 陰性対照: この画面だけの文がある・論点がある・子の種別でない・指す節が無い・指す先が親でない・終わりが違う
+    ("parent-only-own-section", child({**POINT_ID, "7. 状態": "明細の行が無いときは「明細はありません」と出す"}), None, [], 0, "警告 0 件", PARENT_ONLY),
+    ("parent-only-own-sentence", child({**POINT_ID, "7. 状態": "S-002 のとおり。明細の行が無いときは空の表を出す"}), None, [], 0, "警告 0 件", PARENT_ONLY),
+    ("parent-only-open-qa", child({**POINT_ID, "未決の論点": "- 確認の本文（Q-R-002）"}), None, [], 0, "警告 0 件", PARENT_ONLY),
+    ("parent-only-open-marker", child({**POINT_ID, "未決の論点": "- 確認の本文は 未定"}), None, [], 3, "未決定", PARENT_ONLY),
+    ("parent-only-not-child", child(POINT_ID, row=TAB_ROW.replace(",tab,", ",detail,")), None, [], 1, "S-003", "の節が親の画面"),
+    ("parent-only-template", child({}), None, [], 0, "警告 0 件", PARENT_ONLY),
+    ("parent-only-other-screen", child({**POINT_ID, "11. 表示ルール": "S-001 のとおり"}), None, [], 0, "警告 0 件", PARENT_ONLY),
+    ("parent-only-id-boundary", child({**POINT_ID, "11. 表示ルール": "S-0020 のとおり"}), None, [], 0, "警告 0 件", PARENT_ONLY),
+    ("parent-only-other-ending", child({**POINT_ID, "11. 表示ルール": "S-002 を見る"}), None, [], 0, "警告 0 件", PARENT_ONLY),
+]
+CASES += PARENT_ONLY_CASES
+
 
 failures: list[str] = []
 
@@ -1900,6 +1939,23 @@ EXTERNAL_MUTATIONS = [
 ]
 
 
+# 親を指すだけの子の画面（#1603）。判定の条件を 1 つずつ外す
+MUTATIONS += [
+    ("親を指すだけの警告を出さない", "        if pointing:\n            self.report.warnings.append(", "        if False:\n            self.report.warnings.append(", "parent-only-tab-id"),
+    ("子の画面の種別を見ない", "if kind not in CHILD_KINDS or parent not in screens:", "if parent not in screens:", "parent-only-not-child"),
+    ("親の画面ID で指す文を数えない", '(parent, screens[parent].get("仕様書"))', '(screens[parent].get("仕様書"),)', "parent-only-tab-id"),
+    ("仕様書のファイル名で指す文を数えない", '(parent, screens[parent].get("仕様書"))', "(parent,)", "parent-only-tab-link"),
+    ("未決の論点の未決定の印を見ない", "if self.find_markers(mask_undecided(body)) or self.qa_number.search(body):", "if self.qa_number.search(body):", "parent-only-open-marker"),
+    ("未決の論点の Q&A の番号を見ない", "if self.find_markers(mask_undecided(body)) or self.qa_number.search(body):", "if self.find_markers(mask_undecided(body)):", "parent-only-open-qa"),
+    ("1 つの文が指せば節を指すとみなす", "if not all(points_to(sentence, names) for sentence in sentences):", "if not any(points_to(sentence, names) for sentence in sentences):", "parent-only-own-sentence"),
+    ("文の終わりを見ない", "return sentence.endswith(POINTER_ENDINGS) and any(", "return any(", "parent-only-other-ending"),
+    ("名前の後ろの境目を見ない", '(?![A-Za-z0-9])", sentence)', '", sentence)', "parent-only-id-boundary"),
+    ("頭の N/A を外さない", "    if head:\n        plain = plain[head.end():]\n", "    if False:\n        plain = plain[head.end():]\n", "parent-only-tab-na"),
+    ("箇条書き・強調の印を外さない", 'plain = DECORATION.sub("", LIST_MARK.sub("", text)).strip()', "plain = text.strip()", "parent-only-tab-link"),
+    ("終わりの句読点を外さない", '.rstrip(".．:：、 \\t").strip()', ".strip()", "parent-only-tab-link"),
+]
+
+
 def reference_mismatches(module, tables: str, prose: str, boundary: str) -> list[str]:
     problems = []
 
@@ -1964,6 +2020,8 @@ def reference_mismatches(module, tables: str, prose: str, boundary: str) -> list
         same("組の順（入力の形と選択肢の組の後ろ）", "入力の形と選択肢の組を置くならその後ろ" in section(tables, heading), True)
     else:
         problems.append(f"{heading} が無い")
+    pointer = re.search(r"^親を指す文の終わり: (.+)$", prose, flags=re.MULTILINE)
+    same("親を指す文の終わり（#1603）", list(module.POINTER_ENDINGS), re.findall(r"`([^`]+)`", pointer.group(1)) if pointer else None)
     explain = re.search(r"^\| `([^`]+)` \| [^|]*`([^`]+)` か `([^`]+)`（案件に 1 つまで", settings, flags=re.MULTILINE)
     same("設定の説明の既定", explain.groups() if explain else None, (module.EXPLAIN_KEY, *module.EXPLAIN_VALUES))
     return problems
@@ -1987,6 +2045,7 @@ REFERENCE_MUTATIONS = [
     ("遷移の列を足す", "tables", "| `結果` | ステータスの遷移・完了の知らせ | はい |", "| `結果` | ステータスの遷移・完了の知らせ | はい |\n| `種類` | 別タブ | はい |"),
     ("区切りを変える", "tables", "値を `、` で区切る", "値を `;` で区切る"),
     ("タブを親から辿らない", "tables", "（`tab` は親の画面が辿れれば辿れる）", "（タブも遷移で辿る）"),
+    ("親を指す文の終わりを増やす", "prose", "親を指す文の終わり: `とおり`・`通り`・`と同じ`", "親を指す文の終わり: `とおり`・`通り`・`と同じ`・`参照`"),
     ("散文の節を表で持つにする", "prose", "| `## 7. 状態` | 散文 |", "| `## 7. 状態` | 表で持つ |"),
     ("散文の節の順を変える", "prose", "| `## 10. 同時編集` | 散文 |\n| `## 11. 表示ルール` | 散文 |", "| `## 11. 表示ルール` | 散文 |\n| `## 10. 同時編集` | 散文 |"),
     ("表を出す印を変える", "prose", "表を出す印 `<!-- screen-spec: 表 -->`", "表を出す印 `<!-- table -->`"),

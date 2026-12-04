@@ -38,6 +38,7 @@ usage: python3 check-screens.py <docs ディレクトリ> [--upto <n>] [--spec-l
 - 画面の `機能`・`根拠` の機能の番号・`帳票`・遷移の `操作` が成果物の表に無ければ違反（表が無いときも）
 - 表のセルと散文に残った未決定の印を「未決定」（3）にし、Q&A の番号の無いものを「起票の候補」に出す。`⚠️` だけのものは警告
 - 仕様書が無い・最初の見出しに画面ID が無い・節が無い／順が違う／重なる・空の節・理由の無い `N/A`・表から指されない仕様書を違反にする
+- 種別 `tab`・`dialog` の画面の仕様書が、どの節も表を出す印だけか親の画面を指す文だけで（指す文だけの節が 1 つ以上）、`## 未決の論点` に未決定の印も Q&A の番号も無ければ警告にする（#1603。止めない）
 - 案件ごとの設定（`settings.csv`）の `profile` を読み、`未設定`（設定が無いときも）なら profile の列と節を求めない。このプラグインの profile でも `未設定` でもなければ違反
 - 案件ごとの設定の `説明の既定`（#1807）が `開く`・`閉じる` のほか、か行が 2 つ以上（値のある行があれば空の行も数える）なら違反。行が無い・値が空なら何も言わない
 - 案件ごとの設定の外枠の行（#1810。`外枠`・`外枠のまとめ`・`外枠の下`・`主ボタン`・`中央のカード`・`選択中の対応`・`製品の画面`）は `frame_setting` で読み（UI モックも同じこれで読む）、行が 2 つ以上・空の要素・同じ要素・組の形でない・組の左右が同じ・組の左が 2 つ・`外枠のまとめ`・`外枠の下`・`選択中の対応` があって `外枠` が無いなら違反。行が無い・値が空なら何も言わない
@@ -234,6 +235,7 @@ SECTIONS = [
     ("未決の論点", False),
 ]
 TABLE_MARK = "<!-- screen-spec: 表 -->"
+POINTER_ENDINGS = ("とおり", "通り", "と同じ")  # 親を指す文の終わり（#1603。「親を指すだけの子の画面」）
 
 NOT_APPLICABLE = re.compile(r"N/A[\s。．.:：、\-－—–()（）\[\]「」]*", re.IGNORECASE)
 HEADING_LINE = re.compile(r"^ {0,3}#{1,6}([ \t].*)?$", re.MULTILINE)
@@ -485,6 +487,21 @@ def mask_undecided(text: str) -> str:
 def bare_not_applicable(content: str) -> bool:
     """`N/A` だけで理由が無いか（強調・コード・箇条書き・引用の印は外して見る）。"""
     return NOT_APPLICABLE.fullmatch(DECORATION.sub("", LIST_MARK.sub("", content)).strip()) is not None
+
+
+def plain_sentence(text: str) -> str:
+    """文の飾り（箇条書き・引用・強調・コードの印）と、頭の `N/A`・終わりの句読点を外した文（#1603）。"""
+    plain = DECORATION.sub("", LIST_MARK.sub("", text)).strip()
+    head = NOT_APPLICABLE.match(plain)
+    if head:
+        plain = plain[head.end():]
+    return plain.strip().rstrip(".．:：、 \t").strip()
+
+
+def points_to(sentence: str, names: list[str]) -> bool:
+    """親を指す文か——親の画面ID か仕様書のファイル名を含み、`POINTER_ENDINGS` のどれかで終わる（#1603）。"""
+    return sentence.endswith(POINTER_ENDINGS) and any(
+        re.search(rf"(?<![A-Za-z0-9-]){re.escape(name)}(?![A-Za-z0-9])", sentence) for name in names)
 
 
 def undecided_profile(text: str) -> bool:
@@ -1696,6 +1713,7 @@ class Checker:
                 self.report.violations.append(f"{SCREENS} {key} 仕様書: {path} が無い")
                 continue
             self.check_document(path, text, key)
+            self.check_parent_only(path, text, key, row, screens)
         for path in sorted(whole.files):
             if not path.startswith(SCREENS_DIR) or not path.endswith(".md"):
                 continue
@@ -1775,6 +1793,36 @@ class Checker:
             last = names[-1]
             self.check_profile_section(path, lines, headings, PROFILES[self.profile]["screen"],
                                        after=headings[found[last]][0] if last in found else None)
+
+    def check_parent_only(self, path: str, text: str, key: str, row: dict, screens: dict) -> None:
+        """親の画面の仕様書を指すだけの子の画面を警告にする（#1603。`references/prose.md` の「親を指すだけの子の画面」）。止めない。"""
+        kind, parent = row.get("種別"), row.get("親画面")
+        if kind not in CHILD_KINDS or parent not in screens:
+            return
+        names = [name for name in (parent, screens[parent].get("仕様書")) if name]  # 親の画面ID と仕様書のファイル名
+        lines = self.without_comments(text)  # 見出しはコメントの外だけ数える
+        headings = self.headings(lines)
+        pointing = False
+        for index, (at, level, heading) in enumerate(headings):
+            if level != 2 or heading not in dict(SECTIONS):
+                continue
+            end = next((h[0] for h in headings[index + 1:] if h[1] <= 2), len(lines))
+            body = "\n".join(lines[at + 1:end])
+            if heading == SECTIONS[-1][0]:
+                if self.find_markers(mask_undecided(body)) or self.qa_number.search(body):
+                    return  # 未決の論点がある
+                continue
+            content = unicodedata.normalize("NFKC", COMMENT.sub("", HEADING_LINE.sub("", body)))  # 小見出しとコメントは文に数えない
+            sentences = [s for s in (plain_sentence(part) for part in re.split(r"[。\n]", content)) if s]
+            if not sentences:
+                continue  # 表を出す印だけの節（空の節は check_document が違反にする）
+            if not all(points_to(sentence, names) for sentence in sentences):
+                return  # この画面だけのことを書いた節がある
+            pointing = True
+        if pointing:
+            self.report.warnings.append(
+                f"{path}: 種別 {kind} の画面 {key} の節が親の画面 {parent} の仕様書を指すだけで、## {SECTIONS[-1][0]} に論点が無い"
+                "——この画面だけのこと（題・本文・失敗したときの出し方など）を書くか、未決の論点に挙げる")
 
     @staticmethod
     def headings(lines: list[str]) -> list[tuple[int, int, str]]:
