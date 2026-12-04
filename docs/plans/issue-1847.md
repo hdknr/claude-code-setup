@@ -97,10 +97,13 @@ screen-spec を patch で上げる（0.24.0 → 0.24.1。不具合の修正）�
 
 - 周の在り処: ブランチ `issue/1847-viewer-hides-sample-columns`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1847`・起点 `33b8643e`・base `origin/main` → `33b8643ebe12812e32db995655955c2dc65ef4d0`
 - 割り目（手順 4）: 割らない（cruise の周）
-- 関門: まだ
+- 1 パス目の指摘対応の起点: `dd8e02436de3e562e9589c3f1b86f4f80233f059`（1 パス目の関門に渡した時点の HEAD）
+- 関門: Verifier 1 パス目 済み・反証 0 件（報告 `/private/tmp/claude-503/s/168941627828/scratchpad/gate-1847-verifier-1-20261204T010517Z.md`、差し込み 11 の表は `…/gate-1847-verifier-1b-20261204T012000Z.md`。所見: 一覧の全列を隠す極端は試料に無い）
+- 関門: /code-review 1 パス目を起こす（報告のファイル `/private/tmp/claude-503/s/168941627828/scratchpad/gate-1847-code-review-1-20261204T013000Z.md`）
 
 ```dev-loop-gates
 周の base: 33b8643ebe12812e32db995655955c2dc65ef4d0
+関門: Verifier 1 dd8e02436de3e562e9589c3f1b86f4f80233f059 反証=0
 ```
 
 ## 経験の還元（手順 8）
