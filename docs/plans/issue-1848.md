@@ -100,7 +100,7 @@ screen-spec を patch で上げる（0.24.2 → 0.24.3。不具合の修正）�
 - 再現（陽性対照）: base の木（`git archive 3c9b48dd plugins/screen-spec`）に #1848 の試料 9 件を当てると、A1・A4 の 7 件が期待どおりでない（例: `viewer-missing-kind-undecided` は旧 exit=3 で `経理` の違反が出ない）。新の木では 9 件とも期待どおり。陰性対照 2 件（`viewer-good-kind-undecided`・`viewer-ext-adds-column-kind-undecided`）は新旧とも期待どおり
 - 関門 1 パス目（終点 `44119720`）: Verifier 反証 1 件（`/private/tmp/claude-503/s/168941627828/scratchpad/gate-1848-verifier-1-20261204T045212Z.md`）・/code-review（high）指摘 3 件（nit。`…/gate-1848-code-review-1-20261204T045212Z.md`）。採否は「1 パス目の指摘の採否」の表。指摘対応の起点 `44119720`、終点 `997e9ee0`（と計画ファイル）
 - 割り目（手順 6）: 割らない（cruise の周）
-- 2 パス目: 終点は計画の更新のコミット（このコミット）。報告は `…/gate-1848-verifier-2-20261204T050112Z.md`・`…/gate-1848-code-review-2-20261204T050112Z.md`
+- 2 パス目: 終点 `068d3c5f`。Verifier 反証 0 件・/code-review（high）指摘 3 件（nit）。採否は「2 パス目の指摘の採否」の表。指摘対応の起点 `068d3c5f`、終点 `01d86bc9`（計画ファイルでない最後のコミット）。狭いパスの報告は `…/gate-1848-verifier-narrow-20261204T051500Z.md`。報告は `…/gate-1848-verifier-2-20261204T050112Z.md`・`…/gate-1848-code-review-2-20261204T050112Z.md`
 - `check-all.py`（run-serial 越し。`5d086015`）: 落ちたのは `check-plan-counts.py` だけ（件数の行がまだ無かった——このコミットで足す）。`test-check-screens.py` は OK（455.5 秒）
 
 ## 既知の限界・決着済みの論点
@@ -116,6 +116,15 @@ screen-spec を patch で上げる（0.24.2 → 0.24.3。不具合の修正）�
 | CR1-1 | モジュールの docstring が、種類に依らず当てる保証を書いていない | 直す | docstring を正とする規約（CLAUDE.md）なので、保証を落とす周が食い違いに気づけない。`997e9ee0` で 1 文足した（振る舞いは変えない） |
 | CR1-2 | 計画の check-all の記録が直す前の赤のまま | 直す | 最後の実装のコミットで run-serial 越しに回し直し、再開点に書く |
 | CR1-3 | 差分テストの「同じ 369 件」の内訳（base の試料は 367 件） | 直す | 結果の行に内訳を書いた（このコミット） |
+
+### 2 パス目の指摘の採否
+
+| 指摘 | 中身 | 採否 | 理由・直したコミット |
+| --- | --- | --- | --- |
+| （Verifier 2） | 反証 0 件 | — | — |
+| CR2-1 | CR1-2 の check-all の回し直しの記録が無い | 直す | 計画の記録だけ（再開点に書く） |
+| CR2-2 | 差分テストの「回し直しは下の再開点」の指し先が無い | 直す | 計画の記録だけ（再開点に書く） |
+| CR2-3 | A2 の陰性対照が種類の印の形にしか無い（空・語彙の外が無い） | 直す | `01d86bc9` で試料 `viewer-good-kind-empty`・`viewer-good-kind-unknown` を足した。狭いパス（`068d3c5f..01d86bc9`）に当てる |
 
 ## 経験の還元（手順 8）
 
