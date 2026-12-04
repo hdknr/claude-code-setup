@@ -79,10 +79,10 @@ screen-spec を patch で上げる（0.24.3 → 0.24.4。不具合の修正）�
 | 項目 | 書くもの |
 | --- | --- |
 | 旧 | 周の base `d054bb97e688b7f466b9a8e5888ce829316885aa` の木（`git archive d054bb97 plugins/screen-spec`） |
-| 新 | （実装の後に書く） |
-| 入力の出どころ | （実装の後に書く） |
-| 正規化した項目 | （実装の後に書く） |
-| 結果 | （実装の後に書く） |
+| 新 | `10b26926`（実装のコミット。回したのはこのコミットの作業ツリー） |
+| 入力の出どころ | 試料 7 件——`test-build-mock.py` の `base_files()`・`test-build-mock-viewer.py` の `project_files()`（列あり・`不可` だけ）・`test-build-mock-samples.py` の `GOOD`・`test-build-mock-frame.py` の `project_files()`（設定なし・設定あり・ブラウザの試料） |
+| 正規化した項目 | 一時ディレクトリの根（比較に関係ない置き場所）・試料の git リポジトリのコミットの SHA（40 桁の 16 進。走らせるたびに変わる）・`screen-spec 0.24.3`／`0.24.4` の印（版を上げた差）。比べたのは終了コード・モックの全バイト・出力（パスを伏せる） |
+| 結果 | 外枠の設定を置かない 5 件は同じ。置いた 2 件は、旧のモックから選択中かつ主ボタンの規則の行を主ボタンの規則の行の直後へ移したものが新のモックと全バイトで同じ（ほかの違いは 0 件）。陽性対照: 新の側の `.frame-selected` の `font-weight` を 1 語だけ変えた写しでは、外枠の 2 件が「期待と違う」で終了コード 1。道具と出力は scratchpad の `difftest-1831/`（`difftest.py`・`run.txt`・`difftest-control.py`・`control.txt`） |
 | 回した場所 | 手元の macOS（scratchpad） |
 
 ### 承認済みの変更の一覧
@@ -97,6 +97,12 @@ screen-spec を patch で上げる（0.24.3 → 0.24.4。不具合の修正）�
 
 - 周の在り処: ブランチ `issue/1831-frame-selected-primary`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1831`・起点 `d054bb97`・base `origin/main` → `d054bb97e688b7f466b9a8e5888ce829316885aa`
 - 割り目（手順 4）: 割らない（cruise の周）
+- 実装: `10b26926`（計画の確定は `32c1d639`——計画ファイルだけ）
+- 再現（A4 の陽性対照）: 直す前の本体（`32c1d639` の `build-mock.py`）に、試料を足した `test-build-mock-frame.py --browser` を当てると、足した行が page・`?view=app` の 2 行とも NG（S-002・S-004 の受注登録の背景が `rgb(31, 95, 191)`）、失敗 2 件。直した後は 36 項目・陽性対照 18 件・失敗 0 件（変異「選択中かつ主ボタンの規則を主ボタンの規則の前に置く」と「部品の印にも主ボタンの塗りを当てる」も NG になった）。CI の部分（引数なし）は OK
+
+- `check-all.py`（run-serial 越し。`10b26926` の木と計画の更新）: 失敗 1——`check-plan-counts.py`（件数の行がまだ無かった）。37 本を回し 92 本は CACHED。件数の行を足して回し直し: 失敗 0（18 本を回し 111 本は CACHED）
+
+- この周の起票: 0 件（不在の cruise の周——起票は訊かない。確認の Issue は親が立てる）
 
 ## 既知の限界・決着済みの論点
 
