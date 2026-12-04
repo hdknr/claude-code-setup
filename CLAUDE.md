@@ -74,6 +74,11 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
       - `skills/cruise/scripts/outer-loop.py` - cruise を `claude -p` で**外から繰り返し起動するループ**（#791。**任意**）。`ledger.py status` が 0 のときだけ起こし、
         1 回の起動で台帳が進んだかを `ledger.py progress`（`updated`・`note` を含まない要約）で比べ、前進なしが続く・起動の上限・`claude` の失敗・費用の合計の上限（`--max-total-usd`。#992）で止まって通知する。
         **`--autocompact-window` で起こす `claude` に auto-compact の窓を渡せる**（#1167。検査は `child-cycle.py` を読み込む）。守る／守らないは docstring を正とする。テストは `scripts/test-outer-loop.py`）
+    - `skills/readiness/` - **全部の Issue を回し終えた後に、テストフェーズへ渡せるか（実装の完了）を判定し、テストチームへの方向づけの文書を作る入口**（#1832。`/dev-loop:readiness`。**cruise は呼ばない**）。
+      **dev-loop スキルを `../dev-loop/` で指す**ので、**素のスキルとしては張れない**。テスト環境の構築（デプロイ・テストデータ・実環境での実走）は範囲の外
+      - `skills/readiness/scripts/readiness.py` - spec-loop の正本と製品のリポジトリから、要件（共有の Q&A の決定・画面）→ 仕様のテストケース → テスト → ローカルの結果の**確認表**（`ref` と引用を別の列で数える）と方向づけの文書を作る（#1832）。
+        **判断（Q&A の振り分け・見た目・流れの途中のエラー・人に見てほしいこと）はスキルが判断のファイルに書き、スクリプトは形と網羅だけを見る**。**開いた穴が残れば 3 で「実装の完了」と出さず、割合では決めない**。Issue にした穴は cruise の `parent-issue.py` が読める親 Issue のチェックリストの行で出す。
+        **テストを走らせず・`gh` を呼ばず・Issue を立てず・正本を書かない**。版の重ね合わせ・ケースの数え方・Q&A の列は `--spec-loop` で渡した spec-loop の `scaffold.py` を読み込む——写さない。守る／守らないは docstring を正とする。テストは `scripts/test-readiness.py`）
   - `spec-loop/` - dev-loop の手前にある**要求側のループ**（#214）
     - `skills/req-loop/` - 要求確定のループ（#216。1 周 = レビュー会 1 回。**回答待ちで止まる**）。
       **共有の `references/` と `scripts/` を `../../` で指す**ので、**素のスキルとしては張れない**
@@ -493,6 +498,9 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
   - `test-artifact-reads.py` - **読んだ成果物の集計**の回帰テスト（#1157。変異テストを含む）。
     **本体は `plugins/dev-loop/skills/dev-loop/scripts/artifact-reads.py`**（`test-find-cycle.py` と同じ形）。試料の計画ファイルは一時ディレクトリに書き、
     **走らせた前後で試料が変わらないこと**と、**`references/spec-gap.md` の例の行が本体の正規表現に当たること**（陽性対照つき）も見る
+  - `test-readiness.py` - **テストフェーズへの引き渡しの確認表**の回帰テスト（#1832。変異テストを含む）。
+    **本体は `plugins/dev-loop/skills/readiness/scripts/readiness.py`**。一時ディレクトリに readiness と本物の spec-loop の `scripts/` の写しを並べて `python3 -I` で走らせ、
+    確認表のつながり・穴・判断のファイルの違反・方向づけの文書・書く場所と、**Issue にした穴のチェックリストの行を本物の cruise の `parent-issue.py` の `parse` が読めること**（言い換えない題が拒まれる陽性対照つき）を見る。**変異の数は docstring の「守ること」の行の数以上**
   - `test-line-effects.py` - **委譲文の行の台帳・最後に効いた周の集計・行を外す PR の歯止め**の回帰テスト（#1194。変異テストを含む）。
     **本体は `plugins/dev-loop/skills/dev-loop/scripts/line-effects.py` と `scripts/check-prompt-lines.py`**。一時ディレクトリの skill と**一時の git リポジトリ**（周の順はコミットの時刻で、名前順と食い違う試料）に当て、
     **本物の台帳が通ること・`references/prune.md` の記録の例が本体の正規表現に当たること・「削らない」が「黙って削らない」に置き換わっていること**も見る。

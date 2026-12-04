@@ -202,6 +202,9 @@ jobs:
       - name: 読んだ成果物の集計のテスト（#1157）
         run: python3 scripts/test-artifact-reads.py
 
+      - name: テストフェーズへの引き渡しの確認表のテスト（#1832）
+        run: python3 scripts/test-readiness.py
+
       - name: 外部レビュー bot のコメントの取り出しのテスト（#997）
         run: python3 scripts/test-external-reviews.py
 
