@@ -2329,7 +2329,8 @@ FRAME_APP = r"""
 """
 
 # 外枠の設定を置いた案件だけ足す CSS（#1810）。外枠を描く画面は見出しの高さを揃える（外枠の位置をどの画面でも同じにする）。
-# 主ボタンの塗りは、遷移の無いボタンと描画キットで描いた部品（`.ds-part`）には当てない
+# 主ボタンの塗りは、遷移の無いボタンと描画キットで描いた部品（`.ds-part`）には当てない。選択中かつ主ボタンの規則は主ボタンの規則と詳細度が同じなので、
+# 主ボタンの規則の後ろに置く——選択中は主ボタンの塗りより強い（#1831）。文字色もほかの選択中の項目と同じ `var(--accent)` にする（選択中の見た目で描く）
 FRAME_STYLE = ("#stage .frame-on > .screen-head { flex-wrap: nowrap; white-space: nowrap; height: 40px; overflow-x: auto; overflow-y: hidden; }\n"
                "#stage .frame-layout { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 16px; }\n"
                "#stage .frame-side { display: flex; flex-direction: column; gap: 4px; min-height: 320px; padding: 8px; background: #f0f2f5; border-radius: 4px; }\n"
@@ -2339,11 +2340,11 @@ FRAME_STYLE = ("#stage .frame-on > .screen-head { flex-wrap: nowrap; white-space
                "#stage .frame-slot > .field { grid-template-columns: 1fr; margin: 0; }\n"
                "#stage .frame-slot > .field > .label { display: none; }\n"
                "#stage .frame-selected { background: #dde8f8 !important; border-color: var(--accent) !important; font-weight: bold; }\n"
-               "#stage .frame-slot button.mock-button.frame-selected.frame-primary { background: #dde8f8 !important; color: inherit !important; }\n"
                "#stage .frame-missing { display: block; padding: 2px 8px; border: 1px dashed var(--off); border-radius: 4px; color: var(--off); font-size: 12px; }\n"
                "#stage .frame-card { max-width: 420px; margin: 24px auto; padding: 16px 24px; background: #fff; border: 1px solid var(--line); "
                "border-radius: 8px; box-shadow: 0 2px 12px rgba(0,0,0,.12); }\n"
                "#stage button.mock-button.frame-primary:not(.no-transition):not(.ds-part) { background: var(--accent) !important; color: #fff !important; }\n"
+               "#stage .frame-slot button.mock-button.frame-selected.frame-primary { background: #dde8f8 !important; color: var(--accent) !important; }\n"
                "#stage .product-note { font-size: 11px; padding: 0 6px; border-radius: 4px; background: #f3eefb; color: #4a2d7a; border: 1px solid #b9a3dc; }\n"
                "html.view-app #stage .product-note { display: none; }\n"
                "@media (max-width: 700px) { #stage .frame-layout { grid-template-columns: 1fr; } }")

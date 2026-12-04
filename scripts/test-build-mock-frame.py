@@ -22,7 +22,7 @@
 
 **手元で回す部分**（`--browser`）は、`test-build-mock.py` と同じヘッドレスの Chrome と `node` で、ネットワークを切ってモックを `file://` で開き、
 外枠の位置（左上の座標）がどの画面でも同じこと・メニューの並びと欠けの印・選択中（対応・ダイアログ・タブを含む）・まとめた部品と押したときの遷移・下に寄せた項目・
-主ボタンの塗り・中央のカード・製品の画面の注記（`?view=app` で隠れる）・利用者の押下（CDP のマウス）を見る。本体を壊したモックで NG になる陽性対照も回す。
+主ボタンの塗り（選択中かつ主ボタンの外枠の項目は選択中の背景——#1831。部品の印 `ds-part` には塗りを当てない——#1828）・中央のカード・製品の画面の注記（`?view=app` で隠れる）・利用者の押下（CDP のマウス）を見る。本体を壊したモックで NG になる陽性対照も回す。
 道具が無ければ 3 で終わる（回せなかったことを緑にしない）。
 
 **このテストは実環境を触らない。** 試料はすべて一時ディレクトリに書き、`HOME` を一時ディレクトリにし、`CLAUDE_CONFIG_DIR`・`SCREEN_SPEC_SPEC_LOOP`・`SPEC_PROFILE_CLONE` を外す。
@@ -78,6 +78,7 @@ MARKS = ('<style id="screen-spec-frame">', "var R = DATA.frame;", "html.view-app
 TENANT = ("テナント", "表示", "山田商店", None)
 SAMPLE_TENANT = "鈴木商会"   # S-002 の見本のデータのテナントの値——まとめた部品のラベルになる
 PRODUCT_ROW = "製品の画面,S-010=Grafana（D-S-001）"
+PRIMARY_ROW = "主ボタン,保存、ログイン（D-001）"
 TAB_PRODUCT = "S-005=Kibana"
 LONG_NAME = "外部の製品のダッシュボード（売上と在庫と出荷の推移をまとめて見る画面）"   # 見出しが折り返す長さ——外枠の位置が見出しの長さに依らないこと
 
@@ -106,6 +107,9 @@ def project_files(frame: bool = True, missing: bool = True, settings: str | None
     items, transitions = frame_rows(missing, pressed_only=browser)
     if browser:
         settings = (settings or "").replace(PRODUCT_ROW, PRODUCT_ROW + "、" + TAB_PRODUCT)   # タブの画面（S-005。根は S-003）も製品の画面
+        if settings.count(PRIMARY_ROW + "\n") != 1:   # 黙って組を落とさない
+            raise ValueError(f"ブラウザの試料の設定に {PRIMARY_ROW!r} の行がちょうど 1 つ無い")
+        settings = settings.replace(PRIMARY_ROW + "\n", PRIMARY_ROW + "、受注登録\n")   # 外枠の項目にも主ボタン——選択中かつ主ボタンの組（#1831）
         files["docs/" + TS.SAMPLES + "S-002.csv"] = f"項目,値\nI-12{MENU_ITEMS.index(TENANT) + 1},{SAMPLE_TENANT}\n"
     files["docs/v2/" + DATA + "screens.csv"] += ("S-009,ログイン,form,,担当者,記入中,,入る,ログインする,F-001,,,F-001\n"
                                                  f"S-010,{LONG_NAME},static,,担当者,記入中,,売上を見る,ダッシュボードを見る,F-001,,,F-001\n")
@@ -393,6 +397,19 @@ PAGE_PROBE = r"""async function () {
   await go('S-001');
   const plain = stage.querySelector('[data-item="I-013"]');
   out.plain = plain ? { cls: plain.classList.contains('frame-primary'), bg: getComputedStyle(plain).backgroundColor } : null;
+  // 主ボタンでもある外枠の項目（受注登録。ブラウザの試料だけ主ボタン——#1831）の背景を、選択中でない画面（S-001）・選択中の画面（S-002）・
+  // ダイアログ（S-004。根は S-002）で見る。部品の印（ds-part）を付けたときの背景も見る（#1828——付けた印はその場で外す）
+  const paint = () => {
+    const b = stage.querySelector('[data-frame-slot="受注登録"] [data-item]');
+    if (!b) return null;
+    const got = { primary: b.classList.contains('frame-primary'), selected: b.getAttribute('aria-current') === 'page', bg: getComputedStyle(b).backgroundColor, fg: getComputedStyle(b).color };
+    const had = b.classList.contains('ds-part');
+    b.classList.add('ds-part'); got.dsBg = getComputedStyle(b).backgroundColor; if (!had) b.classList.remove('ds-part');
+    return got;
+  };
+  out.orderPaint = {};
+  for (const id of ['S-001', 'S-002', 'S-004']) { await go(id); out.orderPaint[id] = paint(); }
+  await go('S-001');
   // 外枠のメニューの項目で遷移する（受注登録 → S-002）と、選択中が移る
   const order = stage.querySelector('[data-frame-slot="受注登録"] [data-item]');
   if (order) { order.click(); await wait(); await wait(); }
@@ -417,6 +434,7 @@ REAL_CHECK = r"""async function () {
 
 SLOTS = ["受注一覧", "受注登録", "テナント", "ログアウト"]
 BLUE = "rgb(31, 95, 191)"
+SELECTED_BG = "rgb(221, 232, 248)"   # 選択中の背景（#dde8f8）
 
 
 def browser_rows(world, chrome: str, node: str, script: Path | None = None) -> tuple[list[tuple[str, bool, str]] | None, str]:
@@ -503,6 +521,15 @@ def browser_rows(world, chrome: str, node: str, script: Path | None = None) -> t
         row(f"{tagged}主ボタン（ログイン・保存）は塗りで描かれ、主ボタンでないボタン（新規）は塗らない",
             lp.get("cls") and lp.get("bg") == BLUE and sp.get("cls") and sp.get("bg") == BLUE and pl.get("cls") is False and pl.get("bg") != BLUE,
             {"login": lp, "save": sp, "plain": pl})
+        op = p.get("orderPaint") or {}
+        o1, o2, o4 = op.get("S-001") or {}, op.get("S-002") or {}, op.get("S-004") or {}
+        row(f"{tagged}選択中かつ主ボタンの外枠の項目（受注登録。S-002 と、根が S-002 のダイアログ S-004）は選択中の背景とほかの選択中の項目と同じ文字色（var(--accent)）で描かれ、"
+            "主ボタンでも選択中でない画面（S-001）では主ボタンの塗りで描かれる（#1831）",
+            all(o.get("primary") and o.get("selected") and o.get("bg") == SELECTED_BG and o.get("fg") == BLUE for o in (o2, o4))
+            and o1.get("primary") and o1.get("selected") is False and o1.get("bg") == BLUE, op)
+        row(f"{tagged}部品の印（ds-part）を付けた主ボタンの外枠の項目は、選択中でなければ主ボタンの塗りを当てず（#1828）、選択中なら選択中の背景で描かれる",
+            o1.get("primary") and o1.get("dsBg") not in (BLUE, SELECTED_BG, None)
+            and all(o.get("dsBg") == SELECTED_BG for o in (o2, o4)), {k: (op.get(k) or {}).get("dsBg") for k in ("S-001", "S-002", "S-004")})
         fo = p.get("followed") or {}
         row(f"{tagged}外枠のメニューの項目（受注登録）を押すと遷移し、選択中が移る", fo.get("current") == "S-002" and fo.get("selected") == ["受注登録"], fo)
     rm = out["results"].get("merged") or {}
@@ -538,7 +565,16 @@ BROWSER_MUTATIONS = [
     ("タブの製品の注記を中身の中に出す", "      var top = inner ? inner.closest(\"[data-screen-root]\").querySelector(\":scope > .screen-head\") : null;\n",
      "      var top = null;\n", "タブの製品の画面"),
     ("選択中を付けない", '    target.setAttribute("aria-current", "page");\n', "", "選択中"),
+    ("部品の印にも主ボタンの塗りを当てる（#1828）", "frame-primary:not(.no-transition):not(.ds-part) {", "frame-primary:not(.no-transition) {", "部品の印"),
 ]
+# 選択中かつ主ボタンの規則を主ボタンの規則の前に戻す（#1831 の直す前の順。詳細度が同じなので、後ろの主ボタンの塗りが勝つ）
+_PRIMARY_RULE = '               "#stage button.mock-button.frame-primary:not(.no-transition):not(.ds-part) { background: var(--accent) !important; color: #fff !important; }\\n"\n'
+_SELECTED_PRIMARY_RULE = '               "#stage .frame-slot button.mock-button.frame-selected.frame-primary { background: #dde8f8 !important; color: var(--accent) !important; }\\n"\n'
+BROWSER_MUTATIONS.append(("選択中かつ主ボタンの規則を主ボタンの規則の前に置く（#1831）", _PRIMARY_RULE + _SELECTED_PRIMARY_RULE,
+                          _SELECTED_PRIMARY_RULE + _PRIMARY_RULE, "選択中かつ主ボタン"))
+# 選択中かつ主ボタンの項目の文字色を外枠から継ぐ（#1831 の 1 パス目の前の形。ほかの選択中の項目と文字色が違う）
+BROWSER_MUTATIONS.append(("選択中かつ主ボタンの文字色を外枠から継ぐ（#1831）", "frame-selected.frame-primary { background: #dde8f8 !important; color: var(--accent) !important; }",
+                          "frame-selected.frame-primary { background: #dde8f8 !important; color: inherit !important; }", "選択中かつ主ボタン"))
 
 
 def browser() -> int:
