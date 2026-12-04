@@ -92,7 +92,8 @@ usage: python3 readiness.py scan   --spec-loop <dir> --judgments <判断のフ�
 - `holes` の理由つきの穴は開いた穴に数えず（仕様のケース・画面・落ちた組・暫定反映・確認中・開いている spec-loop の Issue の穴に理由を書けば 1）、Issue にした穴は開いた穴のまま `- [ ] #<番号>` の行（同じ Issue の穴は 1 行）で出し、その行の題に `#<数>`・依存の語を残さない（`parent-issue.py` が読める）
 - 今の穴に無い `holes` の鍵は 1
 - 方向づけの文書は 4 つの節とテスト環境の構築を範囲の外とする行を持ち、開いた穴が残れば頭に下書きと書き、`D-` の番号をどの欄から来ても出さない
-- 書くのは `--out` の `table.md`・`guide.md`・`.readiness` だけで、印の無い空でないディレクトリには書かずに 5
+- 書くのは `--out` の `table.md`・`guide.md`・`.readiness` だけで、印の無い空でないディレクトリと、読めない・書けない `--out` には書かずに 5
+- `paths` の下でも、正本の文書と scaffold の生成物（`tests/`・`perf/` を除く）からは引用を探さない——ファイルの実体で比べ、symlink・大文字小文字の別綴りで書いた `paths` でも外す。symlink の後ろに `..` を置いて、書いた場所と解いた場所が違う `paths` は 1
 - `suites` の無い判断のファイル・読めない入力・無い `--issues`（`report`）は 2（0 にしない）
 
 **守らないもの**:
@@ -288,12 +289,10 @@ class Facts:
             for item in excluded:
                 if isinstance(item, dict) and isinstance(item.get("ref"), str):
                     self.excluded[normalize(item["ref"])] = str(item.get("reason", "")).strip()
-        # 組ごとのファイルと引用（正本の文書と scaffold の生成物は、paths の下にあってもテストでないので外す）
-        skipped = [scaffold.OUT_DIR + "/"]
-        allowed = (f"{scaffold.OUT_DIR}/tests/", f"{scaffold.OUT_DIR}/perf/")
-        docs = (canon / scaffold.DOCS).resolve()
-        if docs == repo.resolve() or repo.resolve() in docs.parents:
-            skipped.append(docs.relative_to(repo.resolve()).as_posix() + "/")
+        # 組ごとのファイルと引用（正本の文書と scaffold の生成物は、paths の下にあってもテストでないので外す。
+        # 文字列でなくファイルの実体（stat の dev と inode）で比べる——symlink・大文字小文字の別綴りで書いた paths でも外す）
+        skipped = identities(canon / scaffold.DOCS, repo / scaffold.OUT_DIR)
+        allowed = identities(repo / scaffold.OUT_DIR / "tests", repo / scaffold.OUT_DIR / "perf")
         self.file_results: dict[str, str] = {}
         self.unreadable = 0
         texts: dict[str, str] = {}
@@ -301,7 +300,7 @@ class Facts:
             for path in suite["paths"]:
                 for file in files_under(repo, path):
                     rel = file.relative_to(repo).as_posix()
-                    if any(rel.startswith(d) for d in skipped) and not rel.startswith(allowed):
+                    if not searched(file, repo, skipped, allowed):
                         continue
                     previous = self.file_results.get(rel)
                     self.file_results[rel] = FAIL if FAIL in (previous, suite["result"]) else PASS
@@ -329,6 +328,36 @@ class Facts:
         if FAIL in results:
             return "落ちた"
         return "結果が無い"
+
+
+def identities(*paths: Path) -> set[tuple[int, int]]:
+    """在る場所の実体（stat の dev と inode）。無い場所は入れない。"""
+    found = set()
+    for path in paths:
+        try:
+            st = path.stat()
+        except OSError:
+            continue
+        found.add((st.st_dev, st.st_ino))
+    return found
+
+
+def searched(file: Path, repo: Path, skipped: set, allowed: set) -> bool:
+    """引用を探すファイルか。書いたパスと解いたパスの両方の祖先を近い順にたどり、外す場所が許す場所より先に当たれば探さない。"""
+    for chain, stop in ((file.parents, repo), (file.resolve().parents, repo.resolve())):
+        for parent in chain:
+            try:
+                st = parent.stat()
+            except OSError:
+                break
+            ident = (st.st_dev, st.st_ino)
+            if ident in allowed:
+                break
+            if ident in skipped:
+                return False
+            if parent == stop:
+                break
+    return True
 
 
 def files_under(repo: Path, rel: str) -> list[Path]:
@@ -387,6 +416,8 @@ def check_suites(data, repo: Path) -> list[dict]:
                 continue
             if not (target == repo.resolve() or repo.resolve() in target.parents):
                 problems.append(f"{label}: paths の {p} が --repo の外を指す")
+            elif Path(os.path.normpath(repo / p)).resolve() != target:
+                problems.append(f"{label}: paths の {p} は symlink の後ろに .. があり、書いた場所と解いた場所が違う（.. を使わずに書く）")
             elif not target.exists():
                 problems.append(f"{label}: paths の {p} が無い（--repo からの相対パス）")
     if problems:
@@ -739,10 +770,13 @@ def in_suite(rel: str, suite: dict) -> bool:
 
 
 def write_out(out: Path, table: str, guide: str) -> None:
-    if out.exists() and not out.is_dir():
-        raise Refused(f"{out}: ディレクトリでない。書かない")
-    if out.is_dir() and any(out.iterdir()) and not (out / MARKER).is_file():
-        raise Refused(f"{out}: 印 {MARKER} の無い、空でないディレクトリ。書かない（このスクリプトが作ったディレクトリか、空のディレクトリを渡す）")
+    try:
+        if out.exists() and not out.is_dir():
+            raise Refused(f"{out}: ディレクトリでない。書かない")
+        if out.is_dir() and any(out.iterdir()) and not (out / MARKER).is_file():
+            raise Refused(f"{out}: 印 {MARKER} の無い、空でないディレクトリ。書かない（このスクリプトが作ったディレクトリか、空のディレクトリを渡す）")
+    except OSError as exc:
+        raise Refused(f"{out}: 読めない（{type(exc).__name__}: {exc}）。書かない")
     try:
         out.mkdir(parents=True, exist_ok=True)
         (out / MARKER).write_text("readiness.py の出力（table.md・guide.md）。作り直すと上書きする\n", encoding="utf-8")

@@ -251,6 +251,20 @@ CASES: dict[str, tuple] = {
     "引用: symlink の scaffold でも ref が当たる": (edit(many(drop_files("scaffold/tests/test_order.py"), put("build/scaffold/tests/test_order.py", "# Red テスト\n"),
                                                     lambda p: p.__setitem__("symlinks", {"scaffold": "build/scaffold"}))), 0,
                                          [DONE, "| F1-1 | spec/order.md:7 | 1 | 0 | 確かめた |"], []),
+    "引用: symlink で正本を指す paths でも探さない": (edit(many(NO_F13, lambda p: p.__setitem__("symlinks", {"alias": "docs"}),
+                                                        lambda p: p["judgments"]["suites"][1].__setitem__("paths", ["alias"]))), 3,
+                                             ["case:F1-3  仕様のケース F1-3（spec/order.md:9）: テストが無い"], [DONE]),
+    "引用: 正本のファイルへの symlink でも探さない": (edit(many(NO_F13, lambda p: p.__setitem__("symlinks", {"tests/e2e/spec_link.md": "../../docs/v1/spec/order.md"}))), 3,
+                                           ["case:F1-3  仕様のケース F1-3（spec/order.md:9）: テストが無い"], [DONE]),
+    "引用: scaffold の perf は探す（陽性対照）": (edit(many(NO_F13, put("scaffold/perf/test_p.py", "# F1-3\n"),
+                                                  lambda p: p["judgments"]["suites"].append({"name": "性能", "command": "pytest scaffold/perf", "paths": ["scaffold/perf"], "result": "pass"}))), 0, [DONE], []),
+    "違反: symlink の後ろの ..": (edit(many(put("tests/other/x.py", "# x\n"), lambda p: p.__setitem__("symlinks", {"link": "tests/e2e"}),
+                                          lambda p: p["judgments"]["suites"][1].__setitem__("paths", ["link/../other"]))), 1,
+                                ["suites[1]: paths の link/../other は symlink の後ろに .. があり"], ["書いた:", "Traceback"]),
+    "判定しない: spec-loop の印に版が無い": (edit(lambda p: p.__setitem__("spec_marker", "<!-- spec-loop-handoff -->")), 2,
+                                    ["判定していない:", "HANDOFF_MARKER の形が違う"], ["書いた:", "Traceback"]),
+    "書かない: 読めない出力のディレクトリ": (edit(many(lambda p: p.__setitem__("out_pre", {".readiness": "x"}), lambda p: p.__setitem__("out_mode", 0o000))), 5,
+                                 ["書かない:", "読めない"], ["Traceback"]),
     "違反: paths に NUL": (edit(lambda p: p["judgments"]["suites"][1].__setitem__("paths", ["tests/e2e/\u0000"])), 1, ["suites[1]: paths の", "NUL がある"], ["書いた:", "Traceback"]),
     "書かない: 書けない出力のディレクトリ": (edit(many(lambda p: p.__setitem__("out_pre", {".readiness": "x"}), lambda p: p.__setitem__("out_ro", True))), 5,
                                  ["書かない:", "書けない"], ["Traceback"]),
@@ -326,6 +340,14 @@ def run_one(plugins: Path, work: Path, build) -> tuple[int, str, bool, list[str]
         (out / rel).parent.mkdir(parents=True, exist_ok=True)
         (out / rel).write_text(body, encoding="utf-8")
     spec_loop = plugins / "spec-loop"
+    if p.get("spec_marker") is not None:
+        # spec-loop の印の形だけを変えた写し（作業のディレクトリの中。共有の写しは変えない）
+        spec_loop = work / "alt-spec-loop"
+        shutil.copytree(plugins / "spec-loop", spec_loop)
+        source = spec_loop / "scripts" / "scaffold.py"
+        text = source.read_text(encoding="utf-8")
+        line = next(l for l in text.splitlines() if l.startswith("HANDOFF_MARKER = "))
+        source.write_text(text.replace(line, f"HANDOFF_MARKER = {p['spec_marker']!r}"), encoding="utf-8")
     extra = [str(work / a[1:]) if a.startswith("@") else a for a in p["args"]]
     argv = [p["cmd"], "--judgments", str(judgments), "--repo", str(repo)]
     if "--spec-loop" not in extra:
@@ -340,10 +362,12 @@ def run_one(plugins: Path, work: Path, build) -> tuple[int, str, bool, list[str]
         for f in out.iterdir():
             f.chmod(0o444)
         out.chmod(0o555)
+    if p.get("out_mode") is not None:
+        out.chmod(p["out_mode"])
     try:
         proc = subprocess.run([sys.executable, "-I", str(script), *argv, *extra], capture_output=True, text=True, cwd=work)
     finally:
-        if p.get("out_ro"):
+        if p.get("out_ro") or p.get("out_mode") is not None:
             out.chmod(0o755)
     after = (snapshot(repo), snapshot(canon_root) if canon_root.exists() else "", snapshot(plugins))
     text = proc.stdout + proc.stderr
@@ -418,13 +442,19 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("excluded のケースも確かめた範囲に数える", "            if number in facts.excluded:\n                continue  # テストにしないと決めたケースは節 3 に載る\n", "", "方向づけ: excluded のケースは確かめた範囲に数えない"),
     ("コマンドを 1 つのバッククォートで囲む", "    fence = \"`\" * (max((len(m) for m in re.findall(r\"`+\", value)), default=0) + 1)\n", "    fence = \"`\"\n", "方向づけ: コマンドのバッククォート"),
     ("チェックリストの題の内部の番号を置き換えない", "    text = redact(internal, text)\n", "", "チェックリスト: 内部の Q&A の番号を置き換える"),
-    ("正本の文書も引用を探す", "        if docs == repo.resolve() or repo.resolve() in docs.parents:\n", "        if False:\n", "引用: paths の . でも正本と scaffold の生成物は探さない"),
-    ("scaffold の生成物も引用を探す", "        skipped = [scaffold.OUT_DIR + \"/\"]\n", "        skipped = []\n", "引用: paths の . でも正本と scaffold の生成物は探さない"),
-    ("scaffold の tests も探さない", "                    if any(rel.startswith(d) for d in skipped) and not rel.startswith(allowed):\n", "                    if any(rel.startswith(d) for d in skipped):\n", "引用: paths の . でも scaffold の tests は探す（陽性対照）"),
+    ("正本の文書も引用を探す", "        skipped = identities(canon / scaffold.DOCS, repo / scaffold.OUT_DIR)\n", "        skipped = identities(repo / scaffold.OUT_DIR)\n", "引用: paths の . でも正本と scaffold の生成物は探さない"),
+    ("scaffold の生成物も引用を探す", "        skipped = identities(canon / scaffold.DOCS, repo / scaffold.OUT_DIR)\n", "        skipped = identities(canon / scaffold.DOCS)\n", "引用: paths の . でも正本と scaffold の生成物は探さない"),
+    ("scaffold の tests も探さない", "        allowed = identities(repo / scaffold.OUT_DIR / \"tests\", repo / scaffold.OUT_DIR / \"perf\")\n", "        allowed = identities(repo / scaffold.OUT_DIR / \"perf\")\n", "引用: paths の . でも scaffold の tests は探す（陽性対照）"),
+    ("scaffold の perf も探さない", "        allowed = identities(repo / scaffold.OUT_DIR / \"tests\", repo / scaffold.OUT_DIR / \"perf\")\n", "        allowed = identities(repo / scaffold.OUT_DIR / \"tests\")\n", "引用: scaffold の perf は探す（陽性対照）"),
+    ("外す場所を文字列で比べる", "    for chain, stop in ((file.parents, repo), (file.resolve().parents, repo.resolve())):\n", "    for chain, stop in ((), ):\n", "引用: symlink で正本を指す paths でも探さない"),
+    ("解いたパスの祖先を見ない", "    for chain, stop in ((file.parents, repo), (file.resolve().parents, repo.resolve())):\n", "    for chain, stop in ((file.parents, repo),):\n", "引用: 正本のファイルへの symlink でも探さない"),
+    ("symlink の後ろの .. を見ない", "            elif Path(os.path.normpath(repo / p)).resolve() != target:\n", "            elif False:\n", "違反: symlink の後ろの .."),
+    ("印の形を見ない", "    if not isinstance(marker, str) or \" v\" not in marker:\n", "    if False:\n", "判定しない: spec-loop の印に版が無い"),
+    ("読めない出力を包まない", "    except OSError as exc:\n        raise Refused(f\"{out}: 読めない（", "    except ValueError as exc:\n        raise Refused(f\"{out}: 読めない（", "書かない: 読めない出力のディレクトリ"),
     ("paths の symlink を解く", "\"paths\": [Path(os.path.relpath(os.path.normpath(repo / p), repo)).as_posix() for p in s[\"paths\"]]",
      "\"paths\": [(repo / p).resolve().relative_to(repo.resolve()).as_posix() for p in s[\"paths\"]]", "引用: symlink の scaffold でも ref が当たる"),
     ("paths の NUL を見ない", "            if \"\\x00\" in p:\n", "            if False:\n", "違反: paths に NUL"),
-    ("書けなくてもトレースバック", "    except OSError as exc:\n        raise Refused(", "    except ZeroDivisionError as exc:\n        raise Refused(", "書かない: 書けない出力のディレクトリ"),
+    ("書けなくてもトレースバック", "    except OSError as exc:\n        raise Refused(f\"{out}: 書けない（", "    except ZeroDivisionError as exc:\n        raise Refused(f\"{out}: 書けない（", "書かない: 書けない出力のディレクトリ"),
     ("今の穴に無い鍵を通す", "        if key not in holes:\n", "        if False:\n", "違反: 今の穴に無い holes の鍵"),
     ("holes の値の形を見ない", "        elif not isinstance(item, dict) or len(item) != 1 or not (\n", "        elif False and (\n", "違反: holes の値が両方"),
     ("holes の issue に真偽を許す", " and not isinstance(item[\"issue\"], bool)", "", "違反: holes の issue が真偽"),
