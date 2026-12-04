@@ -717,6 +717,14 @@ SERIES_CASES = [
     ('見出しの中の <style> の中の行も描かれない（#1800）', f"# <style>\n{SERIES_DECL}\n", {}),
     ('コメントを閉じた行の残りで開いた <script> の中の行も描かれない（#1800）', f"x <!-- a\n--> <script>\n{SERIES_DECL}\n", {}),
     ('コメントを閉じた行の残りで開いた <script> を閉じた後ろの行は読む（#1800）', f"x <!-- a\n--> <script>\n</script>\n{SERIES_DECL}\n", SERIES_READ),
+    ('エスケープした \\[ の後ろの ](<svg>) はリンクでない（#1800）', f"\\[a](<svg>)\n{SERIES_DECL}\n", {}),
+    ('コードの中の [ の後ろの ](<svg>) はリンクでない（#1800）', f"`[` ](<svg>)\n{SERIES_DECL}\n", {}),
+    ('閉じた [x] の後ろの ](<svg>) はリンクでない（#1800）', f"[x] y ](<svg>)\n{SERIES_DECL}\n", {}),
+    ('閉じたリンクの後ろの ](<svg>) はリンクでない（#1800）', f"[a](b) ](<svg>)\n{SERIES_DECL}\n", {}),
+    ('タグの属性の中の [ の後ろの ](<svg>) はリンクでない（#1800）', f"x <span title=\"[\">](<svg>)\n{SERIES_DECL}\n", {}),
+    ('入れ子の角括弧のリンクのリンク先もタグでない（#1800）', f"[[a]](<svg>)\n{SERIES_DECL}\n", SERIES_READ),
+    ("引用符 ' の題のリンクのリンク先もタグでない（#1800）", f"[a](<svg> 't')\n{SERIES_DECL}\n", SERIES_READ),
+    ('括弧の題のリンクのリンク先もタグでない（#1800）', f"[a](<svg> (t))\n{SERIES_DECL}\n", SERIES_READ),
 ]
 
 
@@ -1185,9 +1193,8 @@ MUTATIONS = [
     ('持ち越した描かれない範囲の行を読む（#1800）', 'since[2] and carry.textarea in BROWSER_TAG.SHOWN_NAMES', 'since[2]', ['series']),
     ('描かれない範囲のタグの大文字を見ない（#1800）', 'HIDDEN = re.compile(r"<(noembed|noscript|template)(?=[ \\t\\n\\f/>]|$)", re.IGNORECASE)', 'HIDDEN = re.compile(r"<(noembed|noscript|template)(?=[ \\t\\n\\f/>]|$)")', ["series"]),
     ('描かれない範囲のタグの名前の境目を見ない（#1800）', 'HIDDEN = re.compile(r"<(noembed|noscript|template)(?=[ \\t\\n\\f/>]|$)", re.IGNORECASE)', 'HIDDEN = re.compile(r"<(noembed|noscript|template)", re.IGNORECASE)', ["series"]),
-    ('リンク先の <…> をタグと読む（#1800）', 'elif markdown and line[i] == "]" and "[" in line[:i] and (link := LINK_DEST.match(line, i)):', 'elif False:', ["series"]),
-    ('HTML のブロックの中もリンクと読む（#1800）', 'elif markdown and line[i] == "]" and "[" in line[:i]', 'elif line[i] == "]" and "[" in line[:i]', ["series"]),
-    ('[ の無い ](<…>) もリンクと読む（#1800）', 'line[i] == "]" and "[" in line[:i] and (link', 'line[i] == "]" and (link', ["series"]),
+    ('リンク先の <…> をタグと読む（#1800）', '            i = link.end() if link else i + 1', '            i = i + 1', ['series']),
+    ('HTML のブロックの中もリンクと読む（#1800）', 'elif markdown and line[i] == "[":\n            brackets, i = brackets + 1, i + 1\n        elif markdown and line[i] == "]" and brackets:', 'elif line[i] == "[":\n            brackets, i = brackets + 1, i + 1\n        elif line[i] == "]" and brackets:', ['series']),
     ('題の無いリンク先の後ろの空白を許す（#1800）', '[ \\t]*)?\\)")\n', ')?[ \\t]*\\)")\n', ["series"]),
     ('リンクの題を読まない（#1800）', '(?:[ \\t]+(?:\\"(?:', '(?:[ \\t]+(?:\\"x(?:', ["series"]),
     ('<xmp> の閉じタグの名前の境目を見ない（#1800）', 'found = None if name == "plaintext" else re.compile(rf"</{name}(?=[ \\t\\n\\f/>]|$)", re.IGNORECASE)', 'found = None if name == "plaintext" else re.compile(rf"</{name}", re.IGNORECASE)', ["series"]),
@@ -1200,6 +1207,11 @@ MUTATIONS = [
     ('同じ行で閉じた <xmp> の後ろを読まない（#1800）', 'return (found.start(), "") if found else', 'return (n, "") if found else', ["series"]),
     ('段落の中の中身が文字のタグを持ち越さない（#1800）', '\n                                                          or BROWSER_TAG.RAW_TEXT.match(text, opened)):', '):', ["series"]),
     ('コメントを閉じた行の残りで開いた描かれない範囲を持ち越さない（#1800）', 'carry.textarea, since = rest_carry.textarea, (i, rest_carry.html, True)', 'pass', ["series"]),
+    ('段落の中の [ を数えない（#1800）', '            brackets, i = brackets + 1, i + 1\n', '            i += 1\n', ["series"]),
+    ('開いていない ] もリンクと読む（#1800）', 'elif markdown and line[i] == "]" and brackets:', 'elif markdown and line[i] == "]":', ["series"]),
+    ('閉じた [ を数え続ける（#1800）', '            brackets -= 1\n', '            pass\n', ["series"]),
+    ("引用符 ' の題を読まない（#1800）", "|'(?:[^'\\n\\\\]|\\\\.)*'", '', ["series"]),
+    ('括弧の題を読まない（#1800）', '|\\((?:[^()\\n\\\\]|\\\\.)*\\)', '', ["series"]),
     # R4（#1759 の当て直しの試料の穴）
     ("外来の要素の閉じタグの大文字小文字を見る（#1786）", "        name = tag.group(2).lower()\n", "        name = tag.group(2)\n", ["series"]),
     ("空白だけの行を空行と読まない（#1786）", "while first > i + 1 and lines[first - 1].strip():", "while first > i + 1 and lines[first - 1]:", ["series"]),
