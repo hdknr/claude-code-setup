@@ -66,6 +66,18 @@ GitHub Issue 1 件を **検証（verify）が通ることを停止条件**とし
 **素のスキルとしては置けない**——同じプラグインの `skills/dev-loop/` を `../dev-loop/` で指しているため。
 使い方の案内は [dev-loop のオートクルーズ](https://hdknr.github.io/claude-code-setup/plugins/dev-loop-cruise/)。
 
+### `/dev-loop:readiness`
+
+**全部の Issue を回し終えた後に、テストフェーズ（テストチームの受け入れテスト）へ渡せるか**をローカルで判定する（#1832）。
+spec-loop の正本を持つ案件で、要件（共有の Q&A の決定・画面）→ 仕様のテストケース → 確かめているテスト → ローカルでの結果をつなぐ確認表を作り、
+穴が無いか、残った穴に理由が付いているときだけ「実装の完了」として、テストチームへの方向づけの文書を作る。
+判定は穴の有無で決め、割合では決めない。Issue にした穴は親 Issue のチェックリストの形で出るので、`/dev-loop:cruise` で回せる。
+**テスト環境の構築（デプロイ・テストデータ・実環境での実走）は含めない。cruise はこのスキルを呼ばない。**
+
+**手順は [`skills/readiness/SKILL.md`](skills/readiness/SKILL.md)、確認表の行・判断のファイルの形・終了コードは
+[`skills/readiness/scripts/readiness.py`](skills/readiness/scripts/readiness.py) の docstring を正とする。**
+**素のスキルとしては置けない**——同じプラグインの `skills/dev-loop/` を `../dev-loop/` で指しているため。
+
 ## プロジェクト固有部分の扱い
 
 このスキルは特定プロジェクトに依存しない。実機検証コマンド・デプロイ経路・一次ソース
