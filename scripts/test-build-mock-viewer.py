@@ -248,21 +248,27 @@ def unreadable_problems(result: dict) -> list[str]:
 
 def menu_problems(module) -> list[str]:
     """外枠のメニューから外す項目名（`viewer_menu`）の照らし方が、メニューの並び（`frame_menu`）と同じこと——前後の空白を外し、外枠を描く画面の項目だけを数える
-    （#1813 の 1 パス目の指摘 2）。陽性対照: 外枠を描く画面に見える項目が残れば外さない。"""
+    （#1813 の 1 パス目の指摘 2）。陽性対照: 外枠を描く画面に見える項目が残れば外さない。
+    外枠を描く画面は `D-` を外した設定で決める（#1849）——`中央のカード` のセルが `S-003（D-001）` なら、カードの画面 S-003 の見える項目を数えない。
+    陽性対照: 同じ項目で `中央のカード` を置かなければ、S-003 の見える項目が残って外さない（試料「残る」）。"""
     check = module.screens_check
+    sharer = module.Sharer(load(REAL_REPO / "plugins" / "spec-loop" / "scripts" / "check-qa-csv.py", f"qa_for_viewer_menu_{id(module)}"))
     frame = {check.FRAME_KEY: ["メニュー"]}
+    carded = {check.FRAME_KEY: ["メニュー"], check.CARD_KEY: ["S-003（D-001）"]}   # 設定のセルに内部の層の番号を並べた中央のカード
     screens = [{"画面ID": "S-001", "種別": "list"}, {"画面ID": "S-002", "種別": "dialog"}, {"画面ID": "S-003", "種別": "detail"}]
     menu = {"menu": [{"group": "メニュー", "names": ["受注登録"]}]}
-    cases = {  # 名前: (項目, 期待)
-        "空白": ([{"番号": "I-1", "画面ID": " S-001", "まとまり": " メニュー", "項目名": "受注登録 "}], {"閲覧者": {"メニュー": ["受注登録"]}}),
+    seen = [{"番号": "I-1", "画面ID": "S-001", "まとまり": "メニュー", "項目名": "受注登録"},
+            {"番号": "I-3", "画面ID": "S-003", "まとまり": "メニュー", "項目名": "受注登録"}]
+    cases = {  # 名前: (項目, 外枠の設定, 期待)
+        "空白": ([{"番号": "I-1", "画面ID": " S-001", "まとまり": " メニュー", "項目名": "受注登録 "}], frame, {"閲覧者": {"メニュー": ["受注登録"]}}),
         "ダイアログ": ([{"番号": "I-1", "画面ID": "S-001", "まとまり": "メニュー", "項目名": "受注登録"},
-                     {"番号": "I-2", "画面ID": "S-002", "まとまり": "メニュー", "項目名": "受注登録"}], {"閲覧者": {"メニュー": ["受注登録"]}}),
-        "残る": ([{"番号": "I-1", "画面ID": "S-001", "まとまり": "メニュー", "項目名": "受注登録"},
-                 {"番号": "I-3", "画面ID": "S-003", "まとまり": "メニュー", "項目名": "受注登録"}], {}),
+                     {"番号": "I-2", "画面ID": "S-002", "まとまり": "メニュー", "項目名": "受注登録"}], frame, {"閲覧者": {"メニュー": ["受注登録"]}}),
+        "残る": (seen, frame, {}),
+        "カードの D-": (seen, carded, {"閲覧者": {"メニュー": ["受注登録"]}}),
     }
     problems = []
-    for name, (items, expected) in cases.items():
-        got = module.viewer_menu({"items": {"閲覧者": ["I-1"]}}, {"screens": screens, "items": items, "frame": menu}, frame)
+    for name, (items, setting, expected) in cases.items():
+        got = module.viewer_menu({"items": {"閲覧者": ["I-1"]}}, {"screens": screens, "items": items, "frame": menu}, setting, sharer)
         if got != expected:
             problems.append(f"外枠のメニューから外す項目名（{name}）が期待と違う: {got}（期待 {expected}）")
     return problems
@@ -413,6 +419,7 @@ MUTATIONS = [
     ("読めない権限一覧でモックを止める", "    except screens_check.Unreadable as e:  # 読めない権限一覧", "    except ZeroDivisionError as e:  # 読めない権限一覧", "unreadable"),
     ("メニューの照らし方で空白を外さない", 'trim = lambda item, key: (item.get(key) or "").strip()', 'trim = lambda item, key: item.get(key) or ""', "menu"),
     ("メニューにダイアログの項目も数える", 'if trim(item, "画面ID") in drawn\n', 'if True\n', "menu"),
+    ("メニューの画面を D- を外さない設定で数える", "frame_screens(cleaned(frame, sharer), data[", "frame_screens(frame, data[", "menu"),
     ("項目の行に列を埋め込まない", '"入力の形", "選択肢", "出す利用者"],', '"入力の形", "選択肢"],', "good"),
     ("外す見本の列を埋め込まない", "            if columns:\n                hidden_samples[role] = columns", "            if False:\n                hidden_samples[role] = columns", "samples"),
     ("外す見本の列の JS を載せない", '        viewer_script += f"<script>{VIEWER_SAMPLE_APP}</script>\\n"', '        viewer_script += ""', "samples"),

@@ -697,10 +697,11 @@ def hidden_sample_columns(items: list[dict], hidden: set[str], sample_lists: dic
     return out
 
 
-def viewer_menu(viewers: dict, data: dict, frame: dict) -> dict[str, dict[str, list[str]]]:
+def viewer_menu(viewers: dict, data: dict, frame: dict, sharer: Sharer) -> dict[str, dict[str, list[str]]]:
     """見ている利用者（#1813）のロールごとに、外枠（#1810）のメニューから外す項目名（まとまり → 項目名）——外枠を描くどの画面でも、そのまとまりのその項目名の項目が隠れるもの。
-    照らし方はメニューの並び（`frame_menu`）と同じ——外枠を描く画面（`frame_screens`）の項目だけを、`まとまり`・`項目名`・`画面ID` の前後の空白を外して見る。"""
-    drawn = set(screens_check.frame_screens(frame, data["screens"]))
+    照らし方はメニューの並び（`frame_menu`）と同じ——外枠を描く画面（`frame_screens`）の項目だけを、`まとまり`・`項目名`・`画面ID` の前後の空白を外して見る。
+    外枠を描く画面も `frame_data` と同じく `D-` を外した設定で決める（`中央のカード` のセルに内部の層の番号を並べても、メニューの並びと同じ画面を数える。#1849）。"""
+    drawn = set(screens_check.frame_screens(cleaned(frame, sharer), data["screens"]))
     trim = lambda item, key: (item.get(key) or "").strip()
     out: dict[str, dict[str, list[str]]] = {}
     for role, hidden in viewers["items"].items():
@@ -1042,7 +1043,7 @@ def build(docs: Path, upto: int | None, spec_loop: Path, spec_loop_version: str,
         viewers = {}
         warnings.append(f"見ている利用者を切り替えずに作った——{e}")
     if viewers:
-        menu = viewer_menu(viewers, data, frame) if "frame" in data else {}
+        menu = viewer_menu(viewers, data, frame, sharer) if "frame" in data else {}
         if menu:
             viewers["menu"] = menu
         data["viewers"] = viewers
