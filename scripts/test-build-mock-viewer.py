@@ -25,6 +25,7 @@
 4. **本体の定数が `references/mock.md` の「見ている利用者（#1813）」と一致する**（崩すと不一致になる陽性対照つき）。
 5. **見本のデータの列**（#1847）——一覧 `I-010` を見せたまま、その列 `I-012`（顧客名）と NFD の名前の列 `I-016` を `担当者` だけにし、見本の一覧（`<docs>/screen-spec/samples/I-010.csv`）に
    同じ名前の列を置くと、`閲覧者` に外す見本の列が埋め込まれ、外す JS が見ている利用者の描き方の直後に載る。隠した列の名前に前後の空白があっても外し、1 列目（行の名前）が隠れる一覧では行ごとの見本を埋め込んだまま 1 列目を外す列に挙げる。
+   同じ名前の見える列でも、汎用の描き方が一覧に描かない（まとまりに空白）・見本の描き方がその見出しで描かない（名前に空白）・別の画面の一覧の列なら外す。
    一覧そのものを隠す・同じ名前の見える列がある（NFD の名前でも）・一覧と同じ名前のまとまりの一覧の列でない項目を隠す・見本に同じ名前の列が無い案件は、外す列も JS も無い。
 6. **変異**——本体を 1 箇所ずつ壊し、名指しした試料が期待どおりでなくなる（壊す箇所が本体にちょうど 1 回現れることを先に確かめる）。
 
@@ -296,6 +297,17 @@ def test_cases(world, script: Path | None = None, only: list[str] | None = None)
     if want("samples-named"):  # 1 列目（行の名前）が隠れる一覧——行ごとの見本を埋め込み、外す列が 1 列目を指す
         files = project_files(mapping={"I-012": "担当者"}, samples={"I-010.csv": SAMPLE_NAMED, **SAMPLE_BY_ROW})
         results["samples-named"] = sample_lists_problems(world.run(world.project("samples-named", files), script), {VIEWER: {"I-010": ["顧客名"]}}, by_row=True)
+    for name, extra in (("samples-visible-group", "I-018,S-001,受注の一覧 ,5,顧客名,一覧の列,,,,,,,,Q-R-001\n"),   # 汎用の描き方は一覧に描かない（まとまりに空白）
+                        ("samples-visible-name", "I-018,S-001,受注の一覧,5, 顧客名 ,一覧の列,,,,,,,,Q-R-001\n"),    # 見本の描き方はその見出しで描かない（名前に空白）
+                        ("samples-other-screen", "I-090,S-003,一覧,2,受注の一覧,一覧,,,,,,,,F-001\n"
+                                                 "I-091,S-003,受注の一覧,1,顧客名,一覧の列,,,,,,,,F-001\n")):   # 別の画面の同じ名前の一覧の見える列
+        if want(name):  # 同じ名前の見える列が、見本の描き方がその見出しで描く列ではない——外す（#1847 の 2 パス目の指摘）
+            files = project_files(mapping={"I-012": "担当者"}, samples={"I-010.csv": SAMPLE_LIST}, extra_items=extra)
+            results[name] = sample_lists_problems(world.run(world.project(name, files), script), {VIEWER: {"I-010": ["顧客名"]}})
+    if want("samples-other-list"):  # 同じ画面のほかの一覧の、同じ名前の列を隠す——一覧 I-010 の列ではないので、見本の列は外さない
+        files = project_files(mapping={"I-012": "担当者", "I-092": "担当者"}, samples={"I-010.csv": SAMPLE_LIST},
+                              extra_items="I-092,S-001,空の一覧,2,金額,一覧の列,,,,,,,,F-001\n")
+        results["samples-other-list"] = sample_lists_problems(world.run(world.project("samples-other-list", files), script), {VIEWER: {"I-010": ["顧客名"]}})
     if want("samples-list-hidden"):  # 一覧そのものを隠す——一覧ごと出ないので見本の列は外さない
         files = project_files(samples={"I-010.csv": SAMPLE_LIST})
         results["samples-list-hidden"] = sample_kept_problems(world.run(world.project("samples-list-hidden", files), script))
@@ -411,7 +423,11 @@ MUTATIONS = [
     ("隠した列の名前の空白を外さない", '        gone = {nfc(trimmed(item, "項目名"))', '        gone = {nfc(item.get("項目名") or "")', "samples-spaces"),
     ("見える列の名前を NFC にそろえない", '        gone -= {nfc(item.get("項目名") or "")', '        gone -= {(item.get("項目名") or "")', "samples-same-nfd"),
     ("一覧の列でない項目も数える", 'trimmed(item, "種類") == screens_check.LIST_COLUMN', 'True', "samples-button"),
-    ("ほかの一覧の列も数える", ' and trimmed(item, "まとまり") == trimmed(own, "項目名")]', ']', "samples"),
+    ("ほかの一覧の列も数える", ' and trimmed(item, "まとまり") == trimmed(own, "項目名")}', '}', "samples-other-list"),
+    ("見える列にほかの一覧の列も数える", ' and item.get("まとまり") == own.get("項目名")}', '}', "samples"),
+    ("見える列も空白を外して絞る", ' item.get("まとまり") == own.get("項目名")}', ' trimmed(item, "まとまり") == trimmed(own, "項目名")}', "samples-visible-group"),
+    ("見える列の名前も空白を外す", '        gone -= {nfc(item.get("項目名") or "")', '        gone -= {nfc(trimmed(item, "項目名"))', "samples-visible-name"),
+    ("見える列を画面ID で絞らない", '                 and item.get("画面ID") == own.get("画面ID") and item.get("まとまり")', '                 and item.get("まとまり")', "samples-other-screen"),
     ("外さない案件にも外す見本の列を埋め込む", "    if hidden_samples:  # 外す見本の列", "    if True:  # 外す見本の列", "samples-other"),
 ]
 CHECK_SCREENS_MUTATIONS = {"不可でない値も隠す"}  # 権限一覧の読み方は check-screens.py の role_matrix にある
@@ -701,7 +717,8 @@ def main() -> int:
         results = test_cases(world)
         expected = {"good", "absent", "empty", "no-roles", "denied-only", "unreadable", "menu",
                     "samples", "samples-spaces", "samples-named", "samples-list-hidden", "samples-same-name", "samples-same-nfd",
-                    "samples-button", "samples-other"}
+                    "samples-button", "samples-visible-group", "samples-visible-name", "samples-other-screen", "samples-other-list",
+                    "samples-other"}
         if set(results) != expected:
             failures.append(f"回った試料が {sorted(results)}（期待 {sorted(expected)}）")
         for name, problems in results.items():

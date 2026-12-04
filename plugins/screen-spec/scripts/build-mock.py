@@ -676,8 +676,10 @@ def viewers_of(data: dict, checker, whole) -> dict:
 
 def hidden_sample_columns(items: list[dict], hidden: set[str], sample_lists: dict) -> dict[str, list[str]]:
     """見ている利用者（#1847）——隠した一覧の列と同じ名前の、見本の一覧（#1814）の列（一覧の番号 → 列の名前）。
-    隠した列の `項目名` は前後の空白を外して NFC にそろえ、見本の見出しのセル（空白を外して読む）と比べる——検査（`check-screens.py`）は名前の空白を外して読むので、空白のある名前も同じ列と見る。
-    同じ名前の見える列は、見本の描き方（`SAMPLE_APP` の `drawList`）がその見出しで描くもの——`項目名` を NFC にそろえただけ（空白を外さない）で見本の見出しと同じもの——だけを数え、外さない。
+    隠した列は、`種類`・`画面ID`・`まとまり`・`項目名` の前後の空白を外して一覧の列と見て、`項目名` を NFC にそろえ、見本の見出しのセル（空白を外して読む）と比べる
+    ——検査（`check-screens.py`）は名前の空白を外して読むので、空白のある名前も同じ列と見る（外す側に寄せる）。
+    同じ名前の見える列は、見本の描き方（`SAMPLE_APP` の `drawList`）がその見出しで描くものだけを数え、外さない——汎用の描き方（`APP`）が一覧に描く列
+    （`種類`・`画面ID`・`まとまり` を空白を外さずに比べる）のうち、`項目名` を NFC にそろえただけ（空白を外さない）で見本の見出しと同じもの。
     一覧そのものを隠したなら外さない（一覧が描かれない）。"""
     trimmed = lambda item, key: (item.get(key) or "").strip()
     out: dict[str, list[str]] = {}
@@ -685,10 +687,10 @@ def hidden_sample_columns(items: list[dict], hidden: set[str], sample_lists: dic
         own = next((item for item in items if item["番号"] == no), None)
         if own is None or no in hidden:
             continue
-        columns = [item for item in items if trimmed(item, "種類") == screens_check.LIST_COLUMN
-                   and trimmed(item, "画面ID") == trimmed(own, "画面ID") and trimmed(item, "まとまり") == trimmed(own, "項目名")]
-        gone = {nfc(trimmed(item, "項目名")) for item in columns if item["番号"] in hidden}
-        gone -= {nfc(item.get("項目名") or "") for item in columns if item["番号"] not in hidden}
+        gone = {nfc(trimmed(item, "項目名")) for item in items if item["番号"] in hidden and trimmed(item, "種類") == screens_check.LIST_COLUMN
+                and trimmed(item, "画面ID") == trimmed(own, "画面ID") and trimmed(item, "まとまり") == trimmed(own, "項目名")}
+        gone -= {nfc(item.get("項目名") or "") for item in items if item["番号"] not in hidden and item.get("種類") == screens_check.LIST_COLUMN
+                 and item.get("画面ID") == own.get("画面ID") and item.get("まとまり") == own.get("項目名")}
         names = [name for name in dict.fromkeys(sample["columns"]) if name in gone]
         if names:
             out[no] = names
