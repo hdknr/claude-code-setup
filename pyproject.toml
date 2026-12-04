@@ -12,3 +12,9 @@ dependencies = [
 dev = [
     "playwright>=1.58.0",
 ]
+
+[tool.uv]
+# 依存の取得経路の守り（#1850。点検は dev-loop の check-unattended-env.py の「依存の取得経路」）。
+# 公開から 7 日に満たない版を解決に使わない——公開直後の悪性の版を、関門より手前で避ける。
+# 相対の指定は uv 0.11.14 で確かめた。uv.lock には `exclude-newer-span` として残る。
+exclude-newer = "7 days"
