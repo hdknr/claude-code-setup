@@ -629,6 +629,7 @@ def viewers_of(data: dict, checker, whole) -> dict:
     """見ている利用者（#1813）——権限一覧（`roles.csv`。読み方は検査と同じ `role_matrix`）のロールごとに、隠す項目と遷移の番号。
     項目は `出す利用者` が決まっていて（空でも印のあるセルでもない）そのロールを挙げないもの・隠した一覧の一覧の列（同じ画面の、項目名がまとまりの一覧）・
     遷移が全部隠れるボタン、遷移は `操作` が権限一覧でそのロールに `不可` のもの・隠した項目をきっかけにするもの。
+    見本のデータ（#1814）があれば、隠した一覧の列と同じ名前の見本の一覧の列も（`samples`。`hidden_sample_columns`。#1847）。
     権限一覧が無い・ロールが無い・どのロールにも隠すものが無ければ {}（埋め込まない——前と同じバイト）。"""
     matrix = checker.role_matrix(whole)
     if matrix is None or not matrix.roles:
@@ -637,6 +638,7 @@ def viewers_of(data: dict, checker, whole) -> dict:
     undecided = lambda value: bool(checker.find_markers(screens_check.mask_undecided(value)))
     hidden_items: dict[str, list[str]] = {}
     hidden_transitions: dict[str, list[str]] = {}
+    hidden_samples: dict[str, dict[str, list[str]]] = {}
     for role in matrix.roles:
         hidden: list[str] = []
         for item in items:
@@ -658,12 +660,41 @@ def viewers_of(data: dict, checker, whole) -> dict:
                 hidden.append(item["番号"])
         if hidden:
             hidden_items[role] = [item["番号"] for item in items if item["番号"] in hidden]
+            columns = hidden_sample_columns(items, set(hidden), (data.get("samples") or {}).get("lists", {}))
+            if columns:
+                hidden_samples[role] = columns
         if gone:
             hidden_transitions[role] = gone
     if not hidden_items and not hidden_transitions:
         return {}
-    return {"roles": matrix.roles, "param": VIEWER_PARAM, "label": VIEWER_LABEL, "none": VIEWER_NONE,
-            "items": hidden_items, "transitions": hidden_transitions}
+    out = {"roles": matrix.roles, "param": VIEWER_PARAM, "label": VIEWER_LABEL, "none": VIEWER_NONE,
+           "items": hidden_items, "transitions": hidden_transitions}
+    if hidden_samples:  # 外す見本の列がある案件だけ（#1847）。ほかの案件は前と同じバイト
+        out["samples"] = hidden_samples
+    return out
+
+
+def hidden_sample_columns(items: list[dict], hidden: set[str], sample_lists: dict) -> dict[str, list[str]]:
+    """見ている利用者（#1847）——隠した一覧の列と同じ名前の、見本の一覧（#1814）の列（一覧の番号 → 列の名前）。
+    隠した列は、`種類`・`画面ID`・`まとまり`・`項目名` の前後の空白を外して一覧の列と見て、`項目名` を NFC にそろえ、見本の見出しのセル（空白を外して読む）と比べる
+    ——検査（`check-screens.py`）は名前の空白を外して読むので、空白のある名前も同じ列と見る（外す側に寄せる）。
+    同じ名前の見える列は、見本の描き方（`SAMPLE_APP` の `drawList`）がその見出しで描くものだけを数え、外さない——汎用の描き方（`APP`）が一覧に描く列
+    （`種類`・`画面ID`・`まとまり` を空白を外さずに比べる）のうち、`項目名` を NFC にそろえただけ（空白を外さない）で見本の見出しと同じもの。
+    一覧そのものを隠したなら外さない（一覧が描かれない）。"""
+    trimmed = lambda item, key: (item.get(key) or "").strip()
+    out: dict[str, list[str]] = {}
+    for no, sample in sample_lists.items():
+        own = next((item for item in items if item["番号"] == no), None)
+        if own is None or no in hidden:
+            continue
+        gone = {nfc(trimmed(item, "項目名")) for item in items if item["番号"] in hidden and trimmed(item, "種類") == screens_check.LIST_COLUMN
+                and trimmed(item, "画面ID") == trimmed(own, "画面ID") and trimmed(item, "まとまり") == trimmed(own, "項目名")}
+        gone -= {nfc(item.get("項目名") or "") for item in items if item["番号"] not in hidden and item.get("種類") == screens_check.LIST_COLUMN
+                 and item.get("画面ID") == own.get("画面ID") and item.get("まとまり") == own.get("項目名")}
+        names = [name for name in dict.fromkeys(sample["columns"]) if name in gone]
+        if names:
+            out[no] = names
+    return out
 
 
 def viewer_menu(viewers: dict, data: dict, frame: dict) -> dict[str, dict[str, list[str]]]:
@@ -2118,6 +2149,28 @@ VIEWER_APP = r"""
 })();
 """
 
+# 見ている利用者で隠す見本の一覧の列（#1847）。外す見本の列がある案件だけ、見ている利用者の描き方の直後に別の <script> で置く
+# （ほかの案件は前と同じバイト）。1 列目（行の名前）が隠れる一覧は、行ごとの見本を使わない——押した行の名前が隠した値になる
+VIEWER_SAMPLE_APP = r"""
+(function () {
+  var holder = document.getElementById("screen-spec-data");
+  var DATA = JSON.parse(holder.textContent);
+  var role = document.documentElement.getAttribute("data-viewer");
+  var drop = role ? (DATA.viewers.samples || {})[role] : null;
+  if (!drop || !DATA.samples) return;
+  Object.keys(drop).forEach(function (no) {
+    var sample = DATA.samples.lists[no];
+    if (!sample) return;
+    var keep = [];
+    sample.columns.forEach(function (c, i) { if (drop[no].indexOf(c) < 0) keep.push(i); });
+    if (keep[0] !== 0) Object.keys(DATA.samples.screens).forEach(function (id) { delete DATA.samples.screens[id].byRow[no]; });
+    DATA.samples.lists[no] = {columns: keep.map(function (i) { return sample.columns[i]; }),
+                              rows: sample.rows.map(function (row) { return keep.map(function (i) { return row[i]; }); })};
+  });
+  holder.textContent = JSON.stringify(DATA);  // 後ろの見本の描き方（SAMPLE_APP）が読む
+})();
+"""
+
 FRAME_APP = r"""
 (function () {
   "use strict";
@@ -2324,6 +2377,8 @@ def render_html(number: int, data: dict, renderers: dict[str, str], kit: Kit | N
     reveal_script = f"<script>{REVEAL_APP}</script>\n" if revealed else ""
     viewed = "viewers" in data  # 見ている利用者で隠すものがある案件（#1813）。ほかの案件は前と同じバイト
     viewer_script = f"<script>{VIEWER_APP}</script>\n" if viewed else ""
+    if viewed and "samples" in data["viewers"]:  # 見ている利用者で外す見本の列がある案件（#1847）。ほかの案件は前と同じバイト
+        viewer_script += f"<script>{VIEWER_SAMPLE_APP}</script>\n"
     viewer_picker = (f'<label id="viewer-choice">{html.escape(VIEWER_LABEL)} <select id="viewer-picker" aria-label="{html.escape(VIEWER_LABEL, quote=True)}"></select></label>'
                      if viewed else "")
     framed = "frame" in data  # 外枠の設定を置いた案件（#1810）。置かない案件は前と同じバイト
