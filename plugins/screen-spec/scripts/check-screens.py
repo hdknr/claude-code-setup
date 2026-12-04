@@ -60,6 +60,7 @@ usage: python3 check-screens.py <docs ディレクトリ> [--upto <n>] [--spec-l
   外部の profile が同じ名前の列を足していれば、その列を外部の profile の列と読み、出す利用者の検査を当てない（`init` は止める——`added_columns`）
 - 列を持つ表で、`出す利用者` の空の値・同じ値・spec-loop の権限一覧（`requirements/roles.csv`）の見出しのロールに無い利用者・権限一覧が無いのに書いた利用者を違反にする。
   見出しのロール名に未決定の印があって在るか決められない利用者は警告にする（印のあるセルは当てない。権限一覧の読み方は `role_matrix`——モックも読む。原本は `references/tables.md` の「出す利用者（任意の列。#1813）」）
+  この検査は `種類` に依らず、`種類` が未決定・空・語彙の外の行にも当てる（#1848。`種類` で決まるほかの列は `種類` が決まるまで当てない）。決まった行の報告は今までの位置（入力の形の検査の後）で出す
 - spec-loop が見つからない・版が範囲の外なら、検査の前に 4 で止める（名指しした spec-loop が spec-loop でなければ、ほかを探さずに止める）
 - ファイルを書かない（Q&A の番号を振らない。spec-loop を読み込むときの `__pycache__` も書かない）
 - 外部の profile（#1458）: `settings.csv` に `外部の profile` の行が無ければ、spec-loop の `external-profile.py` を読み込まず、今までと同じに検査する（spec-loop にそのファイルが無くても）
@@ -1434,6 +1435,10 @@ class Checker:
                 self.report.violations.append(f"{where} 並び順: {order!r} は正の整数でない")
             kind = row.get("種類")
             if not self.one_of(f"{where} 種類", kind, ITEM_KINDS, "種類"):
+                # 出す利用者は種類に依らない（#1848）——種類が未決定・空・語彙の外の行にも当てる。
+                # 決まった行は下の位置のまま呼ぶ（報告の並びを変えない）
+                if not self.viewer_taken:
+                    self.check_viewers(where, row)
                 continue
             if kind != BUTTON and row.get("中身") == "":
                 self.report.empty.append(f"{where} 中身")
