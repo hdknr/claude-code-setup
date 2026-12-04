@@ -15,7 +15,8 @@
 
 - `plugins/dev-loop/skills/readiness/SKILL.md` — 新しいスキル `/dev-loop:readiness`
 - `plugins/dev-loop/skills/readiness/scripts/readiness.py` — 確認表と方向づけの文書を作るスクリプト（標準ライブラリだけ。spec-loop の `scaffold.py` を `--spec-loop` で読み込む）
-- `plugins/dev-loop/skills/dev-loop/SKILL.md`・`plugins/dev-loop/skills/cruise/SKILL.md` — 版の 2 行
+- `plugins/dev-loop/skills/dev-loop/SKILL.md` — 版の 2 行
+- `plugins/dev-loop/skills/cruise/SKILL.md` — 版の 2 行
 - `plugins/dev-loop/README.md` — スキルの節
 - `plugins/dev-loop/.claude-plugin/plugin.json` — 版（2.29.0 → 2.30.0）と description（readiness を 1 句）
 - `.claude-plugin/marketplace.json` — 版と description（plugin.json と同じ値）
