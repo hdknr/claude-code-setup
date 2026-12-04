@@ -402,7 +402,7 @@ PAGE_PROBE = r"""async function () {
   const paint = () => {
     const b = stage.querySelector('[data-frame-slot="受注登録"] [data-item]');
     if (!b) return null;
-    const got = { primary: b.classList.contains('frame-primary'), selected: b.getAttribute('aria-current') === 'page', bg: getComputedStyle(b).backgroundColor };
+    const got = { primary: b.classList.contains('frame-primary'), selected: b.getAttribute('aria-current') === 'page', bg: getComputedStyle(b).backgroundColor, fg: getComputedStyle(b).color };
     const had = b.classList.contains('ds-part');
     b.classList.add('ds-part'); got.dsBg = getComputedStyle(b).backgroundColor; if (!had) b.classList.remove('ds-part');
     return got;
@@ -523,9 +523,9 @@ def browser_rows(world, chrome: str, node: str, script: Path | None = None) -> t
             {"login": lp, "save": sp, "plain": pl})
         op = p.get("orderPaint") or {}
         o1, o2, o4 = op.get("S-001") or {}, op.get("S-002") or {}, op.get("S-004") or {}
-        row(f"{tagged}選択中かつ主ボタンの外枠の項目（受注登録。S-002 と、根が S-002 のダイアログ S-004）は選択中の背景で描かれ、"
+        row(f"{tagged}選択中かつ主ボタンの外枠の項目（受注登録。S-002 と、根が S-002 のダイアログ S-004）は選択中の背景とほかの選択中の項目と同じ文字色（var(--accent)）で描かれ、"
             "主ボタンでも選択中でない画面（S-001）では主ボタンの塗りで描かれる（#1831）",
-            all(o.get("primary") and o.get("selected") and o.get("bg") == SELECTED_BG for o in (o2, o4))
+            all(o.get("primary") and o.get("selected") and o.get("bg") == SELECTED_BG and o.get("fg") == BLUE for o in (o2, o4))
             and o1.get("primary") and o1.get("selected") is False and o1.get("bg") == BLUE, op)
         row(f"{tagged}部品の印（ds-part）を付けた主ボタンの外枠の項目は、選択中でなければ主ボタンの塗りを当てず（#1828）、選択中なら選択中の背景で描かれる",
             o1.get("primary") and o1.get("dsBg") not in (BLUE, SELECTED_BG, None)
@@ -569,9 +569,12 @@ BROWSER_MUTATIONS = [
 ]
 # 選択中かつ主ボタンの規則を主ボタンの規則の前に戻す（#1831 の直す前の順。詳細度が同じなので、後ろの主ボタンの塗りが勝つ）
 _PRIMARY_RULE = '               "#stage button.mock-button.frame-primary:not(.no-transition):not(.ds-part) { background: var(--accent) !important; color: #fff !important; }\\n"\n'
-_SELECTED_PRIMARY_RULE = '               "#stage .frame-slot button.mock-button.frame-selected.frame-primary { background: #dde8f8 !important; color: inherit !important; }\\n"\n'
+_SELECTED_PRIMARY_RULE = '               "#stage .frame-slot button.mock-button.frame-selected.frame-primary { background: #dde8f8 !important; color: var(--accent) !important; }\\n"\n'
 BROWSER_MUTATIONS.append(("選択中かつ主ボタンの規則を主ボタンの規則の前に置く（#1831）", _PRIMARY_RULE + _SELECTED_PRIMARY_RULE,
                           _SELECTED_PRIMARY_RULE + _PRIMARY_RULE, "選択中かつ主ボタン"))
+# 選択中かつ主ボタンの項目の文字色を外枠から継ぐ（#1831 の 1 パス目の前の形。ほかの選択中の項目と文字色が違う）
+BROWSER_MUTATIONS.append(("選択中かつ主ボタンの文字色を外枠から継ぐ（#1831）", "frame-selected.frame-primary { background: #dde8f8 !important; color: var(--accent) !important; }",
+                          "frame-selected.frame-primary { background: #dde8f8 !important; color: inherit !important; }", "選択中かつ主ボタン"))
 
 
 def browser() -> int:
