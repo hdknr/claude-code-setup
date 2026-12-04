@@ -236,7 +236,7 @@ SECTIONS = [
 ]
 TABLE_MARK = "<!-- screen-spec: 表 -->"
 POINTER_ENDINGS = ("とおり", "通り", "と同じ")  # 親を指す文の終わり（#1603。「親を指すだけの子の画面」）
-PARENT_WORDS = ("親の画面", "親画面")  # 画面ID・ファイル名のほかに親を指す言葉（#1603）
+PARENT_WORDS = ("親の画面の仕様書", "親画面の仕様書")  # 画面ID・ファイル名のほかに親を指す言葉（#1603。仕様書まで言う形だけ）
 
 NOT_APPLICABLE = re.compile(r"N/A[\s。．.:：、\-－—–()（）\[\]「」]*", re.IGNORECASE)
 HEADING_LINE = re.compile(r"^ {0,3}#{1,6}([ \t].*)?$", re.MULTILINE)
@@ -495,6 +495,8 @@ def plain_sentence(text: str) -> str:
     plain = DECORATION.sub("", LIST_MARK.sub("", text)).strip()
     head = NOT_APPLICABLE.match(plain)
     if head:
+        if head.group(0).rstrip().endswith("(") and plain.endswith(")"):  # `N/A（…）` の開き括弧は N/A と一緒に外した
+            plain = plain[:-1]
         plain = plain[head.end():]
     plain = plain.strip().rstrip(".．:：、 \t").strip()
     if plain.startswith("(") and plain.endswith(")"):  # 括弧で包んだ文（NFKC の後なので半角）
@@ -1815,7 +1817,8 @@ class Checker:
             end = next((h[0] for h in headings[index + 1:] if h[1] <= 2), len(lines))
             body = "\n".join(lines[at + 1:end])
             if heading == SECTIONS[-1][0]:
-                if self.find_markers(mask_undecided(body)) or self.qa_number.search(body):
+                raw = "\n".join(text.splitlines()[at + 1:end])  # コメントの中の印も数える（本体の未決定の検査と同じ）
+                if self.find_markers(mask_undecided(raw)) or self.qa_number.search(unicodedata.normalize("NFKC", raw)):
                     return  # 未決の論点がある
                 continue
             content = unicodedata.normalize("NFKC", COMMENT.sub("", HEADING_LINE.sub("", body)))  # 小見出しとコメントは文に数えない

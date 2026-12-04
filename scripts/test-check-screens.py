@@ -1160,6 +1160,12 @@ PARENT_ONLY_CASES: list[tuple[str, dict, object, list[str], int, str, str]] = [
     ("parent-only-dash-suffix", child({**POINT_ID, "11. 表示ルール": "S-002-1 のとおり"}), None, [], 0, "警告 0 件", PARENT_ONLY),
     ("parent-only-prefix", child({**POINT_ID, "11. 表示ルール": "XS-002 のとおり"}), None, [], 0, "警告 0 件", PARENT_ONLY),
     ("parent-only-split", child({**POINT_ID, "7. 状態": "題は「出力の確認」。S-002 のとおり"}), None, [], 0, "警告 0 件", PARENT_ONLY),
+    # 2 パス目の指摘の形（#1603）: 親を指す言葉は仕様書まで言う形だけ・`N/A（…）`・コメントの中の印・全角の番号・指す節が無い
+    ("parent-only-child-sentence", child({h: "閉じると親の画面に戻り、表示は開く前と同じ" for h in POINT_ID}), None, [], 0, "警告 0 件", PARENT_ONLY),
+    ("parent-only-na-paren", child({**POINT_ID, "7. 状態": "N/A（S-002 のとおり）"}), None, [], 0, PARENT_ONLY, "違反:"),
+    ("parent-only-comment-marker", child({**POINT_ID, "未決の論点": "<!-- 未定 -->\nN/A。無い"}), None, [], 3, "未決定", PARENT_ONLY),
+    ("parent-only-fullwidth-qa", child({**POINT_ID, "未決の論点": "- 確認の本文（Ｑ－Ｒ－００２）"}), None, [], 0, "", PARENT_ONLY),
+    ("parent-only-no-pointing", child({h: MARK for h in POINT_ID}), None, [], 1, "が空", PARENT_ONLY),
 ]
 CASES += PARENT_ONLY_CASES
 
@@ -1965,13 +1971,18 @@ MUTATIONS += [
     ("コメントを文に数える", 'COMMENT.sub("", HEADING_LINE.sub("", body))', 'HEADING_LINE.sub("", body)', "parent-only-tab-id"),
     ("文を `。` で分けない", 're.split(r"[。\\n]", content)', 're.split(r"[\\n]", content)', "parent-only-split"),
     ("名前の後ろの `-` を境目にしない", '(?![A-Za-z0-9-])", sentence)', '(?![A-Za-z0-9])", sentence)', "parent-only-dash-suffix"),
+    ("親を指す言葉を仕様書まで言わない形に広げる", 'PARENT_WORDS = ("親の画面の仕様書", "親画面の仕様書")', 'PARENT_WORDS = ("親の画面", "親画面")', "parent-only-child-sentence"),
+    ("`N/A（…）` の閉じ括弧を外さない", '        if head.group(0).rstrip().endswith("(") and plain.endswith(")"):', "        if False:", "parent-only-na-paren"),
+    ("未決の論点のコメントの中の印を数えない", 'raw = "\\n".join(text.splitlines()[at + 1:end])', "raw = body", "parent-only-comment-marker"),
+    ("未決の論点の番号を NFKC にしない", 'self.qa_number.search(unicodedata.normalize("NFKC", raw))', "self.qa_number.search(raw)", "parent-only-fullwidth-qa"),
+    ("指す節が無くても警告する", "        if pointing:\n            self.report.warnings.append(", "        if True:\n            self.report.warnings.append(", "parent-only-no-pointing"),
     ("名前の前の境目を見ない", 'rf"(?<![A-Za-z0-9-]){re.escape(name)}', 'rf"{re.escape(name)}', "parent-only-prefix"),
-    ("未決の論点の未決定の印を見ない", "if self.find_markers(mask_undecided(body)) or self.qa_number.search(body):", "if self.qa_number.search(body):", "parent-only-open-marker"),
-    ("未決の論点の Q&A の番号を見ない", "if self.find_markers(mask_undecided(body)) or self.qa_number.search(body):", "if self.find_markers(mask_undecided(body)):", "parent-only-open-qa"),
+    ("未決の論点の未決定の印を見ない", 'if self.find_markers(mask_undecided(raw)) or self.qa_number.search(unicodedata.normalize("NFKC", raw)):', 'if self.qa_number.search(unicodedata.normalize("NFKC", raw)):', "parent-only-open-marker"),
+    ("未決の論点の Q&A の番号を見ない", 'if self.find_markers(mask_undecided(raw)) or self.qa_number.search(unicodedata.normalize("NFKC", raw)):', "if self.find_markers(mask_undecided(raw)):", "parent-only-open-qa"),
     ("1 つの文が指せば節を指すとみなす", "if not all(points_to(sentence, names) for sentence in sentences):", "if not any(points_to(sentence, names) for sentence in sentences):", "parent-only-own-sentence"),
     ("文の終わりを見ない", "return sentence.endswith(POINTER_ENDINGS) and any(", "return any(", "parent-only-other-ending"),
     ("名前の後ろの境目を見ない", '(?![A-Za-z0-9-])", sentence)', '", sentence)', "parent-only-id-boundary"),
-    ("頭の N/A を外さない", "    if head:\n        plain = plain[head.end():]\n", "    if False:\n        plain = plain[head.end():]\n", "parent-only-tab-na"),
+    ("頭の N/A を外さない", "        plain = plain[head.end():]\n", "", "parent-only-tab-na"),
     ("箇条書き・強調の印を外さない", 'plain = DECORATION.sub("", LIST_MARK.sub("", text)).strip()', "plain = text.strip()", "parent-only-tab-link"),
     ("終わりの句読点を外さない", 'plain = plain.strip().rstrip(".．:：、 \\t").strip()', "plain = plain.strip()", "parent-only-tab-link"),
 ]
@@ -2068,7 +2079,7 @@ REFERENCE_MUTATIONS = [
     ("遷移の列を足す", "tables", "| `結果` | ステータスの遷移・完了の知らせ | はい |", "| `結果` | ステータスの遷移・完了の知らせ | はい |\n| `種類` | 別タブ | はい |"),
     ("区切りを変える", "tables", "値を `、` で区切る", "値を `;` で区切る"),
     ("タブを親から辿らない", "tables", "（`tab` は親の画面が辿れれば辿れる）", "（タブも遷移で辿る）"),
-    ("親を指す言葉を減らす", "prose", "親を指す言葉: `親の画面`・`親画面`", "親を指す言葉: `親の画面`"),
+    ("親を指す言葉を減らす", "prose", "親を指す言葉: `親の画面の仕様書`・`親画面の仕様書`", "親を指す言葉: `親の画面の仕様書`"),
     ("親を指す文の終わりを増やす", "prose", "親を指す文の終わり: `とおり`・`通り`・`と同じ`", "親を指す文の終わり: `とおり`・`通り`・`と同じ`・`参照`"),
     ("散文の節を表で持つにする", "prose", "| `## 7. 状態` | 散文 |", "| `## 7. 状態` | 表で持つ |"),
     ("散文の節の順を変える", "prose", "| `## 10. 同時編集` | 散文 |\n| `## 11. 表示ルール` | 散文 |", "| `## 11. 表示ルール` | 散文 |\n| `## 10. 同時編集` | 散文 |"),
