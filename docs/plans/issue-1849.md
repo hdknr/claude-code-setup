@@ -99,6 +99,8 @@ screen-spec を patch で上げる（0.24.1 → 0.24.2。不具合の修正）�
 - 狭いパス: 該当なし
 - 割り目（手順 6）: 2 パス目が無いので無い
 - `check-all.py`（run-serial 越し。`d5a9e443`）: 失敗 0（18 本を回し 110 本は CACHED）。1 回目（`54360ef3` の時点）は `check-plan-counts.py` だけ落ちた——件数の行がまだ無かった（`d5a9e443` で足した）
+- PR: #1861（PR 側の CI: 23 pass・1 skipping（deploy））
+- 外部レビュー: 該当なし（`.claude/dev-loop.md` に `外部レビュー:` の宣言が無い——`external-reviews.py` が 3）
 
 - この周の起票: 0 件（不在の cruise の周——起票は訊かない。確認の Issue は親が立てる）
 
