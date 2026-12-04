@@ -1081,6 +1081,10 @@ VIEWER_CASES: list[tuple[str, dict, object, list[str], int, str, str]] = [
     ("viewer-ext-adds-column", with_files(ext(), **{I: VI_HEAD + "".join(r.replace("\n", f",{v}\n") for r, v in ((I1, ""), (I2, ""), (I3, "経理"), (I4, "")))}),
      prof({"v1": guide(rows=L_ROWS + "C-6,出す利用者の列,,列,screen-items.csv,出す利用者,,\n")}), [], 0,
      "違反 0 件・必須の欄が空 0 件・未決定 0 件", "違反:"),
+    # 決まった行の報告の並び（#1848）——出す利用者の違反は、種類で決まる列（必須）の違反の後ろに出る（種類が決まらない行の呼び出しを足しても変えない）
+    ("viewer-order-decided", good(I=VI_HEAD + "".join(r.replace("\n", f",{v}\n") for r, v in (
+        (I1, ""), (I2, ""), (I3.replace(",山田,はい,", ",山田,たぶん,"), "経理"), (I4, "")))), None, [], 1,
+     "I-003 必須: 必須 'たぶん' は決まった値（はい・いいえ）でない\n違反: requirements/screens/data/screen-items.csv I-003 出す利用者: 利用者 経理 が", ""),
     # ---- 種類が決まらない行（#1848）——出す利用者は種類に依らないので、種類が未決定（印）・空・語彙の外でも当てる
     ("viewer-missing-kind-undecided", viewers_kind("未定（Q-R-002）", "経理"), None, [], 1,
      "I-003 出す利用者: 利用者 経理 が requirements/roles.csv の見出しのロールに無い", ""),
@@ -1490,6 +1494,9 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("語彙の外の種類の行に出す利用者を当てない", "                if not self.viewer_taken:\n                    self.check_viewers(where, row)\n                continue\n",
      "                if kind and kind not in ITEM_KINDS:\n                    continue\n                if not self.viewer_taken:\n                    self.check_viewers(where, row)\n                continue\n",
      "viewer-missing-kind-unknown"),
+    # 決まった行は今の位置で呼ぶ（報告の並びを変えない。#1848 の 1 パス目の Verifier の反証）——関門の直後へ動かすと並びが変わる
+    ("決まった行の出す利用者を種類の関門の直後で呼ぶ（報告の並びが変わる）", '                continue\n            if kind != BUTTON and row.get("中身") == "":\n                self.report.empty.append(f"{where} 中身")\n            if kind == INPUT:\n                if row.get("必須") == "":\n                    self.report.empty.append(f"{where} 必須（種類 {INPUT} の項目は書く）")\n                self.one_of(f"{where} 必須", row.get("必須"), YES_NO, "必須")\n            else:\n                for name in ("必須", "入力チェック", "エラーメッセージ"):\n                    if name == "エラーメッセージ" and kind == BUTTON:\n                        continue  # ボタンを押した操作が失敗したときのエラー（#1815。モックの失敗の分岐）\n                    self.must_be_empty(f"{where} {name}", row.get(name), f"種類 {kind} の項目")\n            if not self.inputs_taken:  # 同じ名前の列が外部の profile の列なら当てない\n                self.check_input_form(where, kind, row)\n            if not self.viewer_taken:\n                self.check_viewers(where, row)\n',
+     '                continue\n            if not self.viewer_taken:\n                self.check_viewers(where, row)\n            if kind != BUTTON and row.get("中身") == "":\n                self.report.empty.append(f"{where} 中身")\n            if kind == INPUT:\n                if row.get("必須") == "":\n                    self.report.empty.append(f"{where} 必須（種類 {INPUT} の項目は書く）")\n                self.one_of(f"{where} 必須", row.get("必須"), YES_NO, "必須")\n            else:\n                for name in ("必須", "入力チェック", "エラーメッセージ"):\n                    if name == "エラーメッセージ" and kind == BUTTON:\n                        continue  # ボタンを押した操作が失敗したときのエラー（#1815。モックの失敗の分岐）\n                    self.must_be_empty(f"{where} {name}", row.get(name), f"種類 {kind} の項目")\n            if not self.inputs_taken:  # 同じ名前の列が外部の profile の列なら当てない\n                self.check_input_form(where, kind, row)\n', "viewer-order-decided"),
     ("種類が決まらない行でも外部の profile の出す利用者の列に検査を当てる", "                if not self.viewer_taken:\n                    self.check_viewers",
      "                if True:\n                    self.check_viewers", "viewer-ext-adds-column-kind-undecided"),
     ("空の利用者を見ない", "        if \"\" in names:", "        if False:", "viewer-empty-element"),
