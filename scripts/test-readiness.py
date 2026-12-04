@@ -1,0 +1,430 @@
+#!/usr/bin/env python3
+"""`readiness.py`（dev-loop の readiness スキルの確認表と方向づけの文書。#1832）の回帰テスト。
+
+    python3 scripts/test-readiness.py
+
+**本体はプラグインの中にある**（`plugins/dev-loop/skills/readiness/scripts/readiness.py`）。`test-find-cycle.py` と同じ形。
+
+見るもの（本体の docstring の「守ること」の行ごと）:
+
+1. **ref と引用を分けて数える**——中間表現の `ref` だけのケースは引用 0、引用だけのケースは ref 0 と出る。
+2. **穴**——つながるテストが無い・結果が無い（どの組にも入っていない Red テスト）・全部落ちたケースと画面が穴になり、中間表現の `excluded` に挙げたケースは穴にならない
+   （`excluded` を外すと穴になる陽性対照）。
+3. **境目**——`F1-30`・`XF1-3`・`F1-3-1`・`F1_3`・`F1-3a` は `F1-3` の引用に数えない（`（F1-3）` は数える陽性対照）。
+4. **Q&A の振り分けの網羅**——振り分け漏れ・引かれた決定の番号・決まりの外の `class`・理由の無い `範囲の外`・`非機能・基盤` は 1 で、何も書かない。
+5. **Q&A の穴**——`振る舞い`・`暫定反映`・`確認中`（共有と内部）は穴、`範囲の外`・`非機能・基盤` は穴でない。
+6. **見た目と流れの途中のエラー**——無い・形の違う節は 1、`違い（直す）`・定義に無い異常は穴、`{"none": …}` は通る。
+7. **組と Issue**——`fail` の組と、印で始まる開いた Issue（閉じた Issue・印の無い Issue は数えない）が穴。
+8. **判定**——開いた穴が残れば 3 で「実装の完了」と出さず、無ければ 0。
+9. **holes**——理由つきの穴は開いた穴に数えず、Issue にした穴は `- [ ] #<番号>` の行で出し、その行を本物の cruise の `parent-issue.py` の `parse` が読める
+   （題に `#<数>`・依存の語がある穴でも）。
+10. **古い holes の鍵**——今の穴に無い鍵・形の違う値は 1。
+11. **方向づけの文書**——4 つの節・テスト環境の構築を範囲の外とする行・開いた穴が残れば下書き・内部の Q&A の番号（`D-`）を出さない。
+12. **書く場所**——書くのは `--out` の 3 つだけ（正本・製品・spec-loop と dev-loop の写しが 1 バイトも変わらず `__pycache__` も書かない）、印の無い空でないディレクトリは 5、印があれば作り直す。
+13. **0 にしない**——`suites` の無い判断のファイル・読めない入力・無い `--issues`・違う `--spec-loop` は 2。
+
+**一時ディレクトリに dev-loop の `readiness` と本物の spec-loop の写しを並べ、`python3 -I` で走らせる。** 試料はすべて一時ディレクトリに書く。
+
+**変異テストを含む。** 本体を 1 箇所ずつ壊し、**名指しした試料が期待（終了コードと、出力・確認表・方向づけの文書に含む語・含まない語）から外れること**を確かめる。
+変異ごとに、**壊す箇所が本体にちょうど 1 回現れること**と、**変異の前は期待どおりであること**を先に確かめる。**変異の数は docstring の「守ること」の行の数以上**であることも見る。
+"""
+from __future__ import annotations
+
+import copy
+import hashlib
+import importlib.util
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+REAL_REPO = Path(__file__).resolve().parent.parent
+DEV_LOOP = REAL_REPO / "plugins" / "dev-loop"
+SKILL = DEV_LOOP / "skills" / "readiness"
+TARGET = SKILL / "scripts" / "readiness.py"
+SPEC_LOOP = REAL_REPO / "plugins" / "spec-loop"
+PARENT_ISSUE = DEV_LOOP / "skills" / "cruise" / "scripts" / "parent-issue.py"
+
+QA_HEAD = "No,起票元,質問,選択肢,推奨,推奨の理由,回答,反映先,状態,費用への影響\n"
+
+
+def qa_row(number: str, question: str, state: str = "反映済み", target: str = "requirements/nfr.md") -> str:
+    return f"{number},要求確定,{question},A: x / B: y,A,r,A,{target if state != '確認中' else '—'},{state},\n"
+
+
+SPEC = "# 注文（Q-R-001）\n\n## テストケース\n\n| テストケース | 入力 | 期待 |\n| --- | --- | --- |\n" + "".join(f"| F1-{i} | {i} | {2 * i} |\n" for i in range(1, 5))
+IR = {"features": [{"id": "order", "cases": [{"id": "c1", "ref": "F1-1"}]}], "excluded": [{"ref": "F1-4", "reason": "手で確かめる"}]}
+
+
+def base() -> dict:
+    """完了している案件（開いた穴が無い）。"""
+    return {
+        "files": {
+            "docs/v1/shared/qa.csv": QA_HEAD + qa_row("Q-R-001", "割引の率は", target="spec/order.md") + qa_row("Q-R-002", "稼働率は") + qa_row("Q-R-003", "旧データの移行は"),
+            "docs/v1/spec/order.md": SPEC,
+            "docs/v1/spec/spec_ir.json": json.dumps(IR, ensure_ascii=False),
+            "docs/v1/requirements/screens/data/screens.csv": "画面ID,画面名\nS-001,注文\n",
+            "scaffold/tests/test_order.py": "# Red テスト\n",
+            "tests/e2e/test_flow.py": "def test_flow():\n    '''F1-2 と S-001 と（F1-3）'''\n",
+        },
+        "judgments": {
+            "suites": [{"name": "Red テスト", "command": "python3 -m unittest discover scaffold/tests", "paths": ["scaffold/tests/"], "result": "pass"},
+                       {"name": "e2e", "command": "pytest tests/e2e", "paths": ["tests/e2e/"], "result": "pass"}],
+            "qa": {"Q-R-002": {"class": "非機能・基盤", "reason": "本番の監視で見る"}, "Q-R-003": {"class": "範囲の外", "reason": "この版では移さない"}},
+            "visual": [{"target": "S-001 注文", "against": "モック", "result": "一致"}],
+            "flow_errors": [{"scenario": "受注", "allowed": "数量の入れ忘れ", "defined": True}],
+            "holes": {},
+            "focus": [{"theme": "本物に近いデータでの通し", "detail": "件数の多い注文で"}],
+            "guide": {"test_guide": "テストガイドの手順 1 から", "bug_report": "Issue に起票する"},
+        },
+        "issues": [],
+        "args": [],
+        "cmd": "report",
+    }
+
+
+def edit(fn):
+    def build():
+        p = base()
+        fn(p)
+        return p
+    return build
+
+
+def put(path, body):
+    return lambda p: p["files"].__setitem__(path, body)
+
+
+def jset(key, value):
+    return lambda p: p["judgments"].__setitem__(key, value)
+
+
+def many(*fns):
+    def run(p):
+        for f in fns:
+            f(p)
+    return run
+
+
+def drop_files(*paths):
+    def run(p):
+        for path in paths:
+            del p["files"][path]
+    return run
+
+
+def no_red(p):
+    p["judgments"]["suites"] = p["judgments"]["suites"][1:]
+
+
+def e2e_fail(p):
+    p["judgments"]["suites"][1]["result"] = "fail"
+
+
+def qa_set(number, value):
+    return lambda p: p["judgments"]["qa"].__setitem__(number, value)
+
+
+def qa_del(number):
+    return lambda p: p["judgments"]["qa"].pop(number)
+
+
+def add_qa(row):
+    return lambda p: p["files"].__setitem__("docs/v1/shared/qa.csv", p["files"]["docs/v1/shared/qa.csv"] + row)
+
+
+def holes(value):
+    return jset("holes", value)
+
+
+NO_F13 = put("tests/e2e/test_flow.py", "def test_flow():\n    '''F1-2 と S-001'''\n")
+NEAR = put("tests/e2e/test_near.py", "# F1-30 XF1-3 F1-3-1 F1_3 F1-3a\n")
+GUIDE_HEADS = ["## 1. 自動テストで確かめた範囲", "## 2. 人に重点的に見てほしいこと", "## 3. 既知の制約", "## 4. テストガイドの使い方と不具合の報告の経路",
+               "テスト環境の構築（テストチームが使う環境へのデプロイ・テストデータ・実環境でのシナリオの実走）は、この文書の範囲の外である"]
+DONE = "判定: 実装の完了（開いた穴が無い）"
+
+# 名前 → (試料を作る関数, 期待の終了コード, 含む語, 含まない語)。語は標準出力・標準エラー・table.md・guide.md を繋いだものに当てる。
+CASES: dict[str, tuple] = {
+    "完了: 開いた穴が無い（陽性対照）": (base, 0, [DONE, "| F1-1 | spec/order.md:7 | 1 | 0 | 確かめた |", "| F1-2 | spec/order.md:8 | 0 | 1 | 確かめた |",
+                                     "| F1-4 | spec/order.md:10 | 0 | 0 | 外した（手で確かめる） |", "ref（Red テスト）あり 1 件・引用あり 2 件・両方 0 件・どちらも無い 0 件・外した 1 件",
+                                     "| S-001 | 1 | 確かめた |", "状態: 実装の完了", *GUIDE_HEADS, "**Red テスト**（`python3 -m unittest discover scaffold/tests`）: 仕様のケース 1 件（F1-1）",
+                                     "**e2e**（`pytest tests/e2e`）: 仕様のケース 2 件（F1-2, F1-3）・画面 S-001", "**実環境で確かめる**（Q-R-002）", "**範囲の外**（Q-R-003）",
+                                     "**テストにしないと決めた仕様のケース**（F1-4）"], ["case:", "下書き"]),
+    "穴: テストが無い": (edit(NO_F13), 3, ["判定: まだ（開いた穴 1 件）", "case:F1-3  仕様のケース F1-3（spec/order.md:9）: テストが無い", "状態: 下書き"], [DONE]),
+    "穴: 境目に当たる語は引用でない": (edit(many(NO_F13, NEAR)), 3, ["case:F1-3  仕様のケース F1-3（spec/order.md:9）: テストが無い"], [DONE]),
+    "穴: 結果が無い（Red テストがどの組にも無い）": (edit(no_red), 3, ["case:F1-1  仕様のケース F1-1（spec/order.md:7）: 結果が無い"], [DONE]),
+    "穴: 全部落ちた": (edit(e2e_fail), 3, ["case:F1-2  仕様のケース F1-2（spec/order.md:8）: 落ちた", "screen:S-001  画面 S-001: 落ちた",
+                                         "suite:e2e  テストの組 e2e（pytest tests/e2e）: 落ちた"], [DONE, "**e2e**（"]),
+    "穴: 2 つの組に入るファイルはどちらかが落ちれば落ちた": (edit(many(e2e_fail, lambda p: p["judgments"]["suites"].append(
+        {"name": "全部", "command": "pytest tests", "paths": ["tests/"], "result": "pass"}))), 3,
+        ["case:F1-2  仕様のケース F1-2（spec/order.md:8）: 落ちた"], [DONE]),
+    "穴: excluded を外すと穴": (edit(put("docs/v1/spec/spec_ir.json", json.dumps({"features": IR["features"]}))), 3,
+                            ["case:F1-4  仕様のケース F1-4（spec/order.md:10）: テストが無い"], [DONE, "外した（"]),
+    "穴: 画面にテストが無い": (edit(put("docs/v1/requirements/screens/data/screens.csv", "画面ID,画面名\nS-001,注文\nS-002,一覧\n")), 3,
+                         ["screen:S-002  画面 S-002: テストが無い"], [DONE]),
+    "穴: 振る舞いに振り分けた決定": (edit(qa_set("Q-R-003", {"class": "振る舞い"})), 3, ["qa:Q-R-003  Q&A Q-R-003（旧データの移行は）: 振る舞いの決定が仕様に引かれていない"], [DONE]),
+    "穴: 暫定反映と確認中（共有と内部）": (edit(many(add_qa(qa_row("Q-R-004", "締めの日は", state="暫定反映")), add_qa(qa_row("Q-R-005", "上限は", state="確認中")),
+                                            put("docs/v1/spec/qa-dev.csv", QA_HEAD + qa_row("D-001", "索引の形は", state="確認中")))), 3,
+                                ["qa:Q-R-004  Q&A Q-R-004（締めの日は）: 暫定反映のまま", "qa:Q-R-005  Q&A Q-R-005（上限は）: 確認中", "qa:D-001  Q&A D-001（索引の形は）: 確認中",
+                                 "確認中（共有と内部）2 件"], [DONE]),
+    "穴: 違い（直す）と定義に無い異常": (edit(many(jset("visual", [{"target": "S-001 注文", "against": "モック", "result": "違い（直す）"}]),
+                                          jset("flow_errors", [{"scenario": "受注", "allowed": "数量の入れ忘れ", "defined": False}]))), 3,
+                              ["visual:S-001 注文  見た目 S-001 注文（モック と比べた）: 違い（直す）", "flow:受注  流れの途中のエラー 受注（数量の入れ忘れ）: 定義に入っていない",
+                               "| 受注 | 数量の入れ忘れ | いいえ |"], [DONE]),
+    "穴: 開いている spec-loop の Issue だけ": (edit(lambda p: p.__setitem__("issues", [
+        {"number": 5, "title": "機能 A", "body": "<!-- spec-loop-handoff: v3 -->\nx"}, {"number": 6, "title": "他", "body": "x"},
+        {"number": 7, "title": "閉じた", "body": "<!-- spec-loop-handoff: v3 -->", "state": "CLOSED"}])), 3,
+        ["issue:#5  Issue #5（機能 A）: 開いている spec-loop の Issue", "判定: まだ（開いた穴 1 件）"], ["issue:#6", "issue:#7"]),
+    "通る: 比べる相手が無い・異常の定義が無い": (edit(many(jset("visual", {"none": "モックが無い"}), jset("flow_errors", {"none": "シナリオが無い"}))), 0,
+                                  [DONE, "比べていない・定義が無い: モックが無い", "比べていない・定義が無い: シナリオが無い"], []),
+    "通る: 違い（そのまま）と比べられないは人に見てほしいことに載る": (edit(jset("visual", [{"target": "S-001 注文", "against": "モック", "result": "違い（そのまま）", "reason": "余白は製品で決める"},
+                                                                {"target": "帳票", "against": "見本", "result": "比べられない", "reason": "開く道具が無い"}])), 0,
+                                            [DONE, "**見た目（違い（そのまま））**: S-001 注文——モック と。余白は製品で決める", "**見た目（比べられない）**: 帳票——見本 と。開く道具が無い"], []),
+    "holes: 理由つきの穴は開いた穴でない": (edit(many(NO_F13, holes({"case:F1-3": {"reason": "期待が未定"}}))), 0,
+                                ["判定: 実装の完了", "| `case:F1-3` | 仕様のケース F1-3（spec/order.md:9）: テストが無い | 理由つきで残す: 期待が未定 |",
+                                 "**残した穴**: 仕様のケース F1-3（spec/order.md:9）: テストが無い——期待が未定"], ["状態: 下書き"]),
+    "holes: Issue にした穴はチェックリストの行で出る": (edit(many(NO_F13, holes({"case:F1-3": {"issue": 77}}))), 3,
+                                        ["- [ ] #77 仕様のケース F1-3（spec/order.md:9）: テストが無い", "## 親 Issue のチェックリスト（Issue にした穴）\n\n- [ ] #77 ", "| `case:F1-3` | 仕様のケース F1-3（spec/order.md:9）: テストが無い | Issue #77 |",
+                                         "判定: まだ（開いた穴 1 件）"], [DONE]),
+    "holes: 同じ Issue にした穴は 1 行": (edit(many(NO_F13, e2e_fail, holes({"case:F1-2": {"issue": 77}, "case:F1-3": {"issue": 77}, "suite:e2e": {"reason": "環境待ち"},
+                                                           "screen:S-001": {"reason": "環境待ち"}}))), 3,
+                                ["- [ ] #77 仕様のケース F1-2（spec/order.md:8）: 落ちた / 仕様のケース F1-3（spec/order.md:9）: テストが無い"], []),
+    "holes: チェックリストの題に # と依存の語を残さない": (edit(many(
+        lambda p: p.__setitem__("issues", [{"number": 5, "title": "#12 に依存する depends 機能", "body": "<!-- spec-loop-handoff: v3 -->"}]),
+        holes({"issue:#5": {"issue": 88}}))), 3, ["- [ ] #88 Issue No.5（No.12 に依拠する dep.s 機能）: 開いている spec-loop の Issue"], []),
+    "holes: 内部の Q&A の番号を方向づけの文書に出さない": (edit(many(put("docs/v1/spec/qa-dev.csv", QA_HEAD + qa_row("D-001", "索引の形は", state="確認中")),
+                                                  holes({"qa:D-001": {"reason": "内部で決める"}}))), 0, [DONE, "| `qa:D-001` |"], ["**残した穴**: Q&A D-001"]),
+    "違反: 振り分け漏れ": (edit(qa_del("Q-R-002")), 1, ["qa: 仕様に引かれていない決定 Q-R-002（稼働率は）を振り分けていない"], ["書いた:"]),
+    "違反: 引かれた決定を振り分ける": (edit(qa_set("Q-R-001", {"class": "振る舞い"})), 1, ["qa: Q-R-001 は仕様に引かれていない決定に無い"], ["書いた:"]),
+    "違反: 決まりの外の class": (edit(qa_set("Q-R-002", {"class": "性能"})), 1, ["qa: Q-R-002: class が 振る舞い・範囲の外・非機能・基盤 のどれでもない"], ["書いた:"]),
+    "違反: 理由の無い範囲の外": (edit(qa_set("Q-R-003", {"class": "範囲の外"})), 1, ["qa: Q-R-003: class が 範囲の外 なら reason"], ["書いた:"]),
+    "違反: 理由の無い非機能・基盤": (edit(qa_set("Q-R-002", {"class": "非機能・基盤", "reason": " "})), 1, ["qa: Q-R-002: class が 非機能・基盤 なら reason"], ["書いた:"]),
+    "違反: visual が無い": (edit(lambda p: p["judgments"].pop("visual")), 1, ["visual: 無いか、配列でも"], ["書いた:"]),
+    "違反: none の理由が空": (edit(jset("flow_errors", {"none": ""})), 1, ["flow_errors: none の理由が空か 1 行でない"], ["書いた:"]),
+    "違反: 理由の無い違い（そのまま）": (edit(jset("visual", [{"target": "S-001", "against": "モック", "result": "違い（そのまま）"}])), 1,
+                              ["visual[0]: result が 違い（そのまま） なら reason"], ["書いた:"]),
+    "違反: defined が真偽でない": (edit(jset("flow_errors", [{"scenario": "受注", "allowed": "x", "defined": "yes"}])), 1, ["flow_errors[0]: defined が真偽でない"], ["書いた:"]),
+    "違反: 今の穴に無い holes の鍵": (edit(holes({"case:F1-3": {"reason": "古い"}})), 1, ["holes: case:F1-3 は今の穴に無い"], ["書いた:"]),
+    "違反: holes の値が両方": (edit(many(NO_F13, holes({"case:F1-3": {"reason": "x", "issue": 3}}))), 1, ["holes: case:F1-3: {\"reason\""], ["書いた:"]),
+    "違反: holes の issue が真偽": (edit(many(NO_F13, holes({"case:F1-3": {"issue": True}}))), 1, ["holes: case:F1-3: {\"reason\""], ["書いた:"]),
+    "違反: focus が空": (edit(jset("focus", [])), 1, ["focus（人に重点的に見てほしいこと）が 1 つ以上の配列でない"], ["書いた:"]),
+    "違反: 決まりの外の最上位のキー": (edit(jset("ratio", 0.98)), 1, ["最上位に決まりの外のキー: ratio"], ["書いた:"]),
+    "判定しない: suites が無い": (edit(lambda p: p["judgments"].pop("suites")), 2, ["判定していない: 判断のファイルに suites"], ["書いた:"]),
+    "判定しない: scan でも suites が無い": (edit(many(lambda p: p["judgments"].pop("suites"), lambda p: p.__setitem__("cmd", "scan"))), 2, ["判定していない: 判断のファイルに suites"], []),
+    "判定しない: --issues が無い": (edit(lambda p: p.__setitem__("issues", None)), 2, ["判定していない:", "Issue の一覧"], ["書いた:"]),
+    "判定しない: 読めない判断のファイル": (edit(lambda p: p.__setitem__("judgments", "{")), 2, ["判定していない:", "JSON として読めない"], ["書いた:"]),
+    "判定しない: 違う --spec-loop": (edit(lambda p: p.__setitem__("args", ["--spec-loop", "@nowhere"])), 2, ["判定していない:", "scripts/scaffold.py"], ["書いた:"]),
+    "判定しない: 版が無い": (edit(lambda p: [p["files"].pop(k) for k in [k for k in p["files"] if k.startswith("docs/")]] and p["files"].__setitem__("docs/README.md", "x")), 2,
+                       ["判定していない:", "版（v1 など）が 1 つも無い"], ["書いた:"]),
+    "判定しない: 無いパスの組": (edit(lambda p: p["judgments"]["suites"][1].__setitem__("paths", ["tests/none/"])), 1, ["suites[1]: paths の tests/none/ が無い"], ["書いた:"]),
+    "書かない: 印の無い空でないディレクトリ": (edit(lambda p: p.__setitem__("out_pre", {"keep.txt": "x"})), 5, ["書かない:", "印 .readiness の無い"], ["書いた:"]),
+    "書く: 印があれば作り直す": (edit(lambda p: p.__setitem__("out_pre", {".readiness": "x", "table.md": "古い"})), 0, [DONE, "# テストフェーズへの引き渡しの確認表"], ["古い"]),
+    "scan: 振り分ける決定と穴の候補を出す": (edit(many(NO_F13, lambda p: p.__setitem__("cmd", "scan"))), 0,
+                                ["仕様に引かれていない共有の Q&A の決定（judgments の qa に全部振り分ける）:", "  Q-R-002  稼働率は", "  Q-R-003  旧データの移行は",
+                                 "  case:F1-3  仕様のケース F1-3（spec/order.md:9）: テストが無い"], ["qa:Q-R-002", "書いた:"]),
+    "正本を別に渡す（--canon）": (edit(lambda p: p.__setitem__("canon", True)), 0, [DONE], []),
+}
+
+
+def check(name: str, cond: bool, detail: str = "") -> None:
+    if not cond:
+        raise AssertionError(f"{name}{(': ' + detail) if detail else ''}")
+
+
+def snapshot(root: Path) -> str:
+    h = hashlib.sha256()
+    for p in sorted(root.rglob("*")):
+        h.update(str(p.relative_to(root)).encode())
+        if p.is_file():
+            h.update(p.read_bytes())
+    return h.hexdigest()
+
+
+def run_one(plugins: Path, work: Path, build) -> tuple[int, str, bool, list[str]]:
+    """(終了コード, 出力と書いた文書, 読むだけを守ったか, 書いた出力のファイル)。"""
+    p = build()
+    if work.exists():
+        shutil.rmtree(work)
+    repo, canon_root, out = work / "repo", work / "canon", work / "out"
+    repo.mkdir(parents=True)
+    tmp = Path(tempfile.gettempdir()).resolve()
+    check(f"試料が一時ディレクトリの中: {work}", tmp in work.resolve().parents)
+    for rel, body in p["files"].items():
+        dest = (canon_root if p.get("canon") and rel.startswith("docs/") else repo) / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(body, encoding="utf-8")
+    if p.get("canon"):
+        canon_root.mkdir(exist_ok=True)
+    judgments = work / "judgments.json"
+    judgments.write_text(p["judgments"] if isinstance(p["judgments"], str) else json.dumps(p["judgments"], ensure_ascii=False), encoding="utf-8")
+    issues = work / "issues.json"
+    if p["issues"] is not None:
+        issues.write_text(json.dumps(p["issues"], ensure_ascii=False), encoding="utf-8")
+    for rel, body in (p.get("out_pre") or {}).items():
+        (out / rel).parent.mkdir(parents=True, exist_ok=True)
+        (out / rel).write_text(body, encoding="utf-8")
+    spec_loop = plugins / "spec-loop"
+    extra = [str(work / a[1:]) if a.startswith("@") else a for a in p["args"]]
+    argv = [p["cmd"], "--judgments", str(judgments), "--repo", str(repo)]
+    if "--spec-loop" not in extra:
+        argv += ["--spec-loop", str(spec_loop)]
+    if p.get("canon"):
+        argv += ["--canon", str(canon_root)]
+    if p["cmd"] == "report":
+        argv += ["--issues", str(issues), "--out", str(out)]
+    before = (snapshot(repo), snapshot(canon_root) if canon_root.exists() else "", snapshot(plugins), snapshot(out) if out.exists() else "")
+    script = plugins / "dev-loop" / "skills" / "readiness" / "scripts" / "readiness.py"
+    proc = subprocess.run([sys.executable, "-I", str(script), *argv, *extra], capture_output=True, text=True, cwd=work)
+    after = (snapshot(repo), snapshot(canon_root) if canon_root.exists() else "", snapshot(plugins))
+    text = proc.stdout + proc.stderr
+    written = sorted(f.name for f in out.iterdir()) if out.is_dir() else []
+    for name in ("table.md", "guide.md"):
+        if (out / name).is_file() and (out / name).read_text(encoding="utf-8") != (p.get("out_pre") or {}).get(name):
+            text += f"\n==== {name}\n" + (out / name).read_text(encoding="utf-8")
+    untouched = after == before[:3]
+    if proc.returncode in (1, 2, 5):
+        untouched = untouched and (snapshot(out) if out.exists() else "") == before[3]
+    elif p["cmd"] == "report":
+        untouched = untouched and written == sorted({".readiness", "table.md", "guide.md"} | set(p.get("out_pre") or {}))
+    return proc.returncode, text, untouched, written
+
+
+def as_expected(case: tuple, result: tuple) -> bool:
+    return result[0] == case[1] and all(w in result[1] for w in case[2]) and not any(w in result[1] for w in case[3]) and result[2]
+
+
+# (名前, 壊す前, 壊した後, 殺す試料)
+MUTATIONS: list[tuple[str, str, str, str]] = [
+    ("ref と引用を足して数える", "        rows.append((number, f\"{rel}:{line}\", len(refs), len(cites), state))\n",
+     "        rows.append((number, f\"{rel}:{line}\", len(refs) + len(cites), len(cites), state))\n", "完了: 開いた穴が無い（陽性対照）"),
+    ("ref を数えない", "                        self.refs.setdefault(normalize(case[\"ref\"]), set()).add(path)\n", "                        pass\n", "完了: 開いた穴が無い（陽性対照）"),
+    ("excluded を穴にする", "        if number in facts.excluded:\n            continue\n        files =", "        files =", "完了: 開いた穴が無い（陽性対照）"),
+    ("テストの無いケースを穴にしない", "        if outcome != \"確かめた\":\n            holes[f\"case:", "        if outcome == \"落ちた\":\n            holes[f\"case:", "穴: テストが無い"),
+    ("結果が無いを確かめたと読む", "        return \"結果が無い\"\n", "        return \"確かめた\"\n", "穴: 結果が無い（Red テストがどの組にも無い）"),
+    ("落ちた組の結果を通ったで上書きする", "self.file_results[rel] = FAIL if FAIL in (previous, suite[\"result\"]) else PASS", "self.file_results[rel] = suite[\"result\"]", "穴: 2 つの組に入るファイルはどちらかが落ちれば落ちた"),
+    ("画面を穴にしない", "            holes[f\"screen:{ident}\"]", "            0 or {}[f\"screen:{ident}\"]", "穴: 画面にテストが無い"),
+    ("境目の後ろを見ない", r'"(?![A-Za-z0-9_]|-[A-Za-z0-9])"', '""', "穴: 境目に当たる語は引用でない"),
+    ("境目の前を見ない", r'r"(?<![A-Za-z0-9_-])" + ', "", "穴: 境目に当たる語は引用でない"),
+    ("振り分け漏れを見ない", "    for number in sorted(set(facts.unreferenced) - set(qa_judged)):\n", "    for number in []:\n", "違反: 振り分け漏れ"),
+    ("振り分けの外の番号を見ない", "    for number in sorted(set(qa_judged) - set(facts.unreferenced)):\n", "    for number in []:\n", "違反: 引かれた決定を振り分ける"),
+    ("決まりの外の class を通す", "        if kind not in QA_CLASSES:\n", "        if False:\n", "違反: 決まりの外の class"),
+    ("理由を求めない", "        elif kind in QA_NEEDS_REASON and not one_line(item.get(\"reason\")):\n", "        elif False:\n", "違反: 理由の無い範囲の外"),
+    ("振る舞いを穴にしない", "        if (qa_judged.get(number) or {}).get(\"class\") == BEHAVIOR:\n", "        if False:\n", "穴: 振る舞いに振り分けた決定"),
+    ("範囲の外も穴にする", "        if (qa_judged.get(number) or {}).get(\"class\") == BEHAVIOR:\n", "        if True:\n", "完了: 開いた穴が無い（陽性対照）"),
+    ("暫定反映を穴にしない", "        holes[f\"qa:{number}\"] = f\"Q&A {number}（{question}）: 暫定反映のまま", "        {}[f\"qa:{number}\"] = f\"Q&A {number}（{question}）: 暫定反映のまま", "穴: 暫定反映と確認中（共有と内部）"),
+    ("内部の表の確認中を見ない", "    for rel, internal in ((SHARED_QA, False), (INTERNAL_QA, True)):\n", "    for rel, internal in ((SHARED_QA, False),):\n", "穴: 暫定反映と確認中（共有と内部）"),
+    ("visual が無くても通す", "        problems.append(f\"{what}: 無いか、配列でも {{\\\"none\\\": \\\"<理由>\\\"}} でもない\")\n", "        pass\n", "違反: visual が無い"),
+    ("none の理由を見ない", "        if not one_line(value[\"none\"]):\n", "        if False:\n", "違反: none の理由が空"),
+    ("違い（そのまま）の理由を求めない", "    elif result in VISUAL_NEEDS_REASON and not one_line(item.get(\"reason\")):\n", "    elif False:\n", "違反: 理由の無い違い（そのまま）"),
+    ("defined の型を見ない", "    if not isinstance(item.get(\"defined\"), bool):\n", "    if False:\n", "違反: defined が真偽でない"),
+    ("違い（直す）を穴にしない", "            if item.get(\"result\") == DIFF_FIX:\n", "            if False:\n", "穴: 違い（直す）と定義に無い異常"),
+    ("定義に無い異常を穴にしない", "            if item.get(\"defined\") is False:\n", "            if False:\n", "穴: 違い（直す）と定義に無い異常"),
+    ("落ちた組を穴にしない", "        if suite[\"result\"] == FAIL:\n", "        if False:\n", "穴: 全部落ちた"),
+    ("印の無い Issue も数える", "        if str(item.get(\"body\") or \"\").lstrip(\"\\ufeff\").startswith(HANDOFF_MARK):\n", "        if True:\n", "穴: 開いている spec-loop の Issue だけ"),
+    ("閉じた Issue も数える", "        if str(item.get(\"state\", \"OPEN\")).upper() != \"OPEN\":\n", "        if False:\n", "穴: 開いている spec-loop の Issue だけ"),
+    ("開いた穴が残っても 0", "        return 3\n", "        return 0\n", "穴: テストが無い"),
+    ("理由つきの穴も開いた穴に数える", "    open_holes = [k for k in holes if \"reason\" not in (marks.get(k) or {})]\n", "    open_holes = list(holes)\n", "holes: 理由つきの穴は開いた穴でない"),
+    ("Issue にした穴を開いた穴に数えない", "    open_holes = [k for k in holes if \"reason\" not in (marks.get(k) or {})]\n",
+     "    open_holes = [k for k in holes if not marks.get(k)]\n", "holes: Issue にした穴はチェックリストの行で出る"),
+    ("チェックリストの行を出さない", "    if checklist:\n        out +=", "    if False:\n        out +=", "holes: Issue にした穴はチェックリストの行で出る"),
+    ("チェックリストの題を言い換えない", "append(checklist_title(holes[k]))", "append(holes[k])", "holes: チェックリストの題に # と依存の語を残さない"),
+    ("同じ Issue の穴を 2 行で出す", "            grouped.setdefault(marks[k][\"issue\"], []).append(checklist_title(holes[k]))\n",
+     "            grouped.setdefault(marks[k][\"issue\"] * 1000 + len(grouped), []).append(checklist_title(holes[k]))\n", "holes: 同じ Issue にした穴は 1 行"),
+    ("今の穴に無い鍵を通す", "        if key not in holes:\n", "        if False:\n", "違反: 今の穴に無い holes の鍵"),
+    ("holes の値の形を見ない", "        elif not isinstance(item, dict) or len(item) != 1 or not (\n", "        elif False and (\n", "違反: holes の値が両方"),
+    ("holes の issue に真偽を許す", " and not isinstance(item[\"issue\"], bool)", "", "違反: holes の issue が真偽"),
+    ("focus の空を許す", "    if not isinstance(focus, list) or not focus:\n", "    if not isinstance(focus, list):\n", "違反: focus が空"),
+    ("決まりの外の最上位のキーを通す", "    if unknown:\n", "    if False:\n", "違反: 決まりの外の最上位のキー"),
+    ("下書きと書かない", "        out += [f\"状態: 下書き", "        out += [f\"状態: 実装の完了", "穴: テストが無い"),
+    ("範囲の外の段階を書かない", "    out += [OUT_OF_STAGE, \"\", \"## 1.", "    out += [\"\", \"## 1.", "完了: 開いた穴が無い（陽性対照）"),
+    ("既知の制約の節を書かない", "    out += [\"\", \"## 3. 既知の制約\", \"\"]\n", "", "完了: 開いた穴が無い（陽性対照）"),
+    ("内部の Q&A の番号を出す", "        if \"reason\" in mark and not internal_text(text):\n", "        if \"reason\" in mark:\n", "holes: 内部の Q&A の番号を方向づけの文書に出さない"),
+    ("印の無いディレクトリに書く", "    if out.is_dir() and any(out.iterdir()) and not (out / MARKER).is_file():\n", "    if False:\n", "書かない: 印の無い空でないディレクトリ"),
+    ("印を書かない", "    (out / MARKER).write_text(", "    (out / 'marker').write_text(", "完了: 開いた穴が無い（陽性対照）"),
+    ("違反でも書く", "        holes, marks = check_judgments(data, facts, suites, issues)\n",
+     "        try:\n            holes, marks = check_judgments(data, facts, suites, issues)\n        except Violation:\n            write_out(args.out, 'x', 'x')\n            raise\n", "違反: 振り分け漏れ"),
+    ("suites が無ければ 0 で抜ける", "        raise Unjudged(\"判断のファイルに suites", "        sys.exit(0)\n        raise Unjudged(\"判断のファイルに suites", "判定しない: suites が無い"),
+    ("--issues が無ければ空とみなす", "    data = read_json(path, \"Issue の一覧", "    data = [] if not path.is_file() else read_json(path, \"Issue の一覧", "判定しない: --issues が無い"),
+    ("無いパスの組を通す", "            elif not target.exists():\n", "            elif False:\n", "判定しない: 無いパスの組"),
+    ("spec-loop に __pycache__ を書く", "    sys.dont_write_bytecode = True  # spec-loop のディレクトリに __pycache__ を書かない\n", "", "完了: 開いた穴が無い（陽性対照）"),
+    ("正本に書く（読むだけの陽性対照）", "        rendered = merged(scaffold, canon)\n", "        rendered = merged(scaffold, canon)\n        (canon / 'written.out').write_text('x')\n", "完了: 開いた穴が無い（陽性対照）"),
+    ("scan が振る舞いの候補を全部穴に出す", "    holes = holes_of(facts, [], {}, None, None, None)\n",
+     "    holes = holes_of(facts, [], {n: {\"class\": BEHAVIOR} for n in facts.unreferenced}, None, None, None)\n", "scan: 振り分ける決定と穴の候補を出す"),
+    ("--canon を見ない", "    canon = (args.canon or args.repo).resolve()\n", "    canon = args.repo.resolve()\n", "正本を別に渡す（--canon）"),
+]
+
+
+def promised_lines(source: str) -> int:
+    body = source.split("**守ること**:", 1)[1].split("**守らないもの**:", 1)[0]
+    return sum(1 for line in body.splitlines() if line.startswith("- "))
+
+
+def parent_issue_accepts(text: str) -> list[dict]:
+    """書いたチェックリストの行を、本物の cruise の parent-issue.py の parse に通す。"""
+    spec = importlib.util.spec_from_file_location("parent_issue", PARENT_ISSUE)
+    mod = importlib.util.module_from_spec(spec)
+    sys.dont_write_bytecode = True
+    spec.loader.exec_module(mod)
+    if "==== table.md\n" in text:
+        text = text.split("==== table.md\n", 1)[1].split("\n==== guide.md\n", 1)[0]
+    lines = [ln for ln in text.splitlines() if ln.startswith("- [ ] #")]
+    items, skipped, _, _ = mod.parse("\n".join(lines) + "\n", {})
+    check("parent-issue.py が読み飛ばさない", not skipped, repr(skipped))
+    return items
+
+
+def main() -> int:
+    source = TARGET.read_text(encoding="utf-8")
+    with tempfile.TemporaryDirectory(prefix="readiness-test-") as tmp:
+        root = Path(tmp)
+        plugins = root / "plugins"
+        shutil.copytree(SKILL, plugins / "dev-loop" / "skills" / "readiness", ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copytree(SPEC_LOOP / "scripts", plugins / "spec-loop" / "scripts", ignore=shutil.ignore_patterns("__pycache__", "test_*"))
+        print("試料")
+        for i, (name, case) in enumerate(CASES.items()):
+            result = run_one(plugins, root / f"c{i}", case[0])
+            check(f"試料: {name}", as_expected(case, result), f"期待 {case[1]}・{case[2]!r}・{case[3]!r} / 実際 {result[0]}・読むだけ={result[2]}・{result[1][-1500:]!r}")
+        print(f"  {len(CASES)} 件 OK")
+
+        print("cruise の parent-issue.py との突き合わせ")
+        for name in ("holes: Issue にした穴はチェックリストの行で出る", "holes: 同じ Issue にした穴は 1 行", "holes: チェックリストの題に # と依存の語を残さない"):
+            result = run_one(plugins, root / "pi", CASES[name][0])
+            items = parent_issue_accepts(result[1])
+            check(f"チェックリストの行を 1 件読む: {name}", len(items) == 1 and items[0]["deps"] == [], repr(items))
+        raw = "- [ ] #88 Issue #5（#12 に依存する 機能）: 開いている spec-loop の Issue\n"
+        try:
+            parent_issue_accepts(raw)
+            refused = False
+        except Exception:
+            refused = True
+        check("言い換えない題は parent-issue.py が拒む（陽性対照）", refused)
+        print("  OK")
+
+        print("変異テスト")
+        promised = promised_lines(source)
+        check("変異の数が「守ること」の行の数以上", len(MUTATIONS) >= promised, f"変異 {len(MUTATIONS)}・守ること {promised}")
+        for name, before, after, killer in MUTATIONS:
+            check(f"壊す箇所がちょうど 1 回: {name}", source.count(before) == 1, f"{source.count(before)} 回: {before!r}")
+            mutated = root / "mutated"
+            if mutated.exists():
+                shutil.rmtree(mutated)
+            shutil.copytree(plugins, mutated)
+            (mutated / "dev-loop" / "skills" / "readiness" / "scripts" / "readiness.py").write_text(source.replace(before, after), encoding="utf-8")
+            case = CASES[killer]
+            original = run_one(plugins, root / "orig", case[0])
+            result = run_one(mutated, root / "mut", case[0])
+            check(f"変異の前は期待どおり: {name}", as_expected(case, original))
+            check(f"変異を殺す（期待から外れる）: {name} ← {killer}", not as_expected(case, result), f"{result[0]} {result[1][-300:]!r}")
+        print(f"  変異 {len(MUTATIONS)} 件 OK（守ること {promised} 行）")
+    print(f"OK: 試料 {len(CASES)} 件・変異 {len(MUTATIONS)} 件")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except AssertionError as e:
+        print(f"NG: {e}")
+        sys.exit(1)
