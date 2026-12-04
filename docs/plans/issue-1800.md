@@ -79,7 +79,8 @@
 
 - 周の在り処: ブランチ `issue/1800-build-site-noembed-template-link`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1800`・起点 `33b8643e`・base は参照 `origin/main` を解決した `33b8643ebe12812e32db995655955c2dc65ef4d0`
 - 割り目（手順 4・手順 6）: 割らない（cruise の周）
-- 関門: 1 パス目を起こした（2026-12-04T01:58Z）——Verifier の報告 `/private/tmp/claude-503/s/168941627828/scratchpad/gate-1800-verifier-1-20261204T015826Z.md`・/code-review の報告 `/private/tmp/claude-503/s/168941627828/scratchpad/gate-1800-code-review-1-20261204T015826Z.md`。終点 `c407b010`
+- 関門: 1 パス目を起こした（2026-12-04T01:58Z）——Verifier の報告 `/private/tmp/claude-503/s/168941627828/scratchpad/gate-1800-verifier-1-20261204T015826Z.md`・/code-review の報告 `/private/tmp/claude-503/s/168941627828/scratchpad/gate-1800-code-review-1-20261204T015826Z.md`。終点 `c407b010`。結果: Verifier 反証 4 件（決定的な反証なし）・/code-review 指摘 6 件（important 2・pre_existing 2・nit 2）。直しは `10219ad9`
+- 関門: 2 パス目を起こした（2026-12-04T02:25Z）——Verifier `/private/tmp/claude-503/s/168941627828/scratchpad/gate-1800-verifier-2-20261204T022502Z.md`・/code-review `/private/tmp/claude-503/s/168941627828/scratchpad/gate-1800-code-review-2-20261204T022502Z.md`。終点 `10219ad9`。2 パス目の指摘対応を始める直前の SHA（狭いパスの起点）: `10219ad9`
 - 交絡を潰した手順: oracle の陽性対照——Issue の入力 9 件を main（`86d1a31c`）と base（`33b8643e`）に当て、Issue の言う「main が正しく base が誤る」6 件がそのとおり出た（RF1 の 4 形・F5・F7）。#1786 の試料 2 つは、ブラウザで見えない（main は読み、base は読まない）。
 
 ## 既知の限界・決着済みの論点
@@ -97,7 +98,15 @@
 | /code-review 1 | HTML のブロックの中でコメントを閉じた行の残りで開いた `<script>` などを持ち越さない | 記録だけ（docstring に足した） | base も同じ（後退でない）。docstring の「コメントを閉じた行の残りで開いたものも持ち越す」を「段落の中で」に直し、「守らないもの」に足した |
 | /code-review 1 | コメントを閉じた行の残りで開いた `<textarea>` を持ち越さない | 記録だけ（docstring に足した） | base も同じ（後退でない） |
 | /code-review 1 | docstring の「守らないもの」に段落の中の `<script>` などの閉じタグのエスケープと `<template>` の中のコメントが無い | 直す | 足した |
-| /code-review 1 | `rest_carry.textarea` が空でも `since` を上書きする・文字のままの `<!--` の後ろで開いたときに `since` を書かない | 直す | 条件に `rest_carry.textarea and` を足し、ループの後で `since` を書く |
+| /code-review 1 | `rest_carry.textarea` が空でも `since` を上書きする・文字のままの `<!--` の後ろで開いたときに `since` を書かない | 直す | 条件に `rest_carry.textarea and` を足し、ループの後で `since` を書く。`rest_carry.textarea and` は `not in SHOWN_NAMES` だけでも空の文字列が通るので要る（空なら `since` を上書きしない） |
+| Verifier 2・/code-review 2 | 開いた `[` を数える直しが、リンクの中のリンク（`[[a](b)](<svg>)`・`[a [b](c) d](<svg>)`）と自動リンクの中の `[`（`<http://x[>](<svg>)`）で外側の `](<svg>)` をリンクと読む（後退） | 直す | 開いた `[` を積み、中でリンクを作ったら外側の `[` を無効にする（画像の `![` は無効にしない）。自動リンクは読み飛ばす。陽性対照: 3 形は `10219ad9` で赤・直した後に緑（ブラウザでも見えない）。試料 3 件と画像の試料 1 件、変異 4 本 |
+| Verifier 2 | 見出しの中の `# h <!-- <style>` の後ろの行を読まない（ブラウザでは見える） | 記録だけ | base も同じ（後退でない）。見出しの中のコメントの始まりの読み方で、この周の範囲の外 |
+| /code-review 2 | 文字のままの `<!--` の後ろで開いたときの `since` の直しに試料が無い | 直す | 試料 1 件と変異 1 本（`if carry.textarea:` を外すと赤） |
+| /code-review 2 | 裸のリンク先（`[a](x<svg>)`）と題（`[a](x "<svg>")`）の中の `<svg>` をタグと読む | 直す（base からの形——後退でない） | リンク先の正規表現に裸のリンク先を足し、題の中も読み飛ばす。試料 2 件・変異 1 本。ブラウザで見える（base・`10219ad9` は読まない） |
+| /code-review 2 | `[a <!-- b](<svg>)`（リンクの文字の中のコメントの始まり） | 記録だけ（docstring に足した） | base も同じ（後退でない）。コメントとリンクの優先は CommonMark でも込み入る |
+| /code-review 2 | docstring の「コメントを閉じた行の残り」に `<xmp>`・`<plaintext>` が無い | 直す | 足した |
+| /code-review 2 | `[a](<svg> )` を pandoc に合わせている | 直す | CommonMark の仕様に合わせた（下の論点の表） |
+| /code-review 2 | 計画の A3 の判定の数が古い | 直す | 当て直した数に書き換えた（下の「A3 の測り方と結果」） |
 
 
 | 論点 | 決着 | 理由 |
@@ -106,7 +115,7 @@
 | `<template>` の中の `<textarea>`・コメントの中の `</template>` | 閉じタグの位置は文字の並びで探す（中の要素の中の `</template>` でも閉じる） | まれな書き方。docstring の「守らないもの」に書く |
 | リンクの参照の定義（`[a]: <svg>`）のリンク先 | 直さない | Issue に無い。docstring の「守らないもの」に残る |
 | `Site.series()` を手書きの近似で読む作り | 変えない | Issue の「出所」——design-system の決まりを変える判断で、別に決める |
-| リンク先の後ろに空白を置いた題の無いリンク（`[a](<svg> )`） | リンクと読まない（`<svg>` はタグ） | oracle の pandoc（commonmark+raw_html 3.11）がリンクと読まない。CommonMark の仕様ではリンクだが、ここは oracle に合わせる（コードのコメントに書いた） |
+| リンク先の後ろに空白を置いた題の無いリンク（`[a](<svg> )`） | リンクと読む（CommonMark の仕様。2 パス目で決め直した） | CommonMark 0.31 のインラインのリンクは、リンク先と題の前後に空白を置ける（GitHub の描画も仕様に従う）。oracle の pandoc 3.11 だけがリンクと読まない——A3 の oracle との食い違いのうちこの形のものは pandoc と仕様の食い違いとして分けて数える（下の「A3 の測り方と結果」）。1 パス目は pandoc に合わせていたが、/code-review 2 パス目の nit で仕様に揃えた |
 | 段落の中の `<script>` などを `muted`（中を外さない）のまま残す | 採らない——描かれない範囲として持ち越す（直し方 4） | F5 を直すと、`[a](<svg>)` を `<svg>` と読み違えていたおかげで当たっていた入力 14 件（どれも段落の中の `<script>`・`<title>`・`<iframe>` の後ろの宣言）が外れた（A3 の後退）。直し方 4 で 13 件が消え、全体の食い違いも 271 → 25 件に減った |
 | `<template>` の中で開いた `<iframe>` などの中の `</template>`（生成器の g2680） | 直さない——docstring の「守らないもの」（`<template>` の中の要素の中の `</template>`） | `<template>` の中のタグを読む（中身が文字のタグ・コメント・入れ子）のは別の近似が要る。A3 に 1 件残る（下の「A3 の測り方と結果」） |
 
@@ -124,7 +133,8 @@
   - pandoc が行頭の `</script>`・`</style>`・`</textarea>` だけの行を HTML のブロックにする（CommonMark 0.31 の種類 7 は除く）ので、後ろの `[a](<svg>…)` が生の HTML になる（4 件: g1998・g478・g518・g1216）。この周は段落と読んでリンク先を外す。
   - 段落の中の属性つきの閉じタグ `</noembed foo>` を CommonMark は文字にする（閉じない）が、閉じと読む（2 件: g716・g855）。docstring の「守らないもの」に足した。base は `<noembed>` を読まなかったので当たっていた。
   - ブロックの読み方の近似（HTML のブロックの中の `# ` の行を見出しと読む・引用の中身の HTML のブロックの後ろの字下げの行を段落の続きと読む）（2 件: g634・g310）。
-- **A3 の判定（1 パス目の前）: 満たさない**（2 つの seed の 5009 件で、新しい後退 4 件・新しく当たった入力 1191 件。後退 4 件はどれも docstring の「守らないもの」に挙げた近似か、oracle（pandoc）と CommonMark の食い違い）。
+- **2 パス目の後に当て直した結果**（`/private/tmp/claude-503/s/168941627828/scratchpad/o1800/bs-p2.py`。seed 7 も 3000 件にした）: seed 1800（3009 件）: base の食い違い 723 件 → この周 64 件（うち 42 件は `[a](<…> )`——pandoc と CommonMark の食い違い。残り 22 件）、新しい後退 45 件（40 件は `[a](<…> )`。残り 5 件は上の g310・g634・g716・g855・g1998）、新しく当たった入力 704 件。seed 7（3009 件）: 767 件 → 52 件（33 件は `[a](<…> )`。残り 19 件）、新しい後退 31 件（28 件は `[a](<…> )`。残り 3 件は上の g478・g518・g1216）、新しく当たった入力 746 件。`10219ad9` の食い違いは 24 件・21 件（`[a](<…> )` を除いたこの周の残りより多い）。
+- **A3 の判定（2 パス目の後）: 満たさない**（2 つの seed の 6018 件で、`[a](<…> )` を除いた新しい後退 8 件・新しく当たった入力 1450 件。8 件はどれも docstring の「守らないもの」に挙げた近似か、oracle（pandoc）と CommonMark の食い違い。`[a](<…> )` の 68 件は CommonMark の仕様に合わせた結果で、oracle の pandoc との食い違い）。
   直すには `<template>` の中のタグの読み方と、引用の中身の HTML のブロックの後ろの字下げの読み方を足す要がある——この Issue の範囲の外（「`Site.series()` を手書きの近似で読む作り」は変えない）。マージ前の判断に回す（推奨: マージする。理由は PR コメント）。
 
 ```dev-loop-gates
