@@ -80,7 +80,7 @@ screen-spec を patch で上げる（0.24.3 → 0.24.4。不具合の修正）�
 | 項目 | 書くもの |
 | --- | --- |
 | 旧 | 周の base `d054bb97e688b7f466b9a8e5888ce829316885aa` の木（`git archive d054bb97 plugins/screen-spec`） |
-| 新 | `10b26926`（実装のコミット）。1 パス目の直しの後は、その直しのコミットの作業ツリーで回し直した |
+| 新 | `10b26926`（実装のコミット）。1 パス目の直しの後は `a5e02e61`（直しのコミット。回したのはコミットの直前の作業ツリーで、コミットと同じ中身） |
 | 入力の出どころ | 試料 7 件——`test-build-mock.py` の `base_files()`・`test-build-mock-viewer.py` の `project_files()`（列あり・`不可` だけ）・`test-build-mock-samples.py` の `GOOD`・`test-build-mock-frame.py` の `project_files()`（設定なし・設定あり・ブラウザの試料） |
 | 正規化した項目 | 一時ディレクトリの根（比較に関係ない置き場所）・試料の git リポジトリのコミットの SHA（40 桁の 16 進。走らせるたびに変わる）・`screen-spec 0.24.3`／`0.24.4` の印（版を上げた差）。比べたのは終了コード・モックの全バイト・出力（パスを伏せる） |
 | 結果 | 外枠の設定を置かない 5 件は同じ。置いた 2 件は、旧のモックから選択中かつ主ボタンの規則の行を主ボタンの規則の行の直後へ移したものが新のモックと全バイトで同じ（ほかの違いは 0 件）。陽性対照: 新の側の `.frame-selected` の `font-weight` を 1 語だけ変えた写しでは、外枠の 2 件が「期待と違う」で終了コード 1。道具と出力は scratchpad の `difftest-1831/`（`difftest.py`・`run.txt`・`difftest-control.py`・`control.txt`）。**1 パス目の直しの後**: 期待を「旧の行を主ボタンの規則の直後へ移し、文字色を `var(--accent)` にしたもの」にした `difftest2.py` で、同じ 5 件・その形だけ違う 2 件・期待と違う 0 件（`run2.txt`）。陽性対照: 文字色を直す前の期待（`difftest.py`）では外枠の 2 件が期待と違うで終了コード 1（`control2.txt`） |
@@ -109,6 +109,10 @@ screen-spec を patch で上げる（0.24.3 → 0.24.4。不具合の修正）�
 - 関門: Verifier 1 パス目 完了——反証 0 件（受入基準は全部一致。直す前の本体での NG・独自の変異・正規化の外しは自分では当てていないと申告）
 - 関門: /code-review 1 パス目 完了——指摘 5 件（important 1・nit 4）。採否は下の「既知の限界・決着済みの論点」。直すのは 1（文字色）・3（記録の件数）・5（決めた理由）
 - 1 パス目の直し: 文字色を `var(--accent)` にし、`--browser` の行に文字色を足し、変異「文字色を外枠から継ぐ」を足した。`--browser`: 36 項目・陽性対照 19 件・失敗 0 件（足した変異も NG）。CI の部分（引数なし）: OK。差分テストは回し直した（上）
+- 1 パス目の指摘対応: 起点 `6a445cfc` → 終点 `a5e02e615fbb5e45eb5d80d3a74de69f39782d43`。`check-all.py`（run-serial 越し。`a5e02e61` の木）: 失敗 0（37 本を回し 92 本は CACHED）
+- 2 つ目の割り目（2 パス目の前）: 割らない（cruise の周）
+- 関門: Verifier 2 パス目 起動（`dev-loop:dev-loop-verifier`・sonnet。報告 `/private/tmp/claude-503/s/168941627828/scratchpad/gate-1831-verifier-2-20261204T063000Z.md`）
+- 関門: /code-review 2 パス目 起動（報告 `/private/tmp/claude-503/s/168941627828/scratchpad/gate-1831-code-review-2-20261204T063000Z.md`）
 
 - この周の起票: 0 件（不在の cruise の周——起票は訊かない。確認の Issue は親が立てる）
 
