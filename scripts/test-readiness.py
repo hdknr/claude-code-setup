@@ -188,14 +188,45 @@ CASES: dict[str, tuple] = {
     "holes: Issue にした穴はチェックリストの行で出る": (edit(many(NO_F13, holes({"case:F1-3": {"issue": 77}}))), 3,
                                         ["- [ ] #77 仕様のケース F1-3（spec/order.md:9）: テストが無い", "## 親 Issue のチェックリスト（Issue にした穴）\n\n- [ ] #77 ", "| `case:F1-3` | 仕様のケース F1-3（spec/order.md:9）: テストが無い | Issue #77 |",
                                          "判定: まだ（開いた穴 1 件）"], [DONE]),
-    "holes: 同じ Issue にした穴は 1 行": (edit(many(NO_F13, e2e_fail, holes({"case:F1-2": {"issue": 77}, "case:F1-3": {"issue": 77}, "suite:e2e": {"reason": "環境待ち"},
-                                                           "screen:S-001": {"reason": "環境待ち"}}))), 3,
+    "holes: 同じ Issue にした穴は 1 行": (edit(many(NO_F13, e2e_fail, holes({"case:F1-2": {"issue": 77}, "case:F1-3": {"issue": 77}, "suite:e2e": {"issue": 78},
+                                                           "screen:S-001": {"issue": 78}}))), 3,
                                 ["- [ ] #77 仕様のケース F1-2（spec/order.md:8）: 落ちた / 仕様のケース F1-3（spec/order.md:9）: テストが無い"], []),
     "holes: チェックリストの題に # と依存の語を残さない": (edit(many(
         lambda p: p.__setitem__("issues", [{"number": 5, "title": "#12 に依存する depends 機能", "body": "<!-- spec-loop-handoff: v3 -->"}]),
         holes({"issue:#5": {"issue": 88}}))), 3, ["- [ ] #88 Issue No.5（No.12 に依拠する dep.s 機能）: 開いている spec-loop の Issue"], []),
-    "holes: 内部の Q&A の番号を方向づけの文書に出さない": (edit(many(put("docs/v1/spec/qa-dev.csv", QA_HEAD + qa_row("D-001", "索引の形は", state="確認中")),
-                                                  holes({"qa:D-001": {"reason": "内部で決める"}}))), 0, [DONE, "| `qa:D-001` |"], ["**残した穴**: Q&A D-001"]),
+    "方向づけ: 内部の Q&A の番号をどの欄から来ても出さない": (edit(many(
+        put("docs/v1/spec/spec_ir.json", json.dumps({**IR, "excluded": [{"ref": "F1-4", "reason": "D-003 で決めた"}]}, ensure_ascii=False)),
+        jset("focus", [{"theme": "通し（D-S-004）", "detail": "D-001 の索引を見る"}]),
+        jset("visual", [{"target": "帳票", "against": "見本", "result": "比べられない", "reason": "D-002 のとおり"}]),
+        jset("guide", {"test_guide": "D-R-005 の手順", "bug_report": "Issue に（D-006）"}))), 0,
+        [DONE, "**通し（（内部の番号））**: （内部の番号） の索引を見る", "（F1-4）: （内部の番号） で決めた", "テストガイド: （内部の番号） の手順"],
+        ["guide:D-001", "guide:D-002", "guide:D-003", "guide:D-S-004", "guide:D-R-005", "guide:D-006"]),
+    "方向づけ: D- の形の仕様のケースの番号は置き換えない": (edit(many(put("docs/v1/spec/order.md", SPEC.replace("| F1-3 |", "| D-007 |").replace("| F1-2 |", "| D-002 |")),
+                                                       put("tests/e2e/test_flow.py", "# D-002 と S-001\n"),
+                                                       holes({"case:D-007": {"reason": "期待が未定"}}))), 0,
+        [DONE, "**e2e**（`pytest tests/e2e`）: 仕様のケース 1 件（D-002）", "**残した穴**: 仕様のケース D-007（spec/order.md:9）: テストが無い——期待が未定"], ["guide:（内部の番号）"]),
+    "方向づけ: ./ つきの paths でも確かめた範囲に数える": (edit(lambda p: p["judgments"]["suites"][1].__setitem__("paths", ["./tests/e2e/"])), 0,
+                                              [DONE, "**e2e**（`pytest tests/e2e`）: 仕様のケース 2 件（F1-2, F1-3）・画面 S-001"], []),
+    "違反: 回していないテストを理由で残す": (edit(many(no_red, holes({"case:F1-1": {"reason": "時間が無い"}}))), 1, ["holes: case:F1-1: 落ちた・回していないテスト"], ["書いた:"]),
+    "判定しない: 中間表現の cases が配列でない": (edit(put("docs/v1/spec/spec_ir.json", json.dumps({"features": [{"id": "order", "cases": 5}]}))), 2,
+                                        ["判定していない:", "features・features[].cases・excluded が配列でない"], ["書いた:", "Traceback"]),
+    "判定しない: 中間表現の excluded が配列でない": (edit(put("docs/v1/spec/spec_ir.json", json.dumps({"features": [], "excluded": 3}))), 2,
+                                           ["判定していない:", "が配列でない"], ["書いた:", "Traceback"]),
+    "穴: 前の版の印の spec-loop の Issue も数える": (edit(lambda p: p.__setitem__("issues", [{"number": 8, "title": "機能 B", "body": "<!-- spec-loop-handoff: v2 -->\nx"},
+                                                                                {"number": 9, "title": "他", "body": "<!-- spec-loop-handof: v3 -->"}])), 3,
+                                           ["issue:#8  Issue #8（機能 B）: 開いている spec-loop の Issue"], ["issue:#9"]),
+    "違反: 落ちた組を理由で残す": (edit(many(e2e_fail, holes({"suite:e2e": {"reason": "環境待ち"}, "case:F1-2": {"issue": 9}, "case:F1-3": {"issue": 9},
+                                                          "screen:S-001": {"issue": 9}}))), 1, ["holes: suite:e2e: 落ちた・回していないテスト・暫定反映・確認中・開いている spec-loop の Issue は理由で残せない"], ["書いた:"]),
+    "違反: 落ちたケースを理由で残す": (edit(many(e2e_fail, holes({"suite:e2e": {"issue": 9}, "case:F1-2": {"reason": "x"}, "case:F1-3": {"issue": 9},
+                                                            "screen:S-001": {"reason": "x"}}))), 1, ["holes: case:F1-2: 落ちた・回していないテスト", "holes: screen:S-001: 落ちた・回していないテスト"], ["書いた:"]),
+    "違反: 暫定反映・確認中・開いている Issue を理由で残す": (edit(many(add_qa(qa_row("Q-R-004", "締めの日は", state="暫定反映")), add_qa(qa_row("Q-R-005", "上限は", state="確認中")),
+        lambda p: p.__setitem__("issues", [{"number": 5, "title": "機能 A", "body": "<!-- spec-loop-handoff: v3 -->"}]),
+        holes({"qa:Q-R-004": {"reason": "x"}, "qa:Q-R-005": {"reason": "x"}, "issue:#5": {"reason": "x"}}))), 1,
+        ["holes: qa:Q-R-004: 落ちた・回していないテスト", "holes: qa:Q-R-005: 落ちた・回していないテスト", "holes: issue:#5: 落ちた・回していないテスト"], ["書いた:"]),
+    "通る: テストのないケースは理由で残せる（陽性対照）": (edit(many(NO_F13, holes({"case:F1-3": {"reason": "期待が未定"}}))), 0, [DONE], []),
+    "通る: . で始まる場所の組の下は探す": (edit(many(NO_F13, put(".hidden/t/test_h.py", "# F1-3\n"), put(".hidden/t/.cache/x.py", "# S-009\n"),
+                                               lambda p: p["judgments"]["suites"].append({"name": "隠し", "command": "pytest .hidden/t", "paths": [".hidden/t/"], "result": "pass"}))), 0,
+                                       [DONE, "| F1-3 | spec/order.md:9 | 0 | 1 | 確かめた |"], []),
     "違反: 振り分け漏れ": (edit(qa_del("Q-R-002")), 1, ["qa: 仕様に引かれていない決定 Q-R-002（稼働率は）を振り分けていない"], ["書いた:"]),
     "違反: 引かれた決定を振り分ける": (edit(qa_set("Q-R-001", {"class": "振る舞い"})), 1, ["qa: Q-R-001 は仕様に引かれていない決定に無い"], ["書いた:"]),
     "違反: 決まりの外の class": (edit(qa_set("Q-R-002", {"class": "性能"})), 1, ["qa: Q-R-002: class が 振る舞い・範囲の外・非機能・基盤 のどれでもない"], ["書いた:"]),
@@ -291,8 +322,15 @@ def run_one(plugins: Path, work: Path, build) -> tuple[int, str, bool, list[str]
     return proc.returncode, text, untouched, written
 
 
+def absent(word: str, text: str) -> bool:
+    """`guide:` で始まる語は方向づけの文書（guide.md）だけに当てる——確認表は内部の番号を出してよい。"""
+    if word.startswith("guide:"):
+        return word[len("guide:"):] not in (text.split("\n==== guide.md\n", 1)[1] if "\n==== guide.md\n" in text else "")
+    return word not in text
+
+
 def as_expected(case: tuple, result: tuple) -> bool:
-    return result[0] == case[1] and all(w in result[1] for w in case[2]) and not any(w in result[1] for w in case[3]) and result[2]
+    return result[0] == case[1] and all(w in result[1] for w in case[2]) and all(absent(w, result[1]) for w in case[3]) and result[2]
 
 
 # (名前, 壊す前, 壊した後, 殺す試料)
@@ -314,7 +352,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("振る舞いを穴にしない", "        if (qa_judged.get(number) or {}).get(\"class\") == BEHAVIOR:\n", "        if False:\n", "穴: 振る舞いに振り分けた決定"),
     ("範囲の外も穴にする", "        if (qa_judged.get(number) or {}).get(\"class\") == BEHAVIOR:\n", "        if True:\n", "完了: 開いた穴が無い（陽性対照）"),
     ("暫定反映を穴にしない", "        holes[f\"qa:{number}\"] = f\"Q&A {number}（{question}）: 暫定反映のまま", "        {}[f\"qa:{number}\"] = f\"Q&A {number}（{question}）: 暫定反映のまま", "穴: 暫定反映と確認中（共有と内部）"),
-    ("内部の表の確認中を見ない", "    for rel, internal in ((SHARED_QA, False), (INTERNAL_QA, True)):\n", "    for rel, internal in ((SHARED_QA, False),):\n", "穴: 暫定反映と確認中（共有と内部）"),
+    ("内部の表の確認中を見ない", ", (scaffold.versions.INTERNAL_QA_PATH, True)):\n", ",):\n", "穴: 暫定反映と確認中（共有と内部）"),
     ("visual が無くても通す", "        problems.append(f\"{what}: 無いか、配列でも {{\\\"none\\\": \\\"<理由>\\\"}} でもない\")\n", "        pass\n", "違反: visual が無い"),
     ("none の理由を見ない", "        if not one_line(value[\"none\"]):\n", "        if False:\n", "違反: none の理由が空"),
     ("違い（そのまま）の理由を求めない", "    elif result in VISUAL_NEEDS_REASON and not one_line(item.get(\"reason\")):\n", "    elif False:\n", "違反: 理由の無い違い（そのまま）"),
@@ -322,7 +360,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("違い（直す）を穴にしない", "            if item.get(\"result\") == DIFF_FIX:\n", "            if False:\n", "穴: 違い（直す）と定義に無い異常"),
     ("定義に無い異常を穴にしない", "            if item.get(\"defined\") is False:\n", "            if False:\n", "穴: 違い（直す）と定義に無い異常"),
     ("落ちた組を穴にしない", "        if suite[\"result\"] == FAIL:\n", "        if False:\n", "穴: 全部落ちた"),
-    ("印の無い Issue も数える", "        if str(item.get(\"body\") or \"\").lstrip(\"\\ufeff\").startswith(HANDOFF_MARK):\n", "        if True:\n", "穴: 開いている spec-loop の Issue だけ"),
+    ("印の無い Issue も数える", "        if str(item.get(\"body\") or \"\").lstrip(\"\\ufeff\").startswith(prefix):\n", "        if True:\n", "穴: 開いている spec-loop の Issue だけ"),
     ("閉じた Issue も数える", "        if str(item.get(\"state\", \"OPEN\")).upper() != \"OPEN\":\n", "        if False:\n", "穴: 開いている spec-loop の Issue だけ"),
     ("開いた穴が残っても 0", "        return 3\n", "        return 0\n", "穴: テストが無い"),
     ("理由つきの穴も開いた穴に数える", "    open_holes = [k for k in holes if \"reason\" not in (marks.get(k) or {})]\n", "    open_holes = list(holes)\n", "holes: 理由つきの穴は開いた穴でない"),
@@ -340,7 +378,25 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("下書きと書かない", "        out += [f\"状態: 下書き", "        out += [f\"状態: 実装の完了", "穴: テストが無い"),
     ("範囲の外の段階を書かない", "    out += [OUT_OF_STAGE, \"\", \"## 1.", "    out += [\"\", \"## 1.", "完了: 開いた穴が無い（陽性対照）"),
     ("既知の制約の節を書かない", "    out += [\"\", \"## 3. 既知の制約\", \"\"]\n", "", "完了: 開いた穴が無い（陽性対照）"),
-    ("内部の Q&A の番号を出す", "        if \"reason\" in mark and not internal_text(text):\n", "        if \"reason\" in mark:\n", "holes: 内部の Q&A の番号を方向づけの文書に出さない"),
+    ("自由記述の内部の番号を置き換えない", "        return facts.internal.sub(INTERNAL_REDACTED, value.strip())\n", "        return value.strip()\n", "方向づけ: 内部の Q&A の番号をどの欄から来ても出さない"),
+    ("excluded の理由を置き換えない", "{t(reason) if reason else '理由なし'}", "{reason or '理由なし'}", "方向づけ: 内部の Q&A の番号をどの欄から来ても出さない"),
+    ("ケースの番号も置き換える", "        shown_text = text if key.startswith((\"case:\", \"screen:\")) else t(text)\n", "        shown_text = t(text)\n", "方向づけ: D- の形の仕様のケースの番号は置き換えない"),
+    ("文書全体を置き換える", "    return \"\\n\".join(out) + \"\\n\"\n\n\ndef in_suite", "    return t(\"\\n\".join(out)) + \"\\n\"\n\n\ndef in_suite", "方向づけ: D- の形の仕様のケースの番号は置き換えない"),
+    ("paths を repo からの相対に揃えない", "\"paths\": [(repo / p).resolve().relative_to(root).as_posix() for p in s[\"paths\"]]", "\"paths\": s[\"paths\"]", "方向づけ: ./ つきの paths でも確かめた範囲に数える"),
+    ("結果が無いを理由で残せる", "            if outcome != \"テストが無い\":\n                fixed_only.add(f\"case:{number}\")\n", "            if outcome == \"落ちた\":\n                fixed_only.add(f\"case:{number}\")\n", "違反: 回していないテストを理由で残す"),
+    ("中間表現の cases の形を見ない", "isinstance(f, dict) and not isinstance(f.get(\"cases\") or [], list) for f in features)", "False for f in features)", "判定しない: 中間表現の cases が配列でない"),
+    ("中間表現の excluded の形を見ない", " or not isinstance(excluded, list) or any(", " or any(", "判定しない: 中間表現の excluded が配列でない"),
+    ("印の版まで比べる", "    return marker[:marker.rindex(\" v\") + 2]\n", "    return marker\n", "穴: 前の版の印の spec-loop の Issue も数える"),
+    ("暫定の判別を読み込まない", "                if qa.is_provisional(row):", "                if row.get(\"状態\") == \"暫定\":", "穴: 暫定反映と確認中（共有と内部）"),
+    ("内部の番号の印つきの形を見ない", "qa.INTERNAL_NUMBER.pattern", "r\"D-[0-9]{3,}\"", "方向づけ: 内部の Q&A の番号をどの欄から来ても出さない"),
+    ("落ちた組を理由で残せる", "            fixed_only.add(f\"suite:{suite['name']}\")\n", "", "違反: 落ちた組を理由で残す"),
+    ("落ちたケースを理由で残せる", "            if outcome != \"テストが無い\":\n                fixed_only.add(f\"case:{number}\")\n", "", "違反: 落ちたケースを理由で残す"),
+    ("落ちた画面を理由で残せる", "            if outcome != \"テストが無い\":\n                fixed_only.add(f\"screen:{ident}\")\n", "", "違反: 落ちたケースを理由で残す"),
+    ("暫定反映を理由で残せる", "        fixed_only.add(f\"qa:{number}\")\n    for number, question in facts.open_rows:", "    for number, question in facts.open_rows:", "違反: 暫定反映・確認中・開いている Issue を理由で残す"),
+    ("開いている Issue を理由で残せる", "        fixed_only.add(f\"issue:#{issue['number']}\")\n", "", "違反: 暫定反映・確認中・開いている Issue を理由で残す"),
+    ("理由で残せない穴を見ない", "        elif \"reason\" in item and key in fixed_only:\n", "        elif False:\n", "違反: 落ちた組を理由で残す"),
+    ("テストのないケースも理由で残せない", "            if outcome != \"テストが無い\":\n                fixed_only.add(f\"case:{number}\")\n", "            fixed_only.add(f\"case:{number}\")\n", "通る: テストのないケースは理由で残せる（陽性対照）"),
+    (". で始まる組の下を探さない", "for part in p.relative_to(target).parts))", "for part in p.relative_to(repo).parts))", "通る: . で始まる場所の組の下は探す"),
     ("印の無いディレクトリに書く", "    if out.is_dir() and any(out.iterdir()) and not (out / MARKER).is_file():\n", "    if False:\n", "書かない: 印の無い空でないディレクトリ"),
     ("印を書かない", "    (out / MARKER).write_text(", "    (out / 'marker').write_text(", "完了: 開いた穴が無い（陽性対照）"),
     ("違反でも書く", "        holes, marks = check_judgments(data, facts, suites, issues)\n",
@@ -350,8 +406,8 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("無いパスの組を通す", "            elif not target.exists():\n", "            elif False:\n", "判定しない: 無いパスの組"),
     ("spec-loop に __pycache__ を書く", "    sys.dont_write_bytecode = True  # spec-loop のディレクトリに __pycache__ を書かない\n", "", "完了: 開いた穴が無い（陽性対照）"),
     ("正本に書く（読むだけの陽性対照）", "        rendered = merged(scaffold, canon)\n", "        rendered = merged(scaffold, canon)\n        (canon / 'written.out').write_text('x')\n", "完了: 開いた穴が無い（陽性対照）"),
-    ("scan が振る舞いの候補を全部穴に出す", "    holes = holes_of(facts, [], {}, None, None, None)\n",
-     "    holes = holes_of(facts, [], {n: {\"class\": BEHAVIOR} for n in facts.unreferenced}, None, None, None)\n", "scan: 振り分ける決定と穴の候補を出す"),
+    ("scan が振る舞いの候補を全部穴に出す", "    holes, _ = holes_of(facts, [], {}, None, None, None)\n",
+     "    holes, _ = holes_of(facts, [], {n: {\"class\": BEHAVIOR} for n in facts.unreferenced}, None, None, None)\n", "scan: 振り分ける決定と穴の候補を出す"),
     ("--canon を見ない", "    canon = (args.canon or args.repo).resolve()\n", "    canon = args.repo.resolve()\n", "正本を別に渡す（--canon）"),
 ]
 
@@ -392,7 +448,8 @@ def main() -> int:
         for name in ("holes: Issue にした穴はチェックリストの行で出る", "holes: 同じ Issue にした穴は 1 行", "holes: チェックリストの題に # と依存の語を残さない"):
             result = run_one(plugins, root / "pi", CASES[name][0])
             items = parent_issue_accepts(result[1])
-            check(f"チェックリストの行を 1 件読む: {name}", len(items) == 1 and items[0]["deps"] == [], repr(items))
+            want = 2 if name == "holes: 同じ Issue にした穴は 1 行" else 1
+            check(f"チェックリストの行を Issue ごとに 1 件読む: {name}", len(items) == want and all(i["deps"] == [] for i in items), repr(items))
         raw = "- [ ] #88 Issue #5（#12 に依存する 機能）: 開いている spec-loop の Issue\n"
         try:
             parent_issue_accepts(raw)
