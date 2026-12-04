@@ -1099,6 +1099,9 @@ VIEWER_CASES: list[tuple[str, dict, object, list[str], int, str, str]] = [
      None, [], 1, "I-003 出す利用者: 利用者 管理者 を指すが requirements/roles.csv が無い", ""),
     # 陰性対照: 正しい出す利用者は、種類が決まらなくても違反にしない（未決定の種類だけが残る）
     ("viewer-good-kind-undecided", viewers_kind("未定（Q-R-002）", "管理者"), None, [], 3, "未決定 1 件", "出す利用者"),
+    # 種類が空・語彙の外でも、正しい出す利用者は違反にしない（A2 の残りの 2 つの形。/code-review 2 パス目）
+    ("viewer-good-kind-empty", viewers_kind("", "管理者"), None, [], 3, "必須の欄が空: requirements/screens/data/screen-items.csv I-003 種類", "出す利用者"),
+    ("viewer-good-kind-unknown", viewers_kind("テキスト", "管理者"), None, [], 1, "I-003 種類: 種類 'テキスト'", "出す利用者"),
     ("viewer-role-undecided-kind-undecided", with_files(viewers_kind("未定（Q-R-002）", "経理"), **{ROLES: "操作,管理者,未定（Q-R-002）\n受注の登録,可,可\n"}), None, [], 3,
      "I-003 出す利用者: 利用者 経理 が requirements/roles.csv の見出しのロールに無いかもしれない", "違反:"),
     # 外部の profile が同じ名前の列を足す——種類が決まらない行にも当てない
