@@ -1434,6 +1434,10 @@ class Checker:
                 self.report.violations.append(f"{where} 並び順: {order!r} は正の整数でない")
             kind = row.get("種類")
             if not self.one_of(f"{where} 種類", kind, ITEM_KINDS, "種類"):
+                # 出す利用者は種類に依らない（#1848）——種類が未決定・空・語彙の外の行にも当てる。
+                # 決まった行は下の位置のまま呼ぶ（報告の並びを変えない）
+                if not self.viewer_taken:
+                    self.check_viewers(where, row)
                 continue
             if kind != BUTTON and row.get("中身") == "":
                 self.report.empty.append(f"{where} 中身")
