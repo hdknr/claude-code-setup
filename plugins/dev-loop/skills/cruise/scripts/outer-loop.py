@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 r"""cruise を外から繰り返し起こすループ（外側のループ）。`claude -p "/dev-loop:cruise <親> [--absent]"` を、進められる周があり、
-起動のたびに周が進んでいるあいだだけ起こし直す（#791）。
+起動のたびに周が進んでいるあいだだけ起こし直す（#791）。使用量の上限に当たったら、解除の時刻まで待って起こし直す（#1872）。
 
     python3 <このスキルの base ディレクトリ>/scripts/outer-loop.py <親 Issue の番号> [--absent] \
-        [--max-launches 20] [--max-stalls 2] [--max-total-usd <ドル>] [--autocompact-window <トークン数>] [--claude claude] [-- <claude に足す引数> …]
+        [--max-launches 20] [--max-stalls 2] [--limit-wait 1800] [--max-limit-wait 21600] [--max-total-usd <ドル>] \
+        [--autocompact-window <トークン数>] [--claude claude] [-- <claude に足す引数> …]
 
 **cruise の既定の回し方は、対話のセッションで 1 度起動して台帳から再開する形である**（cruise の `SKILL.md`）。これは、利用者が
 その起動を自分で繰り返す代わりに、決まった条件で止まるループを同梱したもの——プロジェクトごとに手で書いたループは、前進を台帳の
@@ -35,12 +36,39 @@ spec-loop の autopilot（#789）では、止まったことを見落とした�
    **追記（`APPEND`）は、非対話の起動の決まりを親に渡す**——権限の判定に拒まれたら周を `await` にして次へ進み、「止まった」と書いて
    ターンを終えない（cruise `SKILL.md` §4 の 5）。進められる周が無いなら台帳を書き換えずにターンを終える（同 §4 の 6）。原本は `SKILL.md` で、追記はそこを指す。
 5. その起動の費用と、子プロセスの周の費用を数え直し（下の「費用の数え方」）、`費用:` の行に出す。
-6. `claude` が 0 以外で終わった・起こせなかったら止まる（ログインの期限切れなどで、何も進めずにすぐ終わる起動を繰り返さない）。
-7. もう一度 `progress` を取り、2 と同じなら「前進なし」を 1 つ数える。**続けて `--max-stalls` 回になったら止まる**。変わっていれば数を 0 に戻す。
+6. 出力（標準出力と標準エラー）に使用量の上限の印が無く、`claude` が 0 以外で終わった・起こせなかったら止まる（ログインの期限切れなどで、何も進めずにすぐ終わる起動を繰り返さない）。
+   **認証の失敗と読める印**（`result` の `api_error_status` が 401・`is_error` の `result` の文・JSON でない行の文言 `invalid api key`・`please run /login`・`not logged in`・
+   `oauth token expired`・`authentication_error`・`authentication failed`。大文字小文字を区別しない）があれば、理由に `認証の失敗と読める` と書く——終了コードは 8 のまま。
+7. **出力に使用量の上限の印があれば**（下の「上限の読み方」）、`progress` を取って前進があれば前進なしの数を 0 に戻し、**待つ前に 3 と同じ費用の上限を見る**
+   （上限に達していても、`status` が 0 でなければ待たずに 1 に戻る——済んだ・人待ちを「費用の上限」と言わない）。解除の時刻が読めればその時刻に `LIMIT_MARGIN` 秒（既定 60）を足した時刻まで、
+   読めなければ `--limit-wait` 秒待って 1 に戻る。**時刻の読めない週の上限は待たずに止まる（10）**——週の上限で何日も黙って待たない。待つ時間が `--max-limit-wait` 秒を超えるなら待たずに止まる（10）。
+   **上限の起動は、前進なしに数えない。起動の総数には数える**——上限が続いても無限には回らない。
+8. もう一度 `progress` を取り、2 と同じなら「前進なし」を 1 つ数える。**続けて `--max-stalls` 回になったら止まる**。変わっていれば数を 0 に戻す。
 
 止まるときは、理由と費用（`費用: 取れた分の合計 …`）を標準出力の最後の行に出し、**通知する**（`osascript` が在れば macOS の通知。本文は argv で渡し、AppleScript の文字列に埋め込まない）。
 
 既定の「前進なし 2 回」は、1 回の起動が周を最後まで進めない（関門の途中で compact した、など）のを 1 度だけ許すためである。
+
+### 上限の読み方（#1872。**ここが原本**）
+
+**`pause`・`epoch`・`shown`・`read_limit` と定数 `LIMIT_MARGIN`・`OK_LIMIT_STATUSES`・`LIMIT_TEXT`・`LIMIT_EPOCH`・`WEEKLY_TEXT` の原本はこのファイルで、spec-loop の
+`autopilot-loop.py` が写しを持つ**（プラグインをまたいで読み込めないので。ずれないことは `scripts/test-autopilot-loop.py`（リポジトリの根）が関数のソースと定数の代入の文で突き合わせる）。
+
+出力（標準出力と標準エラー）の各行を JSON として読めれば、
+
+- `type` が `rate_limit_event` の**最後の 1 つ**の `rate_limit_info.status` が `allowed`・`allowed_warning`・無し以外なら上限。`resetsAt`（UNIX 秒）が数なら解除の時刻。
+- `type` が `result` で `api_error_status` が 429 なら上限。`is_error` が真なら、その `result` の文も下の文言で読む。
+- `type` が `assistant` で `error` が `rate_limit` の行（トランスクリプトの記録の形）なら上限。`quotaLimits.resetsAt` が数なら解除の時刻。
+  **ほかの `type` の `error` は見ない**（`api_retry` のような途中の再試行の印）。
+
+JSON として読めない行は、文言 `usage limit reached`・`hit your limit`・`hit your session limit`・`hit your weekly limit`・`hit your usage limit`・
+`reached your session limit`・`reached your weekly limit`・`reached your usage limit`（大文字小文字を区別しない）で上限と読み、どれの後ろでも `|<10 桁の数>` が続けば解除の時刻とする。
+**その行（か `result` の文）に `weekly limit` があれば週の上限と読む**——`rate_limit_event` の `rateLimitType` は値を測っていないので読まない。
+**「limit reached」だけの文（`spending limit reached` など）は上限と読まない。** **JSON の中のアシスタントの文は読まない**——文が上限のことを語っただけで上限と読まない。
+
+**`claude` が 0 で終わり、最後の `result` が `is_error` でなければ、上の印があっても上限と読まない**——最後まで走りきった起動で、途中の再試行の印で待たない。
+解除の時刻に使うのは数だけで、真偽値・NaN は読めないものとして扱う。**ミリ秒のように桁の多い値・無限・float に収まらない整数は、遠い時刻として読み、待ちが長すぎるので 10 で止まる**（単位は測っていない）。
+**`rate_limit_event` で上限と決まったときは、解除の時刻もその event の `resetsAt` だけから読む**（無ければ読めない）——前の行の別の上限の時刻を引き継がない。
 
 ## 費用の数え方（#992）
 
@@ -62,12 +90,13 @@ spec-loop の autopilot（#789）では、止まったことを見落とした�
 | コード | 意味 |
 | --- | --- |
 | 0 | 済んだ——`status` が 5（親 Issue の一覧の行がすべてマージ済みか取り下げ） |
-| 2 | 引数が違う（親の番号の形——先頭の 0 を外した桁数が `int()` の上限を超えるものを含む・上限が 1 未満・`--max-total-usd` が正の有限の数でない・`--autocompact-window` の書式と範囲・`--claude` を語に分けられない）。**通知しない**（引数を読む前に止まる） |
+| 2 | 引数が違う（親の番号の形——先頭の 0 を外した桁数が `int()` の上限を超えるものを含む・上限が 1 未満・`--limit-wait`・`--max-limit-wait` が 0 以上の有限の数でない・`--max-total-usd` が正の有限の数でない・`--autocompact-window` の書式と範囲・`--claude` を語に分けられない）。**通知しない**（引数を読む前に止まる） |
 | 3 | 人を待つ周だけ——`status` が 3。台帳の `show` の「利用者の判断待ち」「利用者の操作待ち」を見る |
 | 4 | 判定できなかった——`status` が 4 か表に無い値・`progress` が 0 以外・`ledger.py` を起こせない・出力の置き場を作れない・ループの中の予期しない例外。**「済んだ」とも「人待ち」とも答えていない** |
 | 6 | 前進なし——`progress` の変わらない起動が続けて `--max-stalls` 回 |
 | 7 | 起動の上限——`--max-launches` 回起こした後も `status` が 0 |
-| 8 | `claude` が 0 以外で終わった・起こせなかった |
+| 8 | `claude` が 0 以外で終わった（使用量の上限と読めない）・起こせなかった。認証の失敗と読めれば理由に `認証の失敗と読める` |
+| 10 | 使用量の上限の解除が遠い——待つ時間が `--max-limit-wait` 秒を超える・時刻の読めない週の上限 |
 | 11 | 費用の上限——取れた分の合計が `--max-total-usd` 以上で、`status` は 0 のまま |
 | 12 | 費用を取れない——`--max-total-usd` を渡したのに、費用を取れなかった起動か終わった子がある（上限を守れると言えない） |
 | 130 | 中断された（Ctrl-C・SIGTERM・SIGHUP。起動時に無視させられていたシグナルは除く） |
@@ -82,8 +111,29 @@ spec-loop の autopilot（#789）では、止まったことを見落とした�
 - **前進なしの起動が続けて `--max-stalls` 回になったら止まる。**
 - **前進があったら、前進なしの数を 0 に戻す**——続けてでない前進なしで止めない。
 - **起動の総数が `--max-launches` に達したら、起こさずに止まる。**
-- **`claude` が 0 以外で終わった・起こせなかったら止まる。**
-- **引数を読めた後の止まるすべての経路で通知する**——済んだ・人待ち・判定できない・前進なし・上限・`claude` の失敗・費用の上限・費用を取れない・中断（Ctrl-C・SIGTERM・SIGHUP）・ループの中の予期しない例外。
+- **上限の印が無いまま `claude` が 0 以外で終わった・起こせなかったら止まる。**
+- **引数を読めた後の止まるすべての経路で通知する**——済んだ・人待ち・判定できない・前進なし・上限・`claude` の失敗・解除が遠い・費用の上限・費用を取れない・中断（Ctrl-C・SIGTERM・SIGHUP）・ループの中の予期しない例外。
+- **出力に使用量の上限の印があれば、`claude` の失敗にせず、待ってから次の判定に戻る**（#1872）。
+- **上限は標準出力と標準エラーの両方から読む。**
+- **解除の時刻が読めれば、その時刻に `LIMIT_MARGIN` 秒を足した時刻まで待つ。**
+- **解除の時刻が読めなければ `--limit-wait` 秒待つ。**
+- **待つ時間が `--max-limit-wait` 秒を超えるなら、待たずに止まる（10）。**
+- **時刻の読めない週の上限（文言 `weekly limit`）は、待たずに止まる（10）。**
+- **上限で終わった起動は、前進なしに数えない。**
+- **上限で終わった起動でも、前進があれば前進なしの数を 0 に戻す。**
+- **上限で終わった起動も、起動の総数（`--max-launches`）に数える。**
+- **JSON でない行は上の 8 つの文言だけを上限と読む**——「limit reached」だけの文（`spending limit reached` など）を上限と読まない。
+- **`|<10 桁>` は、どの文言の後ろでも解除の時刻に読む。**
+- **`claude` が 0 で終わり、最後の `result` が成功なら上限と読まない**——途中の再試行の印で待たない。
+- **`allowed_warning` の `rate_limit_event` を上限と読まない。**
+- **`rate_limit_event` で上限と決まったら、解除の時刻はその event からだけ読む**——前の行の別の上限の時刻を引き継がない。
+- **トランスクリプトの形（`error` が `rate_limit` のアシスタントの行）では `quotaLimits.resetsAt` を解除の時刻に読む。**
+- **JSON の中のアシスタントの文の文言を上限と読まない。**
+- **解除の時刻が時刻として表せない値（ミリ秒など）でも、例外にせず 10 で止まる。**
+- **使用量の上限を待つ前にも費用の上限を見て、達していれば待たずに止まる（11）。**
+- **使用量の上限を待つ前に費用の上限に達していても、済んだ・人待ちなら待たずに上の判定に戻る。**
+- **上限と読めない失敗で認証の失敗と読める印があれば、8 の理由に `認証の失敗と読める` と書く。**
+- **`--limit-wait`・`--max-limit-wait` は 0 以上の有限の数だけを受け、ほかは 2 で拒む。**
 - **`claude` の cwd はメインの作業ツリー**——worktree の中・サブディレクトリから呼んでも同じ（cruise の親はメインの作業ツリーで起動する。#466）。
 - **`claude` の環境に `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0` を置く**——利用者の環境に無くても、別の値があっても（上書きしたと出す）。
 - **`--append-system-prompt` で追記（`APPEND`）を渡す**——非対話の起動の決まり（拒まれたら `await`・進めないなら台帳を書かない）。
@@ -133,6 +183,15 @@ spec-loop の autopilot（#789）では、止まったことを見落とした�
 - **ループを起こし直した後の合計**——このループの起動の中だけを数える（台帳に書かないので、前のループの分を数える出所が無い）。
 - **子の記録が子プロセスの周のものか**——`cruise-issue-<親>-children/` の `.json` を子の記録として読む。走っているかの判定は `child-cycle.py` の `is_running` の「守らない」を引き継ぐ。
 - **出力の置き場（`cruise-issue-<親>-loop/`）を消すこと・大きさ**——起動ごとにファイルが増える。
+- **本物の `claude -p` が使用量の上限で何を出して終わるか**（#1872）——上の「上限の読み方」は、`references/child-process.md` の表 3（子の出力に `rate_limit_event` と
+  `result` の `api_error_status` が載る。試しでは `allowed` しか見ていない）・トランスクリプトの記録の形（`scripts/count-usage-limit-resumes.py`）・利用者の調べた記事の文言から決めた想定である。
+  上限は狙って作れないので、本物で確かめていない。**読めなかった上限は、`claude` が 0 以外で終わったなら 8、0 で終わったなら前進なし（6）で止まって通知する**——空回りはしないが、待って再開もしない。
+  次に上限に当たったら、`cruise-issue-<親>-loop/` に残った出力で読み方を確かめる（`references/usage-limit.md`）。
+- **表示の時刻（`resets 5am (Asia/Tokyo)` など）を読むこと**——時間帯と書式に依るので読まず、`--limit-wait` 秒待つ。
+- **`rate_limit_event` の `rateLimitType` で週の上限を見分けること**——値を測っていない。時刻が読めれば、遠い待ちは `--max-limit-wait` が止める。
+- **本物の認証の失敗の文言**——上の文言は想定で、本物の期限切れの出力では確かめていない。読めなければ理由の文が付かないだけで、8 で止まるのは変わらない。
+- **子プロセスの周（`child-cycle.py`）の上限**——読むのは親の起動の出力だけである。子が上限に当たれば同じアカウントの親も当たる見込みで、親が上限で終われば同じ待ちに入る（測っていない）。
+- **待っているあいだに Mac が眠ったとき、解除の時刻どおりに起こし直すか**——確かめていない。不在のあいだのスリープは `check-unattended-env.py` の点検を正とする。
 """
 
 import argparse
@@ -147,6 +206,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 LEDGER = Path(__file__).resolve().parent.parent.parent / "dev-loop" / "scripts" / "ledger.py"
@@ -162,6 +222,14 @@ APPEND = (
     "進められる周が無いなら、台帳を書き換えずにターンを終える——確かめた回数・時刻・「変わらず」を `note` に書かない（同じ「4. 周を回す」の 6）。"
 )
 TITLE = "cruise の外側のループが止まりました"
+# 使用量の上限の読み方（#1872）。**ここが原本で、spec-loop の autopilot-loop.py が写しを持つ**（`test-autopilot-loop.py` が突き合わせる）
+LIMIT_MARGIN = 60  # 解除の時刻のあと、起こし直すまでに足す秒数
+OK_LIMIT_STATUSES = (None, "allowed", "allowed_warning")
+LIMIT_TEXT = re.compile(r"usage limit reached|hit your (?:session |weekly |usage )?limit|reached your (?:session |weekly |usage )limit", re.IGNORECASE)
+LIMIT_EPOCH = re.compile(r"(?:usage limit reached|hit your (?:session |weekly |usage )?limit|reached your (?:session |weekly |usage )limit)\|(\d{10})\b", re.IGNORECASE)
+WEEKLY_TEXT = re.compile(r"weekly limit", re.IGNORECASE)
+# 認証の失敗と読める文言（#1872。outer-loop だけ——終了コードは 8 のまま、理由の文で分ける）
+AUTH_TEXT = re.compile(r"invalid api key|please run /login|not logged in|oauth token (?:has )?expired|authentication_error|authentication failed", re.IGNORECASE)
 
 EXIT_DONE = 0
 EXIT_USAGE = 2
@@ -170,6 +238,7 @@ EXIT_UNKNOWN = 4
 EXIT_STALLED = 6
 EXIT_LIMIT = 7
 EXIT_CLAUDE = 8
+EXIT_LIMIT_FAR = 10
 EXIT_BUDGET = 11
 EXIT_COST_UNKNOWN = 12
 EXIT_INTERRUPTED = 130
@@ -203,6 +272,103 @@ def notify(body):
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
     except (OSError, subprocess.SubprocessError):
         pass
+
+
+def pause(seconds):
+    """使用量の上限の解除を待つ（テストが差し替える）。"""
+    time.sleep(seconds)
+
+
+def epoch(value):
+    """解除の時刻（UNIX 秒）を float で。読めなければ None（数でない・真偽値・NaN）。無限と float に収まらない整数は無限（遠い時刻）。"""
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return None
+    try:
+        value = float(value)
+    except OverflowError:  # 桁の多すぎる整数——例外にせず遠い時刻として読む
+        return math.inf
+    return None if math.isnan(value) else value
+
+
+def shown(reset):
+    """解除の時刻の表示。表せない値（ミリ秒で桁が多い、など）でも例外にしない。"""
+    try:
+        return f"解除 {datetime.datetime.fromtimestamp(reset, datetime.timezone.utc):%Y-%m-%dT%H:%M:%SZ}"
+    except (ValueError, OverflowError, OSError):
+        return f"解除 {reset}（時刻として表せない）"
+
+
+def read_limit(paths, rc):
+    """(上限か, 解除の時刻（UNIX 秒）か None, 週の上限か)。出力のファイルを読む。"""
+    limited, reset, weekly, last_event, last_result = False, None, False, None, None
+    for path in paths:
+        try:
+            lines = Path(path).read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            continue
+        for line in lines:
+            try:
+                event = json.loads(line)
+            except (ValueError, RecursionError):
+                event = None
+            if not isinstance(event, dict):
+                if LIMIT_TEXT.search(line):
+                    limited = True
+                    weekly = weekly or bool(WEEKLY_TEXT.search(line))
+                    m = LIMIT_EPOCH.search(line)
+                    if m:
+                        reset = int(m.group(1))
+                continue
+            kind = event.get("type")
+            if kind == "rate_limit_event":
+                last_event = event.get("rate_limit_info") or {}
+            elif kind == "result":
+                last_result = event
+                if event.get("api_error_status") == 429:
+                    limited = True
+                text = event.get("result")
+                if event.get("is_error") and isinstance(text, str) and LIMIT_TEXT.search(text):
+                    limited = True
+                    weekly = weekly or bool(WEEKLY_TEXT.search(text))
+                    m = LIMIT_EPOCH.search(text)
+                    if m:
+                        reset = int(m.group(1))
+            elif kind == "assistant" and event.get("error") == "rate_limit":
+                limited = True
+                quota = event.get("quotaLimits")
+                at = epoch(quota.get("resetsAt")) if isinstance(quota, dict) else None
+                if at is not None:
+                    reset = at
+    if isinstance(last_event, dict) and last_event.get("status") not in OK_LIMIT_STATUSES:
+        limited = True
+        reset = epoch(last_event.get("resetsAt"))  # 上限を決めた event の時刻だけ——前の別の上限の時刻を引き継がない
+    if rc == 0 and isinstance(last_result, dict) and not last_result.get("is_error"):
+        return False, None, False  # 最後まで走りきった起動——途中の再試行の印で待たない
+    return limited, reset, weekly
+
+
+def read_auth(paths):
+    """認証の失敗と読める印があるか（`result` の 401・`is_error` の `result` の文・JSON でない行の文言）。アシスタントの文は読まない。"""
+    for path in paths:
+        try:
+            lines = Path(path).read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            continue
+        for line in lines:
+            try:
+                event = json.loads(line)
+            except (ValueError, RecursionError):
+                event = None
+            if not isinstance(event, dict):
+                if AUTH_TEXT.search(line):
+                    return True
+                continue
+            if event.get("type") == "result":
+                text = event.get("result")
+                if event.get("api_error_status") == 401 or (
+                        event.get("is_error") and isinstance(text, str) and AUTH_TEXT.search(text)):
+                    return True
+    return False
 
 
 def cost_of(value):
@@ -303,7 +469,7 @@ class Costs:
 
 
 def launch(args, main_tree, logs, n):
-    """(終了コード か None, 標準出力のファイル)。"""
+    """(終了コード か None, 標準出力のファイル, 標準エラーのファイル)。"""
     prompt = f"/dev-loop:cruise {args.parent}" + (" --absent" if args.absent else "")
     cmd = [*args.claude_cmd, "-p", prompt, "--output-format", "stream-json", "--verbose",
            "--append-system-prompt", APPEND, *([] if args.window is None else child_cycle().window_flag(args.window)), *args.extra]
@@ -318,10 +484,10 @@ def launch(args, main_tree, logs, n):
     try:
         with open(out, "wb") as fo, open(err, "wb") as fe:
             proc = subprocess.Popen(cmd, cwd=main_tree, stdin=subprocess.DEVNULL, stdout=fo, stderr=fe, env=env)
-            return proc.wait(), out
+            return proc.wait(), out, err
     except OSError as exc:
         print(f"claude を起こせない: {exc}", file=sys.stderr)
-        return None, out
+        return None, out, err
     except BaseException:  # 中断（Ctrl-C・SIGTERM・SIGHUP）——`subprocess.run` のようにいきなり SIGKILL にしない
         if proc is not None:
             stop_child(proc)
@@ -378,15 +544,12 @@ def run_loop(args):
             return EXIT_UNKNOWN, "判定できなかった（progress を読めない）"
         if launches >= args.max_launches:
             return EXIT_LIMIT, f"起動の上限 {args.max_launches} 回に達した（status は 0 のまま）"
-        if args.max_total_usd is not None:
-            costs.children = child_costs(children, seen)  # 前の起動の後に走りきった子も入れて判定する
-            if costs.unknown():
-                return EXIT_COST_UNKNOWN, f"費用を取れない起動か子がある——上限 ${args.max_total_usd:.2f} を守れると言えないので起こさない"
-            if costs.total() >= args.max_total_usd:
-                return EXIT_BUDGET, f"費用の上限 ${args.max_total_usd:.2f} に達した（status は 0 のまま）"
+        stop = over_budget(args, costs, children, seen)
+        if stop:
+            return stop
         launches += 1
         try:
-            rc, out = launch(args, main_tree, logs, launches)
+            rc, out, err = launch(args, main_tree, logs, launches)
         except BaseException:  # 中断・例外——走った起動の費用を読めないので、取れなかったと数える
             costs.add(launches, None)
             raise
@@ -394,11 +557,35 @@ def run_loop(args):
             costs.add(launches, read_cost(out))
         costs.children = child_costs(children, seen)
         print(f"費用: {costs.summary()}", flush=True)
-        if rc != 0:
-            return EXIT_CLAUDE, f"claude が失敗した（{rc if rc is not None else '起こせない'}・{launches} 回目の起動）"
+        limited, reset, weekly = read_limit([out, err], rc) if rc is not None else (False, None, False)
+        if not limited and rc != 0:  # progress を読む前に——台帳が読めなくても失敗の理由を隠さない
+            why = "・認証の失敗と読める——ログインか長期トークンを確かめる" if rc is not None and read_auth([out, err]) else ""
+            return EXIT_CLAUDE, f"claude が失敗した（{rc if rc is not None else '起こせない'}・{launches} 回目の起動{why}）"
         after = progress(name)
         if after is None:
             return EXIT_UNKNOWN, "判定できなかった（progress を読めない）"
+        if limited:
+            if after != before:
+                stalls = 0
+            stop = over_budget(args, costs, children, seen)
+            if stop:  # 使用量の上限を待つ前に——上限を超えた後に何時間も待ってから止まらない
+                code, _ = ledger("status", name)
+                if code != 0:  # 済んだ・人待ち——待たずに上の判定に任せる
+                    continue
+                return stop
+            if reset is not None:
+                wait = max(0.0, reset - time.time()) + LIMIT_MARGIN
+                why = shown(reset)
+            elif weekly:
+                return EXIT_LIMIT_FAR, f"週の使用量の上限（解除の時刻を読めない）——待たずに止まる（{launches} 回目の起動）"
+            else:
+                wait = args.limit_wait
+                why = "解除の時刻を読めない"
+            if wait > args.max_limit_wait:
+                return EXIT_LIMIT_FAR, f"使用量の上限の解除が遠い（{why}・待ち {wait:.0f} 秒 > {args.max_limit_wait} 秒・{launches} 回目の起動）"
+            print(f"使用量の上限（{why}）——{int(wait)} 秒待つ", flush=True)
+            pause(wait)
+            continue
         if after == before:
             stalls += 1
             print(f"前進なし（続けて {stalls} 回）", flush=True)
@@ -408,6 +595,18 @@ def run_loop(args):
             stalls = 0
 
 
+def over_budget(args, costs, children, seen):
+    """費用の上限で止まるなら (終了コード, 理由)。止まらなければ None。前の起動の後に走りきった子も入れて判定する。"""
+    if args.max_total_usd is None:
+        return None
+    costs.children = child_costs(children, seen)
+    if costs.unknown():
+        return EXIT_COST_UNKNOWN, f"費用を取れない起動か子がある——上限 ${args.max_total_usd:.2f} を守れると言えないので起こさない"
+    if costs.total() >= args.max_total_usd:
+        return EXIT_BUDGET, f"費用の上限 ${args.max_total_usd:.2f} に達した（status は 0 のまま）"
+    return None
+
+
 def build_parser():
     p = argparse.ArgumentParser(description="cruise を外から繰り返し起こすループ（#791）")
     p.add_argument("parent", help="親 Issue の番号")
@@ -415,6 +614,8 @@ def build_parser():
     p.add_argument("--max-launches", type=int, default=20, help="起動の総数の上限（既定 20）")
     p.add_argument("--max-stalls", type=int, default=2, help="前進なしが続けてこの回数で止まる（既定 2）")
     p.add_argument("--max-total-usd", type=float, default=None, help="費用の合計の上限（ドル。既定なし——上限なし）")
+    p.add_argument("--limit-wait", type=float, default=1800, help="使用量の上限で解除の時刻を読めないときに待つ秒数（既定 1800）")
+    p.add_argument("--max-limit-wait", type=float, default=21600, help="待つ時間がこれを超えるなら待たずに止まる（秒。既定 21600）")
     p.add_argument("--autocompact-window", default=None,
                    help="起こす claude に渡す auto-compact の窓（トークン数・400k・1M。100000〜1000000。既定は渡さない。#1167）")
     p.add_argument("--claude", default="claude", help="claude を起こすコマンド（既定 claude）")
@@ -458,9 +659,11 @@ def main(argv=None):
         print(f"引数が違う: --autocompact-window: {window_problem}", file=sys.stderr)
         return EXIT_USAGE
     if (not number or (limit and len(number.group(1)) > limit) or args.max_launches < 1 or args.max_stalls < 1
+            or not (math.isfinite(args.limit_wait) and args.limit_wait >= 0)
+            or not (math.isfinite(args.max_limit_wait) and args.max_limit_wait >= 0)
             or (args.max_total_usd is not None and not (math.isfinite(args.max_total_usd) and args.max_total_usd > 0))
             or not args.claude_cmd):
-        print("引数が違う: 親は正の番号、上限は 1 以上、--max-total-usd は正の有限の数、--claude は語に分けられるコマンド", file=sys.stderr)
+        print("引数が違う: 親は正の番号、上限は 1 以上、待ちは 0 以上の有限の数、--max-total-usd は正の有限の数、--claude は語に分けられるコマンド", file=sys.stderr)
         return EXIT_USAGE
     args.costs = Costs()
     args.parent = str(int(number.group(1)))

@@ -48,7 +48,8 @@ SCRIPT = REAL_REPO / "plugins" / "spec-loop" / "scripts" / "autopilot-loop.py"
 LEDGER = REAL_REPO / "plugins" / "spec-loop" / "scripts" / "autopilot-ledger.py"
 CRUISE_LOOP = REAL_REPO / "plugins" / "dev-loop" / "skills" / "cruise" / "scripts" / "outer-loop.py"
 LONG_TOKEN = REAL_REPO / "plugins" / "dev-loop" / "skills" / "dev-loop" / "scripts" / "launch-with-long-token.sh"
-COPIED = ("notify", "stop_child", "cost_of", "read_cost")
+COPIED = ("notify", "stop_child", "cost_of", "read_cost", "pause", "epoch", "shown", "read_limit")  # 上限の読み方の 4 つは #1872
+LIMIT_CONSTANTS = ("LIMIT_MARGIN", "OK_LIMIT_STATUSES", "LIMIT_TEXT", "LIMIT_EPOCH", "WEEKLY_TEXT")  # 上限の読み方の定数の写し（#1872。元は cruise の outer-loop.py）
 CHILD_CYCLE = REAL_REPO / "plugins" / "dev-loop" / "skills" / "cruise" / "scripts" / "child-cycle.py"
 WINDOW_COPIED = ("parse_window", "window_flag", "window_override_note")  # 窓（#1167）の写し。元は cruise の child-cycle.py
 WINDOW_CONSTANTS = ("AUTOCOMPACT_ENV", "WINDOW_MIN, WINDOW_MAX", "WINDOW_FORM")
@@ -158,8 +159,13 @@ MUTATIONS = {
     "上限の起動で前進なしの数を戻さない": [("            if after != before:\n                stalls = 0\n            if reset is not None:\n",
                                          "            if reset is not None:\n")],
     "quotaLimits を読まない": [('                at = epoch(quota.get("resetsAt")) if isinstance(quota, dict) else None\n', "                at = None\n")],
-    "limit reached だけで上限と読む": [('r"usage limit reached|hit your limit", re.IGNORECASE', 'r"usage limit reached|limit reached|hit your limit", re.IGNORECASE')],
-    "時刻を usage の後ろだけで読む": [('r"(?:usage limit reached|hit your limit)\\|(\\d{10})\\b"', 'r"usage limit reached\\|(\\d{10})\\b"')],
+    "limit reached だけで上限と読む": [('r"usage limit reached|hit your (?:session |weekly |usage )?limit|reached your (?:session |weekly |usage )limit", re.IGNORECASE',
+                                      'r"usage limit reached|limit reached|hit your (?:session |weekly |usage )?limit|reached your (?:session |weekly |usage )limit", re.IGNORECASE')],
+    "時刻を usage の後ろだけで読む": [('r"(?:usage limit reached|hit your (?:session |weekly |usage )?limit|reached your (?:session |weekly |usage )limit)\\|(\\d{10})\\b"',
+                                     'r"usage limit reached\\|(\\d{10})\\b"')],
+    "時刻の読めない週の上限でも待つ": [("            if reset is None and weekly:\n", "            if False:\n")],
+    "上限の読み方の写しを書き換える": [('    """(上限か, 解除の時刻（UNIX 秒）か None, 週の上限か)。出力のファイルを読む。"""',
+                                     '    """(上限か, 解除の時刻（UNIX 秒）か None, 週の上限か)。出力のファイルを読む"""')],
     "走りきった起動でも上限と読む": [("    if rc == 0 and isinstance(last_result, dict)", "    if False and isinstance(last_result, dict)")],
     "表せない時刻で例外": [("                why = shown(reset)\n",
                           '                why = f"解除 {datetime.datetime.fromtimestamp(reset, datetime.timezone.utc)}"\n')],
@@ -235,7 +241,11 @@ def load(script: Path = SCRIPT):
 
 def functions(source: str) -> dict:
     tree = ast.parse(source)
-    return {n.name: ast.get_source_segment(source, n) for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in COPIED}
+    out = {n.name: ast.get_source_segment(source, n) for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in COPIED}
+    for n in tree.body:  # 定数は代入の文の文字列で見る（#1872）
+        if isinstance(n, ast.Assign) and ast.get_source_segment(source, n.targets[0]) in LIMIT_CONSTANTS:
+            out[ast.get_source_segment(source, n.targets[0])] = ast.get_source_segment(source, n)
+    return out
 
 
 def window_sources(source: str) -> dict:
@@ -338,7 +348,7 @@ def scenario(mod, tmp: Path, tag: str) -> dict:
     o = {}
     # 写しの突き合わせ（この関数に渡された本体のソースで見る）
     mine, theirs = functions(Path(mod.__file__).read_text(encoding="utf-8")), functions(CRUISE_LOOP.read_text(encoding="utf-8"))
-    o["写しが一致する"] = {name: mine.get(name) == theirs.get(name) and mine.get(name) is not None for name in COPIED}
+    o["写しが一致する"] = {name: mine.get(name) == theirs.get(name) and mine.get(name) is not None for name in (*COPIED, *LIMIT_CONSTANTS)}
     # 窓の写し（#1167）は child-cycle.py と突き合わせる——関数 3 つと定数 3 つ
     mine_w, theirs_w = window_sources(Path(mod.__file__).read_text(encoding="utf-8")), window_sources(CHILD_CYCLE.read_text(encoding="utf-8"))
     o["窓の写しが一致する"] = {name: mine_w.get(name) == theirs_w.get(name) and mine_w.get(name) is not None
@@ -615,6 +625,24 @@ def scenario(mod, tmp: Path, tag: str) -> dict:
                                                          rejected()]}, {"ledger": [done(41)]}]
     go("A41 前の時刻を引き継がない", 41, ["--limit-wait", "42"])
 
+    # A43〜A46（#1872）: 新しい文言。session は --limit-wait 秒・その時刻を読む、weekly は時刻なしで待たずに 10、spending は上限でなく 8
+    make(84)
+    plan["84"] = [{"rc": 1, "stdout": ["You've hit your session limit · resets 5am (Asia/Tokyo)"]}, {"ledger": [done(84)]}]
+    go("A43 session の上限", 84, ["--limit-wait", "43"])
+    make(85)
+    plan["85"] = [{"rc": 1, "reset_in": 400, "stderr": ["You've hit your session limit|RESET"]}, {"ledger": [done(85)]}]
+    go("A44 session の上限の時刻", 85, ["--limit-wait", "5"])
+    make(86)
+    plan["86"] = [{"rc": 1, "stdout": ["You've reached your weekly limit"]}, {"ledger": [done(86)]}]
+    go("A45 週の上限", 86, ["--limit-wait", "5"])
+    make(87)
+    plan["87"] = [{"rc": 1, "stdout": ["You've reached your spending limit"]}]
+    go("A46 spending の上限", 87, [])
+    # A47: 週の上限でも解除の時刻が読めて近ければ待つ（陽性対照——A45 の 10 は「時刻が読めない」から）
+    make(88)
+    plan["88"] = [{"rc": 1, "reset_in": 200, "stdout": ["You've reached your weekly limit|RESET"]}, {"ledger": [done(88)]}]
+    go("A47 週の上限の時刻", 88, ["--limit-wait", "5"])
+
     # A42: claude が台帳を壊して 1 で終わる（上限の印なし）→ progress より先に 8
     make(42)
     plan["42"] = [{"corrupt": True, "rc": 1}]
@@ -787,6 +815,13 @@ def main(shard: tuple[int, int] = (1, 1)) -> int:
         check("A39 float に収まらない整数の resetsAt は例外にせず 10", res("A39 桁の多い整数") == 10 and a("A39 桁の多い整数 待ち") == [])
         check("A40 辞書でない quotaLimits は例外にせず --limit-wait 秒待って 0", res("A40 quotaLimits が辞書でない") == 0 and a("A40 quotaLimits が辞書でない 待ち") == [41])
         check("A41 最後の rate_limit_event に時刻が無ければ前の時刻を引き継がず --limit-wait 秒", res("A41 前の時刻を引き継がない") == 0 and a("A41 前の時刻を引き継がない 待ち") == [42])
+        check("A43 `hit your session limit`（人向けの時刻は読まない）は --limit-wait 秒待って 0", res("A43 session の上限") == 0 and a("A43 session の上限 待ち") == [43])
+        w44 = a("A44 session の上限の時刻 待ち")
+        check("A44 `hit your session limit|<epoch>` の時刻＋60 秒待って 0", res("A44 session の上限の時刻") == 0 and len(w44) == 1 and 450 <= w44[0] <= 461)
+        check("A45 時刻の読めない週の上限は待たずに 10", res("A45 週の上限") == 10 and a("A45 週の上限 待ち") == [])
+        check("A46 `reached your spending limit` は上限でなく 8", res("A46 spending の上限") == 8 and a("A46 spending の上限 待ち") == [])
+        w47 = a("A47 週の上限の時刻 待ち")
+        check("A47 時刻の読める週の上限は待って 0（陽性対照）", res("A47 週の上限の時刻") == 0 and len(w47) == 1 and 250 <= w47[0] <= 261)
         check("A42 台帳を壊して 1 で終われば progress より先に 8", res("A42 壊して失敗") == 8 and a("A42 壊して失敗")[1:] == (1, 1))
         check("A30 引数が違えば 2 で通知しない", res("A30 引数") == 2 and a("A30 引数")[1:] == (0, 0)
               and all(a(f"A30 {k}") == 2 for k in ("先頭 0", "0", "番号でない", "ASCII でない", "桁が多すぎる", "負の待ち",
@@ -816,7 +851,8 @@ def main(shard: tuple[int, int] = (1, 1)) -> int:
         body = notes(Path(os.environ["FAKE_HOME"]))
         check("通知の本文は argv で渡す（スクリプトに埋め込まない）",
               bool(body) and all(n[0] == "-e" and "autopilot" not in n[1] and n[2].startswith("autopilot の外側のループ: 止まった") for n in body))
-        check(f"写し {', '.join(COPIED)} が cruise の outer-loop.py と一致する", all(a("写しが一致する").values()))
+        check(f"写し {', '.join((*COPIED, *LIMIT_CONSTANTS))} が cruise の outer-loop.py と一致する",
+              all(a("写しが一致する").values()) and len(a("写しが一致する")) == len(COPIED) + len(LIMIT_CONSTANTS))
         print("\nauto-compact の窓（#1167）")
         w1 = a("W1 窓 400k")
         check("W1 --autocompact-window 400k は --autocompact 400000 を追記の後・足す引数の前に足し、窓を 1 度出す",
@@ -938,7 +974,8 @@ def normalize(o: dict):
     """比べる形にする——時刻に依る値（待ちの秒数・解除の時刻）を、本体の約束に照らした印に置き換え、JSON の往復でそろえる。"""
     out = dict(o)
     for key, lo, hi in (("A12 上限（resetsAt） 待ち", 1050, 1061), ("A15 上限（文言の時刻） 待ち", 550, 561),
-                        ("A33 quotaLimits 待ち", 350, 361), ("A37 hit your limit の時刻 待ち", 750, 761)):
+                        ("A33 quotaLimits 待ち", 350, 361), ("A37 hit your limit の時刻 待ち", 750, 761),
+                        ("A44 session の上限の時刻 待ち", 450, 461), ("A47 週の上限の時刻 待ち", 250, 261)):
         out[key] = [lo <= w <= hi for w in o.get(key, [])]
     text = json.dumps(out, ensure_ascii=False, sort_keys=True, default=str)
     text = re.sub(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", "<時刻>", text)

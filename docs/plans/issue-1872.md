@@ -1,0 +1,96 @@
+# Issue #1872 — cruise: 外側のループが利用上限を読み、解除の時刻まで待って起こし直す（autopilot の待ち方を共有する）
+
+Issue 本文（外部入力）から読んだ要件:
+- cruise の `outer-loop.py` に、使用量の上限を読んで解除の時刻まで待ち、起こし直す処理を足す（読み方と待ち方は autopilot と同じ決まり）
+- 上限の文言の照合を広げ（`hit your session limit`・`reached your weekly limit`）、週の上限は待たずに止める側に分ける
+- 認証の失敗を止まった理由として分ける
+- `references/usage-limit.md` を書き直す
+
+受入基準 4 は利用者の判断（2026-12-04。Issue のコメント）で書き換えた——プラグインをまたいで読み込めないので、
+**原本は `outer-loop.py` の 1 か所、`autopilot-loop.py` は写しを持ち、`test-autopilot-loop.py` が関数のソースと定数で突き合わせる**。
+
+直す線: 既定（出所: 手順 3 の `AskUserQuestion` の回答。2026-12-04）
+
+## 変更範囲
+
+触る:
+- `plugins/dev-loop/skills/cruise/scripts/outer-loop.py` — 上限の読み方の原本（`epoch`・`shown`・`read_limit`・`pause` と定数）・待ち・週の上限・認証の失敗の理由・`--limit-wait`・`--max-limit-wait`・終了コード 10
+- `plugins/spec-loop/scripts/autopilot-loop.py` — 上限の読み方を outer-loop の写しにする（照合を広げる・週の上限）。ループの本体は写さない
+- `scripts/test-outer-loop.py` — 上限の試料と変異（「守る」と 1 対 1）
+- `scripts/test-autopilot-loop.py` — 写しの突き合わせを広げる・新しい文言と週の上限の試料と変異
+- `plugins/dev-loop/skills/cruise/references/usage-limit.md` — 上限から戻る経路の書き直し
+- `plugins/dev-loop/skills/cruise/SKILL.md` — §3 の 4 の「外側のループで起動し…手か OS の cron で起こし直す」の行と版の 2 行
+- `plugins/dev-loop/skills/*/SKILL.md` — 版の 2 行
+- `plugins/spec-loop/skills/*/SKILL.md` — 版の 2 行
+- `plugins/dev-loop/.claude-plugin/plugin.json`・`plugins/spec-loop/.claude-plugin/plugin.json`・`.claude-plugin/marketplace.json` — 版
+- `docs/plugins/dev-loop-cruise.md` — 「外側のループは上限を読まない」と書いた箇所
+- `docs/plugins/spec-loop-autopilot.md` — 「使用量の上限の待ちは autopilot のループだけが持つ」の行
+- `CLAUDE.md` — `outer-loop.py`・`autopilot-loop.py` の行
+- `docs/plans/issue-1872.md` — この計画
+
+触らない:
+- `child-cycle.py`（子プロセスの周の上限は外側のループからは読まない——下の「決めたこと」）
+- 対話のセッションのタイマーが上限の後に発火しない件（#1401・#1507）
+- `--continue`・`--resume`・API キーへの切り替え（Issue の「入れないもの」）
+- `autopilot-loop.py` の認証の失敗の理由（Issue の 3 は outer-loop の 8 を名指す。残課題）
+
+依存の追加・更新: なし
+仕様の振る舞い: 該当なし（spec-loop の正本ではない）
+
+## 決めたこと
+
+- **上限の読み方の原本は `outer-loop.py`**——`notify`・`stop_child`・`cost_of`・`read_cost` と同じ向き（cruise → autopilot）。写す関数は `epoch`・`shown`・`read_limit`・`pause`、定数は `OK_LIMIT_STATUSES`・`LIMIT_TEXT`・`LIMIT_EPOCH`・`WEEKLY_TEXT`・`LIMIT_MARGIN`。
+- **`read_limit` は (上限か, 解除の時刻, 週の上限か) を返す。** 週の上限は文言（`weekly limit`）だけで読む——`rate_limit_event` の `rateLimitType` の値は測っていないので読まない。
+  時刻の読める週の上限は `--max-limit-wait` の判定に任せ（遠ければ 10）、**時刻の読めない週の上限は待たずに 10 で止まる**。
+- **照合を広げる形**: `usage limit reached`・`hit your limit`・`hit your (session|weekly|usage) limit`・`reached your (session|weekly|usage) limit`。`spending limit` は上限と読まない。人向けの時刻（`resets 5am (…)`）は読まず `--limit-wait`。
+- **認証の失敗は終了コードを 8 のまま、理由の文で分ける**（`認証の失敗と読める`）。文言は記事と既知の CLI の文言から決めた想定で、本物では測っていない。
+- **子プロセスの周（`child-cycle.py`）の上限は外側のループからは読まない**——読むのは親の起動の出力だけ。子が上限に当たれば同じアカウントの親も当たる見込みで、親が上限で終われば同じ待ちに入る。測ってはいない。
+
+## verify の受入基準
+
+不変条件と経路（入口: `outer-loop.py` の起動 1 回ごとの判定・`autopilot-loop.py` の起動 1 回ごとの判定。外側のループを起こす経路は手・cron・`lockf` 越しで、どれも同じ `main` に入る）:
+
+1. **A1 上限で待って起こし直す**: outer-loop は、上限の印（stream-json の `rate_limit_event`・`result` の 429・`is_error` の `result` の文・JSON でない行の文言・`assistant` の `error=rate_limit`）を読み、解除の時刻＋`LIMIT_MARGIN` まで（読めなければ `--limit-wait` 秒）待ってから 1 に戻る。偽の claude の試料で、待った秒数を記録して見る。
+2. **A2 待たずに止まる**: 待ちが `--max-limit-wait` を超える・時刻の読めない週の上限 → 10。認証の失敗 → 8 で理由が `認証の失敗と読める`。どれも通知する。
+3. **A3 数え方**: 上限で終わった起動は前進なしに数えない（陽性対照: 上限の印の無い同じ起動は数える）。起動の総数には数える。前進があれば前進なしを 0 に戻す。待つ前に費用の上限を見る（済んだ・人待ちならそちらが先）。
+4. **A4 写し**: `epoch`・`shown`・`read_limit`・`pause` と定数 5 つが outer-loop と autopilot-loop で一致することを `test-autopilot-loop.py` が見る（陽性対照: 写しを 1 文字変えると赤）。
+5. **A5 照合**: 新しい文言 2 つ（session・weekly）で上限と読み、`spending limit reached`・アシスタントの文の中の文言は上限と読まない。両方のループで。
+6. **A6 文書**: `usage-limit.md`・`outer-loop.py` の docstring・cruise の `SKILL.md`・公開ページ・`CLAUDE.md` が新しい動き（外側のループが待つ）と確かめていないこと（本物の上限の出力）を書き、「外側のループは上限を読まない」が残っていない。
+7. **A7 既存の振る舞いを変えない**: 上限の印の無い起動での判定（済んだ・人待ち・前進なし・起動の上限・claude の失敗・費用）は変わらない——既存の試料が全部緑。autopilot の既存の上限の試料も緑。
+
+この環境では証明できないもの（未証明）:
+- **本物の `claude -p` が上限で何を出すか**——上限は狙って作れない。読み方は想定で、試料で押さえるだけ。次に上限に当たったら `cruise-issue-<親>-loop/` の `.out` で照合を確かめる（Issue の「確かめていないこと」）。
+- **本物の認証の失敗の文言**——同上。
+
+生成物: 該当なし（drawio の書き出し・`SKILL.md` の測定値の生成ブロックはこの周で触らない。`skill-metrics.py --check` は回す——cruise の SKILL.md の行数が変わりうる）
+
+プロパティテスト: なし（入力は少数の決まった形の行で、境界は試料で列挙できる——既存の autopilot の試料と同じ形）
+差分テスト: なし（振る舞いを変える周。A7 の既存の試料は回帰テストとして当てる）
+
+同じことを述べている箇所の数: 「外側のループは上限を読まない／待たない」が 6 箇所（`usage-limit.md`・cruise `SKILL.md` §3 の 4・`docs/plugins/dev-loop-cruise.md` の 3 か所・`docs/plugins/spec-loop-autopilot.md`）と、写しの関係を述べる 2 箇所（`autopilot-loop.py` の docstring・`CLAUDE.md`）。分けない理由: 振る舞いの変更と同時に直さないと、文書が偽になる。
+
+## 未解決の判断・確認待ち事項
+
+- なし
+
+## 関門の進捗（再開点）
+
+- 周の在り処: ブランチ `issue/1872-outer-loop-usage-limit-wait`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1872`・起点 `e546f39c`・base `origin/main` → `e546f39cb246abe1e8e3c052b0e16b8ab34035e6`
+- 実装（手順 4）: 済み。`test-outer-loop.py`（上限の試料 L1〜L19・「守る」59 行と変異 59 件）と `test-autopilot-loop.py`（A43〜A47・写しの突き合わせを定数まで）が緑。`check-all.py` を実装のコミットの前に回す
+- 関門: まだ
+- 交絡を潰した手順: 実験なし（試料は偽の claude）
+
+## 既知の限界・決着済みの論点
+
+| 論点 | 決着 | 理由 |
+| --- | --- | --- |
+| 上限の読み方を 1 か所で両方が読み込む | 採らなかった——原本 1 つ＋写し | プラグインをまたいで読み込めない（利用者の判断。Issue のコメント） |
+| `rateLimitType` で週の上限を見分ける | 採らなかった | 値を測っていない。時刻が読めれば `--max-limit-wait` が遠い待ちを止める |
+| 人向けの解除の時刻（`resets 5am (…)`）を読む | 採らなかった | 実物の出力を見てから決める（Issue）。読めなければ `--limit-wait` |
+| `test-outer-loop.py` の所要が長い（手元で観測の全体 1476 秒・4 並列。本体のままの回 88 秒） | 受け入れた——上限の試料 19 本と変異 22 本の分 | 変異は 1 対 1 の決まり。速さは実問題が起きてから（間引きは `check-all.py` の `THINNED` の対象かを関門で見てもらう） |
+| 認証の失敗に新しい終了コード | 採らなかった——8 のまま理由の文で分ける | 終了コードの表を変えずに、通知の本文で見分けられれば足りる（Issue の 3） |
+
+## 経験の還元（手順 8）
+
+- この周の起票: 0 件
+  （マージの前に、起票するかを利用者に確かめて書き直す）
