@@ -23,11 +23,16 @@
 3. **MkDocs のフック**——`write-screens.py mkdocs` で登録した正本のフックを偽の `File` で呼び、サイトのモックに見ている利用者が載り、節 `3. レイアウト` の `種類` の後ろに列が出る
    （`test-screen-spec-pages.py` の足場を読み込む）。
 4. **本体の定数が `references/mock.md` の「見ている利用者（#1813）」と一致する**（崩すと不一致になる陽性対照つき）。
-5. **変異**——本体を 1 箇所ずつ壊し、名指しした試料が期待どおりでなくなる（壊す箇所が本体にちょうど 1 回現れることを先に確かめる）。
+5. **見本のデータの列**（#1847）——一覧 `I-010` を見せたまま、その列 `I-012`（顧客名）と NFD の名前の列 `I-016` を `担当者` だけにし、見本の一覧（`<docs>/screen-spec/samples/I-010.csv`）に
+   同じ名前の列を置くと、`閲覧者` に外す見本の列が埋め込まれ、外す JS が見ている利用者の描き方の直後に載る。隠した列の名前に前後の空白があっても外し、1 列目（行の名前）が隠れる一覧では行ごとの見本を埋め込んだまま 1 列目を外す列に挙げる。
+   同じ名前の見える列でも、汎用の描き方が一覧に描かない（まとまりに空白）・見本の描き方がその見出しで描かない（名前に空白）・別の画面の一覧の列なら外す。
+   一覧そのものを隠す・同じ名前の見える列がある（NFD の名前でも）・一覧と同じ名前のまとまりの一覧の列でない項目を隠す・見本に同じ名前の列が無い案件は、外す列も JS も無い。
+6. **変異**——本体を 1 箇所ずつ壊し、名指しした試料が期待どおりでなくなる（壊す箇所が本体にちょうど 1 回現れることを先に確かめる）。
 
 **手元で回す部分**（`--browser`）は、`test-build-mock.py` と同じヘッドレスの Chrome と `node` で、ネットワークを切ってモックを `file://` で開き、
 選ばない（既定）ときは全部が出ること・`?viewer=閲覧者` で開くと隠す項目が画面に無く、分岐の欄に `閲覧者` の遷移だけが出ること・`?viewer=担当者`・一覧に無い値・
-`?view=app&viewer=閲覧者`・画面だけで開くリンクが同じ利用者を持つこと・選びを変えると問い合わせを変えて開き直すことを見る。本体を壊したモックで NG になる陽性対照も回す。
+`?view=app&viewer=閲覧者`・画面だけで開くリンクが同じ利用者を持つこと・選びを変えると問い合わせを変えて開き直すこと、
+見本のデータの一覧で `閲覧者` に隠した列の見出しと値が出ず（選ばない・`担当者`・一覧に無い値では出る）、1 列目が隠れる一覧の行を押しても行き先に行の名前と行ごとの見本が出ないこと（#1847）を見る。本体を壊したモックで NG になる陽性対照も回す。
 道具が無ければ 3 で終わる（回せなかったことを緑にしない）。
 
 **このテストは実環境を触らない。** 試料はすべて一時ディレクトリに書き、`HOME` を一時ディレクトリにし、`CLAUDE_CONFIG_DIR`・`SCREEN_SPEC_SPEC_LOOP`・`SPEC_PROFILE_CLONE` を外す。
@@ -42,6 +47,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import unicodedata
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -72,6 +78,14 @@ VALUES = {"I-010": " 担当者 ", "I-032": "閲覧者", "I-030": "未定（Q-R-0
 EXPECTED_ITEMS = {"担当者": ["I-032"], VIEWER: ["I-010", "I-011", "I-012", "I-013"]}
 EXPECTED_TRANSITIONS = {VIEWER: ["T-001", "T-002", "T-003", "T-012"]}
 MARKS = ("var V = DATA.viewers;", 'id="viewer-picker"')
+SAMPLE_MARK = "var drop = role ? (DATA.viewers.samples || {})[role] : null;"   # 外す見本の列の JS（#1847）
+SAMPLES = "docs/screen-spec/samples/"
+NFD_COLUMN = unicodedata.normalize("NFD", "がっこう")
+SAMPLE_VALUES = {"I-012": "担当者", "I-016": "担当者"}   # 一覧 I-010 は見せたまま、その列だけを 閲覧者 に隠す
+SAMPLE_LIST = "受注日,顧客名,がっこう,金額\n2026/11/01,丸山商店,秘密A,1000\n2026/11/02,川田商会,秘密B,2000\n"
+SAMPLE_NAMED = "顧客名,受注日,金額\n丸山商店,2026/11/01,1000\n川田商会,2026/11/02,2000\n"   # 1 列目（行の名前）が隠れる
+SAMPLE_BY_ROW = {"S-003--I-010--丸山商店.csv": "項目,値\nI-030,丸山の番号\n"}
+EXPECTED_SAMPLES = {VIEWER: {"I-010": ["顧客名", "がっこう"]}}
 ABSENT_MARKS = ('"viewers"', "DATA.viewers", "viewer-picker", "data-viewer")
 
 
@@ -86,12 +100,16 @@ def with_column(text: str, values: dict[str, str] | None = None) -> str:
     return out.getvalue()
 
 
-def project_files(column: bool = True, values: bool = True, denied: bool = True, roles: bool = True) -> dict[str, str]:
+def project_files(column: bool = True, values: bool = True, denied: bool = True, roles: bool = True,
+                  mapping: dict[str, str] | None = None, samples: dict[str, str] | None = None, extra_items: str = "") -> dict[str, str]:
     files = TB.base_files()
+    files[f"docs/v1/{DATA}screen-items.csv"] += extra_items
     if column:
         for version in ("v1", "v2"):
             key = f"docs/{version}/{DATA}screen-items.csv"
-            files[key] = with_column(files[key], VALUES if values else None)
+            files[key] = with_column(files[key], (mapping or VALUES) if values else None)
+    for name, body in (samples or {}).items():
+        files[SAMPLES + name] = body
     files[ROLES] = ROLES_DENIED if denied else ROLES_ALLOWED
     if not roles:
         files.pop(ROLES)
@@ -121,6 +139,8 @@ def good_problems(result: dict) -> list[str]:
     for mark in MARKS:
         if mark not in page:
             problems.append(f"見ている利用者の描き方・選びが載らない: {mark}")
+    if "samples" in viewers or SAMPLE_MARK in page:
+        problems.append("見本のデータの無い案件に、外す見本の列か JS がある")
     if MARKS[0] in page:
         at = page.index(MARKS[0])
         if not page.index('id="screen-spec-data"') < at < page.index("window.screenSpecRenderers = {};"):
@@ -158,6 +178,60 @@ def denied_only_problems(result: dict) -> list[str]:
         problems.append(f"不可の遷移だけを隠さない: {json.dumps(viewers.get('transitions'), ensure_ascii=False)}")
     if sorted_lists(viewers.get("items")) != {VIEWER: ["I-013"]}:
         problems.append(f"行ける遷移の無くなったボタンだけを隠さない: {json.dumps(viewers.get('items'), ensure_ascii=False)}")
+    return problems
+
+
+NFD_ITEM = (f"I-016,S-001,受注の一覧,4,{NFD_COLUMN},一覧の列,,,,,,,,Q-R-001\n"   # NFD の名前の一覧の列（見本の見出しは NFC にそろう）
+            "I-019,S-001,空の一覧,1,顧客名,一覧の列,,,,,,,,F-001\n")   # ほかの一覧の、同じ名前の見える列（I-010 の見本の列は外す）
+
+
+def sample_problems(result: dict) -> list[str]:
+    """見本の一覧の列のうち、隠した一覧の列と同じ名前の列を、ロールごとに外す（#1847）。外す JS は見ている利用者の描き方の直後。"""
+    if result["code"] != 0 or result["page"] is None:
+        return [f"exit={result['code']}: {result['out'][-500:]}"]
+    page = result["page"]
+    viewers = TB.embedded(page).get("viewers") or {}
+    problems = []
+    if viewers.get("samples") != EXPECTED_SAMPLES:
+        problems.append(f"埋め込んだ外す見本の列が期待と違う: {json.dumps(viewers.get('samples'), ensure_ascii=False)}")
+    if sorted_lists(viewers.get("items")) != {VIEWER: ["I-012", "I-013", "I-016"]}:
+        problems.append(f"埋め込んだ隠す項目が期待と違う: {json.dumps(viewers.get('items'), ensure_ascii=False)}")
+    if SAMPLE_MARK not in page:
+        problems.append("外す見本の列の JS が載らない")
+    elif not page.index(MARKS[0]) < page.index(SAMPLE_MARK) < page.index("window.screenSpecRenderers = {};"):
+        problems.append("外す見本の列の JS が、見ている利用者の描き方の直後（描き方の差し替えより前）にない")
+    if EXTERNAL.search(page):
+        problems.append(f"外を指す読み込みがある: {EXTERNAL.search(page).group(0)}")
+    if result["built"] != ["mock/v2/index.html"] or result["wrote_elsewhere"]:
+        problems.append(f"出力のほかを書いた: {result['built']}")
+    return problems
+
+
+def sample_lists_problems(result: dict, expected: dict, by_row: bool = False) -> list[str]:
+    """外す見本の列を、期待のとおりに埋め込む（#1847 の 1 パス目の指摘 1・6）。`by_row` なら行ごとの見本（S-003 の一覧 I-010）も埋め込まれている——1 列目を外す道（行ごとの見本を外す JS）が当たる前提。"""
+    if result["code"] != 0 or result["page"] is None:
+        return [f"exit={result['code']}: {result['out'][-500:]}"]
+    page = TB.embedded(result["page"])
+    got = (page.get("viewers") or {}).get("samples")
+    problems = [] if got == expected else [f"埋め込んだ外す見本の列が期待と違う: {json.dumps(got, ensure_ascii=False)}（期待 {json.dumps(expected, ensure_ascii=False)}）"]
+    if SAMPLE_MARK not in result["page"]:
+        problems.append("外す見本の列の JS が載らない")
+    if by_row and "I-010" not in (((page.get("samples") or {}).get("screens") or {}).get("S-003") or {}).get("byRow", {}):
+        problems.append("行ごとの見本が埋め込まれない（試料の前提が崩れた）")
+    return problems
+
+
+def sample_kept_problems(result: dict) -> list[str]:
+    """外す見本の列の無い案件——見ている利用者はあるが、`samples` も外す JS も無い（#1847）。"""
+    if result["code"] != 0 or result["page"] is None:
+        return [f"exit={result['code']}: {result['out'][-500:]}"]
+    page = result["page"]
+    viewers = TB.embedded(page).get("viewers") or {}
+    problems = [] if viewers else ["見ている利用者が埋め込まれない（試料の前提が崩れた）"]
+    if "samples" not in TB.embedded(page):
+        problems.append("見本のデータが埋め込まれない（試料の前提が崩れた）")
+    if "samples" in viewers or SAMPLE_MARK in page:
+        problems.append(f"外す見本の列の無い案件に、外す見本の列か JS がある: {json.dumps(viewers.get('samples'), ensure_ascii=False)}")
     return problems
 
 
@@ -213,6 +287,45 @@ def test_cases(world, script: Path | None = None, only: list[str] | None = None)
     if want("unreadable"):
         raw = {ROLES: ROLES_DENIED.encode("cp932")}
         results["unreadable"] = unreadable_problems(world.run(world.project("unreadable", project_files(column=False, denied=False), raw), script))
+    if want("samples"):
+        files = project_files(mapping=SAMPLE_VALUES, samples={"I-010.csv": SAMPLE_LIST}, extra_items=NFD_ITEM)
+        results["samples"] = sample_problems(world.run(world.project("samples", files), script))
+    if want("samples-spaces"):  # 隠した列の名前に前後の空白がある——検査は空白を外して読むので、見本の同じ名前の列を外す
+        spaced = "I-017,S-001,受注の一覧,5, 金額 ,一覧の列,,,,,,,,Q-R-001\n"
+        files = project_files(mapping={"I-017": "担当者"}, samples={"I-010.csv": SAMPLE_LIST}, extra_items=spaced)
+        results["samples-spaces"] = sample_lists_problems(world.run(world.project("samples-spaces", files), script), {VIEWER: {"I-010": ["金額"]}})
+    if want("samples-named"):  # 1 列目（行の名前）が隠れる一覧——行ごとの見本を埋め込み、外す列が 1 列目を指す
+        files = project_files(mapping={"I-012": "担当者"}, samples={"I-010.csv": SAMPLE_NAMED, **SAMPLE_BY_ROW})
+        results["samples-named"] = sample_lists_problems(world.run(world.project("samples-named", files), script), {VIEWER: {"I-010": ["顧客名"]}}, by_row=True)
+    for name, extra in (("samples-visible-group", "I-018,S-001,受注の一覧 ,5,顧客名,一覧の列,,,,,,,,Q-R-001\n"),   # 汎用の描き方は一覧に描かない（まとまりに空白）
+                        ("samples-visible-name", "I-018,S-001,受注の一覧,5, 顧客名 ,一覧の列,,,,,,,,Q-R-001\n"),    # 見本の描き方はその見出しで描かない（名前に空白）
+                        ("samples-other-screen", "I-090,S-003,一覧,2,受注の一覧,一覧,,,,,,,,F-001\n"
+                                                 "I-091,S-003,受注の一覧,1,顧客名,一覧の列,,,,,,,,F-001\n")):   # 別の画面の同じ名前の一覧の見える列
+        if want(name):  # 同じ名前の見える列が、見本の描き方がその見出しで描く列ではない——外す（#1847 の 2 パス目の指摘）
+            files = project_files(mapping={"I-012": "担当者"}, samples={"I-010.csv": SAMPLE_LIST}, extra_items=extra)
+            results[name] = sample_lists_problems(world.run(world.project(name, files), script), {VIEWER: {"I-010": ["顧客名"]}})
+    if want("samples-other-list"):  # 同じ画面のほかの一覧の、同じ名前の列を隠す——一覧 I-010 の列ではないので、見本の列は外さない
+        files = project_files(mapping={"I-012": "担当者", "I-092": "担当者"}, samples={"I-010.csv": SAMPLE_LIST},
+                              extra_items="I-092,S-001,空の一覧,2,金額,一覧の列,,,,,,,,F-001\n")
+        results["samples-other-list"] = sample_lists_problems(world.run(world.project("samples-other-list", files), script), {VIEWER: {"I-010": ["顧客名"]}})
+    if want("samples-list-hidden"):  # 一覧そのものを隠す——一覧ごと出ないので見本の列は外さない
+        files = project_files(samples={"I-010.csv": SAMPLE_LIST})
+        results["samples-list-hidden"] = sample_kept_problems(world.run(world.project("samples-list-hidden", files), script))
+    if want("samples-same-name"):  # 同じ一覧に同じ名前の見える列がある——見本はその見出しで描くので外さない
+        same = "I-018,S-001,受注の一覧,5,顧客名,一覧の列,,,,,,,,Q-R-001\n"
+        files = project_files(mapping={"I-012": "担当者"}, samples={"I-010.csv": SAMPLE_NAMED}, extra_items=same)
+        results["samples-same-name"] = sample_kept_problems(world.run(world.project("samples-same-name", files), script))
+    if want("samples-same-nfd"):  # 隠した列と見える列が同じ NFD の名前——見本の描き方は見える列の見出しで描くので外さない
+        same = f"I-018,S-001,受注の一覧,5,{NFD_COLUMN},一覧の列,,,,,,,,Q-R-001\n"
+        files = project_files(mapping={"I-016": "担当者"}, samples={"I-010.csv": SAMPLE_LIST}, extra_items=NFD_ITEM + same)
+        results["samples-same-nfd"] = sample_kept_problems(world.run(world.project("samples-same-nfd", files), script))
+    if want("samples-button"):  # 一覧と同じ名前のまとまりの、一覧の列でない項目（ボタン）を隠す——一覧の列ではないので見本の列は外さない
+        button = "I-018,S-001,受注の一覧,5,金額,ボタン,,,,,,,,F-002\n"
+        files = project_files(mapping={"I-018": "担当者"}, samples={"I-010.csv": SAMPLE_LIST}, extra_items=button)
+        results["samples-button"] = sample_kept_problems(world.run(world.project("samples-button", files), script))
+    if want("samples-other"):  # 見本に、隠した列と同じ名前の列が無い
+        files = project_files(mapping=SAMPLE_VALUES, samples={"I-010.csv": "受注日,金額\n2026/11/01,1000\n"}, extra_items=NFD_ITEM)
+        results["samples-other"] = sample_kept_problems(world.run(world.project("samples-other", files), script))
     if want("menu"):
         results["menu"] = menu_problems(load(script or SCREEN_SPEC / "scripts" / TARGET, f"bm_viewer_menu_{world.count}_{len(results)}"))
     return results
@@ -301,6 +414,21 @@ MUTATIONS = [
     ("メニューの照らし方で空白を外さない", 'trim = lambda item, key: (item.get(key) or "").strip()', 'trim = lambda item, key: item.get(key) or ""', "menu"),
     ("メニューにダイアログの項目も数える", 'if trim(item, "画面ID") in drawn\n', 'if True\n', "menu"),
     ("項目の行に列を埋め込まない", '"入力の形", "選択肢", "出す利用者"],', '"入力の形", "選択肢"],', "good"),
+    ("外す見本の列を埋め込まない", "            if columns:\n                hidden_samples[role] = columns", "            if False:\n                hidden_samples[role] = columns", "samples"),
+    ("外す見本の列の JS を載せない", '        viewer_script += f"<script>{VIEWER_SAMPLE_APP}</script>\\n"', '        viewer_script += ""', "samples"),
+    ("外す見本の列が無くても JS を載せる", '    if viewed and "samples" in data["viewers"]:', "    if viewed:", "good"),
+    ("一覧を隠しても見本の列を外す", "        if own is None or no in hidden:", "        if own is None:", "samples-list-hidden"),
+    ("同じ名前の見える列があっても外す", "        gone -= {nfc(", "        gone |= {nfc(", "samples-same-name"),
+    ("一覧の列の名前を NFC にそろえない", '        gone = {nfc(trimmed(item, "項目名"))', '        gone = {(trimmed(item, "項目名"))', "samples"),
+    ("隠した列の名前の空白を外さない", '        gone = {nfc(trimmed(item, "項目名"))', '        gone = {nfc(item.get("項目名") or "")', "samples-spaces"),
+    ("見える列の名前を NFC にそろえない", '        gone -= {nfc(item.get("項目名") or "")', '        gone -= {(item.get("項目名") or "")', "samples-same-nfd"),
+    ("一覧の列でない項目も数える", 'trimmed(item, "種類") == screens_check.LIST_COLUMN', 'True', "samples-button"),
+    ("ほかの一覧の列も数える", ' and trimmed(item, "まとまり") == trimmed(own, "項目名")}', '}', "samples-other-list"),
+    ("見える列にほかの一覧の列も数える", ' and item.get("まとまり") == own.get("項目名")}', '}', "samples"),
+    ("見える列も空白を外して絞る", ' item.get("まとまり") == own.get("項目名")}', ' trimmed(item, "まとまり") == trimmed(own, "項目名")}', "samples-visible-group"),
+    ("見える列の名前も空白を外す", '        gone -= {nfc(item.get("項目名") or "")', '        gone -= {nfc(trimmed(item, "項目名"))', "samples-visible-name"),
+    ("見える列を画面ID で絞らない", '                 and item.get("画面ID") == own.get("画面ID") and item.get("まとまり")', '                 and item.get("まとまり")', "samples-other-screen"),
+    ("外さない案件にも外す見本の列を埋め込む", "    if hidden_samples:  # 外す見本の列", "    if True:  # 外す見本の列", "samples-other"),
 ]
 CHECK_SCREENS_MUTATIONS = {"不可でない値も隠す"}  # 権限一覧の読み方は check-screens.py の role_matrix にある
 
@@ -431,6 +559,90 @@ def browser_rows(world, chrome: str, node: str, script: Path | None = None) -> t
     return rows, ""
 
 
+# 見本のデータの一覧（#1847）——S-001 の一覧 I-010 の見出しと見本の行の値を読み、1 行目を押して行き先（S-003）の見出しの行の名前と I-030 を読む
+SAMPLE_PROBE = r"""async function () {
+  const wait = () => new Promise((r) => setTimeout(r, 60));
+  const stage = document.getElementById('stage');
+  const app = document.getElementById('app');
+  location.hash = '#'; await wait(); location.hash = '#screen=S-001'; await wait(); await wait();
+  const wrap = stage.querySelector('[data-list="I-010"]');
+  const table = wrap ? wrap.querySelector('table') : null;
+  const out = { viewer: document.documentElement.getAttribute('data-viewer'), found: !!table };
+  if (!table) return out;
+  out.heads = Array.from(table.rows[0].cells).map((c) => c.textContent);
+  out.cells = Array.from(table.querySelectorAll('tr[data-sample="row"] td')).map((c) => c.textContent);
+  out.text = stage.textContent;
+  const first = table.querySelector('tr[data-sample="row"]');
+  if (first) { first.click(); await wait(); await wait(); }
+  out.current = app.getAttribute('data-current');
+  const picked = stage.querySelector('[data-role="sample-selected"]');
+  out.selected = picked ? picked.textContent : null;
+  const shown = stage.querySelector('[data-item="I-030"]');
+  out.I030 = shown ? shown.textContent : null;
+  return out;
+}"""
+
+
+def sample_browser_rows(world, chrome: str, node: str, script: Path | None = None) -> tuple[list[tuple[str, bool, str]] | None, str]:
+    """見本のデータの一覧で、見ている利用者に隠した列が出ないこと（#1847）。"""
+    tag = f"s{world.count}"
+    plain = world.project(f"{tag}-samples", project_files(mapping=SAMPLE_VALUES, samples={"I-010.csv": SAMPLE_LIST}, extra_items=NFD_ITEM))
+    named = world.project(f"{tag}-named", project_files(mapping={"I-012": "担当者"}, samples={"I-010.csv": SAMPLE_NAMED, **SAMPLE_BY_ROW}))
+    for repo in (plain, named):
+        got = world.run(repo, script)
+        if got["code"] != 0:
+            return None, f"モックを作れない: {got['out'][-300:]}"
+    path = lambda repo: str(repo / "build" / "mock" / "v2" / "index.html")
+    plan = world.tmp / f"{tag}-plan.json"
+    plan.write_text(json.dumps({"mocks": [{"name": "none", "path": path(plain)},
+                                          {"name": "viewer", "path": path(plain), "query": "?viewer=" + VIEWER},
+                                          {"name": "staff", "path": path(plain), "query": "?viewer=担当者"},
+                                          {"name": "unknown", "path": path(plain), "query": "?viewer=" + "存在しない利用者"},
+                                          {"name": "app", "path": path(plain), "query": "?view=app&viewer=" + VIEWER},
+                                          {"name": "named-none", "path": path(named)},
+                                          {"name": "named-viewer", "path": path(named), "query": "?viewer=" + VIEWER}],
+                                "probe": SAMPLE_PROBE}, ensure_ascii=False), encoding="utf-8")
+    probe = world.tmp / f"{tag}-probe.mjs"
+    probe.write_text(TS.PROBE, encoding="utf-8")
+    result = world.tmp / f"{tag}-result.json"
+    proc = subprocess.run([node, str(probe), chrome, str(plan), str(result)], capture_output=True, text=True, timeout=150)
+    if proc.returncode != 0 or not result.is_file():
+        return None, f"node が失敗した: {proc.returncode} {(proc.stdout + proc.stderr)[-300:]}"
+    out = json.loads(result.read_text(encoding="utf-8"))
+    if "error" in out:
+        return None, out["error"]
+    rows: list[tuple[str, bool, str]] = []
+
+    def row(what: str, ok: bool, detail: object = "") -> None:
+        rows.append((what, bool(ok), json.dumps(detail, ensure_ascii=False)[:300] if not isinstance(detail, str) else detail[:300]))
+
+    r = out["results"]
+    secret = ("丸山商店", "川田商会", "秘密A", "秘密B")
+    has_head = lambda p, name: any(name in unicodedata.normalize("NFC", h) for h in (p.get("heads") or []))   # 見える列の見出しは項目名のまま（NFD もある）
+    for label, p in (("選ばない", r.get("none") or {}), ("?viewer=担当者", r.get("staff") or {}), ("一覧に無い値（?viewer=存在しない利用者）の", r.get("unknown") or {})):
+        row(f"見本: {label}ときは、隠す列（顧客名・がっこう）の見出しと値が出る",
+            p.get("found") and has_head(p, "顧客名") and has_head(p, "がっこう") and all(v in (p.get("cells") or []) for v in secret),
+            {k: p.get(k) for k in ("found", "heads", "cells")})
+    for label, p in (("?viewer=閲覧者", r.get("viewer") or {}), ("?view=app&viewer=閲覧者", r.get("app") or {})):
+        row(f"見本: {label} では、隠した列（顧客名・がっこう）の見出しも値も一覧に出ず、ほかの列（受注日・金額）は出る",
+            p.get("found") and not has_head(p, "顧客名") and not has_head(p, "がっこう") and has_head(p, "受注日") and has_head(p, "金額")
+            and not any(v in (p.get("text") or "") for v in secret) and "2026/11/01" in (p.get("cells") or []),
+            {k: p.get(k) for k in ("viewer", "found", "heads", "cells")})
+    none, viewer = r.get("named-none") or {}, r.get("named-viewer") or {}
+    row("見本: 選ばないときは、1 行目を押すと行き先（S-003）に行の名前と行ごとの見本が出る",
+        none.get("current") == "S-003" and none.get("selected") == "（丸山商店）" and none.get("I030") == "丸山の番号",
+        {k: none.get(k) for k in ("current", "selected", "I030")})
+    row("見本: 1 列目（行の名前）が隠れる一覧は、?viewer=閲覧者 で行の名前が一覧に出ず、行を押しても行き先に行の名前と行ごとの見本が出ない",
+        viewer.get("found") and not has_head(viewer, "顧客名") and not any(v in (viewer.get("text") or "") for v in secret)
+        and viewer.get("current") == "S-003" and viewer.get("selected") is None and viewer.get("I030") != "丸山の番号",
+        {k: viewer.get(k) for k in ("heads", "current", "selected", "I030")})
+    outside = [u for u in out["requests"] if not u.startswith("file:")]
+    row("見本: file: のほかの要求が 0 件", not outside, outside)
+    others = [e for e in out["errors"] if "SyntaxError" not in e]
+    row("見本: 構文の誤りのある描き方（試料の S-005）のほかに、ページの例外が 0 件", not others, "; ".join(out["errors"]))
+    return rows, ""
+
+
 BROWSER_MUTATIONS = [
     ("表から外さない", '  DATA.items = DATA.items.filter(function (row) { return !items[row["番号"]]; });\n', "", "には一覧（I-010）"),
     ("遷移を表から外さない", '  DATA.transitions = DATA.transitions.filter(function (row) { return !transitions[row["番号"]]; });\n', "", "の遷移（T-004）だけで"),
@@ -438,6 +650,9 @@ BROWSER_MUTATIONS = [
     ("画面だけのリンクに利用者を足さない", '  DATA.appView = DATA.appView + "&"', '  void ("&"', "同じ利用者を持つ"),
     ("一覧に無い値も選ぶ", "  if (V.roles.indexOf(role) < 0) role = null;", "", "一覧に無い値"),
     ("選び直しで開き直さない", "      location.href = location.pathname", "      void location.pathname", "開き直す"),
+    ("見本の列を外さない", "    DATA.samples.lists[no] = {columns: keep.map", "    void ({columns: keep.map", "隠した列（顧客名・がっこう）の見出しも値も"),
+    ("1 列目が隠れても行ごとの見本を使う", "    if (keep[0] !== 0) Object.keys(DATA.samples.screens)", "    if (false) Object.keys(DATA.samples.screens)", "行の名前と行ごとの見本が出ない"),
+    ("外したものを書き戻さない", "  if (!drop || !DATA.samples) return;", "  return;", "隠した列（顧客名・がっこう）の見出しも値も"),
 ]
 
 
@@ -450,9 +665,11 @@ def browser() -> int:
     with tempfile.TemporaryDirectory(prefix="build-mock-viewer-browser-") as tmp:
         world = TS.World(Path(tmp))
         rows, why = browser_rows(world, chrome, node)
-        if rows is None:
-            print(why)
+        more, why2 = sample_browser_rows(world, chrome, node)
+        if rows is None or more is None:
+            print(why or why2)
             return 3
+        rows += more
         controls = []
         source = (SCREEN_SPEC / "scripts" / TARGET).read_text(encoding="utf-8")
         for index, (name, before, after, expect) in enumerate(BROWSER_MUTATIONS):
@@ -465,6 +682,8 @@ def browser() -> int:
             script = root / "screen-spec" / "scripts" / TARGET
             script.write_text(source.replace(before, after), encoding="utf-8")
             got, why = browser_rows(world, chrome, node, script)
+            more, why2 = sample_browser_rows(world, chrome, node, script)
+            got, why = (got + more, "") if got is not None and more is not None else (None, why or why2)
             if got is None:
                 controls.append((name, False, why))
                 continue
@@ -496,7 +715,10 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="build-mock-viewer-test-") as tmp:
         world = TS.World(Path(tmp))
         results = test_cases(world)
-        expected = {"good", "absent", "empty", "no-roles", "denied-only", "unreadable", "menu"}
+        expected = {"good", "absent", "empty", "no-roles", "denied-only", "unreadable", "menu",
+                    "samples", "samples-spaces", "samples-named", "samples-list-hidden", "samples-same-name", "samples-same-nfd",
+                    "samples-button", "samples-visible-group", "samples-visible-name", "samples-other-screen", "samples-other-list",
+                    "samples-other"}
         if set(results) != expected:
             failures.append(f"回った試料が {sorted(results)}（期待 {sorted(expected)}）")
         for name, problems in results.items():
