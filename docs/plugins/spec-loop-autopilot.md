@@ -96,7 +96,7 @@ python3 <spec-loop の根>/scripts/autopilot-loop.py <版> \
 
 **止まる条件ごとのオプション・既定の回数・終了コード・使用量の上限の読み方と数え方は、`autopilot-loop.py` の docstring を正とします。**
 dev-loop の cruise の外側のループ（[オートクルーズの「外から繰り返し起動するとき」](dev-loop-cruise.md#outer-loop)）と同じ形ですが、
-同じ状態からの起動の上限と使用量の上限の待ちは autopilot のループだけが持ちます。
+同じ状態からの起動の上限は autopilot のループだけが持ちます。使用量の上限の読み方と待ち方は cruise の外側のループと同じで（[#1872](https://github.com/hdknr/claude-code-setup/issues/1872)。原本は cruise の `outer-loop.py`、autopilot のループはその写しです）、時刻の読めない週の上限では待たずに止まります。
 
 ## 4. 前提
 

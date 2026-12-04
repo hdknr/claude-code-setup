@@ -73,6 +73,7 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
         守る／守らないは docstring を正とする。テストは `scripts/test-cleanup-cycle.py`）
       - `skills/cruise/scripts/outer-loop.py` - cruise を `claude -p` で**外から繰り返し起動するループ**（#791。**任意**）。`ledger.py status` が 0 のときだけ起こし、
         1 回の起動で台帳が進んだかを `ledger.py progress`（`updated`・`note` を含まない要約）で比べ、前進なしが続く・起動の上限・`claude` の失敗・費用の合計の上限（`--max-total-usd`。#992）で止まって通知する。
+        **使用量の上限は出力から読み、解除の時刻まで待って起こし直す——解除が遠い・時刻の読めない週の上限では待たずに 10 で止まる**（#1872。**読み方の原本はここで、spec-loop の `autopilot-loop.py` は写しを持つ**。本物の `claude` の上限の出力の形は測っていない）。
         **`--autocompact-window` で起こす `claude` に auto-compact の窓を渡せる**（#1167。検査は `child-cycle.py` を読み込む）。守る／守らないは docstring を正とする。テストは `scripts/test-outer-loop.py`）
     - `skills/readiness/` - **全部の Issue を回し終えた後に、テストフェーズへ渡せるか（実装の完了）を判定し、テストチームへの方向づけの文書を作る入口**（#1832。`/dev-loop:readiness`。**cruise は呼ばない**）。
       **dev-loop スキルを `../dev-loop/` で指す**ので、**素のスキルとしては張れない**。テスト環境の構築（デプロイ・テストデータ・実環境での実走）は範囲の外
@@ -296,7 +297,7 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
     - `scripts/autopilot-loop.py` - autopilot を `claude -p` で**外から繰り返し起動するループ**（#850）。台帳の `status` が `running` のときだけ起こし、
       `progress` で前進を比べ、前進なしが続く・起動の上限・**同じ状態での起動の上限**（段の行き来）・`claude` の失敗・費用の合計の上限（`--max-total-usd`。#992）で止まって通知する。
       **使用量の上限は出力から読み、解除の時刻まで待って再開する**（本物の `claude` の上限の出力の形は測っていない）。長期トークンは `--claude` に起動口を渡す。
-      **cruise の `outer-loop.py` の写しの関数（`notify`・`stop_child`・`cost_of`・`read_cost`）と、窓の `--autocompact-window`（#1167）の写し（`child-cycle.py` の `parse_window` など）はテストが突き合わせる**。守る／守らないは docstring を正とする。テストは `scripts/test-autopilot-loop.py`
+      **cruise の `outer-loop.py` の写しの関数（`notify`・`stop_child`・`cost_of`・`read_cost`、使用量の上限の読み方の `pause`・`epoch`・`shown`・`read_limit` と定数——#1872）と、窓の `--autocompact-window`（#1167）の写し（`child-cycle.py` の `parse_window` など）はテストが突き合わせる**。守る／守らないは docstring を正とする。テストは `scripts/test-autopilot-loop.py`
   - `screen-spec/` - 画面設計書を spec-loop とは別に持つプラグイン（#1081。**spec-loop の決まりに従い、spec-loop は screen-spec に依存しない**。
     いまは表の検査と、スキル `init`・`add` と雛形と、UI モックの生成器（差分の印とレビュー会の進め方——#1096）と、profile `web-spa`（#1094）と、MkDocs のフック（#1098）まで）
     - `references/` - **表の形の原本**（画面・項目・遷移の 3 つの CSV の列と決まった値・案件ごとの設定（`settings.csv`）・`init` と `add`（採番）・検査と終了コードは `tables.md`、

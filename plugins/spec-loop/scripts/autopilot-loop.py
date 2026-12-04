@@ -17,8 +17,10 @@ r"""spec-loop の autopilot（#789）を外から繰り返し起こすループ�
 
 **cruise の外側のループ（dev-loop の `skills/cruise/scripts/outer-loop.py`。#791）を写した形だが、import も相対パスでの呼び出しもしない**——spec-loop だけを
 入れた利用者に dev-loop が在るとは限らず、プラグインをまたいで相対パスで指せない（`autopilot-ledger.py` の `main_worktree` の写しと同じ理由）。
-**写しは `notify`・`stop_child`・`cost_of`・`read_cost` の 4 関数（元は cruise の `outer-loop.py`）と、#1167 の窓の `parse_window`・`window_flag`・`window_override_note` の 3 関数と定数（元は `child-cycle.py`）**で、元とずれないことを `scripts/test-autopilot-loop.py`（リポジトリの根）が関数のソースを突き合わせて見る。
-ループの本体は、cruise に無い止め方（同じ状態での起動の上限・使用量の上限の待ち）を持つので写しにしていない。
+**写しは `notify`・`stop_child`・`cost_of`・`read_cost` の 4 関数と、使用量の上限の読み方の `pause`・`epoch`・`shown`・`read_limit` の 4 関数と定数
+`LIMIT_MARGIN`・`OK_LIMIT_STATUSES`・`LIMIT_TEXT`・`LIMIT_EPOCH`・`WEEKLY_TEXT`（#1872。元は cruise の `outer-loop.py`）と、#1167 の窓の `parse_window`・`window_flag`・`window_override_note` の 3 関数と定数（元は `child-cycle.py`）**で、元とずれないことを `scripts/test-autopilot-loop.py`（リポジトリの根）が関数のソースを突き合わせて見る。
+ループの本体は、cruise に無い止め方（同じ状態での起動の上限）を持つので写しにしていない——使用量の上限の待ち方（解除の時刻・`--limit-wait`・`--max-limit-wait`・
+時刻の読めない週の上限で止まる）は cruise の外側のループと同じ決まりである（#1872）。
 
 ## 1 回の起動
 
@@ -53,6 +55,8 @@ r"""spec-loop の autopilot（#789）を外から繰り返し起こすループ�
 
 ### 上限の読み方
 
+**原本は cruise の `outer-loop.py` の「上限の読み方」で、ここは写しの説明である**（#1872）。
+
 出力（標準出力と標準エラー）の各行を JSON として読めれば、
 
 - `type` が `rate_limit_event` の**最後の 1 つ**の `rate_limit_info.status` が `allowed`・`allowed_warning`・無し以外なら上限。`resetsAt`（UNIX 秒）が数なら解除の時刻。
@@ -60,7 +64,9 @@ r"""spec-loop の autopilot（#789）を外から繰り返し起こすループ�
 - `type` が `assistant` で `error` が `rate_limit` の行（トランスクリプトの記録の形）なら上限。`quotaLimits.resetsAt` が数なら解除の時刻。
   **ほかの `type` の `error` は見ない**（`api_retry` のような途中の再試行の印）。
 
-JSON として読めない行は、文言 `usage limit reached`・`hit your limit`（大文字小文字を区別しない）で上限と読み、どちらの後ろでも `|<10 桁の数>` が続けば解除の時刻とする。
+JSON として読めない行は、文言 `usage limit reached`・`hit your limit`・`hit your session limit`・`hit your weekly limit`・`hit your usage limit`・
+`reached your session limit`・`reached your weekly limit`・`reached your usage limit`（大文字小文字を区別しない）で上限と読み、どれの後ろでも `|<10 桁の数>` が続けば解除の時刻とする。
+**その行（か `result` の文）に `weekly limit` があれば週の上限と読み、解除の時刻が読めなければ待たずに 10 で止まる**（#1872）。
 **「limit reached」だけの文（`spending limit reached` など）は上限と読まない。** **JSON の中のアシスタントの文は読まない**——文が #790 のことを語っただけで上限と読まない。
 
 **`claude` が 0 で終わり、最後の `result` が `is_error` でなければ、上の印があっても上限と読まない**——最後まで走りきった起動で、途中の再試行の印で待たない。
@@ -90,7 +96,7 @@ JSON として読めない行は、文言 `usage limit reached`・`hit your limi
 | 7 | 起動の上限——`--max-launches` 回起こした後も `status` が 0 |
 | 8 | `claude` が 0 以外で終わった（使用量の上限と読めない）・起こせなかった |
 | 9 | 同じ状態での起動の上限——同じ `progress` から（使用量の上限で終わらなかった）起動を `--max-same-state` 回起こした（段の行き来） |
-| 10 | 使用量の上限の解除が遠い——待つ時間が `--max-limit-wait` 秒を超える |
+| 10 | 使用量の上限の解除が遠い——待つ時間が `--max-limit-wait` 秒を超える・時刻の読めない週の上限 |
 | 11 | 費用の上限——取れた分の合計が `--max-total-usd` 以上（次を起こす前と、使用量の上限を待つ前に見る） |
 | 12 | 費用を取れない——`--max-total-usd` を渡したのに、費用を取れなかった起動がある（上限を守れると言えない） |
 | 130 | 中断された（Ctrl-C・SIGTERM・SIGHUP。待ちの中も。起動時に無視させられていたシグナルは除く） |
@@ -111,12 +117,13 @@ JSON として読めない行は、文言 `usage limit reached`・`hit your limi
 - **解除の時刻が読めれば、その時刻に `LIMIT_MARGIN` 秒を足した時刻まで待つ。**
 - **解除の時刻が読めなければ `--limit-wait` 秒待つ。**
 - **待つ時間が `--max-limit-wait` 秒を超えるなら、待たずに止まる（10）。**
+- **時刻の読めない週の上限（文言 `weekly limit`）は、待たずに止まる（10）**（#1872）。
 - **上限で終わった起動は、前進なしに数えない。**
 - **上限で終わった起動は、同じ状態の回数に数えない。**
 - **上限で終わった起動でも、前進があれば前進なしの数を 0 に戻す。**
 - **トランスクリプトの形（`error` が `rate_limit` のアシスタントの行）では `quotaLimits.resetsAt` を解除の時刻に読む。**
-- **JSON でない行は `usage limit reached`・`hit your limit` だけを上限と読む**——「limit reached」だけの文（`spending limit reached` など）を上限と読まない。
-- **`|<10 桁>` は、どちらの文言の後ろでも解除の時刻に読む。**
+- **JSON でない行は上の 8 つの文言だけを上限と読む**——「limit reached」だけの文（`spending limit reached` など）を上限と読まない。
+- **`|<10 桁>` は、どの文言の後ろでも解除の時刻に読む。**
 - **`claude` が 0 で終わり、最後の `result` が成功なら上限と読まない**——途中の再試行の印（`api_retry` など）で待たない。
 - **解除の時刻が時刻として表せない値（ミリ秒など）でも、例外にせず 10 で止まる。**
 - **解除の時刻が float に収まらない整数でも、例外にせず 10 で止まる。**
@@ -139,6 +146,7 @@ JSON として読めない行は、文言 `usage limit reached`・`hit your limi
 - **起動時に無視させられていた SIGTERM・SIGHUP（`nohup` の SIGHUP など。SIG_IGN）にはハンドラを置かない**——無視したまま回り続ける（cruise の `outer-loop.py` と同じ。#820）。
 - **中断されたら、`claude` にまず SIGTERM を送って `GRACE` 秒（既定 10）終わるのを待ち、終わらなければ SIGKILL で止める**——`claude` を残したまま終わらない。
 - **`notify`・`stop_child`・`cost_of`・`read_cost` は cruise の `outer-loop.py` の写しで、ソースが一致する**（テストが突き合わせる。費用の値の読み方の「守る」は `outer-loop.py` を正とする）。
+- **`pause`・`epoch`・`shown`・`read_limit` と定数 `LIMIT_MARGIN`・`OK_LIMIT_STATUSES`・`LIMIT_TEXT`・`LIMIT_EPOCH`・`WEEKLY_TEXT` は cruise の `outer-loop.py` の写しで、ソースが一致する**（#1872。テストが突き合わせる）。
 - **費用の読めない起動を 0 と数えない**——取れなかった起動として数える（#992）。
 - **使用量の上限で終わった起動の費用も数える。**
 - **起こせなかった起動は、費用を数える起動に入れない。**
@@ -209,8 +217,9 @@ APPEND = (
 )
 TITLE = "spec-loop の autopilot の外側のループが止まりました"
 OK_LIMIT_STATUSES = (None, "allowed", "allowed_warning")
-LIMIT_TEXT = re.compile(r"usage limit reached|hit your limit", re.IGNORECASE)
-LIMIT_EPOCH = re.compile(r"(?:usage limit reached|hit your limit)\|(\d{10})\b", re.IGNORECASE)
+LIMIT_TEXT = re.compile(r"usage limit reached|hit your (?:session |weekly |usage )?limit|reached your (?:session |weekly |usage )limit", re.IGNORECASE)
+LIMIT_EPOCH = re.compile(r"(?:usage limit reached|hit your (?:session |weekly |usage )?limit|reached your (?:session |weekly |usage )limit)\|(\d{10})\b", re.IGNORECASE)
+WEEKLY_TEXT = re.compile(r"weekly limit", re.IGNORECASE)
 
 EXIT_DONE = 0
 EXIT_USAGE = 2
@@ -307,8 +316,8 @@ def shown(reset):
 
 
 def read_limit(paths, rc):
-    """(上限か, 解除の時刻（UNIX 秒）か None)。出力のファイルを読む。"""
-    limited, reset, last_event, last_result = False, None, None, None
+    """(上限か, 解除の時刻（UNIX 秒）か None, 週の上限か)。出力のファイルを読む。"""
+    limited, reset, weekly, last_event, last_result = False, None, False, None, None
     for path in paths:
         try:
             lines = Path(path).read_text(encoding="utf-8", errors="replace").splitlines()
@@ -317,11 +326,12 @@ def read_limit(paths, rc):
         for line in lines:
             try:
                 event = json.loads(line)
-            except ValueError:
+            except (ValueError, RecursionError):
                 event = None
             if not isinstance(event, dict):
                 if LIMIT_TEXT.search(line):
                     limited = True
+                    weekly = weekly or bool(WEEKLY_TEXT.search(line))
                     m = LIMIT_EPOCH.search(line)
                     if m:
                         reset = int(m.group(1))
@@ -336,6 +346,7 @@ def read_limit(paths, rc):
                 text = event.get("result")
                 if event.get("is_error") and isinstance(text, str) and LIMIT_TEXT.search(text):
                     limited = True
+                    weekly = weekly or bool(WEEKLY_TEXT.search(text))
                     m = LIMIT_EPOCH.search(text)
                     if m:
                         reset = int(m.group(1))
@@ -349,8 +360,8 @@ def read_limit(paths, rc):
         limited = True
         reset = epoch(last_event.get("resetsAt"))  # 上限を決めた event の時刻だけ——前の別の上限の時刻を引き継がない
     if rc == 0 and isinstance(last_result, dict) and not last_result.get("is_error"):
-        return False, None  # 最後まで走りきった起動——途中の再試行の印で待たない
-    return limited, reset
+        return False, None, False  # 最後まで走りきった起動——途中の再試行の印で待たない
+    return limited, reset, weekly
 
 
 def cost_of(value):
@@ -499,7 +510,7 @@ def run_loop(args):
         if rc is not None:
             args.costs.add(launches, read_cost(files[0]))
         print(f"費用: {args.costs.summary()}", flush=True)
-        limited, reset = read_limit(files, rc) if rc is not None else (False, None)
+        limited, reset, weekly = read_limit(files, rc) if rc is not None else (False, None, False)
         if not limited and rc != 0:  # progress を読む前に——台帳が読めなくても失敗の理由を隠さない
             return EXIT_CLAUDE, f"claude が失敗した（{rc if rc is not None else '起こせない'}・{launches} 回目の起動）"
         after = progress(args.version)
@@ -520,6 +531,8 @@ def run_loop(args):
                 if code != 0:  # 済んだ・止まった——待たずに上の判定に任せる
                     continue
                 return stop
+            if reset is None and weekly:
+                return EXIT_LIMIT_FAR, f"週の使用量の上限（解除の時刻を読めない）——待たずに止まる（{launches} 回目の起動）"
             if wait > args.max_limit_wait:
                 return EXIT_LIMIT_FAR, f"使用量の上限の解除が遠い（{why}・待ち {wait:.0f} 秒 > {args.max_limit_wait} 秒・{launches} 回目の起動）"
             print(f"使用量の上限（{why}）——{int(wait)} 秒待つ", flush=True)
