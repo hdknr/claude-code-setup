@@ -494,6 +494,10 @@ def scenario(mod, tmp: Path, tag: str) -> dict:
         make(117, [(1, "todo")])
         plan["117"] = [{"rc": 1, "stderr": ["Invalid API key · Please run /login"]}, merge(117, 1)]
         go_wait("L18 認証の失敗", 117, [])
+        # L20: --max-total-usd を渡し、上限で終わった起動の出力に費用が無い → 待たずに 12（R1-1）
+        make(118, [(1, "todo")])
+        plan["118"] = [limit_step, merge(118, 1)]
+        go_wait("L20 上限の起動の費用が無い", 118, ["--max-total-usd", "100", "--limit-wait", "1"])
     finally:
         mod.pause = real_pause
     # L19: 待ちの秒数が負・nan・inf・数でないなら 2
@@ -884,6 +888,8 @@ def main() -> int:
         check("L17 待つ前に費用の上限でも、済んでいれば待たずに 0", lr("L17 済んでいれば待たない") == 0 and a("L17 済んでいれば待たない 待ち") == [])
         check("L18 上限と読めない認証の失敗は 8 で、理由に `認証の失敗と読める`",
               lr("L18 認証の失敗") == 8 and "認証の失敗と読める" in line("L18 認証の失敗"))
+        check("L20 上限で終わった起動の費用が取れなければ、待たずに 12（起動 1）",
+              lr("L20 上限の起動の費用が無い") == 12 and a("L20 上限の起動の費用が無い")[1] == 1 and a("L20 上限の起動の費用が無い 待ち") == [])
         check("L19 --limit-wait・--max-limit-wait が負・nan・inf・数でないなら 2",
               all(o[f"L19 {f} {k}"] == 2 for f in ("--limit-wait", "--max-limit-wait") for k in ("負", "nan", "inf", "数でない")))
         check("S11 中断した起動は取れなかった起動に数える", "起動 1 回のうち取れなかった 1 回（1 回目）" in line("S11 中断"))

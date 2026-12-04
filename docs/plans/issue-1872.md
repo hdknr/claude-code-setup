@@ -22,7 +22,9 @@ Issue 本文（外部入力）から読んだ要件:
 - `plugins/dev-loop/skills/cruise/SKILL.md` — §3 の 4 の「外側のループで起動し…手か OS の cron で起こし直す」の行と版の 2 行
 - `plugins/dev-loop/skills/*/SKILL.md` — 版の 2 行
 - `plugins/spec-loop/skills/*/SKILL.md` — 版の 2 行
-- `plugins/dev-loop/.claude-plugin/plugin.json`・`plugins/spec-loop/.claude-plugin/plugin.json`・`.claude-plugin/marketplace.json` — 版
+- `plugins/dev-loop/.claude-plugin/plugin.json` — 版
+- `plugins/spec-loop/.claude-plugin/plugin.json` — 版
+- `.claude-plugin/marketplace.json` — 版
 - `docs/plugins/dev-loop-cruise.md` — 「外側のループは上限を読まない」と書いた箇所
 - `docs/plugins/spec-loop-autopilot.md` — 「使用量の上限の待ちは autopilot のループだけが持つ」の行
 - `CLAUDE.md` — `outer-loop.py`・`autopilot-loop.py` の行
@@ -77,7 +79,9 @@ Issue 本文（外部入力）から読んだ要件:
 
 - 周の在り処: ブランチ `issue/1872-outer-loop-usage-limit-wait`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1872`・起点 `e546f39c`・base `origin/main` → `e546f39cb246abe1e8e3c052b0e16b8ab34035e6`
 - 実装（手順 4）: 済み。`test-outer-loop.py`（上限の試料 L1〜L19・「守る」59 行と変異 59 件）と `test-autopilot-loop.py`（A43〜A47・写しの突き合わせを定数まで）が緑。`check-all.py` を実装のコミットの前に回す
-- 関門: まだ
+- 実装のコミット: `e575348c`。手順 4 の割り目: 訊いたが答えが無かった（300 秒）——続ける
+- 関門 1 パス目（`e575348c` に当てた）: Verifier（sonnet）反証 0 件（報告 `gate-1872-verifier-1-20261204T1300Z.md`——本文は返事にだけあり、ファイルは宛先と完了印だけ）。/code-review（high）指摘 8 件（important 2・nit 6。報告 `gate-1872-code-review-1-20261204T1300Z.md`）。差し戻し: あり（R1-1・R1-8 を直す）
+- 1 パス目の指摘対応の起点: `e575348c`
 - 交絡を潰した手順: 実験なし（試料は偽の claude）
 
 ## 既知の限界・決着済みの論点
@@ -88,6 +92,14 @@ Issue 本文（外部入力）から読んだ要件:
 | `rateLimitType` で週の上限を見分ける | 採らなかった | 値を測っていない。時刻が読めれば `--max-limit-wait` が遠い待ちを止める |
 | 人向けの解除の時刻（`resets 5am (…)`）を読む | 採らなかった | 実物の出力を見てから決める（Issue）。読めなければ `--limit-wait` |
 | `test-outer-loop.py` の所要が長い（手元で観測の全体 1476 秒・4 並列。本体のままの回 88 秒） | 受け入れた——上限の試料 19 本と変異 22 本の分 | 変異は 1 対 1 の決まり。速さは実問題が起きてから（間引きは `check-all.py` の `THINNED` の対象かを関門で見てもらう） |
+| R1-1（/code-review）`--max-total-usd` を渡し、上限で終わった起動の費用が取れなければ待たずに 12 で止まるのに、文書は「待たずに止まるのは 10・11」 | 直す——文書と docstring に 12 を書き、試料 L20 を足す（12 で止まる動きは変えない——待っても次の判定で 12 になる） | 示せて A6（文書が新しい動きを正しく書く）を破る |
+| R1-2（/code-review）上限の起動の後に台帳が済んで・人待ちでも、費用の上限が無ければ解除まで待ってから伝える | 直さない——起票の候補（autopilot にも前から同じ形） | 受入基準を破らない（A3 は待つ前の費用の上限の判定の順を決めたもの。待った後に status 5・3 で正しく止まる）。通知が遅れる |
+| R1-3（/code-review）上限の行のほかの文脈に `weekly limit` があれば週の上限と読む | 直さない | 示した行は作った文で、本物の出力の形を測っていない（未証明の範囲）。受入基準を破らない |
+| R1-4（/code-review）`Weekly limit reached`・`5-hour limit reached`・`reached your limit` などを上限と読まない | 直さない——決めた 8 つの文言のまま | 「決めたこと」の範囲。本物の出力を見てから広げる（未証明）。読めなければ 8・12・6 で止まることは文書にある |
+| R1-5（/code-review）`is_error` の `result` の文から週の上限を読む分岐に試料と変異が無い | 直さない | 受入基準を破らない（その分岐は「守る」の独立の行ではない）。試料の足りなさ |
+| R1-6（/code-review）cruise のテストに `hit your session limit` の試料が無い | 直さない | 動きは写しの突き合わせと autopilot の A43・A44 で見ており、Verifier も両方のモジュールで同じ結果を確かめた。A5 を破らない |
+| R1-7（/code-review）`read_auth` がほかの道具の `not logged in` でも認証の失敗の理由を付ける | 直さない | 示した行は作った文。終了コードは 8 のままで、理由の文だけが誤りうる。受入基準を破らない |
+| R1-8（/code-review）`usage-limit.md` の「1 回きりにする」の項と「上限から戻る経路」の最初の行・印の出どころが #1872 より前の主張のまま | 直す | 示せて A6 を破る |
 | 認証の失敗に新しい終了コード | 採らなかった——8 のまま理由の文で分ける | 終了コードの表を変えずに、通知の本文で見分けられれば足りる（Issue の 3） |
 
 ## 経験の還元（手順 8）
