@@ -236,6 +236,7 @@ SECTIONS = [
 ]
 TABLE_MARK = "<!-- screen-spec: 表 -->"
 POINTER_ENDINGS = ("とおり", "通り", "と同じ")  # 親を指す文の終わり（#1603。「親を指すだけの子の画面」）
+PARENT_WORDS = ("親の画面", "親画面")  # 画面ID・ファイル名のほかに親を指す言葉（#1603）
 
 NOT_APPLICABLE = re.compile(r"N/A[\s。．.:：、\-－—–()（）\[\]「」]*", re.IGNORECASE)
 HEADING_LINE = re.compile(r"^ {0,3}#{1,6}([ \t].*)?$", re.MULTILINE)
@@ -495,13 +496,16 @@ def plain_sentence(text: str) -> str:
     head = NOT_APPLICABLE.match(plain)
     if head:
         plain = plain[head.end():]
-    return plain.strip().rstrip(".．:：、 \t").strip()
+    plain = plain.strip().rstrip(".．:：、 \t").strip()
+    if plain.startswith("(") and plain.endswith(")"):  # 括弧で包んだ文（NFKC の後なので半角）
+        plain = plain[1:-1].strip().rstrip(".．:：、 \t").strip()
+    return plain
 
 
 def points_to(sentence: str, names: list[str]) -> bool:
-    """親を指す文か——親の画面ID か仕様書のファイル名を含み、`POINTER_ENDINGS` のどれかで終わる（#1603）。"""
+    """親を指す文か——親の画面ID・仕様書のファイル名・`PARENT_WORDS` のどれかを含み、`POINTER_ENDINGS` のどれかで終わる（#1603）。"""
     return sentence.endswith(POINTER_ENDINGS) and any(
-        re.search(rf"(?<![A-Za-z0-9-]){re.escape(name)}(?![A-Za-z0-9])", sentence) for name in names)
+        re.search(rf"(?<![A-Za-z0-9-]){re.escape(name)}(?![A-Za-z0-9-])", sentence) for name in names)
 
 
 def undecided_profile(text: str) -> bool:
@@ -1799,7 +1803,9 @@ class Checker:
         kind, parent = row.get("種別"), row.get("親画面")
         if kind not in CHILD_KINDS or parent not in screens:
             return
-        names = [name for name in (parent, screens[parent].get("仕様書")) if name]  # 親の画面ID と仕様書のファイル名
+        # 親の画面ID・仕様書のファイル名・親を指す言葉。文と同じく NFKC にして飾りの印を外す（`order_new.md` の `_` も）
+        names = [DECORATION.sub("", unicodedata.normalize("NFKC", name))
+                 for name in (parent, screens[parent].get("仕様書"), *PARENT_WORDS) if name]
         lines = self.without_comments(text)  # 見出しはコメントの外だけ数える
         headings = self.headings(lines)
         pointing = False
@@ -1821,7 +1827,7 @@ class Checker:
             pointing = True
         if pointing:
             self.report.warnings.append(
-                f"{path}: 種別 {kind} の画面 {key} の節が親の画面 {parent} の仕様書を指すだけで、## {SECTIONS[-1][0]} に論点が無い"
+                f"{path}: 種別 {kind} の画面 {key} の節が親の画面 {parent} の仕様書を指すだけで、## {SECTIONS[-1][0]} に未決定の印も Q&A の番号も無い"
                 "——この画面だけのこと（題・本文・失敗したときの出し方など）を書くか、未決の論点に挙げる")
 
     @staticmethod

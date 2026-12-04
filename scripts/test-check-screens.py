@@ -1116,7 +1116,7 @@ CASES += VIEWER_CASES
 CHILD_MD = "v1/requirements/screens/order-tab.md"
 TAB_ROW = "S-003,受注の明細,tab,S-002,担当者,記入中,,明細を見る,明細の一覧,F-002,,order-tab.md,F-002\n"
 PARENT_ONLY = "種別 tab の画面 S-003 の節が親の画面 S-002 の仕様書を指すだけで"
-POINT_ID = {h: f"親の画面 S-002 の仕様書の {h} のとおり" for h in ("7. 状態", "9. 他システム連携", "10. 同時編集", "11. 表示ルール")}
+POINT_ID = {h: f"S-002 の仕様書の {h} のとおり" for h in ("7. 状態", "9. 他システム連携", "10. 同時編集", "11. 表示ルール")}
 
 
 def child(bodies: dict[str, str], row: str = TAB_ROW, **extra: object) -> dict[str, object]:
@@ -1148,6 +1148,18 @@ PARENT_ONLY_CASES: list[tuple[str, dict, object, list[str], int, str, str]] = [
     ("parent-only-other-screen", child({**POINT_ID, "11. 表示ルール": "S-001 のとおり"}), None, [], 0, "警告 0 件", PARENT_ONLY),
     ("parent-only-id-boundary", child({**POINT_ID, "11. 表示ルール": "S-0020 のとおり"}), None, [], 0, "警告 0 件", PARENT_ONLY),
     ("parent-only-other-ending", child({**POINT_ID, "11. 表示ルール": "S-002 を見る"}), None, [], 0, "警告 0 件", PARENT_ONLY),
+    # 1 パス目の指摘の形（#1603）: Issue の書き方（ID もファイル名も無い）・`_` のあるファイル名・括弧・全角・名前の前後の境目・`。` で分けた文・小見出し
+    ("parent-only-issue-form", child({h: f"親の画面の仕様書の {h} のとおり" for h in POINT_ID}), None, [], 0, PARENT_ONLY, "違反:"),
+    ("parent-only-underscore", with_files(
+        good(S=S_HEAD + S1 + S2.replace("order-new.md", "order_new.md") + TAB_ROW, NEW_MD=None),
+        **{"v1/requirements/screens/order_new.md": doc("S-002", "受注登録"),
+           CHILD_MD: doc("S-003", "受注の明細", {h: f"[受注登録](order_new.md) と同じ" for h in POINT_ID})}), None, [], 0, PARENT_ONLY, "違反:"),
+    ("parent-only-paren", child({**POINT_ID, "7. 状態": "（S-002 のとおり）"}), None, [], 0, PARENT_ONLY, "違反:"),
+    ("parent-only-fullwidth", child({**POINT_ID, "7. 状態": "Ｓ－００２ のとおり"}), None, [], 0, PARENT_ONLY, "違反:"),
+    ("parent-only-subheading", child({**POINT_ID, "7. 状態": "### 補足\n\nS-002 のとおり"}), None, [], 0, PARENT_ONLY, "違反:"),
+    ("parent-only-dash-suffix", child({**POINT_ID, "11. 表示ルール": "S-002-1 のとおり"}), None, [], 0, "警告 0 件", PARENT_ONLY),
+    ("parent-only-prefix", child({**POINT_ID, "11. 表示ルール": "XS-002 のとおり"}), None, [], 0, "警告 0 件", PARENT_ONLY),
+    ("parent-only-split", child({**POINT_ID, "7. 状態": "題は「出力の確認」。S-002 のとおり"}), None, [], 0, "警告 0 件", PARENT_ONLY),
 ]
 CASES += PARENT_ONLY_CASES
 
@@ -1943,16 +1955,25 @@ EXTERNAL_MUTATIONS = [
 MUTATIONS += [
     ("親を指すだけの警告を出さない", "        if pointing:\n            self.report.warnings.append(", "        if False:\n            self.report.warnings.append(", "parent-only-tab-id"),
     ("子の画面の種別を見ない", "if kind not in CHILD_KINDS or parent not in screens:", "if parent not in screens:", "parent-only-not-child"),
-    ("親の画面ID で指す文を数えない", '(parent, screens[parent].get("仕様書"))', '(screens[parent].get("仕様書"),)', "parent-only-tab-id"),
-    ("仕様書のファイル名で指す文を数えない", '(parent, screens[parent].get("仕様書"))', "(parent,)", "parent-only-tab-link"),
+    ("親の画面ID で指す文を数えない", '(parent, screens[parent].get("仕様書"), *PARENT_WORDS)', '(screens[parent].get("仕様書"), *PARENT_WORDS)', "parent-only-tab-id"),
+    ("仕様書のファイル名で指す文を数えない", '(parent, screens[parent].get("仕様書"), *PARENT_WORDS)', "(parent, *PARENT_WORDS)", "parent-only-tab-link"),
+    ("親を指す言葉を数えない", '(parent, screens[parent].get("仕様書"), *PARENT_WORDS)', '(parent, screens[parent].get("仕様書"))', "parent-only-issue-form"),
+    ("名前の側を NFKC にして飾りを外さない", 'names = [DECORATION.sub("", unicodedata.normalize("NFKC", name))', "names = [name", "parent-only-underscore"),
+    ("括弧で包んだ文を外さない", '    if plain.startswith("(") and plain.endswith(")"):', "    if False:", "parent-only-paren"),
+    ("節の文を NFKC にしない", 'content = unicodedata.normalize("NFKC", COMMENT.sub("", HEADING_LINE.sub("", body)))', 'content = COMMENT.sub("", HEADING_LINE.sub("", body))', "parent-only-fullwidth"),
+    ("小見出しの行を文に数える", 'COMMENT.sub("", HEADING_LINE.sub("", body))', 'COMMENT.sub("", body)', "parent-only-subheading"),
+    ("コメントを文に数える", 'COMMENT.sub("", HEADING_LINE.sub("", body))', 'HEADING_LINE.sub("", body)', "parent-only-tab-id"),
+    ("文を `。` で分けない", 're.split(r"[。\\n]", content)', 're.split(r"[\\n]", content)', "parent-only-split"),
+    ("名前の後ろの `-` を境目にしない", '(?![A-Za-z0-9-])", sentence)', '(?![A-Za-z0-9])", sentence)', "parent-only-dash-suffix"),
+    ("名前の前の境目を見ない", 'rf"(?<![A-Za-z0-9-]){re.escape(name)}', 'rf"{re.escape(name)}', "parent-only-prefix"),
     ("未決の論点の未決定の印を見ない", "if self.find_markers(mask_undecided(body)) or self.qa_number.search(body):", "if self.qa_number.search(body):", "parent-only-open-marker"),
     ("未決の論点の Q&A の番号を見ない", "if self.find_markers(mask_undecided(body)) or self.qa_number.search(body):", "if self.find_markers(mask_undecided(body)):", "parent-only-open-qa"),
     ("1 つの文が指せば節を指すとみなす", "if not all(points_to(sentence, names) for sentence in sentences):", "if not any(points_to(sentence, names) for sentence in sentences):", "parent-only-own-sentence"),
     ("文の終わりを見ない", "return sentence.endswith(POINTER_ENDINGS) and any(", "return any(", "parent-only-other-ending"),
-    ("名前の後ろの境目を見ない", '(?![A-Za-z0-9])", sentence)', '", sentence)', "parent-only-id-boundary"),
+    ("名前の後ろの境目を見ない", '(?![A-Za-z0-9-])", sentence)', '", sentence)', "parent-only-id-boundary"),
     ("頭の N/A を外さない", "    if head:\n        plain = plain[head.end():]\n", "    if False:\n        plain = plain[head.end():]\n", "parent-only-tab-na"),
     ("箇条書き・強調の印を外さない", 'plain = DECORATION.sub("", LIST_MARK.sub("", text)).strip()', "plain = text.strip()", "parent-only-tab-link"),
-    ("終わりの句読点を外さない", '.rstrip(".．:：、 \\t").strip()', ".strip()", "parent-only-tab-link"),
+    ("終わりの句読点を外さない", 'plain = plain.strip().rstrip(".．:：、 \\t").strip()', "plain = plain.strip()", "parent-only-tab-link"),
 ]
 
 
@@ -2022,6 +2043,8 @@ def reference_mismatches(module, tables: str, prose: str, boundary: str) -> list
         problems.append(f"{heading} が無い")
     pointer = re.search(r"^親を指す文の終わり: (.+)$", prose, flags=re.MULTILINE)
     same("親を指す文の終わり（#1603）", list(module.POINTER_ENDINGS), re.findall(r"`([^`]+)`", pointer.group(1)) if pointer else None)
+    words = re.search(r"^親を指す言葉: (.+)$", prose, flags=re.MULTILINE)
+    same("親を指す言葉（#1603）", list(module.PARENT_WORDS), re.findall(r"`([^`]+)`", words.group(1)) if words else None)
     explain = re.search(r"^\| `([^`]+)` \| [^|]*`([^`]+)` か `([^`]+)`（案件に 1 つまで", settings, flags=re.MULTILINE)
     same("設定の説明の既定", explain.groups() if explain else None, (module.EXPLAIN_KEY, *module.EXPLAIN_VALUES))
     return problems
@@ -2045,6 +2068,7 @@ REFERENCE_MUTATIONS = [
     ("遷移の列を足す", "tables", "| `結果` | ステータスの遷移・完了の知らせ | はい |", "| `結果` | ステータスの遷移・完了の知らせ | はい |\n| `種類` | 別タブ | はい |"),
     ("区切りを変える", "tables", "値を `、` で区切る", "値を `;` で区切る"),
     ("タブを親から辿らない", "tables", "（`tab` は親の画面が辿れれば辿れる）", "（タブも遷移で辿る）"),
+    ("親を指す言葉を減らす", "prose", "親を指す言葉: `親の画面`・`親画面`", "親を指す言葉: `親の画面`"),
     ("親を指す文の終わりを増やす", "prose", "親を指す文の終わり: `とおり`・`通り`・`と同じ`", "親を指す文の終わり: `とおり`・`通り`・`と同じ`・`参照`"),
     ("散文の節を表で持つにする", "prose", "| `## 7. 状態` | 散文 |", "| `## 7. 状態` | 表で持つ |"),
     ("散文の節の順を変える", "prose", "| `## 10. 同時編集` | 散文 |\n| `## 11. 表示ルール` | 散文 |", "| `## 11. 表示ルール` | 散文 |\n| `## 10. 同時編集` | 散文 |"),
