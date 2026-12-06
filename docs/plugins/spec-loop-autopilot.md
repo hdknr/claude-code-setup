@@ -87,7 +87,7 @@ python3 <spec-loop の根>/scripts/autopilot-loop.py <版> \
 - **止まるのは**——`stopped`・`done`・台帳を判定できない・前進なしが続いた・起動の総数の上限・
   同じ状態からの起動の上限（段を行き来するだけの空回り）・`claude` が 0 以外で終わった・使用量の上限の解除が遠すぎる・費用の合計の上限に達したとき。
   止まると、理由を出力の最後の行に出し、macOS なら通知します（`osascript`）。終了コードで理由を分けます。
-- **使用量の上限に当たったら、`claude` の失敗にせず、解除の時刻まで待ってから起こし直します。** ただし上限で終わったその起動の中で `done`・`stopped` になった・起動の総数や同じ状態からの起動の上限に届いたなら、待たずに止まります（[#1874](https://github.com/hdknr/claude-code-setup/issues/1874)）。
+- **使用量の上限に当たったら、`claude` の失敗にせず、解除の時刻まで待ってから起こし直します。** ただし上限で終わったその起動の中で `done`・`stopped` になった・起動の総数や同じ状態からの起動の上限に届いたなら、待たずに止まります（[#1874](https://github.com/hdknr/claude-code-setup/issues/1874)。起動の上限に届いていても、費用の上限か解除が遠い・週の上限に当たれば、そちらの終了コードで止まります）。
 - **費用の合計の上限**（`--max-total-usd <ドル>`。既定なし）を渡すと、起動ごとの費用（出力の最後の `result` の `total_cost_usd`）を足し、合計が上限以上になったら次を起こさずに止まります（[#992](https://github.com/hdknr/claude-code-setup/issues/992)）。費用を取れなかった起動は 0 と数えず、上限を渡していれば止まります。**上限は目安で、使用量の上限の待ちの代わりにはなりません**（値は API の料金に換算した推定です）。止まった行と通知には、上限を渡していなくても費用の合計が出ます。
 - 起こす `claude` には、非対話の起動の決まり（`status` が `running` でなければ何もせずに終える・進めるのは次の 1 単位まで）を `--append-system-prompt` で渡し、
   `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0` を置きます（cruise の外側のループと同じ。[#633](https://github.com/hdknr/claude-code-setup/issues/633)）。
