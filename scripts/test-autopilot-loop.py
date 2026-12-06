@@ -195,7 +195,16 @@ MUTATIONS = {
     "上限が無くても費用を取れなければ止める": [("    if args.max_total_usd is None:\n        return None\n", "")],
     "止まった行に費用を出さない": [('    line += f" 費用: {args.costs.summary()}"\n', "")],
     "中断した起動を数えない": [("            args.costs.add(launches, None)\n            raise\n", "            raise\n")],
-    "待つ前の費用の上限で済んだを見ない": [("                if code != 0:  # 済んだ・止まった", "                if False:  # 済んだ・止まった")],
+    "待つ前の費用の上限で済んだを見ない": [("            if code != 0:  # 済んだ・止まった", "            if False:  # 済んだ・止まった")],
+    "上限の起動で済んだ・止まったでも費用の上限が無ければ待つ": [  # #1874 の前の形——status は費用の上限で止まるときだけ見る
+        ("            if code != 0:  # 済んだ・止まった・判定できない——待たずに上の判定に任せる（#1874）\n                continue\n"
+         "            stop = over_budget(args)\n            if stop:  # 使用量の上限を待つ前に——上限を超えた後に何時間も待ってから止まらない\n                return stop\n",
+         "            stop = over_budget(args)\n            if stop:  # 使用量の上限を待つ前に——上限を超えた後に何時間も待ってから止まらない\n"
+         "                if code != 0:\n                    continue\n                return stop\n")],
+    "上限の起動で起動の上限に届いても待つ": [("            if launches >= args.max_launches or seen.get(after, 0) >= args.max_same_state:\n",
+                                      "            if seen.get(after, 0) >= args.max_same_state:\n")],
+    "上限の起動で同じ状態の上限でも待つ": [("            if launches >= args.max_launches or seen.get(after, 0) >= args.max_same_state:\n",
+                                    "            if launches >= args.max_launches:\n")],
     "費用の上限を済んだの判定より先に見る": [('        code, out = ledger("status", args.version)\n        print(f"status:',
                                          '        if args.max_total_usd is not None and args.costs.known >= args.max_total_usd:\n            return EXIT_BUDGET, "x"\n'
                                          '        code, out = ledger("status", args.version)\n        print(f"status:')],
@@ -594,9 +603,10 @@ def scenario(mod, tmp: Path, tag: str) -> dict:
 
     # A36: 0 で終わり最後の result が成功 → 途中で拒まれた印・再試行の印があっても上限と読まない（待たずに済む）
     make(36)
-    plan["36"] = [{"ledger": [done(36)], "stdout": [rejected(resetsAt=1),
+    plan["36"] = [{"ledger": [stage(36, "round1")], "stdout": [rejected(resetsAt=1),
                                                      ev("system", subtype="api_retry", error="rate_limit"),
-                                                     ev("result", subtype="success", is_error=False, result="ok")]}]
+                                                     ev("result", subtype="success", is_error=False, result="ok")]},
+                  {"ledger": [done(36)]}]  # 1 回目の後も running——上限と読めば待つ（#1874 で済んだ・止まったは待たなくなったので）
     go("A36 走りきった起動", 36, [])
 
     # A37: `hit your limit|<epoch>` の時刻を読む
@@ -642,6 +652,21 @@ def scenario(mod, tmp: Path, tag: str) -> dict:
     make(88)
     plan["88"] = [{"rc": 1, "reset_in": 200, "stdout": ["You've reached your weekly limit|RESET"]}, {"ledger": [done(88)]}]
     go("A47 週の上限の時刻", 88, ["--limit-wait", "5"])
+
+    # A48〜A51（#1874）: 上限で終わったその起動の中で済んだ・止まった・起動の上限・同じ状態の上限に届いた → 費用の上限が無くても待たずに同じ終了コード
+    limited = {"rc": 1, "stdout": ["usage limit reached"]}
+    make(93)
+    plan["93"] = [dict(limited, ledger=[done(93)])]
+    go("A48 上限の起動で済んだ", 93, ["--limit-wait", "9"])
+    make(94)
+    plan["94"] = [dict(limited, ledger=[["set", "94", "status=stopped", "reason=権限", "next=許可を足す"]])]
+    go("A49 上限の起動で止まった", 94, ["--limit-wait", "9"])
+    make(95)
+    plan["95"] = [limited, {"ledger": [done(95)]}]
+    go("A50 上限の起動で起動の上限", 95, ["--max-launches", "1", "--limit-wait", "9"])
+    make(96)  # 1 回目は planner から round1 へ（planner から 1 回）、2 回目は上限で終わりつつ planner に戻す → planner から 1 回で上限 1
+    plan["96"] = [{"ledger": [stage(96, "round1")]}, dict(limited, ledger=[stage(96, "planner")]), {"ledger": [done(96)]}]
+    go("A51 上限の起動で同じ状態の上限", 96, ["--max-same-state", "1", "--limit-wait", "9"])
 
     # A42: claude が台帳を壊して 1 で終わる（上限の印なし）→ progress より先に 8
     make(42)
@@ -788,7 +813,16 @@ def main(shard: tuple[int, int] = (1, 1)) -> int:
         check("A19 最後の rate_limit_event が allowed なら上限でなく 8", res("A19 最後は allowed") == 8 and a("A19 最後は allowed 待ち") == [])
         check("A20 上限の起動は前進なし・同じ状態に数えず 0（起動 3・待ち 2）",
               res("A20 上限は数えない") == 0 and a("A20 上限は数えない")[1:] == (3, 1) and a("A20 上限は数えない 待ち") == [0, 0])
-        check("A21 上限が続いても起動の上限 3 回で 7", res("A21 上限が続く") == 7 and a("A21 上限が続く")[1:] == (3, 1))
+        check("A21 上限が続いても起動の上限 3 回で 7（待つのは 2 回目の後まで——#1874）",
+              res("A21 上限が続く") == 7 and a("A21 上限が続く")[1:] == (3, 1) and a("A21 上限が続く 待ち") == [0, 0])
+        check("A48 上限で終わった起動の中で済んだら、費用の上限が無くても待たずに 0（起動 1）",
+              res("A48 上限の起動で済んだ") == 0 and a("A48 上限の起動で済んだ")[1:] == (1, 1) and a("A48 上限の起動で済んだ 待ち") == [])
+        check("A49 上限で終わった起動の中で止まったら、待たずに 3（起動 1）",
+              res("A49 上限の起動で止まった") == 3 and a("A49 上限の起動で止まった")[1:] == (1, 1) and a("A49 上限の起動で止まった 待ち") == [])
+        check("A50 上限で終わった起動で起動の上限に届いたら、待たずに 7（起動 1）",
+              res("A50 上限の起動で起動の上限") == 7 and a("A50 上限の起動で起動の上限")[1:] == (1, 1) and a("A50 上限の起動で起動の上限 待ち") == [])
+        check("A51 上限で終わった起動の後の状態が同じ状態の上限に届いていたら、待たずに 9（起動 2）",
+              res("A51 上限の起動で同じ状態の上限") == 9 and a("A51 上限の起動で同じ状態の上限")[1:] == (2, 1) and a("A51 上限の起動で同じ状態の上限 待ち") == [])
         check("A22 待ちの中の中断は 130 で通知する", res("A22 待ちの中の中断") == 130 and a("A22 待ちの中の中断")[2] == 1)
         check("A23 起動の中の中断は 130 で通知する", res("A23 中断") == 130 and a("A23 中断")[2] == 1)
         check("A24 ループの中の例外は 4 で通知する", res("A24 例外") == 4 and a("A24 例外")[2] == 1)
@@ -808,7 +842,7 @@ def main(shard: tuple[int, int] = (1, 1)) -> int:
         check("A33 トランスクリプトの形の quotaLimits.resetsAt＋60 秒待って 0", res("A33 quotaLimits") == 0 and len(w33) == 1 and 350 <= w33[0] <= 361)
         check("A34 ミリ秒の resetsAt は例外にせず 10", res("A34 ミリ秒") == 10 and a("A34 ミリ秒 待ち") == [])
         check("A35 「spending limit reached」は上限でなく 8", res("A35 spending limit") == 8 and a("A35 spending limit 待ち") == [])
-        check("A36 0 で終わり最後の result が成功なら上限と読まず、待たずに 0", res("A36 走りきった起動") == 0 and a("A36 走りきった起動 待ち") == [])
+        check("A36 0 で終わり最後の result が成功なら上限と読まず、待たずに 0", res("A36 走りきった起動") == 0 and a("A36 走りきった起動")[1] == 2 and a("A36 走りきった起動 待ち") == [])
         w37 = a("A37 hit your limit の時刻 待ち")
         check("A37 `hit your limit|<epoch>` の時刻＋60 秒待って 0", res("A37 hit your limit の時刻") == 0 and len(w37) == 1 and 750 <= w37[0] <= 761)
         check("A38 assistant でない error=rate_limit だけなら上限でなく 8", res("A38 再試行の印だけ") == 8 and a("A38 再試行の印だけ 待ち") == [])

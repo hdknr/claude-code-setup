@@ -198,7 +198,13 @@ MUTATIONS = {
     "JSON の行の文も文言で上限と読む": [("            if not isinstance(event, dict):\n                if LIMIT_TEXT.search(line):", "            if True:\n                if LIMIT_TEXT.search(line):")],
     "表せない時刻で例外になる": [("    except (ValueError, OverflowError, OSError):\n        return f\"解除 {reset}（時刻として表せない）\"", "    except TypeError:\n        return ''")],
     "上限を待つ前に費用の上限を見ない": [("            stop = over_budget(args, costs, children, seen)\n            if stop:  # 使用量", "            stop = None\n            if stop:  # 使用量")],
-    "待つ前の費用の上限で済んだを見ない": [("                code, _ = ledger(\"status\", name)\n                if code != 0:  # 済んだ・人待ち——待たずに上の判定に任せる\n                    continue\n", "")],
+    "待つ前の費用の上限で済んだを見ない": [("            code, _ = ledger(\"status\", name)\n            if code != 0:  # 済んだ・人待ち・判定できない——待たずに上の判定に任せる（#1874）\n                continue\n", "")],
+    "上限の起動で済んだ・人待ちでも費用の上限が無ければ待つ": [  # #1874 の前の形——status は費用の上限で止まるときだけ見る
+        ("            if code != 0:  # 済んだ・人待ち・判定できない——待たずに上の判定に任せる（#1874）\n                continue\n"
+         "            stop = over_budget(args, costs, children, seen)\n            if stop:  # 使用量の上限を待つ前に——上限を超えた後に何時間も待ってから止まらない\n                return stop\n",
+         "            stop = over_budget(args, costs, children, seen)\n            if stop:  # 使用量の上限を待つ前に——上限を超えた後に何時間も待ってから止まらない\n"
+         "                if code != 0:\n                    continue\n                return stop\n")],
+    "上限の起動で起動の上限に届いても待つ": [("            if launches >= args.max_launches:  # 起動の上限——待った後も", "            if False:  # 起動の上限——待った後も")],
     "認証の失敗の理由を書かない": [("if rc is not None and read_auth([out, err]) else", "if False else")],
     "待ちの秒数を検査しない": [("            or not (math.isfinite(args.limit_wait) and args.limit_wait >= 0)\n            or not (math.isfinite(args.max_limit_wait) and args.max_limit_wait >= 0)\n", "")],
     "費用の上限を済んだの判定より先に見る": [('        code, out = ledger("status", name)\n        print(f"status:',
@@ -456,9 +462,10 @@ def scenario(mod, tmp: Path, tag: str) -> dict:
         plan["108"] = [{"rc": 1, "stdout": ["spending limit reached"], "stderr": ["You've reached your spending limit"]}, merge(108, 1)]
         go_wait("L9 spending limit", 108, [])
         # L10: 0 で終わり最後の result が成功なら、途中の上限の印で待たない
-        make(109, [(1, "todo")])
+        make(109, [(1, "todo"), (2, "todo")])  # 1 回目の後も 2 が残る——上限と読めば待つ（#1874 で済んだ・人待ちは待たなくなったので）
         plan["109"] = [dict(merge(109, 1), stdout=[rejected(resetsAt="RESET").replace('"RESET"', "RESET"),
-                                                   event("result", subtype="success", is_error=False)], reset_in=100)]
+                                                   event("result", subtype="success", is_error=False)], reset_in=100),
+                       merge(109, 2)]
         go_wait("L10 走りきった起動", 109, [])
         # L11: allowed_warning は上限でない → 8
         make(110, [(1, "todo")])
@@ -498,6 +505,16 @@ def scenario(mod, tmp: Path, tag: str) -> dict:
         make(118, [(1, "todo")])
         plan["118"] = [limit_step, merge(118, 1)]
         go_wait("L20 上限の起動の費用が無い", 118, ["--max-total-usd", "100", "--limit-wait", "1"])
+        # L21〜L23（#1874）: 上限で終わったその起動の中で済んだ・人待ちになった・起動の上限に届いた → 費用の上限が無くても待たずに同じ終了コード
+        make(120, [(1, "todo")])
+        plan["120"] = [dict(merge(120, 1), **limit_step)]
+        go_wait("L21 上限の起動で済んだ", 120, ["--limit-wait", "1"])
+        make(121, [(1, "todo"), (2, "todo")])
+        plan["121"] = [dict(limit_step, ledger=[["set", "issue-121", "1", "state=blocked"], ["set", "issue-121", "2", "state=await"]]), merge(121, 1)]
+        go_wait("L22 上限の起動で人待ち", 121, ["--limit-wait", "1"])
+        make(122, [(1, "todo")])
+        plan["122"] = [limit_step, merge(122, 1)]
+        go_wait("L23 上限の起動で起動の上限", 122, ["--max-launches", "1", "--limit-wait", "1"])
     finally:
         mod.pause = real_pause
     # L19: 待ちの秒数が負・nan・inf・数でないなら 2
@@ -872,11 +889,12 @@ def main() -> int:
         check("L6 上限の起動は前進なしに数えず 0（起動 3・待ち 2）",
               lr("L6 上限は前進なしでない") == 0 and a("L6 上限は前進なしでない")[1] == 3 and a("L6 上限は前進なしでない 待ち") == [1.0, 1.0])
         check("L7 上限の起動でも前進があれば前進なしの数を戻し 0（起動 5）", lr("L7 上限の起動の前進") == 0 and a("L7 上限の起動の前進")[1] == 5)
-        check("L8 上限の起動も起動の総数に数え、2 回で 7", lr("L8 上限の起動も数える") == 7 and a("L8 上限の起動も数える")[1] == 2)
+        check("L8 上限の起動も起動の総数に数え、2 回で 7（待つのは 1 回目の後だけ——#1874）",
+              lr("L8 上限の起動も数える") == 7 and a("L8 上限の起動も数える")[1] == 2 and a("L8 上限の起動も数える 待ち") == [1.0])
         check("L9 `spending limit reached`・`reached your spending limit` は上限でなく 8",
               lr("L9 spending limit") == 8 and a("L9 spending limit 待ち") == [])
-        check("L10 0 で終わり最後の result が成功なら待たずに 0（起動 1）",
-              lr("L10 走りきった起動") == 0 and a("L10 走りきった起動")[1] == 1 and a("L10 走りきった起動 待ち") == [])
+        check("L10 0 で終わり最後の result が成功なら待たずに 0（起動 2）",
+              lr("L10 走りきった起動") == 0 and a("L10 走りきった起動")[1] == 2 and a("L10 走りきった起動 待ち") == [])
         check("L11 allowed_warning は上限でなく 8", lr("L11 allowed_warning") == 8 and a("L11 allowed_warning 待ち") == [])
         check("L12 rate_limit_event の時刻だけを読み、前の行の時刻を引き継がず --limit-wait 秒", lr("L12 前の時刻を引き継がない") == 0
               and a("L12 前の時刻を引き継がない 待ち") == [42.0])
@@ -888,6 +906,12 @@ def main() -> int:
         check("L17 待つ前に費用の上限でも、済んでいれば待たずに 0", lr("L17 済んでいれば待たない") == 0 and a("L17 済んでいれば待たない 待ち") == [])
         check("L18 上限と読めない認証の失敗は 8 で、理由に `認証の失敗と読める`",
               lr("L18 認証の失敗") == 8 and "認証の失敗と読める" in line("L18 認証の失敗"))
+        check("L21 上限で終わった起動の中で済んだら、費用の上限が無くても待たずに 0（起動 1）",
+              lr("L21 上限の起動で済んだ") == 0 and a("L21 上限の起動で済んだ")[1] == 1 and a("L21 上限の起動で済んだ 待ち") == [])
+        check("L22 上限で終わった起動の中で人待ちになったら、待たずに 3（起動 1）",
+              lr("L22 上限の起動で人待ち") == 3 and a("L22 上限の起動で人待ち")[1] == 1 and a("L22 上限の起動で人待ち 待ち") == [])
+        check("L23 上限で終わった起動で起動の上限に届いたら、待たずに 7（起動 1）",
+              lr("L23 上限の起動で起動の上限") == 7 and a("L23 上限の起動で起動の上限")[1] == 1 and a("L23 上限の起動で起動の上限 待ち") == [])
         check("L20 上限で終わった起動の費用が取れなければ、待たずに 12（起動 1）",
               lr("L20 上限の起動の費用が無い") == 12 and a("L20 上限の起動の費用が無い")[1] == 1 and a("L20 上限の起動の費用が無い 待ち") == [])
         check("L19 --limit-wait・--max-limit-wait が負・nan・inf・数でないなら 2",
