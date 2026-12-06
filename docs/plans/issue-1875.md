@@ -11,15 +11,15 @@
 
 触る:
 
-- `plugins/spec-loop/references/spec-scope.md` — 原本。振り分けの表の「共有の Q&A 表に起票する」の行・決める順の 4（手段として先に止めない）と 5（判定の問いの範囲）・迷う例 2 行
-- `plugins/spec-loop/references/spec-exit.md` — 条件 5 と「内部の表の行を確かめる」の問いに同じ範囲（指すだけ）
+- `plugins/spec-loop/references/spec-scope.md` — 原本。振り分けの表の「共有の Q&A 表に起票する」の行・決める順の 2（1 つの形しか示さないことは誤りの根拠にならない）・4（手段として先に止めない）と 5（判定の問いの範囲・相手のシステムの定義・既存の契約の例外）・迷う例 2 行・profile の項（連携先が保存して使う URL・パスは共有）
+- `plugins/spec-loop/references/spec-exit.md` — 条件 5 と「内部の表の行を確かめる」の問いに同じ範囲（指すだけ）・割れた行の扱いの例
 - `plugins/spec-loop/agents/domain-checker.md` — 内部の行を確かめる問い・費用の項の括弧・振り分けの案の列に同じ範囲
-- `plugins/spec-loop/agents/red-team.md` — 費用の項の括弧（写し）
+- `plugins/spec-loop/agents/red-team.md` — 費用の項の括弧と振り分けの案の列（写し）
 - `plugins/spec-loop/agents/formal-checker.md` — 費用の項の括弧（写し）
 - `plugins/spec-loop/references/operations.md` — 2 層の問いの括弧（写し）
 - `plugins/spec-loop/references/qa-csv.md` — 層の表の共有の行の括弧（写し）
-- `plugins/spec-loop/references/tree.md` — 「欄ごとの決める人」の連携先の項（仕様の中の契約も同じと指す）・用語集の「型・API の英語名」の項（連携先が受け取る名前は別と指す）
-- `plugins/spec-loop/skills/*/SKILL.md` — 版の 2 行だけ
+- `plugins/spec-loop/references/tree.md` — 「欄ごとの決める人」の連携先の定義と項（仕様の中の契約も同じと指す）・関係者の表の連携先の項・用語集の「型・API の英語名」の項（連携先が受け取る名前は別と指す）
+- `plugins/spec-loop/skills/*/SKILL.md` — 版の 2 行。`spec-review/SKILL.md` だけは本文も——手順 4 の振り分けの括弧（352 行）と Domain Checker に渡す内部の行の問い（282 行）
 - `plugins/spec-loop/.claude-plugin/plugin.json` — 版
 - `.claude-plugin/marketplace.json` — 版
 - `docs/plans/issue-1875.md` — この計画
@@ -33,7 +33,8 @@
 - スクリプト・テスト（定数に当たる文言を変えない——振り分けの 6 つの名前は変えない）
 
 複製の数: 定義の原本は `spec-scope.md` の 1 箇所（表の行と決める順の 5）。写し（括弧で「利用者に見える結果」の中身を並べる箇所）は
-`operations.md`（1）・`qa-csv.md`（1）・`red-team.md`（1）・`formal-checker.md`（1）・`domain-checker.md`（3: 費用の項・内部の行の問い・振り分けの案）・`spec-exit.md`（2: 条件 5・内部の表の行を確かめる）・`tree.md`（2: 連携先の欄・型の英語名）＝ **11 箇所 / 8 ファイル**。
+`operations.md`（2: 2 層の問い・共有の行）・`qa-csv.md`（1）・`red-team.md`（2: 費用の項・振り分けの案）・`formal-checker.md`（1）・`domain-checker.md`（3: 費用の項・内部の行の問い・振り分けの案）・`spec-exit.md`（4: 条件 5・内部の表の行を確かめる・その節の注記・割れた行の例）・`tree.md`（3: 連携先の欄・関係者の表の連携先・型の英語名）・`spec-review/SKILL.md`（2: 手順 4 の振り分け・Domain Checker に渡す問い）＝ **18 箇所 / 9 ファイル**（2 パス目の指摘対応の後に数え直した。1 パス目の時点の「11 箇所 / 8 ファイル」は `spec-review/SKILL.md` を落としていた）。
+範囲の外に残る写し（dev-loop・screen-spec。言い回しが違い括弧の形ではない）は残課題に書く。
 分けない理由: 写しを残したまま原本だけ直すと、判定役（agents）が古い括弧で「連携の綴りは内部」と案を出し続ける——Issue の原因そのもの（判定の問いが連携先を名指さない）が写しの側に残る。写しは括弧に 1 句を足すだけに揃え、中身の列挙は原本だけに置く。
 
 ## デプロイ経路
@@ -85,7 +86,10 @@ Domain Checker が内部の行を確かめる問い（`domain-checker.md`・`spe
 - 1 パス目の指摘対応の起点: `324dd0b2380d49441d06f50391a1417c8f5cf0a5`（1 パス目の関門に渡した時点の HEAD）
 - 関門 1 パス目: Verifier（`dev-loop:dev-loop-verifier`・sonnet。報告 `/private/tmp/claude-503/s/932801642436/scratchpad/gate-1875-verifier-1-20261206T061840Z.md`）反証 1 件・/code-review（high。報告 `/private/tmp/claude-503/s/932801642436/scratchpad/gate-1875-code-review-1-20261206T061840Z.md`）指摘 9 件。手順 4 への差し戻し: あり（採否の表の「直す」7 件）
 - check-all: 1 回目は件数の行を足す前の木で `check-plan-counts.py` だけ落ちた（直した後に単独で緑）。2 回目は `test-intake-code.py` の「このリポジトリの作業ツリーを変えていない」だけ落ちた——**回している間に著者が計画ファイルを編集した**（記録の行「回している間に入力が変わった: docs/plans/issue-1875.md」）ための交絡で、指摘対応のあとに木を触らずに回し直す
-- 割り目（手順 6 の 2 パス目の前）: 割らない（cruise の周）。残っているのは Verifier の当て直し（2 パス目）と /code-review 2 パス目の両方
+- 割り目（手順 6 の 2 パス目の前）: 割らない（cruise の周）
+- 2 パス目の指摘対応の起点: `2f127d05901383f1cc9080f58563db83aea0a417`（2 パス目の関門に渡した時点の HEAD）
+- check-all: 3 回目（`2f127d05`、回す間は木を触らない）は rc=0
+- 関門 2 パス目: Verifier（sonnet。報告 `/private/tmp/claude-503/s/932801642436/scratchpad/gate-1875-verifier-2-20261206T062505Z.md`）反証 2 件・/code-review（high。報告 `/private/tmp/claude-503/s/932801642436/scratchpad/gate-1875-code-review-2-20261206T062505Z.md`）指摘 9 件。直したもの 9 件（採否の表（2 パス目））→ 狭いパスを当てる
 - 交絡を潰した手順: 実験なし
 
 ```dev-loop-gates
@@ -111,11 +115,32 @@ Domain Checker が内部の行を確かめる問い（`domain-checker.md`・`spe
 | CR8: 計画に「残課題に書く」とした行が無い | 示せる | 無し（計画は成果物でない） | 計画を直す（下の残課題） |
 | CR9: `spec-exit.md:261` も除外の名指しに要る | 示せる | 無し | 計画を直す（既知の限界に 261 行） |
 
+### 採否の表（2 パス目）
+
+「直す」はどれも仕様の穴ではない（Issue が名指した線の写しと整合の直しで、Issue の決めていない振る舞いを足していない。CR-c の「相手のシステム」の定義は Issue の「連携先（相手のシステム）」と `tree.md` の連携先＝相手のシステムの持ち主の読みを書き出しただけ）。
+
+| 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
+| --- | --- | --- | --- |
+| CR-a: `spec-scope.md:127` の profile の項がパスを一律に内部に振り、新しい 5 と迷う例（返す URL・パスは共有）と食い違う | 示せる（2 つの文の食い違い） | 1・6 | 直す（連携先が保存して使う URL・パスは共有、を 1 句）。screen-spec の `profiles.md`・`check-screens.py` の既定の答えの振り分けは範囲の外——残課題 |
+| CR-b: `spec-exit.md:43` が連携の値を無条件に「変わる」とし、5 の既存の契約の例外が写っていない | 示せる（文の食い違い） | 5・6 | 直す（例外を 1 句） |
+| CR-c: 「相手のシステム」の定義が無く、自社の部品どうしの API も共有に振れる | 示せる（定義の欠け。#320・#329 のあふれの経路） | 1 | 直す（この案件で作らない・持ち主が別のシステム、自社の部品どうしは含まない、を 5 に） |
+| CR-d: dev-loop の readiness の振る舞いの括弧が連携先の契約を名指さない | 示せない（実案件で誤って振った記録は無い） | 無し（dev-loop は範囲の外） | 残課題（記録だけ） |
+| CR-e: 5 の `domain-checker.md` の引用が実物の文字列と違う（2 つ目の条件を落とす） | 示せる（`grep -c` で 0 件） | 1 | 直す（節の名前と案の名前で指す） |
+| CR-f: `spec-exit.md:57` が 5 の 3 つの理由のうち 1 つだけを写す | 示せる | 5 | 直す（3 つとも挙げて 5 を指す） |
+| CR-g: `tree.md` の連携先の定義が「ファイルをやり取りする」だけ、関係者の表の `答える範囲` が `IO-` だけ | 示せる（定義の文） | 1・6 | 直す（ファイル・API・イベント。`答える範囲` に連携の分野を足すと書く） |
+| CR-h: `red-team.md:83` の振り分けの案の列に連携先の句が無い | 示せる | 6 | 直す |
+| CR-i: 計画の変更範囲・複製の数が指摘対応の後の差分と合わない | 示せる | 無し（計画は成果物でない） | 計画を直す（上の変更範囲と複製の数） |
+| V2-1: dev-loop の `spec-gap.md:249` の「手段・内部の値・費用だけ」が連携先を名指さない | 示せない（括弧の形でなく、文言上は矛盾しない——Verifier も低） | 無し（dev-loop は範囲の外） | 残課題（記録だけ） |
+| V2-2: `spec-review/SKILL.md:282` の Domain Checker に渡す問いに連携先の句が無い | 示せる（定義側 `domain-checker.md` と範囲が揃わない） | 5 | 直す |
+
 ### 残課題（振り分け——found-lines）
 
 | 行 | 出所 | 実物で失敗を示せるか | 振り分け |
 | --- | --- | --- | --- |
 | `spec-ir.md` の「入口と観測点を置いてよい範囲」が、連携先が呼ぶ・受け取る入口の名前と項目名も scaffold が置いてよいと読める（742 行「置いた手段は利用者に見える結果を変えない」）。共有で決めた契約と scaffold の置いた名前が食い違いうる | #1875 /code-review 1 パス目（Verifier 1 パス目も緊張を指摘） | 示せない（実案件の記録なし） | 記録だけ |
+| screen-spec の `references/profiles.md:201`（`パス` は開発者・`spec/qa-dev.csv`）と、それを決め打ちにした `check-screens.py` の既定の答えの振り分けが、連携先が保存して使うパスも内部の起票の候補に出す | #1875 /code-review 2 パス目（CR-a） | 示せない（実案件で連携先がディープリンクを保存する記録なし） | 記録だけ |
+| dev-loop の `readiness/SKILL.md:78` の qa の振り分け「振る舞い」が連携先の契約の決定を名指さない | #1875 /code-review 2 パス目（CR-d） | 示せない | 記録だけ |
+| dev-loop の `references/spec-gap.md:249`「実現の手段・内部の値・費用だけ」が連携先の契約を名指さない（文言上は矛盾しない） | #1875 Verifier 2 パス目 | 示せない | 記録だけ |
 
 ## 経験の還元（手順 8）
 
