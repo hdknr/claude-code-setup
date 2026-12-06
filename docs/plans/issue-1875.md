@@ -90,11 +90,31 @@ Domain Checker が内部の行を確かめる問い（`domain-checker.md`・`spe
 - 2 パス目の指摘対応の起点: `2f127d05901383f1cc9080f58563db83aea0a417`（2 パス目の関門に渡した時点の HEAD）
 - check-all: 3 回目（`2f127d05`、回す間は木を触らない）は rc=0
 - 関門 2 パス目: Verifier（sonnet。報告 `/private/tmp/claude-503/s/932801642436/scratchpad/gate-1875-verifier-2-20261206T062505Z.md`）反証 2 件・/code-review（high。報告 `/private/tmp/claude-503/s/932801642436/scratchpad/gate-1875-code-review-2-20261206T062505Z.md`）指摘 9 件。直したもの 9 件（採否の表（2 パス目））→ 狭いパスを当てる
+- 狭いパス: `2f127d05`..`a7ef408f`（Verifier・sonnet。報告 `/private/tmp/claude-503/s/932801642436/scratchpad/gate-1875-verifier-narrow-20261206T0700Z.md`）反証 1 件——CR-e の直し先が `domain-checker.md` に無い節「出すもの」を指す。マージ前の判断（線: 推奨で決めて起票）: 推奨「直してからマージする」（1 語の指し先の誤りで、直せば受入基準 1・6 を満たす）→ `102c7ac2` で「報告の形」に直し、当て直しを 1 回（報告 `/private/tmp/claude-503/s/932801642436/scratchpad/gate-1875-verifier-narrow2-20261206T0715Z.md`）反証 0 件。狭いパスの報告の「決める順の 4 に『手段ではない』の句が無い」は誤り（`spec-scope.md:186` に在る）——退ける
 - 交絡を潰した手順: 実験なし
 
 ```dev-loop-gates
 周の base: 97c62cf3561848a62782d516481426c8386d5218
+関門: Verifier 1 324dd0b2380d49441d06f50391a1417c8f5cf0a5 反証=1
+関門: /code-review 1 324dd0b2380d49441d06f50391a1417c8f5cf0a5 指摘=9
+関門: Verifier 2 2f127d05901383f1cc9080f58563db83aea0a417 反証=2
+関門: /code-review 2 2f127d05901383f1cc9080f58563db83aea0a417 指摘=9
+関門: 狭いパス 2f127d05901383f1cc9080f58563db83aea0a417 a7ef408f888300d6cadf407ae3c002a084e8d678 反証=1
+関門: 当て直し a7ef408f888300d6cadf407ae3c002a084e8d678 102c7ac2bc9afbccec43c9562aea620636b6cca0 反証=0
+受入基準: 1 満たす
+受入基準: 2 満たす
+受入基準: 3 満たす
+受入基準: 4 満たす
+受入基準: 5 満たす
+受入基準: 6 満たす
+受入基準: 7 満たす
+受入基準: 8 満たす
+受入基準: 9 満たす
+受入基準: 10 満たす
+マージの反映: ドキュメントとプラグインの配布
 ```
+
+受入基準 9 は check-all（`102c7ac2` の後の計画のコミットで回し直す）と PR 側の CI（`gh pr checks`）で見る——どちらかが落ちれば直して書き直す。
 
 ## 既知の限界・決着済みの論点
 
@@ -144,4 +164,7 @@ Domain Checker が内部の行を確かめる問い（`domain-checker.md`・`spe
 
 ## 経験の還元（手順 8）
 
+- 効いた行: V-03（Verifier 2 パス目・狭いパスが、記述の存在でなく実物の文字列と節名を引いて写しの漏れと指し先の誤りを示した）
+- 効いた行: R-02（/code-review 2 パス目が、差分に現れていない写し・定義の食い違いを実物で示した）
+- 効いた行: R-05（/code-review 2 パス目が、緑の check-skill-pointers が引用の形を照合していないことを示した）
 - この周の起票: 0 件（周の中で起票する候補は無い——不在の周で、確認の Issue は親が立てる）
