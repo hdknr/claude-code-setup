@@ -74,9 +74,12 @@ for args in step.get("ledger", []):
     subprocess.run([os.environ["FAKE_PY"], os.environ["FAKE_LEDGER"], *args], check=True, capture_output=True)
 # 費用（#992）: 本物の -p と同じく、stream-json を頼まれたときだけ JSON の行を出す
 streamed = "--output-format" in sys.argv and sys.argv[sys.argv.index("--output-format") + 1] == "stream-json"
+reset = str(int(time.time()) + step.get("reset_in", 0))  # 使用量の上限の解除の時刻（#1872）。行の RESET を置き換える
+for line in step.get("stderr", []):
+    print(line.replace("RESET", reset), file=sys.stderr)
 if streamed:
     for line in step.get("stdout", []):
-        print(line)
+        print(line.replace("RESET", reset))
     if "cost" in step:
         print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "total_cost_usd": step["cost"]}))
     sys.stdout.flush()
@@ -143,7 +146,7 @@ MUTATIONS = {
     "前進なしで止めない": [("            if stalls >= args.max_stalls:\n", "            if False:\n")],
     "前進で前進なしの数を戻さない": [("        else:\n            stalls = 0\n", "        else:\n            pass\n")],
     "起動の上限で止めない": [("        if launches >= args.max_launches:\n", "        if False:\n")],
-    "claude の失敗で止めない": [("        if rc != 0:\n", "        if rc is None:\n")],
+    "claude の失敗で止めない": [("        if not limited and rc != 0:", "        if not limited and rc is None:")],
     "済んだときは通知しない": [("    notify(line)\n", "    if code != EXIT_DONE:\n        notify(line)\n")],
     "cwd をメインの作業ツリーにしない": [("cwd=main_tree, stdin", "cwd=None, stdin")],
     "上限 0 を置かない": [('    env[BG_CEILING] = "0"\n', "    pass\n")],
@@ -164,10 +167,9 @@ MUTATIONS = {
     "float に収まらない整数で落ちる": [("    try:\n        value = float(value)\n    except OverflowError:  # 桁の多すぎる整数——例外にせず読めないものとして扱う\n        return None\n",
                                      "    value = float(value)\n")],
     "起こせなかった起動も数える": [("        if rc is not None:\n            costs.add(", "        if True:\n            costs.add(")],
-    "ちょうど上限なら起こす": [("            if costs.total() >= args.max_total_usd:\n", "            if costs.total() > args.max_total_usd:\n")],
-    "費用を取れなくても上限があれば止めない": [("            if costs.unknown():\n", "            if False:\n")],
-    "上限が無くても費用を取れなければ止める": [("        if args.max_total_usd is not None:\n            costs.children",
-                                         "        if True:\n            costs.children")],
+    "ちょうど上限なら起こす": [("    if costs.total() >= args.max_total_usd:\n", "    if costs.total() > args.max_total_usd:\n")],
+    "費用を取れなくても上限があれば止めない": [("    if costs.unknown():\n", "    if False:\n")],
+    "上限が無くても費用を取れなければ止める": [("    if args.max_total_usd is None:\n        return None\n", "    if False:\n        return None\n")],
     "子の費用を数えない": [("            known += cost\n            counted += 1\n", "            counted += 1\n")],
     "起動時に在った子の記録も数える": [("        if meta_path.name in seen:\n            continue\n", "")],
     "走っている子を取れなかったと数える": [("                running.append(label)\n                continue\n",
@@ -175,7 +177,30 @@ MUTATIONS = {
     "止まった行に費用を出さない": [('    line += f" 費用: {args.costs.summary()}"\n', "")],
     "中断した起動を数えない": [("            costs.add(launches, None)\n            raise\n", "            raise\n")],
     "止まった行の子を数え直さない": [("    costs.rescan = lambda: child_costs(children, seen)\n", "")],
-    "上限の直前に子を数え直さない": [("            costs.children = child_costs(children, seen)  # 前の起動の後に走りきった子も入れて判定する\n", "")],
+    "上限の直前に子を数え直さない": [("    costs.children = child_costs(children, seen)\n    if costs.unknown():", "    if costs.unknown():")],
+    "上限の印があっても claude の失敗にする": [("        if not limited and rc != 0:", "        if rc != 0:")],
+    "上限を標準出力だけから読む": [("read_limit([out, err], rc)", "read_limit([out], rc)")],
+    "解除の時刻に LIMIT_MARGIN を足さない": [("                wait = max(0.0, reset - time.time()) + LIMIT_MARGIN\n", "                wait = max(0.0, reset - time.time())\n")],
+    "時刻が読めなければ待たない": [("                wait = args.limit_wait\n", "                wait = 0.0\n")],
+    "解除が遠くても待つ": [("            if wait > args.max_limit_wait:\n", "            if False:\n")],
+    "時刻の読めない週の上限でも待つ": [("            elif weekly:\n", "            elif False:\n")],
+    "上限の起動を前進なしに数える": [("            pause(wait)\n            continue\n", "            pause(wait)\n")],
+    "上限の起動の前進で前進なしの数を戻さない": [("            if after != before:\n                stalls = 0\n", "")],
+    "上限の起動を起動の総数に数えない": [("            pause(wait)\n            continue\n", "            pause(wait)\n            launches -= 1\n            continue\n")],
+    "limit reached だけで上限と読む": [('r"usage limit reached|hit your (?:session |weekly |usage )?limit|reached your (?:session |weekly |usage )limit", re.IGNORECASE',
+                                      'r"usage limit reached|limit reached|hit your (?:session |weekly |usage )?limit|reached your (?:session |weekly |usage )limit", re.IGNORECASE')],
+    "時刻を usage の後ろだけで読む": [('r"(?:usage limit reached|hit your (?:session |weekly |usage )?limit|reached your (?:session |weekly |usage )limit)\\|(\\d{10})\\b"',
+                                     'r"usage limit reached\\|(\\d{10})\\b"')],
+    "走りきった起動の途中の印で待つ": [("        return False, None, False  # 最後まで走りきった起動", "        pass  # 最後まで走りきった起動")],
+    "allowed_warning を上限と読む": [('OK_LIMIT_STATUSES = (None, "allowed", "allowed_warning")', 'OK_LIMIT_STATUSES = (None, "allowed")')],
+    "前の行の上限の時刻を引き継ぐ": [('        reset = epoch(last_event.get("resetsAt"))  #', '        reset = epoch(last_event.get("resetsAt")) or reset  #')],
+    "quotaLimits.resetsAt を読まない": [('                at = epoch(quota.get("resetsAt")) if isinstance(quota, dict) else None\n', "                at = None\n")],
+    "JSON の行の文も文言で上限と読む": [("            if not isinstance(event, dict):\n                if LIMIT_TEXT.search(line):", "            if True:\n                if LIMIT_TEXT.search(line):")],
+    "表せない時刻で例外になる": [("    except (ValueError, OverflowError, OSError):\n        return f\"解除 {reset}（時刻として表せない）\"", "    except TypeError:\n        return ''")],
+    "上限を待つ前に費用の上限を見ない": [("            stop = over_budget(args, costs, children, seen)\n            if stop:  # 使用量", "            stop = None\n            if stop:  # 使用量")],
+    "待つ前の費用の上限で済んだを見ない": [("                code, _ = ledger(\"status\", name)\n                if code != 0:  # 済んだ・人待ち——待たずに上の判定に任せる\n                    continue\n", "")],
+    "認証の失敗の理由を書かない": [("if rc is not None and read_auth([out, err]) else", "if False else")],
+    "待ちの秒数を検査しない": [("            or not (math.isfinite(args.limit_wait) and args.limit_wait >= 0)\n            or not (math.isfinite(args.max_limit_wait) and args.max_limit_wait >= 0)\n", "")],
     "費用の上限を済んだの判定より先に見る": [('        code, out = ledger("status", name)\n        print(f"status:',
                                          '        if args.max_total_usd is not None and costs.total() >= args.max_total_usd:\n            return EXIT_BUDGET, "x"\n'
                                          '        code, out = ledger("status", name)\n        print(f"status:')],
@@ -368,6 +393,117 @@ def scenario(mod, tmp: Path, tag: str) -> dict:
     o["W5 出力の置き場"] = (root / ".claude" / "plans" / "cruise-issue-183-loop").exists()
     for i, bad in enumerate(("400", "99999", "1000001", "4e5", "", "-1", "１００k", "400kk")):
         go_out(f"W4 拒む {bad!r}", 90, ["--autocompact-window", bad])
+
+    # ---- 使用量の上限（#1872）----
+    waits = []
+    real_pause = mod.pause
+    mod.pause = waits.append
+
+    def event(kind, **kw):
+        return json.dumps({"type": kind, **kw})
+
+    def rejected(**kw):
+        return event("rate_limit_event", rate_limit_info={"status": "rejected", "rateLimitType": "five_hour", **kw})
+
+    def go_wait(key, parent, argv, lo=None, hi=None):
+        """待ちの秒数を観測に入れる。時刻に依る待ちは [lo, hi] に入るかだけを入れる。止まった行の時刻と秒数は伏せる。"""
+        del waits[:]
+        go(key, parent, argv)
+        (rc_, last_), *rest = o[key]
+        last_ = re.sub(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", "<時刻>", re.sub(r"待ち \d+ 秒", "待ち <秒> 秒", last_))
+        o[key] = ((rc_, last_), *rest)
+        o[key + " 待ち"] = [lo <= w <= hi for w in waits] if lo is not None else list(waits)
+
+    try:
+        # L1: rate_limit_event の上限 → 解除＋60 秒待って起こし直し、済む（0・起動 2）
+        make(100, [(1, "todo")])
+        plan["100"] = [{"rc": 1, "reset_in": 1000, "stdout": [rejected(resetsAt="RESET").replace('"RESET"', "RESET")]}, merge(100, 1)]
+        go_wait("L1 rate_limit_event", 100, [], 1050, 1061)
+        # L2: 時刻の無い文言 → --limit-wait 秒
+        make(101, [(1, "todo")])
+        plan["101"] = [{"rc": 1, "stdout": ["Claude AI usage limit reached"]}, merge(101, 1)]
+        go_wait("L2 時刻の無い上限", 101, ["--limit-wait", "33"])
+        # L3: 標準エラーの `hit your limit|<epoch>` → その時刻＋60 秒
+        make(102, [(1, "todo")])
+        plan["102"] = [{"rc": 1, "reset_in": 500, "stderr": ["You've hit your limit|RESET"]}, merge(102, 1)]
+        go_wait("L3 標準エラーの時刻", 102, [], 550, 561)
+        # L4: 解除が遠い → 待たずに 10
+        make(103, [(1, "todo")])
+        plan["103"] = [{"rc": 1, "reset_in": 864000, "stdout": [rejected(resetsAt="RESET").replace('"RESET"', "RESET")]}, merge(103, 1)]
+        go_wait("L4 解除が遠い", 103, [])
+        # L5: 時刻の読めない週の上限 → 待たずに 10。L5b: 時刻の読める週の上限は待つ（陽性対照）
+        make(104, [(1, "todo")])
+        plan["104"] = [{"rc": 1, "stdout": ["You've reached your weekly limit"]}, merge(104, 1)]
+        go_wait("L5 週の上限", 104, ["--limit-wait", "5"])
+        make(119, [(1, "todo")])
+        plan["119"] = [{"rc": 1, "reset_in": 200, "stdout": ["You've reached your weekly limit|RESET"]}, merge(119, 1)]
+        go_wait("L5b 週の上限の時刻", 119, [], 250, 261)
+        # L6: 上限の起動は前進なしに数えない（--max-stalls 1 でも 2 回の上限の後に済む）
+        make(105, [(1, "todo")])
+        limit_step = {"rc": 1, "stdout": ["Claude AI usage limit reached"]}
+        plan["105"] = [limit_step, limit_step, merge(105, 1)]
+        go_wait("L6 上限は前進なしでない", 105, ["--max-stalls", "1", "--limit-wait", "1"])
+        # L7: 上限の起動でも前進があれば前進なしの数を戻す
+        make(106, [(1, "todo"), (2, "todo"), (3, "todo")])
+        plan["106"] = [touch(106, 2), dict(merge(106, 1), **limit_step), touch(106, 2), merge(106, 2), merge(106, 3)]
+        go_wait("L7 上限の起動の前進", 106, ["--limit-wait", "1"])
+        # L8: 上限の起動も起動の総数に数える（--max-launches 2 で 7）
+        make(107, [(1, "todo")])
+        plan["107"] = [limit_step, limit_step, limit_step, merge(107, 1)]
+        go_wait("L8 上限の起動も数える", 107, ["--max-launches", "2", "--limit-wait", "1"])
+        # L9: spending limit は上限でない → 8
+        make(108, [(1, "todo")])
+        plan["108"] = [{"rc": 1, "stdout": ["spending limit reached"], "stderr": ["You've reached your spending limit"]}, merge(108, 1)]
+        go_wait("L9 spending limit", 108, [])
+        # L10: 0 で終わり最後の result が成功なら、途中の上限の印で待たない
+        make(109, [(1, "todo")])
+        plan["109"] = [dict(merge(109, 1), stdout=[rejected(resetsAt="RESET").replace('"RESET"', "RESET"),
+                                                   event("result", subtype="success", is_error=False)], reset_in=100)]
+        go_wait("L10 走りきった起動", 109, [])
+        # L11: allowed_warning は上限でない → 8
+        make(110, [(1, "todo")])
+        plan["110"] = [{"rc": 1, "stdout": [event("rate_limit_event", rate_limit_info={"status": "allowed_warning", "resetsAt": 1})]}, merge(110, 1)]
+        go_wait("L11 allowed_warning", 110, [])
+        # L12: rate_limit_event で上限と決まったら、前の行の別の時刻を引き継がない → --limit-wait 秒
+        make(111, [(1, "todo")])
+        plan["111"] = [{"rc": 1, "reset_in": 5000, "stdout": [event("assistant", error="rate_limit", quotaLimits={"resetsAt": "RESET"}).replace('"RESET"', "RESET"),
+                                                             rejected()]}, merge(111, 1)]
+        go_wait("L12 前の時刻を引き継がない", 111, ["--limit-wait", "42"])
+        # L13: トランスクリプトの形の quotaLimits.resetsAt → その時刻＋60 秒
+        make(112, [(1, "todo")])
+        plan["112"] = [{"rc": 1, "reset_in": 300, "stdout": [event("assistant", error="rate_limit", quotaLimits={"resetsAt": "RESET"}).replace('"RESET"', "RESET")]},
+                       merge(112, 1)]
+        go_wait("L13 quotaLimits", 112, [], 350, 361)
+        # L14: アシスタントの文の文言は上限でない → 8
+        make(113, [(1, "todo")])
+        plan["113"] = [{"rc": 1, "stdout": [event("assistant", message={"content": [{"type": "text", "text": "Claude AI usage limit reached"}]})]}, merge(113, 1)]
+        go_wait("L14 アシスタントの文", 113, [])
+        # L15: ミリ秒の resetsAt（時刻として表せない）→ 例外にせず 10
+        make(114, [(1, "todo")])
+        plan["114"] = [{"rc": 1, "stdout": [rejected(resetsAt=10 ** 18)]}, merge(114, 1)]
+        go_wait("L15 表せない時刻", 114, [])
+        # L16: 上限を待つ前に費用の上限 → 待たずに 11（起動 1）
+        make(115, [(1, "todo"), (2, "todo")])
+        plan["115"] = [dict(limit_step, cost=0.5), merge(115, 1), merge(115, 2)]
+        go_wait("L16 待つ前に費用の上限", 115, ["--max-total-usd", "0.5", "--limit-wait", "1"])
+        # L17: 待つ前に費用の上限でも、済んでいれば待たずに 0
+        make(116, [(1, "todo")])
+        plan["116"] = [dict(merge(116, 1), cost=0.5, **limit_step)]
+        go_wait("L17 済んでいれば待たない", 116, ["--max-total-usd", "0.5", "--limit-wait", "1"])
+        # L18: 上限と読めない失敗で認証の印 → 8 の理由に書く
+        make(117, [(1, "todo")])
+        plan["117"] = [{"rc": 1, "stderr": ["Invalid API key · Please run /login"]}, merge(117, 1)]
+        go_wait("L18 認証の失敗", 117, [])
+        # L20: --max-total-usd を渡し、上限で終わった起動の出力に費用が無い → 待たずに 12（R1-1）
+        make(118, [(1, "todo")])
+        plan["118"] = [limit_step, merge(118, 1)]
+        go_wait("L20 上限の起動の費用が無い", 118, ["--max-total-usd", "100", "--limit-wait", "1"])
+    finally:
+        mod.pause = real_pause
+    # L19: 待ちの秒数が負・nan・inf・数でないなら 2
+    for flag in ("--limit-wait", "--max-limit-wait"):
+        for key, value in (("負", "-1"), ("nan", "nan"), ("inf", "inf"), ("数でない", "abc")):
+            o[f"L19 {flag} {key}"] = run(mod, ["100", flag, value], root)[0]
 
     # S3: 前進なしと前進が交互 → 続けてではないので止まらず、済む（0）
     make(52, [(1, "todo"), (2, "todo"), (3, "todo")])
@@ -723,6 +859,39 @@ def main() -> int:
         check("C12 止まった行の子の内訳は止まる直前に数え直す（0・合計 $5.10・走っている 0 体）",
               a("C12 止まった行は数え直す")[0][0] == 0 and "合計 $5.10" in line("C12 止まった行は数え直す")
               and "走っている 0 体" in line("C12 止まった行は数え直す"))
+        print("\n使用量の上限（#1872）")
+        lr = lambda key: a(key)[0][0]  # noqa: E731
+        check("L1 rate_limit_event の上限は解除＋60 秒待って起こし直し、0（起動 2）",
+              lr("L1 rate_limit_event") == 0 and a("L1 rate_limit_event")[1] == 2 and a("L1 rate_limit_event 待ち") == [True])
+        check("L2 時刻の無い上限は --limit-wait 秒待って 0", lr("L2 時刻の無い上限") == 0 and a("L2 時刻の無い上限 待ち") == [33.0])
+        check("L3 標準エラーの `hit your limit|<epoch>` の時刻＋60 秒待って 0", lr("L3 標準エラーの時刻") == 0 and a("L3 標準エラーの時刻 待ち") == [True])
+        check("L4 解除が遠ければ待たずに 10（起動 1）",
+              lr("L4 解除が遠い") == 10 and a("L4 解除が遠い")[1] == 1 and a("L4 解除が遠い 待ち") == [] and "解除が遠い" in line("L4 解除が遠い"))
+        check("L5 時刻の読めない週の上限は待たずに 10", lr("L5 週の上限") == 10 and a("L5 週の上限 待ち") == [] and "週の使用量の上限" in line("L5 週の上限"))
+        check("L5b 時刻の読める週の上限は待って 0（陽性対照）", lr("L5b 週の上限の時刻") == 0 and a("L5b 週の上限の時刻 待ち") == [True])
+        check("L6 上限の起動は前進なしに数えず 0（起動 3・待ち 2）",
+              lr("L6 上限は前進なしでない") == 0 and a("L6 上限は前進なしでない")[1] == 3 and a("L6 上限は前進なしでない 待ち") == [1.0, 1.0])
+        check("L7 上限の起動でも前進があれば前進なしの数を戻し 0（起動 5）", lr("L7 上限の起動の前進") == 0 and a("L7 上限の起動の前進")[1] == 5)
+        check("L8 上限の起動も起動の総数に数え、2 回で 7", lr("L8 上限の起動も数える") == 7 and a("L8 上限の起動も数える")[1] == 2)
+        check("L9 `spending limit reached`・`reached your spending limit` は上限でなく 8",
+              lr("L9 spending limit") == 8 and a("L9 spending limit 待ち") == [])
+        check("L10 0 で終わり最後の result が成功なら待たずに 0（起動 1）",
+              lr("L10 走りきった起動") == 0 and a("L10 走りきった起動")[1] == 1 and a("L10 走りきった起動 待ち") == [])
+        check("L11 allowed_warning は上限でなく 8", lr("L11 allowed_warning") == 8 and a("L11 allowed_warning 待ち") == [])
+        check("L12 rate_limit_event の時刻だけを読み、前の行の時刻を引き継がず --limit-wait 秒", lr("L12 前の時刻を引き継がない") == 0
+              and a("L12 前の時刻を引き継がない 待ち") == [42.0])
+        check("L13 トランスクリプトの形の quotaLimits.resetsAt＋60 秒待って 0", lr("L13 quotaLimits") == 0 and a("L13 quotaLimits 待ち") == [True])
+        check("L14 アシスタントの文の文言は上限でなく 8", lr("L14 アシスタントの文") == 8 and a("L14 アシスタントの文 待ち") == [])
+        check("L15 時刻として表せない resetsAt は例外にせず 10", lr("L15 表せない時刻") == 10 and "時刻として表せない" in line("L15 表せない時刻"))
+        check("L16 使用量の上限を待つ前に費用の上限を見て、待たずに 11（起動 1）",
+              lr("L16 待つ前に費用の上限") == 11 and a("L16 待つ前に費用の上限")[1] == 1 and a("L16 待つ前に費用の上限 待ち") == [])
+        check("L17 待つ前に費用の上限でも、済んでいれば待たずに 0", lr("L17 済んでいれば待たない") == 0 and a("L17 済んでいれば待たない 待ち") == [])
+        check("L18 上限と読めない認証の失敗は 8 で、理由に `認証の失敗と読める`",
+              lr("L18 認証の失敗") == 8 and "認証の失敗と読める" in line("L18 認証の失敗"))
+        check("L20 上限で終わった起動の費用が取れなければ、待たずに 12（起動 1）",
+              lr("L20 上限の起動の費用が無い") == 12 and a("L20 上限の起動の費用が無い")[1] == 1 and a("L20 上限の起動の費用が無い 待ち") == [])
+        check("L19 --limit-wait・--max-limit-wait が負・nan・inf・数でないなら 2",
+              all(o[f"L19 {f} {k}"] == 2 for f in ("--limit-wait", "--max-limit-wait") for k in ("負", "nan", "inf", "数でない")))
         check("S11 中断した起動は取れなかった起動に数える", "起動 1 回のうち取れなかった 1 回（1 回目）" in line("S11 中断"))
         check("S6 起こせなかった起動は費用の起動に数えない", "起動 0 回" in line("S6 claude が無い"))
         check("止まった行に親と理由が出る", a("S2 note だけ")[0][1].startswith("外側のループ: 止まった（issue-51: 前進なしが続けて 2 回"))
@@ -735,7 +904,7 @@ def main() -> int:
         table = source.split("## 終了コード")[1].split("## ")[0]
         documented = {int(m) for m in re.findall(r"^\| (\d+) \|", table, re.M)}
         defined = {mod.EXIT_DONE, mod.EXIT_USAGE, mod.EXIT_WAITING, mod.EXIT_UNKNOWN, mod.EXIT_STALLED,
-                   mod.EXIT_LIMIT, mod.EXIT_CLAUDE, mod.EXIT_BUDGET, mod.EXIT_COST_UNKNOWN, mod.EXIT_INTERRUPTED}
+                   mod.EXIT_LIMIT, mod.EXIT_CLAUDE, mod.EXIT_LIMIT_FAR, mod.EXIT_BUDGET, mod.EXIT_COST_UNKNOWN, mod.EXIT_INTERRUPTED}
         check(f"表 {sorted(documented)} と定数 {sorted(defined)}", documented == defined)
 
         print("\n変異テスト（壊したのに緑なら失格）")
