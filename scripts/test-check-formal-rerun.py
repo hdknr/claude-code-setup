@@ -244,11 +244,11 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("正本で走らせる", "            return where\n", "            return str(directory)\n", "満たす"),
     ("1 回ごとに分けない（1 つの一時ディレクトリで続けて走らせる）", "            where = tempfile.mkdtemp(dir=tmp)\n", "            where = tmp\n",
      "前の回の states に次の回がぶつからない"),
-    ("本体の回でディレクトリを分けない", "        for name in bodies:\n            rc, out, weight = timed(runs, fresh(), name, timeout, group)\n",
-     "        shared = fresh()\n        for name in bodies:\n            rc, out, weight = timed(runs, shared, name, timeout, group)\n",
+    ("本体の回でディレクトリを分けない", "        for name in bodies:\n            rc, out, weight = timed(runs, fresh(), name, timeout, group, cache)\n",
+     "        shared = fresh()\n        for name in bodies:\n            rc, out, weight = timed(runs, shared, name, timeout, group, cache)\n",
      "前の本体の states に次の本体がぶつからない"),
-    ("陽性対照が最後に作ったディレクトリを使い回す", "timed(runs, fresh(), name, timeout, group)\n            if violated(out):\n                lines.append(f\"{directory}: 陽性対照",
-     "timed(runs, max((str(d) for d in Path(tmp).iterdir() if d.is_dir()), key=lambda d: Path(d).stat().st_mtime_ns), name, timeout, group)\n            if violated(out):\n                lines.append(f\"{directory}: 陽性対照",
+    ("陽性対照が最後に作ったディレクトリを使い回す", "timed(runs, fresh(), name, timeout, group, cache)\n            if violated(out):\n                lines.append(f\"{directory}: 陽性対照",
+     "timed(runs, max((str(d) for d in Path(tmp).iterdir() if d.is_dir()), key=lambda d: Path(d).stat().st_mtime_ns), name, timeout, group, cache)\n            if violated(out):\n                lines.append(f\"{directory}: 陽性対照",
      "本体の states に陽性対照がぶつからない"),
     ("判定できなかったを反例ありより先に読む", "    if COUNTEREXAMPLE in verdicts:\n", "    if COUNTEREXAMPLE in verdicts and UNKNOWN not in verdicts:\n",
      "反例ありが判定できなかったより先"),
@@ -267,9 +267,9 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
      "状態数が読めなくても判定を変えない"),
     ("陽性対照に重さの注記を付けない", "反例が出た（空振りでない）{weight}\")", "反例が出た（空振りでない）\")", "陽性対照の状態数も出す"),
     ("判定の検査にワーカーの数を足さない", "        runs = tlc.for_verdict(call)\n", "        runs = call\n", "複数ワーカーで走らせる"),
-    ("陽性対照はワーカーの数を足さずに走らせる", "timed(runs, fresh(), name, timeout, group)\n            if violated(out):\n                lines.append(f\"{directory}: 陽性対照",
-     "timed(call, fresh(), name, timeout, group)\n            if violated(out):\n                lines.append(f\"{directory}: 陽性対照", "複数ワーカーで走らせる"),
-    ("--timeout を使わない", "        verdict, lines = rerun(call, directory, int(args.timeout))\n", "        verdict, lines = rerun(call, directory, TIMEOUT)\n", "時間切れ"),
+    ("陽性対照はワーカーの数を足さずに走らせる", "timed(runs, fresh(), name, timeout, group, cache)\n            if violated(out):\n                lines.append(f\"{directory}: 陽性対照",
+     "timed(call, fresh(), name, timeout, group, cache)\n            if violated(out):\n                lines.append(f\"{directory}: 陽性対照", "複数ワーカーで走らせる"),
+    ("--timeout を使わない", "        verdict, lines = rerun(call, directory, int(args.timeout), args.cache)\n", "        verdict, lines = rerun(call, directory, TIMEOUT, args.cache)\n", "時間切れ"),
 ]
 
 

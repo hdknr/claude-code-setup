@@ -162,6 +162,9 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
       （#1177。**図は描かずにモデルからレンダリングする**——変数名・行為の名前は図に出さず、対応に無い状態・行為があれば描かない。規則を破る状態に `⚠` の印、最初の反例を番号つきの経路で描く。
       spec-review の「モデルを残す」が `statechart.md` に書き、範囲の中の反例を Q&A 表に起票するときに質問へパスを添える。置き場所は `references/tree.md` の「形式検査のモデル」、守る／守らないは docstring を正とする。
       テストは `scripts/test-formal-statechart.py`——本物の TLC で取った出力を返す偽の TLC で回す）
+    - `scripts/tlc-cache.py` - **TLC の検査の結果を、入力（作業ディレクトリの `.tla`・`.cfg`・コマンドとオプション・呼び方に名の出る TLC のファイル）の指紋でキャッシュし、同じなら TLC を起こさずに記録した終了コード・出力・書いたファイル（状態グラフ）を返す**
+      （#1881。`check-formal-rerun.py --cache`・`formal-statechart.py --cache` が読み込み、判定役が直に走らせる図の対応の `-dump` の回は CLI で使う。**付けなければ前と同じ**——CI の雛形と dev-loop の `formal-sync.py` は使わない。
+      **反例のトレースの回（`-dumpTrace`）・時間切れは記録しない**。置き場所は正本の外（`SPEC_LOOP_TLC_CACHE`、無ければ `~/.cache/spec-loop/tlc`）。使ってよい回と使わない回・守る／守らないは docstring を正とする。テストは `scripts/test-tlc-cache.py`）
     - `scripts/check-design-csv.py` - システム設計書の成果物の表（`requirements/` の機能一覧・データモデル・入出力・帳票・権限・バッチ・ジョブと、
       `shared/nfr.csv` の可用性などの種類の行）の検査（#957。**形式の違反（1）・表が無い（止めない）・必須の欄が空と未決定の印（3）を分けて出す**。
       `scaffold.py` が関門で重ね合わせた全体に当て、1・3 なら作らず、機能一覧と中間表現の機能も照らす。**機能一覧の任意の列 `必須度`（Must・Should・Could・Won't。#1163）も見て、`Won't` の機能は中間表現に求めず、在れば `scaffold.py` が止まる**（`wont_features` を読む）。未決定の印の判定は `check-spec-exit.py` の `find_markers` を読む。
@@ -774,6 +777,9 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
   - `test-formal-statechart.py` - spec-loop の保存した TLC のモデルの状態遷移図（#1177）の回帰テスト（変異テストを含む）。
     **本体は `plugins/spec-loop/scripts/` にある**。**偽の TLC が、本物の TLC 2.19 に `-continue -dump dot,actionlabels` を渡して手元で取った出力と状態グラフをそのまま返す**（CI に TLC は無い）。
     **図と TLC の状態グラフが食い違わないことを、状態グラフと反例をテストの側で別に読んで突き合わせる**（状態・遷移・初めの状態・印・経路。突き合わせの側の陽性対照つき）
+  - `test-tlc-cache.py` - spec-loop の TLC の結果のキャッシュ（#1881）の回帰テスト（変異テストを含む）。**本体は `plugins/spec-loop/scripts/tlc-cache.py`**（と `check-formal-rerun.py`・`formal-statechart.py` の `--cache`）。
+    **起動のたびに記録のファイルに 1 行書く偽の TLC で、2 回目に TLC を起こさないこと**と、`.tla`・`.cfg`・TLC のファイル・オプションを 1 つずつ変えると当たらないこと（変えた後の 2 回目は当たる陽性対照つき）・`-dumpTrace`・時間切れ・外への `-dump`・壊れた記録を見る。
+    **置き場所は `SPEC_LOOP_TLC_CACHE` と `HOME` で一時ディレクトリに向ける**——利用者の `~/.cache` に書かない
   - `test-tlc-trace.py` - spec-loop の TLC の反例の JSON から trace ケースを作る変換（#1020）の回帰テスト（変異テストを含む）。
     **試料の反例の JSON は本物の TLC（v1.8.0 のプレリリース）で手元で取ったものを埋める**——CI に TLC は無い。出力は本物の `scaffold.py` の `check_trace` に当てる
   - `test-check-alloy.py` - spec-loop の Alloy の確かめ（#922）の回帰テスト（変異テストを含む）。

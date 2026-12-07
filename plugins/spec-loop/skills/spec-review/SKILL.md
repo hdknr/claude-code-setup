@@ -5,8 +5,8 @@ description: "仕様レビューのループを 1 回分進める。確定した
 
 # spec-review スキル
 
-<!-- skill-version: 0.155.1 -->
-> **このスキルの版: 0.155.1**（プラグイン `spec-loop`）。
+<!-- skill-version: 0.156.0 -->
+> **このスキルの版: 0.156.0**（プラグイン `spec-loop`）。
 > 手元で読まれている版がリポジトリの最新より古いなら、
 > `/plugin marketplace update` → `/plugin update spec-loop@claude-code-setup` の順に実行し、
 > Claude Code を再起動する（[#63](https://github.com/hdknr/claude-code-setup/issues/63)）。
@@ -311,8 +311,9 @@ Alloy は Java と Alloy の jar を置き、正本の `CLAUDE.md` に `Alloy �
    **次の回が使うのは `README.md` の「モデルのファイル」の一覧のファイルだけ**なので、前の版の残りを `removed.csv` で消さない。
 3. **状態遷移図を作る**（TLC の対象だけ。#1177）——報告の「図の対応」（`../../agents/formal-checker.md`）を**そのまま** `view.json` に書き（書き起こさない・言葉を足さない）、次で図を作る:
    ```bash
-   python3 <このスキルの base ディレクトリ>/../../scripts/formal-statechart.py <正本の根> docs/v<n>/spec/formal/<対象> --out docs/v<n>/spec/formal/<対象>/statechart.md
+   python3 <このスキルの base ディレクトリ>/../../scripts/formal-statechart.py <正本の根> docs/v<n>/spec/formal/<対象> --out docs/v<n>/spec/formal/<対象>/statechart.md --cache
    ```
+   `--cache` は、モデルのファイル・呼び方・TLC のファイルが前の回と同じなら TLC を起こさず、記録した状態グラフから描く（#1881。図は同じ。使ってよい回と使わない回は `../../scripts/tlc-cache.py` の docstring を正とする）。
    **0 でなければ図を残さない**——`statechart.md`（前の図を含む）を消し、記録から `状態遷移図のファイル` の行を外し、手順 7 で「図を作れなかった」とスクリプトの出力の 1 行を報告する
    （報告に図の対応が無ければ `view.json` と `図の対応のファイル` の行も書かない）。**図を作れないことは抜ける条件に数えない**（判定は検査器の出力で決まる）。
    形と、図に何が出るかは `../../references/tree.md` の同じ節の「状態遷移図」とスクリプトの docstring を正とする。
@@ -434,8 +435,11 @@ python3 <このスキルの base ディレクトリ>/../../scripts/check-spec-ex
 **ただし条件 4 の TLC の対象は、手順 3 で残したモデルを同梱のスクリプトで走らせ直し、Formal Checker の判定と厳しいほうを取る**（#1044。`../../references/spec-exit.md` の「条件 2〜4 と上限を数え直す」）:
 
 ```bash
-python3 <このスキルの base ディレクトリ>/../../scripts/check-formal-rerun.py <正本の根> docs/v<n>/spec/formal/<対象>...
+python3 <このスキルの base ディレクトリ>/../../scripts/check-formal-rerun.py <正本の根> docs/v<n>/spec/formal/<対象>... --cache
 ```
+
+**`--cache` を付ける**（#1881）——モデルを直さなかった回は、前に同じ `check-formal-rerun.py --cache` が同じ入力で TLC に出させた出力を記録から返し、TLC を起こさない（Formal Checker が直に走らせる判定の回は `tlc-cache.py` を通さず、呼び方とファイルの組も違うので、ここでは当たらない——周の最初の回は走らせる）。判定は出力で決まり、キャッシュから返した行はそう言う。
+**反例のトレースの回には使わない**——使ってよい回と使わない回・指紋は `../../scripts/tlc-cache.py` の docstring を正とする。
 
 渡すのは、この回の対象のうち検査器が TLC のもの（v2 以降は重ね合わせた全体の同じディレクトリでよい）。**1 なら満たさない、4 なら判定できなかった**（陽性対照で反例が出ない・陽性対照のファイルが無いを含む）、2 は走らせていない（判定できなかったと同じに扱う）。
 **モデルが多い・重いと Bash の前景の上限を超える**（`timeout` を渡さなければ 120 秒、渡しても最大 600 秒で背景に移される。#1722）——**時間に依らず**、`--report <scratchpad の新しいファイルの名前>`（`mktemp` で先に作らない）を付けて背景で起こし、
