@@ -16,10 +16,10 @@ dev-loop の `formal-sync.py`・正本の CI の雛形・`check-tlc.py` の確�
 
 | 回 | キャッシュ |
 | --- | --- |
-| 判定だけが要る回——保存したモデルの走らせ直し（本体・陽性対照・到達の確かめ。`check-formal-rerun.py --cache`） | 使ってよい——当たるのは、前に同じ `check-formal-rerun.py --cache` が同じ入力で記録した回だけ（判定役が直に走らせる判定の回は `-dumpTrace` を足すので記録されない。呼び方と作業ディレクトリのファイルの組も違う） |
+| 判定だけが要る回——保存したモデルの走らせ直し（本体・陽性対照・到達の確かめ。`check-formal-rerun.py --cache`） | 使ってよい——当たるのは、前に同じ `check-formal-rerun.py --cache` が同じ入力で記録した回だけ（判定役が直に走らせる判定の回は `tlc-cache.py` を通さず、呼び方と作業ディレクトリのファイルの組も違う） |
 | 状態グラフの回（`-dump dot,actionlabels <作業ディレクトリの直下の名前>`。`formal-statechart.py --cache`・判定役の図の対応の確かめ） | 使ってよい——書いた `.dot` も記録して返す |
 | **反例のトレースの回**（`-dumpTrace` を含む呼び方。判定役が反例を取り直す回） | **使わない**——呼び方に `-dumpTrace` の語があれば記録も読みもしない（モデルを直した回にしか出ないので、効果が小さい） |
-| 時間切れ・起動できない・信号で止められた回（TLC が外から殺された回も）・判定の印（`No error has been found`・違反の印）の無い回（構文の誤り・メモリ切れ・例外） | 記録しない（次の回は走らせる） |
+| 時間切れ・起動できない・信号で止められた回（TLC が外から殺された回も）・判定の印（`No error has been found`・違反の印）か走りきった印（`Finished in`）の無い回（構文の誤り・メモリ切れ・例外。違反を出した後に落ちた `-continue` の回も） | 記録しない（次の回は走らせる） |
 
 **判定は今までどおり道具の出力で決まる**——返すのは、同じ入力で TLC が実際に出した出力をそのまま記録したものである。
 
@@ -30,14 +30,16 @@ sha256 で、次を全部混ぜる:
 1. 形式の版（`spec-loop-tlc-cache 1`）
 2. **走らせるコマンドの文字列**（呼び方・足したオプション・`<名前>.tla`）——オプションを 1 つ変えれば当たらない
 3. **TLC のファイル**——コマンドを `shlex` で分けた語のうち、作業ディレクトリから見て在る通常のファイル（`.tla`・`.cfg` を除く。`~`・`$変数` は展開する。
-   `-cp`・`-classpath` の値と `:` を含む語は `:` で分ける。`sh tlc.sh`・`-jar tla2tools.jar` の相対の名前も入る）のパスとバイトの sha256。**先頭の語が `/` を含まなければ `PATH` で探したファイル**（`java`・`tlc`）を混ぜる。
+   `-cp`・`-classpath` の値と `:` を含む語は `:` で分ける。`sh tlc.sh`・`-jar tla2tools.jar` の相対の名前も入る）のパスとバイトの sha256。**`/` を含まず作業ディレクトリにも無い語は `PATH` で探したファイル**（`java`・`tlc`。`env tlc`・`nice tlc` の後ろのコマンドも）を混ぜる。
    jar を差し替える・版を上げると当たらない。**1 つも決められなければキャッシュを使わない**（版の変わったことに気づけないので）。
-   **`-cp` の値に通常のファイルでないもの（ディレクトリ・`*`・展開できない変数・無いパス）があっても使わない**——`java` だけを混ぜて TLC 本体のバイトが入らない
+   **`-cp` の値に通常のファイルでないもの（ディレクトリ・`*`・展開できない変数・無いパス）がある・`java` を引いたのに jar が 1 つも無い（CLASSPATH で読む）呼び方でも使わない**——`java` だけを混ぜて TLC 本体のバイトが入らない。
+   `-dump` の書く先（前の回の出力）は混ぜない
 4. **作業ディレクトリの直下の `.tla`・`.cfg` の全部**の名前とバイトの sha256（コメントを含む。モデルが読まないものも入る——当たりにくくなるだけ）
 
-置き場所は**正本の外**: 環境変数 `SPEC_LOOP_TLC_CACHE` のディレクトリ、無ければ `$XDG_CACHE_HOME/spec-loop/tlc`、それも無ければ `~/.cache/spec-loop/tlc`。
+置き場所は**正本の外**: 環境変数 `SPEC_LOOP_TLC_CACHE` のディレクトリ、無ければ `$XDG_CACHE_HOME/spec-loop/tlc`、それも無ければ `~/.cache/spec-loop/tlc`。**相対パスの値は使わない**（cwd——正本の根でありうる——に作らない）。
 指紋ごとに `<指紋>/entry.json`（コマンド・終了コード・出力・記録した日時・秒）と `<指紋>/files/`（書いたファイル）。
-**書いたファイル**は `-dump` の書く先だけ（走らせる前に無かったか中身の違うとき）。記録にファイルごとの sha256 を書き、読むときに照らす。
+**書いたファイル**は `-dump` の書く先だけ（dot の書く先に `.dot` が無ければ TLC が足すので、足した名前。dot でない `-dump` は名前の規則を確かめていないので使わない）。
+走らせる前に書く先を消し、走った後に無ければ記録しない。記録にファイルごとの sha256 を書き、読むときに照らす。`-dump` の回で書く先の無い記録は使わない。
 TLC がほかに書くもの（`<名前>.dump_liveness.dot`・`states/`）は記録しない——`formal-statechart.py` が消すもの（#1594）。
 書くときは一時の名前で作ってから名前を変える（途中で止まっても半端な記録を読まない）。30 日使わなかった記録は、記録するときに消す。
 
@@ -50,11 +52,11 @@ TLC がほかに書くもの（`<名前>.dump_liveness.dot`・`states/`）は記
 | 指紋が同じなら TLC を起こさず、記録した終了コード・出力・書いたファイルを返し、キャッシュから返したこと（指紋・記録した日時）を言う | 変わっていないモデルを毎回走らせ直す（#1881 の 12〜17 分）・キャッシュの結果を走らせた結果と見分けられない |
 | `.tla`・`.cfg` のバイト・コマンド（オプション）・呼び方に名の出る TLC のファイルのバイトのどれかが変われば当たらない | 直したモデル・上げた TLC の版・変えたオプションで、古い結果を返す |
 | `-dumpTrace` を含む回は記録も読みもしない | 反例のトレース（Red テストになる）を取り直したつもりで古いものを返す |
-| 時間切れ・起動できない回・信号で止められた回（負の終了コード）・判定の印の無い回は記録しない | 走りきらなかった結果・一過性の失敗（メモリ切れ・`makeMetaDir`）を次の回からずっと返す |
+| 時間切れ・起動できない回・信号で止められた回（負の終了コード）・判定の印か走りきった印の無い回は記録しない | 走りきらなかった結果・一過性の失敗（メモリ切れ・`makeMetaDir`）を次の回からずっと返す |
 | `-dump` の書く先が作業ディレクトリの直下の名前でなければ使わない | キャッシュから返した回で、外に書くはずの状態グラフが書かれない |
-| TLC のファイルを 1 つも決められない呼び方・`-cp` に通常のファイルでないものがある呼び方では使わず、そう言う | 版の変わったことに気づけないまま返す |
+| TLC のファイルを 1 つも決められない呼び方・`-cp` に通常のファイルでないものがある呼び方・jar の無い `java` の呼び方では使わず、そう言う | 版の変わったことに気づけないまま返す |
 | 記録が読めない・形が違う・コマンドが食い違う・書いたファイルが欠けた・中身が記録の sha256 と違えば使わずに走らせ、記録し直す | 壊れた記録から誤った結果を返す |
-| 記録するファイルは `-dump` の書く先だけ | 数 GB になりうる `dump_liveness.dot` を置き場所に溜める（#1594 の使い切りを `~/.cache` に移す） |
+| 記録するファイルは `-dump` の書く先だけで、`-dump` の回は書く先を必ず記録して返す | 数 GB になりうる `dump_liveness.dot` を置き場所に溜める（#1594 の使い切りを `~/.cache` に移す） |
 | 記録の置き場所を作れない・書けなくても、走らせた結果は変えない | キャッシュの不具合で判定が変わる |
 | 正本・作業ツリーに書かない（作業ディレクトリに書くのは、記録した回が書いたファイルを戻すときだけ） | 正本に記録が入り、`formal-baseline.py check` が落ちる・commit に混ざる |
 
@@ -104,6 +106,7 @@ ENTRY = "entry.json"
 FILES = "files"
 MARK = "__TLC_CACHE__"
 TRACE_OPTION = "-dumpTrace"
+NOT_DOT = "\x00not-dot"  # dot でない `-dump` の印（名前としては現れない）
 DUMP_OPTION = "-dump"
 CLASSPATH_OPTIONS = ("-cp", "-classpath", "--class-path")
 MODEL_SUFFIXES = (".tla", ".cfg")
@@ -112,6 +115,8 @@ SAFE_NAME = re.compile(r"[^/\x00]+")
 TIMEOUT = 600
 # 判定を出して終わった回の印（`check-formal-rerun.py` の判定と同じ文字列）。どれも無い回は記録しない
 VERDICT_MARKS = (tlc.GOOD_MARK, tlc.BROKEN_MARK, "were violated", "Deadlock reached")
+# 走りきった回の印——違反を出した後にメモリ切れ・例外で落ちた回（`-continue`）には出ない。本物の TLC 2.19 は違反・行き止まり・`-continue` の回にも出す
+FINISHED_MARK = "Finished in"
 
 EXIT_USAGE = 2
 EXIT_INCOMPLETE = 125
@@ -123,9 +128,10 @@ class Uncacheable(Exception):
 
 def root() -> Path:
     """記録の置き場所。"""
-    if os.environ.get(ENV):
+    if os.path.isabs(os.environ.get(ENV, "")):
         return Path(os.environ[ENV])
-    base = os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache")
+    xdg = os.environ.get("XDG_CACHE_HOME", "")
+    base = xdg if os.path.isabs(xdg) else os.path.join(os.path.expanduser("~"), ".cache")  # 相対パスの値は使わない——cwd（正本の根でありうる）に記録を作らない
     return Path(base) / "spec-loop" / "tlc"
 
 
@@ -143,7 +149,7 @@ def command_of(call: str, name: str) -> str:
 
 
 def tool_files(words: list[str], workdir: Path, target: str | None = None) -> list[Path]:
-    """コマンドの語のうち、ファイルを指すもの（TLC の jar・スクリプト）。先頭の語が `/` を含まなければ `PATH` で探す。
+    """コマンドの語のうち、ファイルを指すもの（TLC の jar・スクリプト）。`/` を含まず作業ディレクトリにも無い語は `PATH` で探す。
 
     `-cp` の値に、バイトを混ぜられないもの（ディレクトリ・ワイルドカード・展開できない変数・無いパス）があれば Uncacheable。
     """
@@ -158,24 +164,29 @@ def tool_files(words: list[str], workdir: Path, target: str | None = None) -> li
             path = Path(text) if os.path.isabs(text) else workdir / text
             if classpath and ("*" in text or "$" in text or not path.is_file()):
                 raise Uncacheable(f"-cp の値 {part!r} が通常のファイルでない（ディレクトリ・ワイルドカード・変数・無いパス）——TLC の版が変わっても気づけない")
-            if i == 0 and "/" not in text:
-                which = shutil.which(text)
+            if "/" not in text and not (workdir / text).is_file():
+                which = shutil.which(text)  # 起動の語（`env`・`nice`・`time`）の後ろのコマンドも引く
                 if which:
                     found.append(Path(which))
                 continue
             if path.is_file() and path.suffix not in MODEL_SUFFIXES and text != target:  # `-dump` の書く先は前の回の出力
                 found.append(path)
-    return list(dict.fromkeys(found))
+    found = list(dict.fromkeys(found))
+    if any(p.name == "java" for p in found) and not any(p.suffix == ".jar" for p in found):
+        raise Uncacheable("`java` で走らせるのに呼び方に jar が無い（CLASSPATH などで読む）——TLC の版が変わっても気づけない")
+    return found
 
 
 def dump_target(words: list[str]) -> str | None:
-    """`-dump [dot[,…]] <ファイル>` の書く先（無ければ None）。"""
+    """`-dump [dot[,…]] <ファイル>` の書く先（`-dump` が無ければ None・名前が無ければ空・dot でなければ NOT_DOT）。"""
     if DUMP_OPTION not in words:
         return None
     i = words.index(DUMP_OPTION) + 1
     if i < len(words) and words[i].split(",")[0] == "dot":
-        i += 1
-    return words[i] if i < len(words) else ""
+        name = words[i + 1] if i + 1 < len(words) else ""
+        # TLC は dot の書く先に `.dot` が無ければ足す（本物の TLC 2.19 で `-dump dot,actionlabels Gx` が `Gx.dot` を書いた）
+        return name if not name or name.endswith(".dot") else name + ".dot"
+    return "" if i >= len(words) else NOT_DOT
 
 
 def model_files(workdir: Path) -> list[Path]:
@@ -192,6 +203,8 @@ def fingerprint(call: str, workdir: Path, name: str) -> str:
     if TRACE_OPTION in words:
         raise Uncacheable(f"反例のトレースの回（{TRACE_OPTION}）は記録しない")
     target = dump_target(words)
+    if target is NOT_DOT:
+        raise Uncacheable(f"dot でない {DUMP_OPTION} は書く先の名前の規則を確かめていない")
     if target is not None and (not target or "/" in target):
         raise Uncacheable(f"{DUMP_OPTION} の書く先が作業ディレクトリの直下の名前でない（{target or '無い'}）")
     tools = tool_files(words, workdir, target)
@@ -227,7 +240,7 @@ def written_file(workdir: Path, target: str | None) -> dict[str, str]:
 
 def judged(out: str) -> bool:
     """TLC が判定を出して終わったか（判定の印か違反の印がある）。"""
-    return any(mark in out for mark in VERDICT_MARKS)
+    return FINISHED_MARK in out and any(mark in out for mark in VERDICT_MARKS)
 
 
 def lookup(fp: str, command: str, workdir: Path) -> tuple[int, str, str] | None:
@@ -240,6 +253,9 @@ def lookup(fp: str, command: str, workdir: Path) -> tuple[int, str, str] | None:
                 and isinstance(entry.get("files"), dict) and all(isinstance(n, str) and SAFE_NAME.fullmatch(n) and n not in (".", "..")
                                                                  and isinstance(d, str) for n, d in entry["files"].items())):
             return None
+        target = dump_target(shlex.split(command))
+        if target and target not in entry["files"]:
+            return None  # `-dump` の回なのに状態グラフの無い記録
         sources = [entry_dir / FILES / n for n in entry["files"]]
         if not all(p.is_file() and not p.is_symlink() and digest(p) == entry["files"][p.name] for p in sources):
             return None  # 欠けた・中身の変わった記録
@@ -262,13 +278,13 @@ def prune(base: Path, now: float) -> None:
             pass
 
 
-def store(fp: str, command: str, rc: int, out: str, seconds: float, workdir: Path, before: dict[str, str], target: str | None) -> str:
+def store(fp: str, command: str, rc: int, out: str, seconds: float, workdir: Path, target: str | None) -> str:
     """記録して注記を返す。書けなくても例外にしない。"""
     base = root()
     try:
         base.mkdir(parents=True, exist_ok=True)
         prune(base, time.time())
-        written = {n: d for n, d in written_file(workdir, target).items() if before.get(n) != d}
+        written = written_file(workdir, target)  # 走らせる前から同じ中身があっても記録する——当たった回に戻せるように
         tmp = Path(tempfile.mkdtemp(prefix=".tmp-", dir=base))
         try:
             (tmp / FILES).mkdir()
@@ -308,7 +324,8 @@ def run(call: str, workdir, name: str, timeout: int, started=None) -> tuple[int 
     if hit is not None:
         return hit
     target = dump_target(shlex.split(command))
-    before = written_file(workdir, target)
+    if target:
+        (workdir / target).unlink(missing_ok=True)  # 前の回の残りを、この回が書いたものと読まない
     begun = time.monotonic()
     rc, out = tlc.run_model(call, str(workdir), name, timeout, started=started)
     if rc is None:
@@ -317,7 +334,9 @@ def run(call: str, workdir, name: str, timeout: int, started=None) -> tuple[int 
         return rc, out, f"記録しない（TLC が信号 {-rc} で止まった）"
     if not judged(out):
         return rc, out, "記録しない（判定の印が無い——TLC が判定を出さずに終わった）"
-    return rc, out, store(fp, command, rc, out, time.monotonic() - begun, workdir, before, target)
+    if target and not written_file(workdir, target):
+        return rc, out, f"記録しない（{DUMP_OPTION} の書く先 {target} が書かれていない）"
+    return rc, out, store(fp, command, rc, out, time.monotonic() - begun, workdir, target)
 
 
 def main(argv: list[str]) -> int:

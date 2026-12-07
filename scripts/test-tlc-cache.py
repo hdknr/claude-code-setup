@@ -44,22 +44,29 @@ if "FAKE:SLOW" in text:
     time.sleep(30)
 if "FAKE:KILLED" in text:  # 判定の印を出してから殺される（判定の印の無い回とは別に、負の終了コードだけで記録しないことを見る）
     import signal
-    print("Model checking completed. No error has been found.", flush=True)
+    print("Model checking completed. No error has been found.")
+    print("Finished in 01s at (2026-12-07 00:00:00)", flush=True)
     os.kill(os.getpid(), signal.SIGKILL)
+if "FAKE:VIOLATE_OOM" in text:  # 違反を出した後に落ちる（-continue の回）
+    print("Error: Invariant Inv is violated.")
+    print("Exception in thread main java.lang.OutOfMemoryError: Java heap space"); sys.exit(1)
 if "FAKE:NOVERDICT" in text:
     print("Exception in thread main java.lang.OutOfMemoryError: Java heap space"); sys.exit(1)
 if "-dump" in args:
     i = args.index("-dump") + 1
-    if args[i].startswith("dot"):
-        i += 1
-    open(args[i], "w", encoding="utf-8").write("digraph {{ 1 -> 2 }} // " + str(len(text)) + "\\n")
+    name = args[i + 1] if args[i].startswith("dot") else args[i]
+    if args[i].startswith("dot") and not name.endswith(".dot"):  # 本物の TLC 2.19 と同じく .dot を足す
+        name += ".dot"
+    open(name, "w", encoding="utf-8").write("digraph {{ 1 -> 2 }} // " + str(len(text)) + "\\n")
     open(args[-1][:-4] + ".dump_liveness.dot", "w", encoding="utf-8").write("liveness\\n")
 print("TLC2 Version 2.19 of 08 August 2024 (偽物)")
 if "FAKE:VIOLATE" in text:
     print("Error: Invariant Inv is violated.")
-    print("5 states generated, 4 distinct states found, 1 states left on queue."); sys.exit(12)
+    print("5 states generated, 4 distinct states found, 1 states left on queue.")
+    print("Finished in 01s at (2026-12-07 00:00:00)"); sys.exit(12)
 print("Model checking completed. No error has been found.")
-print("10 states generated, 7 distinct states found, 0 states left on queue."); sys.exit(0)
+print("10 states generated, 7 distinct states found, 0 states left on queue.")
+print("Finished in 01s at (2026-12-07 00:00:00)"); sys.exit(0)
 # 版の印（変異で書き換える）: v1
 """
 CFG = "INIT Init\nNEXT Next\nINVARIANT Inv\n"
@@ -191,7 +198,8 @@ def cli_problems(base: Path, scripts: Path) -> None:
     # 壊れた・食い違う記録は使わない
     for label, spoil in (("壊れた記録", lambda e: e.write_text("{", encoding="utf-8")),
                          ("コマンドの食い違う記録", lambda e: e.write_text(json.dumps({**json.loads(e.read_text(encoding="utf-8")), "command": "x"}), encoding="utf-8")),
-                         ("書いたファイルの欠けた記録", lambda e: shutil.rmtree(e.parent / "files"))):
+                         ("書いたファイルの欠けた記録", lambda e: shutil.rmtree(e.parent / "files")),
+                         ("状態グラフの無い記録", lambda e: e.write_text(json.dumps({**json.loads(e.read_text(encoding="utf-8")), "files": {}}), encoding="utf-8"))):
         w = World(base / f"spoil-{len(list(base.iterdir()))}", scripts)
         call = f"{w.fake} -continue -dump dot,actionlabels Order.dump.dot"
         w.cli(call)
@@ -243,12 +251,62 @@ def cli_problems(base: Path, scripts: Path) -> None:
     _, out = w.cli("sh tlc.sh")
     check("2 語目の相対の名前のファイルを変えると当たらない", w.calls() == 2 and STORED in out, out)
 
+    # 2 パス目の指摘（Q1〜Q5）
+    w = World(base / "predot", scripts)
+    call = f"{w.fake} -continue -dump dot,actionlabels Order.dump.dot"
+    subprocess.run(f"{call} Order.tla", shell=True, cwd=w.work, env=w.env(), capture_output=True)
+    w.cli(call)
+    (w.work / "Order.dump.dot").unlink()
+    _, out = w.cli(call)
+    check("走らせる前から同じ状態グラフがあっても、当たった回に状態グラフを戻す", HIT in out and (w.work / "Order.dump.dot").exists(), out)
+    w = World(base / "noext", scripts)
+    call = f"{w.fake} -continue -dump dot,actionlabels Graph"
+    w.cli(call)
+    (w.work / "Graph.dot").unlink(missing_ok=True)
+    _, out = w.cli(call)
+    check("拡張子の無い dot の書く先は .dot を足した名前で記録して戻す", HIT in out and (w.work / "Graph.dot").exists(), out)
+    _, out = w.cli(f"{w.fake} -dump states.out")
+    check("dot でない -dump は使わない", "キャッシュを使わない" in out and "dot でない" in out, out)
+    w = World(base / "oom", scripts)
+    (w.work / "Order.tla").write_text("---- MODULE Order ----\n\\* FAKE:VIOLATE_OOM\n====\n", encoding="utf-8")
+    w.cli()
+    _, out = w.cli()
+    check("違反を出した後に落ちた回は記録しない", w.calls() == 2 and HIT not in out and "記録しない" in out, out)
+    w = World(base / "launcher", scripts)
+    bin_dir = w.base / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "tlc").symlink_to(w.fake)
+    env = {**w.env(), "PATH": f"{bin_dir}{os.pathsep}/usr/bin{os.pathsep}/bin"}
+    w.cli("env tlc", env=env)
+    _, out = w.cli("env tlc", env=env)
+    check("起動の語の後ろのコマンド: 変える前の 2 回目は当たる", w.calls() == 1 and HIT in out, out)
+    w.fake.write_text(FAKE_TLC.replace("# 版の印（変異で書き換える）: v1", "# 版の印（変異で書き換える）: v2"), encoding="utf-8")
+    _, out = w.cli("env tlc", env=env)
+    check("起動の語の後ろのコマンドを上げると当たらない", w.calls() == 2 and STORED in out, out)
+    (bin_dir / "java").symlink_to(w.fake)
+    _, out = w.cli("java tlc2.TLC", env=env)
+    check("jar の無い java の呼び方では使わない", "キャッシュを使わない" in out and "jar" in out, out)
+    w = World(base / "relcache", scripts)
+    env = {**w.env(), "SPEC_LOOP_TLC_CACHE": "relcache", "XDG_CACHE_HOME": "relxdg"}
+    proc = subprocess.run([sys.executable, "-I", str(scripts / TARGET), str(w.work), "Order", "--call", str(w.fake)],
+                          capture_output=True, text=True, env=env, cwd=w.work, timeout=120)
+    check("相対パスの置き場所は使わず、cwd に記録を作らない", not (w.work / "relcache").exists() and not (w.work / "relxdg").exists()
+          and (w.home / ".cache" / "spec-loop" / "tlc").is_dir(), proc.stdout + proc.stderr)
+
 
 def load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def finishing(base: Path, fake: Path) -> Path:
+    """借りた偽の TLC を包み、本物の TLC 2.19 と同じく最後に走りきった印を出す（記録の条件——tlc-cache.py の FINISHED_MARK）。"""
+    wrapper = base / f"{fake.name}-finishing"
+    wrapper.write_text(f'#!/bin/sh\n"{fake}" "$@"\nrc=$?\necho "Finished in 01s at (2026-12-07 00:00:00)"\nexit $rc\n', encoding="utf-8")
+    wrapper.chmod(0o755)
+    return wrapper
 
 
 def rerun_problems(base: Path, scripts: Path) -> None:
@@ -259,7 +317,7 @@ def rerun_problems(base: Path, scripts: Path) -> None:
     fake.chmod(0o755)
     repo = base / "rerun-repo"
     (repo / fixture.T1).mkdir(parents=True)
-    (repo / "CLAUDE.md").write_text(f"TLC の呼び方: {fake}\n", encoding="utf-8")
+    (repo / "CLAUDE.md").write_text(f"TLC の呼び方: {finishing(base, fake)}\n", encoding="utf-8")
     for name, text in fixture.target(controls=("VIOLATE", "VIOLATE")).items():
         (repo / fixture.T1 / name).write_text(text, encoding="utf-8")
     env = {**w.env(), "FAKE_TLC_ARGS": str(w.log)}
@@ -295,7 +353,7 @@ def statechart_problems(base: Path, scripts: Path) -> None:
     fake.chmod(0o755)
     repo = base / "chart-repo"
     (repo / fixture.T).mkdir(parents=True)
-    (repo / "CLAUDE.md").write_text(f"TLC の呼び方: {fake}\n", encoding="utf-8")
+    (repo / "CLAUDE.md").write_text(f"TLC の呼び方: {finishing(base, fake)}\n", encoding="utf-8")
     for name, text in fixture.target().items():
         (repo / fixture.T / name).write_text(text, encoding="utf-8")
     env = {**w.env(), "FAKE_TLC_LOG": str(w.log)}
@@ -331,6 +389,14 @@ MUTANTS = [
     ("-cp のディレクトリを使う", "            if classpath and (", "            if False and (", "-cp の値がディレクトリなら使わない"),
     ("2 語目の相対の名前を混ぜない", "            if path.is_file() and path.suffix not in MODEL_SUFFIXES and text != target:", "            if \"/\" in text and path.is_file() and path.suffix not in MODEL_SUFFIXES and text != target:", "2 語目の相対の名前のファイルを変えると当たらない"),
     ("-dump の書く先を指紋に入れる", " and text != target:", ":", "前の回の状態グラフが残っていても当たる"),
+    ("状態グラフを記録しない", "        written = written_file(workdir, target)  #", "        written = {}  #", "2 回目は TLC を起こさない"),
+    ("拡張子を足さない", 'return name if not name or name.endswith(".dot") else name + ".dot"', "return name", "拡張子の無い dot の書く先は"),
+    ("dot でない -dump を使う", "    if target is NOT_DOT:\n", "    if False:\n", "dot でない -dump は使わない"),
+    ("走りきった印を見ない", "    return FINISHED_MARK in out and any(", "    return any(", "違反を出した後に落ちた回は記録しない"),
+    ("2 語目以降を PATH で引かない", '            if "/" not in text and not (workdir / text).is_file():', '            if i == 0 and "/" not in text and not (workdir / text).is_file():', "起動の語の後ろのコマンドを上げると当たらない"),
+    ("jar の無い java を使う", '    if any(p.name == "java" for p in found)', "    if False and any(p.name == \"java\" for p in found)", "jar の無い java の呼び方では使わない"),
+    ("相対パスの置き場所を使う", "    if os.path.isabs(os.environ.get(ENV, \"\")):", "    if os.environ.get(ENV):", "相対パスの置き場所は使わず"),
+    ("書く先の無い -dump の記録を使う", "        if target and target not in entry[\"files\"]:\n            return None", "        if False:\n            return None", "状態グラフの無い記録は使わずに走らせる"),
     ("書く先のほかも記録する", "    path = workdir / target\n", "    return {p.name: digest(p) for p in workdir.iterdir() if p.is_file() and p.suffix not in MODEL_SUFFIXES}\n    path = workdir / target\n", "記録するのは -dump の書く先だけ"),
 ]
 
