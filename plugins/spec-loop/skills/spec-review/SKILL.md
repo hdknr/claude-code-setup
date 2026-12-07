@@ -5,8 +5,8 @@ description: "仕様レビューのループを 1 回分進める。確定した
 
 # spec-review スキル
 
-<!-- skill-version: 0.156.0 -->
-> **このスキルの版: 0.156.0**（プラグイン `spec-loop`）。
+<!-- skill-version: 0.157.0 -->
+> **このスキルの版: 0.157.0**（プラグイン `spec-loop`）。
 > 手元で読まれている版がリポジトリの最新より古いなら、
 > `/plugin marketplace update` → `/plugin update spec-loop@claude-code-setup` の順に実行し、
 > Claude Code を再起動する（[#63](https://github.com/hdknr/claude-code-setup/issues/63)）。
@@ -435,11 +435,12 @@ python3 <このスキルの base ディレクトリ>/../../scripts/check-spec-ex
 **ただし条件 4 の TLC の対象は、手順 3 で残したモデルを同梱のスクリプトで走らせ直し、Formal Checker の判定と厳しいほうを取る**（#1044。`../../references/spec-exit.md` の「条件 2〜4 と上限を数え直す」）:
 
 ```bash
-python3 <このスキルの base ディレクトリ>/../../scripts/check-formal-rerun.py <正本の根> docs/v<n>/spec/formal/<対象>... --cache
+python3 <このスキルの base ディレクトリ>/../../scripts/check-formal-rerun.py <正本の根> docs/v<n>/spec/formal/<対象>... --cache --jobs 4
 ```
 
 **`--cache` を付ける**（#1881）——モデルを直さなかった回は、前に同じ `check-formal-rerun.py --cache` が同じ入力で TLC に出させた出力を記録から返し、TLC を起こさない（Formal Checker が直に走らせる判定の回は `tlc-cache.py` を通さず、呼び方とファイルの組も違うので、ここでは当たらない——周の最初の回は走らせる）。判定は出力で決まり、キャッシュから返した行はそう言う。
 **反例のトレースの回には使わない**——使ってよい回と使わない回・指紋は `../../scripts/tlc-cache.py` の docstring を正とする。
+**`--jobs 4` を付ける**（#1881）——陽性対照を 4 本ずつ並列に走らせる（本体は直列のまま）。判定・終了コード・行の並びは付けない回と同じ。決まりは `../../scripts/check-formal-rerun.py` の docstring の「陽性対照を並列に走らせる」を正とする。
 
 渡すのは、この回の対象のうち検査器が TLC のもの（v2 以降は重ね合わせた全体の同じディレクトリでよい）。**1 なら満たさない、4 なら判定できなかった**（陽性対照で反例が出ない・陽性対照のファイルが無いを含む）、2 は走らせていない（判定できなかったと同じに扱う）。
 **モデルが多い・重いと Bash の前景の上限を超える**（`timeout` を渡さなければ 120 秒、渡しても最大 600 秒で背景に移される。#1722）——**時間に依らず**、`--report <scratchpad の新しいファイルの名前>`（`mktemp` で先に作らない）を付けて背景で起こし、

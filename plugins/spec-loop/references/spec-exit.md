@@ -193,7 +193,7 @@ python3 <spec-loop の base ディレクトリ>/scripts/check-spec-exit.py <Q&A 
 ```bash
 python3 <spec-loop の base ディレクトリ>/scripts/check-review-record.py conditions spec-review/v<n>-findings.csv
 python3 <spec-loop の base ディレクトリ>/scripts/check-review-record.py internal spec-review/v<n>-findings.csv --docs docs
-python3 <spec-loop の base ディレクトリ>/scripts/check-formal-rerun.py <正本の根> <spec/formal/<対象> のディレクトリ>... --cache
+python3 <spec-loop の base ディレクトリ>/scripts/check-formal-rerun.py <正本の根> <spec/formal/<対象> のディレクトリ>... --cache --jobs 4
 python3 <spec-loop の base ディレクトリ>/scripts/check-review-record.py limit spec-review/v<n>.csv [--limit <N>]
 ```
 
@@ -207,6 +207,7 @@ python3 <spec-loop の base ディレクトリ>/scripts/check-review-record.py l
   （`tree.md` の「形式検査のモデル」）の陽性対照を、正本の `CLAUDE.md` の呼び方で走らせ直す。1 は反例あり（満たさない）、4 は判定できなかった
   （陽性対照で反例が出ない・陽性対照のファイルが無いを含む）、2 は走らせていない（判定できなかったと同じに扱う）。**TLC でない対象（Alloy・総当たり・Z3）は走らせ直さず、判定役の判定を使う。**
   **会話の中では `--cache` を付ける**（#1881）——モデルを直さなかった回は、同じ入力で TLC が出した出力を記録から返す（判定は出力で決まる。キャッシュから返した行はそう言う）。CI は付けない。使ってよい回と使わない回は `tlc-cache.py` の docstring を正とする。
+  **会話の中では `--jobs 4` も付ける**（#1881）——陽性対照を 4 本ずつ並列に走らせる（本体は直列のまま。判定・終了コード・行の並びは付けない回と同じ）。CI の雛形は付けない。決まりは `check-formal-rerun.py` の docstring の「陽性対照を並列に走らせる」を正とする。
   **会話の中で走らせ直すときは、Bash の前景の上限（`timeout` を渡さなければ 120 秒、渡しても最大 600 秒）を超えうるので、時間に依らず `--report` を付けて背景で起こし、`--wait` を前景で繰り返して待つ**（#1722。形と終了コードは `check-formal-rerun.py` の docstring の「前景の上限を超える回」）。
 - **上限**——`limit` が下の「上限」のとおり数え、3 なら上限に達した（か、最後の利用者の判断が `止める`）。N を `CLAUDE.md` で変えたなら `--limit` で渡す。
 - 終了コードと、何を守り何を守らないかは、それぞれのスクリプトの docstring を正とする。
