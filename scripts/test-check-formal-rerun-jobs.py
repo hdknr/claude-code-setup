@@ -237,6 +237,37 @@ def equivalence(scripts: Path, work: Path, only: str | None = None) -> None:
         check(f"並び: {name} は --jobs 3 と --jobs 1 で同じ", outs["3"] == outs["1"], f"\n{outs['3']}\n---\n{outs['1']}")
 
 
+def report_body(text: str) -> tuple[str, int | None]:
+    """報告のファイルから、1 行目の pid の行と最後の終わりの印を外した本文と、印の終了コード。"""
+    lines = text.split("\n")
+    code = None
+    if lines and lines[0].startswith("__FORMAL_RERUN_PID__ "):
+        lines = lines[1:]
+    m = re.search(r"\n?__FORMAL_RERUN_DONE__ exit=([0-9]+)\n?$", "\n".join(lines))
+    body = "\n".join(lines)
+    if m:
+        code, body = int(m.group(1)), body[:m.start()]
+    return body.rstrip("\n"), code
+
+
+def report_equivalence(scripts: Path, work: Path) -> None:
+    """(b) `--report` の経路でも、行の並び・判定・終了コードが `--jobs 1` の素の出力と同じ（2 パス目の /code-review）。"""
+    for name in ("終わる順が逆", "空振り・構文の誤りが混ざる", "キャッシュ"):
+        targets, extra, code = EQUIV[name]
+        world = World(work / "eq-report", scripts)
+        paths = world.place(targets)
+        rc, plain = world.run(paths, [*extra, "--jobs", "1"])
+        plain_n = normalize(plain, world.root).rstrip("\n")
+        world = World(work / "eq-report", scripts)
+        paths = world.place(targets)
+        report = world.root / "report.txt"
+        rc2, _ = world.run(paths, [*extra, "--jobs", "3", "--report", str(report)])
+        body, mark = report_body(report.read_text(encoding="utf-8"))
+        check(f"報告の並び: {name} の終了コードと印", rc == code and rc2 == code and mark == code, f"{rc} {rc2} {mark} != {code}")
+        check(f"報告の並び: {name} の本文が --jobs 1 の素の出力と同じ", normalize(body, world.root) == plain_n,
+              f"\n{normalize(body, world.root)}\n---\n{plain_n}")
+
+
 # --- 2・3. 並列に走り、高々 N 本・本体は直列 ---
 def concurrency(scripts: Path, work: Path) -> None:
     files = base.two_bodies("PASS DELAY:0.3", "PASS DELAY:0.3")
@@ -334,6 +365,11 @@ except Exception as e:
 
 
 def raising(scripts: Path, work: Path) -> None:
+    raising_once(scripts, work, report=False)
+    raising_once(scripts, work, report=True)  # (b) `--report` の経路（2 パス目の /code-review）
+
+
+def raising_once(scripts: Path, work: Path, report: bool) -> None:
     world = World(work / "raise", scripts)
     wrapper = world.root / "raiser.py"
     wrapper.write_text(RAISER, encoding="utf-8")
@@ -341,16 +377,21 @@ def raising(scripts: Path, work: Path) -> None:
     begun = time.monotonic()
     try:
         proc = subprocess.run([sys.executable, "-I", str(wrapper), str(scripts), str(world.root / "pids"), str(world.root / "repo"), *paths,
-                               "--jobs", "3"], capture_output=True, text=True, cwd=world.root, env=world.env(), timeout=30)
+                               "--jobs", "3", *(["--report", str(world.root / "report.txt")] if report else [])],
+                              capture_output=True, text=True, cwd=world.root, env=world.env(), timeout=30)
     except subprocess.TimeoutExpired:
         kill_all(world)
         raise Failed("例外: 30 秒で終わらない（走っている TLC か、後から起きた TLC を待っている）")
     took = time.monotonic() - begun
     try:
-        check("例外: 2 で終わる", proc.returncode == 2 and "試料の例外" in proc.stdout + proc.stderr, f"{proc.returncode}\n{proc.stdout}{proc.stderr}")
-        check("例外: 眠る TLC を待たずに終わる（止めると決めた後に起きた回も止める）", took < 15, f"{took:.1f} 秒")
-        check("例外: 偽の TLC を全部止めた", all(gone(p) for p in world.pids().values()), str(world.pids()))
-        check("例外: 一時ディレクトリを残さない", not world.leftovers(), str(world.leftovers()))
+        said = (world.root / "report.txt").read_text(encoding="utf-8") if report else proc.stdout + proc.stderr
+        label = "例外（--report）" if report else "例外"
+        check(f"{label}: 2 で終わる", proc.returncode == 2 and "試料の例外" in said, f"{proc.returncode}\n{said}")
+        if report:
+            check(f"{label}: 印も 2", report_body(said)[1] == 2, said[-300:])
+        check(f"{label}: 眠る TLC を待たずに終わる（止めると決めた後に起きた回も止める）", took < 15, f"{took:.1f} 秒")
+        check(f"{label}: 偽の TLC を全部止めた", all(gone(p) for p in world.pids().values()), str(world.pids()))
+        check(f"{label}: 一時ディレクトリを残さない", not world.leftovers(), str(world.leftovers()))
     finally:
         kill_all(world)
 
@@ -375,7 +416,7 @@ if mode == "submit":  # 2 本目を起こした直後、Broken0 が眠り始め�
             time.sleep(1.0)  # 信号の処理（Interrupted）はここで上がる
         return f
     m.ThreadPoolExecutor.submit = submit
-if mode == "settle":  # Broken1 が例外を上げて止める処理に入り、その途中（最初に止める直前）に SIGTERM が届く——1 本の例外の後の信号
+if mode in ("settle", "entry"):  # Broken1 が例外を上げて止める処理に入り、その途中（最初に止める直前）に SIGTERM が届く——1 本の例外の後の信号
     real_timed = m.timed
     def timed(runs, where, name, timeout, started=None, cache=False):
         if name == "Broken1":
@@ -384,6 +425,14 @@ if mode == "settle":  # Broken1 が例外を上げて止める処理に入り、
             raise RuntimeError("試料の例外")
         return real_timed(runs, where, name, timeout, started, cache)
     m.timed = timed
+if mode == "entry":  # 止める処理（settle）を呼んだ瞬間、その try に入る前に SIGTERM——呼び出しの入口の窓（2 パス目の /code-review）
+    fired = [False]
+    def prof(frame, event, arg):
+        if event == "call" and frame.f_code.co_name == "settle" and not fired[0]:
+            fired[0] = True
+            os.kill(os.getpid(), signal.SIGTERM)
+            time.sleep(0.3)
+    sys.setprofile(prof)  # 親のスレッドだけに効く
 real_with = m.tlc.with_group
 sent = [False]
 def with_group(proc, sig):
@@ -402,8 +451,10 @@ except Exception as e:
 """
 
 
-def midway(scripts: Path, work: Path) -> None:
-    for mode in ("submit", "settle", "reaped"):
+def midway(scripts: Path, work: Path, only: str | None = None) -> None:
+    for mode in ("submit", "settle", "entry", "reaped"):
+        if only and mode != only:
+            continue
         world = World(work / f"midway-{mode}", scripts)
         wrapper = world.root / "midway.py"
         wrapper.write_text(MIDWAY, encoding="utf-8")
@@ -426,7 +477,7 @@ def midway(scripts: Path, work: Path) -> None:
                 out, _ = proc.communicate()
                 raise Failed(f"途中の信号（{mode}）: 20 秒で終わらない（走っている TLC を待っている）")
             took = time.monotonic() - begun
-            want = 2 if mode == "settle" else 143  # settle は最初に止めた理由（例外）で終わる
+            want = 2 if mode in ("settle", "entry") else 143  # 例外で止めた回は最初に止めた理由（例外）で終わる
             check(f"途中の信号（{mode}）: {want} で終わる（最初に止めた理由）", proc.returncode == want, f"{proc.returncode}\n{out}")
             check(f"途中の信号（{mode}）: 眠る TLC を待たずに終わる", took < 15, f"{took:.1f} 秒")
             check(f"途中の信号（{mode}）: 偽の TLC を全部止めた", all(gone(p) for p in world.pids().values()), str(world.pids()))
@@ -533,6 +584,7 @@ CHECKS = {
     "並列": concurrency,
     "信号": signals,
     "報告": report_signal,
+    "報告の並び": report_equivalence,
     "例外": raising,
     "途中の信号": midway,
     "回収": killed,
@@ -565,16 +617,18 @@ MUTATIONS = [
      "    if jobs <= 1 or len(names) <= 1:", "並び:名前が重なる（キャッシュ）", "並び: 名前が重なる（キャッシュ） は --jobs 3"),
     ("N を超えて起こす", TARGET, "ThreadPoolExecutor(max_workers=jobs,", "ThreadPoolExecutor(max_workers=len(names),", "並列", "並列:"),
     ("CLI が --jobs を渡さない", TARGET, "args.cache, int(args.jobs))", "args.cache, 1)", "並列", "並列:"),
-    ("止めるときに走っている検査器を止めない", TARGET, "                for proc in running:\n                    tlc.with_group(proc, signal.SIGKILL)\n",
-     "                for proc in running:\n                    pass\n", "信号", "信号 SIGTERM:"),
+    ("止めるときに走っている検査器を止めない", TARGET, "        for proc in running:\n            tlc.with_group(proc, signal.SIGKILL)\n",
+     "        for proc in running:\n            pass\n", "信号", "信号 SIGTERM:"),
     ("回収した検査器のグループにも送る", TARGET, "[proc for proc in procs if proc.returncode is None]", "list(procs)",
-     "途中の信号", "途中の信号（reaped）: 終わって回収した"),
+     "途中の信号:reaped", "途中の信号（reaped）: 終わって回収した"),
     ("起こしている途中の信号を止める処理の外で受ける", TARGET, SUBMIT_IN_TRY,
      SUBMIT_IN_TRY.replace("    try:\n        for name in names:\n            futures.append(", "    for name in names:\n        futures.append(")
                   .replace("cache)))\n        pending", "cache)))\n    try:\n        pending"),
-     "途中の信号", "途中の信号（submit）:"),
-    ("止めている途中の信号で抜ける", TARGET, "            except tlc.Interrupted as e:  # 止める処理の途中に届いた——止め終えてから上げる\n                caught = caught or e\n",
-     "            except tlc.Interrupted as e:\n                raise\n", "途中の信号", "途中の信号（settle）:"),
+     "途中の信号:submit", "途中の信号（submit）:"),
+    ("止める処理の途中の信号で抜ける", TARGET, "            except tlc.Interrupted as e:\n                caught = caught or e\n",
+     "            except tlc.Interrupted as e:\n                raise\n", "途中の信号:settle", "途中の信号（settle）:"),
+    ("止める処理の呼び出しの入口で信号に抜ける", TARGET, "        settled()  # 上げているもの", "        settle()  # 上げているもの",
+     "途中の信号:entry", "途中の信号（entry）:"),
     ("止めると決めた後に起きた回を止めない", TARGET, "        if late:", "        if False:", "例外", "例外:"),
     ("0 本を通す", TARGET, "    if not args.jobs.isdigit() or int(args.jobs) < 1:", "    if not args.jobs.isdigit():", "引数", "引数: --jobs='0'"),
     ("rerun の既定を並列にする", TARGET, "cache: bool = False, jobs: int = 1)", "cache: bool = False, jobs: int = 4)", "引数", "引数: rerun の jobs"),

@@ -45,7 +45,7 @@ usage:
 **本体は直列のまま**（本体は `-workers auto` で既に全部のコアを使う）。**判定・終了コード・行の並びは `--jobs 1` と同じ**——結果を一覧の順に並べてから書く（行の秒だけは回ごとに違う）。陽性対照の名前が一覧に重なっていれば直列で回す（`--cache` の注記が終わる順で変わるので）。
 **ただし本物の TLC では、並べた検査が CPU を奪い合うので、直列で `--timeout` の境にある回は並列では時間切れ（判定できなかった）になりうる**——その回は `--jobs` を外して走らせ直す。
 並列の回も 1 回ごとに別の空の一時ディレクトリで、`--timeout` は 1 回ごとに効き、呼び方（足す `-workers auto` を含む）も `--cache` の指紋も変えない。
-止められたら（信号・1 本の想定外の例外。起こしている途中・止めている途中に届いた信号も）、走っている検査器のプロセスグループを全部止め終えてから片付ける（終わって回収したグループには送らない）。TLC のプロセスグループの記録は 1 行ずつ足す（同梱の `check-tlc.py` の `record_group`）——SIGKILL の後の回収は、どれか 1 つでも走っていれば消さない。
+止められたら（信号・1 本の想定外の例外。起こしている途中・止めている途中に届いた信号も）、走っている検査器のプロセスグループを全部止め終えてから片付け、最初に止めた理由で終わる（例外で止めている途中に届いた信号では 2——2 回目以降の信号は無視。終わって回収したグループには送らない）。TLC のプロセスグループの記録は 1 行ずつ足す（同梱の `check-tlc.py` の `record_group`）——SIGKILL の後の回収は、どれか 1 つでも走っていれば消さない。
 **付けなければ前と同じ直列**——正本の CI の雛形と、`rerun` を読み込む dev-loop の `formal-sync.py`（`rerun` の `jobs` の既定は 1）は付けない。
 何本にするかは呼ぶ側が決める（判定役の回の目安は `agents/formal-checker.md`）。陽性対照もそれぞれ `-workers auto` で走るので、N を上げるとコアの数より多いスレッドが同時に動く。
 
@@ -259,8 +259,9 @@ def run_all(runs: str, fresh, names: list[str], timeout: int, started, cache: bo
     結果は終わった順ではなく一覧の順に並べる——行の並びと判定を直列と同じにする。名前が重なる一覧は直列で回す——`--cache` の 2 本目が
     1 本目の記録に当たるかが終わる順で変わり、行の注記が直列と違ってしまう。止められたら（親に届いた信号の `Interrupted`・1 本が上げた例外・
     起こしている途中に届いた信号）、まだ起こしていない回を取り消し、走っている検査器のプロセスグループを全部止め、止めた後に起きた回も
-    起こした直後に止め、どの回も戻ってから上げる——一時ディレクトリを消す前に検査器を残さない。止める処理の途中に信号が届いても、
-    止め終えてから上げる。終わって回収した検査器のグループには送らない（番号が使い回されうる。直列の `run_model` と同じ）。"""
+    起こした直後に止め、どの回も戻ってから上げる——一時ディレクトリを消す前に検査器を残さない。止める処理の途中に信号が届いても止め終え、
+    最初に止めた理由で終わる（例外で止めている途中の信号は捨てる——2 回目以降の信号は無視なので、送り直しても届かない）。
+    終わって回収した検査器のグループには送らない（番号が使い回されうる。作業者のスレッドが回収した直後の窓は残る——直列の `run_model` は回収と同じスレッドで確かめる）。"""
     if jobs <= 1 or len(names) <= 1 or len(set(names)) < len(names):
         return [timed(runs, fresh(), name, timeout, started, cache) for name in names]
     lock = threading.Lock()
@@ -279,22 +280,26 @@ def run_all(runs: str, fresh, names: list[str], timeout: int, started, cache: bo
     pool = ThreadPoolExecutor(max_workers=jobs, thread_name_prefix="formal-rerun")
     futures: list = []
 
-    def settle():
-        """取り消し・止める・待つを、途中に届いた信号で抜けずに終える。届いた信号（`Interrupted`）を返す。"""
+    def settle() -> None:
+        """取り消し・止める・待つ。どれも何度呼んでもよい——途中に届いた信号で抜けたら、下の `settled` が初めから呼び直す。"""
         nonlocal stopping
+        for future in futures:
+            future.cancel()
+        with lock:
+            stopping = True
+            running = [proc for proc in procs if proc.returncode is None]
+        for proc in running:
+            tlc.with_group(proc, signal.SIGKILL)
+        pool.shutdown(wait=True)
+
+    def settled():
+        """`settle` を、呼んでから終えるまでのどこに信号（`Interrupted`）が届いても抜けずに終える。届いた最初の信号を返す（2 パス目の /code-review）。"""
         caught = None
         while True:
             try:
-                for future in futures:
-                    future.cancel()
-                with lock:
-                    stopping = True
-                    running = [proc for proc in procs if proc.returncode is None]
-                for proc in running:
-                    tlc.with_group(proc, signal.SIGKILL)
-                pool.shutdown(wait=True)
+                settle()
                 return caught
-            except tlc.Interrupted as e:  # 止める処理の途中に届いた——止め終えてから上げる
+            except tlc.Interrupted as e:
                 caught = caught or e
 
     try:
@@ -308,9 +313,9 @@ def run_all(runs: str, fresh, names: list[str], timeout: int, started, cache: bo
                     raise future.exception()
         results = [future.result() for future in futures]
     except BaseException:
-        settle()  # 上げているもの（最初に止めた理由）をそのまま上げる
+        settled()  # 上げているもの（最初に止めた理由）をそのまま上げる——止めている途中に届いた信号は捨てる
         raise
-    caught = settle()
+    caught = settled()
     if caught is not None:
         raise caught
     return results
