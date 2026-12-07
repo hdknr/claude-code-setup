@@ -52,7 +52,7 @@ TLC がほかに書くもの（`<名前>.dump_liveness.dot`・`states/`）は記
 | 指紋が同じなら TLC を起こさず、記録した終了コード・出力・書いたファイルを返し、キャッシュから返したこと（指紋・記録した日時）を言う | 変わっていないモデルを毎回走らせ直す（#1881 の 12〜17 分）・キャッシュの結果を走らせた結果と見分けられない |
 | `.tla`・`.cfg` のバイト・コマンド（オプション）・呼び方に名の出る TLC のファイルのバイトのどれかが変われば当たらない | 直したモデル・上げた TLC の版・変えたオプションで、古い結果を返す |
 | `-dumpTrace` を含む回は記録も読みもしない | 反例のトレース（Red テストになる）を取り直したつもりで古いものを返す |
-| 時間切れ・起動できない回・信号で止められた回（負の終了コード）・判定の印か走りきった印の無い回は記録しない | 走りきらなかった結果・一過性の失敗（メモリ切れ・`makeMetaDir`）を次の回からずっと返す |
+| 時間切れ・起動できない回・信号で止められた回（負の終了コードと、`sh` が返す 128+信号——Linux の dash）・判定の印か走りきった印の無い回は記録しない | 走りきらなかった結果・一過性の失敗（メモリ切れ・`makeMetaDir`）を次の回からずっと返す |
 | `-dump` の書く先が作業ディレクトリの直下の名前でなければ使わない | キャッシュから返した回で、外に書くはずの状態グラフが書かれない |
 | TLC のファイルを 1 つも決められない呼び方・`-cp` に通常のファイルでないものがある呼び方・jar の無い `java` の呼び方では使わず、そう言う | 版の変わったことに気づけないまま返す |
 | 記録が読めない・形が違う・コマンドが食い違う・書いたファイルが欠けた・中身が記録の sha256 と違えば使わずに走らせ、記録し直す | 壊れた記録から誤った結果を返す |
@@ -117,6 +117,8 @@ TIMEOUT = 600
 VERDICT_MARKS = (tlc.GOOD_MARK, tlc.BROKEN_MARK, "were violated", "Deadlock reached")
 # 走りきった回の印——違反を出した後にメモリ切れ・例外で落ちた回（`-continue`）には出ない。本物の TLC 2.19 は違反・行き止まり・`-continue` の回にも出す
 FINISHED_MARK = "Finished in"
+# `sh` が子の信号を返す 128+信号の範囲（1〜31）
+SHELL_SIGNAL_LOW, SHELL_SIGNAL_HIGH = 128, 160
 
 EXIT_USAGE = 2
 EXIT_INCOMPLETE = 125
@@ -330,8 +332,10 @@ def run(call: str, workdir, name: str, timeout: int, started=None) -> tuple[int 
     rc, out = tlc.run_model(call, str(workdir), name, timeout, started=started)
     if rc is None:
         return rc, out, "記録しない（走りきらなかった）"
-    if rc < 0:
-        return rc, out, f"記録しない（TLC が信号 {-rc} で止まった）"
+    if rc < 0 or SHELL_SIGNAL_LOW < rc < SHELL_SIGNAL_HIGH:
+        # 負は `sh` が TLC を exec した形（bash）、128+信号は `sh` が子として待った形（dash。Linux の `/bin/sh`）。
+        # 128+信号と重なる TLC のエラーの終了コード（150〜153）は判定の印を出さないので、どのみち記録しない
+        return rc, out, f"記録しない（TLC が信号で止まった・終了コード {rc}）"
     if not judged(out):
         return rc, out, "記録しない（判定の印が無い——TLC が判定を出さずに終わった）"
     if target and not written_file(workdir, target):

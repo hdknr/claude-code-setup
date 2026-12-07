@@ -47,6 +47,9 @@ if "FAKE:KILLED" in text:  # 判定の印を出してから殺される（判定
     print("Model checking completed. No error has been found.")
     print("Finished in 01s at (2026-12-07 00:00:00)", flush=True)
     os.kill(os.getpid(), signal.SIGKILL)
+if "FAKE:EXIT137" in text:  # `sh` が子の SIGKILL を 128+9 で返した形（Linux の dash）
+    print("Model checking completed. No error has been found.")
+    print("Finished in 01s at (2026-12-07 00:00:00)"); sys.exit(137)
 if "FAKE:VIOLATE_OOM" in text:  # 違反を出した後に落ちる（-continue の回）
     print("Error: Invariant Inv is violated.")
     print("Exception in thread main java.lang.OutOfMemoryError: Java heap space"); sys.exit(1)
@@ -215,11 +218,14 @@ def cli_problems(base: Path, scripts: Path) -> None:
     w.cli(f"{w.fake} -continue -dump dot,actionlabels Order.dump.dot")
     stored = sorted(q.name for e in w.cache.iterdir() if not e.name.startswith(".") for q in (e / "files").iterdir())
     check("記録するのは -dump の書く先だけ（dump_liveness を記録しない）", stored == ["Order.dump.dot"], str(stored))
-    for label, mark, want in (("判定の印の無い回", "FAKE:NOVERDICT", 1), ("外から信号で殺された回", "FAKE:KILLED", 128 + 9)):
+    for label, mark, want, launcher in (("判定の印の無い回", "FAKE:NOVERDICT", 1, ""),
+                                        # `exec` で sh が TLC になる——どの OS でも負の終了コード
+                                        ("外から信号で殺された回", "FAKE:KILLED", 128 + 9, "exec "),
+                                        ("sh が 128+信号を返した回", "FAKE:EXIT137", 128 + 9, "")):
         w = World(base / f"noverdict-{mark[5:].lower()}", scripts)
         (w.work / "Order.tla").write_text(f"---- MODULE Order ----\n\\* {mark}\n====\n", encoding="utf-8")
-        rc, out = w.cli()
-        rc2, out2 = w.cli()
+        rc, out = w.cli(f"{launcher}{w.fake} -workers auto")
+        rc2, out2 = w.cli(f"{launcher}{w.fake} -workers auto")
         check(f"{label}は記録しない", w.calls() == 2 and "記録しない" in out and HIT not in out2, f"{w.calls()} {out}")
         check(f"{label}の終了コード", rc == want, f"{rc} {out}")
     w = World(base / "spoil-file", scripts)
@@ -383,7 +389,7 @@ MUTANTS = [
     ("外への -dump を使う", '    if target is not None and (not target or "/" in target):\n', "    if False:\n", "-dump の書く先が作業ディレクトリの外なら使わない"),
     ("TLC のファイルが無くても使う", "    if not tools:\n", "    if False:\n", "TLC のファイルを決められない呼び方では使わない"),
     ("判定の印の無い回を記録する", "    if not judged(out):\n", "    if False:\n", "判定の印の無い回は記録しない"),
-    ("負の終了コードを記録する", "    if rc < 0:\n        return rc, out", "    if False:\n        return rc, out", "外から信号で殺された回は記録しない"),
+    ("信号で止まった回を記録する", "    if rc < 0 or SHELL_SIGNAL_LOW < rc < SHELL_SIGNAL_HIGH:\n", "    if False:\n", "sh が 128+信号を返した回は記録しない"),
     ("負の終了コードをそのまま返す", "    return 128 - rc if rc < 0 else rc\n", "    return rc\n", "外から信号で殺された回の終了コード"),
     ("記録したファイルの中身を照らさない", " and digest(p) == entry[\"files\"][p.name]", "", "中身の変わった記録のファイルは使わずに走らせる"),
     ("-cp のディレクトリを使う", "            if classpath and (", "            if False and (", "-cp の値がディレクトリなら使わない"),
