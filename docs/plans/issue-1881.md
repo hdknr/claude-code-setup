@@ -1,0 +1,89 @@
+# Issue #1881: spec-loop の TLC の検査結果を指紋でキャッシュする
+
+## 変更範囲
+
+触る:
+
+- `plugins/spec-loop/scripts/tlc-cache.py` — 新規。指紋・キャッシュの読み書き・判定役が直に走らせる回の入口（CLI）
+- `plugins/spec-loop/scripts/check-formal-rerun.py` — `--cache` を足す（既定は使わない）
+- `plugins/spec-loop/scripts/formal-statechart.py` — `--cache` を足す（既定は使わない）
+- `plugins/spec-loop/agents/formal-checker.md` — キャッシュを使ってよい検査と使わない検査
+- `plugins/spec-loop/skills/spec-review/SKILL.md` — 同上（手順 3・6 の走らせ直しと図）
+- `plugins/spec-loop/skills/*/SKILL.md` — 版の 2 行
+- `plugins/spec-loop/.claude-plugin/plugin.json` — 版
+- `plugins/spec-loop/references/spec-exit.md` — 条件 4 の走らせ直しにキャッシュを付けてよいこと
+- `.claude-plugin/marketplace.json` — 版
+- `scripts/test-tlc-cache.py` — 新規の回帰テスト（変異テストを含む）
+- `scripts/check-all.py` — 上のテストの登録
+- `.github/workflows/plugins.yml` — 上のテストの CI のステップ
+- `CLAUDE.md` — 新しいスクリプトとテストの行
+- `docs/plans/issue-1881.md` — この計画
+
+触らない:
+
+- 案 2（陽性対照の並列化）・案 3（内部の Q&A 表の行の指紋）——この周の外（手順 3 の回答が返らなかったので推奨の「案 1 だけ」で進めた。PR の残課題に書く）
+- dev-loop の `formal-sync.py`・CI の雛形（`references/tree.md`）——キャッシュを使わない（既定のまま）
+- `check-tlc.py` の `run_model`——変えない（キャッシュは外から包む）
+
+依存の追加・更新: なし
+差分テスト: なし（既定（`--cache` なし）の振る舞いは変えない。既存の回帰テストがそのまま通ることで見る——旧い実装を正解にする比較は要らない）
+プロパティテスト: なし（指紋の入力は 4 種で、種ごとの変異と陽性対照で当てる。値の空間を探る性質ではない）
+生成物: なし（`skill-metrics.py` は dev-loop の `SKILL.md` だけ・図は触らない）
+
+複製の数: 「キャッシュを使ってよい／使わない検査」の決まりは `tlc-cache.py` の docstring を原本にし、formal-checker.md・spec-review の SKILL.md・spec-exit.md・CLAUDE.md は指すだけ（4 箇所が指す。分けないのは、使う側ごとに手順の位置が違うから）。
+
+## デプロイ経路
+
+main へのマージ = プラグインの配布（`.claude/dev-loop.md` の「マージの反映: ドキュメントとプラグインの配布」）。
+
+## 受入基準
+
+不変条件 × 経路。経路（TLC を起こす入口）: (a) `check-formal-rerun.py`（前景・`--report`）、(b) `formal-statechart.py`、(c) 判定役が直に走らせる回（`tlc-cache.py` の CLI）、
+(d) dev-loop の `formal-sync.py`（`rerun` を読み込む）、(e) 正本の CI の雛形、(f) `check-tlc.py` の確かめ。
+
+| # | 不変条件 | 経路と守り方 |
+| --- | --- | --- |
+| 1 | キャッシュを使う回で入力が変わらなければ、2 回目は TLC を起こさずに同じ終了コード・出力（判定・状態数）・書いたファイル（状態グラフの `.dot`）を返し、キャッシュから返したこと（指紋・記録した日時）を出力に出す | (a)(b)(c)。テストで偽の TLC の起動回数を数え、2 回目が 0 回・結果が同じ・印が出る |
+| 2 | `.tla`・`.cfg`・TLC の版（呼び方に名の出るファイルのバイト）・呼び方と足したオプションのどれか 1 つを変えると当たらない | 変異ごとに陽性対照（変えなければ当たる）を取る |
+| 3 | 反例のトレースの回（`-dumpTrace`）・時間切れ・起動できない回・止められた回は記録しない。呼び方から TLC のファイルを決められなければ使わず、そう言う | (a)(b)(c) 共通の `tlc-cache.py` |
+| 4 | `--cache` を付けなければ前と同じ（記録も読みもしない） | (a)(b)。(d)(e)(f) は付けない——既存の回帰テストが通る |
+| 5 | キャッシュは正本の外（既定 `~/.cache/spec-loop/tlc`、環境変数で変えられる）に置き、正本にも作業ツリーにも書かない | テストは環境変数で一時ディレクトリに向ける |
+| 6 | 壊れた・食い違う記録は使わず、走らせ直す（誤った結果を返さない） | 記録を壊した試料 |
+| 7 | formal-checker.md・spec-review の手順に、キャッシュを使ってよい検査（判定だけの回・状態グラフ）と使わない検査（反例のトレース）を書く | 文面 |
+| 8 | 必須の掛け算: 受入基準を Verifier と `/code-review` の両方に、1・2 パス目で渡す | 手順 5・6 |
+
+未証明: 本物の TLC・本物の 81 本のモデルでの時間の短縮（本物の TLC は CI に無い。手元に TLC があれば 1 回当てて PR に貼る）。
+
+## 未解決の判断
+
+- 手順 3 の AskUserQuestion（範囲・直す線）に回答が無かった（2026-12-07）→ 推奨の「案 1 だけ」と `既定` で進めた。
+
+## 関門の進捗（再開点）
+
+- 周の在り処: ブランチ `issue/1881-tlc-cache`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1881`・起点 8fde2419・base `origin/main` = 8fde2419778f23c1197908fc330c7f6314709383
+- 直す線: 既定（出所: 手順 3 の AskUserQuestion に回答が無かった——既定）
+- 関門: まだ
+
+```dev-loop-gates
+周の base: 8fde2419778f23c1197908fc330c7f6314709383
+```
+
+## 既知の限界・決着済みの論点
+
+- 呼び方に名の出ないファイル（ラッパーのスクリプトが中で読む jar・JDK）は指紋に入らない——docstring の「守らない」に書く。
+- 指紋は作業ディレクトリの直下の `.tla`・`.cfg` の全部で、モデルが読まないファイルも入る（当たりにくくなるだけで、誤った当たりにはならない）。
+
+## 本物の TLC での実測（手元。2026-12-07）
+
+`tla2tools.jar`（`java -cp … tlc2.TLC -workers 1 -fp 0 -continue -dump dot,actionlabels M.dot`）で、90,601 状態の小さいモデル（デッドロックで rc=11）を `tlc-cache.py` の CLI に 2 回通した:
+
+| 回 | 時間 | 印 | 出力 | `M.dot` |
+| --- | --- | --- | --- | --- |
+| 1 | 6.21 秒 | `走らせて記録した（指紋 1bbbf06886a4a7a5）` | — | — |
+| 2 | 0.53 秒 | `キャッシュから（指紋 1bbbf06886a4a7a5・記録 …・記録した回の検査 5.5 秒）` | 印の行を除いて 1 回目と同じ | sha が 1 回目と同じ |
+
+81 本の実案件のモデルでの短縮は測っていない（未証明のまま）。
+
+## 手順 8
+
+- この周の起票: 0 件（仮。マージの前に起票の確認をして確定する）

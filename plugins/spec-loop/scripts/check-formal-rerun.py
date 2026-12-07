@@ -2,7 +2,7 @@
 """保存した TLC のモデル（`spec/formal/<対象>/`）の本体と陽性対照を、正本の `CLAUDE.md` の呼び方で走らせ直し、抜ける条件 4 を判定し直す（#1044）。
 
 usage:
-    python3 check-formal-rerun.py <正本リポジトリの根> <spec/formal/<対象> のディレクトリ>... [--timeout <秒>] [--report <報告のファイル>]
+    python3 check-formal-rerun.py <正本リポジトリの根> <spec/formal/<対象> のディレクトリ>... [--timeout <秒>] [--report <報告のファイル>] [--cache]
     python3 check-formal-rerun.py --wait <報告のファイル> [--slice <秒>]
 
 **読むだけ**——正本リポジトリに書かない。モデルは一時ディレクトリへ写して走らせ、終わったら消す（TLC の `states/` を正本に残さない）。
@@ -31,6 +31,13 @@ usage:
 - **複数ワーカーで走らせる**（#1602）——呼び方の行に `-workers` の語が無ければ、後ろに `-workers auto` を足す（有れば足さない）。判定（`満たす`／`反例あり`）は経路に依らない。
   反例で止まった回の状態数はワーカーの数で変わる（重さの注記。判定には使わない）。決まりと実測は同梱の `check-tlc.py` の「ワーカーの数と指紋」を正とする。
 - **保存した `.cfg` のまま走らせる**——`PROPERTY`（時相の性質）を外して速くしない（外すと判定が弱くなる。`references/tree.md` の「保存したモデルを CI で走らせ続ける」）。
+
+## キャッシュ（`--cache`。#1881）
+
+**`--cache` を付けたときだけ**、本体・陽性対照の 1 回ごとに同梱の `tlc-cache.py` の `run` で走らせる——入力（一覧のファイルのバイト・呼び方と足したオプション・呼び方に名の出る TLC のファイル）の指紋が
+前の回と同じなら TLC を起こさず、記録した終了コードと出力から判定する。行の重さの注記の中に `キャッシュから（指紋 …・記録 …・記録した回の検査 … 秒）`・`走らせて記録した（指紋 …）`・
+`キャッシュを使わない（理由）` のどれかを足す。**判定・終了コード・行の並びは変えない。** 付けなければ前と同じ（記録も読みもしない）——正本の CI の雛形と dev-loop の `formal-sync.py` は付けない。
+指紋・置き場所・使ってよい回と使わない回は `tlc-cache.py` の docstring を正とする。
 
 ## 重さの注記（#1339）
 
@@ -106,6 +113,7 @@ Claude Code の Bash の前景は、`timeout` を渡さなければ既定の 120
 | 一時ディレクトリで走らせる | 正本に `states/` と出力が残り、`formal-baseline.py check` が落ちる |
 | 走らせる 1 回ごとに別の空の一時ディレクトリで走らせる（#1346） | 前の回が残した `states/<秒>` と同じ秒に起動した回が TLC の `makeMetaDir` で落ち、陽性対照を「空振りの疑い」・本体を「通らず、反例も出さなかった」と読む |
 | 本体・陽性対照を、呼び方に `-workers` が無ければ `-workers auto` を足して走らせ、有れば足さない（#1602） | 利用者が設定しないと 1 ワーカーで走り、`PROPERTY` つきの本体が数倍遅い・利用者が絞った値を上書きする |
+| `--cache` のときだけ `tlc-cache.py` で走らせ、どの行にもキャッシュの注記を付ける。付けなければ記録も読みもしない（#1881） | 変わっていないモデルを毎回走らせ直す・キャッシュから返した判定を走らせた判定と見分けられない・CI が手元の記録を読む |
 | 1 回の検査を `--timeout` 秒で止める（プロセスグループごと） | 大きいモデルで待ち続ける |
 | 走らせたモデルごとに状態数と経過時間を出し、状態数が読めなければそう言う（#1339） | 時間切れのとき、状態数が多すぎたのか遅いだけなのかが出力から分からない・読めない回に数を作る（知らない桁区切りの数の最後の 3 桁を数と読む） |
 | 状態数が読めなくても判定と終了コードを変えない | 診断の材料が無いことで、通るモデルを「判定できなかった」にする |
@@ -168,6 +176,7 @@ def _load(name: str, filename: str):
 
 tlc = _load("check_tlc", "check-tlc.py")
 baseline = _load("formal_baseline", "formal-baseline.py")
+tlc_cache = _load("tlc_cache", "tlc-cache.py")
 
 MODEL_ITEM = "モデルのファイル"
 CONTROL_ITEM = "陽性対照のファイル"
@@ -216,15 +225,19 @@ def measure(out: str, seconds: float) -> str:
     return f"（{count}・{seconds:.1f} 秒）"
 
 
-def timed(call: str, where: str, name: str, timeout: int, started=None) -> tuple[int | None, str, str]:
-    """`tlc.run_model` を走らせ、(終了コード, 出力, 重さの注記)。`started` は `tlc.run_model` に渡す（TLC のプロセスグループの記録）。"""
+def timed(call: str, where: str, name: str, timeout: int, started=None, cache: bool = False) -> tuple[int | None, str, str]:
+    """`tlc.run_model` を走らせ、(終了コード, 出力, 重さの注記)。`started` は `tlc.run_model` に渡す（TLC のプロセスグループの記録）。
+    `cache` なら同梱の `tlc-cache.py` の `run` で走らせ、キャッシュの注記を重さの注記の中に足す（#1881）。"""
     begun = time.monotonic()
-    rc, out = tlc.run_model(call, where, name, timeout, started=started)
-    return rc, out, measure(out, time.monotonic() - begun)
+    if not cache:
+        rc, out = tlc.run_model(call, where, name, timeout, started=started)
+        return rc, out, measure(out, time.monotonic() - begun)
+    rc, out, note = tlc_cache.run(call, where, name, timeout, started=started)
+    return rc, out, f"{measure(out, time.monotonic() - begun)[:-1]}・{note}）"
 
 
-def rerun(call: str | None, directory: Path, timeout: int) -> tuple[str, list[str]]:
-    """1 つの対象の (判定, 説明の行)。"""
+def rerun(call: str | None, directory: Path, timeout: int, cache: bool = False) -> tuple[str, list[str]]:
+    """1 つの対象の (判定, 説明の行)。`cache` は `--cache`（#1881。同梱の `tlc-cache.py`）。"""
     if not directory.is_dir():
         return UNKNOWN, [f"{directory}: ディレクトリでない"]
     try:
@@ -266,7 +279,7 @@ def rerun(call: str | None, directory: Path, timeout: int) -> tuple[str, list[st
         runs = tlc.for_verdict(call)
         verdict = PASS
         for name in bodies:
-            rc, out, weight = timed(runs, fresh(), name, timeout, group)
+            rc, out, weight = timed(runs, fresh(), name, timeout, group, cache)
             if violated(out):
                 lines.append(f"{directory}: 本体 {name}.tla で反例が出た{weight}: {tlc.tail(out)}")
                 verdict = COUNTEREXAMPLE
@@ -282,7 +295,7 @@ def rerun(call: str | None, directory: Path, timeout: int) -> tuple[str, list[st
             else:
                 lines.append(f"{directory}: 本体 {name}.tla: 反例なし{weight}")
         for name in broken:
-            rc, out, weight = timed(runs, fresh(), name, timeout, group)
+            rc, out, weight = timed(runs, fresh(), name, timeout, group, cache)
             if violated(out):
                 lines.append(f"{directory}: 陽性対照 {name}.tla: 反例が出た（空振りでない）{weight}")
             else:
@@ -432,6 +445,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("targets", type=Path, nargs="+", help="spec/formal/<対象> のディレクトリ")
     parser.add_argument("--timeout", default=str(TIMEOUT), help=f"1 回の検査の上限の秒（既定 {TIMEOUT}）")
     parser.add_argument("--report", type=Path, help="出力と終わりの印を書く報告のファイル（新しく作る。--wait で待つ）")
+    parser.add_argument("--cache", action="store_true", help="入力の指紋が前の回と同じなら TLC を起こさず記録した結果を返す（#1881。同梱の tlc-cache.py）")
     try:
         args = parser.parse_args(argv)
     except SystemExit as exc:
@@ -497,7 +511,7 @@ def check(args: argparse.Namespace) -> int:
         try:
             tlc.catch_signals(saved)
             for directory in args.targets:
-                verdict, lines = rerun(call, directory, int(args.timeout))
+                verdict, lines = rerun(call, directory, int(args.timeout), args.cache)
                 verdicts.append(verdict)
                 for line in lines:
                     print(line)

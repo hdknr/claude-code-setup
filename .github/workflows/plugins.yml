@@ -535,6 +535,10 @@ jobs:
       - name: spec-loop の形式検査のモデルの状態遷移図のテスト（#1177）
         run: python3 scripts/test-formal-statechart.py
 
+      # 本体は plugins/spec-loop/scripts/ にある（TLC の検査の結果を入力の指紋でキャッシュする。起動を数える偽の TLC で回す）。
+      - name: spec-loop の TLC の結果のキャッシュのテスト（#1881）
+        run: python3 scripts/test-tlc-cache.py
+
       # 本体は plugins/spec-loop/scripts/ にある（正本リポジトリで使う）。
       - name: spec-loop の Q&A 表の検査のテスト（#215）
         run: python3 scripts/test-check-qa-csv.py

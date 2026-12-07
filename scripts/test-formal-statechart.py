@@ -1517,7 +1517,7 @@ def special_problems(name: str, script: Path, work: Path, fake: Path, fakebin: P
 
 # (名前, 壊す前, 壊した後, 殺す試料)
 MUTATIONS: list[tuple[str, str, str, str]] = [
-    ("状態グラフを呼び方のワーカーの数で走らせる", "tlc.run_model(f\"{tlc.for_trace(call)} -continue", "tlc.run_model(f\"{call} -continue", "経路はワーカーの数で揺れない"),
+    ("状態グラフを呼び方のワーカーの数で走らせる", "command = f\"{tlc.for_trace(call)} -continue", "command = f\"{call} -continue", "経路はワーカーの数で揺れない"),
     ("遷移を 1 本落とす", "    for a, b, action in edges:\n        if action in skip:", "    for a, b, action in edges[:-1]:\n        if action in skip:", "本体: 反例なし"),
     ("言葉の無い状態に状態の式を使う", "            return label\n    return None",
      "            return label\n    return \" \".join(f\"{k}={v}\" for k, v in state.items())", "対応に無い状態"),
@@ -1539,7 +1539,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("待ちの残ったグラフに書かない", "    if queued and int(queued[-1]) != 0:", "    if False:", "途中で止まったグラフ・値に ->"),
     ("辺を節点より先に読む", "        node = NODE.fullmatch(line)", '        node = None if "->" in line else NODE.fullmatch(line)', "途中で止まったグラフ・値に ->"),
     ("大きいモデルも全部描く", "            drawn_edges = set(steps)", "            drawn_edges = view_edges", "大きいモデルは経路だけ"),
-    ("正本で走らせる", "{shlex.quote(dot_name)}\", tmp, name, timeout,", "{shlex.quote(dot_name)}\", str(directory), name, timeout,", "本体: 反例なし"),
+    ("正本で走らせる", "tlc.run_model(command, tmp, name, timeout,", "tlc.run_model(command, str(directory), name, timeout,", "本体: 反例なし"),
     ("呼び方が無ければ PATH の tlc を使う", "        if call is None:\n            raise Stop(",
      "        if call is None:\n            call = \"tlc\"\n        if False:\n            raise Stop(", "呼び方の行が無い"),
     ("描けなくても --out を書く", "        print(f\"描かなかった: {stop}\", file=sys.stderr)\n",
@@ -1560,7 +1560,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("想定外の例外で一時ディレクトリを残す", '    with tempfile.TemporaryDirectory(prefix=f"{PREFIX}{os.getpid()}-") as tmp:',
      '    for tmp in [tempfile.mkdtemp(prefix=f"{PREFIX}{os.getpid()}-")]:', "想定外の例外"),
     ("TLC が走っていても消す", "        if group is not None:", "        if False:", "SIGKILL の後に TLC が走っている"),
-    ("TLC のグループを記録しない", "started=lambda proc: (Path(tmp) / TLC_GROUP)", "started=lambda proc: (Path(tmp) / \"unused\")", "SIGKILL の後に TLC が走っている"),
+    ("TLC のグループを記録しない", "group = lambda proc: (Path(tmp) / TLC_GROUP)", "group = lambda proc: (Path(tmp) / \"unused\")", "SIGKILL の後に TLC が走っている"),
     ("持ち主の居ないディレクトリを消さない", "        shutil.rmtree(path, ignore_errors=True)\n        if not path.exists():", "        pass\n        if not path.exists():", "回収"),
     ("持ち主の居るディレクトリも消す", "        if int(found.group(1)) == os.getpid() or alive(int(found.group(1))):", "        if False:", "回収"),
     ("pid の無い古い名前も消す", "        if not found or path.is_symlink() or not path.is_dir():\n            continue\n        if int(",

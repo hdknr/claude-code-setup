@@ -2,7 +2,7 @@
 r"""保存した TLC のモデル（`spec/formal/<対象>/`）を TLC で展開し、利用者の言葉の状態遷移図（Mermaid）にする（#1177）。
 
 usage:
-    python3 formal-statechart.py <正本リポジトリの根> <spec/formal/<対象> のディレクトリ> [--out <ファイル>] [--controls] [--max-edges <本数>] [--timeout <秒>]
+    python3 formal-statechart.py <正本リポジトリの根> <spec/formal/<対象> のディレクトリ> [--out <ファイル>] [--controls] [--max-edges <本数>] [--timeout <秒>] [--cache]
 
 **図は描かずに、モデルからレンダリングする。** 状態と遷移は TLC が展開した状態グラフ（`-dump dot,actionlabels`）だけから取り、
 ラベルは対象のディレクトリの対応のファイル（記録の `図の対応のファイル`。下の「対応」）の言葉だけを使う——**変数名・行為の名前・TLC の状態の式は図に出さない。**
@@ -26,6 +26,8 @@ Formal Checker が組んだモデルは `spec/formal/<対象>/` に残るが、�
 - 一覧のファイルを 1 つの一時ディレクトリに写し、呼び方の後ろに `-workers 1 -fp 0 -continue -dump dot,actionlabels <名前>.dump.dot <名前>.tla` を足してそのディレクトリで `sh` に渡す。
   **呼び方に `-workers auto` などがあっても 1 ワーカー・指紋を固定して走らせる**（#1602）——複数ワーカーでは最初の反例の経路が回ごとに変わり、指紋の多項式は時相の性質の反例を 1 ワーカーでも変える。決まりと実測は同梱の `check-tlc.py` の「ワーカーの数と指紋」を正とする。
   `-continue` は不変条件の違反の後も展開を続けさせる（違反した状態ごとに反例を出し、状態グラフを最後まで書く）。
+- **`--cache` を付けたときだけ**、モデルごとに同梱の `tlc-cache.py` の `run` で走らせる（#1881）——入力の指紋が前の回と同じなら TLC を起こさず、記録した出力と状態グラフ（`.dot`）を返す。
+  モデルごとの標準エラーの行の終わりにキャッシュの注記を足す。図は同じ。付けなければ前と同じ（記録も読みもしない）。指紋と置き場所は `tlc-cache.py` の docstring を正とする。
 - **状態グラフのファイルは使い終わったら消す**（#1594。数 GB になり、一時ディレクトリに溜まってディスクを使い切った）——モデルごとに、TLC が走り終えたら
   `<名前>.dump_liveness.dot`（cfg に `PROPERTY`／`PROPERTIES` があると TLC が書く活性の挙動グラフ。図は読まない）を、状態グラフは読み込んだ直後に消す。
   溜まる量は 1 モデル分（TLC が走っている間に書くもの）までになる。**cfg から `PROPERTY` は外さない**——外すと時相の性質の反例（1）と陽性対照の違反（4）の判定が、検査と別のモデルで決まる。
@@ -86,6 +88,7 @@ JSON のオブジェクト。Formal Checker が報告に書き（`agents/formal-
 | 時相の性質の反例（繰り返しのある反例）と行為の性質の反例（`Action property … is violated`）は描かない（1） | 戻る経路や、破った遷移の行き先を、規則を破る状態と読ませる |
 | TLC が走りきらない（反例の印と別の `Error: ` の行がある）・状態グラフが無いなら 4 | 走っていないモデル・途中で止まったモデルの図を出す |
 | 待ちの状態が残ったグラフには「全体ではない」と書く | 途中で止まった展開を全体と読ませる |
+| `--cache` のときだけ `tlc-cache.py` で走らせ、モデルごとの行にキャッシュの注記を付ける。付けなければ記録も読みもしない（#1881） | 変わっていないモデルの状態グラフを毎回取り直す・キャッシュから描いた図を走らせて描いた図と見分けられない |
 | 一時ディレクトリで走らせ、描けたときだけ `--out` の 1 ファイルを書く | 正本に `states/` や状態グラフが残る・描けなかったのに古い図が新しく見える |
 | モデルごとに、状態グラフを読んだら消し、`_liveness.dot` は TLC が走り終えたら消す（#1594） | 全部のモデルの状態グラフが 1 回の実行の中で溜まり、ディスクを使い切る |
 | SIGTERM・SIGINT・SIGHUP で、TLC のプロセスグループを止め、一時ディレクトリを消して 128+信号で終わる | 止められた実行が一時ディレクトリと java を残す |
@@ -138,6 +141,7 @@ def _load(name: str, filename: str):
 tlc = _load("check_tlc", "check-tlc.py")
 baseline = _load("formal_baseline", "formal-baseline.py")
 rerun = _load("check_formal_rerun", "check-formal-rerun.py")
+tlc_cache = _load("tlc_cache", "tlc-cache.py")
 
 VIEW_ITEM = "図の対応のファイル"
 MAX_EDGES = 20
@@ -535,7 +539,7 @@ def mark(label: str, bad: set[str]) -> str:
     return f"{BAD_MARK}{label}" if label in bad else label
 
 
-def draw(call: str, directory: Path, max_edges: int, timeout: int, controls: bool) -> tuple[str, list[str]]:
+def draw(call: str, directory: Path, max_edges: int, timeout: int, controls: bool, cache: bool = False) -> tuple[str, list[str]]:
     """対象の図（Markdown）と、標準エラーに出す行。描けなければ Stop。"""
     if not directory.is_dir():
         raise Stop(EXIT_UNKNOWN, f"{directory}: ディレクトリでない")
@@ -571,8 +575,13 @@ def draw(call: str, directory: Path, max_edges: int, timeout: int, controls: boo
         for name, kind in targets:
             dot_name = f"{name}.dump.dot"
             # 経路とグラフが要る——呼び方に何があっても 1 ワーカー・指紋を固定して走らせる（#1602。`check-tlc.py` の「ワーカーの数と指紋」）
-            rc, out = tlc.run_model(f"{tlc.for_trace(call)} -continue -dump dot,actionlabels {shlex.quote(dot_name)}", tmp, name, timeout,
-                                    started=lambda proc: (Path(tmp) / TLC_GROUP).write_text(str(proc.pid), encoding="utf-8"))
+            command = f"{tlc.for_trace(call)} -continue -dump dot,actionlabels {shlex.quote(dot_name)}"
+            group = lambda proc: (Path(tmp) / TLC_GROUP).write_text(str(proc.pid), encoding="utf-8")  # noqa: E731
+            if cache:  # 入力が前の回と同じなら記録した出力と状態グラフを返す（#1881）
+                rc, out, cached = tlc_cache.run(command, tmp, name, timeout, started=group)
+            else:
+                rc, out = tlc.run_model(command, tmp, name, timeout, started=group)
+                cached = None
             dot_path = Path(tmp) / dot_name
             (Path(tmp) / f"{name}.dump_liveness.dot").unlink(missing_ok=True)  # 活性の挙動グラフ——図は読まない（#1594）
             if rc is None or not (tlc.GOOD_MARK in out or rerun.violated(out)) or not dot_path.is_file():
@@ -586,7 +595,7 @@ def draw(call: str, directory: Path, max_edges: int, timeout: int, controls: boo
             lines, found = render(name, kind, dot, out, view, max_edges)
             if kind != "本体" and not found:
                 raise Stop(EXIT_UNKNOWN, f"{directory}: 陽性対照 {name}.tla で違反が出ない（印を付ける形を確かめられない。空振りの疑い）")
-            notes.append(f"{directory}: {name}.tla（{kind}）: {'反例あり' if found else '反例なし'}")
+            notes.append(f"{directory}: {name}.tla（{kind}）: {'反例あり' if found else '反例なし'}" + (f"（{cached}）" if cached else ""))
             sections += lines
     head = [f"# 状態遷移図: {directory.resolve().name}", "",
             "<!-- 生成物: spec-loop の scripts/formal-statechart.py が、保存したモデルと対応から作った。手で直さない -->", ""]
@@ -601,6 +610,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--controls", action="store_true", help="陽性対照の図も描く")
     parser.add_argument("--max-edges", default=str(MAX_EDGES), help=f"これを超えたら反例までの経路だけを描く（既定 {MAX_EDGES}）")
     parser.add_argument("--timeout", default=str(TIMEOUT), help=f"1 回の検査の上限の秒（既定 {TIMEOUT}）")
+    parser.add_argument("--cache", action="store_true", help="入力の指紋が前の回と同じなら TLC を起こさず記録した出力と状態グラフを返す（#1881。同梱の tlc-cache.py）")
     try:
         args = parser.parse_args(argv)
     except SystemExit as exc:
@@ -645,7 +655,7 @@ def run(args) -> int:
     try:
         if call is None:
             raise Stop(EXIT_UNKNOWN, f"TLC の呼び方が無い（{note}。正本の CLAUDE.md の `{tlc.CALL_KEY}` の行。`command -v` では探さない）")
-        text, notes = draw(call, args.directory, int(args.max_edges), int(args.timeout), args.controls)
+        text, notes = draw(call, args.directory, int(args.max_edges), int(args.timeout), args.controls, args.cache)
     except Stop as stop:
         print(f"描かなかった: {stop}", file=sys.stderr)
         if args.out is not None:
