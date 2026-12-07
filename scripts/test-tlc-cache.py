@@ -42,11 +42,18 @@ with open(os.environ["FAKE_TLC_LOG"], "a", encoding="utf-8") as log:
 text = open(args[-1], encoding="utf-8").read()
 if "FAKE:SLOW" in text:
     time.sleep(30)
+if "FAKE:KILLED" in text:  # 判定の印を出してから殺される（判定の印の無い回とは別に、負の終了コードだけで記録しないことを見る）
+    import signal
+    print("Model checking completed. No error has been found.", flush=True)
+    os.kill(os.getpid(), signal.SIGKILL)
+if "FAKE:NOVERDICT" in text:
+    print("Exception in thread main java.lang.OutOfMemoryError: Java heap space"); sys.exit(1)
 if "-dump" in args:
     i = args.index("-dump") + 1
     if args[i].startswith("dot"):
         i += 1
     open(args[i], "w", encoding="utf-8").write("digraph {{ 1 -> 2 }} // " + str(len(text)) + "\\n")
+    open(args[-1][:-4] + ".dump_liveness.dot", "w", encoding="utf-8").write("liveness\\n")
 print("TLC2 Version 2.19 of 08 August 2024 (偽物)")
 if "FAKE:VIOLATE" in text:
     print("Error: Invariant Inv is violated.")
@@ -112,6 +119,8 @@ def cli_problems(base: Path, scripts: Path) -> None:
     rc1, out1 = w.cli(call)
     dot1 = (w.work / "Order.dump.dot").read_text(encoding="utf-8") if (w.work / "Order.dump.dot").exists() else None
     check("1 回目は走らせて記録する", rc1 == 0 and w.calls() == 1 and STORED in out1, out1)
+    rc3, out3 = w.cli(call)
+    check("前の回の状態グラフが残っていても当たる（書く先を指紋に入れない）", w.calls() == 1 and HIT in out3, out3)
     (w.work / "Order.dump.dot").unlink(missing_ok=True)
     rc2, out2 = w.cli(call)
     check("2 回目は TLC を起こさない", w.calls() == 1, f"起動 {w.calls()} 回")
@@ -120,7 +129,7 @@ def cli_problems(base: Path, scripts: Path) -> None:
     check("2 回目は状態グラフを戻す", (w.work / "Order.dump.dot").exists()
           and (w.work / "Order.dump.dot").read_text(encoding="utf-8") == dot1)
     check("置き場所は環境変数のディレクトリ", any(w.cache.iterdir()) and not (w.home / ".cache").exists())
-    check("作業ディレクトリに記録を書かない", sorted(p.name for p in w.work.iterdir()) == ["Order.cfg", "Order.dump.dot", "Order.tla"],
+    check("作業ディレクトリに記録を書かない", sorted(p.name for p in w.work.iterdir()) == ["Order.cfg", "Order.dump.dot", "Order.dump_liveness.dot", "Order.tla"],
           str(sorted(p.name for p in w.work.iterdir())))
 
     # 違反の回も同じ（陽性対照の多くはこれ）
@@ -192,6 +201,47 @@ def cli_problems(base: Path, scripts: Path) -> None:
         check(f"{label}は使わずに走らせる", w.calls() == 2 and STORED in out, out)
         _, out = w.cli(call)
         check(f"{label}を記録し直した後は当たる", w.calls() == 2 and HIT in out, out)
+
+    # 1 パス目の指摘（R1・R2・R3・R4・R6・V1）
+    w = World(base / "liveness", scripts)
+    w.cli(f"{w.fake} -continue -dump dot,actionlabels Order.dump.dot")
+    stored = sorted(q.name for e in w.cache.iterdir() if not e.name.startswith(".") for q in (e / "files").iterdir())
+    check("記録するのは -dump の書く先だけ（dump_liveness を記録しない）", stored == ["Order.dump.dot"], str(stored))
+    for label, mark, want in (("判定の印の無い回", "FAKE:NOVERDICT", 1), ("外から信号で殺された回", "FAKE:KILLED", 128 + 9)):
+        w = World(base / f"noverdict-{mark[5:].lower()}", scripts)
+        (w.work / "Order.tla").write_text(f"---- MODULE Order ----\n\\* {mark}\n====\n", encoding="utf-8")
+        rc, out = w.cli()
+        rc2, out2 = w.cli()
+        check(f"{label}は記録しない", w.calls() == 2 and "記録しない" in out and HIT not in out2, f"{w.calls()} {out}")
+        check(f"{label}の終了コード", rc == want, f"{rc} {out}")
+    w = World(base / "spoil-file", scripts)
+    call = f"{w.fake} -continue -dump dot,actionlabels Order.dump.dot"
+    w.cli(call)
+    entry = [p for p in w.cache.iterdir() if not p.name.startswith(".")][0]
+    (entry / "files" / "Order.dump.dot").write_text("dig", encoding="utf-8")
+    (w.work / "Order.dump.dot").unlink()
+    _, out = w.cli(call)
+    check("中身の変わった記録のファイルは使わずに走らせる", w.calls() == 2 and STORED in out
+          and (w.work / "Order.dump.dot").read_text(encoding="utf-8") != "dig", out)
+    w = World(base / "cpdir", scripts)
+    lib = w.base / "lib"
+    lib.mkdir()
+    for label, cp in (("ディレクトリ", str(lib)), ("ワイルドカード", f"{lib}/*"), ("展開できない変数", "$NO_SUCH_TLC_VAR/x.jar")):
+        _, out = w.cli(f"{w.fake} -cp '{cp}' tlc2.TLC")
+        check(f"-cp の値が{label}なら使わない", "キャッシュを使わない" in out and "-cp" in out, out)
+    (lib / "tla2tools.jar").write_text("v1", encoding="utf-8")
+    w.cli(f"{w.fake} -cp {lib / 'tla2tools.jar'} tlc2.TLC")
+    _, out = w.cli(f"{w.fake} -cp {lib / 'tla2tools.jar'} tlc2.TLC")
+    check("-cp の値が jar なら使う（陽性対照）", HIT in out, out)
+    w = World(base / "relative", scripts)
+    script = w.work / "tlc.sh"
+    script.write_text(f'exec {w.fake} "$@"\n# v1\n', encoding="utf-8")
+    w.cli("sh tlc.sh")
+    _, out = w.cli("sh tlc.sh")
+    check("2 語目の相対の名前のファイル: 変える前の 2 回目は当たる", w.calls() == 1 and HIT in out, out)
+    script.write_text(f'exec {w.fake} "$@"\n# v2\n', encoding="utf-8")
+    _, out = w.cli("sh tlc.sh")
+    check("2 語目の相対の名前のファイルを変えると当たらない", w.calls() == 2 and STORED in out, out)
 
 
 def load(path: Path, name: str):
@@ -274,6 +324,14 @@ MUTANTS = [
     ("書いたファイルを戻さない", "            shutil.copyfile(source, workdir / source.name)\n", "            pass\n", "2 回目は状態グラフを戻す"),
     ("外への -dump を使う", '    if target is not None and (not target or "/" in target):\n', "    if False:\n", "-dump の書く先が作業ディレクトリの外なら使わない"),
     ("TLC のファイルが無くても使う", "    if not tools:\n", "    if False:\n", "TLC のファイルを決められない呼び方では使わない"),
+    ("判定の印の無い回を記録する", "    if not judged(out):\n", "    if False:\n", "判定の印の無い回は記録しない"),
+    ("負の終了コードを記録する", "    if rc < 0:\n        return rc, out", "    if False:\n        return rc, out", "外から信号で殺された回は記録しない"),
+    ("負の終了コードをそのまま返す", "    return 128 - rc if rc < 0 else rc\n", "    return rc\n", "外から信号で殺された回の終了コード"),
+    ("記録したファイルの中身を照らさない", " and digest(p) == entry[\"files\"][p.name]", "", "中身の変わった記録のファイルは使わずに走らせる"),
+    ("-cp のディレクトリを使う", "            if classpath and (", "            if False and (", "-cp の値がディレクトリなら使わない"),
+    ("2 語目の相対の名前を混ぜない", "            if path.is_file() and path.suffix not in MODEL_SUFFIXES and text != target:", "            if \"/\" in text and path.is_file() and path.suffix not in MODEL_SUFFIXES and text != target:", "2 語目の相対の名前のファイルを変えると当たらない"),
+    ("-dump の書く先を指紋に入れる", " and text != target:", ":", "前の回の状態グラフが残っていても当たる"),
+    ("書く先のほかも記録する", "    path = workdir / target\n", "    return {p.name: digest(p) for p in workdir.iterdir() if p.is_file() and p.suffix not in MODEL_SUFFIXES}\n    path = workdir / target\n", "記録するのは -dump の書く先だけ"),
 ]
 
 

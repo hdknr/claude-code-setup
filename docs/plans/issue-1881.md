@@ -14,6 +14,8 @@
 - `plugins/spec-loop/references/spec-exit.md` — 条件 4 の走らせ直しにキャッシュを付けてよいこと
 - `.claude-plugin/marketplace.json` — 版
 - `scripts/test-tlc-cache.py` — 新規の回帰テスト（変異テストを含む）
+- `scripts/test-check-formal-rerun.py` — 同じ（下の行）
+- `scripts/test-formal-statechart.py` — 本体の呼び出しを変えたので、変異の文字列を合わせる（振る舞いの期待は変えない）
 - `scripts/check-all.py` — 上のテストの登録
 - `.github/workflows/plugins.yml` — 上のテストの CI のステップ
 - `CLAUDE.md` — 新しいスクリプトとテストの行
@@ -62,16 +64,38 @@ main へのマージ = プラグインの配布（`.claude/dev-loop.md` の「�
 
 - 周の在り処: ブランチ `issue/1881-tlc-cache`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1881`・起点 8fde2419・base `origin/main` = 8fde2419778f23c1197908fc330c7f6314709383
 - 直す線: 既定（出所: 手順 3 の AskUserQuestion に回答が無かった——既定）
-- 関門: まだ
+- 手順 4 の割り目: AskUserQuestion に回答が無かった（2026-12-07）→ 推奨の「続ける」
+- 1 パス目の起点（関門に渡す終点）: 3903127c2c00f23d6dd1e23a1377039b793b7a36
+- 関門: 1 パス目——Verifier 反証 2 件・/code-review 指摘 7 件（終点 3903127c）。採否は下の表（採る 7・採らない 2）。指摘対応の起点（2 パス目に渡す差分の起点）: 3903127c
+- 交絡: 本物の TLC の実測は同じモデル・同じ呼び方・空のキャッシュで 1 回目と 2 回目を比べた（直した後にも取り直して同じ指紋・同じ `.dot`）
 
 ```dev-loop-gates
 周の base: 8fde2419778f23c1197908fc330c7f6314709383
+関門: Verifier 1 3903127c 反証=2
+関門: /code-review 1 3903127c 指摘=7
 ```
 
 ## 既知の限界・決着済みの論点
 
 - 呼び方に名の出ないファイル（ラッパーのスクリプトが中で読む jar・JDK）は指紋に入らない——docstring の「守らない」に書く。
 - 指紋は作業ディレクトリの直下の `.tla`・`.cfg` の全部で、モデルが読まないファイルも入る（当たりにくくなるだけで、誤った当たりにはならない）。
+
+### 1 パス目の指摘と採否（Verifier 2 件・/code-review 7 件）
+
+報告: `/private/tmp/claude-503/s/422235374516/scratchpad/gate-1881-verifier-1-20261207T033106Z.md`・`/private/tmp/claude-503/s/422235374516/scratchpad/gate-1881-review-1-20261207T033106Z.md`。
+/code-review には委譲文をファイルで渡した（貼らずに、パスと行数 137 を渡した）。
+
+| # | 出所 | 指摘 | 示せるか | 受入基準 | 採否と理由 |
+| --- | --- | --- | --- | --- | --- |
+| R1 | review | 判定を出さずに終わった回（OOM・例外・`makeMetaDir`）も記録し、以後同じ失敗を返す | 示せる（偽 TLC で再現） | 3・6 | 採る——判定の印（`No error has been found`・違反の印）のある回だけ記録する |
+| R2 | review | `-cp` がディレクトリ・ワイルドカード・未展開の変数だと TLC 本体のバイトが入らず、`java` だけで「決められた」と数える | 示せる | 2・3 | 採る——その形の `-cp` は使わない（そう言う） |
+| R3 | review | 記録したファイルの中身を確かめずに戻す | 示せる | 6 | 採る——記録にファイルごとの sha256 を書き、読むときに照らす |
+| R4 | review | 状態グラフの回で `<名前>.dump_liveness.dot` まで記録する（#1594 の消す対象） | 示せる | 1（返すのは状態グラフ）・#1594 | 採る——記録するのは `-dump` の書く先だけにする |
+| R5 | review | 「Formal Checker の走らせ直しを含む前の回の出力を返す」は事実と違う（判定役の回は `-dumpTrace` を足すので記録しない） | 示せる（formal-checker.md） | 7 | 採る——文面と docstring の表を直す |
+| R6 | review | TLC の子が外から信号で殺される（負の終了コード）と記録し、CLI は 247 などで終わる | 示せる（コードを読んで） | 3 | 採る——負の終了コードは記録せず、CLI は 128+信号 |
+| R7 | review | 前のモデルの回が書く `_TTrace_<時刻>.tla` が後のモデルの指紋に入り毎回外れる | 示せない——本物の TLC 2.19 で違反を出させたが `_TTrace_` は書かなかった（2026-12-07） | — | 採らない（実害を示せない。外れるだけで誤った当たりにはならない） |
+| V1 | verifier | 呼び方の 2 語目以降の `/` の無いファイル（`sh tlc.sh`・`-jar tla2tools.jar`）が指紋に入らない | 示せる | 2 | 採る——作業ディレクトリに在る通常のファイルなら混ぜる |
+| V2 | verifier | 作業ディレクトリの下の入れ子の `.tla` が指紋に入らない | 弱い（TLC は入れ子を探さない） | — | 採らない——docstring の「守らない」に書く |
 
 ## 本物の TLC での実測（手元。2026-12-07）
 

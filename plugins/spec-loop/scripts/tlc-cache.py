@@ -5,9 +5,9 @@ usage（判定役が TLC を直に走らせる回）:
     python3 tlc-cache.py <作業ディレクトリ> <名前> --call '<呼び方と足したオプション>' [--timeout <秒>]
 
 `<作業ディレクトリ>` で `<呼び方と足したオプション> <名前>.tla` を `sh` に渡す（`check-tlc.py` の `run_model` と同じ）。
-**指紋が前に記録した回と同じなら TLC を起こさず**、記録した出力と終了コードと、その回が作業ディレクトリに書いたファイル（`-dump` の状態グラフなど）を返す。
+**指紋が前に記録した回と同じなら TLC を起こさず**、記録した出力と終了コードと、その回が書いた `-dump` の状態グラフを返す。
 出力の最後の行は `__TLC_CACHE__ <注記>` で、キャッシュから返したか（指紋・記録した日時・記録した回の検査の秒）・走らせて記録したか・使わなかったか（理由）を言う。
-終了コードは TLC の終了コード（キャッシュから返した回は記録した値）。走りきらなかった（時間切れ・起動できない）回は 125、引数が違えば 2、信号で止められたら 128+信号の番号。
+終了コードは TLC の終了コード（キャッシュから返した回は記録した値）。走りきらなかった（時間切れ・起動できない）回は 125、引数が違えば 2、信号で止められたら（TLC が外から信号で殺された回も）128+信号の番号。
 
 同梱の `check-formal-rerun.py` と `formal-statechart.py` は `--cache` を付けたときだけ、ここの `run` を読み込んで使う（付けなければ前と同じ——記録も読みもしない）。
 dev-loop の `formal-sync.py`・正本の CI の雛形・`check-tlc.py` の確かめは使わない。
@@ -16,10 +16,10 @@ dev-loop の `formal-sync.py`・正本の CI の雛形・`check-tlc.py` の確�
 
 | 回 | キャッシュ |
 | --- | --- |
-| 判定だけが要る回——保存したモデルの走らせ直し（本体・陽性対照・到達の確かめ。`check-formal-rerun.py --cache`）、判定役が本体・陽性対照・到達の確かめを走らせる回 | 使ってよい |
+| 判定だけが要る回——保存したモデルの走らせ直し（本体・陽性対照・到達の確かめ。`check-formal-rerun.py --cache`） | 使ってよい——当たるのは、前に同じ `check-formal-rerun.py --cache` が同じ入力で記録した回だけ（判定役が直に走らせる判定の回は `-dumpTrace` を足すので記録されない。呼び方と作業ディレクトリのファイルの組も違う） |
 | 状態グラフの回（`-dump dot,actionlabels <作業ディレクトリの直下の名前>`。`formal-statechart.py --cache`・判定役の図の対応の確かめ） | 使ってよい——書いた `.dot` も記録して返す |
 | **反例のトレースの回**（`-dumpTrace` を含む呼び方。判定役が反例を取り直す回） | **使わない**——呼び方に `-dumpTrace` の語があれば記録も読みもしない（モデルを直した回にしか出ないので、効果が小さい） |
-| 時間切れ・起動できない・信号で止められた回 | 記録しない（次の回は走らせる） |
+| 時間切れ・起動できない・信号で止められた回（TLC が外から殺された回も）・判定の印（`No error has been found`・違反の印）の無い回（構文の誤り・メモリ切れ・例外） | 記録しない（次の回は走らせる） |
 
 **判定は今までどおり道具の出力で決まる**——返すのは、同じ入力で TLC が実際に出した出力をそのまま記録したものである。
 
@@ -29,14 +29,16 @@ sha256 で、次を全部混ぜる:
 
 1. 形式の版（`spec-loop-tlc-cache 1`）
 2. **走らせるコマンドの文字列**（呼び方・足したオプション・`<名前>.tla`）——オプションを 1 つ変えれば当たらない
-3. **TLC のファイル**——コマンドを `shlex` で分けた語のうち、ファイルを指すもの（`/` を含み、作業ディレクトリから見て在る通常のファイル。`~`・`$変数` は展開する。
-   `-cp`・`-classpath` の値と `:` を含む語は `:` で分ける）のパスとバイトの sha256。**先頭の語が `/` を含まなければ `PATH` で探したファイル**（`java`・`tlc`）も混ぜる。
-   jar を差し替える・版を上げると当たらない。**1 つも決められなければキャッシュを使わない**（版の変わったことに気づけないので）
+3. **TLC のファイル**——コマンドを `shlex` で分けた語のうち、作業ディレクトリから見て在る通常のファイル（`.tla`・`.cfg` を除く。`~`・`$変数` は展開する。
+   `-cp`・`-classpath` の値と `:` を含む語は `:` で分ける。`sh tlc.sh`・`-jar tla2tools.jar` の相対の名前も入る）のパスとバイトの sha256。**先頭の語が `/` を含まなければ `PATH` で探したファイル**（`java`・`tlc`）を混ぜる。
+   jar を差し替える・版を上げると当たらない。**1 つも決められなければキャッシュを使わない**（版の変わったことに気づけないので）。
+   **`-cp` の値に通常のファイルでないもの（ディレクトリ・`*`・展開できない変数・無いパス）があっても使わない**——`java` だけを混ぜて TLC 本体のバイトが入らない
 4. **作業ディレクトリの直下の `.tla`・`.cfg` の全部**の名前とバイトの sha256（コメントを含む。モデルが読まないものも入る——当たりにくくなるだけ）
 
 置き場所は**正本の外**: 環境変数 `SPEC_LOOP_TLC_CACHE` のディレクトリ、無ければ `$XDG_CACHE_HOME/spec-loop/tlc`、それも無ければ `~/.cache/spec-loop/tlc`。
 指紋ごとに `<指紋>/entry.json`（コマンド・終了コード・出力・記録した日時・秒）と `<指紋>/files/`（書いたファイル）。
-**書いたファイル**は、走らせる前に無かったか中身の違う、作業ディレクトリの直下の通常のファイルのうち、`.tla`・`.cfg` でも `.` で始まる名前でもないもの。
+**書いたファイル**は `-dump` の書く先だけ（走らせる前に無かったか中身の違うとき）。記録にファイルごとの sha256 を書き、読むときに照らす。
+TLC がほかに書くもの（`<名前>.dump_liveness.dot`・`states/`）は記録しない——`formal-statechart.py` が消すもの（#1594）。
 書くときは一時の名前で作ってから名前を変える（途中で止まっても半端な記録を読まない）。30 日使わなかった記録は、記録するときに消す。
 
 ## 何を守り、何を守らないか
@@ -48,10 +50,11 @@ sha256 で、次を全部混ぜる:
 | 指紋が同じなら TLC を起こさず、記録した終了コード・出力・書いたファイルを返し、キャッシュから返したこと（指紋・記録した日時）を言う | 変わっていないモデルを毎回走らせ直す（#1881 の 12〜17 分）・キャッシュの結果を走らせた結果と見分けられない |
 | `.tla`・`.cfg` のバイト・コマンド（オプション）・呼び方に名の出る TLC のファイルのバイトのどれかが変われば当たらない | 直したモデル・上げた TLC の版・変えたオプションで、古い結果を返す |
 | `-dumpTrace` を含む回は記録も読みもしない | 反例のトレース（Red テストになる）を取り直したつもりで古いものを返す |
-| 時間切れ・起動できない回・信号で止められた回は記録しない | 走りきらなかった結果を次の回に返す |
+| 時間切れ・起動できない回・信号で止められた回（負の終了コード）・判定の印の無い回は記録しない | 走りきらなかった結果・一過性の失敗（メモリ切れ・`makeMetaDir`）を次の回からずっと返す |
 | `-dump` の書く先が作業ディレクトリの直下の名前でなければ使わない | キャッシュから返した回で、外に書くはずの状態グラフが書かれない |
-| TLC のファイルを 1 つも決められない呼び方では使わず、そう言う | 版の変わったことに気づけないまま返す |
-| 記録が読めない・形が違う・コマンドが食い違う・書いたファイルが欠けていれば使わずに走らせ、記録し直す | 壊れた記録から誤った結果を返す |
+| TLC のファイルを 1 つも決められない呼び方・`-cp` に通常のファイルでないものがある呼び方では使わず、そう言う | 版の変わったことに気づけないまま返す |
+| 記録が読めない・形が違う・コマンドが食い違う・書いたファイルが欠けた・中身が記録の sha256 と違えば使わずに走らせ、記録し直す | 壊れた記録から誤った結果を返す |
+| 記録するファイルは `-dump` の書く先だけ | 数 GB になりうる `dump_liveness.dot` を置き場所に溜める（#1594 の使い切りを `~/.cache` に移す） |
 | 記録の置き場所を作れない・書けなくても、走らせた結果は変えない | キャッシュの不具合で判定が変わる |
 | 正本・作業ツリーに書かない（作業ディレクトリに書くのは、記録した回が書いたファイルを戻すときだけ） | 正本に記録が入り、`formal-baseline.py check` が落ちる・commit に混ざる |
 
@@ -59,7 +62,7 @@ sha256 で、次を全部混ぜる:
 
 | 守らないもの | なぜ |
 | --- | --- |
-| **呼び方に名の出ないファイル**（ラッパーのスクリプトが中で読む jar・JDK・`EXTENDS` で作業ディレクトリの外から読むモジュール） | 呼び方から決められない。ラッパーを使う案件で TLC を上げたら、記録の置き場所を消すか、`--cache` を付けない |
+| **呼び方に名の出ないファイル**（ラッパーのスクリプトが中で読む jar・JDK・`EXTENDS` で作業ディレクトリの外から読むモジュール・作業ディレクトリの下の入れ子のディレクトリのファイル——TLC は入れ子を探さない） | 呼び方から決められない。ラッパーを使う案件で TLC を上げたら、記録の置き場所を消すか、`--cache` を付けない |
 | **TLC の結果が入力のほかで変わる形**（メモリ・時間で結果の変わる検査） | 判定と全部をたどった回の状態数はワーカーの数で変わらないことは `check-tlc.py` の「ワーカーの数と指紋」で確かめた。反例で止まった回の状態数・`-workers auto` の反例の経路は回ごとに変わるが、記録した 1 回のものを返す（判定には使わない） |
 | **記録の置き場所の大きさ** | 状態グラフは数百 MB になりうる。30 日使わなかったものだけを消す。要らなければ置き場所ごと消してよい |
 | **同時に同じ指紋を記録する 2 つの回** | 後から名前を変えたほうは捨てる（どちらも同じ入力の結果） |
@@ -107,6 +110,8 @@ MODEL_SUFFIXES = (".tla", ".cfg")
 PRUNE_SECONDS = 30 * 24 * 3600
 SAFE_NAME = re.compile(r"[^/\x00]+")
 TIMEOUT = 600
+# 判定を出して終わった回の印（`check-formal-rerun.py` の判定と同じ文字列）。どれも無い回は記録しない
+VERDICT_MARKS = (tlc.GOOD_MARK, tlc.BROKEN_MARK, "were violated", "Deadlock reached")
 
 EXIT_USAGE = 2
 EXIT_INCOMPLETE = 125
@@ -137,23 +142,28 @@ def command_of(call: str, name: str) -> str:
     return f"{call} {name}.tla"
 
 
-def tool_files(words: list[str], workdir: Path) -> list[Path]:
-    """コマンドの語のうち、ファイルを指すもの（TLC の jar・スクリプト）。先頭の語が `/` を含まなければ `PATH` で探す。"""
+def tool_files(words: list[str], workdir: Path, target: str | None = None) -> list[Path]:
+    """コマンドの語のうち、ファイルを指すもの（TLC の jar・スクリプト）。先頭の語が `/` を含まなければ `PATH` で探す。
+
+    `-cp` の値に、バイトを混ぜられないもの（ディレクトリ・ワイルドカード・展開できない変数・無いパス）があれば Uncacheable。
+    """
     found: list[Path] = []
     for i, word in enumerate(words):
-        parts = word.split(":") if (i > 0 and words[i - 1] in CLASSPATH_OPTIONS) or ":" in word else [word]
+        classpath = i > 0 and words[i - 1] in CLASSPATH_OPTIONS
+        parts = word.split(":") if classpath or ":" in word else [word]
         for part in parts:
             text = os.path.expanduser(os.path.expandvars(part))
             if not text:
                 continue
-            if "/" not in text:
-                if i == 0:
-                    which = shutil.which(text)
-                    if which:
-                        found.append(Path(which))
-                continue
             path = Path(text) if os.path.isabs(text) else workdir / text
-            if path.is_file():
+            if classpath and ("*" in text or "$" in text or not path.is_file()):
+                raise Uncacheable(f"-cp の値 {part!r} が通常のファイルでない（ディレクトリ・ワイルドカード・変数・無いパス）——TLC の版が変わっても気づけない")
+            if i == 0 and "/" not in text:
+                which = shutil.which(text)
+                if which:
+                    found.append(Path(which))
+                continue
+            if path.is_file() and path.suffix not in MODEL_SUFFIXES and text != target:  # `-dump` の書く先は前の回の出力
                 found.append(path)
     return list(dict.fromkeys(found))
 
@@ -184,7 +194,7 @@ def fingerprint(call: str, workdir: Path, name: str) -> str:
     target = dump_target(words)
     if target is not None and (not target or "/" in target):
         raise Uncacheable(f"{DUMP_OPTION} の書く先が作業ディレクトリの直下の名前でない（{target or '無い'}）")
-    tools = tool_files(words, workdir)
+    tools = tool_files(words, workdir, target)
     if not tools:
         raise Uncacheable("呼び方から TLC のファイル（jar・スクリプト）を決められない——版が変わっても気づけない")
     h = hashlib.sha256()
@@ -202,14 +212,22 @@ def fingerprint(call: str, workdir: Path, name: str) -> str:
     return h.hexdigest()
 
 
-def outputs(workdir: Path) -> dict[str, str]:
-    """作業ディレクトリの直下の、記録の対象になりうるファイル（名前 → sha256）。"""
-    seen: dict[str, str] = {}
-    for path in workdir.iterdir():
-        if path.suffix in MODEL_SUFFIXES or path.name.startswith(".") or path.is_symlink() or not path.is_file():
-            continue
-        seen[path.name] = digest(path)
-    return seen
+def written_file(workdir: Path, target: str | None) -> dict[str, str]:
+    """記録の対象になるファイル——`-dump` の書く先だけ（名前 → sha256。無ければ空）。
+
+    ほかに TLC が書くもの（`<名前>.dump_liveness.dot`・`states/`）は記録しない——#1594 で呼ぶ側が消すもの。
+    """
+    if not target:
+        return {}
+    path = workdir / target
+    if path.is_symlink() or not path.is_file():
+        return {}
+    return {target: digest(path)}
+
+
+def judged(out: str) -> bool:
+    """TLC が判定を出して終わったか（判定の印か違反の印がある）。"""
+    return any(mark in out for mark in VERDICT_MARKS)
 
 
 def lookup(fp: str, command: str, workdir: Path) -> tuple[int, str, str] | None:
@@ -219,12 +237,12 @@ def lookup(fp: str, command: str, workdir: Path) -> tuple[int, str, str] | None:
         entry = json.loads((entry_dir / ENTRY).read_text(encoding="utf-8"))
         if not (isinstance(entry, dict) and entry.get("format") == FORMAT and entry.get("fingerprint") == fp
                 and entry.get("command") == command and isinstance(entry.get("rc"), int) and isinstance(entry.get("out"), str)
-                and isinstance(entry.get("files"), list) and all(isinstance(n, str) and SAFE_NAME.fullmatch(n)
-                                                                 and n not in (".", "..") for n in entry["files"])):
+                and isinstance(entry.get("files"), dict) and all(isinstance(n, str) and SAFE_NAME.fullmatch(n) and n not in (".", "..")
+                                                                 and isinstance(d, str) for n, d in entry["files"].items())):
             return None
         sources = [entry_dir / FILES / n for n in entry["files"]]
-        if not all(p.is_file() and not p.is_symlink() for p in sources):
-            return None
+        if not all(p.is_file() and not p.is_symlink() and digest(p) == entry["files"][p.name] for p in sources):
+            return None  # 欠けた・中身の変わった記録
         for source in sources:
             shutil.copyfile(source, workdir / source.name)
         os.utime(entry_dir)  # 使った——30 日の片付けで消さない
@@ -244,20 +262,20 @@ def prune(base: Path, now: float) -> None:
             pass
 
 
-def store(fp: str, command: str, rc: int, out: str, seconds: float, workdir: Path, before: dict[str, str]) -> str:
+def store(fp: str, command: str, rc: int, out: str, seconds: float, workdir: Path, before: dict[str, str], target: str | None) -> str:
     """記録して注記を返す。書けなくても例外にしない。"""
     base = root()
     try:
         base.mkdir(parents=True, exist_ok=True)
         prune(base, time.time())
-        written = [n for n, d in outputs(workdir).items() if before.get(n) != d]
+        written = {n: d for n, d in written_file(workdir, target).items() if before.get(n) != d}
         tmp = Path(tempfile.mkdtemp(prefix=".tmp-", dir=base))
         try:
             (tmp / FILES).mkdir()
             for n in written:
                 shutil.copyfile(workdir / n, tmp / FILES / n)
             entry = {"format": FORMAT, "fingerprint": fp, "command": command, "rc": rc, "out": out, "seconds": round(seconds, 1),
-                     "recorded": datetime.now(timezone.utc).isoformat(timespec="seconds"), "files": sorted(written)}
+                     "recorded": datetime.now(timezone.utc).isoformat(timespec="seconds"), "files": dict(sorted(written.items()))}
             (tmp / ENTRY).write_text(json.dumps(entry, ensure_ascii=False), encoding="utf-8")
             target = base / fp
             if target.exists():  # 使えなかった（壊れた・食い違う）記録——走らせ直した結果で置き換える
@@ -289,12 +307,17 @@ def run(call: str, workdir, name: str, timeout: int, started=None) -> tuple[int 
     hit = lookup(fp, command, workdir)
     if hit is not None:
         return hit
-    before = outputs(workdir)
+    target = dump_target(shlex.split(command))
+    before = written_file(workdir, target)
     begun = time.monotonic()
     rc, out = tlc.run_model(call, str(workdir), name, timeout, started=started)
     if rc is None:
         return rc, out, "記録しない（走りきらなかった）"
-    return rc, out, store(fp, command, rc, out, time.monotonic() - begun, workdir, before)
+    if rc < 0:
+        return rc, out, f"記録しない（TLC が信号 {-rc} で止まった）"
+    if not judged(out):
+        return rc, out, "記録しない（判定の印が無い——TLC が判定を出さずに終わった）"
+    return rc, out, store(fp, command, rc, out, time.monotonic() - begun, workdir, before, target)
 
 
 def main(argv: list[str]) -> int:
@@ -325,7 +348,9 @@ def main(argv: list[str]) -> int:
         return 128 + stop.signum
     sys.stdout.write(out if out.endswith("\n") or not out else out + "\n")
     print(f"{MARK} {note}")
-    return EXIT_INCOMPLETE if rc is None else rc
+    if rc is None:
+        return EXIT_INCOMPLETE
+    return 128 - rc if rc < 0 else rc
 
 
 if __name__ == "__main__":
