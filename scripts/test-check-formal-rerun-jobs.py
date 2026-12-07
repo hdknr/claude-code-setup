@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import importlib.util
 import inspect
+import json
 import os
 import re
 import shutil
@@ -167,6 +168,7 @@ def max_overlap(spans: list[tuple[float, float]]) -> int:
 
 def normalize(out: str, world: Path) -> str:
     out = re.sub(r"・[0-9]+\.[0-9] 秒([）・])", r"・N 秒\1", out)  # 重さの注記の秒（回ごとに変わり、判定に使わない）
+    out = re.sub(r"記録 [0-9T:+-]+・記録した回の検査 [0-9]+\.[0-9] 秒", "記録 T・記録した回の検査 N 秒", out)  # キャッシュから返した回の記録の時刻と秒
     return out.replace(str(world), "<W>")
 
 
@@ -212,6 +214,10 @@ EQUIV = {
     "時間切れ": ({T1: target(controls=("VIOLATE", "SLEEP", "DEADLOCK"))}, ["--timeout", "1"], 4),
     "対象 2 つ": ({T1: target(controls=("VIOLATE", "SILENT")), T2: target(controls=("DEADLOCK", "TEMPORAL", "VIOLATE"))}, [], 4),
     "キャッシュ": ({T1: target(controls=("VIOLATE DELAY:0.4", "TEMPORAL"))}, ["--cache"], 0),
+    # 名前が重なる一覧（1 パス目 F6）——`--cache` の 2 本目が 1 本目の記録に当たるかが終わる順で変わらない（直列で回す）
+    "名前が重なる（キャッシュ）": ({T1: target(controls=("VIOLATE DELAY:0.4", "TEMPORAL"),
+                                         control_list="`Broken0.tla`・`Broken0.cfg`・`Broken1.tla`・`Broken1.cfg`・`Broken0.tla`・`Broken0.cfg`")},
+                                ["--cache"], 0),
 }
 
 
@@ -349,6 +355,94 @@ def raising(scripts: Path, work: Path) -> None:
         kill_all(world)
 
 
+# --- 5b. 起こしている途中・止めている途中に届いた信号と、止める相手（1 パス目 F1・F2） ---
+MIDWAY = """import importlib.util, json, os, signal, sys, threading, time
+scripts, pids, mode, log = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+spec = importlib.util.spec_from_file_location("rerun", os.path.join(scripts, "check-formal-rerun.py"))
+m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+def asleep(n):
+    return os.path.exists(os.path.join(pids, f"Broken{n}.tla"))
+if mode == "submit":  # 2 本目を起こした直後、Broken0 が眠り始めてから、自分に SIGTERM——起こしている途中に届く
+    real_submit = m.ThreadPoolExecutor.submit
+    count = [0]
+    def submit(self, *a, **k):
+        f = real_submit(self, *a, **k)
+        count[0] += 1
+        if count[0] == 2:
+            while not asleep(0):
+                time.sleep(0.02)
+            os.kill(os.getpid(), signal.SIGTERM)
+            time.sleep(1.0)  # 信号の処理（Interrupted）はここで上がる
+        return f
+    m.ThreadPoolExecutor.submit = submit
+if mode == "settle":  # Broken1 が例外を上げて止める処理に入り、その途中（最初に止める直前）に SIGTERM が届く——1 本の例外の後の信号
+    real_timed = m.timed
+    def timed(runs, where, name, timeout, started=None, cache=False):
+        if name == "Broken1":
+            while not asleep(0):
+                time.sleep(0.02)
+            raise RuntimeError("試料の例外")
+        return real_timed(runs, where, name, timeout, started, cache)
+    m.timed = timed
+real_with = m.tlc.with_group
+sent = [False]
+def with_group(proc, sig):
+    with open(log, "a", encoding="utf-8") as f:
+        f.write(json.dumps({"pid": proc.pid, "returncode": proc.returncode}) + "\\n")
+    if mode == "settle" and not sent[0] and threading.current_thread() is threading.main_thread():  # 止めている途中（親のスレッドの止める処理）に信号
+        sent[0] = True
+        os.kill(os.getpid(), signal.SIGTERM)
+        time.sleep(0.5)
+    return real_with(proc, sig)
+m.tlc.with_group = with_group
+try:
+    sys.exit(m.main(sys.argv[5:]))
+except Exception as e:
+    m.unexpected(e); sys.exit(2)
+"""
+
+
+def midway(scripts: Path, work: Path) -> None:
+    for mode in ("submit", "settle", "reaped"):
+        world = World(work / f"midway-{mode}", scripts)
+        wrapper = world.root / "midway.py"
+        wrapper.write_text(MIDWAY, encoding="utf-8")
+        calls = world.root / "with-group.jsonl"
+        controls = ("VIOLATE", "SLEEPY", "SLEEPY") if mode == "reaped" else ("SLEEPY", "SLEEPY", "SLEEPY")
+        paths = world.place({T1: target(controls=controls)})
+        proc = subprocess.Popen([sys.executable, "-I", str(wrapper), str(scripts), str(world.root / "pids"), mode, str(calls),
+                                 str(world.root / "repo"), *paths, "--jobs", "3"], cwd=world.root, env=world.env(),
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        try:
+            if mode == "reaped":  # 起こし終えて眠ってから、外から SIGTERM
+                check("途中の信号（reaped）: 2 本が眠った", wait_for(lambda: len(world.pids()) == 2), str(world.pids()))
+                check("途中の信号（reaped）: 反例の陽性対照が終わった", wait_for(lambda: world.log.is_file() and "end Broken0.tla" in world.log.read_text()))
+                proc.send_signal(signal.SIGTERM)
+            begun = time.monotonic()
+            try:
+                out, _ = proc.communicate(timeout=20)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                out, _ = proc.communicate()
+                raise Failed(f"途中の信号（{mode}）: 20 秒で終わらない（走っている TLC を待っている）")
+            took = time.monotonic() - begun
+            want = 2 if mode == "settle" else 143  # settle は最初に止めた理由（例外）で終わる
+            check(f"途中の信号（{mode}）: {want} で終わる（最初に止めた理由）", proc.returncode == want, f"{proc.returncode}\n{out}")
+            check(f"途中の信号（{mode}）: 眠る TLC を待たずに終わる", took < 15, f"{took:.1f} 秒")
+            check(f"途中の信号（{mode}）: 偽の TLC を全部止めた", all(gone(p) for p in world.pids().values()), str(world.pids()))
+            check(f"途中の信号（{mode}）: 一時ディレクトリを残さない", not world.leftovers(), str(world.leftovers()))
+            sent = [json.loads(line) for line in calls.read_text(encoding="utf-8").splitlines()] if calls.is_file() else []
+            check(f"途中の信号（{mode}）: 終わって回収した検査器のグループには送らない",
+                  all(c["returncode"] is None for c in sent), str(sent))
+            if mode == "reaped":
+                check("途中の信号（reaped）: 眠る 2 本には送った", len(sent) >= 2, str(sent))
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
+            kill_all(world)
+
+
 # --- 6. SIGKILL の後の回収 ---
 def killed(scripts: Path, work: Path) -> None:
     world = World(work / "killed", scripts)
@@ -440,31 +534,58 @@ CHECKS = {
     "信号": signals,
     "報告": report_signal,
     "例外": raising,
+    "途中の信号": midway,
     "回収": killed,
     "読み方": reading,
     "引数": arguments,
 }
 
-# (名前, ファイル, 壊す前, 壊した後, 落ちるはずの検査)
+# (名前, ファイル, 壊す前, 壊した後, 落ちるはずの検査（「検査:試料」ならその試料だけ）, 落ちるはずの表明の名前の頭)
+WAIT_LOOP = """        pending = set(futures)
+        while pending:  # 区切って待つ——親のスレッドで信号を受けるため（信号を受けたスレッドが待ちの中のスレッドとは限らない）
+            done, pending = wait_futures(pending, timeout=JOBS_POLL, return_when=FIRST_EXCEPTION)
+            for future in done:
+                if future.exception() is not None:
+                    raise future.exception()
+        results = [future.result() for future in futures]
+"""
+SUBMIT_IN_TRY = """    try:
+        for name in names:
+            futures.append(pool.submit(lambda n=name: timed(runs, fresh(), n, timeout, tracked, cache)))
+        pending"""
 MUTATIONS = [
-    ("終わった順に並べる", TARGET, "        return [future.result() for future in futures]",
-     "        return [future.result() for future in __import__('concurrent.futures').futures.as_completed(futures)]", "並び"),
-    ("--jobs を使わず直列", TARGET, "    if jobs <= 1 or len(names) <= 1:", "    if True:", "並列"),
-    ("N を超えて起こす", TARGET, "ThreadPoolExecutor(max_workers=jobs,", "ThreadPoolExecutor(max_workers=len(names),", "並列"),
-    ("CLI が --jobs を渡さない", TARGET, "args.cache, int(args.jobs))", "args.cache, 1)", "並列"),
-    ("止めるときに走っている検査器を止めない", TARGET, "        for proc in running:\n            tlc.with_group(proc, signal.SIGKILL)\n",
-     "        for proc in running:\n            pass\n", "信号"),
-    ("止めると決めた後に起きた回を止めない", TARGET, "        if late:", "        if False:", "例外"),
-    ("0 本を通す", TARGET, "    if not args.jobs.isdigit() or int(args.jobs) < 1:", "    if not args.jobs.isdigit():", "引数"),
-    ("rerun の既定を並列にする", TARGET, "cache: bool = False, jobs: int = 1)", "cache: bool = False, jobs: int = 4)", "引数"),
+    # 待ちのループで終わった順に集める（1 パス目 F7——全部終わった futures に as_completed を当てても終わった順にならない）
+    ("終わった順に並べる", TARGET, WAIT_LOOP,
+     WAIT_LOOP.replace("        pending = set(futures)\n", "        pending = set(futures)\n        order = []\n")
+              .replace("                    raise future.exception()\n", "                    raise future.exception()\n                order.append(future)\n")
+              .replace("[future.result() for future in futures]", "[future.result() for future in order]"),
+     "並び:終わる順が逆", "並び: 終わる順が逆 は --jobs 3"),
+    ("--jobs を使わず直列", TARGET, "    if jobs <= 1 or len(names) <= 1 or len(set(names)) < len(names):", "    if True:", "並列", "並列:"),
+    ("名前が重なる一覧も並列", TARGET, "    if jobs <= 1 or len(names) <= 1 or len(set(names)) < len(names):",
+     "    if jobs <= 1 or len(names) <= 1:", "並び:名前が重なる（キャッシュ）", "並び: 名前が重なる（キャッシュ） は --jobs 3"),
+    ("N を超えて起こす", TARGET, "ThreadPoolExecutor(max_workers=jobs,", "ThreadPoolExecutor(max_workers=len(names),", "並列", "並列:"),
+    ("CLI が --jobs を渡さない", TARGET, "args.cache, int(args.jobs))", "args.cache, 1)", "並列", "並列:"),
+    ("止めるときに走っている検査器を止めない", TARGET, "                for proc in running:\n                    tlc.with_group(proc, signal.SIGKILL)\n",
+     "                for proc in running:\n                    pass\n", "信号", "信号 SIGTERM:"),
+    ("回収した検査器のグループにも送る", TARGET, "[proc for proc in procs if proc.returncode is None]", "list(procs)",
+     "途中の信号", "途中の信号（reaped）: 終わって回収した"),
+    ("起こしている途中の信号を止める処理の外で受ける", TARGET, SUBMIT_IN_TRY,
+     SUBMIT_IN_TRY.replace("    try:\n        for name in names:\n            futures.append(", "    for name in names:\n        futures.append(")
+                  .replace("cache)))\n        pending", "cache)))\n    try:\n        pending"),
+     "途中の信号", "途中の信号（submit）:"),
+    ("止めている途中の信号で抜ける", TARGET, "            except tlc.Interrupted as e:  # 止める処理の途中に届いた——止め終えてから上げる\n                caught = caught or e\n",
+     "            except tlc.Interrupted as e:\n                raise\n", "途中の信号", "途中の信号（settle）:"),
+    ("止めると決めた後に起きた回を止めない", TARGET, "        if late:", "        if False:", "例外", "例外:"),
+    ("0 本を通す", TARGET, "    if not args.jobs.isdigit() or int(args.jobs) < 1:", "    if not args.jobs.isdigit():", "引数", "引数: --jobs='0'"),
+    ("rerun の既定を並列にする", TARGET, "cache: bool = False, jobs: int = 1)", "cache: bool = False, jobs: int = 4)", "引数", "引数: rerun の jobs"),
     ("グループの記録を上書きする", "check-tlc.py", 'open(Path(directory) / GROUP_FILE, "a", encoding="utf-8")',
-     'open(Path(directory) / GROUP_FILE, "w", encoding="utf-8")', "回収"),
+     'open(Path(directory) / GROUP_FILE, "w", encoding="utf-8")', "回収", "回収: 記録に"),
     ("最初の居ないグループで探すのをやめる", "check-tlc.py", "        except (OSError, OverflowError):\n            continue\n",
-     "        except (OSError, OverflowError):\n            return None\n", "回収"),
+     "        except (OSError, OverflowError):\n            return None\n", "回収", "回収: 1 本でも"),
     ("読めない行を飛ばす", "check-tlc.py", 'groups = [int(line) for line in raw.decode("ascii").split()]',
-     'groups = [int(line) for line in raw.decode("ascii").split() if line.isdigit()]', "読み方"),
+     'groups = [int(line) for line in raw.decode("ascii").split() if line.isdigit()]', "読み方", "読み方: 読めない行"),
     ("最初の行だけ読む", "check-tlc.py", 'groups = [int(line) for line in raw.decode("ascii").split()]',
-     'groups = [int(line) for line in raw.decode("ascii").split()[:1]]', "読み方"),
+     'groups = [int(line) for line in raw.decode("ascii").split()[:1]]', "読み方", "読み方: 居ない行の後"),
 ]
 
 
@@ -489,15 +610,21 @@ def main() -> int:
         if only:
             return 0
         print("変異テスト")
-        for name, filename, before, after, killer in MUTATIONS:
+        for name, filename, before, after, killer, expected in MUTATIONS:
             mutated = copy_scripts(work / "mutant" / "scripts")
             path = mutated / filename
             text = path.read_text(encoding="utf-8")
             check(f"壊す箇所がちょうど 1 回: {name}", text.count(before) == 1, f"{text.count(before)} 回")
             path.write_text(text.replace(before, after), encoding="utf-8")
+            check_name, _, fixture = killer.partition(":")  # 「検査:試料」は、その試料だけで当てる（落ちたのがその試料であることを判別する）
             try:
-                CHECKS[killer](mutated, work / "m")
+                if fixture:
+                    CHECKS[check_name](mutated, work / "m", fixture)
+                else:
+                    CHECKS[check_name](mutated, work / "m")
             except Failed as e:
+                # 名指した検査の、名指した表明で落ちること（ほかの表明で落ちたのは、その変異を判別したことにならない——1 パス目 F7）
+                check(f"変異が名指した表明で落ちる: {name}", str(e).startswith(expected), f"{expected!r} でなく: {str(e).splitlines()[0][:120]}")
                 print(f"  ok   {name}（{killer}: {str(e).splitlines()[0][:80]}）")
                 continue
             raise Failed(f"変異が素通りした: {name}（{killer} が落ちない）")
