@@ -73,6 +73,7 @@ main へのマージ = プラグインの配布（`.claude/dev-loop.md` の「�
   - 観察 1: tree.md が勧める呼び方 `-cp "${TLA2TOOLS_JAR:-$HOME/…}"` は `${V:-d}` を展開できず、キャッシュを使わない側に倒れる（誤った当たりは無い）
   - 観察 2: 当たった回は `-dump` の書く先が symlink なら指し先に書く（外れた回は symlink を消す。素の TLC も指し先に書く）
 - PR: #1882
+- PR の CI（Linux）で `test-tlc-cache.py` が落ちた——dash の `sh` は TLC を exec せず、殺された TLC を 137 で返し、記録していた。128+信号も記録しないように直し（6714f1d2）、当て直しの Verifier は反証 0 件（報告 `/private/tmp/claude-503/s/422235374516/scratchpad/gate-1881-verifier-recheck-20261207T052839Z.md`）
 - 交絡: 本物の TLC の実測は同じモデル・同じ呼び方・空のキャッシュで 1 回目と 2 回目を比べた（直した後にも取り直して同じ指紋・同じ `.dot`）
 
 ```dev-loop-gates
@@ -82,6 +83,7 @@ main へのマージ = プラグインの配布（`.claude/dev-loop.md` の「�
 関門: Verifier 2 a4a0c9cc 反証=0
 関門: /code-review 2 a4a0c9cc 指摘=7
 関門: 狭いパス a4a0c9cc 2a8a7cd8 反証=0
+関門: 当て直し f7c23759 6714f1d2 反証=0
 受入基準: 1 満たす
 受入基準: 2 満たす
 受入基準: 3 満たす
