@@ -295,6 +295,7 @@ TESTS: list[str] = [
     "test-check-review-record.py",
     "test-findings-by-feature.py",
     "test-check-formal-rerun.py",
+    "test-check-formal-rerun-jobs.py",
     "test-formal-statechart.py",
     "test-tlc-cache.py",
     "test-schedule-to-gantt.py",

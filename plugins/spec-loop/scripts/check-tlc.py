@@ -105,13 +105,14 @@ spec-review の確かめ（手順 3）と autopilot の起動時の点検はこ�
   例外が `run_model` の待ちの中で起きれば、`run_model` が検査器のプロセスグループを止めてから上げる（時間切れの枝で止める前に届いた信号でも、`finally` で止める）。`run_model` は起こしてから止められる所に入るまで（`Popen` の中を含む）信号を待たせ、検査器には待たせた分を引き継がない。
 - **消し直し**: `sweep(<頭>)` は自分の pid の `<頭><pid>-*` を消す——片付け（`TemporaryDirectory` の削除）の途中に届いた信号で、削除が途切れていることがある。
 - **回収**: `reclaim(<頭>)` は、名前が `<頭><pid>-<乱字 8 文字>` の形どおりで、その pid のプロセスが居ないもの（SIGKILL で片付けが走らなかった残り）を消す。
-  その中に `record_group` で記録した検査器のプロセスグループ（`GROUP_FILE`）がまだ居れば・記録が読めなければ、消さずに返す（`reclaim_lines` が言う行を作る）。
+  その中に `record_group` で記録した検査器のプロセスグループ（`GROUP_FILE`。1 行に 1 つで、並列に走らせた回は複数——#1881）のどれかがまだ居れば・記録が読めなければ、消さずに返す（`reclaim_lines` が言う行を作る）。
 
 | 守ること | 破る形 |
 | --- | --- |
 | 回収は、名前が形どおり（pid は先頭が 0 でない半角の 10 進・乱字は英小文字・数字・`_` のちょうど 8 文字・後ろに余分が無い）で、持ち主の pid が居ないものだけ | 並行する実行の作業中のディレクトリ・ほかの頭のもの・pid の無い古い名前・手で作った名前を消す |
 | 持ち主が居るか分からない（権限）pid は居るほうに倒す | 別の利用者の実行のディレクトリを消す |
 | 記録した検査器のグループがまだ居れば・記録が読めなければ（権限・ASCII でない・数字でない・0 以下）消さない | 走り続ける検査器の書くファイルを見えなくして「消した」と言う |
+| 記録は 1 行ずつ足し（上書きしない）、回収はどれか 1 つでも居れば・読めない行が 1 つでもあれば消さない（#1881） | 並列に走らせた回で、後から起こした検査器の行が先の検査器の行を消し、SIGKILL の後も走る先の検査器のディレクトリを消す |
 | 親が無視にした信号は無視のまま、ほかは `Interrupted` にし、1 回目の後は全部を無視する | `nohup` で起こした実行が端末を閉じただけで止まる・片付けの途中の 2 回目で止まる |
 | `restore_signals` で入れる前の扱いに戻し、戻す途中の信号は戻した後の扱いで受ける | 同じプロセスで呼んだ後も、信号が例外のまま残る・戻す途中の信号が捕まえられずに 1 で終わる |
 | `run_model` は、起こしてから止められる所に入るまで（`Popen` の中を含む）信号を待たせ、検査器には待たせた分を引き継がない | 起こした直後に届いた信号で、検査器を止めずに抜ける・検査器が SIGTERM を受けられない |
@@ -162,6 +163,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 from pathlib import Path
 
 # CommonMark のコードフェンス: 字下げ 3 つまで・同じ文字（` か ~）が 3 つ以上・後ろは info string
@@ -355,8 +357,16 @@ def owned_dir(prefix):
 
 
 def record_group(directory):
-    """`run_model` の `started` に渡す——起こした検査器のプロセスグループを一時ディレクトリに書く。"""
-    return lambda proc: (Path(directory) / GROUP_FILE).write_text(str(proc.pid), encoding="utf-8")
+    """`run_model` の `started` に渡す——起こした検査器のプロセスグループを一時ディレクトリの記録に 1 行ずつ足す。
+
+    足す（上書きしない）——並列に走らせる回（`check-formal-rerun.py --jobs`。#1881）の検査器を、後から起こした回が消さない。
+    終わった検査器の行が残っても、回収（`running_group`）は居ないグループを数えない。"""
+    lock = threading.Lock()
+
+    def started(proc):
+        with lock, open(Path(directory) / GROUP_FILE, "a", encoding="utf-8") as record:
+            record.write(f"{proc.pid}\n")
+    return started
 
 
 def sweep(prefix):
@@ -377,7 +387,9 @@ def alive(pid):
 
 
 def running_group(path):
-    """そのディレクトリに書いた検査器のプロセスグループが、まだ居ればその番号。記録が無ければ None、読めなければ `UNREADABLE`。"""
+    """そのディレクトリに書いた検査器のプロセスグループのうち、まだ居る最初のものの番号。記録が無い・どれも居なければ None、
+    読めなければ `UNREADABLE`。記録は 1 行に 1 つ（並列に走らせた回は複数。#1881。前の版の改行の無い 1 つも同じに読む）で、
+    **読めない行が 1 つでもあれば記録全体を読めないとする**——読めた行だけで「居ない」と決めて、読めない行の検査器を見えなくしない。"""
     try:
         raw = (path / GROUP_FILE).read_bytes()
     except FileNotFoundError:
@@ -385,18 +397,20 @@ def running_group(path):
     except OSError:  # 権限などで読めない
         return UNREADABLE
     try:
-        group = int(raw.decode("ascii").strip())
+        groups = [int(line) for line in raw.decode("ascii").split()]
     except ValueError:  # ASCII でない（UnicodeDecodeError も ValueError）・数字でない
         return UNREADABLE
-    if group < 1:  # 0 は自分のグループ、負は別の意味の宛先——グループの番号ではない
+    if not groups or any(group < 1 for group in groups):  # 空・0 は自分のグループ、負は別の意味の宛先——グループの番号ではない
         return UNREADABLE
-    try:
-        os.killpg(group, 0)
-    except PermissionError:  # 別の利用者のグループが居る
+    for group in groups:
+        try:
+            os.killpg(group, 0)
+        except PermissionError:  # 別の利用者のグループが居る
+            return group
+        except (OSError, OverflowError):
+            continue
         return group
-    except (OSError, OverflowError):
-        return None
-    return group
+    return None
 
 
 def reclaim(prefix, base=None):

@@ -531,6 +531,10 @@ jobs:
       - name: spec-loop の形式検査のモデルの走らせ直しのテスト（#1044）
         run: python3 scripts/test-check-formal-rerun.py
 
+      # 本体は plugins/spec-loop/scripts/ にある（陽性対照を並列に走らせる --jobs。偽の TLC で回す）。
+      - name: spec-loop の形式検査のモデルの走らせ直しの並列のテスト（#1881）
+        run: python3 scripts/test-check-formal-rerun-jobs.py
+
       # 本体は plugins/spec-loop/scripts/ にある（保存した TLC のモデルを状態遷移図にする。本物の TLC で取った出力を返す偽の TLC で回す）。
       - name: spec-loop の形式検査のモデルの状態遷移図のテスト（#1177）
         run: python3 scripts/test-formal-statechart.py

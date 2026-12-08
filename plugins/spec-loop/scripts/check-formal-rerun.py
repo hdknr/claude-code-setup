@@ -2,7 +2,7 @@
 """保存した TLC のモデル（`spec/formal/<対象>/`）の本体と陽性対照を、正本の `CLAUDE.md` の呼び方で走らせ直し、抜ける条件 4 を判定し直す（#1044）。
 
 usage:
-    python3 check-formal-rerun.py <正本リポジトリの根> <spec/formal/<対象> のディレクトリ>... [--timeout <秒>] [--report <報告のファイル>] [--cache]
+    python3 check-formal-rerun.py <正本リポジトリの根> <spec/formal/<対象> のディレクトリ>... [--timeout <秒>] [--report <報告のファイル>] [--cache] [--jobs <N>]
     python3 check-formal-rerun.py --wait <報告のファイル> [--slice <秒>]
 
 **読むだけ**——正本リポジトリに書かない。モデルは一時ディレクトリへ写して走らせ、終わったら消す（TLC の `states/` を正本に残さない）。
@@ -38,6 +38,16 @@ usage:
 前の回と同じなら TLC を起こさず、記録した終了コードと出力から判定する。行の重さの注記の中に `キャッシュから（指紋 …・記録 …・記録した回の検査 … 秒）`・`走らせて記録した（指紋 …）`・
 `キャッシュを使わない（理由）` のどれかを足す。**判定・終了コード・行の並びは変えない。** 付けなければ前と同じ（記録も読みもしない）——正本の CI の雛形と dev-loop の `formal-sync.py` は付けない。
 指紋・置き場所・使ってよい回と使わない回は `tlc-cache.py` の docstring を正とする。
+
+## 陽性対照を並列に走らせる（`--jobs`。#1881）
+
+**`--jobs <N>`（1 以上の整数。既定 1）を付けると、陽性対照を N 本ずつ並列に走らせる**——陽性対照・到達の確かめはどれもすぐに反例で止まる小さい検査で、直列に回すと JVM の起動と合わせて積み上がる。
+**本体は直列のまま**（本体は `-workers auto` で既に全部のコアを使う）。**判定・終了コード・行の並びは `--jobs 1` と同じ**——結果を一覧の順に並べてから書く（行の秒だけは回ごとに違う）。陽性対照の名前が一覧に重なっていれば直列で回す（`--cache` の注記が終わる順で変わるので）。
+**ただし本物の TLC では、並べた検査が CPU を奪い合うので、直列で `--timeout` の境にある回は並列では時間切れ（判定できなかった）になりうる**——その回は `--jobs` を外して走らせ直す。
+並列の回も 1 回ごとに別の空の一時ディレクトリで、`--timeout` は 1 回ごとに効き、呼び方（足す `-workers auto` を含む）も `--cache` の指紋も変えない。
+止められたら（信号・1 本の想定外の例外。起こしている途中・止めている途中に届いた信号も）、走っている検査器のプロセスグループを全部止め終えてから片付け、最初に止めた理由で終わる（例外で止めている途中に届いた信号では 2——2 回目以降の信号は無視。終わって回収したグループには送らない）。TLC のプロセスグループの記録は 1 行ずつ足す（同梱の `check-tlc.py` の `record_group`）——SIGKILL の後の回収は、どれか 1 つでも走っていれば消さない。
+**付けなければ前と同じ直列**——正本の CI の雛形と、`rerun` を読み込む dev-loop の `formal-sync.py`（`rerun` の `jobs` の既定は 1）は付けない。
+何本にするかは呼ぶ側が決める（判定役の回の目安は `agents/formal-checker.md`）。陽性対照もそれぞれ `-workers auto` で走るので、N を上げるとコアの数より多いスレッドが同時に動く。
 
 ## 重さの注記（#1339）
 
@@ -115,6 +125,9 @@ Claude Code の Bash の前景は、`timeout` を渡さなければ既定の 120
 | 本体・陽性対照を、呼び方に `-workers` が無ければ `-workers auto` を足して走らせ、有れば足さない（#1602） | 利用者が設定しないと 1 ワーカーで走り、`PROPERTY` つきの本体が数倍遅い・利用者が絞った値を上書きする |
 | `--cache` のときだけ `tlc-cache.py` で走らせ、どの行にもキャッシュの注記を付ける。付けなければ記録も読みもしない（#1881） | 変わっていないモデルを毎回走らせ直す・キャッシュから返した判定を走らせた判定と見分けられない・CI が手元の記録を読む |
 | 1 回の検査を `--timeout` 秒で止める（プロセスグループごと） | 大きいモデルで待ち続ける |
+| `--jobs N` の判定・終了コード・行の並びは `--jobs 1` と同じで（名前の重なる一覧は直列）、陽性対照は同時に高々 N 本・本体は直列（#1881） | 終わった順に行を書いて報告の並びが回ごとに変わる・N を超えて起こす・本体まで並べてコアを奪い合う |
+| `--jobs` の回が止められたら（信号・1 本の想定外の例外。起こしている途中・止めている途中に届いた信号も）、走っている検査器を全部止め、止めた後に起きた回も起こした直後に止めてから片付け、終わって回収した検査器のグループには送らない（#1881） | 待ちの外の検査器が別のセッションで走り続け、一時ディレクトリを消した後も書き続ける・使い回された番号の無関係なグループを止める |
+| `--jobs` は 1 以上の整数で、ほかは 2 | 0 本で何も走らせずに通す |
 | 走らせたモデルごとに状態数と経過時間を出し、状態数が読めなければそう言う（#1339） | 時間切れのとき、状態数が多すぎたのか遅いだけなのかが出力から分からない・読めない回に数を作る（知らない桁区切りの数の最後の 3 桁を数と読む） |
 | 状態数が読めなくても判定と終了コードを変えない | 診断の材料が無いことで、通るモデルを「判定できなかった」にする |
 | SIGTERM・SIGINT・SIGHUP で、TLC のプロセスグループを止め、一時ディレクトリを消して 128+信号で終わる（親が無視にした信号は無視のまま。#1600） | 止められた実行が `$TMPDIR` に一時ディレクトリと java を残す |
@@ -161,7 +174,9 @@ import shutil
 import signal
 import sys
 import tempfile
+import threading
 import time
+from concurrent.futures import FIRST_EXCEPTION, ThreadPoolExecutor, wait as wait_futures
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -198,6 +213,8 @@ DONE_LINE = re.compile(r"^" + re.escape(DONE_MARK) + r" exit=([0-9]+)$", re.MULT
 WAIT_DONE, WAIT_RUNNING, WAIT_DEAD, WAIT_MISSING = 0, 3, 5, 6
 SLICE = 100  # Bash の前景の既定の上限（120 秒）に収める
 POLL = 2.0
+# `--jobs` の回で、親が並列の回の終わりを待つ区切り——信号の扱い（Python の処理）は親のスレッドで走るので、待ちを区切って届いた信号を早く受ける（#1881）
+JOBS_POLL = 0.1
 # TLC 2.19 の状態数の行（`<n> states generated, <m> distinct states found, <k> states left on queue.`。区切りなし）と、
 # 途中の進み具合の行（`Progress(…): … <m> distinct states found …`）。進み具合の行は JVM のロケールで 3 桁ごとに区切る——
 # `,`（英語）・`.`（ドイツ語）・U+202F（フランス語）を手元で見た（#1339）。U+00A0 も同じ扱いにする。
@@ -236,8 +253,91 @@ def timed(call: str, where: str, name: str, timeout: int, started=None, cache: b
     return rc, out, f"{measure(out, time.monotonic() - begun)[:-1]}・{note}）"
 
 
-def rerun(call: str | None, directory: Path, timeout: int, cache: bool = False) -> tuple[str, list[str]]:
-    """1 つの対象の (判定, 説明の行)。`cache` は `--cache`（#1881。同梱の `tlc-cache.py`）。"""
+def run_all(runs: str, fresh, names: list[str], timeout: int, started, cache: bool, jobs: int) -> list[tuple[int | None, str, str]]:
+    """名前の一覧の順に、1 本ずつ `timed` の結果を返す。`jobs` が 2 以上なら、高々 `jobs` 本ずつ並列に走らせる（#1881）。
+
+    結果は終わった順ではなく一覧の順に並べる——行の並びと判定を直列と同じにする。名前が重なる一覧は直列で回す——`--cache` の 2 本目が
+    1 本目の記録に当たるかが終わる順で変わり、行の注記が直列と違ってしまう。止められたら（親に届いた信号・1 本が上げた例外・
+    起こしている途中に届いた信号）、まだ起こしていない回を取り消し、走っている検査器のプロセスグループを全部止め、止めた後に起きた回も
+    起こした直後に止め、どの回も戻ってから上げる——一時ディレクトリを消す前に検査器を残さない。
+    並列の間は、`check-tlc.py` の信号の扱い（届いた所で `Interrupted` を上げる）を、届いた最初の信号を覚えるだけの扱いに差し替え、
+    待ちのループの決まった所で覚えた信号を見て止める——止める処理のどこに信号が届いても例外は上がらず、止め終えてから最初に止めた理由で上げる
+    （例外で止めている途中の信号は捨てる。信号を覚えたら、戻すときに `check-tlc.py` と同じく以後の信号を無視にする。狭いパスの V1——
+    包む側を足しても、包む側の入口に同じ窓が残った）。差し替えるのは親のスレッドで、`check-tlc.py` の扱いが入っている信号だけ。
+    終わって回収した検査器のグループには送らない（番号が使い回されうる。作業者のスレッドが回収した直後の窓は残る——直列の `run_model` は回収と同じスレッドで確かめる）。"""
+    if jobs <= 1 or len(names) <= 1 or len(set(names)) < len(names):
+        return [timed(runs, fresh(), name, timeout, started, cache) for name in names]
+    lock = threading.Lock()
+    procs: list = []
+    stopping = False
+
+    def tracked(proc) -> None:
+        with lock:
+            procs.append(proc)
+            late = stopping
+        if started is not None:
+            started(proc)
+        if late:  # 止めると決めた後に起きた回——待つ前に止める
+            tlc.with_group(proc, signal.SIGKILL)
+
+    pool = ThreadPoolExecutor(max_workers=jobs, thread_name_prefix="formal-rerun")
+    futures: list = []
+    got: list = []  # 並列の間に届いた最初の信号
+
+    def note(signum, frame) -> None:
+        if not got:
+            got.append(signum)
+
+    def stop_if_signalled() -> None:
+        if got:
+            raise tlc.Interrupted(got[0])
+
+    saved = tlc.current_signals()
+    main = threading.current_thread() is threading.main_thread()
+    ours = {sig: old for sig, old in saved.items() if main and old is tlc._on_signal}
+    mask = signal.pthread_sigmask(signal.SIG_BLOCK, tlc.SIGNALS)  # 差し替えの途中に届いた信号は待たせ、差し替えた後の扱いで覚える
+    try:
+        for sig in ours:
+            signal.signal(sig, note)
+    finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, mask)
+    reason = None
+    try:
+        for name in names:
+            futures.append(pool.submit(lambda n=name: timed(runs, fresh(), n, timeout, tracked, cache)))
+        pending = set(futures)
+        while pending:  # 区切って待つ——覚えた信号を決まった所で見る（信号を受けたスレッドが待ちの中のスレッドとは限らない）
+            stop_if_signalled()
+            done, pending = wait_futures(pending, timeout=JOBS_POLL, return_when=FIRST_EXCEPTION)
+            for future in done:
+                if future.exception() is not None:
+                    raise future.exception()
+        results = [future.result() for future in futures]
+    except BaseException as e:
+        reason = e  # 最初に止めた理由——止める処理の後に上げる
+    # 取り消し・止める・待つ。ここに届いた信号は覚えるだけで、例外にならない
+    for future in futures:
+        future.cancel()
+    with lock:
+        stopping = True
+        running = [proc for proc in procs if proc.returncode is None]
+    for proc in running:
+        tlc.with_group(proc, signal.SIGKILL)
+    pool.shutdown(wait=True)
+    if got:  # `check-tlc.py` の扱いと同じく、1 回目の後は無視
+        for sig in tlc.SIGNALS:
+            signal.signal(sig, signal.SIG_IGN)
+    else:
+        tlc.restore_signals(ours)
+    if reason is not None:
+        raise reason
+    stop_if_signalled()
+    return results
+
+
+def rerun(call: str | None, directory: Path, timeout: int, cache: bool = False, jobs: int = 1) -> tuple[str, list[str]]:
+    """1 つの対象の (判定, 説明の行)。`cache` は `--cache`（#1881。同梱の `tlc-cache.py`）。
+    `jobs` は `--jobs`（#1881。陽性対照を高々その本数ずつ並列に走らせる。既定 1 は直列）。"""
     if not directory.is_dir():
         return UNKNOWN, [f"{directory}: ディレクトリでない"]
     try:
@@ -294,8 +394,7 @@ def rerun(call: str | None, directory: Path, timeout: int, cache: bool = False) 
                     verdict = UNKNOWN
             else:
                 lines.append(f"{directory}: 本体 {name}.tla: 反例なし{weight}")
-        for name in broken:
-            rc, out, weight = timed(runs, fresh(), name, timeout, group, cache)
+        for name, (rc, out, weight) in zip(broken, run_all(runs, fresh, broken, timeout, group, cache, jobs)):
             if violated(out):
                 lines.append(f"{directory}: 陽性対照 {name}.tla: 反例が出た（空振りでない）{weight}")
             else:
@@ -446,12 +545,16 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--timeout", default=str(TIMEOUT), help=f"1 回の検査の上限の秒（既定 {TIMEOUT}）")
     parser.add_argument("--report", type=Path, help="出力と終わりの印を書く報告のファイル（新しく作る。--wait で待つ）")
     parser.add_argument("--cache", action="store_true", help="入力の指紋が前の回と同じなら TLC を起こさず記録した結果を返す（#1881。同梱の tlc-cache.py）")
+    parser.add_argument("--jobs", default="1", help="陽性対照を並列に走らせる本数（#1881。既定 1 は直列。本体は直列のまま）")
     try:
         args = parser.parse_args(argv)
     except SystemExit as exc:
         return EXIT_OK if exc.code == 0 else EXIT_USAGE
     if not args.timeout.isdigit() or int(args.timeout) < 1:
         print(f"--timeout は 1 以上の整数: {args.timeout!r}", file=sys.stderr)
+        return EXIT_USAGE
+    if not args.jobs.isdigit() or int(args.jobs) < 1:
+        print(f"--jobs は 1 以上の整数: {args.jobs!r}", file=sys.stderr)
         return EXIT_USAGE
     if args.report is None:
         return check(args)
@@ -511,7 +614,7 @@ def check(args: argparse.Namespace) -> int:
         try:
             tlc.catch_signals(saved)
             for directory in args.targets:
-                verdict, lines = rerun(call, directory, int(args.timeout), args.cache)
+                verdict, lines = rerun(call, directory, int(args.timeout), args.cache, int(args.jobs))
                 verdicts.append(verdict)
                 for line in lines:
                     print(line)
