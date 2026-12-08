@@ -269,6 +269,21 @@ CASES: dict[str, tuple] = {
                                                 RUNS3, [], 1, "D-003: Domain Checker", DOCS_V2, 2),
     "持ち越し: 今の回に読めない印があれば何も持ち越さない": ("internal", F_HEAD + prev("D-002") + prev("D-003") + dc("D-003", run="3", mark="（内部の行 D-003）", confirmed="確かめられない"),
                                           RUNS3, [], 1, "持ち越さない: 回 3", DOCS_V2, 2),
+    # 狭いパスの N-F1: 前の回に読めない行があれば、その回とそれより前の回の確かめを持ち越さない（後の回の確かめは持ち越す）
+    "持ち越し: 前の回に読めない印があればそれより前を持ち越さない": ("internal", F_HEAD + prev("D-002") + prev("D-003")
+                                                + dc("D-003", run="2", day="2026-11-02", mark="（内部の行 D-003）", confirmed="確かめられない"),
+                                                RUNS3, [], 1, "D-003: Domain Checker", DOCS_V2, 2),
+    "持ち越し: 読めない印の回より後の確かめは持ち越す": ("internal", F_HEAD + dc("D-002", run="1", day="2026-11-01", mark="（内部の行 D-002）", confirmed="確かめられない")
+                                          + prev("D-002", run="2") + prev("D-003", run="2"), RUNS3, [], 0, "持ち越した: D-003 は回 2", DOCS_V2, 2),
+    # 狭いパスの N-F2: 今の回の読めない行は、半角の括弧・`内部行`・印の無い確かめられないも数える
+    "持ち越し: 今の回の半角の括弧の確かめた印は読めない印": ("internal", F_HEAD + prev("D-002") + prev("D-003") + dc("D-003", run="3", mark="(内部の行: D-003)", weight="判断が要る", category="共有の Q&A 表に起票する"),
+                                       RUNS3, [], 1, "持ち越さない: 回 3", DOCS_V2, 2),
+    "持ち越し: 今の回の内部行の確かめた印は読めない印": ("internal", F_HEAD + prev("D-002") + prev("D-003") + dc("D-003", run="3", mark="（内部行: D-003）", weight="判断が要る", category="共有の Q&A 表に起票する"),
+                                     RUNS3, [], 1, "持ち越さない: 回 3", DOCS_V2, 2),
+    "持ち越し: 今の回の印の無い確かめられないは読めない行": ("internal", F_HEAD + prev("D-002") + prev("D-003") + dc("D-003", run="3", mark="D-003 は", confirmed="確かめられない"),
+                                          RUNS3, [], 1, "持ち越さない: 回 3", DOCS_V2, 2),
+    "持ち越し: 今の回の印の無い確かめた行は持ち越しを止めない": ("internal", F_HEAD + prev("D-002") + prev("D-003") + dc("D-009", run="3", mark=""),
+                                             RUNS3, [], 0, "持ち越した: D-003", DOCS_V2, 2),
     "持ち越し: 指紋の欄の前後の空白は外して比べる": ("internal", F_HEAD + prev("D-002", fp=f" {FP} ") + prev("D-003"), RUNS3, [], 0, "持ち越した: D-002", DOCS_V2, 2),
     "持ち越し: 今の回の印の指紋は確かめに関係しない": ("internal", F_HEAD + dc("D-002", run="3", fp="000000000000") + dc("D-003", run="3", fp="zz"), RUNS3, [], 0,
                                        "すべて Domain Checker が確かめた", DOCS_V2, 2),
@@ -283,6 +298,8 @@ CASES: dict[str, tuple] = {
     "対象: 前の回の同じ指紋の確かめを持ち越す": ("targets", F_HEAD + prev("D-002"), RUNS3, [], 0, "持ち越す: D-002 —— 回 1 に同じ指紋", DOCS_V2, 2),
     "対象: 持ち越す行は確かめる行に出さない": ("targets", F_HEAD + prev("D-002"), RUNS3, [], 0, "!確かめる: D-002", DOCS_V2, 2),
     "対象: 違う指紋なら確かめる": ("targets", F_HEAD + prev("D-002", fp="000000000000"), RUNS3, [], 0, "確かめる: D-002 ", DOCS_V2, 2),
+    "対象: 前の回に読めない印があればそれより前を持ち越さない": ("targets", F_HEAD + prev("D-002") + dc("D-002", run="2", day="2026-11-02", mark="(内部の行: D-002)", confirmed="確かめられない"),
+                                              RUNS3, [], 0, "確かめる: D-002 ", DOCS_V2, 2),
     "対象: 同じ回の行も前の回として読む（記録の全部の回）": ("targets", F_HEAD + prev("D-002", run="3"), RUNS3, [], 0, "持ち越す: D-002 —— 回 3", DOCS_V2, 2),
     "判定しない: 対象の重ね合わせが決まりに反する": ("targets", None, None, [], 2, "重ね合わせが決まりに反する", {**DOCS_V2, "v2/removed.csv": "種類,対象\nQ&A,D-004\n"}, 2),
     "判定しない: 対象の指摘の表が検査に通らない": ("targets", F_HEAD + f(weight="重い"), RUNS3, [], 2, "検査に通らない", DOCS_V2, 2),
@@ -343,7 +360,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("今の回の印を見ない", "    carried = {no: v for no, v in carried.items() if no not in now_marked}\n", "", "持ち越し: 今の回に確かめられなかった行は持ち越さない"),
     ("今の回の印で全部を持ち越さない", "    carried = {no: v for no, v in carried.items() if no not in now_marked}\n", "    carried = {} if now_marked else carried\n",
      "持ち越し: 今の回に確かめられなかった行のほかは持ち越す"),
-    ("今の表に無い行も読む", "        if no not in rows:\n            continue\n", "", "持ち越し: 前の回の印の行が今の表に無くても止まらない"),
+    ("今の表に無い行も読む", "        if no not in rows or at <= barrier:\n", "        if at <= barrier:\n", "持ち越し: 前の回の印の行が今の表に無くても止まらない"),
     ("指紋の欄を狭く読む", "指紋([^）]*)|", "指紋\\s*([^）\\s]*)|", "持ち越し: 指紋の欄が崩れた印も今の回の確かめに数える"),
     ("区切りを・だけ読む", "\\s*[・、,，]?\\s*指紋", "\\s*・\\s*指紋", "持ち越し: 区切りが崩れた印も今の回の確かめに数える"),
     ("指紋の無い印の番号に・を許さない", "|([^）\\s]+))）", "|([^）\\s・]+))）", "条件: 指紋の無い印は番号に・を含んでも確かめの行（旧の読み方）"),
@@ -356,11 +373,18 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("振り分けを見ない", ' and c["振り分け"] == KEEP and c["重さ"] == SAME and fp', ' and c["重さ"] == SAME and fp', "持ち越し: 前の回の 退ける は持ち越さない"),
     ("重さを見ない", ' and c["重さ"] == SAME and fp', " and fp", "持ち越し: 前の回の 変わる は持ち越さない"),
     ("1 つでも変わらないなら持ち越す", "        if all(c[\"確かめたか\"]", "        if any(c[\"確かめたか\"]", "持ち越し: 前の回に割れた行は持ち越さない"),
-    ("ほかの判定役の印も読む", ' if c["回"] == run and c["判定役"] == DOMAIN_CHECKER else None', ' if c["回"] == run else None',
+    ("前の回の読めない印を見ない", "            if unreadable_mark(c):\n                barrier = at\n", "", "持ち越し: 前の回に読めない印があればそれより前を持ち越さない"),
+    ("読めない印の回より後も持ち越さない", " or at <= barrier:", " or barrier >= 0:", "持ち越し: 読めない印の回より後の確かめは持ち越す"),
+    ("半角の括弧を印に似た書き方と読まない", 'LOOSE_MARK = re.compile(r"[（(]', 'LOOSE_MARK = re.compile(r"[（]', "持ち越し: 今の回の半角の括弧の確かめた印は読めない印"),
+    ("内部行を印に似た書き方と読まない", "内部\\s*の?\\s*行", "内部\\s*の\\s*行", "持ち越し: 今の回の内部行の確かめた印は読めない印"),
+    ("印の無い確かめられないを読めない行と数えない", ' or c["確かめたか"] != findings.CONFIRMED))', "))", "持ち越し: 今の回の印の無い確かめられないは読めない行"),
+    ("印の無い行を全部読めない行と数える", '(LOOSE_MARK.search(c["指摘"]) is not None or c["確かめたか"] != findings.CONFIRMED)', "True",
+     "持ち越し: 今の回の印の無い確かめた行は持ち越しを止めない"),
+    ("ほかの判定役の印も読む", ' = internal_mark(c) if c["判定役"] == DOMAIN_CHECKER else None', ' = internal_mark(c)',
      "持ち越し: ほかの判定役の印は持ち越さない"),
-    ("最初の回の判定に従う", "    for run in earlier:\n", "    for run in reversed(earlier):\n", "持ち越し: 後の回で判定し直した行は最後の回の判定に従う"),
-    ("最後の回だけを見る", "        last.update((no, (run, marks)) for no, marks in mine.items())\n",
-     "        last = {no: (run, marks) for no, marks in mine.items()}\n", "持ち越し: 触らなかった後の回を飛ばして持ち越す"),
+    ("最初の回の判定に従う", "    for at, run in enumerate(earlier):\n", "    for at, run in reversed(list(enumerate(earlier))):\n", "持ち越し: 後の回で判定し直した行は最後の回の判定に従う"),
+    ("最後の回だけを見る", "        last.update((no, (at, run, marks)) for no, marks in mine.items())\n",
+     "        last = {no: (at, run, marks) for no, marks in mine.items()}\n", "持ち越し: 触らなかった後の回を飛ばして持ち越す"),
     ("持ち越しても満たさない", "    lines = [f\"{no}: Domain Checker が確かめた行（印 `（内部の行: {no}）`）が回 {run} の指摘の表に無い\" for no in targets if no not in judged and no not in carried]",
      "    lines = [f\"{no}: Domain Checker が確かめた行（印 `（内部の行: {no}）`）が回 {run} の指摘の表に無い\" for no in targets if no not in judged]",
      "持ち越し: v1 の全部の行も持ち越す"),
@@ -671,6 +695,9 @@ ROW_FINGERPRINT_MUTATIONS: list[tuple[str, str, str]] = [
     ("行の指紋で最後の列を見ない", "for name in sorted(row) for part", "for name in sorted(row)[:-1] for part"),
     ("行の指紋の桁を減らす", ".hexdigest()[:12]", ".hexdigest()[:8]"),
     ("行の指紋で値の先頭だけを見る", "(row[name] or \"\").encode(\"utf-8\"))", "(row[name] or \"\")[:20].encode(\"utf-8\"))"),
+    ("行の指紋で値の先頭 100 文字だけを見る", "(row[name] or \"\").encode(\"utf-8\"))", "(row[name] or \"\")[:100].encode(\"utf-8\"))"),
+    ("行の指紋で大文字と小文字を区別しない", "(row[name] or \"\").encode(\"utf-8\"))", "(row[name] or \"\").casefold().encode(\"utf-8\"))"),
+    ("行の指紋を NFKC で揃える", "(row[name] or \"\").encode(\"utf-8\"))", "__import__(\"unicodedata\").normalize(\"NFKC\", row[name] or \"\").encode(\"utf-8\"))"),
     ("行の指紋を NUL で区切る", "b\"\".join(len(part).to_bytes(8, \"big\") + part for part in parts)", "b\"\\x00\".join(parts)"),
 ]
 
@@ -680,13 +707,15 @@ def row_property_problems(module, seed: int, examples: int = 300) -> list[str]:
     値を別の列へ動かしても変わる・隣り合う列の値の区切りを動かしても変わる。"""
     import random
     rng = random.Random(seed)
-    alphabet = "AB甲乙,/ 0（）\n\x00"
+    alphabet = "ABab甲乙,/ 0０Ａ（）()\n\x00"
+    # 見た目の近い文字の組（大文字と小文字・全角と半角）。1 文字をこの片割れに変えても指紋が変わることを見る——casefold・NFKC で揃える式を殺す（狭いパスの N-F3）
+    twins = {"A": "a", "a": "A", "B": "b", "b": "B", "Ａ": "A", "０": "0", "0": "０", "（": "(", "(": "（", "）": ")", ")": "）"}
     columns = ["No", "起票元", "質問", "選択肢", "推奨", "推奨の理由", "回答", "反映先", "状態", "費用への影響"]
     fp = module.row_fingerprint
     problems = []
     for _ in range(examples):
-        # 短い値と、実運用の回答・質問と同じ長さの値を混ぜる（2 パス目の P2-3——値の先頭だけを見る式を殺す）
-        row = {c: "".join(rng.choice(alphabet) for _ in range(rng.choice((rng.randrange(0, 6), rng.randrange(20, 60))))) for c in columns}
+        # 短い値と、実運用の回答・質問と同じ長さの値と、それより長い値を混ぜる（2 パス目の P2-3・狭いパスの N-F3——値の先頭だけを見る式を殺す）
+        row = {c: "".join(rng.choice(alphabet) for _ in range(rng.choice((rng.randrange(0, 6), rng.randrange(20, 60), rng.randrange(100, 400))))) for c in columns}
         now = fp(row)
         if not re.fullmatch(r"[0-9a-f]{12}", now):
             problems.append(f"seed {seed}: 指紋の形が 12 桁の 16 進でない: {now!r}")
@@ -701,6 +730,10 @@ def row_property_problems(module, seed: int, examples: int = 300) -> list[str]:
         changed = {**row, column: row[column][:at] + rng.choice(alphabet) + row[column][at:]}
         if fp(changed) == now:
             problems.append(f"seed {seed}: 列 {column} を変えても同じ指紋: {row!r}")
+            break
+        twin = rng.choice(sorted(twins))
+        if fp({**row, column: row[column][:at] + twin + row[column][at:]}) == fp({**row, column: row[column][:at] + twins[twin] + row[column][at:]}):
+            problems.append(f"seed {seed}: 列 {column} の {at} 文字目を {twin!r} と {twins[twin]!r} にした 2 行が同じ指紋: {row!r}")
             break
         a, b = rng.sample(columns, 2)
         if row[a] != row[b] and fp({**row, a: row[b], b: row[a]}) == now:

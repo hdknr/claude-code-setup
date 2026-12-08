@@ -49,6 +49,8 @@ usage:
   `確かめた`・`内部の Q&A 表に記録する`・`補い` で、印の指紋（`・指紋 <16 進の 12 桁>`）がいまの行の指紋（`row_fingerprint`。重ねた全体の行の全部の列から作る）と同じもの。
   数える回に確かめた行が無くても、確かめた行と同じに数え、`持ち越した: <No> は回 <k> に同じ指紋…` と名指しする。**同じ回の段では持ち越さない**（段ごとの確かめが割れを見せる——#1248）。
   **数える回にその行の印のある `domain-checker` の行が 1 つでもあれば持ち越さない**——今の回の判定（`確かめられない` を含む）に従う。
+  **どの内部の行の判定かを読めない `domain-checker` の行**（印に似た書き方——半角の括弧・`内部行`・コロンの抜け——があるのに番号を取れない行と、番号を取れない `確かめられない` の行）が
+  数える回にあれば何も持ち越さず、前の回にあればその回とそれより前の回の確かめを持ち越さない（確かめ直しの側に倒す）。
 - 確かめる行のうち、確かめた行も持ち越す確かめも無いものが 1 つでもあれば `満たさない`（1）。
 - **確かめた行の振り分けが `共有の Q&A 表に起票する` なのに、その番号が重ねた全体の内部の表に残っていれば `満たさない`（1）**——
   利用者に見える結果が変わると決めた判断を、内部の表に置いたまま抜けない（移し方は `references/qa-csv.md` の「層を移す」）。
@@ -121,7 +123,8 @@ spec-review の手順 6 が、記録の表の実行の行を `抜けた` に書�
 | `internal`: 数える回にその行の印のある `domain-checker` の行があれば持ち越さない | 今の回に `確かめられない` と返った行を、前の回の確かめのまま満たすと数える |
 | 印の `指紋` の欄が崩れていても（`指紋:`・余計な語）・番号と `指紋` の間の区切りが `、`・`,`・空白・無しでも印として読み、欄は厳密に比べる | 崩れた欄・区切りの印で今の回の確かめを落とす・今の回の `確かめられない` の行に前の回の確かめを持ち越す／崩れた欄で持ち越す |
 | 指紋の無い印は #1155 の読み方のまま（番号は `）` と空白の手前まで・`・` を含んでよい・`）` の前に空白があれば印と読まない） | 指紋を含まない表で、`conditions`・`internal` の出力が旧と食い違う（#1884 の受入基準 6） |
-| `internal`: 数える回の `domain-checker` の行に読めない印（`（内部の行` があるのに番号を取れない）があれば何も持ち越さず、`持ち越さない:` と名指しする | どの行の判定か分からない今の回の確かめ（`確かめられない` を含む）を見落として持ち越す |
+| `internal`: 数える回の `domain-checker` の行に読めない行（印に似た書き方——半角の括弧・`内部行`・コロンの抜け——があるのに番号を取れない行・番号を取れない `確かめられない` の行）があれば何も持ち越さず、`持ち越さない:` と名指しする | どの行の判定か分からない今の回の確かめ（`確かめられない` を含む）を見落として持ち越す |
+| `internal`・`targets`: 前の回に読めない行があれば、その回とそれより前の回の確かめを持ち越さない | 前の回の読めない行を飛ばして、さらに前の回の確かめを持ち越す |
 | 前の回の印の行がいまの内部の表に無くても止まらない（求めないだけ） | 移した・消した行の前の回の印で例外になり、判定していない（2）になる |
 | `internal`: 移すと決めた行が内部の表に残れば 1 | 利用者に見える結果が変わる判断が、利用者に見えないまま抜ける |
 | `internal`: 重ね合わせが決まりに反する・版が無いなら 2 | 比べられない版を「確かめる行が無い」と読んで 0 にする |
@@ -204,6 +207,8 @@ INTERNAL_MARK = re.compile(r"（内部の行\s*[:：]\s*(?:([^）\s・、,，]+)
 # 番号は `）` と空白の手前まで（`・` を含んでよい）で、`）` の前に空白があれば印と読まない（指紋を含まない表の出力を旧と同じに保つ。#1884 の 2 パス目）
 # 内部の行の指紋（#1884）: 行の全部の列から作る 16 進の 12 桁（`row_fingerprint`）。印の `指紋` の後ろの欄（前後の空白を外す）がいまの行の指紋と
 # 1 文字も違わないときだけ、前の回の確かめを今の回に持ち越す。欄が崩れていても印は印として読む（今の回の確かめは指紋に依らず数える）
+# 印に似た書き方（半角の括弧・`の` の抜け・コロンの抜け）。読めなければ「どの行の判定か分からない」に数える（#1884 の狭いパス）
+LOOSE_MARK = re.compile(r"[（(]\s*内部\s*の?\s*行")
 KEEP = "内部の Q&A 表に記録する"
 DOMAIN_CHECKER = "domain-checker"
 MOVE = "共有の Q&A 表に起票する"
@@ -330,6 +335,13 @@ def internal_mark(c: dict[str, str]) -> tuple[str, str | None] | None:
     return (m.group(1), m.group(2).strip()) if m.group(1) is not None else (m.group(3), None)
 
 
+def unreadable_mark(c: dict[str, str]) -> bool:
+    """`domain-checker` の行のうち、どの内部の行の判定かを読めないもの（#1884）: 印に似た書き方（`LOOSE_MARK`）があるのに番号を取れない行と、
+    番号を取れない `確かめられない` の行（印を付け忘れた・崩した確かめられなかった行を、内部の行でないと読まない——確かめ直しの側に倒す）。"""
+    return (c["判定役"] == DOMAIN_CHECKER and internal_number(c) is None
+            and (LOOSE_MARK.search(c["指摘"]) is not None or c["確かめたか"] != findings.CONFIRMED))
+
+
 def row_fingerprint(row: dict[str, str]) -> str:
     """内部の Q&A 表の行（列の名前 → 値）の指紋（#1884）。列の名前の順に、名前と値をそれぞれ 8 バイトの長さを前に付けて並べた sha256 の先頭 12 桁。
     どの列の値を変えても・値を別の列へ動かしても変わる。式はここに 1 つだけ。"""
@@ -347,18 +359,24 @@ def carried_checks(cells: list[tuple[int, dict[str, str]]], earlier: list[str], 
 
     行ごとに、`earlier`（記録の順）のうちその行の印のある `domain-checker` の行を持つ最後の回を見て、その回のその行の印の行が
     **全部** `確かめた`・`内部の Q&A 表に記録する`・`補い` で、印の指紋がいまの行の指紋と同じときだけ持ち越す。
-    「変わる」・退けた・移した・割れた・重さ `-`・`確かめられない`・指紋の無い・違う指紋の印は持ち越さない（確かめ直しの側に倒れる）。"""
-    last: dict[str, tuple[str, list[tuple[dict[str, str], str | None]]]] = {}
-    for run in earlier:
+    「変わる」・退けた・移した・割れた・重さ `-`・`確かめられない`・指紋の無い・違う指紋の印は持ち越さない（確かめ直しの側に倒れる）。
+    読めない印（`unreadable_mark`）のある回があれば、その回とそれより前の回の確かめは持ち越さない——どの行の判定かが分からない（#1884 の狭いパス）。"""
+    last: dict[str, tuple[int, str, list[tuple[dict[str, str], str | None]]]] = {}
+    barrier = -1  # 読めない印のある最後の回の位置
+    for at, run in enumerate(earlier):
         mine: dict[str, list[tuple[dict[str, str], str | None]]] = {}
         for _, c in cells:
-            mark = internal_mark(c) if c["回"] == run and c["判定役"] == DOMAIN_CHECKER else None
+            if c["回"] != run:
+                continue
+            if unreadable_mark(c):
+                barrier = at
+            mark = internal_mark(c) if c["判定役"] == DOMAIN_CHECKER else None
             if mark:
                 mine.setdefault(mark[0], []).append((c, mark[1]))
-        last.update((no, (run, marks)) for no, marks in mine.items())
+        last.update((no, (at, run, marks)) for no, marks in mine.items())
     carried = {}
-    for no, (run, marks) in last.items():
-        if no not in rows:
+    for no, (at, run, marks) in last.items():
+        if no not in rows or at <= barrier:
             continue
         now = row_fingerprint(rows[no])
         if all(c["確かめたか"] == findings.CONFIRMED and c["振り分け"] == KEEP and c["重さ"] == SAME and fp == now for c, fp in marks):
@@ -413,9 +431,9 @@ def internal(table: Path, docs: Path, run: str | None) -> tuple[int, list[str]]:
     # 今の回に Domain Checker が印を付けた行は今の回の判定に従う——確かめられなかった行に前の回の確かめを持ち越さない（#1884 の 1 パス目の CR1）
     now_marked = {internal_number(c) for _, c in mine if c["判定役"] == DOMAIN_CHECKER}
     carried = {no: v for no, v in carried.items() if no not in now_marked}
-    # 今の回の Domain Checker の行に、読めない印（`（内部の行` があるのに番号を取れない）があれば、どの行の判定かが分からないので何も持ち越さない（#1884 の 2 パス目）
-    unreadable = [number for number, c in mine if c["判定役"] == DOMAIN_CHECKER and "（内部の行" in c["指摘"] and internal_number(c) is None]
-    dropped = [f"持ち越さない: 回 {run} の Domain Checker の行（{'・'.join(f'{n} 行目' for n in unreadable)}）の印 `（内部の行` が読めない——"
+    # 今の回の Domain Checker の行に、どの内部の行の判定かを読めない行（`unreadable_mark`）があれば、何も持ち越さない（#1884 の 2 パス目と狭いパス）
+    unreadable = [number for number, c in mine if unreadable_mark(c)]
+    dropped = [f"持ち越さない: 回 {run} の Domain Checker の行（{'・'.join(f'{n} 行目' for n in unreadable)}）がどの内部の行の判定かを読めない（印が読めない・印の無い 確かめられない）——"
                f"前の回の確かめ {len(carried)} 件（{'・'.join(sorted(carried))}）を持ち越さず、確かめ直す側に倒す"] if unreadable and carried else []
     if dropped:
         carried = {}
