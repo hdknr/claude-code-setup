@@ -48,6 +48,7 @@ usage:
 - **前の回の確かめを持ち越す行（#1884）**: 実行の記録で数える回より前の回のうち、その行の印のある `domain-checker` の行を持つ最後の回で、その回のその行の印の行が全部
   `確かめた`・`内部の Q&A 表に記録する`・`補い` で、印の指紋（`・指紋 <16 進の 12 桁>`）がいまの行の指紋（`row_fingerprint`。重ねた全体の行の全部の列から作る）と同じもの。
   数える回に確かめた行が無くても、確かめた行と同じに数え、`持ち越した: <No> は回 <k> に同じ指紋…` と名指しする。**同じ回の段では持ち越さない**（段ごとの確かめが割れを見せる——#1248）。
+  **数える回にその行の印のある `domain-checker` の行が 1 つでもあれば持ち越さない**——今の回の判定（`確かめられない` を含む）に従う。
 - 確かめる行のうち、確かめた行も持ち越す確かめも無いものが 1 つでもあれば `満たさない`（1）。
 - **確かめた行の振り分けが `共有の Q&A 表に起票する` なのに、その番号が重ねた全体の内部の表に残っていれば `満たさない`（1）**——
   利用者に見える結果が変わると決めた判断を、内部の表に置いたまま抜けない（移し方は `references/qa-csv.md` の「層を移す」）。
@@ -117,6 +118,9 @@ spec-review の手順 6 が、記録の表の実行の行を `抜けた` に書�
 | 行の指紋は行の全部の列から作り、どの列の値を変えても・値を別の列へ動かしても変わる（列の名前と値を長さつきで並べる） | 前の回の後に回答・状態・反映先を変えた行を、同じ指紋で持ち越す（#1884） |
 | 指紋の無い印・形の崩れた指紋・違う指紋の印は持ち越さない。今の回の確かめは印の指紋に依らず数える | 写し違えた指紋で確かめていない行を持ち越す／古い印の表で今の回の確かめを数え落とす |
 | 同じ回の段（`1回目`・`2回目`・`狭いパス`）では持ち越さない（`internal` は数える回より前の回だけ、`targets` は記録に在る回だけを前の回と読む） | 段ごとの確かめが減り、#1248 の割れが見えなくなる |
+| `internal`: 数える回にその行の印のある `domain-checker` の行があれば持ち越さない | 今の回に `確かめられない` と返った行を、前の回の確かめのまま満たすと数える |
+| 印の `指紋` の欄が崩れていても（`指紋:`・余計な語）印として読み、欄は厳密に比べる | 崩れた欄の印で今の回の確かめを落とす／崩れた欄で持ち越す |
+| 前の回の印の行がいまの内部の表に無くても止まらない（求めないだけ） | 移した・消した行の前の回の印で例外になり、判定していない（2）になる |
 | `internal`: 移すと決めた行が内部の表に残れば 1 | 利用者に見える結果が変わる判断が、利用者に見えないまま抜ける |
 | `internal`: 重ね合わせが決まりに反する・版が無いなら 2 | 比べられない版を「確かめる行が無い」と読んで 0 にする |
 | `internal`: 同じ回の中で段ごとに判定（重さ）が食い違った行を `割れた:` と名指しする（終了コードは変えない） | 段ごとに逆の判定が出た行が、最後の判定だけで決まって、割れたことが誰にも見えない（#1248） |
@@ -193,9 +197,9 @@ NEXT_RUN = "次の回"
 DECIDE = EFFECTIVE[0]  # `判断が要る`——直しても解消済みにはならない
 FIX = "仕様を直す"
 # ---- `references/spec-exit.md` の「指摘の表」の、内部の Q&A 表の行を確かめた印（#1155）の写し
-INTERNAL_MARK = re.compile(r"（内部の行\s*[:：]\s*([^）\s・]+)(?:\s*・\s*指紋\s*([^）\s]*))?\s*）")  # コロンは全角でもよい（findings-by-feature.py の機能の印と同じ）。指紋は任意（#1884）
-# 内部の行の指紋（#1884）: 行の全部の列から作る 16 進の 12 桁。印の指紋がこの形でいまの行の指紋と同じときだけ、前の回の確かめを今の回に持ち越す
-ROW_FINGERPRINT = re.compile(r"^[0-9a-f]{12}$")
+INTERNAL_MARK = re.compile(r"（内部の行\s*[:：]\s*([^）\s・]+)(?:\s*・\s*指紋([^）]*))?\s*）")  # コロンは全角でもよい（findings-by-feature.py の機能の印と同じ）。指紋は任意（#1884）
+# 内部の行の指紋（#1884）: 行の全部の列から作る 16 進の 12 桁（`row_fingerprint`）。印の `指紋` の後ろの欄（前後の空白を外す）がいまの行の指紋と
+# 1 文字も違わないときだけ、前の回の確かめを今の回に持ち越す。欄が崩れていても印は印として読む（今の回の確かめは指紋に依らず数える）
 KEEP = "内部の Q&A 表に記録する"
 DOMAIN_CHECKER = "domain-checker"
 MOVE = "共有の Q&A 表に起票する"
@@ -317,7 +321,7 @@ def internal_number(c: dict[str, str]) -> str | None:
 def internal_mark(c: dict[str, str]) -> tuple[str, str | None] | None:
     """`指摘` の内部の行の印の (番号, 指紋)。指紋の無い印は (番号, None)。印が無ければ None。"""
     m = INTERNAL_MARK.search(c["指摘"])
-    return (m.group(1), m.group(2)) if m else None
+    return (m.group(1), m.group(2).strip() if m.group(2) is not None else None) if m else None
 
 
 def row_fingerprint(row: dict[str, str]) -> str:
@@ -400,6 +404,9 @@ def internal(table: Path, docs: Path, run: str | None) -> tuple[int, list[str]]:
         return EXIT_UNJUDGED, problems
     order = run_order(table)
     carried = carried_checks(table_cells(table), order[:order.index(run)], remaining)
+    # 今の回に Domain Checker が印を付けた行は今の回の判定に従う——確かめられなかった行に前の回の確かめを持ち越さない（#1884 の 1 パス目の CR1）
+    now_marked = {internal_number(c) for _, c in mine if c["判定役"] == DOMAIN_CHECKER}
+    carried = {no: v for no, v in carried.items() if no not in now_marked}
     judged: dict[str, list[tuple[int, dict[str, str]]]] = {}
     for number, c in mine:
         no = internal_number(c)

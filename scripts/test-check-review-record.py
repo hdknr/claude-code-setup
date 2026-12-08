@@ -244,8 +244,18 @@ CASES: dict[str, tuple] = {
     "持ち越し: 後の回で判定し直した行は最後の回の判定に従う": ("internal", F_HEAD + prev("D-002") + prev("D-003") + prev("D-003", run="2", weight="判断が要る", category="退ける"),
                                             RUNS3, [], 1, "D-003: Domain Checker", DOCS_V2, 2),
     "持ち越し: 触らなかった後の回を飛ばして持ち越す": ("internal", F_HEAD + prev("D-002", run="2") + prev("D-003"), RUNS3, [], 0, "持ち越した: D-003 は回 1", DOCS_V2, 2),
-    "持ち越し: 今の回の確かめられないは前の回の確かめを消さない": ("internal", F_HEAD + prev("D-002") + prev("D-003") + dc("D-003", run="3", confirmed="確かめられない"),
-                                                RUNS3, [], 0, "持ち越した: D-003", DOCS_V2, 2),
+    # 1 パス目の CR1: 今の回に確かめられなかった行は、前の回の確かめを持ち越さない
+    "持ち越し: 今の回に確かめられなかった行は持ち越さない": ("internal", F_HEAD + prev("D-002") + prev("D-003") + dc("D-003", run="3", confirmed="確かめられない"),
+                                          RUNS3, [], 1, "D-003: Domain Checker", DOCS_V2, 2),
+    "持ち越し: 今の回に確かめられなかった行のほかは持ち越す": ("internal", F_HEAD + prev("D-002") + prev("D-003") + dc("D-003", run="3"),
+                                            RUNS3, [], 0, "持ち越した: D-002", DOCS_V2, 2),
+    # 1 パス目の V-R1: 前の回の印の行が、いまの内部の表から消えていても止まらない
+    "持ち越し: 前の回の印の行が今の表に無くても止まらない": ("internal", F_HEAD + prev("D-002") + prev("D-003") + prev("D-004", fp="000000000000"),
+                                          RUNS3, [], 0, "持ち越した: D-003", DOCS_V2, 2),
+    # 1 パス目の CR2: 指紋の欄が崩れた印も今の回の確かめに数える
+    "持ち越し: 指紋の欄が崩れた印も今の回の確かめに数える": ("internal", F_HEAD + dc("D-002", run="3", fp=": 1a2b3c4d5e6f") + dc("D-003", run="3", fp="1a2b 余計"),
+                                          RUNS3, [], 0, "すべて Domain Checker が確かめた", DOCS_V2, 2),
+    "持ち越し: 指紋の欄の前後の空白は外して比べる": ("internal", F_HEAD + prev("D-002", fp=f" {FP} ") + prev("D-003"), RUNS3, [], 0, "持ち越した: D-002", DOCS_V2, 2),
     "持ち越し: 今の回の印の指紋は確かめに関係しない": ("internal", F_HEAD + dc("D-002", run="3", fp="000000000000") + dc("D-003", run="3", fp="zz"), RUNS3, [], 0,
                                        "すべて Domain Checker が確かめた", DOCS_V2, 2),
     "持ち越し: --run で前の回を数えるときは後の回を持ち越さない": ("internal", F_HEAD + prev("D-002", run="2") + prev("D-003", run="2") + prev("D-002"), RUNS3, ["--run", "1"], 1,
@@ -316,7 +326,12 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     # ---- 持ち越し（#1884）
     ("持ち越さない", "    carried = carried_checks(table_cells(table), order[:order.index(run)], remaining)\n", "    carried = {}\n",
      "持ち越し: 前の回に同じ指紋で確かめた行は今の回に確かめなくてよい（陽性対照）"),
-    ("今の回も前の回と読む", "order[:order.index(run)]", "order[:order.index(run) + 1]", "持ち越し: 今の回の確かめられないは前の回の確かめを消さない"),
+    ("今の回の印を見ない", "    carried = {no: v for no, v in carried.items() if no not in now_marked}\n", "", "持ち越し: 今の回に確かめられなかった行は持ち越さない"),
+    ("今の回の印で全部を持ち越さない", "    carried = {no: v for no, v in carried.items() if no not in now_marked}\n", "    carried = {} if now_marked else carried\n",
+     "持ち越し: 今の回に確かめられなかった行のほかは持ち越す"),
+    ("今の表に無い行も読む", "        if no not in rows:\n            continue\n", "", "持ち越し: 前の回の印の行が今の表に無くても止まらない"),
+    ("指紋の欄を狭く読む", "(?:\\s*・\\s*指紋([^）]*))?", "(?:\\s*・\\s*指紋\\s*([^）\\s]*))?", "持ち越し: 指紋の欄が崩れた印も今の回の確かめに数える"),
+    ("指紋の欄の空白を外さない", "m.group(2).strip() if m.group(2) is not None", "m.group(2) if m.group(2) is not None", "持ち越し: 指紋の欄の前後の空白は外して比べる"),
     ("後の回も前の回と読む", "order[:order.index(run)]", "order", "持ち越し: --run で前の回を数えるときは後の回を持ち越さない"),
     ("指紋を比べない", " and fp == now for c, fp in marks)", " for c, fp in marks)", "持ち越し: 違う指紋は持ち越さない"),
     ("指紋の無い印も持ち越す", " and fp == now for c, fp in marks)", " and fp in (now, None) for c, fp in marks)", "持ち越し: 指紋の無い印は持ち越さない"),
@@ -331,7 +346,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("持ち越しても満たさない", "    lines = [f\"{no}: Domain Checker が確かめた行（印 `（内部の行: {no}）`）が回 {run} の指摘の表に無い\" for no in targets if no not in judged and no not in carried]",
      "    lines = [f\"{no}: Domain Checker が確かめた行（印 `（内部の行: {no}）`）が回 {run} の指摘の表に無い\" for no in targets if no not in judged]",
      "持ち越し: v1 の全部の行も持ち越す"),
-    ("指紋の印を読まない", "(?:\\s*・\\s*指紋\\s*([^）\\s]*))?", "(?:\\s*・\\s*指紋X\\s*([^）\\s]*))?", "持ち越し: 前の回に同じ指紋で確かめた行は今の回に確かめなくてよい（陽性対照）"),
+    ("指紋の印を読まない", "(?:\\s*・\\s*指紋([^）]*))?", "(?:\\s*・\\s*指紋X([^）]*))?", "持ち越し: 前の回に同じ指紋で確かめた行は今の回に確かめなくてよい（陽性対照）"),
     ("指紋つきの印を確かめと読まない", "([^）\\s・]+)", "([^）\\s]+)(?=）)", "条件: 指紋つきの確かめも 2 回目を回さない"),
     # ---- targets（#1884）
     ("対象に持ち越す行も出す", '    lines = [f"確かめる: {no} {mark_text(no, remaining[no])}" for no in targets if no not in carried]',
@@ -695,7 +710,7 @@ def mark_mismatches(source: str, text: str, where: str) -> list[str]:
             problems.append(f"内部の行の印 {form} が {where} に無い")
             continue
         m = re.search(pattern.group(1), form.replace("<No>", "D-S-003").replace("<指紋>", "1a2b3c4d5e6f"))
-        if not m or (m.group(1), m.group(2)) != expected:
+        if not m or (m.group(1), m.group(2).strip() if m.group(2) is not None else None) != expected:
             problems.append(f"本体の INTERNAL_MARK が {where} の印 {form} から番号と指紋 {expected} を取り出せない")
     return problems
 
@@ -734,7 +749,7 @@ def main() -> int:
         check("指紋つきの印を崩した references で突き合わせが落ちる（陽性対照）",
               reference_mismatches(source, spec_exit.replace("`（内部の行: <No>・指紋 <指紋>）`", "`（内部の行: <No> 指紋 <指紋>）`")) != [])
         check("指紋を取り出さない本体で突き合わせが落ちる（陽性対照）",
-              mark_mismatches(source.replace("(?:\\s*・\\s*指紋\\s*([^）\\s]*))?", "(?:\\s*・\\s*指紋\\s*[^）\\s]*)?()"), spec_exit, "x") != [])
+              mark_mismatches(source.replace("(?:\\s*・\\s*指紋([^）]*))?", "(?:\\s*・\\s*指紋[^）]*)?()"), spec_exit, "x") != [])
         problems = mark_mismatches(source, DOMAIN_CHECKER.read_text(encoding="utf-8"), "agents/domain-checker.md")
         check("domain-checker.md の印が本体の印と同じ形", not problems, "; ".join(problems))
         print("  OK")
