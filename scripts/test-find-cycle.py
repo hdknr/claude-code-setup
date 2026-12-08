@@ -21,6 +21,8 @@
 """
 import importlib.util
 import os
+import random
+import re
 import subprocess
 import tempfile
 from pathlib import Path
@@ -88,11 +90,15 @@ def observe(mod, root: Path, number="42", script: Path = SCRIPT) -> dict:
         rc = mod.report(number, root)
     out = buf.getvalue()
     plans, _ = mod.find_plans(root, number)
+    wt = mod.find_worktrees(root)
+    wt_hits = (tuple(sorted(mod.worktree_hits(mod.worktree_entries(wt.text), number)))
+               if wt.ok else None)
     proc = subprocess.run(["python3", str(script), number], cwd=root,
                           capture_output=True, text=True)
     return {
         "rc": rc,
         "経路 1 の当たり": tuple(plans),
+        "経路 2 の当たり": wt_hits,
         "経路の見出し": sum(out.count(f"[{i}]") for i in range(1, 6)),
         "失敗の申告": "探せなかった" in out,
         "cwd から起動した rc": proc.returncode,
@@ -116,6 +122,14 @@ MUTATIONS = {
     "失敗を空として扱う": (
         '    if proc.returncode != 0:\n        return Result(False, proc.stdout, proc.stderr.strip() or f"終了コード {proc.returncode}")',
         '    if proc.returncode != 0:\n        return Result(True, "")'),
+    # 守る 5: 経路 2 の当たりに HEAD の SHA を使わない（#1886）
+    "SHA も照合する": (
+        "    fields = (branch_of(entry), worktree_name(entry, main))",
+        '    fields = (branch_of(entry), worktree_name(entry, main), entry.get("HEAD", ""))'),
+    # 守る 6: 経路 2 の当たりにメインの作業ツリーより上のディレクトリを使わない（#1886）
+    "絶対パスで照合する": (
+        '    path = Path(os.path.realpath(entry.get("worktree", "")))\n    if path == main:',
+        '    path = Path(os.path.realpath(entry.get("worktree", "")))\n    return str(path)\n    if path == main:'),
 }
 
 MUTATION_PROBE = {
@@ -123,7 +137,95 @@ MUTATION_PROBE = {
     "root を cwd で代用する": "main",
     # 失敗の申告は、git を壊した木でしか効かない
     "失敗を空として扱う": "brokengit",
+    # SHA の偶然は、SHA に番号の並びが出た木でしか効かない
+    "SHA も照合する": "shahit",
+    # 親ディレクトリの偶然は、番号を含む親の下の木でしか効かない
+    "絶対パスで照合する": "anchit",
 }
+
+
+def worktree_add(repo: Path, path: Path, *args) -> None:
+    subprocess.run(["git", "worktree", "add", "-q", *args, str(path)], cwd=repo,
+                   capture_output=True, text=True, check=True)
+
+
+def build_sha_probe(root: Path) -> str:
+    """短い SHA（先頭 7 文字。`git worktree list` がいつも出す長さ）に 3 桁の数字の並びが出るまで
+    コミットし、その並びを番号として返す。
+
+    **SHA は時刻で変わるので、偶然に頼らず、偶然を作ってから当てる**（#1886 の再現）。
+    **先頭 7 文字に限るのは、直す前の本体が人向けの行（短い SHA）を照合していたから**——
+    40 文字のどこかで取ると、直す前の本体でも当たらず、再現にならない（陽性対照で確かめた）。
+    ほかの経路（計画ファイル `issue-7`・`#7` のコミット・ブランチ）には当たらない並びを選ぶ。
+    """
+    build_repo(root, number="7")
+    for i in range(500):
+        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root,
+                              capture_output=True, text=True).stdout.strip()
+        m = re.search(r"\d{3}", head[:7])
+        if m:
+            return m.group(0)
+        git(root, "commit", "-q", "--allow-empty", "-m", f"c{i}")
+    raise AssertionError("SHA に 3 桁の数字の並びが出なかった")
+
+
+def rand_text(rng, alphabet, n, avoid):
+    while True:
+        t = "".join(rng.choice(alphabet) for _ in range(n))
+        if not avoid or avoid not in t:
+            return t
+
+
+def test_accidental_hit_I1(mod) -> None:
+    """性質 I1: ブランチと worktree の名前に番号を含まない項目は、HEAD の SHA と親ディレクトリに
+    番号を含めても当たらず、ブランチか名前に番号を入れた同じ項目は当たる。標準ライブラリの `random`。"""
+    seed = random.randrange(2**32)
+    rng = random.Random(seed)
+    print(f"  （seed {seed}）")
+    hexd = "0123456789abcdef"
+    alnum = "abcdefghijklmnopqrstuvwxyz0123456789-"
+    bad = []
+    for _ in range(500):
+        number = str(rng.randrange(1, 10 ** rng.randint(1, 6)))
+        anc = rand_text(rng, alnum, rng.randint(0, 6), "") + number + rand_text(rng, alnum, rng.randint(0, 6), "")
+        main = f"/zz-fc-{anc}/{rand_text(rng, alnum, rng.randint(1, 8), number)}"
+
+        def head():
+            h = rand_text(rng, hexd, 40 - len(number), "")
+            k = rng.randint(0, len(h))
+            return h[:k] + number + h[k:]
+
+        def name():
+            return rand_text(rng, alnum, rng.randint(1, 10), number)
+
+        def mk(path, branch=None, detached=False):
+            e = {"worktree": path, "HEAD": head()}
+            if detached:
+                e["detached"] = ""
+            else:
+                e["branch"] = f"refs/heads/{branch}"
+            return e
+
+        inside = f"{main}/.claude/worktrees/{name()}"
+        sibling = f"{main}-{name()}"
+        entries = [mk(main, name()), mk(inside, name()), mk(sibling, name()),
+                   mk(f"{main}/.claude/worktrees/{name()}", detached=True)]
+        if any(number in e["worktree"].replace(f"/zz-fc-{anc}", "") for e in entries[1:]):
+            continue
+        if mod.worktree_hits(entries, number):
+            bad.append(("偶然の当たり", number, main))
+        # 陽性: ブランチに入れる・中の名前に入れる・兄弟の名前に入れる
+        pos = [
+            [dict(entries[0], branch=f"refs/heads/x{number}y")] + entries[1:],
+            [entries[0], dict(entries[1], worktree=f"{inside}{number}")] + entries[2:],
+            entries[:2] + [dict(entries[2], worktree=f"{sibling}{number}")] + entries[3:],
+        ]
+        for variant in pos:
+            if len(mod.worktree_hits(variant, number)) != 1:
+                bad.append(("当たるはずが当たらない", number, main))
+    check("偶然の文字列（SHA・親ディレクトリ）では当たらず、名前とブランチでは当たる（I1）", not bad)
+    for b in bad[:3]:
+        print(f"       反例: {b}")
 
 
 def main() -> int:
@@ -153,6 +255,67 @@ def main() -> int:
         check("1 件も当たらなければ rc=0", got["rc"] == 0)
         check("それでも 5 本すべてを出す", got["経路の見出し"] == 5)
 
+        print("\n経路 2 は偶然の文字列で当たらない（#1886）")
+        shahit = tmpdir / "shahit"
+        assert_not_real_repo(shahit)
+        sha_number = build_sha_probe(shahit)
+        got = observe(mod, shahit, sha_number)
+        check(f"HEAD の SHA に番号（{sha_number}）が含まれても経路 2 は当たらない",
+              got["経路 2 の当たり"] == ())
+        check("SHA にだけ番号がある周は rc=0", got["rc"] == 0)
+
+        anc = tmpdir / "anc-42-x"
+        anchit = anc / "repo"
+        assert_not_real_repo(anchit)
+        build_repo(anchit, number="7")
+        worktree_add(anchit, anchit / ".claude" / "worktrees" / "wt-a", "-b", "wt-a")
+        worktree_add(anchit, anc / "repo-side", "-b", "side")
+        got = observe(mod, anchit, "42")
+        check("親ディレクトリに番号があっても経路 2 は当たらない", got["経路 2 の当たり"] == ())
+        check("親ディレクトリにだけ番号がある周は rc=0", got["rc"] == 0)
+
+        print("\n経路 2 の正当な当たりは残る（陽性対照）")
+        live = tmpdir / "live"
+        assert_not_real_repo(live)
+        build_repo(live, number="7")
+        git(live, "branch", "issue/42-main")
+        git(live, "checkout", "-q", "issue/42-main")
+        worktree_add(live, live / ".claude" / "worktrees" / "issue-42", "-b", "rnd-a")
+        worktree_add(live, live / ".claude" / "worktrees" / "rnd-b", "-b", "issue/42-fix")
+        worktree_add(live, tmpdir / "live-issue-42", "-b", "rnd-c")
+        worktree_add(live, live / ".claude" / "worktrees" / "rnd-d", "-b", "rnd-d")
+        worktree_add(live, live / ".claude" / "worktrees" / "rnd-e", "--detach")
+        # 注記の試料: lock した worktree と、ディレクトリを消した（prunable の）worktree
+        worktree_add(live, live / ".claude" / "worktrees" / "rnd-f", "-b", "rnd-f")
+        git(live, "worktree", "lock", str(live / ".claude" / "worktrees" / "rnd-f"))
+        worktree_add(live, live / ".claude" / "worktrees" / "rnd-g", "-b", "rnd-g")
+        import shutil
+        shutil.rmtree(live / ".claude" / "worktrees" / "rnd-g")
+        got = observe(mod, live, "42")
+        hits = got["経路 2 の当たり"] or ()
+        def hit(fragment):
+            return any(fragment in h for h in hits)
+        check("中の worktree の名前（.claude/worktrees/issue-42）に当たる", hit("/issue-42 "))
+        check("ブランチ（issue/42-fix）に当たる", hit("[issue/42-fix]"))
+        check("兄弟の worktree の名前（live-issue-42）に当たる", hit("live-issue-42 "))
+        check("メインの作業ツリーで checkout した周のブランチに当たる", hit("[issue/42-main]"))
+        check("当たりはちょうど 4 件（rnd-d と detached は当たらない）", len(hits) == 4)
+        import contextlib, io
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            mod.report("42", live)
+        out = buf.getvalue()
+        check("表示は全件のまま（当たらない worktree と detached も出す）",
+              all(f in out for f in ("/rnd-d ", "[rnd-d]", "/rnd-e ", "(detached HEAD)")))
+        check("lock した worktree の行に locked の注記を残す（git worktree list と同じ）",
+              "[rnd-f] locked" in out)
+        check("ディレクトリを消した worktree の行に prunable の注記を残す（git worktree list と同じ）",
+              "[rnd-g] prunable" in out)
+        check("当たった行にだけ ← が付く", out.count(" ←") == 4)
+
+        print("\n性質のテスト")
+        test_accidental_hit_I1(mod)
+
         print("\n探せなかった経路があれば「新規」と答えない")
         broken = tmpdir / "brokengit"
         broken.mkdir()
@@ -167,7 +330,8 @@ def main() -> int:
 
         print("\n変異テスト（壊したのに緑なら失格）")
         source = SCRIPT.read_text(encoding="utf-8")
-        probes = {"main": repo, "brokengit": broken}
+        probes = {"main": repo, "brokengit": broken, "shahit": shahit, "anchit": anchit}
+        numbers = {"shahit": sha_number}
         for name, (needle, replacement) in MUTATIONS.items():
             if needle not in source:
                 check(f"変異を当てる先がある: {name}", False)
@@ -176,12 +340,14 @@ def main() -> int:
             d.mkdir()
             broken_script = d / "find-cycle.py"
             broken_script.write_text(source.replace(needle, replacement, 1), encoding="utf-8")
-            target = probes.get(MUTATION_PROBE.get(name, "main"), repo)
-            base = correct if target is repo else observe(mod, target, "42")
+            key = MUTATION_PROBE.get(name, "main")
+            target = probes.get(key, repo)
+            number = numbers.get(key, "42")
+            base = correct if target is repo else observe(mod, target, number)
             try:
                 # **素起動も変異したスクリプトで行う**——既定のままだと本体を起動して
                 # しまい、`cwd` からの root 解決の変異が観測に現れない。
-                mutated = observe(load(broken_script), target, "42", script=broken_script)
+                mutated = observe(load(broken_script), target, number, script=broken_script)
             except Exception:
                 check(f"変異を殺せる: {name}", True)
                 continue
