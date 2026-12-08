@@ -425,10 +425,10 @@ if mode in ("settle", "entry"):  # Broken1 が例外を上げて止める処理�
             raise RuntimeError("試料の例外")
         return real_timed(runs, where, name, timeout, started, cache)
     m.timed = timed
-if mode == "entry":  # 止める処理（settle）を呼んだ瞬間、その try に入る前に SIGTERM——呼び出しの入口の窓（2 パス目の /code-review）
+if mode == "entry":  # 止める処理の最初（最初の取り消し）を呼んだ瞬間に SIGTERM——止める処理の入口の窓（2 パス目の /code-review・狭いパスの V1）
     fired = [False]
     def prof(frame, event, arg):
-        if event == "call" and frame.f_code.co_name == "settle" and not fired[0]:
+        if event == "call" and frame.f_code.co_name == "cancel" and not fired[0]:
             fired[0] = True
             os.kill(os.getpid(), signal.SIGTERM)
             time.sleep(0.3)
@@ -594,17 +594,14 @@ CHECKS = {
 
 # (名前, ファイル, 壊す前, 壊した後, 落ちるはずの検査（「検査:試料」ならその試料だけ）, 落ちるはずの表明の名前の頭)
 WAIT_LOOP = """        pending = set(futures)
-        while pending:  # 区切って待つ——親のスレッドで信号を受けるため（信号を受けたスレッドが待ちの中のスレッドとは限らない）
+        while pending:  # 区切って待つ——覚えた信号を決まった所で見る（信号を受けたスレッドが待ちの中のスレッドとは限らない）
+            stop_if_signalled()
             done, pending = wait_futures(pending, timeout=JOBS_POLL, return_when=FIRST_EXCEPTION)
             for future in done:
                 if future.exception() is not None:
                     raise future.exception()
         results = [future.result() for future in futures]
 """
-SUBMIT_IN_TRY = """    try:
-        for name in names:
-            futures.append(pool.submit(lambda n=name: timed(runs, fresh(), n, timeout, tracked, cache)))
-        pending"""
 MUTATIONS = [
     # 待ちのループで終わった順に集める（1 パス目 F7——全部終わった futures に as_completed を当てても終わった順にならない）
     ("終わった順に並べる", TARGET, WAIT_LOOP,
@@ -617,18 +614,15 @@ MUTATIONS = [
      "    if jobs <= 1 or len(names) <= 1:", "並び:名前が重なる（キャッシュ）", "並び: 名前が重なる（キャッシュ） は --jobs 3"),
     ("N を超えて起こす", TARGET, "ThreadPoolExecutor(max_workers=jobs,", "ThreadPoolExecutor(max_workers=len(names),", "並列", "並列:"),
     ("CLI が --jobs を渡さない", TARGET, "args.cache, int(args.jobs))", "args.cache, 1)", "並列", "並列:"),
-    ("止めるときに走っている検査器を止めない", TARGET, "        for proc in running:\n            tlc.with_group(proc, signal.SIGKILL)\n",
-     "        for proc in running:\n            pass\n", "信号", "信号 SIGTERM:"),
+    ("止めるときに走っている検査器を止めない", TARGET, "    for proc in running:\n        tlc.with_group(proc, signal.SIGKILL)\n",
+     "    for proc in running:\n        pass\n", "信号", "信号 SIGTERM:"),
     ("回収した検査器のグループにも送る", TARGET, "[proc for proc in procs if proc.returncode is None]", "list(procs)",
      "途中の信号:reaped", "途中の信号（reaped）: 終わって回収した"),
-    ("起こしている途中の信号を止める処理の外で受ける", TARGET, SUBMIT_IN_TRY,
-     SUBMIT_IN_TRY.replace("    try:\n        for name in names:\n            futures.append(", "    for name in names:\n        futures.append(")
-                  .replace("cache)))\n        pending", "cache)))\n    try:\n        pending"),
-     "途中の信号:submit", "途中の信号（submit）:"),
-    ("止める処理の途中の信号で抜ける", TARGET, "            except tlc.Interrupted as e:\n                caught = caught or e\n",
-     "            except tlc.Interrupted as e:\n                raise\n", "途中の信号:settle", "途中の信号（settle）:"),
-    ("止める処理の呼び出しの入口で信号に抜ける", TARGET, "        settled()  # 上げているもの", "        settle()  # 上げているもの",
-     "途中の信号:entry", "途中の信号（entry）:"),
+    ("止める処理の途中の信号を例外にする", TARGET, "        if not got:\n            got.append(signum)\n",
+     "        raise tlc.Interrupted(signum)\n", "途中の信号:settle", "途中の信号（settle）:"),
+    ("並列の間も信号の扱いを差し替えない", TARGET, "old is tlc._on_signal}", "False}", "途中の信号:entry", "途中の信号（entry）:"),
+    ("待ちのループで覚えた信号を見ない", TARGET, "            stop_if_signalled()\n            done, pending", "            done, pending",
+     "途中の信号:reaped", "途中の信号（reaped）:"),
     ("止めると決めた後に起きた回を止めない", TARGET, "        if late:", "        if False:", "例外", "例外:"),
     ("0 本を通す", TARGET, "    if not args.jobs.isdigit() or int(args.jobs) < 1:", "    if not args.jobs.isdigit():", "引数", "引数: --jobs='0'"),
     ("rerun の既定を並列にする", TARGET, "cache: bool = False, jobs: int = 1)", "cache: bool = False, jobs: int = 4)", "引数", "引数: rerun の jobs"),

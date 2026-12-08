@@ -257,10 +257,13 @@ def run_all(runs: str, fresh, names: list[str], timeout: int, started, cache: bo
     """名前の一覧の順に、1 本ずつ `timed` の結果を返す。`jobs` が 2 以上なら、高々 `jobs` 本ずつ並列に走らせる（#1881）。
 
     結果は終わった順ではなく一覧の順に並べる——行の並びと判定を直列と同じにする。名前が重なる一覧は直列で回す——`--cache` の 2 本目が
-    1 本目の記録に当たるかが終わる順で変わり、行の注記が直列と違ってしまう。止められたら（親に届いた信号の `Interrupted`・1 本が上げた例外・
+    1 本目の記録に当たるかが終わる順で変わり、行の注記が直列と違ってしまう。止められたら（親に届いた信号・1 本が上げた例外・
     起こしている途中に届いた信号）、まだ起こしていない回を取り消し、走っている検査器のプロセスグループを全部止め、止めた後に起きた回も
-    起こした直後に止め、どの回も戻ってから上げる——一時ディレクトリを消す前に検査器を残さない。止める処理の途中に信号が届いても止め終え、
-    最初に止めた理由で終わる（例外で止めている途中の信号は捨てる——2 回目以降の信号は無視なので、送り直しても届かない）。
+    起こした直後に止め、どの回も戻ってから上げる——一時ディレクトリを消す前に検査器を残さない。
+    並列の間は、`check-tlc.py` の信号の扱い（届いた所で `Interrupted` を上げる）を、届いた最初の信号を覚えるだけの扱いに差し替え、
+    待ちのループの決まった所で覚えた信号を見て止める——止める処理のどこに信号が届いても例外は上がらず、止め終えてから最初に止めた理由で上げる
+    （例外で止めている途中の信号は捨てる。信号を覚えたら、戻すときに `check-tlc.py` と同じく以後の信号を無視にする。狭いパスの V1——
+    包む側を足しても、包む側の入口に同じ窓が残った）。差し替えるのは親のスレッドで、`check-tlc.py` の扱いが入っている信号だけ。
     終わって回収した検査器のグループには送らない（番号が使い回されうる。作業者のスレッドが回収した直後の窓は残る——直列の `run_model` は回収と同じスレッドで確かめる）。"""
     if jobs <= 1 or len(names) <= 1 or len(set(names)) < len(names):
         return [timed(runs, fresh(), name, timeout, started, cache) for name in names]
@@ -279,45 +282,56 @@ def run_all(runs: str, fresh, names: list[str], timeout: int, started, cache: bo
 
     pool = ThreadPoolExecutor(max_workers=jobs, thread_name_prefix="formal-rerun")
     futures: list = []
+    got: list = []  # 並列の間に届いた最初の信号
 
-    def settle() -> None:
-        """取り消し・止める・待つ。どれも何度呼んでもよい——途中に届いた信号で抜けたら、下の `settled` が初めから呼び直す。"""
-        nonlocal stopping
-        for future in futures:
-            future.cancel()
-        with lock:
-            stopping = True
-            running = [proc for proc in procs if proc.returncode is None]
-        for proc in running:
-            tlc.with_group(proc, signal.SIGKILL)
-        pool.shutdown(wait=True)
+    def note(signum, frame) -> None:
+        if not got:
+            got.append(signum)
 
-    def settled():
-        """`settle` を、呼んでから終えるまでのどこに信号（`Interrupted`）が届いても抜けずに終える。届いた最初の信号を返す（2 パス目の /code-review）。"""
-        caught = None
-        while True:
-            try:
-                settle()
-                return caught
-            except tlc.Interrupted as e:
-                caught = caught or e
+    def stop_if_signalled() -> None:
+        if got:
+            raise tlc.Interrupted(got[0])
 
+    saved = tlc.current_signals()
+    main = threading.current_thread() is threading.main_thread()
+    ours = {sig: old for sig, old in saved.items() if main and old is tlc._on_signal}
+    mask = signal.pthread_sigmask(signal.SIG_BLOCK, tlc.SIGNALS)  # 差し替えの途中に届いた信号は待たせ、差し替えた後の扱いで覚える
+    try:
+        for sig in ours:
+            signal.signal(sig, note)
+    finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, mask)
+    reason = None
     try:
         for name in names:
             futures.append(pool.submit(lambda n=name: timed(runs, fresh(), n, timeout, tracked, cache)))
         pending = set(futures)
-        while pending:  # 区切って待つ——親のスレッドで信号を受けるため（信号を受けたスレッドが待ちの中のスレッドとは限らない）
+        while pending:  # 区切って待つ——覚えた信号を決まった所で見る（信号を受けたスレッドが待ちの中のスレッドとは限らない）
+            stop_if_signalled()
             done, pending = wait_futures(pending, timeout=JOBS_POLL, return_when=FIRST_EXCEPTION)
             for future in done:
                 if future.exception() is not None:
                     raise future.exception()
         results = [future.result() for future in futures]
-    except BaseException:
-        settled()  # 上げているもの（最初に止めた理由）をそのまま上げる——止めている途中に届いた信号は捨てる
-        raise
-    caught = settled()
-    if caught is not None:
-        raise caught
+    except BaseException as e:
+        reason = e  # 最初に止めた理由——止める処理の後に上げる
+    # 取り消し・止める・待つ。ここに届いた信号は覚えるだけで、例外にならない
+    for future in futures:
+        future.cancel()
+    with lock:
+        stopping = True
+        running = [proc for proc in procs if proc.returncode is None]
+    for proc in running:
+        tlc.with_group(proc, signal.SIGKILL)
+    pool.shutdown(wait=True)
+    if got:  # `check-tlc.py` の扱いと同じく、1 回目の後は無視
+        for sig in tlc.SIGNALS:
+            signal.signal(sig, signal.SIG_IGN)
+    else:
+        tlc.restore_signals(ours)
+    if reason is not None:
+        raise reason
+    stop_if_signalled()
     return results
 
 
