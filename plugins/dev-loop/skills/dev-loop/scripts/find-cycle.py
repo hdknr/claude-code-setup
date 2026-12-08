@@ -167,15 +167,20 @@ def worktree_hit(entry, number, main):
 
 
 def worktree_line(entry):
-    """人向けの 1 行（`git worktree list` と同じ並び）。"""
-    head = entry.get("HEAD", "")[:8]
+    """人向けの 1 行（`git worktree list` と同じ並び）。
+
+    **`locked`・`prunable` の注記を落とさない**——消えたディレクトリの worktree・別のセッションが握る worktree を、
+    普通の行に見せないため（`git worktree list` も行末に付ける）。
+    """
+    head = entry.get("HEAD", "")[:7]
     if "bare" in entry:
         tail = "(bare)"
     elif "detached" in entry:
         tail = "(detached HEAD)"
     else:
         tail = f"[{branch_of(entry)}]"
-    return " ".join(x for x in (entry.get("worktree", ""), head, tail) if x)
+    notes = [k for k in ("locked", "prunable") if k in entry]
+    return " ".join(x for x in (entry.get("worktree", ""), head, tail, *notes) if x)
 
 
 def worktree_hits(entries, number):

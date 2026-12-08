@@ -285,6 +285,12 @@ def main() -> int:
         worktree_add(live, tmpdir / "live-issue-42", "-b", "rnd-c")
         worktree_add(live, live / ".claude" / "worktrees" / "rnd-d", "-b", "rnd-d")
         worktree_add(live, live / ".claude" / "worktrees" / "rnd-e", "--detach")
+        # 注記の試料: lock した worktree と、ディレクトリを消した（prunable の）worktree
+        worktree_add(live, live / ".claude" / "worktrees" / "rnd-f", "-b", "rnd-f")
+        git(live, "worktree", "lock", str(live / ".claude" / "worktrees" / "rnd-f"))
+        worktree_add(live, live / ".claude" / "worktrees" / "rnd-g", "-b", "rnd-g")
+        import shutil
+        shutil.rmtree(live / ".claude" / "worktrees" / "rnd-g")
         got = observe(mod, live, "42")
         hits = got["経路 2 の当たり"] or ()
         def hit(fragment):
@@ -301,6 +307,10 @@ def main() -> int:
         out = buf.getvalue()
         check("表示は全件のまま（当たらない worktree と detached も出す）",
               all(f in out for f in ("/rnd-d ", "[rnd-d]", "/rnd-e ", "(detached HEAD)")))
+        check("lock した worktree の行に locked の注記を残す（git worktree list と同じ）",
+              "[rnd-f] locked" in out)
+        check("ディレクトリを消した worktree の行に prunable の注記を残す（git worktree list と同じ）",
+              "[rnd-g] prunable" in out)
         check("当たった行にだけ ← が付く", out.count(" ←") == 4)
 
         print("\n性質のテスト")
