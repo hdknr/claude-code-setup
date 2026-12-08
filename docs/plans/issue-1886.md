@@ -75,8 +75,11 @@
 ## 関門の進捗（再開点）
 
 - 周の在り処: ブランチ `issue/1886-worktree-match-fields`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1886`・起点 0eeb5c0e・切った元の参照 `origin/main`・base `0eeb5c0e42eadfe38228d8ebdc356cfac6d9046d`
-- 関門: まだ
-- 交絡を潰した手順: まだ
+- 実装: cc4c5419（手順 4 の完了）。check-all 緑（失敗 0）・`test-find-cycle.py` を 30 回続けて回して 30 回とも緑。
+- 関門: まだ（次は手順 5 の Verifier 1 パス目と手順 6 の `/code-review` 1 パス目）
+- 交絡を潰した手順: 新しい試料が「偶然の当たり」を本当に作っているかを、直す前の本体（0eeb5c0e の `find-cycle.py`）に当てて確かめた——SHA の試料・親ディレクトリの試料とも、直す前は rc=1、直した後は rc=0。
+  1 度目の SHA の試料は 40 文字のどこかから数字の並びを取っていて、直す前の本体でも rc=0 だった（直す前の本体が照合していたのは人向けの行の短い SHA だけ）——先頭 7 文字に限って取り直した。
+- 割り目（手順 4 の完了）: AskUserQuestion で訊いた。300 秒答えが無く「このまま続ける」で進めた（2026-12-08）
 
 ```dev-loop-gates
 周の base: 0eeb5c0e42eadfe38228d8ebdc356cfac6d9046d
