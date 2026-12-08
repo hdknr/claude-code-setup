@@ -89,6 +89,7 @@
 - 割り目（手順 4 の完了時）: `AskUserQuestion` で訊いたが 300 秒回答が無く、そのまま進めた（2026-12-08）
 - 関門: 1 パス目——Verifier（sonnet。報告 `/private/tmp/claude-503/s/422235374516/scratchpad/verifier1884-p1.md`）反証 1 件・`/code-review` 指摘 6 件（important 2・nit 4）。終点 `c8b335ae8ae75a7cd0fe54f65b9b2066a39015c2`
 - 割り目（2 パス目の前）: 利用者が「ここで割る」を選んだ（2026-12-08）。**再開したら、2 パス目（Verifier と `/code-review`）を全体の差分 `git diff 8d169fbb…` に当てる**——受入基準と既知の限界・1 パス目の採否の表を両方に渡す。2 パス目で直した分には狭いパスを当てる
+- 2 パス目（2026-12-08 再開）: 対象 `87b2d001`。Verifier（sonnet）報告 `/private/tmp/claude-503/s/493835463679/scratchpad/gate-1884-verifier-2-20261208T015200Z.md`・`/code-review` 報告 `/private/tmp/claude-503/s/493835463679/scratchpad/gate-1884-code-review-2-20261208T015200Z.md`——起動済み（結果は未）
 - 1 パス目の指摘対応の起点: `c8b335ae8ae75a7cd0fe54f65b9b2066a39015c2`（直しは `ac62885f81699c8aa35539afe3f0c7317036370d`）
 - 反証: 1 パス目に 1 件（Verifier R1）。手順 4 への差し戻しなし
 - 交絡を潰した手順: 実験なし
