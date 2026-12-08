@@ -95,10 +95,12 @@ RUNS2 = R_HEAD + run_row("1", "2026-11-03", "抜けていない", "満たす", f
 
 
 def dc(no: str, review="1回目", category="内部の Q&A 表に記録する", weight="補い", confirmed="確かめた", judge="domain-checker",
-       run="1", day="2026-11-03", colon=": ", fp: str | None = None) -> str:
+       run="1", day="2026-11-03", colon=": ", fp: str | None = None, sep="・", mark: str | None = None) -> str:
     """Domain Checker が内部の行を確かめた指摘の行（印 `（内部の行: <No>）`。`colon` で全角のコロンも作る）。
-    `fp` を渡すと印に指紋を入れる（#1884）。`FP` を渡すと、`run_one` が本体の `targets` の出したいまの指紋に置き換える。"""
-    mark = f"（内部の行{colon}{no}）" if fp is None else f"（内部の行{colon}{no}・指紋 {fp.replace(FP, '{FP:' + no + '}')}）"
+    `fp` を渡すと印に指紋を入れる（#1884）。`FP` を渡すと、`run_one` が本体の `targets` の出したいまの指紋に置き換える。
+    `sep` は番号と `指紋` の間の区切り、`mark` を渡すと印をそれで置き換える（#1884 の 2 パス目。崩れた印の試料）。"""
+    if mark is None:
+        mark = f"（内部の行{colon}{no}）" if fp is None else f"（内部の行{colon}{no}{sep}指紋 {fp.replace(FP, '{FP:' + no + '}')}）"
     return f(no=run, day=day, review=review, judge=judge, weight=weight, category=category, confirmed=confirmed,
              text=f"{mark}利用者に見える結果は変わらない", result="内部のまま")
 
@@ -157,6 +159,11 @@ CASES: dict[str, tuple] = {
                                        + dc("D-001", run="2", day="2026-11-02", category="仕様を直す"), RUNS, [], 0, "最後のレビューは 2回目"),
     "条件: 全角のコロンの確かめも 2 回目を回さない": ("conditions", F_HEAD + f(weight="結果が割れる", category="共有の Q&A 表に起票する", result="Q-001")
                                          + dc("D-001", run="2", day="2026-11-02", colon="："), RUNS, [], 1, "最後のレビューは 1回目"),
+    # 2 パス目の P2-1: 指紋の無い印は #1155 の読み方のまま（受入基準 6）
+    "条件: 指紋の無い印は番号に・を含んでも確かめの行（旧の読み方）": ("conditions", F_HEAD + f(weight="結果が割れる", category="共有の Q&A 表に起票する", result="Q-001")
+                                                + dc("D-001", run="2", day="2026-11-02", mark="（内部の行: D-001・メモ）"), RUNS, [], 1, "最後のレビューは 1回目"),
+    "条件: 指紋の無い印は閉じ括弧の前に空白があれば印と読まない（旧の読み方）": ("conditions", F_HEAD + f(weight="結果が割れる", category="共有の Q&A 表に起票する", result="Q-001")
+                                                    + dc("D-001", run="2", day="2026-11-02", mark="（内部の行: D-001 ）"), RUNS, [], 0, "最後のレビューは 2回目"),
     "条件: 1 回目の効く重さは 2 回目があれば数えない": ("conditions", F_HEAD + f(weight="結果が割れる") + f(review="2回目"), RUNS, [], 0, "満たす"),
     "条件: 狭いパスはほかの役でも数える": ("conditions", F_HEAD + f() + f(review="狭いパス", judge="formal-checker", weight="結果が割れる"),
                                 RUNS, [], 1, "狭いパス・formal-checker"),
@@ -255,6 +262,13 @@ CASES: dict[str, tuple] = {
     # 1 パス目の CR2: 指紋の欄が崩れた印も今の回の確かめに数える
     "持ち越し: 指紋の欄が崩れた印も今の回の確かめに数える": ("internal", F_HEAD + dc("D-002", run="3", fp=": 1a2b3c4d5e6f") + dc("D-003", run="3", fp="1a2b 余計"),
                                           RUNS3, [], 0, "すべて Domain Checker が確かめた", DOCS_V2, 2),
+    # 2 パス目の P2-2: 番号と指紋の間の区切りが崩れた印も読む・読めない印があれば何も持ち越さない
+    "持ち越し: 区切りが崩れた印も今の回の確かめに数える": ("internal", F_HEAD + dc("D-002", run="3", sep="、", fp="1a2b3c4d5e6f") + dc("D-003", run="3", sep=" ", fp="x"),
+                                         RUNS3, [], 0, "すべて Domain Checker が確かめた", DOCS_V2, 2),
+    "持ち越し: 区切りが崩れた今の回の確かめられないは持ち越さない": ("internal", F_HEAD + prev("D-002") + prev("D-003") + dc("D-003", run="3", sep="、", fp="x", confirmed="確かめられない"),
+                                                RUNS3, [], 1, "D-003: Domain Checker", DOCS_V2, 2),
+    "持ち越し: 今の回に読めない印があれば何も持ち越さない": ("internal", F_HEAD + prev("D-002") + prev("D-003") + dc("D-003", run="3", mark="（内部の行 D-003）", confirmed="確かめられない"),
+                                          RUNS3, [], 1, "持ち越さない: 回 3", DOCS_V2, 2),
     "持ち越し: 指紋の欄の前後の空白は外して比べる": ("internal", F_HEAD + prev("D-002", fp=f" {FP} ") + prev("D-003"), RUNS3, [], 0, "持ち越した: D-002", DOCS_V2, 2),
     "持ち越し: 今の回の印の指紋は確かめに関係しない": ("internal", F_HEAD + dc("D-002", run="3", fp="000000000000") + dc("D-003", run="3", fp="zz"), RUNS3, [], 0,
                                        "すべて Domain Checker が確かめた", DOCS_V2, 2),
@@ -330,8 +344,12 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("今の回の印で全部を持ち越さない", "    carried = {no: v for no, v in carried.items() if no not in now_marked}\n", "    carried = {} if now_marked else carried\n",
      "持ち越し: 今の回に確かめられなかった行のほかは持ち越す"),
     ("今の表に無い行も読む", "        if no not in rows:\n            continue\n", "", "持ち越し: 前の回の印の行が今の表に無くても止まらない"),
-    ("指紋の欄を狭く読む", "(?:\\s*・\\s*指紋([^）]*))?", "(?:\\s*・\\s*指紋\\s*([^）\\s]*))?", "持ち越し: 指紋の欄が崩れた印も今の回の確かめに数える"),
-    ("指紋の欄の空白を外さない", "m.group(2).strip() if m.group(2) is not None", "m.group(2) if m.group(2) is not None", "持ち越し: 指紋の欄の前後の空白は外して比べる"),
+    ("指紋の欄を狭く読む", "指紋([^）]*)|", "指紋\\s*([^）\\s]*)|", "持ち越し: 指紋の欄が崩れた印も今の回の確かめに数える"),
+    ("区切りを・だけ読む", "\\s*[・、,，]?\\s*指紋", "\\s*・\\s*指紋", "持ち越し: 区切りが崩れた印も今の回の確かめに数える"),
+    ("指紋の無い印の番号に・を許さない", "|([^）\\s]+))）", "|([^）\\s・]+))）", "条件: 指紋の無い印は番号に・を含んでも確かめの行（旧の読み方）"),
+    ("閉じ括弧の前の空白を許す", "|([^）\\s]+))）", "|([^）\\s]+))\\s*）", "条件: 指紋の無い印は閉じ括弧の前に空白があれば印と読まない（旧の読み方）"),
+    ("読めない印でも持ち越す", "    if dropped:\n        carried = {}\n", "", "持ち越し: 今の回に読めない印があれば何も持ち越さない"),
+    ("指紋の欄の空白を外さない", "(m.group(1), m.group(2).strip())", "(m.group(1), m.group(2))", "持ち越し: 指紋の欄の前後の空白は外して比べる"),
     ("後の回も前の回と読む", "order[:order.index(run)]", "order", "持ち越し: --run で前の回を数えるときは後の回を持ち越さない"),
     ("指紋を比べない", " and fp == now for c, fp in marks)", " for c, fp in marks)", "持ち越し: 違う指紋は持ち越さない"),
     ("指紋の無い印も持ち越す", " and fp == now for c, fp in marks)", " and fp in (now, None) for c, fp in marks)", "持ち越し: 指紋の無い印は持ち越さない"),
@@ -346,8 +364,8 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("持ち越しても満たさない", "    lines = [f\"{no}: Domain Checker が確かめた行（印 `（内部の行: {no}）`）が回 {run} の指摘の表に無い\" for no in targets if no not in judged and no not in carried]",
      "    lines = [f\"{no}: Domain Checker が確かめた行（印 `（内部の行: {no}）`）が回 {run} の指摘の表に無い\" for no in targets if no not in judged]",
      "持ち越し: v1 の全部の行も持ち越す"),
-    ("指紋の印を読まない", "(?:\\s*・\\s*指紋([^）]*))?", "(?:\\s*・\\s*指紋X([^）]*))?", "持ち越し: 前の回に同じ指紋で確かめた行は今の回に確かめなくてよい（陽性対照）"),
-    ("指紋つきの印を確かめと読まない", "([^）\\s・]+)", "([^）\\s]+)(?=）)", "条件: 指紋つきの確かめも 2 回目を回さない"),
+    ("指紋の印を読まない", "指紋([^）]*)|", "指紋X([^）]*)|", "持ち越し: 前の回に同じ指紋で確かめた行は今の回に確かめなくてよい（陽性対照）"),
+    ("指紋つきの印を確かめと読まない", "([^）\\s・、,，]+)", "([^）\\s・、,，]+)(?=）)", "条件: 指紋つきの確かめも 2 回目を回さない"),
     # ---- targets（#1884）
     ("対象に持ち越す行も出す", '    lines = [f"確かめる: {no} {mark_text(no, remaining[no])}" for no in targets if no not in carried]',
      '    lines = [f"確かめる: {no} {mark_text(no, remaining[no])}" for no in targets]', "対象: 持ち越す行は確かめる行に出さない"),
@@ -400,7 +418,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("全角のコロンを読まない", "（内部の行\\s*[:：]\\s*", "（内部の行: ", "条件: 全角のコロンの確かめも 2 回目を回さない"),
     ("全角のコロンを内部で読まない", "（内部の行\\s*[:：]\\s*", "（内部の行\\s*:\\s*", "内部: 全角のコロンの印も数える"),
     ("内部: 確かめていない行を見ない", " for no in targets if no not in judged and no not in carried]", " for no in targets if False]", "内部: 確かめた行が無い（陽性対照）"),
-    ("内部: 満たさないのに 0", "        return EXIT_UNMET, lines + carry + [f\"満たさない: {seen}", "        return EXIT_OK, lines + carry + [f\"満たさない: {seen}",
+    ("内部: 満たさないのに 0", "        return EXIT_UNMET, lines + carry + dropped + [f\"満たさない: {seen}", "        return EXIT_OK, lines + carry + dropped + [f\"満たさない: {seen}",
      "内部: 1 行だけ確かめていない"),
     ("内部: 消した行も確かめる行に数える", " if c.status != diff_versions.REMOVED]", "]", "内部: 足した・変えた行をすべて確かめた"),
     ("内部: 前の版から変わらない行も求める", "    targets = [c.key for c in diff.changes[diff_versions.KIND_QA_INTERNAL]",
@@ -652,6 +670,8 @@ ROW_FINGERPRINT_MUTATIONS: list[tuple[str, str, str]] = [
     ("行の指紋を列の名前で並べない", "for name in sorted(row) for part", "for name in row for part"),
     ("行の指紋で最後の列を見ない", "for name in sorted(row) for part", "for name in sorted(row)[:-1] for part"),
     ("行の指紋の桁を減らす", ".hexdigest()[:12]", ".hexdigest()[:8]"),
+    ("行の指紋で値の先頭だけを見る", "(row[name] or \"\").encode(\"utf-8\"))", "(row[name] or \"\")[:20].encode(\"utf-8\"))"),
+    ("行の指紋を NUL で区切る", "b\"\".join(len(part).to_bytes(8, \"big\") + part for part in parts)", "b\"\\x00\".join(parts)"),
 ]
 
 
@@ -660,12 +680,13 @@ def row_property_problems(module, seed: int, examples: int = 300) -> list[str]:
     値を別の列へ動かしても変わる・隣り合う列の値の区切りを動かしても変わる。"""
     import random
     rng = random.Random(seed)
-    alphabet = "AB甲乙,/ 0（）\n"
+    alphabet = "AB甲乙,/ 0（）\n\x00"
     columns = ["No", "起票元", "質問", "選択肢", "推奨", "推奨の理由", "回答", "反映先", "状態", "費用への影響"]
     fp = module.row_fingerprint
     problems = []
     for _ in range(examples):
-        row = {c: "".join(rng.choice(alphabet) for _ in range(rng.randrange(0, 6))) for c in columns}
+        # 短い値と、実運用の回答・質問と同じ長さの値を混ぜる（2 パス目の P2-3——値の先頭だけを見る式を殺す）
+        row = {c: "".join(rng.choice(alphabet) for _ in range(rng.choice((rng.randrange(0, 6), rng.randrange(20, 60))))) for c in columns}
         now = fp(row)
         if not re.fullmatch(r"[0-9a-f]{12}", now):
             problems.append(f"seed {seed}: 指紋の形が 12 桁の 16 進でない: {now!r}")
@@ -676,7 +697,8 @@ def row_property_problems(module, seed: int, examples: int = 300) -> list[str]:
             problems.append(f"seed {seed}: 列の並べ方で指紋が変わる: {row!r}")
             break
         column = rng.choice(columns)
-        changed = {**row, column: row[column] + rng.choice(alphabet)}
+        at = rng.randrange(len(row[column]) + 1)
+        changed = {**row, column: row[column][:at] + rng.choice(alphabet) + row[column][at:]}
         if fp(changed) == now:
             problems.append(f"seed {seed}: 列 {column} を変えても同じ指紋: {row!r}")
             break
@@ -691,6 +713,11 @@ def row_property_problems(module, seed: int, examples: int = 300) -> list[str]:
             if fp(moved) == now:
                 problems.append(f"seed {seed}: 列 {left}・{right} の区切りを動かしても同じ指紋: {row!r}")
                 break
+        # 区切りの文字（NUL）と次の列の名前を値に含めて、境目を動かした 2 行（区切りの文字で並べると同じバイト列になる。2 パス目の P2-3）
+        token = "".join(rng.choice(alphabet) for _ in range(rng.randrange(0, 4)))
+        if fp({**row, left: row[left] + "\x00" + right + "\x00" + token}) == fp({**row, right: token + "\x00" + right + "\x00" + row[right]}):
+            problems.append(f"seed {seed}: 列 {left}・{right} の境目を NUL と列の名前ごと動かしても同じ指紋: {row!r}")
+            break
         # 値に次の列の名前を含む行と、その名前を次の列の値に置いた行（名前と値を区切らずに並べると同じバイト列になる）
         if fp({**row, left: row[left] + right, right: ""}) == fp({**row, right: right}):
             problems.append(f"seed {seed}: 列 {left} の値の末尾の {right!r} と、列 {right} の値 {right!r} が同じ指紋: {row!r}")
@@ -710,7 +737,8 @@ def mark_mismatches(source: str, text: str, where: str) -> list[str]:
             problems.append(f"内部の行の印 {form} が {where} に無い")
             continue
         m = re.search(pattern.group(1), form.replace("<No>", "D-S-003").replace("<指紋>", "1a2b3c4d5e6f"))
-        if not m or (m.group(1), m.group(2).strip() if m.group(2) is not None else None) != expected:
+        got = None if not m else (m.group(1), m.group(2).strip()) if m.group(1) is not None else (m.group(3), None)
+        if got != expected:
             problems.append(f"本体の INTERNAL_MARK が {where} の印 {form} から番号と指紋 {expected} を取り出せない")
     return problems
 
@@ -749,7 +777,7 @@ def main() -> int:
         check("指紋つきの印を崩した references で突き合わせが落ちる（陽性対照）",
               reference_mismatches(source, spec_exit.replace("`（内部の行: <No>・指紋 <指紋>）`", "`（内部の行: <No> 指紋 <指紋>）`")) != [])
         check("指紋を取り出さない本体で突き合わせが落ちる（陽性対照）",
-              mark_mismatches(source.replace("(?:\\s*・\\s*指紋([^）]*))?", "(?:\\s*・\\s*指紋[^）]*)?()"), spec_exit, "x") != [])
+              mark_mismatches(source.replace("指紋([^）]*)|", "指紋[^）]*()|"), spec_exit, "x") != [])
         problems = mark_mismatches(source, DOMAIN_CHECKER.read_text(encoding="utf-8"), "agents/domain-checker.md")
         check("domain-checker.md の印が本体の印と同じ形", not problems, "; ".join(problems))
         print("  OK")

@@ -119,7 +119,9 @@ spec-review の手順 6 が、記録の表の実行の行を `抜けた` に書�
 | 指紋の無い印・形の崩れた指紋・違う指紋の印は持ち越さない。今の回の確かめは印の指紋に依らず数える | 写し違えた指紋で確かめていない行を持ち越す／古い印の表で今の回の確かめを数え落とす |
 | 同じ回の段（`1回目`・`2回目`・`狭いパス`）では持ち越さない（`internal` は数える回より前の回だけ、`targets` は記録に在る回だけを前の回と読む） | 段ごとの確かめが減り、#1248 の割れが見えなくなる |
 | `internal`: 数える回にその行の印のある `domain-checker` の行があれば持ち越さない | 今の回に `確かめられない` と返った行を、前の回の確かめのまま満たすと数える |
-| 印の `指紋` の欄が崩れていても（`指紋:`・余計な語）印として読み、欄は厳密に比べる | 崩れた欄の印で今の回の確かめを落とす／崩れた欄で持ち越す |
+| 印の `指紋` の欄が崩れていても（`指紋:`・余計な語）・番号と `指紋` の間の区切りが `、`・`,`・空白・無しでも印として読み、欄は厳密に比べる | 崩れた欄・区切りの印で今の回の確かめを落とす・今の回の `確かめられない` の行に前の回の確かめを持ち越す／崩れた欄で持ち越す |
+| 指紋の無い印は #1155 の読み方のまま（番号は `）` と空白の手前まで・`・` を含んでよい・`）` の前に空白があれば印と読まない） | 指紋を含まない表で、`conditions`・`internal` の出力が旧と食い違う（#1884 の受入基準 6） |
+| `internal`: 数える回の `domain-checker` の行に読めない印（`（内部の行` があるのに番号を取れない）があれば何も持ち越さず、`持ち越さない:` と名指しする | どの行の判定か分からない今の回の確かめ（`確かめられない` を含む）を見落として持ち越す |
 | 前の回の印の行がいまの内部の表に無くても止まらない（求めないだけ） | 移した・消した行の前の回の印で例外になり、判定していない（2）になる |
 | `internal`: 移すと決めた行が内部の表に残れば 1 | 利用者に見える結果が変わる判断が、利用者に見えないまま抜ける |
 | `internal`: 重ね合わせが決まりに反する・版が無いなら 2 | 比べられない版を「確かめる行が無い」と読んで 0 にする |
@@ -197,7 +199,9 @@ NEXT_RUN = "次の回"
 DECIDE = EFFECTIVE[0]  # `判断が要る`——直しても解消済みにはならない
 FIX = "仕様を直す"
 # ---- `references/spec-exit.md` の「指摘の表」の、内部の Q&A 表の行を確かめた印（#1155）の写し
-INTERNAL_MARK = re.compile(r"（内部の行\s*[:：]\s*([^）\s・]+)(?:\s*・\s*指紋([^）]*))?\s*）")  # コロンは全角でもよい（findings-by-feature.py の機能の印と同じ）。指紋は任意（#1884）
+INTERNAL_MARK = re.compile(r"（内部の行\s*[:：]\s*(?:([^）\s・、,，]+)\s*[・、,，]?\s*指紋([^）]*)|([^）\s]+))）")  # コロンは全角でもよい（findings-by-feature.py の機能の印と同じ）。指紋は任意（#1884）
+# 指紋つきの印（1 つ目の形）は番号と `指紋` の間の区切り（`・`・`、`・`,`・空白・無し）を緩く読む。指紋の無い印（2 つ目の形）は #1155 の読み方のまま——
+# 番号は `）` と空白の手前まで（`・` を含んでよい）で、`）` の前に空白があれば印と読まない（指紋を含まない表の出力を旧と同じに保つ。#1884 の 2 パス目）
 # 内部の行の指紋（#1884）: 行の全部の列から作る 16 進の 12 桁（`row_fingerprint`）。印の `指紋` の後ろの欄（前後の空白を外す）がいまの行の指紋と
 # 1 文字も違わないときだけ、前の回の確かめを今の回に持ち越す。欄が崩れていても印は印として読む（今の回の確かめは指紋に依らず数える）
 KEEP = "内部の Q&A 表に記録する"
@@ -321,7 +325,9 @@ def internal_number(c: dict[str, str]) -> str | None:
 def internal_mark(c: dict[str, str]) -> tuple[str, str | None] | None:
     """`指摘` の内部の行の印の (番号, 指紋)。指紋の無い印は (番号, None)。印が無ければ None。"""
     m = INTERNAL_MARK.search(c["指摘"])
-    return (m.group(1), m.group(2).strip() if m.group(2) is not None else None) if m else None
+    if not m:
+        return None
+    return (m.group(1), m.group(2).strip()) if m.group(1) is not None else (m.group(3), None)
 
 
 def row_fingerprint(row: dict[str, str]) -> str:
@@ -407,6 +413,12 @@ def internal(table: Path, docs: Path, run: str | None) -> tuple[int, list[str]]:
     # 今の回に Domain Checker が印を付けた行は今の回の判定に従う——確かめられなかった行に前の回の確かめを持ち越さない（#1884 の 1 パス目の CR1）
     now_marked = {internal_number(c) for _, c in mine if c["判定役"] == DOMAIN_CHECKER}
     carried = {no: v for no, v in carried.items() if no not in now_marked}
+    # 今の回の Domain Checker の行に、読めない印（`（内部の行` があるのに番号を取れない）があれば、どの行の判定かが分からないので何も持ち越さない（#1884 の 2 パス目）
+    unreadable = [number for number, c in mine if c["判定役"] == DOMAIN_CHECKER and "（内部の行" in c["指摘"] and internal_number(c) is None]
+    dropped = [f"持ち越さない: 回 {run} の Domain Checker の行（{'・'.join(f'{n} 行目' for n in unreadable)}）の印 `（内部の行` が読めない——"
+               f"前の回の確かめ {len(carried)} 件（{'・'.join(sorted(carried))}）を持ち越さず、確かめ直す側に倒す"] if unreadable and carried else []
+    if dropped:
+        carried = {}
     judged: dict[str, list[tuple[int, dict[str, str]]]] = {}
     for number, c in mine:
         no = internal_number(c)
@@ -421,7 +433,7 @@ def internal(table: Path, docs: Path, run: str | None) -> tuple[int, list[str]]:
               for no, rows in judged.items() if no in remaining for number, c in rows if c["振り分け"] == MOVE]
     split = split_judgments(judged)  # 名指しするだけで、終了コードには数えない（#1248）
     if lines:
-        return EXIT_UNMET, lines + carry + [f"満たさない: {seen}——確かめていない・移していない行が {len(lines)} 件（条件 5。references/spec-exit.md）"] + split
+        return EXIT_UNMET, lines + carry + dropped + [f"満たさない: {seen}——確かめていない・移していない行が {len(lines)} 件（条件 5。references/spec-exit.md）"] + split
     if not targets:
         return EXIT_OK, [f"満たす: {seen}——確かめる行が無い"] + split
     if kept:
