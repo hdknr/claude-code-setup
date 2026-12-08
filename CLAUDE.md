@@ -149,7 +149,7 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
       `scripts/test-check-feasibility-csv.py`）
     - `scripts/check-review-record.py` - 仕様レビューの**記録の表と指摘の表から、抜ける条件 2・3（と狭いパスの効く重さ）と実行の上限を数え直す**（#1044。`conditions` と `limit`。
       **`internal` は条件 5 のうち、作業中の版で足した・変えた内部の Q&A 表の行（`D-`）を Domain Checker が確かめたか（指摘の表の印 `（内部の行: <No>）`）と、共有へ移すと決めた行が内部の表に残らないかを数える**——#1155。版の差分は `diff-versions.py` を読み込む。
-      **判定役の判定と食い違ったら厳しいほうを取る**——spec-review の手順 1・6 が呼ぶ。`scaffold.py` は記録の表の最後の実行の行が `抜けた` かをここの `last_run` で読み、そうでなければ作らない。**`fingerprint` は `requirements/`・`shared/`（図の書き出しを除く）の入力の指紋を出し、spec-review が `抜けた` の行の列 `入力の指紋` に写し、`scaffold.py` はいまの指紋と違えば作らない——抜けた後の変更を仕様レビューに戻す**（#1707。指紋の無い古い行は警告して作る）。
+      **判定役の判定と食い違ったら厳しいほうを取る**——spec-review の手順 1・6 が呼ぶ。`scaffold.py` は記録の表の最後の実行の行が `抜けた` かをここの `last_run` で読み、そうでなければ作らない。**`fingerprint` は `requirements/`・`shared/`（図の書き出しを除く）の入力の指紋を出し、spec-review が `抜けた` の行の列 `入力の指紋` に写し、`scaffold.py` はいまの指紋と違えば作らない——抜けた後の変更を仕様レビューに戻す**（#1707。指紋の無い古い行は警告して作る）。**`targets` は Domain Checker に渡す内部の行と印（`（内部の行: <No>・指紋 <行の指紋>）`）を出し、同じ版の前の回に同じ指紋で「変わらない」と確かめた行は持ち越して渡さない——`internal` も持ち越した行を満たすに数える。同じ回の段では持ち越さない**（#1884。行の指紋は行の全部の列から作る）。
       指摘の表の列と検査は `check-findings-csv.py` を読み込む——写さない。決まりの原本は `references/spec-exit.md` の「条件 2〜4 と上限を数え直す」、守る／守らないは docstring を正とする。テストは `scripts/test-check-review-record.py`）
     - `scripts/findings-by-feature.py` - 仕様レビューの**指摘の表から、機能ごとの指摘の件数（合計と振り分けの区分ごと）を数える**（#1045。仕事の切り方——範囲の既定の線・scaffold の `--bundle`——を見直す材料）。
       **行を機能に結ぶのは `指摘`・`根拠` の文面の印（`（機能: <名前>）` と機能の id）で、印の無い行は「（機能を決められない）」に数える**。指摘の文面は出さない。
@@ -717,7 +717,7 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
     **一時ディレクトリに screen-spec と本物の spec-loop の写しを並べ、合成の試料（編集できる入力 8 つが保存の入口の入力に無い陽性対照・引けない理由ごとの試料・入れ子・`tab` の親・版の重ね合わせ）で走らせる**。
     既定の出力に試料の名前の目印と画面ID・項目の番号が出ないこと・実行の前後で正本とプラグインが変わらないことと、**本体の定数が `references/input-contract.md` と一致すること**を見る
   - `test-check-review-record.py` - spec-loop の仕様レビューの記録の数え直し（#1044）の回帰テスト（変異テストを含む）。
-    **本体は `plugins/spec-loop/scripts/` にある**。**本体の定数（効く重さ・上限の数える値と数え直しの判断・内部の行の印）が `references/spec-exit.md` と一致することも見る**（印は `agents/domain-checker.md` とも。#1155）
+    **本体は `plugins/spec-loop/scripts/` にある**。**本体の定数（効く重さ・上限の数える値と数え直しの判断・内部の行の印）が `references/spec-exit.md` と一致することも見る**（印は `agents/domain-checker.md` とも。#1155）。**前の回の確かめの持ち越し（#1884）は、試料の印の指紋を本体の `targets` が出したものから取り、持ち越さない形（指紋の無い・違う・崩れた印、変わる・退けた・割れた・確かめられない・後の回で判定し直した行）と行の指紋の性質（標準ライブラリの `random`。seed は出力に出す。式を壊す変異で落ちる陽性対照つき）を見る**
   - `test-findings-by-feature.py` - spec-loop の指摘の機能ごとの数え方（#1045）の回帰テスト（変異テストを含む）。
     **本体は `plugins/spec-loop/scripts/` にある**。試料の表は一時ディレクトリに書き、**出力に指摘の文面が出ないこと**と、
     **本体の docstring の名前の区切りの記号が正規表現と同じこと・`references/spec-exit.md` と `spec-scope.md` が印と数え方を指すこと**も見る

@@ -5,6 +5,7 @@
 usage:
     python3 check-review-record.py conditions <spec-review/v<n>-findings.csv> [--run <回>]
     python3 check-review-record.py internal <spec-review/v<n>-findings.csv> --docs <正本の docs> [--run <回>]
+    python3 check-review-record.py targets <spec-review/v<n>-findings.csv> --docs <正本の docs>
     python3 check-review-record.py limit <spec-review/v<n>.csv> [--limit <N>]
     python3 check-review-record.py fingerprint --docs <正本の docs>
 
@@ -12,7 +13,7 @@ usage:
 指摘の表の列と値・実行の記録の読み方は同梱の `check-findings-csv.py` のもの（読み込んで使う——写さない）。
 `scaffold.py` は記録の表の最後の実行の行をここの `last_run` で、その行の入力の指紋を `run_fingerprint` で読み、いまの指紋をここの `fingerprint` で出す（写さない。#1707）。
 `internal` の版の差分は同梱の `diff-versions.py` の `compare`、重ねた全体は `merge-versions.py` の `merge`、内部の層の番号は `check-qa-csv.py` の
-`is_internal_number` で決める（読み込んで使う——写さない）。**内部の行の印（`（内部の行: <No>）`）は spec-exit.md の「指摘の表」の写しで、
+`is_internal_number` で決める（読み込んで使う——写さない）。**内部の行の印（`（内部の行: <No>・指紋 <指紋>）`・指紋の無い `（内部の行: <No>）`）は spec-exit.md の「指摘の表」の写しで、
 このリポジトリの `scripts/test-check-review-record.py` が突き合わせる。**
 
 ## なぜ在るのか（#1044）
@@ -43,8 +44,11 @@ usage:
 
 - **確かめる行**: その版で足した・変えた内部の層の行（`diff-versions.py` の `Q&A（内部）` の `追加`・`変更`。v1 は全部が追加）。
   **前の版から変わらない行は求めない**——その版の spec-review が確かめている（spec-exit.md の条件 5）。
-- **確かめた行**: その回の `domain-checker` の行で、`確かめたか` が `確かめた`、`指摘` に印 `（内部の行: <No>）` があるもの（どのレビューでもよい）。
-- 確かめる行のうち、確かめた行の無いものが 1 つでもあれば `満たさない`（1）。
+- **確かめた行**: その回の `domain-checker` の行で、`確かめたか` が `確かめた`、`指摘` に印 `（内部の行: <No>）` があるもの（どのレビューでもよい。印の指紋は見ない）。
+- **前の回の確かめを持ち越す行（#1884）**: 実行の記録で数える回より前の回のうち、その行の印のある `domain-checker` の行を持つ最後の回で、その回のその行の印の行が全部
+  `確かめた`・`内部の Q&A 表に記録する`・`補い` で、印の指紋（`・指紋 <16 進の 12 桁>`）がいまの行の指紋（`row_fingerprint`。重ねた全体の行の全部の列から作る）と同じもの。
+  数える回に確かめた行が無くても、確かめた行と同じに数え、`持ち越した: <No> は回 <k> に同じ指紋…` と名指しする。**同じ回の段では持ち越さない**（段ごとの確かめが割れを見せる——#1248）。
+- 確かめる行のうち、確かめた行も持ち越す確かめも無いものが 1 つでもあれば `満たさない`（1）。
 - **確かめた行の振り分けが `共有の Q&A 表に起票する` なのに、その番号が重ねた全体の内部の表に残っていれば `満たさない`（1）**——
   利用者に見える結果が変わると決めた判断を、内部の表に置いたまま抜けない（移し方は `references/qa-csv.md` の「層を移す」）。
 - 確かめる行が 0 件なら 0（その旨を出す）。
@@ -55,6 +59,13 @@ usage:
   割れたのが、書き手が段の間で行を直したからか、判定役の判断のぶれか、照合先の不足（事実を確かめられなかった）かは、表からは分からない。
   数えると、正当な直しの後の判定替えも止める。割れた行をどう扱うか（退けるなら、どの段の判定をどの根拠で退けたかを `結果` に書く）は
   `references/spec-exit.md` の「内部の表の行を確かめる」。
+
+## `targets` — Domain Checker に渡す内部の行と印を出す（#1884）
+
+`internal` と同じ確かめる行（作業中の版で足した・変えた内部の行）を、**これから回す回**について 2 つに分けて標準出力に出す:
+`確かめる: <No> （内部の行: <No>・指紋 <指紋>）`（Domain Checker に渡す行と、返させる印）と、`持ち越す: <No> —— 回 <k> に同じ指紋…`（前の回の確かめを持ち越す行。渡さない）。
+**前の回は実行の記録の全部の実行の行**（これから回す回の実行の行は、まだ記録に無い）。指摘の表が無ければ（その版の最初の回）全部が `確かめる:`。最後の行に件数。
+spec-review の手順 3 が Domain Checker に渡す前に呼ぶ（spec-exit.md の「内部の表の行を確かめる」）。
 
 ## `limit` — 実行の上限を数える
 
@@ -76,9 +87,9 @@ spec-review の手順 6 が、記録の表の実行の行を `抜けた` に書�
 
 | コード | 意味 |
 | --- | --- |
-| 0 | `conditions`: 数える行が 0 件（条件 2・3 と狭いパスの効く重さを満たす）／`internal`: 確かめる行がすべて確かめてあり、移すと決めた行が内部の表に残らない／`limit`: 上限に達していない／`fingerprint`: 指紋を出した |
+| 0 | `conditions`: 数える行が 0 件（条件 2・3 と狭いパスの効く重さを満たす）／`internal`: 確かめる行がすべて確かめてあるか前の回の確かめを持ち越せ、移すと決めた行が内部の表に残らない／`targets`: 対象を出した／`limit`: 上限に達していない／`fingerprint`: 指紋を出した |
 | 1 | `conditions`: 数える行がある（満たさない）／`internal`: 確かめていない行か、移していない行がある（満たさない） |
-| 2 | 判定していない——引数の誤り・ファイルが読めない・指摘の表が `check-findings-csv.py` の検査に通らない・実行の行が無い・`--run` の回が実行の行でない・記録の見出しに要る列が無い・`internal`・`fingerprint`: `--docs` が無い・正本の版が無い／読めない／重ね合わせが決まりに反する・想定外の例外 |
+| 2 | 判定していない——引数の誤り・ファイルが読めない・指摘の表が `check-findings-csv.py` の検査に通らない・実行の行が無い・`--run` の回が実行の行でない・記録の見出しに要る列が無い・`internal`・`targets`・`fingerprint`: `--docs` が無い・正本の版が無い／読めない／重ね合わせが決まりに反する・`targets`: 在る指摘の表が検査に通らない・想定外の例外 |
 | 3 | `limit`: 上限に達した（か、最後の利用者の判断が `止める`）——判定役を起動せずに利用者に訊く |
 
 ## 何を守り、何を守らないか
@@ -102,6 +113,10 @@ spec-review の手順 6 が、記録の表の実行の行を `抜けた` に書�
 | `internal`: その版で足した・変えた内部の行に、その回の Domain Checker の確かめた行が無ければ 1 | 書き手が判定役に渡し忘れた・判定役が見落とした内部の行が、書き手の自己判定のまま抜ける（#1155） |
 | `internal`: `確かめられない` の行・ほかの判定役の行・前の回の行は確かめに数えない | 確かめていない判断を確かめたと読む |
 | `internal`: 前の版から変わらない内部の行は求めない | 前の版で確かめた行を毎回確かめ直させる（H1） |
+| `internal`・`targets`: 同じ版の前の回に同じ指紋で「変わらない」と確かめた行は持ち越す——その行の最後の前の回の印の行が全部 `確かめた`・`内部の Q&A 表に記録する`・`補い` で指紋が同じときだけ | v1 のあいだ・同じ版で回を重ねるたびに、変わらない内部の行を全部確かめ直させる（#1884）／「変わる」・退けた・割れた・確かめられない・後の回で判定し直した行を、前の判定のまま持ち越す |
+| 行の指紋は行の全部の列から作り、どの列の値を変えても・値を別の列へ動かしても変わる（列の名前と値を長さつきで並べる） | 前の回の後に回答・状態・反映先を変えた行を、同じ指紋で持ち越す（#1884） |
+| 指紋の無い印・形の崩れた指紋・違う指紋の印は持ち越さない。今の回の確かめは印の指紋に依らず数える | 写し違えた指紋で確かめていない行を持ち越す／古い印の表で今の回の確かめを数え落とす |
+| 同じ回の段（`1回目`・`2回目`・`狭いパス`）では持ち越さない（`internal` は数える回より前の回だけ、`targets` は記録に在る回だけを前の回と読む） | 段ごとの確かめが減り、#1248 の割れが見えなくなる |
 | `internal`: 移すと決めた行が内部の表に残れば 1 | 利用者に見える結果が変わる判断が、利用者に見えないまま抜ける |
 | `internal`: 重ね合わせが決まりに反する・版が無いなら 2 | 比べられない版を「確かめる行が無い」と読んで 0 にする |
 | `internal`: 同じ回の中で段ごとに判定（重さ）が食い違った行を `割れた:` と名指しする（終了コードは変えない） | 段ごとに逆の判定が出た行が、最後の判定だけで決まって、割れたことが誰にも見えない（#1248） |
@@ -120,7 +135,9 @@ spec-review の手順 6 が、記録の表の実行の行を `抜けた` に書�
 | **2 回目を回す前に止めた回**で、1 回目に直した行がある | 2 回目は指摘なしと読む。その回の記録は `抜けていない` なので、scaffold は止まる |
 | **判定役の書いた重さが正しいか**・行を落とさずに足したか | 判断であり、表の元は会話にしか無い（`check-findings-csv.py` と同じ） |
 | **条件 1・4・5** | 条件 1 は `check-spec-exit.py`、条件 4 の TLC のモデルは `check-formal-rerun.py`、条件 5 は振り分けの表——`internal` が見るのは条件 5 のうち内部の行の確かめだけ |
-| **`internal`: 判定役の判定（変わる／変わらない）が正しいか**・確かめた後に行を書き換えたか | 判断であり、指摘の表は行の中身を残さない（確かめた時点の行と今の行を比べられない） |
+| **`internal`: 判定役の判定（変わる／変わらない）が正しいか** | 判断である。確かめた後に行を書き換えたかは、指紋つきの印なら指紋で見て持ち越さない（#1884）——指紋の無い古い印では見ない（今の回の確かめに数えるだけ） |
+| **`internal`・`targets`: 行の判定がほかの行・仕様・照合先に依っていて、それが前の回の後に変わったか** | 指紋は行そのものだけを見る。照合先や仕様が変わって判定が変わりうるときは、書き手が行を変えて問い直す（指紋が変わり確かめ直す） |
+| **`targets`: Domain Checker が渡した印をそのまま返したか** | 判定役の出力は会話にある。写し違えた指紋は次の回に持ち越されず、確かめ直しの側に倒れる |
 | **`internal`: spec-review を抜けた後に、feasibility・dev-loop が内部の表に足した行** | 抜けた記録は記録の表に残り、scaffold はそれを読むだけ。足した行は次の spec-review の実行で確かめる |
 | **`internal`: 書き手が `重さ` を書き換えた行**（判定役の判定と区別できない。書き換えない決まりは spec-exit.md） | 表は判定役の返した重さと書き手の直した重さを区別して残さない。割れが名指しされない（#1248） |
 | **`internal`: 割れた行の判定のどちらが正しいか**・書き手が `結果` に退けた根拠を書いたか・割れた原因（行を直した・判定役のぶれ・照合先の不足） | 判断であり、表の行は中身も原因も残さない。名指しは書き手に気づかせるだけで、止めない（#1248） |
@@ -176,7 +193,9 @@ NEXT_RUN = "次の回"
 DECIDE = EFFECTIVE[0]  # `判断が要る`——直しても解消済みにはならない
 FIX = "仕様を直す"
 # ---- `references/spec-exit.md` の「指摘の表」の、内部の Q&A 表の行を確かめた印（#1155）の写し
-INTERNAL_MARK = re.compile(r"（内部の行\s*[:：]\s*([^）\s]+)）")  # コロンは全角でもよい（findings-by-feature.py の機能の印と同じ）
+INTERNAL_MARK = re.compile(r"（内部の行\s*[:：]\s*([^）\s・]+)(?:\s*・\s*指紋\s*([^）\s]*))?\s*）")  # コロンは全角でもよい（findings-by-feature.py の機能の印と同じ）。指紋は任意（#1884）
+# 内部の行の指紋（#1884）: 行の全部の列から作る 16 進の 12 桁。印の指紋がこの形でいまの行の指紋と同じときだけ、前の回の確かめを今の回に持ち越す
+ROW_FINGERPRINT = re.compile(r"^[0-9a-f]{12}$")
 KEEP = "内部の Q&A 表に記録する"
 DOMAIN_CHECKER = "domain-checker"
 MOVE = "共有の Q&A 表に起票する"
@@ -268,9 +287,19 @@ def run_cells(table: Path, run: str | None) -> tuple[str | None, list[tuple[int,
         run = runs[-1]["回"]
     elif run not in {r["回"] for r in runs}:
         return None, [], [f"{record}: 回 {run} は実行の行でない。数え直していない"]
+    cells = table_cells(table)
+    return run, [(number, c) for number, c in cells if c["回"] == run], []
+
+
+def table_cells(table: Path) -> list[tuple[int, dict[str, str]]]:
+    """指摘の表の全部の行（行番号つき）。検査は呼び出し元が済ませる。"""
     rows = findings.read_csv(table, "指摘の表")
-    cells = [dict(zip(findings.COLUMNS, (v.strip() for v in r))) for r in rows[1:]]
-    return run, [(number, c) for number, c in enumerate(cells, start=2) if c["回"] == run], []
+    return list(enumerate((dict(zip(findings.COLUMNS, (v.strip() for v in r))) for r in rows[1:]), start=2))
+
+
+def run_order(table: Path) -> list[str]:
+    """実行の記録の実行の行の `回`（記録の順）。"""
+    return [r["回"] for r in read_runs(findings.runs_path(table)) if r["結果"] in findings.RUN_RESULTS]
 
 
 def is_confirmation(c: dict[str, str]) -> bool:
@@ -281,8 +310,50 @@ def is_confirmation(c: dict[str, str]) -> bool:
 
 def internal_number(c: dict[str, str]) -> str | None:
     """`指摘` の内部の行の印が指す番号（無ければ None）。"""
+    mark = internal_mark(c)
+    return mark[0] if mark else None
+
+
+def internal_mark(c: dict[str, str]) -> tuple[str, str | None] | None:
+    """`指摘` の内部の行の印の (番号, 指紋)。指紋の無い印は (番号, None)。印が無ければ None。"""
     m = INTERNAL_MARK.search(c["指摘"])
-    return m.group(1) if m else None
+    return (m.group(1), m.group(2)) if m else None
+
+
+def row_fingerprint(row: dict[str, str]) -> str:
+    """内部の Q&A 表の行（列の名前 → 値）の指紋（#1884）。列の名前の順に、名前と値をそれぞれ 8 バイトの長さを前に付けて並べた sha256 の先頭 12 桁。
+    どの列の値を変えても・値を別の列へ動かしても変わる。式はここに 1 つだけ。"""
+    parts = [part for name in sorted(row) for part in (name.encode("utf-8"), (row[name] or "").encode("utf-8"))]
+    return hashlib.sha256(b"".join(len(part).to_bytes(8, "big") + part for part in parts)).hexdigest()[:12]
+
+
+def mark_text(no: str, row: dict[str, str]) -> str:
+    """Domain Checker に渡し、指摘の表に写す印（指紋つき）。"""
+    return f"（内部の行: {no}・指紋 {row_fingerprint(row)}）"
+
+
+def carried_checks(cells: list[tuple[int, dict[str, str]]], earlier: list[str], rows: dict[str, dict[str, str]]) -> dict[str, tuple[str, str]]:
+    """前の回の確かめを今の回に持ち越せる内部の行 → (その回, 指紋)（#1884）。
+
+    行ごとに、`earlier`（記録の順）のうちその行の印のある `domain-checker` の行を持つ最後の回を見て、その回のその行の印の行が
+    **全部** `確かめた`・`内部の Q&A 表に記録する`・`補い` で、印の指紋がいまの行の指紋と同じときだけ持ち越す。
+    「変わる」・退けた・移した・割れた・重さ `-`・`確かめられない`・指紋の無い・違う指紋の印は持ち越さない（確かめ直しの側に倒れる）。"""
+    last: dict[str, tuple[str, list[tuple[dict[str, str], str | None]]]] = {}
+    for run in earlier:
+        mine: dict[str, list[tuple[dict[str, str], str | None]]] = {}
+        for _, c in cells:
+            mark = internal_mark(c) if c["回"] == run and c["判定役"] == DOMAIN_CHECKER else None
+            if mark:
+                mine.setdefault(mark[0], []).append((c, mark[1]))
+        last.update((no, (run, marks)) for no, marks in mine.items())
+    carried = {}
+    for no, (run, marks) in last.items():
+        if no not in rows:
+            continue
+        now = row_fingerprint(rows[no])
+        if all(c["確かめたか"] == findings.CONFIRMED and c["振り分け"] == KEEP and c["重さ"] == SAME and fp == now for c, fp in marks):
+            carried[no] = (run, now)
+    return carried
 
 
 def conditions(table: Path, run: str | None) -> tuple[int, list[str]]:
@@ -302,36 +373,72 @@ def conditions(table: Path, run: str | None) -> tuple[int, list[str]]:
     return EXIT_UNMET, lines + [f"満たさない: {seen}——効く重さの行が {len(counted)} 件（条件 2・3 か狭いパスの 3 つ目。references/spec-exit.md の「指摘の重さ」）"]
 
 
-def internal(table: Path, docs: Path, run: str | None) -> tuple[int, list[str]]:
-    run, mine, problems = run_cells(table, run)
-    if run is None:
-        return EXIT_UNJUDGED, problems
-    version = int(findings.NAME.match(table.name).group(1))
+def internal_targets(table: Path, docs: Path, what: str) -> tuple[int, list[str], dict[str, dict[str, str]], list[str]]:
+    """(版, 作業中の版で足した・変えた内部の行の番号, 重ねた全体の内部の行, 判定していない理由)。理由があれば版は 0。"""
+    match = findings.NAME.match(table.name)
+    if not match:
+        return 0, [], {}, [f"指摘の表の名前が v<n>-findings.csv でない: {table.name}。{what}"]
+    version = int(match.group(1))
     try:
         problems, diff = diff_versions.compare(docs, version)
         if not problems:
             problems, _, whole, _ = merge_versions.merge(docs, version)
     except merge_versions.Unreadable as e:
-        return EXIT_UNJUDGED, [f"正本の版を読めない: {e}。数え直していない"]
+        return 0, [], {}, [f"正本の版を読めない: {e}。{what}"]
     if problems:
-        return EXIT_UNJUDGED, problems + [f"v{version} の重ね合わせが決まりに反する（{len(problems)} 件）。数え直していない"]
+        return 0, [], {}, problems + [f"v{version} の重ね合わせが決まりに反する（{len(problems)} 件）。{what}"]
     targets = [c.key for c in diff.changes[diff_versions.KIND_QA_INTERNAL] if c.status != diff_versions.REMOVED]
+    return version, targets, diff_versions.qa_layers(whole)[1], []
+
+
+def internal(table: Path, docs: Path, run: str | None) -> tuple[int, list[str]]:
+    run, mine, problems = run_cells(table, run)
+    if run is None:
+        return EXIT_UNJUDGED, problems
+    version, targets, remaining, problems = internal_targets(table, docs, "数え直していない")
+    if problems:
+        return EXIT_UNJUDGED, problems
+    order = run_order(table)
+    carried = carried_checks(table_cells(table), order[:order.index(run)], remaining)
     judged: dict[str, list[tuple[int, dict[str, str]]]] = {}
     for number, c in mine:
         no = internal_number(c)
         if no is not None and c["判定役"] == DOMAIN_CHECKER and c["確かめたか"] == findings.CONFIRMED:
             judged.setdefault(no, []).append((number, c))
-    remaining = diff_versions.qa_layers(whole)[1]
     seen = f"回 {run}・v{version} で足した・変えた内部の行 {len(targets)} 件"
-    lines = [f"{no}: Domain Checker が確かめた行（印 `（内部の行: {no}）`）が回 {run} の指摘の表に無い" for no in targets if no not in judged]
+    kept = [no for no in targets if no not in judged and no in carried]
+    lines = [f"{no}: Domain Checker が確かめた行（印 `（内部の行: {no}）`）が回 {run} の指摘の表に無い" for no in targets if no not in judged and no not in carried]
+    carry = [f"持ち越した: {no} は回 {carried[no][0]} に同じ指紋（{carried[no][1]}）で Domain Checker が確かめた（変わらない）——回 {run} では確かめ直していない（#1884）"
+             for no in kept]
     lines += [f"{table}:{number}: {no} は {MOVE} に振り分けたのに、重ねた全体の内部の表に残る（references/qa-csv.md の「層を移す」）"
               for no, rows in judged.items() if no in remaining for number, c in rows if c["振り分け"] == MOVE]
     split = split_judgments(judged)  # 名指しするだけで、終了コードには数えない（#1248）
     if lines:
-        return EXIT_UNMET, lines + [f"満たさない: {seen}——確かめていない・移していない行が {len(lines)} 件（条件 5。references/spec-exit.md）"] + split
+        return EXIT_UNMET, lines + carry + [f"満たさない: {seen}——確かめていない・移していない行が {len(lines)} 件（条件 5。references/spec-exit.md）"] + split
     if not targets:
         return EXIT_OK, [f"満たす: {seen}——確かめる行が無い"] + split
+    if kept:
+        return EXIT_OK, carry + [f"満たす: {seen}——すべて Domain Checker が確かめた（回 {run} で {len(targets) - len(kept)} 件・前の回の同じ指紋の確かめを持ち越して {len(kept)} 件）"] + split
     return EXIT_OK, [f"満たす: {seen}——すべて Domain Checker が確かめた"] + split
+
+
+def targets_of(table: Path, docs: Path) -> tuple[int, list[str]]:
+    """`targets`: これから回す回で Domain Checker に渡す内部の行と印（指紋つき）、前の回の確かめを持ち越す行（#1884）。"""
+    version, targets, remaining, problems = internal_targets(table, docs, "対象を出していない")
+    if problems:
+        return EXIT_UNJUDGED, problems
+    carried: dict[str, tuple[str, str]] = {}
+    if table.exists():
+        code, problems = findings.check(table)
+        if code:
+            return EXIT_UNJUDGED, problems + [f"指摘の表が check-findings-csv.py の検査に通らない（{len(problems)} 件）。対象を出していない"]
+        record = findings.runs_path(table)
+        carried = carried_checks(table_cells(table), run_order(table) if record.exists() else [], remaining)
+    lines = [f"確かめる: {no} {mark_text(no, remaining[no])}" for no in targets if no not in carried]
+    lines += [f"持ち越す: {no} —— 回 {carried[no][0]} に同じ指紋（{carried[no][1]}）で確かめた（変わらない）。Domain Checker に渡さない" for no in targets if no in carried]
+    kept = sum(1 for no in targets if no in carried)
+    lines.append(f"v{version} で足した・変えた内部の行 {len(targets)} 件——確かめる {len(targets) - kept} 件・持ち越す {kept} 件")
+    return EXIT_OK, lines
 
 
 def split_judgments(judged: dict[str, list[tuple[int, dict[str, str]]]]) -> list[str]:
@@ -391,6 +498,9 @@ def main(argv: list[str]) -> int:
     m = sub.add_parser("limit")
     m.add_argument("record", type=Path, help="spec-review/v<n>.csv")
     m.add_argument("--limit", default=str(LIMIT), help=f"上限の N（既定 {LIMIT}）")
+    t = sub.add_parser("targets")
+    t.add_argument("table", type=Path, help="spec-review/v<n>-findings.csv（無くてもよい——前の回が無い）")
+    t.add_argument("--docs", type=Path, required=True, help="正本の docs ディレクトリ（版 v1・v2…を持つ）")
     f = sub.add_parser("fingerprint")
     f.add_argument("--docs", type=Path, required=True, help="正本の docs ディレクトリ（版 v1・v2…を持つ）")
     try:
@@ -416,6 +526,8 @@ def main(argv: list[str]) -> int:
             code, lines = limit(args.record, int(args.limit))
         elif args.command == "fingerprint":
             code, lines = docs_fingerprint(args.docs)
+        elif args.command == "targets":
+            code, lines = targets_of(args.table, args.docs)
         else:
             parser.print_usage(sys.stderr)
             return EXIT_UNJUDGED
