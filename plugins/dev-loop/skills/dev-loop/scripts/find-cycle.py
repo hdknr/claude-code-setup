@@ -26,7 +26,7 @@ r"""ある Issue の周が既に始まっているかを探し、当たったも
 | # | 探し方 | これが無いと何を見落とすか |
 | --- | --- | --- |
 | 1 | `docs/plans` `.claude/plans` を**再帰**・**パスの部分一致** | `issue-96/plan.md` のように**番号がディレクトリ名の側にある**配置（`-name` では当たらない） |
-| 2 | `git worktree list` を**全件** | **ランダム名で作られた worktree**（番号でも名前でも絞れない） |
+| 2 | `git worktree list` を**全件**（当たりの印 `←` は worktree の名前とブランチだけで決める） | **ランダム名で作られた worktree**（番号でも名前でも絞れない） |
 | 3 | `git branch --all` の**部分一致** | 畳んだあとに残ったブランチ。**`--all` でリモートも見る** |
 | 4 | `git log --all --diff-filter=A --name-only -- '*issue-<n>*'` | **worktree もブランチも無いが、計画ファイルがコミットされている**周 |
 | 5 | `git log --all --grep '#<n>'` | **計画ファイルを gitignore した**周（`Fixes #<n>` の規約に乗る） |
@@ -43,6 +43,12 @@ r"""ある Issue の周が既に始まっているかを探し、当たったも
 - **リポジトリの root を自分で解決する**——相対パスに頼らないので、**どの cwd から
   走らせても同じ結果**になる。
 - **「1 件も当たらなかった」と「探せなかった」を区別する**——後者は非ゼロで終わる。
+- **経路 2 の当たりに、HEAD の SHA を使わない**——SHA はコミットの時刻で変わるので、
+  番号が偶然含まれると、周の無い番号に当たる（#1886。`test-find-cycle.py` が稀に落ちた）。
+- **経路 2 の当たりに、メインの作業ツリーより上のディレクトリの名前を使わない**——
+  worktree の名前は、メインの作業ツリーの中ならそこからの、その親の中ならそこからの相対パスで見る
+  （`../<repo>-issue-<n>` の古い置き場所は当たり続ける）。**メインの作業ツリー自身はブランチだけで見る。**
+  一時ディレクトリの名前のような偶然の文字列で当てない（#1886）。
 
 守らない:
 
@@ -53,9 +59,13 @@ r"""ある Issue の周が既に始まっているかを探し、当たったも
   **番号を含まない名前で作られ、コミットにも `#<n>` が無い周は、経路 2（全件表示）
   でしか見えない。**
 - **当たったものが本当にその Issue のものか**——**部分一致なので、確かめるのは読んだ側。**
+- **メインの作業ツリーとその親の外に置いた worktree の偶然の一致**——どこを名前と見なすか決められないので、
+  絶対パスで照合する（見落とすより、当たりを読んだ側が確かめるほうが安い）。
+  **兄弟の worktree の名前にはリポジトリのディレクトリ名が入る**ので、それが番号を含めば当たる（偶然ではなく毎回同じ）。
 """
 
 import argparse
+import os
 import re
 import subprocess
 import sys
@@ -110,9 +120,70 @@ def find_plans(root, number):
 
 
 def find_worktrees(root):
-    """経路 2: worktree を**全件**。番号でも名前でも絞らない。"""
-    res = run(["git", "worktree", "list"], cwd=root)
-    return res
+    """経路 2: worktree を**全件**。番号でも名前でも絞らない。
+
+    **`--porcelain` で読む**——パス・HEAD・ブランチを欄ごとに取り、当たりを決める欄を選ぶため
+    （人向けの 1 行を丸ごと照合すると、SHA と親ディレクトリの偶然の文字列に当たる。#1886）。
+    """
+    return run(["git", "worktree", "list", "--porcelain"], cwd=root)
+
+
+def worktree_entries(text):
+    """`git worktree list --porcelain` を項目（辞書）の並びにする。**先頭がメインの作業ツリー。**"""
+    entries, cur = [], {}
+    for line in text.splitlines():
+        if not line.strip():
+            if cur:
+                entries.append(cur)
+            cur = {}
+            continue
+        key, _, value = line.partition(" ")
+        cur[key] = value
+    if cur:
+        entries.append(cur)
+    return entries
+
+
+def branch_of(entry):
+    ref = entry.get("branch", "")
+    return ref[len("refs/heads/"):] if ref.startswith("refs/heads/") else ref
+
+
+def worktree_name(entry, main):
+    """当たりを見る worktree の名前。**メインの作業ツリーより上のディレクトリは含めない。**"""
+    path = Path(os.path.realpath(entry.get("worktree", "")))
+    if path == main:
+        return ""
+    for base in (main, main.parent):
+        if path.is_relative_to(base):
+            return str(path.relative_to(base))
+    return str(path)
+
+
+def worktree_hit(entry, number, main):
+    """経路 2 の当たり。**見るのはブランチ名と worktree の名前だけ——SHA は見ない。**"""
+    fields = (branch_of(entry), worktree_name(entry, main))
+    return any(number in f for f in fields)
+
+
+def worktree_line(entry):
+    """人向けの 1 行（`git worktree list` と同じ並び）。"""
+    head = entry.get("HEAD", "")[:8]
+    if "bare" in entry:
+        tail = "(bare)"
+    elif "detached" in entry:
+        tail = "(detached HEAD)"
+    else:
+        tail = f"[{branch_of(entry)}]"
+    return " ".join(x for x in (entry.get("worktree", ""), head, tail) if x)
+
+
+def worktree_hits(entries, number):
+    """当たった項目の人向けの行。**先頭の項目をメインの作業ツリーとして名前を決める。**"""
+    if not entries:
+        return []
+    main = Path(os.path.realpath(entries[0].get("worktree", "")))
+    return [worktree_line(e) for e in entries if worktree_hit(e, number, main)]
 
 
 def find_branches(root, number):
@@ -150,15 +221,19 @@ def report(number, root):
         print(f"      （{rel} は存在しない）")
 
     wt = find_worktrees(root)
-    print("\n[2] worktree（全件。番号でも名前でも絞っていない）")
+    print("\n[2] worktree（全件。番号でも名前でも絞っていない。"
+          "← は worktree の名前かブランチに番号を含むもの——SHA と、メインの作業ツリーより上のディレクトリは見ない）")
     if not wt.ok:
         failures.append(("worktree list", wt.error))
         print(f"      **探せなかった**: {wt.error}")
     else:
-        for line in wt.lines:
-            mark = " ←" if number in line else ""
+        entries = worktree_entries(wt.text)
+        hits = worktree_hits(entries, number)
+        for entry in entries:
+            line = worktree_line(entry)
+            mark = " ←" if line in hits else ""
             print(f"      {line}{mark}")
-        if any(number in l for l in wt.lines):
+        if hits:
             hit_any = True
 
     br = find_branches(root, number)
