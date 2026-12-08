@@ -92,6 +92,8 @@
 - 2 パス目（2026-12-08 再開）: 対象 `1bbf0c72`（成果物は `ac62885f` まで）。4 通の報告がそろった——再開した側の Verifier（sonnet。`/private/tmp/claude-503/s/493835463679/scratchpad/gate-1884-verifier-2-20261208T015200Z.md`）反証 2 件・`/code-review`（`…/gate-1884-code-review-2-20261208T015200Z.md`）指摘 5 件（important 2）。
   割る前のセッションが起こしていた 2 パス目の体の報告も遅れて届いた（`/private/tmp/claude-503/s/422235374516/scratchpad/verifier1884-p2.md` 反証 0 件・nit 1／`…/codereview1884-p2.md` 指摘 6 件（important 1））——遅延票として採否の表に載せる（体数で数えない）
 - 2 パス目の指摘対応の起点（狭いパスの起点）: `1bbf0c7237ae111cb7b2522d8500903cc970d4dd`
+- 2 パス目の指摘対応の終点: `05fafd06`（P2-1・P2-2・P2-3 を直した。`check-all.py` 131 本 失敗 0）
+- 狭いパス: Verifier（sonnet）を `git diff 1bbf0c72 05fafd06` に当てる。報告 `/private/tmp/claude-503/s/493835463679/scratchpad/gate-1884-narrow-1-20261208T022231Z.md`——起動済み（結果は未）
 - 1 パス目の指摘対応の起点: `c8b335ae8ae75a7cd0fe54f65b9b2066a39015c2`（直しは `ac62885f81699c8aa35539afe3f0c7317036370d`）
 - 反証: 1 パス目に 1 件（Verifier R1）。手順 4 への差し戻しなし
 - 交絡を潰した手順: 実験なし
@@ -103,6 +105,8 @@
 周の base: 8d169fbb1932bc81ba0341424f6dfd0fe45757b0
 関門: Verifier 1 c8b335ae8ae75a7cd0fe54f65b9b2066a39015c2 反証=1
 関門: /code-review 1 c8b335ae8ae75a7cd0fe54f65b9b2066a39015c2 指摘=6
+関門: Verifier 2 1bbf0c7237ae111cb7b2522d8500903cc970d4dd 反証=2
+関門: /code-review 2 1bbf0c7237ae111cb7b2522d8500903cc970d4dd 指摘=5
 ```
 
 ### 1 パス目の指摘の採否（直す線: 既定）
