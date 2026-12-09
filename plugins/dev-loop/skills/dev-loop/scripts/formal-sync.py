@@ -3,6 +3,7 @@
 
 usage:
     python3 formal-sync.py touched <周の base の SHA> --spec-loop <dir> [--canon <dir>]
+    python3 formal-sync.py drift --spec-loop <dir> [--canon <dir>]
     python3 formal-sync.py rerun <保存したモデルの対象のディレクトリ> --code-model <dir> --spec-loop <dir> [--canon <dir>] [--intended] [--timeout <秒>]
     python3 formal-sync.py check <計画ファイル> <周の base の SHA> [--spec-loop <dir>] [--canon <dir>]
 
@@ -18,6 +19,20 @@ cwd は周の worktree（実装のリポジトリ）。`--spec-loop` は spec-lo
 （`git diff --name-only --no-renames <base>`——2 点なので未コミットも入る——と未追跡のファイル）に入るモデルを出す。
 **対応は base の時点の記録と今の記録の両方から引く**（正本が同じリポジトリのとき。base の時点にあって今は消えたモデルも数える）——周が対応を付け替える・`未実装` に戻す・2 行を消す・モデルを消すと、再検査を求められずに抜けるため（#1178 の 2 パス目）。対応が `未実装` か行の無いモデルは「対応の無いモデル」として名前だけ出す。
 対応のファイルが今の木に無いモデルは「対応が古い」と出す（触れたモデルには数えない——周が消したファイルは差分に入るので触れたに数える）。
+
+## drift — 対応を確かめたコミットから HEAD までのずれ（#1897）
+
+**周の差分ではなく、正本の全部のモデルを見る**——dev-loop を通らない変更（hotfix・手で直した PR・別のツール）・周が一度も触れない関数で、
+記録の `対応を確かめたコミット` が古いまま `反例なし` が「今のコードの証明」に見え続けるのを拾う。モデルごとに 1 行、次の区分で出す（モデルは `touched` と同じに番号が最大の版の記録）:
+
+- `ずれの候補`——`対応を確かめたコミット` から HEAD までに、`実装の対応` のファイルを変えたコミットがある（`git log <コミット>..HEAD -- <ファイル>`。変えたコミットと変わったファイルを名指す。変えて戻したものも数える）。
+  **確かめたコミットが HEAD の祖先でなければ**（squash でマージした PR の先端など——`references/formal-sync.md` の手順 5）、コミットをたどれないので**中身で比べ**（`git diff <コミット> HEAD -- <ファイル>`）、違えばずれの候補。
+  次の行に `rerun` の呼び方（そのモデルのディレクトリ）を出す——**確かめ方は `rerun` と同じ決まり**（弱めて通さない・結果の 4 区分）。
+- `ずれなし`——変えたコミットが無い（祖先でなければ、中身が同じ）。
+- `確かめていない`——**黙って外さない**: 記録に 2 行が無い（#1178 より前のモデル）・対応が `未実装`（実装が入ったかは対応が無いので決まらない）・確かめたコミットが手元に無い・記録が読めない（ほかのモデルの見直しは続ける）。
+- `対象外`——本体に TLC のモデルが無い（Alloy など。`rerun` も走らせない）。名前は出すが、見直すモデルに数えない。
+
+最後の行は `見直すモデル: N 件（ずれの候補 a・確かめていない b）`。**何も書かない**（記録の 2 行を進めるのは、走らせ直して `反例なし` を得た後の手順——`references/formal-sync.md`）。
 
 ## rerun — 今のコードに当てて走らせ直す
 
@@ -91,12 +106,13 @@ cwd は周の worktree（実装のリポジトリ）。`--spec-loop` は spec-lo
 
 ## 終了コード
 
-| コード | `touched` | `rerun` | `check` |
-| --- | --- | --- | --- |
-| 0 | 引けた（触れたモデルが 0 件でも） | 反例なし | 求めるものが揃っている |
-| 1 | — | 反例あり | 上の 1 のどれか |
-| 2 | 判定できない——引数の誤り・git が失敗した・base が HEAD の祖先でない・`--spec-loop` が無い（モデルがあるとき）・記録が読めない・対応の形が違う・想定外の例外 | 同じ | 同じ |
-| 4 | — | 判定できなかった | — |
+| コード | `touched` | `drift` | `rerun` | `check` |
+| --- | --- | --- | --- | --- |
+| 0 | 引けた（触れたモデルが 0 件でも） | 見直すモデルが無い（全部 `ずれなし` か `対象外`。モデルが無いときも） | 反例なし | 求めるものが揃っている |
+| 1 | — | — | 反例あり | 上の 1 のどれか |
+| 2 | 判定できない——引数の誤り・git が失敗した・base が HEAD の祖先でない・`--spec-loop` が無い（モデルがあるとき）・記録が読めない・対応の形が違う・想定外の例外 | 同じ（記録が読めない・対応の形が違うは、そのモデルを `確かめていない` に出して続ける） | 同じ | 同じ |
+| 3 | — | `ずれの候補` か `確かめていない` がある | — | — |
+| 4 | — | — | 判定できなかった | — |
 
 ## 何を守り、何を守らないか
 
@@ -147,6 +163,14 @@ cwd は周の worktree（実装のリポジトリ）。`--spec-loop` は spec-lo
 | `SPECIFICATION` が公平性の外で直に使う定義（`Init`・`Next`）を書き直させない | `SPECIFICATION Spec` 形の設定で `Next` を対応に挙げて書き直し、弱めて「反例なし」にする |
 | コードフェンスを開いた印と同じ文字・長さ以上の印で閉じる | `~~~` の中の ``` で状態がずれ、例の行を再検査の行と数える |
 | 記録の読み方・TLC の呼び方と判定は spec-loop から読み込む | 写しがずれて片方だけ緑になる |
+| `drift` は対応を確かめたコミットから HEAD までに対応のファイルを変えたコミットがあれば `ずれの候補` にし、3 で終わる（#1897） | dev-loop を通らない変更で対応の関数が変わっても、次の周が触れるまで `反例なし` が今のコードの証明に見え続ける |
+| `drift` は確かめたコミットより前のコミット・対応のほかのファイルの変更を数えない（#1897） | 確かめる前の変更・関係の無いファイルの変更で、全部のモデルがずれの候補になり一覧が役に立たない |
+| `drift` は 2 行の無いモデルを `確かめていない` に出す（#1897） | #1178 より前のモデルを、確かめたことのないまま一覧から黙って外す |
+| `drift` は対応が `未実装` のモデルを `確かめていない` に出す（#1897） | 実装が入った後も `未実装` のままのモデルを、黙って外す |
+| `drift` は確かめたコミットが HEAD の祖先でなければ中身で比べ、違えば `ずれの候補`（#1897） | squash でマージした PR の先端を確かめたコミットに書いたモデルが、たどれないまま全部 `ずれなし` か全部ずれに倒れる |
+| `drift` は確かめたコミットが手元に無ければ `確かめていない`（#1897） | 比べる起点の無いモデルを `ずれなし` と読む |
+| `drift` は記録が読めないモデルを `確かめていない` に出し、ほかのモデルの見直しを続ける（#1897） | 1 つの壊れた記録で、全部のモデルの見直しが判定できないで止まる |
+| `drift` は TLC でないモデルを `対象外` として名前を出し、見直すモデルに数えない（#1897） | 走らせ直せない Alloy のモデルを見直すモデルに数え続ける・黙って外す |
 
 守らない:
 
@@ -173,6 +197,10 @@ cwd は周の worktree（実装のリポジトリ）。`--spec-loop` は spec-lo
 | **足した連言の行の位置**（#1895） | 保存したモデルの定義の行の後ろに足した行の字下げは読まない。字下げで最後の分岐だけに掛かっても、`UNCHANGED <足した変数>` はいつでも満たせ、`Init` の `=` は足した変数の値を 1 つ決めるだけなので、保存したモデルの変数の動き方は変わらない（掛からなかった行為が足した変数を決めなければ TLC が止まる） |
 | **深さを抑える状態制約**（#1895 の 2 パス目の CR2-2） | `CONSTRAINT` に `TLCGet("level")` などで実行の長さを抑えると、段を足して長くなった実行順が切られうる——式の意味は読まないので見分けない。関門が見る |
 | **足した変数の型・値の範囲** | 足した変数に性質は掛からない（`.cfg` は変えない）。途中の状態の値が実装に合っているかは、行為の書き直しと同じく関門が見る |
+| **`drift` の未コミット・未追跡の変更**（#1897） | HEAD までのコミットだけを見る——周の中の未コミットの変更は `touched` が見る |
+| **`drift` の対応に挙げていないファイルの変更・変えたコミットが性質を破るか**（#1897） | 一覧は候補で、性質を破るかは `rerun` が見る。対応が網羅しているかは決まらない（`touched` と同じ） |
+| **`drift` で `未実装` のまま実装が入ったか**（#1897） | 対応が無いので、どのファイルに入ったかを決められない——`未実装` のモデルは全部 `確かめていない` に出す |
+| **`drift` で祖先でない確かめたコミットから、変えて戻した変更**（#1897） | 中身で比べるので見えない（祖先なら、変えて戻したコミットも数える） |
 | **字下げした定義・`LET` の中の定義** | 行頭から始まる行だけを定義の始まりと読む。字下げした定義は、それを含む定義の本文として比べる（行為のほかなら違いになる） |
 
 標準ライブラリだけを使う（`git` が要る）。
@@ -194,6 +222,12 @@ CODE_BUG = "反例あり（コードの不具合）"
 MODEL_DRIFT = "反例あり（モデルのずれ）"
 UNKNOWN = "判定できなかった"
 RESULTS = (NO_COUNTEREXAMPLE, CODE_BUG, MODEL_DRIFT, UNKNOWN)
+# drift の区分（#1897）
+DRIFT = "ずれの候補"
+ALIGNED = "ずれなし"
+UNVERIFIED = "確かめていない"
+NOT_TLC = "対象外"
+UNIMPLEMENTED = "未実装"
 WRITEBACK_KEY = "正本に起票する行:"
 SYNC_ITEMS = ("実装の対応", "対応を確かめたコミット")
 COMPARED_ITEMS = ("モデルのファイル", "陽性対照のファイル", "実装の対応")
@@ -992,11 +1026,75 @@ def check(plan: Path, base: str, spec_loop: Path | None, canon: Path | None) -> 
     return 0, lines
 
 
+def is_tlc(module, found: dict[str, str]) -> bool:
+    """本体に TLC のモデル（同じ名前の .tla と .cfg。陽性対照の一覧にもある名前は除く）があるか——spec-loop の `rerun` と同じ読み方。"""
+    models = module.baseline.FILE.findall(found.get(module.MODEL_ITEM, ""))
+    controls = module.entries(module.baseline.FILE.findall(found.get(module.CONTROL_ITEM, "")))
+    return any(n not in controls for n in module.entries(models))
+
+
+def since(commit: str, files: list[str]) -> tuple[str, str]:
+    """(区分, 説明)。対応を確かめたコミットから HEAD までに、対応のファイルを変えたか（#1897）。"""
+    if subprocess.run(["git", "cat-file", "-e", f"{commit}^{{commit}}"], capture_output=True).returncode != 0:
+        return UNVERIFIED, f"対応を確かめたコミット {commit} が手元のリポジトリに無い（取っていない・別のリポジトリ・消えた）——比べる起点が無い"
+    full = git("rev-parse", f"{commit}^{{commit}}").strip()
+    specs = [f":(top,literal){f}" for f in files]
+    differ = [n for n in git("diff", "--name-only", "--no-renames", "-z", full, "HEAD", "--", *specs).split("\0") if n]
+    if subprocess.run(["git", "merge-base", "--is-ancestor", full, "HEAD"], capture_output=True).returncode != 0:
+        # squash でマージすると、確かめたコミット（PR の先端）は既定ブランチの祖先にならない——中身で比べる（references/formal-sync.md の手順 5）
+        if differ:
+            return DRIFT, f"対応を確かめたコミット {commit} は HEAD の祖先でない（squash で入ったなど）——中身で比べて、対応のファイルが違う: {', '.join(differ)}"
+        return ALIGNED, f"対応を確かめたコミット {commit} は HEAD の祖先でない——中身で比べて、対応のファイル（{', '.join(files)}）は同じ"
+    commits = [c for c in git("log", "--no-renames", "--format=%h %s", f"{full}..HEAD", "--", *specs).splitlines() if c.strip()]
+    if commits:
+        same = "" if differ else "（中身は同じ——変えて戻した）"
+        return DRIFT, (f"対応を確かめたコミット {commit} から HEAD までに、対応のファイルを変えたコミットが {len(commits)} 件{same}: " + "・".join(commits)
+                       + (f"（変わったファイル: {', '.join(differ)}）" if differ else ""))
+    return ALIGNED, f"対応を確かめたコミット {commit} から HEAD までに、対応のファイル（{', '.join(files)}）を変えたコミットは無い"
+
+
+def drift(spec_loop: Path | None, canon: Path | None) -> tuple[int, list[str]]:
+    """正本の全部のモデルについて、対応を確かめたコミットから HEAD までのずれを一覧にする（#1897）。周の差分は見ない。"""
+    root = repo_root()
+    models = find_models(canon or root)
+    if not models:
+        return 0, [f"形式検査のモデルが無い（{(canon or root) / canon_dir(canon or root)}/v<n>/spec/formal/<対象>/README.md）——見直すものは無い"]
+    module = load_spec_loop(spec_loop)
+    lines: list[str] = []
+    counts = {DRIFT: 0, UNVERIFIED: 0}
+    for name, directory in models.items():
+        try:
+            found = records(module, directory)
+            entries = mapping(module, directory, found)
+        except Unjudged as e:  # 1 つの記録が読めなくても、ほかのモデルの見直しを止めない——黙って外さず確かめていないに出す
+            kind, detail = UNVERIFIED, f"記録が読めない（{e}）"
+        else:
+            if not is_tlc(module, found):
+                lines.append(f"{NOT_TLC}: {name}——本体に TLC のモデル（同じ名前の .tla と .cfg）が無い。実装に当てない（{directory}）")
+                continue
+            commit = found.get(SYNC_ITEMS[1])
+            if found.get(SYNC_ITEMS[0]) is None or commit is None:
+                kind, detail = UNVERIFIED, f"記録に「{SYNC_ITEMS[0]}」「{SYNC_ITEMS[1]}」の行が無い（#1178 より前のモデル）——実装を読んで対応を書き、走らせ直す"
+            elif not entries or commit == UNIMPLEMENTED:
+                kind, detail = UNVERIFIED, f"対応が「{UNIMPLEMENTED}」のまま——実装が入ったかは決まらない。入っていれば対応を書き、走らせ直す"
+            else:
+                kind, detail = since(commit, sorted({path for _, path, _ in entries}))
+        if kind in counts:
+            counts[kind] += 1
+        lines.append(f"{kind}: {name}——{detail}（{directory}）")
+        if kind == DRIFT:
+            lines.append(f"  走らせ直す: python3 {Path(__file__).resolve()} rerun {directory} --code-model <書いたコードのモデル> --spec-loop <spec-loop>")
+    total = sum(counts.values())
+    lines.append(f"見直すモデル: {total} 件（{DRIFT} {counts[DRIFT]}・{UNVERIFIED} {counts[UNVERIFIED]}）")
+    return (3 if total else 0), lines
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description="形式検査のモデルと実装を揃えておく（#1178）")
     sub = parser.add_subparsers(dest="command")
     t = sub.add_parser("touched")
     t.add_argument("base")
+    d = sub.add_parser("drift")
     r = sub.add_parser("rerun")
     r.add_argument("target", type=Path)
     r.add_argument("--code-model", type=Path, required=True)
@@ -1005,7 +1103,7 @@ def main(argv: list[str]) -> int:
     c = sub.add_parser("check")
     c.add_argument("plan", type=Path)
     c.add_argument("base")
-    for p in (t, r, c):
+    for p in (t, d, r, c):
         p.add_argument("--spec-loop", type=Path)
         p.add_argument("--canon", type=Path)
     try:
@@ -1018,6 +1116,8 @@ def main(argv: list[str]) -> int:
             code, lines = 0, notes + [f"触れたモデル: {name}（{', '.join(files)}）——{directory}" for name, directory, files in hits]
             if not hits:
                 lines.append("触れたモデルは無い")
+        elif args.command == "drift":
+            code, lines = drift(args.spec_loop, args.canon)
         elif args.command == "rerun":
             if not args.timeout.isdigit() or int(args.timeout) < 1:
                 raise Unjudged(f"--timeout は 1 以上の整数: {args.timeout!r}")
