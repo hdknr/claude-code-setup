@@ -37,7 +37,7 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
       （#1001。周が PR の前に素の 1 行で呼ぶ——どのリポジトリでも。正本が無ければ何も求めずに 0。**正本のディレクトリの名前（spec-loop の `merge-versions.py` の `canon_dir`）の写しを持ち、`formal-sync.py` もそれを読む**——#1620。
       申告の値・変える周が残すもの・正本が別リポジトリのとき・Red テストが赤になったときの扱いは `references/spec-writeback.md`、守る／守らないは docstring を正とする。テストは `scripts/test-check-spec-writeback.py`）
     - `skills/dev-loop/scripts/formal-sync.py` - **spec-loop の形式検査のモデルの記録の `実装の対応` のファイルに周が触れたら、モデルを今のコードに当てて走らせ直し、PR の前に計画の再検査の行を見る**
-      （#1178。`touched`・`rerun`・`check`。`rerun` は周が書いたコードのモデル（対応の行為の定義だけを書き直した写し）と保存したモデルを TLC で走らせ、反例を既定でコードの不具合にし、対応の行為のほかを変えた写しは判定できなかったにする。
+      （#1178。`touched`・`rerun`・`check`。`rerun` は周が書いたコードのモデル（対応の行為の定義だけを書き直した写し）と保存したモデルを TLC で走らせ、反例を既定でコードの不具合にし、対応の行為のほかを変えた写しは判定できなかったにする——**書き直した行為が到達できる状態で 1 回も起きない（TLC の `-coverage` で 0。ガードが常に偽。選択肢の行為は分岐の見出しを、名前つきの行為の選択肢は内側の行為を足し、どちらも無ければ行為を連言に持つ分岐の見出しで数える。保存したモデルでも 0 回なら別の説明）・回数を読めない写しも判定できなかったにする**（#1896）。
       **記録の読み方・TLC の呼び方と判定は `--spec-loop` で渡した spec-loop の `check-formal-rerun.py` を読み込む——写さない**。周が PR の前に素の 1 行で `check` を呼ぶ——モデルが無ければ何も求めずに 0。
       手順と結果ごとの扱いは `references/formal-sync.md`、守る／守らないは docstring を正とする。テストは `scripts/test-formal-sync.py`）
     - `skills/dev-loop/scripts/artifact-reads.py` - **spec-loop から来た周が計画ファイルに書いた「読んだ成果物」の行を集め、成果物ごとに読んだ周の数と、その周の起票・関門の指摘を並べる**
@@ -501,7 +501,7 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
     **申告漏れの陽性対照は spec-loop の本物の `scaffold.py` と `green-list.py` で作った緑のケースの一覧で取る**。Q&A 表の列の写しを `check-qa-csv.py` と突き合わせる
   - `test-formal-sync.py` - **形式検査のモデルと実装を揃えておく段**の回帰テスト（#1178。変異テストを含む）。
     **本体は `plugins/dev-loop/skills/dev-loop/scripts/formal-sync.py`**（`test-find-cycle.py` と同じ形）。一時の git リポジトリに当て、spec-loop の `scripts/` は本物を写して `--spec-loop` で渡し、**TLC は偽物**（`FAKE:VIOLATE` を先に読む）。
-    **行為を書き直して反例を出すコードのモデルが `反例あり（コードの不具合）` になり `check` が PR を止めること**（陽性対照）と、性質・設定・陽性対照を変えた写しが `判定できなかった` になることを見る
+    **行為を書き直して反例を出すコードのモデルが `反例あり（コードの不具合）` になり `check` が PR を止めること**（陽性対照）と、性質・設定・陽性対照を変えた写しが `判定できなかった` になることを見る。**ガードが常に偽の行為に書き直したコードのモデルが `反例なし` にならないこと**（#1896 の陽性対照。偽の TLC が `-coverage` の回数の塊を出す）も見る
   - `test-artifact-reads.py` - **読んだ成果物の集計**の回帰テスト（#1157。変異テストを含む）。
     **本体は `plugins/dev-loop/skills/dev-loop/scripts/artifact-reads.py`**（`test-find-cycle.py` と同じ形）。試料の計画ファイルは一時ディレクトリに書き、
     **走らせた前後で試料が変わらないこと**と、**`references/spec-gap.md` の例の行が本体の正規表現に当たること**（陽性対照つき）も見る
