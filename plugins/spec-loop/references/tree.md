@@ -739,7 +739,7 @@ spec/formal/<対象>/
     - **形は `scripts/formal-baseline.py check` が見る**——2 行がそろうこと・`未実装` の食い違い・対応の形・本体のモデルが定義しない行為・SHA の形。ファイルと関数が在るか・コミットが在るかは
       実装のリポジトリで dev-loop の `formal-sync.py` が読む（正本と実装のリポジトリが別のことがある）。
     - **dev-loop の周は、周が触れた対応のファイルしか見ない**——周を通らない変更・周が触れない関数で `対応を確かめたコミット` が古いまま残るモデルは、
-      dev-loop の `formal-sync.py drift` が正本の全部のモデルについて、確かめたコミットから HEAD までに対応のファイルを変えたコミットを一覧にする（2 行の無い・`未実装` のモデルも「確かめていない」に出す。#1897。
+      dev-loop の `formal-sync.py drift` が正本の全部のモデルについて、確かめたコミットから HEAD までに対応のファイルを変えたコミットを一覧にする（比べる起点の無いモデルも「確かめていない」に出す——区分は dev-loop の `formal-sync.py` の docstring を正とする。#1897。
       見直し方は dev-loop の `references/formal-sync.md` の「対応を確かめたコミットからのずれを見直す」を正とする）。
     - **TLC でない対象（Alloy など）は行為の定義を照らさない**（形だけを見る）——dev-loop の再検査も TLC の対象だけを走らせる。
 - **決定表・計算ルールの対象は、モデルではなく scaffold の `tables` の経路で実装に当たる**（#1898）——中間表現の機能の `tables` に決定表を書くと、scaffold が Formal Checker の総当たりと同じ分け方（原本は `scripts/decision-table.py`）で全組み合わせの Red テストを作る（`spec-ir.md` の「決定表のケース」）。

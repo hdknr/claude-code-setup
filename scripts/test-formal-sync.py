@@ -38,6 +38,7 @@ spec-loop の `check-formal-rerun.py`・`formal-baseline.py`・`check-tlc.py` �
    （同じ中身を別のコミットで入れたら `ずれなし`、違えばずれの候補）。TLC でないモデルは `対象外`（0）。モデルが無ければ `--spec-loop` 無しで 0。
    1 パス目の指摘: SHA でない（`HEAD`）・片方だけの対応の行と、どちらの時点にも無い対応のファイルは `確かめていない`、横の枝で変えて戻してマージしたのはずれの候補、
    正本を別のディレクトリに置いて `--canon` を渡すと、出した走らせ直しの行を（`shlex` で読み、コードのモデルの置き場所だけ埋めて）そのまま走らせて `反例なし` になる。
+   2 パス目の指摘: `--no-ff` のマージは数えない（1 件）・対応の形が崩れた TLC でないモデルは `対象外`・HEAD が確かめたコミットより古い・値が空のコミットは `確かめていない`。
 5. **リポジトリの外で単体で動く**——本体と spec-loop の `scripts/` を一時ディレクトリに写し、`python3 -I` で走らせる。
 
 **このテストは実環境を触らない。** 試料はすべて一時ディレクトリの git リポジトリで、`HOME`・`GIT_CONFIG_GLOBAL` を差し替える。
@@ -583,6 +584,18 @@ CASES: dict[str, dict] = {
     "drift: 別のディレクトリの正本で rerun まで通す": {"after": [CONFIRM_AT_BASE, ("commit", "app/counter.py", "def inc(x):\n    return x + 9\n")], "canon": True,
                                         "args": DRIFT_ARGS + ["--canon", "{CANON}"], "then_rerun": True, "code": 0,
                                         "word": "形式検査の再検査: counter 反例なし", "also": ["[drift=3]", " --canon "]},
+    # 2 パス目の指摘（#1897）
+    "drift: 横の枝の変更を --no-ff でマージしても 1 件": {"after": [CONFIRM_AT_BASE, ("git", "", "checkout -q -b f2"), ("commit", "app/counter.py", "def inc(x):\n    return x + 9\n"), ("git", "", "checkout -q main"),
+                                                 ("commit", "app/other.py", "X = 2\n"), ("git", "", "merge -q --no-ff f2 -m merge")],
+                                       "args": DRIFT_ARGS, "code": 3, "word": "対応のファイルを変えたコミットが 1 件: "},
+    "drift: 対応の形が崩れた TLC でないモデル": {"setup": {**{f"{DIR1}/{k}": None for k in model_files()},
+                                                 f"{DIR_ROLES}/README.md": readme("`Inc` → app/x.py", controls="`Broken.als`", models="`Roles.als`"),
+                                                 f"{DIR_ROLES}/Roles.als": "sig User {}\n", f"{DIR_ROLES}/Broken.als": "sig User {}\n"},
+                                       "args": DRIFT_ARGS, "code": 0, "word": "対象外: roles——", "also": ["見直すモデル: 0 件"]},
+    "drift: HEAD が確かめたコミットより古い": {"after": [("dirty", f"{DIR1}/README.md", readme(SIDE_MAPPING).replace("abc1234", "{OTHER}"))],
+                                    "args": DRIFT_ARGS, "code": 3, "word": "確かめていない: counter——HEAD が対応を確かめたコミット"},
+    "drift: 確かめたコミットの値が空": {"after": [("commit", f"{DIR1}/README.md", readme().replace("| 対応を確かめたコミット | abc1234 |", "| 対応を確かめたコミット |  |"))],
+                                "args": DRIFT_ARGS, "code": 3, "word": "確かめていない: counter——記録の「実装の対応」か「対応を確かめたコミット」の値が空"},
     "drift: モデルが無い": {"setup": {f"{DIR1}/{k}": None for k in model_files()}, "args": ["drift"], "code": 0, "word": "見直すものは無い"},
     "drift: spec-loop が無い": {"args": ["drift"], "code": 2, "word": "--spec-loop"},
 }
@@ -602,11 +615,16 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
      "drift: 祖先でない確かめたコミットで中身が違う"),
     ("drift: 手元に無いコミットをずれなしと読む", 'return UNVERIFIED, f"対応を確かめたコミット {commit} が手元', 'return ALIGNED, f"対応を確かめたコミット {commit} が手元', "drift: 確かめたコミットが手元に無い"),
     ("drift: 記録が読めないと止める", "        except Unjudged as e:  # 1 つの記録", "        except KeyError as e:  # 1 つの記録", "drift: 記録が読めないモデルがあっても続ける"),
-    ("drift: TLC でないモデルも見直すに数える", "            if not module.tlc_bodies(found)[0]:\n", "            if False:\n", "drift: TLC でないモデル"),
+    ("drift: TLC でないモデルも見直すに数える", "            if not module.tlc_bodies(found)[0]:  #", "            if False:  #", "drift: TLC でないモデル"),
     ("drift: SHA でないコミットを起点にする", '            if problems:\n                kind, detail = UNVERIFIED, f"記録の対応の形が違う', '            if False:\n                kind, detail = UNVERIFIED, f"記録の対応の形が違う',
      "drift: SHA でない確かめたコミット"),
     ("drift: 横の枝をたどらない", '"--full-history", ', '', "drift: 横の枝で変えて戻してマージした"),
     ("drift: どちらの時点にも無いファイルをずれなし", "    if not commits and absent:\n", "    if False:\n", "drift: 対応のファイルがどちらの時点にも無い"),
+    ("drift: マージのコミットも数える", '"--no-merges", ', '', "drift: 横の枝の変更を --no-ff でマージしても 1 件"),
+    ("drift: TLC でないモデルの対応の行を先に読む", "            if not module.tlc_bodies(found)[0]:  # 対応の行を読む前に",
+     "            entries = mapping(module, directory, found)\n            if not module.tlc_bodies(found)[0]:  # 対応の行を読む前に", "drift: 対応の形が崩れた TLC でないモデル"),
+    ("drift: HEAD が古くてもずれと呼ぶ", '    if full != git("rev-parse", "HEAD").strip() and', '    if False and', "drift: HEAD が確かめたコミットより古い"),
+    ("drift: 空の値をコミットとして引く", "            elif not found.get(SYNC_ITEMS[0]) or not commit:\n", "            elif False:\n", "drift: 確かめたコミットの値が空"),
     ("drift: 走らせ直しの行に正本を書かない", 'extra = f" --canon {shlex.quote(str(canon))}" if canon else ""', 'extra = ""', "drift: 別のディレクトリの正本で rerun まで通す"),
     ("未追跡を数えない", '    names += git("ls-files", "--others", "--exclude-standard", "-z").split("\\0")\n', "", "touched: 未追跡で触れる"),
     ("3 点の差分にする", 'names = git("diff", "--name-only", "--no-renames", "-z", base).split("\\0")',
