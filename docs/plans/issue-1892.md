@@ -76,7 +76,7 @@ v1.8.0 で増えたが直さないもの: 違反の回に作業ディレクト�
 | 7 | v1.8.0 が書く `states/`・`TTrace` が正本に残らない | (b)(c) | e2e の後に正本の試料に `states`・`TTrace`・`.dot` が 0 件 |
 | 8 | `-workers` の後ろの値が使われ、`-workers 1 -fp 0` の反例が回ごとに揺れない（v1.8.0） | (b)(c)(f) | 実験: 4 つの並べ方のワーカーの数・不変条件と時相の性質の反例を 3 回ずつ（時刻の行を除いて同じ） |
 | 9 | 文書が v1.8.0 でも確かめたことと変わった形を言い、Formal Checker が警告の無いことを刈っていない根拠にしない | (f) | 差分を読む |
-| 10 | 版の 3 種類（marketplace・plugin.json・spec-loop の全 SKILL.md の 2 行）が 0.159.1 で揃う（main の 0.159.0 を取り込んで上げ直した） | — | `check-plugin-versions.py`・`check-all.py` |
+| 10 | 版の 3 種類（marketplace・plugin.json・spec-loop の全 SKILL.md の 2 行）が 0.160.1 で揃う（main の 0.159.0・0.160.0 を取り込んで上げ直した） | — | `check-plugin-versions.py`・`check-all.py` |
 
 プロパティテスト: なし（入力は TLC が出す決まった形の行と `.cfg` の宣言で、空間が広くない。`.cfg` のコメントの読み方は境界（行末のコメント・`(* *)`・複数形・数字の続く名前）を例で押さえる）
 
