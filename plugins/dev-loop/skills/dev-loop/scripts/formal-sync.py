@@ -43,14 +43,15 @@ cwd は周の worktree（実装のリポジトリ）。`--spec-loop` は spec-lo
 足してよいのは次の 3 つの形だけで、ほかは上のとおり違い（`判定できなかった`）:
 
 - **宣言の行**——定義の外の行に、保存したモデルの一覧のどのファイル（`.tla` は注釈を除いて）にも出ない名前だけを宣言する 1 行の `VARIABLE`・`VARIABLES` を足す。保存したモデルの宣言の行を書き換えない。
-- **Init の初めの値**——`INIT` が名指す定義（`SPECIFICATION` 形では、`Spec` の本文の最初の `[]` より前に書いた定義）の後ろの行に `/\\ <足した変数> = <式>`。
-  式はプライムも足した変数も使わない。**足した変数ごとにちょうど 1 回**（決めない・2 回決めるのは違い——2 つの値で初期状態を空にする形を通さない）。
+- **Init の初めの値**——`INIT` が名指す定義（`SPECIFICATION` 形では、`Spec` の本文の最初の `[]` より前に公平性の外で書いた定義。その定義が `[]` を持てば入れ子の `Spec` としてたどる。性質・制約としても名指す定義は除く）の後ろの行に `/\\ <足した変数> = <式>`。
+  式はプライムも足した変数も論理の結合子（`/\\`・`\\/`・`=>` など——`=` より結合が弱く、`/\\ seen = {} /\\ owners = {}` はほかの変数の条件を足す連言になる）も使わない。**足した変数ごとにちょうど 1 回**（決めない・2 回決めるのは違い——2 つの値で初期状態を空にする形を通さない）。
 - **`UNCHANGED`**——ほかの定義の後ろの行に `/\\ UNCHANGED <足した変数>`（`<<…>>` も。名前は全部足した変数）。対応の行為を（たどって）使う定義（`Next` など）には足せない——
   足した変数を変えないのは、足した変数を使わない行為（書き直していない `Release` など）の側に書く。
 
 **足した変数は、性質と `Init` の判定に効かない**——機械で確かめるのは次の 3 つ: (1) 性質・`CONSTRAINT` などが（たどって）使う定義と、`Init` が使う補助の定義には 1 行も足せない（保存したモデルと同じ本文なので、足した変数の名前は出ない）、
 (2) `Init` に足すのは足した変数ごとに 1 つの `=` だけ（保存したモデルの変数の初めの値の選び方は変わらない）、(3) ほかの定義に足すのは `UNCHANGED <足した変数>` だけ（いつでも満たせるので、保存したモデルの変数の動き方を狭めない）。
 足した変数を書き直していない行為が変えないと書かなければ、TLC は `not completely specified` で止まる（本物の TLC 2.19 で確かめた——`判定できなかった`）。
+**本体の設定が `VIEW` を名指すなら、変数を足した写しは `判定できなかった`**——足した変数は `VIEW` の外なので、TLC は足した変数だけが違う状態を 1 つにまとめ、段の間の状態を探さない（設定は変えられない）。
 
 **渡す保存したモデルは、正本の対象の記録（番号が最大の版）そのもの**——別の版・写しを渡すと 2。
 
@@ -111,6 +112,9 @@ cwd は周の worktree（実装のリポジトリ）。`--spec-loop` は spec-lo
 | 性質・制約などが使う定義と、`Init` が使う補助の定義には何も足せない（#1895） | 性質に `/\\ pend = 0` を足して狭め、足した変数で「反例なし」にする |
 | `Init` に足すのは足した変数の `= <式>` だけで、足した変数ごとにちょうど 1 回（#1895） | `Init` に保存したモデルの変数の条件を足す・足した変数の値を 2 つ決めて初期状態を空にする・決めずに走らせる |
 | 初めの値の式はプライムも足した変数も使わない（#1895） | 足した変数どうしで初めの値を縛り合い、初期状態を狭める |
+| 性質・制約として名指した定義は、Spec が `[]` より前に書いても Init と読まない（#1895 の 1 パス目の CR1-2） | `Spec == Init /\\ Bound /\\ [][Next]_v`・`CONSTRAINT Bound` の `Bound` に初めの値を書き、状態制約で段の間の状態を切り捨てる |
+| 変数を足した写しは、設定が `VIEW` を名指せば `判定できなかった`（#1895 の 1 パス目の CR1-3） | `VIEW` の外の足した変数の違いを TLC がまとめ、段の間の割り込みを探さずに「反例なし」にする |
+| 初めの値の式は論理の結合子を使わない（#1895 の 1 パス目の V1-1） | `/\\ seen = {} /\\ owners = {}` の同じ行で保存したモデルの変数の条件を足し、Init を狭めて不具合の反例を隠す |
 | ほかの定義に足すのは `UNCHANGED <足した変数>` だけ（#1895） | 書き直していない行為に足した変数のガード（`/\\ pend = 0`）や保存したモデルの変数の `UNCHANGED` を足し、その行為を起きなくする |
 | 対応の行為を（たどって）使う定義には `UNCHANGED` も足せない（#1895） | `Next` に `UNCHANGED pend` を足して、書き直した行為の途中の段を起きなくする |
 | 足してよい形は、足した変数があるときだけ（#1895） | 変数を足さずに、書き直していない行為の後ろに `UNCHANGED x` を足して起きなくする |
@@ -207,6 +211,8 @@ CALLED = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)(?:\s*\([^()]*\))?$")  # 名前�
 ADDED_DECLARATION = re.compile(r"VARIABLES?\s+([A-Za-z_][A-Za-z0-9_]*(?:\s*,\s*[A-Za-z_][A-Za-z0-9_]*)*)")
 ADDED_UNCHANGED = re.compile(r"/\\\s*UNCHANGED\s+(?:([A-Za-z_][A-Za-z0-9_]*)|<<\s*([A-Za-z_][A-Za-z0-9_]*(?:\s*,\s*[A-Za-z_][A-Za-z0-9_]*)*)\s*>>)")
 ADDED_INITIAL = re.compile(r"/\\\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.+)")
+# 初めの値の式に書けない論理の結合子——`=` より結合が弱いので、`/\ seen = {} /\ owners = {}` は保存したモデルの変数の条件を足す連言になる（#1895 の 1 パス目の V1-1）
+CONNECTIVE = re.compile(r"/\\|\\/|\\land\b|\\lor\b|=>|<=>|\\equiv\b|~>")
 CFG_KEYWORDS = {"INIT", "NEXT", "SPECIFICATION", "INVARIANT", "INVARIANTS", "PROPERTY", "PROPERTIES", "CONSTANT", "CONSTANTS",
                 "CONSTRAINT", "CONSTRAINTS", "ACTION_CONSTRAINT", "ACTION_CONSTRAINTS", "SYMMETRY", "VIEW", "CHECK_DEADLOCK",
                 "POSTCONDITION", "ALIAS", "TRUE", "FALSE"}
@@ -412,7 +418,7 @@ def weakened(module, saved: Path, code: Path, saved_records: dict[str, str]) -> 
     actions = {action for action, _, _ in mapping(module, saved, saved_records)}
     controls = module.baseline.FILE.findall(saved_records.get("陽性対照のファイル", ""))
     models = module.baseline.FILE.findall(saved_records.get("モデルのファイル", ""))
-    roots, steps, specs, inits = cfg_names(module, saved, [n for n in models if n.endswith(".cfg") and n not in controls])
+    roots, steps, specs, inits, checked, viewed = cfg_names(module, saved, [n for n in models if n.endswith(".cfg") and n not in controls])
     known = known_names(module, saved, models + controls)  # 足した変数の名前は、保存したモデルのどのファイルにも出ない名前に限る（#1895）
     added: set[str] = set()
     parsed: list[tuple[str, dict[str, str], list[str], dict[str, str], list[str]]] = []
@@ -453,11 +459,12 @@ def weakened(module, saved: Path, code: Path, saved_records: dict[str, str]) -> 
     spec_direct = {n for spec in specs if spec in everything
                    for n in module.baseline.spec_references(everything[spec].split("==", 1)[-1]) if n in everything}
     protected = roots | closure(everything, roots - steps) | closure(everything, steps | spec_direct, stop=actions)  # 根（spec_direct も）は closure が数える
-    # SPECIFICATION 形の Init は、Spec の本文の最初の [] より前に書いた定義（`Spec == Init /\ [][Next]_x` の Init）——足した変数の初めの値を書く先（#1895）
-    inits |= {n for spec in specs if spec in everything
-              for n in IDENT.findall(everything[spec].split("==", 1)[-1].split("[]", 1)[0]) if n in everything}
-    # 足した変数に連言を 1 行も足せない定義——性質・制約などが（たどって）使う定義と、Init が使う補助の定義（#1895）
-    strict = closure(everything, roots - steps - inits) | (closure(everything, inits) - inits)
+    # SPECIFICATION 形の Init は、Spec の本文の最初の [] より前に公平性の外で書いた定義（`Spec == Init /\ [][Next]_x` の Init）——足した変数の初めの値を書く先（#1895）。
+    # その定義の本文が [] を持てば、入れ子の Spec としてたどる（`FairSpec == Spec /\ WF_x(Inc)`。1 パス目の CR1-4）
+    inits |= spec_inits(module, everything, specs)
+    # 足した変数に連言を 1 行も足せない定義——性質・制約などが（たどって）使う定義と、Init が使う補助の定義（#1895）。
+    # 性質・制約として名指した名前は、Init の形でも足せない側に倒す（`Spec == Init /\ Bound /\ [][Next]_v` で `CONSTRAINT Bound`。1 パス目の CR1-2）
+    strict = closure(everything, (roots - steps - inits) | checked) | (closure(everything, inits) - inits)
     initial: dict[str, int] = {}
     for name, saved_defs, _, code_defs, _ in parsed:
         for action in sorted(actions & protected & set(saved_defs)):
@@ -473,6 +480,8 @@ def weakened(module, saved: Path, code: Path, saved_records: dict[str, str]) -> 
                 if extra is None or why:
                     problems.append(f"{name} の定義「{definition}」が保存したモデルと違う（書き直してよいのは実装の対応に挙げた行為だけ"
                                     + (f"——{why}" if why else "") + "）")
+    if added and viewed:
+        problems.append("本体の設定（.cfg）が VIEW を名指す——足した変数は VIEW の外なので、TLC が段の間の状態を前の状態とまとめて探さない（#1895 の 1 パス目の CR1-3）")
     for variable in sorted(added):
         if initial.get(variable, 0) != 1:
             problems.append(f"足した変数「{variable}」の初めの値を、Init の定義の後ろの `/\\ {variable} = …` の行でちょうど 1 回決めていない（{initial.get(variable, 0)} 回。#1895）")
@@ -520,7 +529,7 @@ def added_conjuncts(definition: str, extra: list[str], added: set[str], is_init:
                     uses_actions: set[str], initial: dict[str, int]) -> str | None:
     """定義の後ろに足した行が、足した変数のための連言だけかを見る。違えば理由（#1895）。
 
-    足してよいのは、Init の定義の `/\\ <足した変数> = <式>`（式は足した変数とプライムを使わない）と、
+    足してよいのは、Init の定義の `/\\ <足した変数> = <式>`（式は足した変数とプライムと論理の結合子を使わない）と、
     対応の行為を（たどって）使わないほかの定義の `/\\ UNCHANGED <足した変数>`（`<<…>>` も）だけ。性質・制約などが使う定義と Init が使う補助の定義には足せない。
     どちらも保存したモデルの変数の値の選び方を変えない——初めの値は 1 つ決まり、`UNCHANGED` はいつでも満たせる。"""
     if not added:
@@ -541,18 +550,23 @@ def added_conjuncts(definition: str, extra: list[str], added: set[str], is_init:
                 return f"`{line}` の左辺が足した変数でない"
             if "'" in start.group(2) or set(IDENT.findall(start.group(2))) & added:
                 return f"`{line}` の右辺がプライムか足した変数を使う"
+            if CONNECTIVE.search(start.group(2)):
+                return f"`{line}` の右辺が論理の結合子（`/\\`・`\\/`・`=>` など）を持つ——`=` より結合が弱いので、ほかの変数の条件を足す連言になる"
             initial[start.group(1)] = initial.get(start.group(1), 0) + 1
         else:
             return (f"`{line}` は足してよい形でない（Init の定義には `/\\ <足した変数> = <式>`、ほかの定義には `/\\ UNCHANGED <足した変数>` だけ）")
     return None
 
 
-def cfg_names(module, directory: Path, cfgs: list[str]) -> tuple[set[str], set[str], set[str], set[str]]:
-    """本体の `.cfg` が（注釈の外で）名指す名前の全部と、そのうち `NEXT`・`SPECIFICATION` として名指す名前と、`SPECIFICATION` として名指す名前と、`INIT` として名指す名前。"""
+def cfg_names(module, directory: Path, cfgs: list[str]) -> tuple[set[str], set[str], set[str], set[str], set[str], bool]:
+    """本体の `.cfg` が（注釈の外で）名指す名前の全部と、そのうち `NEXT`・`SPECIFICATION` として名指す名前と、`SPECIFICATION` として名指す名前と、`INIT` として名指す名前と、
+    `INIT`・`NEXT`・`SPECIFICATION` のほか（性質・制約など）として名指す名前と、`VIEW` を名指すか。"""
     named: set[str] = set()
     steps: set[str] = set()
     specs: set[str] = set()
     inits: set[str] = set()
+    checked: set[str] = set()
+    viewed = False
     for cfg in cfgs:
         try:
             text = module.baseline.strip_comments((directory / cfg).read_text(encoding="utf-8"))
@@ -562,6 +576,7 @@ def cfg_names(module, directory: Path, cfgs: list[str]) -> tuple[set[str], set[s
         for word in IDENT.findall(text):
             if word in CFG_KEYWORDS:
                 keyword = word
+                viewed = viewed or word == "VIEW"
                 continue
             named.add(word)
             if keyword in STEP_KEYWORDS:
@@ -570,7 +585,30 @@ def cfg_names(module, directory: Path, cfgs: list[str]) -> tuple[set[str], set[s
                 specs.add(word)
             if keyword == "INIT":
                 inits.add(word)
-    return named, steps, specs, inits
+            if keyword not in STEP_KEYWORDS | {"INIT"}:
+                checked.add(word)
+    return named, steps, specs, inits, checked, viewed
+
+
+def spec_inits(module, everything: dict[str, str], specs: set[str]) -> set[str]:
+    """`SPECIFICATION` 形の Init——Spec の本文の最初の `[]` より前に、公平性（`WF_…(…)`・`SF_…(…)`）の外で書いた定義（#1895）。
+    その定義の本文が `[]` を持てば Init ではなく入れ子の Spec としてたどる（`FairSpec == Spec /\\ WF_x(Inc)` の `Spec`）。"""
+    found: set[str] = set()
+    seen: set[str] = set()
+    todo = [s for s in specs if s in everything]
+    while todo:
+        spec = todo.pop()
+        if spec in seen:
+            continue
+        seen.add(spec)
+        for name in module.baseline.spec_references(everything[spec].split("==", 1)[-1].split("[]", 1)[0]):
+            if name not in everything or name in seen:
+                continue
+            if "[]" in everything[name].split("==", 1)[-1]:
+                todo.append(name)
+            else:
+                found.add(name)
+    return found
 
 
 def closure(definitions: dict[str, str], roots: set[str], stop: set[str] = frozenset()) -> set[str]:
