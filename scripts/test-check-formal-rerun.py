@@ -4,7 +4,7 @@
     python3 scripts/test-check-formal-rerun.py
 
 **本体はプラグインの中にある**（`plugins/spec-loop/scripts/`）。`test-check-tlc.py` と同じく、**本物の TLC は走らせない**——
-**偽の TLC**（モデルのファイルの中の印 `FAKE:<形>` を読んで、TLC 2.19 の出力の行の形を出すスクリプト）を絶対パスで呼び方の行に書き、
+**偽の TLC**（モデルのファイルの中の印 `FAKE:<形>` を読んで、TLC 2.19 と正式版の v1.8.0（#1892）の出力の行の形を出すスクリプト）を絶対パスで呼び方の行に書き、
 **`PATH` には `command -v` で見つかる偽の `tlc`（呼ばれたら通す）を置く**——呼び方の行が無いときに `PATH` で探さないことを見るため。
 偽の TLC は走った場所に `states/` を作る——正本に残さないこと（一時ディレクトリで走らせること）を見るため。
 さらに本物の TLC 2.19 と同じく `states/` の下に時刻の名前のディレクトリ（偽物では固定の名前）を作り、時相の性質の違反・構文の誤りで終わった回はそれを残し、
@@ -14,8 +14,10 @@
 
 1. **陽性対照で反例が出ないモデルを「判定できなかった」として 4**（Issue の受入基準 2）。陽性対照のファイルが無い・TLC のモデルが一覧に無い・
    本体が通らず違反も出さない（構文の誤り・`No error has been found` が無い・時間切れ）・一覧のファイルが無い・呼び方の行が無いも 4。
-2. **本体で反例が出たら 1**、**本体が通り陽性対照が反例を出せば 0**（違反の印は `is violated`・`were violated`・`Deadlock reached` のどれでも）。
-   反例ありの対象と判定できなかった対象が並べば 1。
+2. **本体で反例が出たら 1**、**本体が通り陽性対照が反例を出せば 0**（違反の印は `is violated`・`were violated`・`was violated`・`Deadlock reached` のどれでも。
+   `was violated` は正式版の v1.8.0 の性質 1 つの違反の形——#1892）。反例ありの対象と判定できなかった対象が並べば 1。
+   **制約で刈ったまま時相の性質を検査した本体の「反例なし」は 4**——TLC 2.19 の警告の行でも、警告を出さない v1.8.0 の形（時相の性質を検査した行と `.cfg` の
+   `CONSTRAINT`・`ACTION_CONSTRAINT`（複数形も。コメントの中は数えない））でも（#1892）。
 3. **正本に `states/` を残さない**。**走らせる 1 回ごとに別のディレクトリで走らせ、前の回が残した `states/` に次の回がぶつからない**（#1346）。
 4. **引数の誤りは 2**。
 5. **リポジトリの外で単体で動く**——プラグインの `scripts/` を一時ディレクトリに写し、`python3 -I` で走らせる。
@@ -90,8 +92,16 @@ if "FAKE:VIOLATE" in text:
     clean()
     print("Error: Invariant Inv is violated.")
     print("12 states generated, 9 distinct states found, 3 states left on queue."); sys.exit(12)
+if "FAKE:TEMPORAL1" in text:  # 正式版の v1.8.0（2026.12.06）の性質 1 つの違反の行（#1892 で本物の TLC から取った）
+    print("Error: Temporal property P was violated."); sys.exit(13)
 if "FAKE:TEMPORAL" in text:
     print("Error: Temporal properties were violated."); sys.exit(13)
+if "FAKE:LIVE180" in text:  # 時相の性質を検査して通った回（v1.8.0 の行。#1892 で本物の TLC から取った。制約があっても警告の行を出さない）
+    clean()
+    print("Implied-temporal checking--satisfiability problem has 1 branches.")
+    print("Checking temporal properties for the complete state space with 5 total distinct states at (2026-12-09 14:48:53)")
+    print("Model checking completed. No error has been found.")
+    print("6 states generated, 5 distinct states found, 0 states left on queue."); sys.exit(0)
 if "FAKE:DEADLOCK" in text:
     clean()
     print("Error: Deadlock reached."); sys.exit(11)
@@ -126,14 +136,23 @@ print("Error: Parsing or semantic analysis failed."); sys.exit(150)
 # PATH に置く偽の `tlc`——呼ばれたら何でも通す（呼び方の行が無いのに PATH で探したら 0 になる）
 PATH_TLC = "#!/bin/sh\necho 'Error: Invariant Inv is violated.'\necho 'No error has been found'\nexit 0\n"
 CFG = "INIT Init\nNEXT Next\nINVARIANT Inv\n"
+# 時相の性質を検査する `.cfg`（#1892）——制約あり・制約なし・制約がコメントの中だけ・行為の制約（複数形）
+CFG_LIVE = "SPECIFICATION Spec\nPROPERTY P\n"
+CFG_PRUNED = CFG_LIVE + "CONSTRAINT C\n"
+CFG_COMMENTED = CFG_LIVE + "\\* CONSTRAINT C\n(* ACTION_CONSTRAINT A\n   は外した *)\n"
+CFG_ACTION = CFG_LIVE + "ACTION_CONSTRAINTS A B\n"
+# 行末のコメントの中の `(*` はブロックを開かない——後ろの本物の制約を隠さない（#1892 の /code-review 1 パス目の CR1-1）
+CFG_LINE_PAREN = "\\* old: (* see below\nSPECIFICATION Spec\nCONSTRAINT Bound\nPROPERTY P\n\\* end *)\n"
+# 入れ子のブロックのコメントは外側の `*)` まで（CR1-2）
+CFG_NESTED = CFG_LIVE + "(* note (* old *) CONSTRAINT C was removed *)\n"
 ITEMS = ("| 対象 | x |", "| 検査器 | TLC 2.19 |", "| 構成の大きさ | 1 |", "| 結果 | 反例なし |", "| 陽性対照 | Inv を壊した |",
          "| 置いた前提 | なし |", "| 前回のモデル | 無かった |")
 
 
 def target(body: str = "PASS", controls: tuple[str, ...] = ("VIOLATE",), model_list: str | None = None,
-           control_list: str | None = None, drop: tuple[str, ...] = ()) -> dict[str, str]:
-    """対象のディレクトリの中身（{名前: 中身}）。本体は Order、陽性対照は Broken<i>。"""
-    files = {"Order.tla": f"---- MODULE Order ----\n\\* FAKE:{body}\n====\n", "Order.cfg": CFG}
+           control_list: str | None = None, drop: tuple[str, ...] = (), cfg: str = CFG) -> dict[str, str]:
+    """対象のディレクトリの中身（{名前: 中身}）。本体は Order（`.cfg` は `cfg`）、陽性対照は Broken<i>。"""
+    files = {"Order.tla": f"---- MODULE Order ----\n\\* FAKE:{body}\n====\n", "Order.cfg": cfg}
     names = []
     for i, form in enumerate(controls):
         files[f"Broken{i}.tla"] = f"---- MODULE Broken{i} ----\n\\* FAKE:{form}\n====\n"
@@ -196,6 +215,18 @@ CASES: dict[str, tuple] = {
     "時間切れ": (f"TLC の呼び方: {CALL}\n", {T1: target(body="SLEEP")}, ["--timeout", "1"], 4, "時間切れ"),
     # 重さの注記（#1339）——判定には使わない
     "制約で刈った時相の性質は判定できなかった": (f"TLC の呼び方: {CALL}\n", {T1: target(body="PRUNED")}, [], 4, "時相の性質の「反例なし」は根拠にならない（状態数 4・"),
+    # 正式版の v1.8.0 は警告を出さない（#1892）——時相の性質を検査した行と `.cfg` の制約から読む
+    "v1.8.0: 制約で刈った時相の性質は判定できなかった": (f"TLC の呼び方: {CALL}\n", {T1: target(body="LIVE180", cfg=CFG_PRUNED)}, [], 4,
+                                          "時相の性質の「反例なし」は根拠にならない（状態数 5・"),
+    "v1.8.0: 行為の制約（複数形）も刈った検査": (f"TLC の呼び方: {CALL}\n", {T1: target(body="LIVE180", cfg=CFG_ACTION)}, [], 4, "根拠にならない"),
+    "v1.8.0: 制約が無ければ時相の性質の反例なしは満たす": (f"TLC の呼び方: {CALL}\n", {T1: target(body="LIVE180", cfg=CFG_LIVE)}, [], 0,
+                                            "本体 Order.tla: 反例なし（状態数 5・"),
+    "v1.8.0: コメントの中の制約は数えない": (f"TLC の呼び方: {CALL}\n", {T1: target(body="LIVE180", cfg=CFG_COMMENTED)}, [], 0, "渡した 1 件とも満たす"),
+    "v1.8.0: 行末のコメントの中の (* が制約を隠さない": (f"TLC の呼び方: {CALL}\n", {T1: target(body="LIVE180", cfg=CFG_LINE_PAREN)}, [], 4, "根拠にならない"),
+    "v1.8.0: 入れ子のコメントの中の制約は数えない": (f"TLC の呼び方: {CALL}\n", {T1: target(body="LIVE180", cfg=CFG_NESTED)}, [], 0, "渡した 1 件とも満たす"),
+    "時相の性質を検査しない回の制約は満たす": (f"TLC の呼び方: {CALL}\n", {T1: target(cfg=CFG_PRUNED)}, [], 0, "渡した 1 件とも満たす"),
+    "v1.8.0: 時相の性質 1 つの違反の印を読む": (f"TLC の呼び方: {CALL}\n", {T1: target(controls=("TEMPORAL1",))}, [], 0, "渡した 1 件とも満たす"),
+    "v1.8.0: 本体の時相の性質 1 つの違反は反例あり": (f"TLC の呼び方: {CALL}\n", {T1: target(body="TEMPORAL1")}, [], 1, "本体 Order.tla で反例が出た"),
     "状態数を出す": (f"TLC の呼び方: {CALL}\n", {T1: target()}, [], 0, "本体 Order.tla: 反例なし（状態数 456789・"),
     "本体の反例の行にも重さの注記": (f"TLC の呼び方: {CALL}\n", {T1: target(body="VIOLATE")}, [], 1, "本体 Order.tla で反例が出た（状態数 9・"),
     "進み具合の行の . 区切り（ドイツ語のロケール）": (f"TLC の呼び方: {CALL}\n", {T1: target(body="SLEEPDE")}, ["--timeout", "1"], 4, "（状態数 12118483・"),
@@ -229,8 +260,20 @@ POST = {"満たす": no_states, "複数ワーカーで走らせる": every_run("
 
 # (名前, 壊す前, 壊した後, 殺す試料)
 MUTATIONS: list[tuple[str, str, str, str]] = [
-    ("違反の印を不変条件だけにする", 'VIOLATED = (tlc.BROKEN_MARK, "were violated", "Deadlock reached")', "VIOLATED = (tlc.BROKEN_MARK,)",
+    ("違反の印を不変条件だけにする", 'VIOLATED = (tlc.BROKEN_MARK, *tlc.TEMPORAL_MARKS, "Deadlock reached")', "VIOLATED = (tlc.BROKEN_MARK,)",
      "時相の性質と行き止まりの印を読む"),
+    ("時相の性質の印を TLC 2.19 の形だけにする", "*tlc.TEMPORAL_MARKS", '"were violated"', "v1.8.0: 時相の性質 1 つの違反の印を読む"),
+    ("刈った検査を警告だけで読む", "    return PRUNED_LIVENESS in out or (tlc.LIVENESS_MARK in out and constrained(cfg))\n",
+     "    return PRUNED_LIVENESS in out\n", "v1.8.0: 制約で刈った時相の性質は判定できなかった"),
+    ("時相の性質を検査しない回も刈ったと読む", "(tlc.LIVENESS_MARK in out and constrained(cfg))", "constrained(cfg)", "時相の性質を検査しない回の制約は満たす"),
+    ("制約の宣言を見ずに刈ったと読む", "(tlc.LIVENESS_MARK in out and constrained(cfg))", "(tlc.LIVENESS_MARK in out)",
+     "v1.8.0: 制約が無ければ時相の性質の反例なしは満たす"),
+    ("(* *) の中の制約も数える", '        if text.startswith("(*", i):\n            depth += 1\n', '        if False:\n            depth += 1\n', "v1.8.0: コメントの中の制約は数えない"),
+    ("行末のコメントの中の制約も数える", '        elif text.startswith("\\\\*", i):\n', "        elif False:\n", "v1.8.0: コメントの中の制約は数えない"),
+    ("行末のコメントの中の (* でブロックを開く", "            i = len(text) if end < 0 else end\n", "            i += 2\n", "v1.8.0: 行末のコメントの中の (* が制約を隠さない"),
+    ("入れ子を数えない", "            depth += 1\n", "            depth = 1\n", "v1.8.0: 入れ子のコメントの中の制約は数えない"),
+    ("行為の制約・複数形を見ない", 'CONSTRAINT_WORDS = ("CONSTRAINT", "CONSTRAINTS", "ACTION_CONSTRAINT", "ACTION_CONSTRAINTS")',
+     'CONSTRAINT_WORDS = ("CONSTRAINT",)', "v1.8.0: 行為の制約（複数形）も刈った検査"),
     ("陽性対照の空振りを通す", '空振りの疑い）{weight}: {tlc.tail(out)}")\n                if verdict == PASS:\n',
      '空振りの疑い）{weight}: {tlc.tail(out)}")\n                if False:\n', "陽性対照で反例が出ない（受入基準 2）"),
     ("通った印を見ない", "            elif rc != 0 or tlc.GOOD_MARK not in out:\n", "            elif rc != 0:\n", "本体が通ったと言わない"),
@@ -258,7 +301,8 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("U+202F を区切りにしない", 'GROUP_SEPARATORS = ",.\\u00a0\\u202f"', 'GROUP_SEPARATORS = ",.\\u00a0"', "進み具合の行の U+202F 区切り（フランス語のロケール）"),
     ("U+00A0 を区切りにしない", 'GROUP_SEPARATORS = ",.\\u00a0\\u202f"', 'GROUP_SEPARATORS = ",.\\u202f"', "進み具合の行の U+00A0 区切り"),
     ("数の始まりを空白だけにする", "(?<![^ \\t:(\\n])", "(?<![^ ])", "進み具合の行の . 区切り（ドイツ語のロケール）"),
-    ("制約で刈った時相の性質の反例なしを満たすにする", "            elif PRUNED_LIVENESS in out:\n", "            elif False:\n", "制約で刈った時相の性質は判定できなかった"),
+    ("制約で刈った時相の性質の反例なしを満たすにする", '            elif pruned(out, (directory / f"{name}.cfg").read_text(encoding="utf-8", errors="replace")):\n',
+     "            elif False:\n", "制約で刈った時相の性質は判定できなかった"),
     ("数の始まりを縛らない", "(?<![^ \\t:(\\n])", "", "知らない区切りの数は読まない"),
     ("本体の反例の行に重さの注記を付けない", "で反例が出た{weight}: ", "で反例が出た: ", "本体の反例の行にも重さの注記"),
     ("経過時間に 秒 を付けない", "{seconds:.1f} 秒）", "{seconds:.1f}）", "時間切れは進み具合の行の状態数"),

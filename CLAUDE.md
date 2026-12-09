@@ -293,7 +293,7 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
       spec-review の手順 3 が呼び、autopilot は起動時の点検（`autopilot-check.py check` が読み込む）と Formal Checker を起こす段の始め（`--autopilot`。`commit` の段と feasibility では確かめない）で使う。テストは `scripts/test-check-tlc.py`）
     - `scripts/tlc-trace.py` - **TLC の反例の JSON（`-dumpTrace json`）と、人が書く対応表から、spec-ir のトレースのケース（`calls`・`steps` と期待）を作る**（#1020。
       **段は行為の名前と呼び出しの引数だけで決め、状態（`pc`）の差から推さない**。表に無い行為・呼び出しを決められない行為・繰り返しのある反例（活性の違反）は止める。
-      `-dumpTrace` は任意（安定版の TLC 2.19 は持たない）。Formal Checker が反例の段の並びを出すのに使う。対応表の形と守る／守らないは docstring を正とする。テストは `scripts/test-tlc-trace.py`）
+      `-dumpTrace` は任意（TLC 2.19（v1.7.4）は持たず、v1.8.0 は持つ）。Formal Checker が反例の段の並びを出すのに使う。対応表の形と守る／守らないは docstring を正とする。テストは `scripts/test-tlc-trace.py`）
     - `scripts/decision-table.py` - **決定表の入力の分け方（boolean は 2 値・enum は全部・integer は境の両側）と、全組み合わせの抜け・矛盾・上限（256 件。超えたら間引かずに 1）の原本**（#1898）。
       `scaffold.py` が読み込んで機能の `tables` から全組み合わせの Red テストを作り（写さない）、Formal Checker は決定表の総当たりにこの分け方（CLI）を使う。**読むだけ**。
       **権限・ロール（Alloy）は実装と照らさない**（理由と実装の側の手段は `references/tree.md` の「権限・ロールは実装と照らさない」）。表の形は `references/spec-ir.md` の「決定表のケース」、守る／守らないは docstring を正とする。テストは `scripts/test-decision-table.py`（scaffold の経路は `scripts/test-scaffold.py`））
@@ -725,7 +725,7 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
     **本体は `plugins/spec-loop/scripts/` にある**。試料の表は一時ディレクトリに書き、**出力に指摘の文面が出ないこと**と、
     **本体の docstring の名前の区切りの記号が正規表現と同じこと・`references/spec-exit.md` と `spec-scope.md` が印と数え方を指すこと**も見る
   - `test-check-formal-rerun.py` - spec-loop の保存した TLC のモデルの走らせ直し（#1044）の回帰テスト（変異テストを含む）。
-    **本体は `plugins/spec-loop/scripts/` にある**。**偽の TLC（モデルの中の印を読んで TLC 2.19 の出力の行の形を出すスクリプト）を絶対パスで呼び、`PATH` の先頭に `command -v` で見つかる偽の `tlc` を置く**——本物の TLC は走らせない。
+    **本体は `plugins/spec-loop/scripts/` にある**。**偽の TLC（モデルの中の印を読んで TLC 2.19 と正式版の v1.8.0（#1892。時相の性質 1 つの違反・警告を出さない刈った検査）の出力の行の形を出すスクリプト）を絶対パスで呼び、`PATH` の先頭に `command -v` で見つかる偽の `tlc` を置く**——本物の TLC は走らせない。
     偽の TLC は走った場所に `states/` を作り、正本に残さないことも見る。**`--report` の回がどの終わり方でも印を終了コードで書くことと、`--wait` の状態の分け方（走っている・SIGKILL の後・ファイルが無い・docstring のシェルの形）も見る**（#1722）
   - `test-check-formal-rerun-jobs.py` - spec-loop の走らせ直しの陽性対照を並列に走らせる `--jobs`（#1881）の回帰テスト（変異テストを含む）。**本体は `plugins/spec-loop/scripts/check-formal-rerun.py` と `check-tlc.py`**。
     **起動と終わりの時刻を記録する偽の TLC で**、既定・`--jobs 1`・`--jobs 3` の出力が秒を除いて同じこと（完了の順が逆になる試料・時間切れ・`--cache`・名前が重なる一覧を含む）・同時に走る本数がちょうど N で本体は直列・信号で全部の TLC を止めて一時ディレクトリを残さない・1 本の例外で遅れて起きた TLC も止める・起こしている途中と止めている途中に届いた信号でも止め終えてから終わり、終わって回収した TLC のグループには送らない・SIGKILL の後の回収が 1 つでも走っていれば消さない・`--jobs` の値の検査を見る。**変異は名指した検査（と試料）の名指した表明で落ちることまで見る**
@@ -780,13 +780,13 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
   - `test-check-tlc.py` - spec-loop の TLC の前提の確かめ（#912）の回帰テスト（変異テストを含む）。
     **偽の TLC（本物の出力に合わせた 2 つの文字列を出すスクリプト）を絶対パスで呼び、`PATH` の先頭に `command -v` で見つかる偽の `tlc` を置く**——本物の TLC は走らせない（出力の形は見ない）
   - `test-formal-statechart.py` - spec-loop の保存した TLC のモデルの状態遷移図（#1177）の回帰テスト（変異テストを含む）。
-    **本体は `plugins/spec-loop/scripts/` にある**。**偽の TLC が、本物の TLC 2.19 に `-continue -dump dot,actionlabels` を渡して手元で取った出力と状態グラフをそのまま返す**（CI に TLC は無い）。
+    **本体は `plugins/spec-loop/scripts/` にある**。**偽の TLC が、本物の TLC 2.19 と正式版の v1.8.0（#1892）に `-continue -dump dot,actionlabels` を渡して手元で取った出力と状態グラフをそのまま返す**（CI に TLC は無い）。
     **図と TLC の状態グラフが食い違わないことを、状態グラフと反例をテストの側で別に読んで突き合わせる**（状態・遷移・初めの状態・印・経路。突き合わせの側の陽性対照つき）
   - `test-tlc-cache.py` - spec-loop の TLC の結果のキャッシュ（#1881）の回帰テスト（変異テストを含む）。**本体は `plugins/spec-loop/scripts/tlc-cache.py`**（と `check-formal-rerun.py`・`formal-statechart.py` の `--cache`）。
     **起動のたびに記録のファイルに 1 行書く偽の TLC で、2 回目に TLC を起こさないこと**と、`.tla`・`.cfg`・TLC のファイル・オプションを 1 つずつ変えると当たらないこと（変えた後の 2 回目は当たる陽性対照つき）・`-dumpTrace`・時間切れ・外への `-dump`・壊れた記録を見る。
     **置き場所は `SPEC_LOOP_TLC_CACHE` と `HOME` で一時ディレクトリに向ける**——利用者の `~/.cache` に書かない
   - `test-tlc-trace.py` - spec-loop の TLC の反例の JSON から trace ケースを作る変換（#1020）の回帰テスト（変異テストを含む）。
-    **試料の反例の JSON は本物の TLC（v1.8.0 のプレリリース）で手元で取ったものを埋める**——CI に TLC は無い。出力は本物の `scaffold.py` の `check_trace` に当てる
+    **試料の反例の JSON は本物の TLC（v1.8.0 のプレリリース）で手元で取ったものを埋める**（正式版の v1.8.0 でも同じ JSON だった——#1892）——CI に TLC は無い。出力は本物の `scaffold.py` の `check_trace` に当てる
   - `test-decision-table.py` - spec-loop の決定表の分け方と全組み合わせの抜け・矛盾（#1898）の回帰テスト（変異テストを含む）。**本体は `plugins/spec-loop/scripts/decision-table.py`**。
     CLI を一時ディレクトリで `python3 -I` で走らせ、分け方・抜け・矛盾・上限の境（256 件で 0・257 件で 1）・形の違反と、**分け方の性質（不変条件 I10。標準ライブラリの `random`。seed は出力に出す。境の片側を落とす変異で反例が出る陽性対照つき）**、scaffold が写さずに読み込むこと・文書（`spec-ir.md`・`tree.md` の権限・ロールの節・`agents/formal-checker.md`）の指し先を見る。**変異の数は docstring の「守ること」の行の数以上**
   - `test-check-alloy.py` - spec-loop の Alloy の確かめ（#922）の回帰テスト（変異テストを含む）。
