@@ -147,7 +147,11 @@ main へのマージで GitHub Pages の再ビルドとプラグインの配布�
 - 周の在り処: ブランチ `issue/1899-formal-checker-slim`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1899`・起点 `d26df0d0`・base の参照 `origin/main`・base の SHA `d26df0d05604b04b0c7ac863dc17c1f446af9cbd`
 - 割り目（手順 4）: 割らない（cruise の周）
 - 関門: まだ
-- 交絡を潰した手順: まだ（受入基準 8 の実験で書く）
+- 交絡を潰した手順: 受入基準 8 の実験は、旧版（`d26df0d0` の `git archive`）と新版（`HEAD` の `git archive`）の spec-loop を別々の一時ディレクトリに置き、同じ体（general-purpose）・同じモデル（sonnet）・同じ試料の正本（一時の git リポジトリ。決定表に抜け 1 つ・業務フローに排他の無い 2 段）・同じ依頼文（違うのは定義と spec-loop の根のパスだけ）で 1 回ずつ回した。
+  名前空間つきの `spec-loop:formal-checker` は利用者のキャッシュの版（旧版）を読むので使わず、定義のファイルを読ませた。
+- 受入基準 8 の結果: 旧版・新版とも、discount は `decision-table.py` の総当たりで `反例あり`（会員でない・10000 以上の抜け）、booking は TLC で `反例あり`（二重予約。反例は `-workers 1 -fp 0` で取り直し、陽性対照は到達と原子版の 2 つ）、条件 4 は `満たさない`。
+  違いは 2 つ: booking の振り分けの案（旧版は「実装に渡す」、新版は「仕様を直す」）と状態数（旧 11・新 14。モデルの書き方の違い）。振り分けの案は判定ではなく案で、どちらの定義も同じ決まり（`spec-scope.md` の区分）を指す——モデルの揺れと読む。どちらも図の対応を報告に書かなかった（旧版から同じ）。
+  報告の全文は `/private/tmp/claude-503/s/035856545960/scratchpad/exp1899/report-old.md`・`report-new.md`（周の外。残らない）。
 
 ```dev-loop-gates
 周の base: d26df0d05604b04b0c7ac863dc17c1f446af9cbd
@@ -155,7 +159,10 @@ main へのマージで GitHub Pages の再ビルドとプラグインの配布�
 
 ## 既知の限界・決着済みの論点
 
-- 未記入
+- 受入基準 4 の「1 文に条件 1 つ」は機械では括弧の入れ子だけを見る。1 文に条件が 1 つかは関門の読みに任せる（仕様の穴の 1 で決めた範囲）。
+- 受入基準 2・3・4 は Formal Checker の 3 ファイルだけに当てる。ほかの判定役（red-team・domain-checker・estimate-checker）とスキルの指示文の長い行・経緯は、この周では直さない（仕様の穴の 1。文字数の目安だけは 4 体全部に当てる）。
+- 受入基準 8 は 1 試料・1 回ずつ。Alloy・保存したモデル・狭いパス・コードから始めた対象の場面は回していない（未証明）。
+- 実験で、旧版・新版とも図の対応を報告に書かなかった。新版で落ちたのではない（旧版から同じ）ので、この周では直さない。
 
 ## 手順 8 の記録
 
