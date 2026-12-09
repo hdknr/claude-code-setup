@@ -381,6 +381,14 @@ def run_all(runs: str, fresh, names: list[str], timeout: int, started, cache: bo
     return results
 
 
+def tlc_bodies(records: dict[str, str]) -> tuple[list[str], list[str]]:
+    """(本体の TLC のモデル, 陽性対照の TLC のモデル)——同じ名前の .tla と .cfg の名前。dev-loop の `formal-sync.py drift` も読む（#1897。写さない）。"""
+    models = baseline.FILE.findall(records.get(MODEL_ITEM, ""))
+    broken = entries(baseline.FILE.findall(records.get(CONTROL_ITEM, "")))
+    # 陽性対照の一覧にもある名前は本体として走らせない（両方の一覧に書いた記録で、陽性対照を本体の反例と読まない）
+    return [n for n in entries(models) if n not in broken], broken
+
+
 def rerun(call: str | None, directory: Path, timeout: int, cache: bool = False, jobs: int = 1) -> tuple[str, list[str]]:
     """1 つの対象の (判定, 説明の行)。`cache` は `--cache`（#1881。同梱の `tlc-cache.py`）。
     `jobs` は `--jobs`（#1881。陽性対照を高々その本数ずつ並列に走らせる。既定 1 は直列）。"""
@@ -392,18 +400,14 @@ def rerun(call: str | None, directory: Path, timeout: int, cache: bool = False, 
         return UNKNOWN, [str(e)]
     if problems:
         return UNKNOWN, problems
-    models = baseline.FILE.findall(records.get(MODEL_ITEM, ""))
-    controls = baseline.FILE.findall(records.get(CONTROL_ITEM, ""))
-    broken = entries(controls)
-    # 陽性対照の一覧にもある名前は本体として走らせない（両方の一覧に書いた記録で、陽性対照を本体の反例と読まない）
-    bodies = [n for n in entries(models) if n not in broken]
+    bodies, broken = tlc_bodies(records)
     if not bodies:
         return UNKNOWN, [f"{directory}: {MODEL_ITEM}に TLC のモデル（同じ名前の .tla と .cfg）が無い——TLC でない対象は走らせ直さない"]
     if not broken:
         return UNKNOWN, [f"{directory}: {CONTROL_ITEM}に TLC のモデル（同じ名前の .tla と .cfg）が無い——空振りでないことを確かめられない"]
     if call is None:
         return UNKNOWN, [f"{directory}: TLC の呼び方が無い（正本の CLAUDE.md の `{tlc.CALL_KEY}` の行。`command -v` では探さない）"]
-    names = list(dict.fromkeys(models + controls))
+    names = list(dict.fromkeys(baseline.FILE.findall(records.get(MODEL_ITEM, "")) + baseline.FILE.findall(records.get(CONTROL_ITEM, ""))))
     for name in names:
         source = directory / name
         if "/" in name or name in (baseline.README, ".", "..") or source.is_symlink() or not source.is_file():

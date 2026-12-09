@@ -36,6 +36,8 @@ spec-loop の `check-formal-rerun.py`・`formal-baseline.py`・`check-tlc.py` �
    対応のほかのファイルだけを変えた・確かめる前の変更だけなら `ずれなし`（0）。変えて戻したのもずれの候補。出した走らせ直しの行のディレクトリを、そのまま `rerun` に渡して `反例なし` になる。
    2 行の無いモデル・`未実装`・手元に無いコミット・読めない記録（ほかのモデルも続けて出す）は `確かめていない`（3）。確かめたコミットが HEAD の祖先でない（別の枝の先端——squash の形）なら中身で比べる
    （同じ中身を別のコミットで入れたら `ずれなし`、違えばずれの候補）。TLC でないモデルは `対象外`（0）。モデルが無ければ `--spec-loop` 無しで 0。
+   1 パス目の指摘: SHA でない（`HEAD`）・片方だけの対応の行と、どちらの時点にも無い対応のファイルは `確かめていない`、横の枝で変えて戻してマージしたのはずれの候補、
+   正本を別のディレクトリに置いて `--canon` を渡すと、出した走らせ直しの行を（`shlex` で読み、コードのモデルの置き場所だけ埋めて）そのまま走らせて `反例なし` になる。
 5. **リポジトリの外で単体で動く**——本体と spec-loop の `scripts/` を一時ディレクトリに写し、`python3 -I` で走らせる。
 
 **このテストは実環境を触らない。** 試料はすべて一時ディレクトリの git リポジトリで、`HOME`・`GIT_CONFIG_GLOBAL` を差し替える。
@@ -567,6 +569,20 @@ CASES: dict[str, dict] = {
     "drift: TLC でないモデル": {"setup": {**{f"{DIR1}/{k}": None for k in model_files()}, f"{DIR_ROLES}/README.md": readme(None, controls="`Broken.als`", models="`Roles.als`"),
                                        f"{DIR_ROLES}/Roles.als": "sig User {}\n", f"{DIR_ROLES}/Broken.als": "sig User {}\n"},
                              "args": DRIFT_ARGS, "code": 0, "word": "対象外: roles——本体に TLC のモデル", "also": ["見直すモデル: 0 件"]},
+    # 1 パス目の指摘（#1897）
+    "drift: SHA でない確かめたコミット": {"after": [("commit", f"{DIR1}/README.md", readme().replace("abc1234", "HEAD")), ("commit", "app/counter.py", "def inc(x):\n    return x + 9\n")],
+                                 "args": DRIFT_ARGS, "code": 3, "word": "確かめていない: counter——記録の対応の形が違う"},
+    "drift: 対応の行の片方だけ": {"after": [("commit", f"{DIR1}/README.md", "".join(l for l in readme().splitlines(True) if "対応を確かめたコミット" not in l)), ("commit", "app/counter.py", "def inc(x):\n    return x + 9\n")],
+                             "args": DRIFT_ARGS, "code": 3, "word": "確かめていない: counter——記録の対応の形が違う"},
+    "drift: 横の枝で変えて戻してマージした": {"after": [CONFIRM_AT_BASE, ("git", "", "checkout -q -b side2"), ("commit", "app/counter.py", "def inc(x):\n    return x + 9\n"),
+                                            ("commit", "app/counter.py", BASE_FILES["app/counter.py"]), ("git", "", "checkout -q main"),
+                                            ("commit", "app/other.py", "X = 2\n"), ("git", "", "merge -q --no-ff side2 -m merge")],
+                                  "args": DRIFT_ARGS, "code": 3, "word": "2 件（中身は同じ——変えて戻した）"},
+    "drift: 対応のファイルがどちらの時点にも無い": {"after": [("commit", f"{DIR1}/README.md", readme("`Inc` → `app/countr.py::inc`").replace("abc1234", "{BASE}")), ("commit", "app/counter.py", "def inc(x):\n    return x + 9\n")],
+                                       "args": DRIFT_ARGS, "code": 3, "word": "確かめていない: counter——対応のファイル（app/countr.py）が HEAD にも確かめたコミットにも無い"},
+    "drift: 別のディレクトリの正本で rerun まで通す": {"after": [CONFIRM_AT_BASE, ("commit", "app/counter.py", "def inc(x):\n    return x + 9\n")], "canon": True,
+                                        "args": DRIFT_ARGS + ["--canon", "{CANON}"], "then_rerun": True, "code": 0,
+                                        "word": "形式検査の再検査: counter 反例なし", "also": ["[drift=3]", " --canon "]},
     "drift: モデルが無い": {"setup": {f"{DIR1}/{k}": None for k in model_files()}, "args": ["drift"], "code": 0, "word": "見直すものは無い"},
     "drift: spec-loop が無い": {"args": ["drift"], "code": 2, "word": "--spec-loop"},
 }
@@ -586,7 +602,12 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
      "drift: 祖先でない確かめたコミットで中身が違う"),
     ("drift: 手元に無いコミットをずれなしと読む", 'return UNVERIFIED, f"対応を確かめたコミット {commit} が手元', 'return ALIGNED, f"対応を確かめたコミット {commit} が手元', "drift: 確かめたコミットが手元に無い"),
     ("drift: 記録が読めないと止める", "        except Unjudged as e:  # 1 つの記録", "        except KeyError as e:  # 1 つの記録", "drift: 記録が読めないモデルがあっても続ける"),
-    ("drift: TLC でないモデルも見直すに数える", "            if not is_tlc(module, found):\n", "            if False:\n", "drift: TLC でないモデル"),
+    ("drift: TLC でないモデルも見直すに数える", "            if not module.tlc_bodies(found)[0]:\n", "            if False:\n", "drift: TLC でないモデル"),
+    ("drift: SHA でないコミットを起点にする", '            if problems:\n                kind, detail = UNVERIFIED, f"記録の対応の形が違う', '            if False:\n                kind, detail = UNVERIFIED, f"記録の対応の形が違う',
+     "drift: SHA でない確かめたコミット"),
+    ("drift: 横の枝をたどらない", '"--full-history", ', '', "drift: 横の枝で変えて戻してマージした"),
+    ("drift: どちらの時点にも無いファイルをずれなし", "    if not commits and absent:\n", "    if False:\n", "drift: 対応のファイルがどちらの時点にも無い"),
+    ("drift: 走らせ直しの行に正本を書かない", 'extra = f" --canon {shlex.quote(str(canon))}" if canon else ""', 'extra = ""', "drift: 別のディレクトリの正本で rerun まで通す"),
     ("未追跡を数えない", '    names += git("ls-files", "--others", "--exclude-standard", "-z").split("\\0")\n', "", "touched: 未追跡で触れる"),
     ("3 点の差分にする", 'names = git("diff", "--name-only", "--no-renames", "-z", base).split("\\0")',
      'names = git("diff", "--name-only", "--no-renames", "-z", f"{base}...HEAD").split("\\0")', "touched: 未コミットで触れる"),
@@ -785,10 +806,19 @@ def run_case(body: Path, spec: Path, work: Path, fake: Path, env: dict[str, str]
     other = git(repo, env, "rev-parse", "HEAD")
     git(repo, env, "checkout", "-q", "main")
     for kind, rel, text in case.get("after", []):
+        if kind == "git":  # 枝を切る・マージする（#1897 の横の枝の試料）
+            git(repo, env, *text.split())
+            continue
         write(repo / rel, None if text is None else text.replace("{BASE}", base).replace("{OTHER}", other))
         if kind == "commit":
             git(repo, env, "add", "-A")
             git(repo, env, "commit", "-q", "-m", "change")
+    canon = work / "canon"
+    if case.get("canon"):  # 正本を別のディレクトリに移す（#1897 の 1 パス目の指摘: 走らせ直しの行に --canon が要る）
+        shutil.copytree(repo / "docs", canon / "docs")
+        shutil.copyfile(repo / "CLAUDE.md", canon / "CLAUDE.md")
+        git(repo, env, "rm", "-q", "-r", "docs")
+        git(repo, env, "commit", "-q", "-m", "move canon")
     plan_path = work / "plan.md"
     plan_path.write_text(case.get("plan", plan()), encoding="utf-8")
     code_dir = work / "code-model" / "counter"
@@ -796,19 +826,20 @@ def run_case(body: Path, spec: Path, work: Path, fake: Path, env: dict[str, str]
         shutil.copytree(repo / DIR1, code_dir)
         for name, text in case["code_model"].items():
             write(code_dir / name, text)
-    args = [a.replace("{SPEC}", str(spec)).replace("{BASE}", base).replace("{OTHER}", other).replace("{PLAN}", str(plan_path)).replace("{CODE}", str(code_dir))
+    args = [a.replace("{SPEC}", str(spec)).replace("{BASE}", base).replace("{OTHER}", other).replace("{PLAN}", str(plan_path)).replace("{CODE}", str(code_dir)).replace("{CANON}", str(canon))
             for a in case["args"]]
     before = git(repo, env, "status", "--porcelain")
     log = Path(str(fake) + ".coverage.log")
     runs_before = len(log.read_text(encoding="utf-8").splitlines()) if log.exists() else 0  # 偽の TLC が -coverage の回の cwd を 1 行ずつ足す
     proc = subprocess.run([sys.executable, "-I", str(body), *args], capture_output=True, text=True, cwd=repo, env=env, timeout=120)
     if case.get("then_rerun"):  # drift が出した走らせ直しの行のディレクトリを、そのまま rerun に渡す（#1897 の受入基準 2）
+        # 行そのもの（shlex で読む）を、コードのモデルの置き場所だけ埋めて走らせる——--canon・--spec-loop も行のまま
         line = next((l for l in proc.stdout.splitlines() if "走らせ直す: " in l), "")
-        words = line.split()
+        words = [str(code_dir) if w == "<書いたコードのモデル>" else w for w in shlex.split(line.split("走らせ直す: ", 1)[1])] if line else []
         target = words[words.index("rerun") + 1] if "rerun" in words else "（行が無い）"
-        shutil.copytree(target, code_dir) if Path(target).is_dir() else None
+        shutil.copytree(repo / target, code_dir) if (repo / target).is_dir() else None
         first = f"[drift={proc.returncode}]\n" + proc.stdout + proc.stderr
-        proc = subprocess.run([sys.executable, "-I", str(body), "rerun", target, "--code-model", str(code_dir), "--spec-loop", str(spec)],
+        proc = subprocess.run([sys.executable, "-I", *words[1:]] if words else [sys.executable, "-c", "raise SystemExit(9)"],
                               capture_output=True, text=True, cwd=repo, env=env, timeout=120)
         proc.stdout = first + proc.stdout
     after = git(repo, env, "status", "--porcelain")

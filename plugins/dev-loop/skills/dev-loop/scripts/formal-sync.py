@@ -25,12 +25,14 @@ cwd は周の worktree（実装のリポジトリ）。`--spec-loop` は spec-lo
 **周の差分ではなく、正本の全部のモデルを見る**——dev-loop を通らない変更（hotfix・手で直した PR・別のツール）・周が一度も触れない関数で、
 記録の `対応を確かめたコミット` が古いまま `反例なし` が「今のコードの証明」に見え続けるのを拾う。モデルごとに 1 行、次の区分で出す（モデルは `touched` と同じに番号が最大の版の記録）:
 
-- `ずれの候補`——`対応を確かめたコミット` から HEAD までに、`実装の対応` のファイルを変えたコミットがある（`git log <コミット>..HEAD -- <ファイル>`。変えたコミットと変わったファイルを名指す。変えて戻したものも数える）。
+- `ずれの候補`——`対応を確かめたコミット` から HEAD までに、`実装の対応` のファイルを変えたコミットがある（`git log --full-history <コミット>..HEAD -- <ファイル>`。変えたコミットと変わったファイルを名指す。変えて戻したものも、横の枝で変えて戻してマージしたものも数える）。
   **確かめたコミットが HEAD の祖先でなければ**（squash でマージした PR の先端など——`references/formal-sync.md` の手順 5）、コミットをたどれないので**中身で比べ**（`git diff <コミット> HEAD -- <ファイル>`）、違えばずれの候補。
-  次の行に `rerun` の呼び方（そのモデルのディレクトリ）を出す——**確かめ方は `rerun` と同じ決まり**（弱めて通さない・結果の 4 区分）。
+  次の行に `rerun` の呼び方（そのモデルのディレクトリ・渡した `--spec-loop`・`--canon`。パスは `shlex.quote` で囲む）を出す——**確かめ方は `rerun` と同じ決まり**（弱めて通さない・結果の 4 区分）。
 - `ずれなし`——変えたコミットが無い（祖先でなければ、中身が同じ）。
-- `確かめていない`——**黙って外さない**: 記録に 2 行が無い（#1178 より前のモデル）・対応が `未実装`（実装が入ったかは対応が無いので決まらない）・確かめたコミットが手元に無い・記録が読めない（ほかのモデルの見直しは続ける）。
-- `対象外`——本体に TLC のモデルが無い（Alloy など。`rerun` も走らせない）。名前は出すが、見直すモデルに数えない。
+- `確かめていない`——**黙って外さない**: 記録に 2 行が無い（#1178 より前のモデル）・対応が `未実装`（実装が入ったかは対応が無いので決まらない）・
+  記録の対応の形が違う（片方だけの行・SHA でないコミット（`HEAD`・`main` など）——spec-loop の `formal-baseline.py` の `check_sync`）・確かめたコミットが手元に無い（短い SHA が曖昧なら、そう言う）・
+  対応のファイルが HEAD にも確かめたコミットにも無い（対応が古いか誤り）・記録が読めないか git が失敗した（ほかのモデルの見直しは続ける）。
+- `対象外`——本体に TLC のモデルが無い（Alloy など。`rerun` も走らせない。本体の選び方は spec-loop の `check-formal-rerun.py` の `tlc_bodies` を読む）。名前は出すが、見直すモデルに数えない。
 
 最後の行は `見直すモデル: N 件（ずれの候補 a・確かめていない b）`。**何も書かない**（記録の 2 行を進めるのは、走らせ直して `反例なし` を得た後の手順——`references/formal-sync.md`）。
 
@@ -170,6 +172,10 @@ cwd は周の worktree（実装のリポジトリ）。`--spec-loop` は spec-lo
 | `drift` は確かめたコミットが HEAD の祖先でなければ中身で比べ、違えば `ずれの候補`（#1897） | squash でマージした PR の先端を確かめたコミットに書いたモデルが、たどれないまま全部 `ずれなし` か全部ずれに倒れる |
 | `drift` は確かめたコミットが手元に無ければ `確かめていない`（#1897） | 比べる起点の無いモデルを `ずれなし` と読む |
 | `drift` は記録が読めないモデルを `確かめていない` に出し、ほかのモデルの見直しを続ける（#1897） | 1 つの壊れた記録で、全部のモデルの見直しが判定できないで止まる |
+| `drift` は記録の対応の形が違う（片方だけの行・SHA でないコミット）モデルを `確かめていない` に出す（#1897 の 1 パス目） | `HEAD`・`main` を書いた記録が、いつ見ても `ずれなし` になる |
+| `drift` は確かめたコミットから HEAD までを横の枝もたどって数える（`--full-history`。#1897 の 1 パス目） | 横の枝で変えて戻してマージした変更が、既定の履歴の単純化で見えない |
+| `drift` は対応のファイルが HEAD にも確かめたコミットにも無ければ `確かめていない`（#1897 の 1 パス目） | 綴りの誤った・古い対応のモデルが、変えたコミットが無いので `ずれなし` になる |
+| `drift` の走らせ直しの行は、渡した `--canon` を書く（#1897 の 1 パス目） | 正本が別のリポジトリのとき、出した行がそのままでは `rerun` に通らない |
 | `drift` は TLC でないモデルを `対象外` として名前を出し、見直すモデルに数えない（#1897） | 走らせ直せない Alloy のモデルを見直すモデルに数え続ける・黙って外す |
 
 守らない:
@@ -201,6 +207,7 @@ cwd は周の worktree（実装のリポジトリ）。`--spec-loop` は spec-lo
 | **`drift` の対応に挙げていないファイルの変更・変えたコミットが性質を破るか**（#1897） | 一覧は候補で、性質を破るかは `rerun` が見る。対応が網羅しているかは決まらない（`touched` と同じ） |
 | **`drift` で `未実装` のまま実装が入ったか**（#1897） | 対応が無いので、どのファイルに入ったかを決められない——`未実装` のモデルは全部 `確かめていない` に出す |
 | **`drift` で祖先でない確かめたコミットから、変えて戻した変更**（#1897） | 中身で比べるので見えない（祖先なら、変えて戻したコミットも数える） |
+| **`drift` の短い SHA が曖昧なときの説明・git の失敗で `確かめていない` に倒すこと**（#1897 の 1 パス目） | 試料を置いていない（曖昧な短い SHA と、部分クローンで木の取れないコミットは一時のリポジトリで作れない）——読んで確かめただけ |
 | **字下げした定義・`LET` の中の定義** | 行頭から始まる行だけを定義の始まりと読む。字下げした定義は、それを含む定義の本文として比べる（行為のほかなら違いになる） |
 
 標準ライブラリだけを使う（`git` が要る）。
@@ -211,6 +218,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -1026,26 +1034,28 @@ def check(plan: Path, base: str, spec_loop: Path | None, canon: Path | None) -> 
     return 0, lines
 
 
-def is_tlc(module, found: dict[str, str]) -> bool:
-    """本体に TLC のモデル（同じ名前の .tla と .cfg。陽性対照の一覧にもある名前は除く）があるか——spec-loop の `rerun` と同じ読み方。"""
-    models = module.baseline.FILE.findall(found.get(module.MODEL_ITEM, ""))
-    controls = module.entries(module.baseline.FILE.findall(found.get(module.CONTROL_ITEM, "")))
-    return any(n not in controls for n in module.entries(models))
-
-
 def since(commit: str, files: list[str]) -> tuple[str, str]:
     """(区分, 説明)。対応を確かめたコミットから HEAD までに、対応のファイルを変えたか（#1897）。"""
-    if subprocess.run(["git", "cat-file", "-e", f"{commit}^{{commit}}"], capture_output=True).returncode != 0:
+    probe = subprocess.run(["git", "cat-file", "-e", f"{commit}^{{commit}}"], capture_output=True, text=True)
+    if probe.returncode != 0:
+        if "ambiguous" in probe.stderr:
+            return UNVERIFIED, f"対応を確かめたコミット {commit} が複数のコミットに当たる（短い SHA が曖昧）——長い SHA を書いて当て直す"
         return UNVERIFIED, f"対応を確かめたコミット {commit} が手元のリポジトリに無い（取っていない・別のリポジトリ・消えた）——比べる起点が無い"
     full = git("rev-parse", f"{commit}^{{commit}}").strip()
     specs = [f":(top,literal){f}" for f in files]
     differ = [n for n in git("diff", "--name-only", "--no-renames", "-z", full, "HEAD", "--", *specs).split("\0") if n]
+    absent = [f for f in files if subprocess.run(["git", "cat-file", "-e", f"HEAD:{f}"], capture_output=True).returncode != 0]
     if subprocess.run(["git", "merge-base", "--is-ancestor", full, "HEAD"], capture_output=True).returncode != 0:
         # squash でマージすると、確かめたコミット（PR の先端）は既定ブランチの祖先にならない——中身で比べる（references/formal-sync.md の手順 5）
         if differ:
             return DRIFT, f"対応を確かめたコミット {commit} は HEAD の祖先でない（squash で入ったなど）——中身で比べて、対応のファイルが違う: {', '.join(differ)}"
+        if absent:
+            return UNVERIFIED, f"対応のファイル（{', '.join(absent)}）が HEAD にも確かめたコミットにも無い（対応が古いか誤り）——対応を書き直して走らせ直す"
         return ALIGNED, f"対応を確かめたコミット {commit} は HEAD の祖先でない——中身で比べて、対応のファイル（{', '.join(files)}）は同じ"
-    commits = [c for c in git("log", "--no-renames", "--format=%h %s", f"{full}..HEAD", "--", *specs).splitlines() if c.strip()]
+    # --full-history: 横の枝で変えて戻した変更も数える（既定の単純化は、マージの結果が第一の親と同じなら横の枝をたどらない）
+    commits = [c for c in git("log", "--full-history", "--no-renames", "--format=%h %s", f"{full}..HEAD", "--", *specs).splitlines() if c.strip()]
+    if not commits and absent:
+        return UNVERIFIED, f"対応のファイル（{', '.join(absent)}）が HEAD にも確かめたコミットにも無い（対応が古いか誤り）——対応を書き直して走らせ直す"
     if commits:
         same = "" if differ else "（中身は同じ——変えて戻した）"
         return DRIFT, (f"対応を確かめたコミット {commit} から HEAD までに、対応のファイルを変えたコミットが {len(commits)} 件{same}: " + "・".join(commits)
@@ -1060,30 +1070,37 @@ def drift(spec_loop: Path | None, canon: Path | None) -> tuple[int, list[str]]:
     if not models:
         return 0, [f"形式検査のモデルが無い（{(canon or root) / canon_dir(canon or root)}/v<n>/spec/formal/<対象>/README.md）——見直すものは無い"]
     module = load_spec_loop(spec_loop)
+    if not hasattr(module, "tlc_bodies") or not hasattr(module.baseline, "check_sync"):
+        raise Unjudged(f"{spec_loop}: spec-loop が古い（check-formal-rerun.py に tlc_bodies が無い——#1897 より前の版）")
     lines: list[str] = []
     counts = {DRIFT: 0, UNVERIFIED: 0}
     for name, directory in models.items():
         try:
             found = records(module, directory)
             entries = mapping(module, directory, found)
-        except Unjudged as e:  # 1 つの記録が読めなくても、ほかのモデルの見直しを止めない——黙って外さず確かめていないに出す
-            kind, detail = UNVERIFIED, f"記録が読めない（{e}）"
-        else:
-            if not is_tlc(module, found):
+            if not module.tlc_bodies(found)[0]:
                 lines.append(f"{NOT_TLC}: {name}——本体に TLC のモデル（同じ名前の .tla と .cfg）が無い。実装に当てない（{directory}）")
                 continue
+            # 片方だけの行・SHA でないコミット（HEAD・main など）・未実装の食い違いは、比べる起点にしない
+            problems = module.baseline.check_sync(directory, found)
             commit = found.get(SYNC_ITEMS[1])
-            if found.get(SYNC_ITEMS[0]) is None or commit is None:
+            if problems:
+                kind, detail = UNVERIFIED, f"記録の対応の形が違う（{'; '.join(problems)}）——formal-baseline.py check を当てる"
+            elif found.get(SYNC_ITEMS[0]) is None or commit is None:
                 kind, detail = UNVERIFIED, f"記録に「{SYNC_ITEMS[0]}」「{SYNC_ITEMS[1]}」の行が無い（#1178 より前のモデル）——実装を読んで対応を書き、走らせ直す"
             elif not entries or commit == UNIMPLEMENTED:
                 kind, detail = UNVERIFIED, f"対応が「{UNIMPLEMENTED}」のまま——実装が入ったかは決まらない。入っていれば対応を書き、走らせ直す"
             else:
                 kind, detail = since(commit, sorted({path for _, path, _ in entries}))
+        except Unjudged as e:  # 1 つの記録が読めない・git が失敗しても、ほかのモデルの見直しを止めない——黙って外さず確かめていないに出す
+            kind, detail = UNVERIFIED, f"記録が読めないか比べられない（{e}）"
         if kind in counts:
             counts[kind] += 1
         lines.append(f"{kind}: {name}——{detail}（{directory}）")
         if kind == DRIFT:
-            lines.append(f"  走らせ直す: python3 {Path(__file__).resolve()} rerun {directory} --code-model <書いたコードのモデル> --spec-loop <spec-loop>")
+            extra = f" --canon {shlex.quote(str(canon))}" if canon else ""
+            lines.append(f"  走らせ直す: python3 {shlex.quote(str(Path(__file__).resolve()))} rerun {shlex.quote(str(directory))} --code-model <書いたコードのモデル>"
+                         f" --spec-loop {shlex.quote(str(spec_loop))}{extra}")
     total = sum(counts.values())
     lines.append(f"見直すモデル: {total} 件（{DRIFT} {counts[DRIFT]}・{UNVERIFIED} {counts[UNVERIFIED]}）")
     return (3 if total else 0), lines
