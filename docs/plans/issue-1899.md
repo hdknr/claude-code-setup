@@ -31,6 +31,8 @@
 - `plugins/spec-loop/references/formal-calls.md` — 新規（呼ばれ方ごとの決まり）
 - `plugins/spec-loop/README.md` — 判定役の定義の目安の長さと、新しい参照 2 つを中身の表に
 - `plugins/spec-loop/references/tree.md` — 移した節（図の対応・検査が重いとき）の指し先
+- `plugins/spec-loop/references/spec-ir.md` — 反例の段の並びの指し先（実装の途中で見つけて広げた）
+- `plugins/spec-loop/scripts/tlc-trace.py` — docstring の呼び出し側の指し先（同上）
 - `plugins/spec-loop/skills/spec-review/SKILL.md` — `tlc-trace.py` の指し先（と版の 2 行）
 - `plugins/spec-loop/skills/formal-baseline/SKILL.md` — コードから始めた対象の指し先（と版の 2 行）
 - `plugins/spec-loop/scripts/check-tlc.py` — docstring の指し先だけ
@@ -63,7 +65,7 @@
 
 ## 周の大きさ（同じことを述べている箇所の数）
 
-- 移す節を指している箇所が 9 つある（`tree.md` 2・`check-tlc.py` 1・`check-formal-rerun.py` 3・`formal-statechart.py` 1・`formal-baseline/SKILL.md` 1・`spec-review/SKILL.md` 1）。指し先を直すだけで、決まりの写しは足さない。
+- 移す節を指している箇所が 14 ある（`tree.md` 2・`check-tlc.py` 1・`check-formal-rerun.py` 4・`formal-statechart.py` 2・`tlc-trace.py` 2・`spec-ir.md` 1・`formal-baseline/SKILL.md` 1・`spec-review/SKILL.md` 1。計画の時点では 9 と数え、実装で `tlc-trace.py`・`spec-ir.md` などを足した）。指し先を直すだけで、決まりの写しは足さない。
 - 対象の選び方の写しが 2 つある（`formal-checker.md` と `spec-exit.md` の「改修の性質で選ぶ」）。写しをやめて 1 つにする——この周の複製は減る。
 - 分けない理由: 指し先は節の場所が変わると全部が古くなるので、1 周で直す。
 
@@ -114,7 +116,7 @@
 | 4 | 同じ 3 ファイルで、1 文に条件を重ねない——コードスパンの外で括弧が入れ子にならない（旧 44〜51 行の 3 段の入れ子の形） | 同上 | 同上（括弧の入れ子）と、両方の関門の読み（1 文に条件 1 つか） |
 | 5 | 移す前の決まりが、移した先のどこかに今の決まりとして在る（減らさない・変えない） | 書き直し・節の移動・経緯の削除で、条件や数（`-workers 1 -fp 0`・`mktemp` のテンプレート・`--jobs 4`・400 字など）を落とす | 上の「移した先の対応」と、関門が base の旧版と新版を突き合わせる |
 | 6 | 判定役が場面で要る節を読む——本体が場面ごとに参照と節を名指し、その指し先が実在する | 本体の「読むもの」の書き漏れ・節の名前の食い違い | `check-skill-pointers.py`（指し先の節）と関門の読み |
-| 7 | ほかの文書・スクリプト・テストが、移した節を新しい場所で指す | `tree.md`・`check-tlc.py`・`check-formal-rerun.py`・`formal-statechart.py`・`spec-review`・`formal-baseline` の指し先と、本体の文面を読むテスト 5 本 | `grep`（`formal-checker.md` の「移した節」を指す行が残らない）と `check-all.py` |
+| 7 | ほかの文書・スクリプト・テストが、移した節を新しい場所で指す | `tree.md`・`spec-ir.md`・`check-tlc.py`・`check-formal-rerun.py`・`formal-statechart.py`・`tlc-trace.py`・`spec-review`・`formal-baseline` の指し先と、本体の文面を読むテスト 5 本 | `grep`（`formal-checker.md` の「移した節」を指す行が残らない）と `check-all.py` |
 | 8 | 判定役の判定が変わらない——同じ試料で、旧版と新版の対象ごとの結果と条件 4 の判定が同じ | 書き直しで判定の決まり（空振り・範囲・道具）を落とす | 対照実験（仕様の穴の 3 の B）。1 試料・1 回ずつ |
 | 9 | spec-loop の版が 3 種類（`marketplace.json`・`plugin.json`・全 `SKILL.md` の 2 行）で 0.164.0 にそろう | 版の上げ忘れ・main の取り込みでの衝突 | `check-plugin-versions.py`・`check-version-bump.py` |
 | 10 | 既存の歯止めが全部緑 | どの変更でも | `check-all.py`（run-serial 越し）と PR 側の CI |
@@ -157,4 +159,5 @@ main へのマージで GitHub Pages の再ビルドとプラグインの配布�
 
 ## 手順 8 の記録
 
-- 未記入
+- この周の起票: 0 件
+- 未記入（周を閉じるときに書く）
