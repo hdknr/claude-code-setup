@@ -489,6 +489,10 @@ jobs:
       - name: spec-loop の決定表の分け方のテスト（#1898）
         run: python3 scripts/test-decision-table.py
 
+      # 本体は plugins/spec-loop/agents/*.md と references/formal-tlc.md・formal-calls.md（判定役の指示文。目安は plugins/spec-loop/README.md から読む）。
+      - name: spec-loop の判定役の指示文の目安のテスト（#1899）
+        run: python3 scripts/test-agent-prose.py
+
       # 本体は plugins/spec-loop/scripts/check-alloy.py（Alloy の確かめ。偽の Alloy と一時ディレクトリの正本で当て、本物の Alloy は走らせない）。
       - name: spec-loop の Alloy の確かめのテスト（#922）
         run: python3 scripts/test-check-alloy.py

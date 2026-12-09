@@ -49,13 +49,13 @@ usage:
 並列の回も 1 回ごとに別の空の一時ディレクトリで、`--timeout` は 1 回ごとに効き、呼び方（足す `-workers auto` を含む）も `--cache` の指紋も変えない。
 止められたら（信号・1 本の想定外の例外。起こしている途中・止めている途中に届いた信号も）、走っている検査器のプロセスグループを全部止め終えてから片付け、最初に止めた理由で終わる（例外で止めている途中に届いた信号では 2——2 回目以降の信号は無視。終わって回収したグループには送らない）。TLC のプロセスグループの記録は 1 行ずつ足す（同梱の `check-tlc.py` の `record_group`）——SIGKILL の後の回収は、どれか 1 つでも走っていれば消さない。
 **付けなければ前と同じ直列**——正本の CI の雛形と、`rerun` を読み込む dev-loop の `formal-sync.py`（`rerun` の `jobs` の既定は 1）は付けない。
-何本にするかは呼ぶ側が決める（判定役の回の目安は `agents/formal-checker.md`）。陽性対照もそれぞれ `-workers auto` で走るので、N を上げるとコアの数より多いスレッドが同時に動く。
+何本にするかは呼ぶ側が決める（判定役の回の目安は `references/formal-tlc.md`）。陽性対照もそれぞれ `-workers auto` で走るので、N を上げるとコアの数より多いスレッドが同時に動く。
 
 ## 重さの注記（#1339）
 
 走らせたモデルごとの行の終わりに `（状態数 <m>・<秒> 秒）` を付ける——状態数は TLC の出力の最後の `<m> distinct states found` の数（進み具合の行の 3 桁ごとの区切り `,`・`.`・U+00A0・U+202F は外す）、秒はこのスクリプトが測った経過時間。
 **時間切れ・重いモデルの切り分け**（状態数が多いのか、少ないのに遅いのか）の材料で、**判定と終了コードには使わない**。読めなければ `状態数は読めなかった` と言う。
-時間切れの回の状態数は、そこまでの進み具合の行の数（全体より少ない）。状態数を見た後に何を試すかは `agents/formal-checker.md` の「検査が重いとき」を正とする。
+時間切れの回の状態数は、そこまでの進み具合の行の数（全体より少ない）。状態数を見た後に何を試すかは `references/formal-tlc.md` の「検査が重いとき」を正とする。
 
 ## 判定（対象ごと）
 
@@ -95,7 +95,7 @@ Claude Code の Bash の前景は、`timeout` を渡さなければ既定の 120
 | 6 | 区切りの時間のあいだ報告のファイルが無かった——起動していない | 起こしたコマンドの出力を見る |
 | 2 | 引数が違う・報告のファイルの 1 行目が PID の行でない（区切りの時間のあいだ空のまま・PID の行の書きかけのままも）・読めない | 繰り返さない。判定できなかったとして扱い、形を直す |
 
-**同じ形のファイルを書けば、`check-formal-rerun.py` でないコマンドも `--wait` で待てる**——判定役が TLC を直に走らせる長い回など（`agents/formal-checker.md` の「守ること」）。
+**同じ形のファイルを書けば、`check-formal-rerun.py` でないコマンドも `--wait` で待てる**——判定役が TLC を直に走らせる長い回など（`references/formal-tlc.md` の「長く走る検査を待つ」）。
 シェルなら `echo "__FORMAL_RERUN_PID__ $$" > <ファイル>; <コマンド> >> <ファイル> 2>&1; rc=$?; printf '\n__FORMAL_RERUN_DONE__ exit=%s\n' "$rc" >> <ファイル>` の形
 （`$$` はこの 1 行を走らせるシェルの pid。印の前の改行は、出力が改行で終わらなくても印を行頭に置くため）。
 **この 1 行をそのまま Bash の `run_in_background` で起こす——`&`・`( … ) &`・`nohup` で包まない**（包むと `$$` は呼び出しが返ると居なくなる外側のシェルの pid になり、走っている間も `--wait` が 5 を返す）。
@@ -202,7 +202,7 @@ CONTROL_ITEM = "陽性対照のファイル"
 VIOLATED = (tlc.BROKEN_MARK, *tlc.TEMPORAL_MARKS, "Deadlock reached")
 # 状態・行為の制約（`CONSTRAINT`・`ACTION_CONSTRAINT`）と時相の性質を一緒に検査したときに TLC 2.19 が出す警告（#1339 で本物の TLC で確かめた。
 # 正式版の v1.8.0 は出さない——`pruned` が `.cfg` からも読む。#1892）。
-# 刈った先の状態が消えるので、時相の性質の「反例なし」は根拠にならない（`agents/formal-checker.md` の「検査が重いとき」）
+# 刈った先の状態が消えるので、時相の性質の「反例なし」は根拠にならない（`references/formal-tlc.md` の「検査が重いとき」）
 PRUNED_LIVENESS = "Declaring state or action constraints during liveness checking is dangerous"
 # 状態・行為の制約を宣言する `.cfg` の語（#1892。v1.8.0 は上の警告を出さないので、`.cfg` から読む）
 CONSTRAINT_WORDS = ("CONSTRAINT", "CONSTRAINTS", "ACTION_CONSTRAINT", "ACTION_CONSTRAINTS")

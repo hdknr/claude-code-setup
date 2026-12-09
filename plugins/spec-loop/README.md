@@ -72,6 +72,10 @@
 | `skills/formal-baseline/` | レビューをせずに、今の仕様から形式検査のモデルを組んで `spec/formal/` に基準として残すスキル |
 | `skills/mock-review/` | モックを利用者と 1 対 1 で確かめて直し、確かめが終わってから仕様レビューへ渡すスキル |
 | `agents/` | 仕様を批判する 3 つの判定役（`red-team`・`domain-checker`・`formal-checker`）と見積りの検証役（`estimate-checker`）。**書き込みツールを持たない** |
+| `references/formal-tlc.md` | Formal Checker が TLC で検査するときの決まり（呼び方に足すオプション・反例の段の並び・図の対応・検査が重いとき・長い回の待ち方・キャッシュと並列）。TLC の対象があるときだけ読む |
+| `references/formal-calls.md` | Formal Checker の呼ばれ方ごとの決まり（保存したモデル・コードから始めた対象・狭いパス）。当たる節だけ読む |
+
+**判定役の定義（`agents/*.md`）は、1 回の起動で読む量として 1 つ 8,000 字まで**を目安にします（#1899）。判定役は起動のたびに定義の全文を読むので、場面でしか要らない細部は `references/` に分け、定義の「読むもの」で場面ごとに名指します（Formal Checker の `references/formal-tlc.md`・`references/formal-calls.md`）。目安は `scripts/test-agent-prose.py`（リポジトリの CI）がこの行から読んで当てます。
 
 **運用の決まりを 1 か所で追いたいとき**（なぜ質問が増えたのか・抜けたあとに回し直すのはいつか・上限に達すると何を訊かれるのか、など）は、[`references/operations.md`](references/operations.md) から読んでください。
 
