@@ -25,6 +25,13 @@ spec-loop の `check-formal-rerun.py`・`formal-baseline.py`・`check-tlc.py` �
    名前つきの行為の選択肢（`Inc == IncA \\/ IncB`）は内側の行為を足す（全部 0 なら 4。行為の見出しがあっても足す）。見出しの無い行為は、行為を連言に持つ分岐（`Next == (x < 2 /\\ Inc) \\/ Reset`）の見出しで数える。
    別のモジュールの同じ名前の見出しは数えない。保存したモデルでも 0 回の行為は別の説明の 4。空白だけの違いは書き直しに数えない。新しい状態を作らない行為には注記を出す。
    `vacuous` のソースが spec-loop の呼び方と一時ディレクトリを通り、`subprocess` を持たないことを静的に見る。
+   **行為を段に分ける（#1895）**: 途中の状態の変数を足し（宣言の行・Init の初めの値・書き直さない行為の `UNCHANGED`）、対応の行為を 2 段の選択肢に書き直したコードのモデルは
+   `反例なし`（0）、段の間の割り込みで反例を出せば `反例あり（コードの不具合）`（1。SPECIFICATION 形も）。足した変数で性質・`Init` の補助の定義を変える・初めの値を 0 回か 2 回決める・
+   Init に足した変数でない行や `=` でない形を足す・初めの値に足した変数を使う・書き直さない行為にガードや保存したモデルの変数の `UNCHANGED` を足す・対応の行為を使う定義に足す・
+   保存したモデルにある名前を宣言する・保存したモデルの宣言の行に混ぜる・変数を足さずに連言を足すのは 4（弱めて通さない）。
+   **本物の TLC での陽性対照は `--tlc <TLC の呼び方>` で手元で回す**（CI に TLC は無い。`HOME` を一時ディレクトリに差し替えるので、呼び方は `HOME` に依らない形——`java -cp <jar の絶対パス> tlc2.TLC` など——で渡す）——空きを確かめて確保する原子的な行為を保存したモデルにし、
+   読む段と書く段に分けたコードのモデルで二重確保の反例（`反例あり（コードの不具合）`）、段の間を排他にしたもので `反例なし`、書き直さない行為に `UNCHANGED` を書かないもので `判定できなかった`、
+   変数を足すのを読まない本体（#1895 より前の形）では分けたモデルが `判定できなかった` になることを見る。
 4. **リポジトリの外で単体で動く**——本体と spec-loop の `scripts/` を一時ディレクトリに写し、`python3 -I` で走らせる。
 
 **このテストは実環境を触らない。** 試料はすべて一時ディレクトリの git リポジトリで、`HOME`・`GIT_CONFIG_GLOBAL` を差し替える。
@@ -35,6 +42,7 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -183,6 +191,46 @@ WS = MODEL.replace("  /\\ x' = x + 1\n", "\n  /\\   x' = x + 1\n")
 OTHER_MODULE = "---- MODULE Other ----\nVARIABLE y\nInc == y' = y + 1\n====\n"  # 同じ名前の行為を持つ別のモジュール（一覧の後ろに並ぶ）
 MODEL_DEAD_RESET = MODEL.replace("Reset == x' = 0\n", "Reset == x' = 0 \\* FAKE:DEAD（書き直していない行為の空振り）\n")
 HELPER = MODEL.replace("Inc ==\n  /\\ x < 2\n  /\\ x' = x + 1\n", "Step(n) == n + 1\nInc ==\n  /\\ x < 2\n  /\\ x' = Step(x)\n")
+# 行為を 2 段に分ける（#1895）: 途中の状態の変数 pend を足し、Inc を「読む」段と「書く」段の選択肢に書き直す。
+# 書き直していない Reset には `/\ UNCHANGED pend`、Init には `/\ pend = 0` を後ろの行に足す
+STAGED = MODEL.replace("VARIABLE x\n", "VARIABLE x\nVARIABLE pend\n").replace("Init == x = 0\n", "Init == x = 0\n  /\\ pend = 0\n").replace(
+    "Inc ==\n  /\\ x < 2\n  /\\ x' = x + 1\n",
+    "IncRead == x < 2 /\\ pend = 0 /\\ pend' = x + 1 /\\ UNCHANGED x\nIncWrite == pend > 0 /\\ x' = pend /\\ pend' = 0\nInc == IncRead \\/ IncWrite\n").replace(
+    "Reset == x' = 0\n", "Reset == x' = 0\n  /\\ UNCHANGED pend\n")
+STAGED_RACE = STAGED.replace("Inc == IncRead \\/ IncWrite\n", "Inc == IncRead \\/ IncWrite \\* FAKE:VIOLATE（2 段の間に割り込まれる）\n")
+STAGED_SPEC = STAGED.replace("====\n", "Spec == Init /\\ [][Next]_x /\\ WF_x(Inc)\n====\n")
+# 保存したモデルにある名前の宣言は、宣言を複数行に書いた保存したモデルで試す（1 行の宣言なら、それを足した宣言と読んだ時点で定義の外の行が違って 4 になり、名前の確かめの変異が見えない）
+# 対応に挙げるのは Inc だけ——Reset は書き直さない行為（足した変数を変えないと後ろの行に足す）
+ONLY_INC = {f"{DIR1}/README.md": readme("`Inc` → `app/counter.py::inc`")}
+
+# 本物の TLC での陽性対照（#1895。`--tlc <TLC の呼び方>` で手元で回す）: 空きを確かめて確保する原子的な行為（Reserve）を保存したモデルにし、
+# 実装が「空きを読む」→「確保を書く」に分けたコードのモデルで二重確保の反例が出ることを見る
+BOOKING = """---- MODULE Booking ----
+EXTENDS Naturals, FiniteSets
+CONSTANTS Users
+VARIABLE owners
+Init == owners = {}
+Reserve(u) ==
+  /\\ owners = {}
+  /\\ owners' = owners \\cup {u}
+Release(u) ==
+  /\\ u \\in owners
+  /\\ owners' = owners \\ {u}
+Next == \\E u \\in Users : Reserve(u) \\/ Release(u)
+Inv == Cardinality(owners) <= 1
+====
+"""
+BOOKING_CFG = "CONSTANT Users = {u1, u2}\nINIT Init\nNEXT Next\nINVARIANT Inv\n"
+BOOKING_BROKEN = BOOKING.replace("MODULE Booking", "MODULE BookingBroken").replace("  /\\ owners = {}\n", "")  # 空きの確かめを外した陽性対照
+BOOKING_STAGED = BOOKING.replace("VARIABLE owners\n", "VARIABLE owners\nVARIABLE seen\n").replace("Init == owners = {}\n", "Init == owners = {}\n  /\\ seen = {}\n").replace(
+    "Reserve(u) ==\n  /\\ owners = {}\n  /\\ owners' = owners \\cup {u}\n",
+    "ReadFree(u) ==\n  /\\ owners = {}\n  /\\ u \\notin seen\n  /\\ seen' = seen \\cup {u}\n  /\\ UNCHANGED owners\n"
+    "WriteBook(u) ==\n  /\\ u \\in seen\n  /\\ owners' = owners \\cup {u}\n  /\\ seen' = seen \\ {u}\n"
+    "Reserve(u) == ReadFree(u) \\/ WriteBook(u)\n").replace(
+    "  /\\ owners' = owners \\ {u}\n", "  /\\ owners' = owners \\ {u}\n  /\\ UNCHANGED seen\n")
+BOOKING_LOCKED = BOOKING_STAGED.replace("  /\\ u \\notin seen\n", "  /\\ seen = {}\n")  # 段の間を排他にした実装（割り込めない）
+BOOKING_NO_UNCHANGED = BOOKING_STAGED.replace("  /\\ UNCHANGED seen\n", "")  # 書き直さない行為が足した変数を決めない
+BOOKING_DIR = "docs/v1/spec/formal/booking"
 
 # 計画ファイル
 PLAN_HEAD = "# 計画\n\n"
@@ -341,6 +389,38 @@ CASES: dict[str, dict] = {
         "setup": {f"{DIR1}/Counter.tla": MODEL_SPEC, f"{DIR1}/Counter.cfg": CFG_SPEC},
         "code_model": {"Counter.tla": MODEL_SPEC.replace("Inc ==\n  /\\ x < 2\n  /\\ x' = x + 1\n", "Step(n) == n + 1\nInc ==\n  /\\ x < 2\n  /\\ x' = Step(x)\n")},
         "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"], "code": 0, "word": "counter 反例なし"},
+    "rerun: 変数を足して行為を 2 段に分ける（#1895）": {"setup": ONLY_INC, "code_model": {"Counter.tla": STAGED}, "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"], "code": 0, "word": "counter 反例なし"},
+    "rerun: 2 段に分けたコードのモデルの反例（#1895 の受入基準 3）": {"setup": ONLY_INC, "code_model": {"Counter.tla": STAGED_RACE}, "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"], "code": 1, "word": "counter 反例あり（コードの不具合）"},
+    "rerun: SPECIFICATION 形で変数を足して 2 段に分ける（#1895）": {"setup": {**ONLY_INC, f"{DIR1}/Counter.tla": MODEL_SPEC, f"{DIR1}/Counter.cfg": CFG_SPEC},
+        "code_model": {"Counter.tla": STAGED_SPEC}, "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"], "code": 0, "word": "counter 反例なし"},
+    "rerun: 足した変数で性質を狭める（#1895）": {"setup": ONLY_INC, "code_model": {"Counter.tla": STAGED.replace("Inv == x <= 2\n", "Inv == x <= 2\n  /\\ pend = 0\n")}, "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"],
+        "code": 4, "word": "性質・制約などが使う定義"},
+    "rerun: 足した変数の初めの値を 2 つ決める（#1895）": {"setup": ONLY_INC, "code_model": {"Counter.tla": STAGED.replace("  /\\ pend = 0\n", "  /\\ pend = 0\n  /\\ pend = 1\n", 1)}, "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"],
+        "code": 4, "word": "ちょうど 1 回決めていない（2 回"},
+    "rerun: 足した変数の初めの値を決めない（#1895）": {"setup": ONLY_INC, "code_model": {"Counter.tla": STAGED.replace("  /\\ pend = 0\n", "", 1)}, "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"],
+        "code": 4, "word": "ちょうど 1 回決めていない（0 回"},
+    "rerun: Init に足した変数でない行を足す（#1895）": {"setup": ONLY_INC, "code_model": {"Counter.tla": STAGED.replace("  /\\ pend = 0\n", "  /\\ pend = 0\n  /\\ x = 5\n", 1)}, "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"],
+        "code": 4, "word": "の左辺が足した変数でない"},
+    "rerun: Init に初めの値でない形を足す（#1895）": {"setup": ONLY_INC, "code_model": {"Counter.tla": STAGED.replace("  /\\ pend = 0\n", "  /\\ pend \\in {}\n", 1)}, "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"],
+        "code": 4, "word": "足してよい形でない"},
+    "rerun: 初めの値に足した変数を使う（#1895）": {"setup": ONLY_INC, "code_model": {"Counter.tla": STAGED.replace("  /\\ pend = 0\n", "  /\\ pend = pend + 1\n", 1)}, "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"],
+        "code": 4, "word": "右辺がプライムか足した変数を使う"},
+    "rerun: 書き直していない行為に足した変数のガードを足す（#1895）": {"setup": ONLY_INC, "code_model": {"Counter.tla": STAGED.replace("  /\\ UNCHANGED pend\n", "  /\\ pend = 0\n")}, "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"],
+        "code": 4, "word": "足してよい形でない"},
+    "rerun: 書き直していない行為に保存したモデルの変数の UNCHANGED を足す（#1895）": {"setup": ONLY_INC, "code_model": {"Counter.tla": STAGED.replace("  /\\ UNCHANGED pend\n", "  /\\ UNCHANGED <<pend, x>>\n")}, "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"],
+        "code": 4, "word": "足した変数でない名前を UNCHANGED にする"},
+    "rerun: 対応の行為を使う定義に UNCHANGED を足す（#1895）": {"setup": ONLY_INC, "code_model": {"Counter.tla": STAGED.replace("Next == Inc \\/ Reset\n", "Next == Inc \\/ Reset\n  /\\ UNCHANGED pend\n")}, "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"],
+        "code": 4, "word": "対応の行為（Inc）を使う定義には UNCHANGED を足せない"},
+    "rerun: Init が使う補助の定義に足す（#1895）": {"setup": {**ONLY_INC, f"{DIR1}/Counter.tla": MODEL_START},
+        "code_model": {"Counter.tla": MODEL_START.replace("VARIABLE x\n", "VARIABLE x\nVARIABLE pend\n").replace("Start == {0}\n", "Start == {0}\n  /\\ pend = 0\n")}, "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"],
+        "code": 4, "word": "Init が使う補助の定義には"},
+    "rerun: 保存したモデルにある名前を変数として足す（#1895）": {"setup": {**ONLY_INC, f"{DIR1}/Counter.tla": MODEL.replace("VARIABLE x\n", "VARIABLES\n  x\n")},
+        "code_model": {"Counter.tla": STAGED.replace("VARIABLE x\n", "VARIABLES\n  x\n").replace("VARIABLE pend\n", "VARIABLE pend\nVARIABLE x\n").replace("  /\\ pend = 0\n", "  /\\ pend = 0\n  /\\ x = 0\n", 1)}, "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"],
+        "code": 4, "word": "定義の外の行"},
+    "rerun: 足した宣言の行を保存したモデルの行に混ぜる（#1895）": {"setup": ONLY_INC, "code_model": {"Counter.tla": STAGED.replace("VARIABLE x\nVARIABLE pend\n", "VARIABLE x, pend\n")}, "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"],
+        "code": 4, "word": "定義の外の行"},
+    "rerun: 変数を足さずに行に連言を足す（#1895）": {"setup": ONLY_INC, "code_model": {"Counter.tla": MODEL.replace("Reset == x' = 0\n", "Reset == x' = 0\n  /\\ UNCHANGED x\n")}, "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"],
+        "code": 4, "word": "足した変数が無い"},
     "rerun: 番号が最大の版でない記録を渡す": {"setup": {**{f"{DIR2}/{k}": v for k, v in model_files().items()}}, "code_model": {},
                                     "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"], "code": 2, "word": "番号が最大の版）でない"},
     "rerun: 保存したモデルが反例を出す": {"setup": {f"{DIR1}/Counter.tla": MODEL.replace("FAKE:PASS", "FAKE:VIOLATE")}, "code_model": {},
@@ -491,6 +571,24 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("新しい状態を作らない行為に注記しない", "        elif distinct == 0:\n", "        elif False:\n", "rerun: 新しい状態を作らない行為には注記"),
     ("回数の回の失敗を見ない", "            if rc != 0 or module.tlc.GOOD_MARK not in (out or \"\") or found is None:\n",
      "            if found is None:\n", "rerun: 回数の回が通らない"),
+    # 行為を段に分けるために足してよい形（#1895）
+    ("足した宣言の行を読まない", "        if names and not (set(names) & (known | declared)) and len(set(names)) == len(names):\n",
+     "        if False:\n", "rerun: 変数を足して行為を 2 段に分ける（#1895）"),
+    ("既にある名前も足した変数と読む", "        if names and not (set(names) & (known | declared)) and len(set(names)) == len(names):\n",
+     "        if names:\n", "rerun: 保存したモデルにある名前を変数として足す（#1895）"),
+    ("性質が使う定義にも足させる", "    if is_strict:\n", "    if False:\n", "rerun: 足した変数で性質を狭める（#1895）"),
+    ("Init が使う補助の定義を性質と同じに守らない", "    strict = closure(everything, roots - steps - inits) | (closure(everything, inits) - inits)\n",
+     "    strict = closure(everything, roots - steps - inits)\n", "rerun: Init が使う補助の定義に足す（#1895）"),
+    ("初めの値を決めないのを通す", "        if initial.get(variable, 0) != 1:\n", "        if initial.get(variable, 0) > 1:\n", "rerun: 足した変数の初めの値を決めない（#1895）"),
+    ("初めの値を 2 つ決めるのを通す", "        if initial.get(variable, 0) != 1:\n", "        if initial.get(variable, 0) == 0:\n", "rerun: 足した変数の初めの値を 2 つ決める（#1895）"),
+    ("Init に保存したモデルの変数の条件を足させる", "            if start.group(1) not in added:\n", "            if False:\n", "rerun: Init に足した変数でない行を足す（#1895）"),
+    ("初めの値の式を見ない", "            if \"'\" in start.group(2) or set(IDENT.findall(start.group(2))) & added:\n", "            if False:\n", "rerun: 初めの値に足した変数を使う（#1895）"),
+    ("ほかの定義に初めの値の形も足させる", "        elif start and is_init:\n", "        elif start:\n", "rerun: 書き直していない行為に足した変数のガードを足す（#1895）"),
+    ("UNCHANGED の名前を見ない", "            if not set(names) <= added:\n", "            if False:\n", "rerun: 書き直していない行為に保存したモデルの変数の UNCHANGED を足す（#1895）"),
+    ("対応の行為を使う定義にも UNCHANGED を足させる", "            if uses_actions:\n", "            if False:\n", "rerun: 対応の行為を使う定義に UNCHANGED を足す（#1895）"),
+    ("足した変数が無くても足させる", "    if not added:\n        return \"足した変数が無い\"\n", "    if False:\n        return \"足した変数が無い\"\n", "rerun: 変数を足さずに行に連言を足す（#1895）"),
+    ("SPECIFICATION 形の Init を読まない", "    inits |= {n for spec in specs if spec in everything\n", "    inits |= {n for spec in set() if spec in everything\n",
+     "rerun: SPECIFICATION 形で変数を足して 2 段に分ける（#1895）"),
 ]
 
 
@@ -578,6 +676,59 @@ def as_expected(case: dict, result: tuple[int, str, list[str]]) -> bool:
     return result[0] == case["code"] and case["word"] in result[1] and "Traceback" not in result[1] and runs_ok
 
 
+def real_tlc(call: str) -> int:
+    """本物の TLC で、行為を 2 段に分けたコードのモデルの陽性対照を回す（#1895）。0: 期待どおり・1: 違う・3: TLC を走らせられない。"""
+    words = shlex.split(call)
+    if not words or shutil.which(words[0]) is None:
+        print(f"TLC を走らせられない（呼び方の最初の語が見つからない: {call!r}）——走らせていない")
+        return 3
+    with tempfile.TemporaryDirectory(prefix="formal-sync-tlc-") as tmp:
+        root = Path(tmp)
+        home = root / "home"
+        home.mkdir()
+        env = sandbox_env(home)
+        spec = root / "spec-loop"
+        shutil.copytree(SPEC_LOOP_SCRIPTS, spec / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
+        body = root / "dev-loop" / "formal-sync.py"
+        body.parent.mkdir()
+        shutil.copyfile(BODY.parent / "check-spec-writeback.py", body.parent / "check-spec-writeback.py")
+        source = BODY.read_text(encoding="utf-8")
+        before = source.replace("        if names and not (set(names) & (known | declared)) and len(set(names)) == len(names):\n", "        if False:\n")
+        check("変数を足すのを読まない本体（#1895 より前の形）を作れる", before != source)
+        repo = root / "repo"
+        repo.mkdir()
+        git(repo, env, "init", "-q", "-b", "main")
+        files = {"CLAUDE.md": f"TLC の呼び方: {call}\n", "app/booking.py": "def reserve(u):\n    pass\n",
+                 f"{BOOKING_DIR}/README.md": readme("`Reserve` → `app/booking.py::reserve`", controls="`BookingBroken.tla`・`BookingBroken.cfg`", models="`Booking.tla`・`Booking.cfg`"),
+                 f"{BOOKING_DIR}/Booking.tla": BOOKING, f"{BOOKING_DIR}/Booking.cfg": BOOKING_CFG, f"{BOOKING_DIR}/BookingBroken.tla": BOOKING_BROKEN, f"{BOOKING_DIR}/BookingBroken.cfg": BOOKING_CFG}
+        for rel, text in files.items():
+            write(repo / rel, text)
+        git(repo, env, "add", "-A")
+        git(repo, env, "commit", "-q", "-m", "base")
+        expected = [("原子的なまま（写したまま）", BOOKING, source, 0, "booking 反例なし"),
+                    ("2 段に分けて割り込める（陽性対照）", BOOKING_STAGED, source, 1, "booking 反例あり（コードの不具合）"),
+                    ("2 段に分けて段の間を排他にした", BOOKING_LOCKED, source, 0, "booking 反例なし"),
+                    ("書き直さない行為に UNCHANGED を書かない", BOOKING_NO_UNCHANGED, source, 4, "本体 Booking.tla が通らず"),
+                    ("#1895 より前の形の本体で 2 段に分ける", BOOKING_STAGED, before, 4, "定義の外の行")]
+        failed = 0
+        for i, (name, model, text, code, word) in enumerate(expected):
+            body.write_text(text, encoding="utf-8")
+            code_dir = root / f"code-{i}" / "booking"
+            shutil.copytree(repo / BOOKING_DIR, code_dir)
+            write(code_dir / "Booking.tla", model)
+            proc = subprocess.run([sys.executable, "-I", str(body), "rerun", BOOKING_DIR, "--code-model", str(code_dir), "--spec-loop", str(spec)],
+                                  capture_output=True, text=True, cwd=repo, env=env, timeout=600)
+            out = proc.stdout + proc.stderr
+            # 保存したモデルが本物の TLC で通ったこと（TLC が走らずに 4 になった回を、期待どおりと読まない）——#1895 より前の形の本体は TLC の前に止まる
+            ran = text is before or "保存したモデル: " in out and "本体 Booking.tla: 反例なし" in out and "基準が壊れている" not in out
+            ok = proc.returncode == code and word in out and "Traceback" not in out and ran
+            failed += not ok
+            print(f"  {'OK' if ok else 'NG'}: {name} → 終了コード {proc.returncode}（期待 {code}）・{out.strip().splitlines()[-1] if out.strip() else ''}")
+            if not ok:
+                print(out[-1500:])
+        return 1 if failed else 0
+
+
 def main() -> int:
     source = BODY.read_text(encoding="utf-8")
     with tempfile.TemporaryDirectory(prefix="formal-sync-test-") as tmp:
@@ -635,6 +786,15 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--tlc"]:  # 本物の TLC での陽性対照（#1895）。CI からは呼ばない——TLC が無い
+        if len(sys.argv) != 3:
+            print("usage: test-formal-sync.py --tlc <TLC の呼び方>")
+            sys.exit(2)
+        try:
+            sys.exit(real_tlc(sys.argv[2]))
+        except AssertionError as e:
+            print(f"NG: {e}")
+            sys.exit(1)
     try:
         sys.exit(main())
     except AssertionError as e:
