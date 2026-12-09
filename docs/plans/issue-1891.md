@@ -69,9 +69,17 @@ Issue の「確かめていないこと」の 2（Domain Checker の時間とト
 - 周の在り処: ブランチ `issue/1891-integration-contract-check`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1891`・起点 `121e8d6a`・base（`origin/main` の merge-base）`121e8d6a83cfe1eed3e4efe73ed0d7dac3a44a3f`
 - 実装: `4f683768`（check-all 緑。手元で `check-plan-counts.py` だけ件数の行を足して直した）
 - 関門: 1 パス目を起動（2026-12-09）。Verifier（`dev-loop:dev-loop-verifier`・sonnet）の報告 `/private/tmp/claude-503/s/172357750487/scratchpad/gate-1891-verifier-1-20261209T051528Z.md`・`/code-review` の報告 `/private/tmp/claude-503/s/172357750487/scratchpad/gate-1891-code-review-1-20261209T051528Z.md`
-- 1 パス目の指摘対応の起点: このコミット（計画ファイルの更新だけを足したもの）——下の関門の記録の `base` の次に当てる
+- 1 パス目の結果: Verifier 反証 0 件（弱い所見 1 件 → 残課題 V1）・/code-review 指摘 9 件（直す 7・残課題 2。採否は下の表）
+- 1 パス目の指摘対応の起点: `c6a8eaf2416e71925f3db0a06a3bded38f0e28b2`（1 パス目の両関門に渡した HEAD）。指摘対応: `755aaa8f`（check-all 緑）
+- 次: 手順 5 の当て直し（Verifier 2 パス目）と /code-review 2 パス目の両方が残る
 - 割り目（手順 4）: 割った（`/clear` して `/dev-loop 1891` で再開した）
 - 交絡を潰した手順: 実験なし
+
+```dev-loop-gates
+周の base: 121e8d6a83cfe1eed3e4efe73ed0d7dac3a44a3f
+関門: Verifier 1 c6a8eaf2416e71925f3db0a06a3bded38f0e28b2 反証=0
+関門: /code-review 1 c6a8eaf2416e71925f3db0a06a3bded38f0e28b2 指摘=9
+```
 
 ## 既知の限界・決着済みの論点
 
