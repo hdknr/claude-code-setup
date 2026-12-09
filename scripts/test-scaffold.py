@@ -3307,6 +3307,19 @@ def tabled(fn: Callable[[dict], None] | None = None) -> Callable[[dict], dict]:
     return edit(apply)
 
 
+def table_out(field: str, spec: dict, base, rule):
+    """F-001 の出力に項目を 1 つ足し、書いたケース F-001-C1 と、同じ入力に当たる決定表の行 R-F3 に、その項目の期待を書く（狭いパスの反証 1・2）。"""
+    def apply(ir: dict) -> None:
+        feature = ir["features"][0]
+        feature["operation"]["output"][field] = spec
+        next(c for c in feature["cases"] if c["id"] == "F-001-C1")["expected"][field] = base
+        rules = copy.deepcopy(TABLE_RULES)
+        for index, value in ((0, base), (1, base), (2, rule)):
+            rules[index]["expected"] = {**rules[index]["expected"], field: value}
+        feature["tables"] = [{"base": "F-001-C1", "rules": rules}]
+    return edit(apply)
+
+
 TABLE_ONLY_RANK = edit(lambda ir: ir["features"][0].update(tables=[{"base": "F-001-C1", "rules": [
     {"ref": "R-F1", "when": {"rank": "gold"}, "expected": {"discount": 500}},
     {"ref": "R-F3", "when": {"rank": "silver"}, "expected": {"discount": 0}}]}]))
@@ -4912,6 +4925,17 @@ CASES: list[Case] = [
          spec={"order.md": TABLE_SPEC_CASES}),
     Case("決定表: 手で書いたケースと同じ入力に違う結果を期待すれば止まる", 1, "F-001-T1-C3（R-F3）と F-001-C1 が同じ入力",
          ir=tabled(lambda t: t["rules"][2].update(expected={"discount": 5})), spec={"order.md": TABLE_SPEC}),
+    # 狭いパスの反証 1・2: 順を問う配列の並びだけの違いは止める・順を問わない配列の並びと整数の値の数の違いは止めない
+    Case("決定表: 順を問う配列の並びだけが違えば止まる", 1, "F-001-T1-C3（R-F3）と F-001-C1 が同じ入力",
+         ir=table_out("tags", {"type": "array", "items": {"type": "string"}}, ["a", "b"], ["b", "a"]), spec={"order.md": TABLE_SPEC}),
+    Case("決定表: 順を問わない配列の並びの違いは止めない", 0, "作った",
+         ir=table_out("tags", {"type": "array", "items": {"type": "string"}, "unordered": True}, ["a", "b"], ["b", "a"]), spec={"order.md": TABLE_SPEC}),
+    Case("決定表: 順を問わない配列の中身が違えば止まる", 1, "F-001-T1-C3（R-F3）と F-001-C1 が同じ入力",
+         ir=table_out("tags", {"type": "array", "items": {"type": "string"}, "unordered": True}, ["a", "b"], ["a", "c"]), spec={"order.md": TABLE_SPEC}),
+    Case("決定表: 整数の値の数の違いは止めない", 0, "作った",
+         ir=table_out("rate", {"type": "number"}, 1, 1.0), spec={"order.md": TABLE_SPEC}),
+    Case("決定表: 数の値が違えば止まる", 1, "F-001-T1-C3（R-F3）と F-001-C1 が同じ入力",
+         ir=table_out("rate", {"type": "number"}, 1, 1.5), spec={"order.md": TABLE_SPEC}),
     Case("決定表: 2 つの表が同じ入力に違う結果を期待すれば止まる", 1, "F-001-T2-C6（R-F1）と F-001-T1-C6 が同じ入力",
          ir=edit(lambda ir: ir["features"][0].update(tables=[
              {"base": "F-001-C1", "rules": copy.deepcopy(TABLE_RULES)},
@@ -6026,9 +6050,12 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ('今の版の暫定反映の照合で決定表の行の qa を数えない', '            + [n for t in f.get(TABLES, []) for r in t["rules"] for n in r.get("qa", [])]}', '            + []}', '決定表: --provisional で行の qa だけが指す暫定反映'),
     ('前の版の暫定反映の照合で決定表の行の qa を数えない', 'c.get("qa") for c in cases + rules if isinstance(c, dict)]:', 'c.get("qa") for c in cases if isinstance(c, dict)]:', '決定表: --provisional で前の版の行の qa だけが指す暫定反映を確定する'),
     ('決定表の行の全部を Red テストに数えない', '    red |= {unicodedata.normalize("NFKC", rule["ref"]).strip() for feature in features_of(ir) for table in feature.get(TABLES, [])\n            for rule in table["rules"]}', '    pass', '決定表: 同じ結果の重なりは止めない'),
-    ('決定表のケースと書いたケースの食い違いを見ない', '                problems += table_clashes(f"{where}.{TABLES}", feature)\n', '                pass\n', '決定表: 手で書いたケースと同じ入力に違う結果を期待すれば止まる'),
+    ('決定表のケースと書いたケースの食い違いを見ない', '                problems += table_clashes(f"{where}.{TABLES}", feature, fields_out)\n', '                pass\n', '決定表: 手で書いたケースと同じ入力に違う結果を期待すれば止まる'),
     ('土台の本文で決定表のケースを数えない', '    total = sum(len(all_cases(f)) for f in features)  # 決定表のケース', '    total = sum(len(f["cases"]) for f in features)  # 決定表のケース', '決定表: 土台の本文のケースの数に決定表のケースを数える'),
     ('機能の形の違反があっても食い違いを比べる', '            if len(problems) == before:\n', '            if True:\n', '決定表: 崩れたケースがあっても違反を名指して止まる'),
+    ('食い違いの比べで順を問う配列も並べ替える', '        if field.get(UNORDERED) is True:\n            items.sort(', '        if True:\n            items.sort(', '決定表: 順を問う配列の並びだけが違えば止まる'),
+    ('食い違いの比べで順を問わない配列を並べ替えない', '        if field.get(UNORDERED) is True:\n            items.sort(', '        if False:\n            items.sort(', '決定表: 順を問わない配列の並びの違いは止めない'),
+    ('食い違いの比べで整数の値の数を整数にしない', '    if isinstance(value, float) and value.is_integer():\n        return int(value)\n    return value\n', '    return value\n', '決定表: 整数の値の数の違いは止めない'),
     ('tables を機能のキーに許さない', '{CALLED_BY, OUT_OF_SCOPE, NFR, BRANCHES_KEY, REFS, ACCEPTANCE, TABLES})', '{CALLED_BY, OUT_OF_SCOPE, NFR, BRANCHES_KEY, REFS, ACCEPTANCE})', '決定表: 正しい実装は緑'),
 ]
 

@@ -1088,7 +1088,7 @@ def check_ir(ir, whole: Path, answered: dict[str, dict[str, str]], path_rules: b
             problems += check_tables(f"{where}.{TABLES}", feature, fields_in, fields_out, errors, answered, provisional, whole)
             if len(problems) == before:
                 # 機能のどこかに形の違反があれば比べない——崩れたケースで落ちずに、違反の名指しで止める（2 パス目の指摘）
-                problems += table_clashes(f"{where}.{TABLES}", feature)
+                problems += table_clashes(f"{where}.{TABLES}", feature, fields_out)
     if traced and RESET in operation_ids:
         problems.append(f"spec_ir.json: 入口の名前 `{RESET}` は、トレースのケースが実装に求める口（状態を空に戻す関数）と重なる")
     elif staged and RESET in operation_ids:
@@ -1147,34 +1147,41 @@ def check_tables(where: str, feature: dict, fields_in: dict, fields_out: dict, e
     return problems
 
 
-def table_clashes(where: str, feature: dict) -> list[str]:
+def table_clashes(where: str, feature: dict, fields_out: dict) -> list[str]:
     """決定表のケースが、手で書いた入出力のケース・ほかの表のケースと同じ入力に違う結果を期待していれば名指す（どの実装でも緑にできない Red テストを出さない）。
     比べるのは前提・後の状態・`as`・`$any`・`$ref` の無い入出力のケース（入力だけで結果が決まるもの）。機能の形の検査を全部通った機能にだけ当てる。
-    Red テストが等しいと見る期待を違うと読まないように、比べる前に配列を並べ替え、整数の値の数（`1.0`）を整数にする——
-    そのため順を問う配列の並びだけが違う食い違いは見ない（そのケースは Red テストで両方は緑にならないまま出る）。"""
+    Red テストが等しいと見る期待を違うと読まないように、比べる前に順を問わない配列（`unordered`）だけを並べ替え、整数の値の数（`1.0`）を整数にする——
+    順を問う配列の並びの違いは食い違いに数える。"""
     seen: dict[str, tuple[str, str]] = {}
     for case in sorted(feature["cases"], key=case_order):
         if not is_trace(case) and not is_staged(case) and not is_dynamic(case) and "input" in case:
-            seen.setdefault(json.dumps(canonical(case["input"]), ensure_ascii=False), (case["id"], result_key(case)))
+            seen.setdefault(json.dumps(canonical(case["input"]), ensure_ascii=False), (case["id"], result_key(case, fields_out)))
     problems = []
     for case in table_cases(feature):
         key = json.dumps(canonical(case["input"]), ensure_ascii=False)
-        other = seen.setdefault(key, (case["id"], result_key(case)))
-        if other[1] != result_key(case):
+        other = seen.setdefault(key, (case["id"], result_key(case, fields_out)))
+        if other[1] != result_key(case, fields_out):
             problems.append(f"{where}: {case['id']}（{case['ref']}）と {other[0]} が同じ入力 {key} に違う結果を期待する——どの実装でも両方は緑にならない")
     return problems
 
 
-def result_key(case: dict) -> str:
-    return json.dumps(loose({"expected": case["expected"]} if "expected" in case else {"error": case["error"]}), ensure_ascii=False, sort_keys=True)
+def result_key(case: dict, fields_out: dict) -> str:
+    result = {"expected": loose(case["expected"], {"type": "object", "properties": fields_out})} if "expected" in case else {"error": case["error"]}
+    return json.dumps(result, ensure_ascii=False, sort_keys=True)
 
 
-def loose(value):
-    """食い違いを比べる形——配列は並べ替え、整数の値の数は整数にする（順を問わない配列・`1` と `1.0` を違う結果と読まない）。"""
+def loose(value, field: dict | None):
+    """食い違いを比べる形——項目の定義（`field`）が順を問わない配列（`unordered`）の値だけを並べ替え、整数の値の数は整数にする
+    （順を問わない配列の並び・`1` と `1.0` を違う結果と読まない。順を問う配列の並びは残す）。"""
+    field = field if isinstance(field, dict) else {}
     if isinstance(value, dict):
-        return {key: loose(item) for key, item in value.items()}
+        properties = field.get("properties") if isinstance(field.get("properties"), dict) else {}
+        return {key: loose(item, properties.get(key)) for key, item in value.items()}
     if isinstance(value, list):
-        return sorted((loose(item) for item in value), key=lambda item: json.dumps(item, ensure_ascii=False, sort_keys=True))
+        items = [loose(item, field.get("items")) for item in value]
+        if field.get(UNORDERED) is True:
+            items.sort(key=lambda item: json.dumps(item, ensure_ascii=False, sort_keys=True))
+        return items
     if isinstance(value, float) and value.is_integer():
         return int(value)
     return value
