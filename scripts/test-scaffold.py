@@ -4878,6 +4878,8 @@ CASES: list[Case] = [
          args=("--dry-run",)),
     Case("決定表: 上限を超えたら --check も止まる", 1, "上限 256 を超える", ir=OVER_LIMIT, spec={"order.md": TABLE_SPEC},
          args=("--check",)),
+    Case("決定表: 上限を超えたら --red-check も止まる", 1, "上限 256 を超える", ir=OVER_LIMIT, spec={"order.md": TABLE_SPEC},
+         impl=TABLE_IMPL, args=("--red-check",)),
     Case("決定表: 抜けを名指して止まる", 1, "抜け: どの行にも当たらない組み合わせが 2 件ある", ir=tabled(lambda t: t["rules"].pop()),
          spec={"order.md": TABLE_SPEC}),
     Case("決定表: 範囲の上の抜けを名指して止まる", 1, 'rank="silver"・amount=10000', ir=tabled(lambda t: t["rules"].pop(1)),

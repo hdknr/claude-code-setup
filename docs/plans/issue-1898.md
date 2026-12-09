@@ -106,7 +106,7 @@
 ## 差分テストの記録
 
 - 旧: 周の base `2fe7142f828a1a2a48b138a86539db88d9f45164` の `plugins/spec-loop/scripts/`（`git archive` でリポジトリの外に取り出す）
-- 新: 作業ツリーの `plugins/spec-loop/scripts/`（`477e3ca8` の上の未コミットの実装。この記録を書いた直後に、変えずにコミットする——成果物の SHA はそのコミット）
+- 新: `10ab958a`（差分テストを回した時点の `plugins/spec-loop/scripts/` を変えずにコミットしたもの）
 - 入力の出どころ: `scripts/test-scaffold.py` の試料（`CASES` 746 件）のうち `tables` を含まないもの 723 件（名前が `決定表` で始まる 23 件を外す）。試料ごとに同じパスへ正本を作り直し（`build`・`generate_first`・`pre` も同じ）、新旧の `scripts/` を同じパスに置いて同じ引数で走らせる。git の日時は `GIT_AUTHOR_DATE`・`GIT_COMMITTER_DATE` で固定（基準コミットの SHA を揃えるため）。道具: `/private/tmp/claude-503/s/035856545960/scratchpad/diff1898/harness.py`（`run-serial.py` 越し）
 - 正規化した項目: なし（終了コード・標準出力・標準エラーと、生成した正本の木のファイル（`.git` と `__pycache__` を除く）の sha256 をそのまま比べる）
 - 結果: 同じ 723 件・違う 0 件（承認済みの変更の一覧に無い違い 0 件）
@@ -125,4 +125,5 @@
 
 - 周の在り処: ブランチ `issue/1898-decision-table-red-tests`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1898`・起点 `origin/main`（`refs/remotes/origin/HEAD`）・base `2fe7142f828a1a2a48b138a86539db88d9f45164`
 - 割り目（手順 4 の完了時）: 割らない（cruise の周）
-- 交絡を潰した手順: 実験なし
+- 交絡を潰した手順: 実験なし（差分テストの陽性対照は記録の節）
+- 1 パス目（起こした 2026-12-09T11:29:46Z・対象 `10ab958a`）: Verifier の報告 `/private/tmp/claude-503/s/035856545960/scratchpad/gate-1898-verifier-1-20261209T112946Z.md`・`/code-review` の報告 `/private/tmp/claude-503/s/035856545960/scratchpad/gate-1898-code-review-1-20261209T112946Z.md`
