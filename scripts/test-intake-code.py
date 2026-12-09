@@ -28,9 +28,9 @@
 - スキルが書いた食い違いは、正本のファイルに在る引用だけを通す（無い引用・無いファイルは 1）
 - 基盤要件のホスティング環境・DBMS・言語は、決定と違う種類の目印があれば食い違い（3）、同じ種類だけなら 0 件（0）。言語は決定の言語のファイルより多いほかの言語を出す（同じ数なら出さない）。読み飛ばすディレクトリ（`node_modules`）は照らさない
 - `形式検査の対象`（#1900）の行は、質問の文に `` `<パス>::<関数>`:<行> `` と対象の種類・壊れたときの害・既存のテストが付き、起票元が `要求確定（取り込み・形式検査の対象。<出所>）` で、本物の `check-qa-csv.py` を通る
-- `形式検査の対象` の候補は、`aspect`・`harm`・`tests`・`code` の `function` の欠け・種類の外の `aspect`・`実装の対応` に書けない `path::function`・コミットの無い取り込む元（`dir:`）・欄のバッククォートで 1 で何も書かず、ほかの種類の候補がその鍵を書いても 1
+- `形式検査の対象` の候補は、`aspect`・`harm`・`tests`・`code` の `function` の欠け・`harm`・`tests` の空と改行・種類の外の `aspect`・`実装の対応` に書けない `path::function`・コミットの無い取り込む元（`dir:`）・欄のバッククォートで 1 で何も書かず、ほかの種類の候補がその鍵を書いても 1
 - `targets` は `反映済み` の行だけを「組んでよい」とし（`確認中`・`暫定反映` は「組まない」）、手元で引ける出所のコミットを全桁で、`実装の対応` に書ける `<パス>::<関数>` を出し、形の崩れた行は 1。形式検査の対象の行が無ければ 0
-- 通しの試料（#1900）: 取り込み → 回答を反映 → `targets` の値で書いた記録が本物の `formal-baseline.py check` を通り、本物の dev-loop の `formal-sync.py drift` がそのモデルを `ずれなし`（0）に、対応のファイルを変えたコミットの後は `ずれの候補`（3）に出す
+- 通しの試料（#1900）: 取り込み → 回答を反映 → `targets` の値で書いた記録が本物の `formal-baseline.py check` を通り、本物の dev-loop の `formal-sync.py drift` がそのモデルを `ずれなし`（0）に、対応の外のファイルを変えても `ずれなし`、対応のファイルを変えたコミットの後は `ずれの候補`（3）に出す
 
 **変異テストを含む。** 写した本体を 1 箇所ずつ壊し、**名指しした試料が期待どおりでなくなること**を確かめる。
 変異ごとに、**壊す箇所が本体にちょうど 1 回現れること**を先に確かめる。
@@ -695,8 +695,19 @@ def case_rows_formal_dir(e, fx):
 
 
 def case_rows_formal_backtick(e, fx):
-    code, out, before, after, *_ = rows_case(e, fx, formal(harm="`app/x.py::f`:1 が壊れる"))
-    return None if code == 1 and before == after and "バッククォートを入れない" in out else f"exit={code}: {out}"
+    for key in ("question", "code_behavior", "harm", "tests"):
+        code, out, before, after, *_ = rows_case(e, fx, formal(**{key: FORMAL[key] + "`app/x.py::f`:1"}))
+        if code != 1 or before != after or f"形式検査の対象の `{key}` にバッククォートを入れない" not in out:
+            return f"{key}: exit={code}: {out}"
+    return None
+
+
+def case_rows_formal_empty(e, fx):
+    for key, value in (("harm", ""), ("tests", "  "), ("harm", "1 行目\n2 行目"), ("tests", 3)):
+        code, out, before, after, *_ = rows_case(e, fx, formal(**{key: value}))
+        if code != 1 or before != after or f"`{key}` が空か文字列でない" not in out and f"`{key}` に改行を入れない" not in out:
+            return f"{key}={value!r}: exit={code}: {out}"
+    return None
 
 
 def case_rows_formal_keys_on_other(e, fx):
@@ -733,7 +744,6 @@ def formal_canon(e, fx, states: dict[str, str], edits: dict[int, dict[str, str]]
 
 def case_targets(e, fx):
     canon, added = formal_canon(e, fx, {"0": "反映済み", "1": "暫定反映"})
-    full = e.git(fx["canon"], "rev-parse", "FETCH_HEAD").strip() if (fx["canon"] / ".git" / "FETCH_HEAD").exists() else ""
     code, out = e.run("targets", str(canon))
     if code != 0:
         return f"exit={code}: {out}"
@@ -753,14 +763,15 @@ def case_targets(e, fx):
 
 
 def case_targets_broken(e, fx):
-    canon, added = formal_canon(e, fx, {}, {0: {"質問": FORMAL["question"] + "0（コードではこうなっていた: x。app/main.py:4）"},
-                                            1: {"起票元": "要求確定（取り込み・形式検査の対象。ディレクトリ proto）"}})
+    canon, added = formal_canon(e, fx, {"2": "反映済み"}, {0: {"質問": FORMAL["question"] + "0（コードではこうなっていた: x。app/main.py:4）"},
+                                            1: {"起票元": "要求確定（取り込み・形式検査の対象。ディレクトリ proto）"},
+                                            2: {"質問": FORMAL["question"] + "2（コードではこうなっていた: x。`./app/main.py::discount`:4）"}})
     first, second = added[0], added[1]
     code, out = e.run("targets", str(canon))
     if code != 1:
         return f"exit={code}（期待 1）: {out}"
     for needle in (f"{first['No']}: 形式検査の対象の行の形が崩れている（質問の文に該当箇所", f"{second['No']}: 形式検査の対象の行の形が崩れている（出所にコミットが無い）",
-                   f"{added[2]['No']}: 組まない（確認中"):
+                   f"{added[2]['No']}: 形式検査の対象の行の形が崩れている（`実装の対応` に書けない該当箇所: `./app/main.py::discount`）"):
         if needle not in out:
             return f"出力に {needle!r} が無い: {out}"
     return None
@@ -826,6 +837,13 @@ def case_formal_end_to_end(e, fx):
     proc = subprocess.run(sync, capture_output=True, text=True, env=e.env, cwd=repo)
     if proc.returncode != 0 or "ずれなし: discount" not in proc.stdout:
         return f"drift（変えていない）: exit={proc.returncode}: {proc.stdout}{proc.stderr}"
+    # 対照: 対応の外のファイルを変えても、ずれの候補にならない
+    write(repo / "app" / "other.py", "X = 1\n")
+    e.git(repo, "add", "-A")
+    e.git(repo, "commit", "-qm", "other")
+    proc = subprocess.run(sync, capture_output=True, text=True, env=e.env, cwd=repo)
+    if proc.returncode != 0 or "ずれなし: discount" not in proc.stdout:
+        return f"drift（対応の外を変えた）: exit={proc.returncode}: {proc.stdout}{proc.stderr}"
     write(repo / "app" / "main.py", MAIN_PY.replace("5000", "3000"))
     e.git(repo, "commit", "-qam", "hotfix")
     proc = subprocess.run(sync, capture_output=True, text=True, env=e.env, cwd=repo)
@@ -841,7 +859,7 @@ CASES = {f.__name__[5:]: f for f in [
     case_snapshot_bad_source, case_rows_good, case_rows_control, case_rows_db, case_rows_language, case_rows_unreadable_value,
     case_rows_answer, case_rows_bad_code, case_rows_bad_finding, case_rows_bad_option, case_rows_duplicate, case_rows_duplicate_in_json, case_rows_dry,
     case_rows_rerun, case_rows_rerun_edited, case_rows_rerun_note_in_behavior, case_rows_rerun_note_then_edited, case_rows_bom_crlf, case_rows_empty_keeps_bytes, case_rows_v2, case_rows_broken_table, case_rows_not_snapshot,
-    case_rows_formal, case_rows_formal_missing, case_rows_formal_bad_function, case_rows_formal_dir, case_rows_formal_backtick, case_rows_formal_keys_on_other,
+    case_rows_formal, case_rows_formal_missing, case_rows_formal_bad_function, case_rows_formal_dir, case_rows_formal_backtick, case_rows_formal_empty, case_rows_formal_keys_on_other,
     case_targets, case_targets_broken, case_targets_none, case_formal_end_to_end,
 ]}
 
@@ -903,6 +921,10 @@ MUTATIONS = [
     ("関数の形を見ない", 'if not isinstance(function, str) or fb.parse_mapping(f"`A` → `{rel}::{function}`") is None:', "if False:", "rows_formal_bad_function"),
     ("dir: からも起こす", '        if not meta.get("commit"):', "        if False:", "rows_formal_dir"),
     ("欄のバッククォートを見ない", '            if "`" in value:', "            if False:", "rows_formal_backtick"),
+    ("害の欄だけバッククォートを見る", '        for key, value in (("question", question), ("code_behavior", behavior), ("harm", harm), ("tests", tests)):', '        for key, value in (("harm", harm),):', "rows_formal_backtick"),
+    ("害を空でも通す", '        harm = text_field(c, "harm", where, problems)', '        harm = str(c["harm"])', "rows_formal_empty"),
+    ("テストを空でも通す", '        tests = text_field(c, "tests", where, problems)', '        tests = str(c["tests"])', "rows_formal_empty"),
+    ("書けない該当箇所を見ない", '        wrong = [f"`{path}::{function}`" for path, function, _ in places if fb.parse_mapping(f"`A` → `{path}::{function}`") is None]', "        wrong = []", "targets_broken"),
     ("ほかの種類にも形式検査の鍵を許す", "    extra = FORMAL_KEYS if formal else set()", "    extra = FORMAL_KEYS", "rows_formal_keys_on_other"),
     ("質問に対象の種類と害を足さない", "{'、'.join(places)}{note}）\"", "{'、'.join(places)}）\"", "rows_formal"),
     ("該当箇所に関数を書かない", '            places.append(f"`{rel}::{function}`:{line}")', '            places.append(f"{rel}:{line}")', "rows_formal"),

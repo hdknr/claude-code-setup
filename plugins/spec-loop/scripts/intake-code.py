@@ -118,7 +118,7 @@ FORMAL_PLACE = re.compile(r"`([^`]+)::([^`]+)`:([0-9]+)")
 # 形式検査の対象の行の起票元（targets が読む）と、出所の終わりの短い SHA
 FORMAL_SOURCE = re.compile(r"要求確定（取り込み・形式検査の対象。(?P<label>.+)）")
 LABEL_COMMIT = re.compile(r"（(?P<commit>[0-9a-f]{7,40})）$")
-READY = "反映済み"  # 利用者が回答して反映した行だけを、モデルを組む対象にする（暫定反映は利用者に確かめていない）
+READY = qa.DONE  # 反映済み——利用者が回答して反映した行だけを、モデルを組む対象にする（暫定反映は利用者に確かめていない）
 FINDING_KEYS = {"summary", "canon", "canon_quote", "code_behavior", "code"}
 TOP_KEYS = {"candidates", "findings"}
 # 取り込んだ行を確定扱いにする鍵（書けない）
@@ -380,7 +380,7 @@ def locate(snap: Path, code, where: str, problems: list[str], formal: bool = Fal
             function = loc["function"]
             # `実装の対応` の 1 項に書ける形か（ファイルは正規の相対パス・関数に空白とバッククォートを含めない）——formal-baseline.py の読み方で確かめる
             if not isinstance(function, str) or fb.parse_mapping(f"`A` → `{rel}::{function}`") is None:
-                problems.append(f"{at}: `path::function` が `実装の対応` に書けない形（正規の相対パス・`:` と空白とバッククォートを含まない関数）: {rel}::{function!r}")
+                problems.append(f"{at}: `path::function` が `実装の対応` に書けない形（正規の相対パス・空白とバッククォートを含まない関数）: {rel}::{function!r}")
                 continue
             places.append(f"`{rel}::{function}`:{line}")
             continue
