@@ -40,14 +40,17 @@ cwd は周の worktree（実装のリポジトリ）。`--spec-loop` は spec-lo
 
 **渡す保存したモデルは、正本の対象の記録（番号が最大の版）そのもの**——別の版・写しを渡すと 2。
 
-**空振りを確かめる（#1896）**——コードのモデルの本体が反例なしでも、**書き直した行為**（`実装の対応` に挙げた行為のうち、注釈を除いた定義が保存したモデルと違うもの）が
+**空振りを確かめる（#1896）**——コードのモデルの本体が反例なしでも、**書き直した行為**（`実装の対応` に挙げた行為のうち、注釈を除き空白をつぶした定義が保存したモデルと違うもの。EXTENDS した一覧の `.tla` も）が
 到達できる状態で 1 回も起きなければ、性質は自明に成り立つ（ガードが常に偽になる誤り）。陽性対照は保存したモデルを壊した別の `.tla` なので、書き直した行為を通らない。
 そこで、コードのモデルの本体ごとに一覧のファイルを一時ディレクトリ（`check-tlc.py` の `owned_dir`・`record_group`。spec-loop の走らせ直しと同じ頭）に写し、
 `check-tlc.py` の `for_verdict` の呼び方に `-coverage 1` を足して `run_model` で走らせ（呼び方は写さない）、
 出力の最後の `The coverage statistics at` の塊の行為の見出し（`<名前 line …, col … to line …, col … of module …>: <distinct>:<total>`。本物の TLC 2.19 で確かめた形）の total を読む。
-本体が選択肢（`A == (…) \\/ (…)`）の行為は、分岐ごとに位置の接尾辞（` (5 12 5 30)`）の付いた見出しに分かれるので、同じ名前の見出しを足す。
-TLC が行為を名前つきの行為の選択肢（`Inc == IncA \\/ IncB`）として内側まで分けて書き直した行為の見出しが無いときは、本体から定義をたどって見出しのある内側の行為（`IncA`・`IncB`）を足す。
-**どれかの本体で total が 0 でなければ、その行為は起きた**。書き直した行為のどれかが 0 回・見出しが（内側にも）無い・塊が無い・その回が通らない（時間切れを含む）なら `判定できなかった`。
+数える見出しは (1) 行為を定義したモジュールの行為の名前の見出し（本体が選択肢 `A == (…) \\/ (…)` の行為は、分岐ごとに位置の接尾辞 ` (5 12 5 30)` の付いた見出しに分かれるので全部）と、
+(2) 本体の括弧の外の選択肢に名前だけで書いた行為（`Inc == IncA \\/ IncB`。TLC は内側の名前で見出しを出す。見出しの無いものはさらにたどる）の見出しを足したもの。
+どちらも無いときだけ、(3) 行為を括弧の外の連言に名前だけで書いた分岐（`Next == (x < 2 /\\ Inc) \\/ Reset` の `<Next … (7 10 7 21)>`。分かれていない見出しはその名前の定義）の見出しを数える——その分岐が起きれば行為も起きている。
+見出しは（名前・モジュール）で引き、本体ごとの見出しは足し合わせる。**数えた total が 0 でなければ、その行為は起きた**。
+コードのモデルで 0 回の行為があれば、保存したモデルにも同じ回を当てる——保存したモデルでは起きるなら `空振り:`、保存したモデルでも 0 回なら周の書き直しではなく保存したモデルの構成で届かない行為として別の説明にする（どちらも `判定できなかった`）。
+数える見出しが無い・塊が無い・その回が通らない（時間切れを含む）も `判定できなかった`。
 書き直した行為が無い（写したまま）なら走らせない。起きた行為は `空振りでない:` の行で回数を出し、distinct が 0（新しい状態を作らない）なら注記を添える（判定は変えない）。
 
 | 結果 | 条件 | 終了コード |
@@ -94,7 +97,12 @@ TLC が行為を名前つきの行為の選択肢（`Inc == IncA \\/ IncB`）と
 | 書き直した行為の起きた回数を読めなければ（見出しが無い・塊が無い・その回が通らない）`判定できなかった` | 回数を出さない回・見出しに出ない行為を「起きた」と読む（#1896） |
 | 行為の回数は `-coverage` の出力の最後の塊から読む | 検査の途中に出た塊（`-coverage 1` は 1 分ごとにも出す）の 0 を、終わりの回数と読む（#1896） |
 | 分岐ごとの見出し（位置の接尾辞つき）も行為の見出しとして読み、同じ名前を足す | 本体が選択肢の行為が起きていても、見出しが読めずに `判定できなかった` で止まり続ける（#1896 の 1 パス目） |
-| 行為の見出しが無ければ、本体からたどった内側の行為の見出しを足す | 名前つきの行為の選択肢（PlusCal の `p(self) == a(self) \\/ b(self)` も）を書き直すと、起きていても止まり続ける（#1896 の 1 パス目） |
+| 行為の見出しに、本体の選択肢に名前だけで書いた内側の行為の見出しを足す（行為の見出しがあっても） | 名前つきの行為の選択肢（PlusCal の `p(self) == a(self) \\/ b(self)` も）・内側の行為と名前の無い分岐を両方持つ行為を書き直すと、起きていても止まり続ける（#1896 の 1・2 パス目） |
+| たどるのは括弧の外の選択肢に名前だけで書いた部分だけ | `~ENABLED Tick` のように本体に出た別の行為の名前の回数を、ガードが常に偽の行為の回数と読む（#1896 の 2 パス目） |
+| 行為と内側の行為の見出しが無ければ、行為を連言に名前だけで書いた分岐の見出しを数える | ガードと行為の連言を `Next` の分岐に置く形（`(x < 2 /\\ Inc) \\/ Reset`）を書き直すと、起きていても止まり続ける（#1896 の 2 パス目） |
+| 見出しは（名前・モジュール）で引く | INSTANCE した別のモジュールの同じ名前の行為の回数を足し、書き直した行為が起きたと読む（#1896 の 2 パス目） |
+| コードのモデルで 0 回なら保存したモデルにも当て、保存したモデルでも 0 回なら別の説明にする | 保存したモデルの構成で届かない行為を、周のガードの誤りとしてコードを直させる（#1896 の 2 パス目） |
+| 空白と空行だけの違いは書き直しに数えない | 書き直していない行為を書き直したに数え、保存したモデルの空振りを周の誤りと読む（#1896 の 2 パス目） |
 | `-coverage` の回は `check-tlc.py` の `owned_dir`・`record_group` の一時ディレクトリで走らせる | SIGKILL の後に残った TLC とディレクトリを、spec-loop の走らせ直しの回収が見つけない（#1896 の 1 パス目） |
 | 写したまま（書き直した行為が無い）のコードのモデルには `-coverage` の回を走らせない | 保存したモデルの空振りを、周の誤りと読む（そちらは spec-loop の陽性対照の範囲） |
 | 未コミット・未追跡の変更も触れたに数える | 2 点の差分の外にある実装を見落とす |
@@ -118,9 +126,10 @@ TLC が行為を名前つきの行為の選択肢（`Inc == IncA \\/ IncB`）と
 | **書き直した行為の全部の分岐が起きるか**（#1896） | TLC は最上位の選択肢の分岐ごとに見出しを出すが、同じ名前を足して行為として見る——構成の大きさで届かない分岐がある保存したモデルの写しを、周の誤りとして止め続けないため。選択肢でない分岐（`IF`・`CASE`・入れ子の `\\/`）は見出しに出ず、式の行の回数は評価の回数で起きた回数と区別がつかない。一部の分岐だけが空振りする書き直しは関門が見る |
 | **状態を変えない書き直し**（`x < 2 /\\ UNCHANGED x`）（#1896） | 行為は起きる（total が 0 でない）ので通る。distinct が 0 なら注記を出すが、既に在る状態に戻るだけの正しい行為も distinct が 0 になるので判定には使わない |
 | **内側の行為がほかの行為の選択肢にも使われるとき**（#1896） | 見出しは名前ごとに足すので、`Inc == Reset \\/ Dead` の `Reset` が `Next` から直に起きても `Inc` が起きたに数える |
+| **連言の分岐で数えるとき、その分岐がほかにも同じ行為を持つ・入れ子の箇条書き**（#1896） | 括弧の外の `/\\`・`\\/` を文字で分けるだけで、箇条書きの字下げは読まない——連言の中に字下げした `\\/` の箇条書きは、選択肢として読みうる。分岐の範囲の中の名前の位置までは見ない |
 | **書き直していない行為の空振り**（#1896） | 定義が保存したモデルと同じで、空振りは spec-loop の陽性対照と spec-review の範囲 |
 | **`-coverage` の出力の形が TLC 2.19 以外の版でも同じか**（#1896） | 2.19 の 1 版だけを手元で確かめた。形が違えば見出しが読めず `判定できなかった`（止まる側）に倒れる |
-| **見出しが（内側にも）無い行為**（`Next` からたどれない・TLC が見出しを出さない形）（#1896） | TLC が見出しにするのは、`Next` から選択肢として分けた一番内側の行為の名前。本体からたどっても見出しが無いものは起きたとせず `判定できなかった`（止まる側） |
+| **数える見出しが無い行為**（`IF`・`CASE`・`\\E` の中に置いた行為・連言の中でも別の演算子の引数にした行為など）（#1896） | TLC が見出しにするのは、`Next` から選択肢として分けた一番内側の名前か、名前の無い分岐の位置。行為・内側の行為・行為を連言に持つ分岐のどれの見出しも無いものは起きたとせず `判定できなかった`（止まる側） |
 | **`--intended` の判断が正しいか** | 意図は機械で決まらない。既定を不具合の側に倒し、ずれには正本に戻す行を課す |
 | **対応に挙げていないファイルの変更**（対応の外で性質を破る） | 対応が網羅しているかは決まらない。対応を書く周が見る |
 | **TLC でないモデル**（Alloy など） | `check-formal-rerun.py` が走らせ直さない（`判定できなかった`） |
@@ -167,6 +176,7 @@ DECLARE_LINE = re.compile(r"^(?:[-*]\s+)?仕様の振る舞い:\s*(.*?)\s*$")
 FENCE = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
 MODULE_END = re.compile(r"={4,}")  # 行のどこでも 4 個以上の = の並びを終わりと読む（TLC は字下げ・行の途中・後ろに文字が続く ==== でも終える——本物の TLC で確かめた形。#1178 の狭いパスの指摘 N1・N2）
 IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+CALLED = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)(?:\s*\([^()]*\))?$")  # 名前だけ（引数つきの適用も）の部分（#1896）
 CFG_KEYWORDS = {"INIT", "NEXT", "SPECIFICATION", "INVARIANT", "INVARIANTS", "PROPERTY", "PROPERTIES", "CONSTANT", "CONSTANTS",
                 "CONSTRAINT", "CONSTRAINTS", "ACTION_CONSTRAINT", "ACTION_CONSTRAINTS", "SYMMETRY", "VIEW", "CHECK_DEADLOCK",
                 "POSTCONDITION", "ALIAS", "TRUE", "FALSE"}
@@ -175,7 +185,8 @@ COVERAGE_OPTION = "-coverage 1"  # 行為ごとの起きた回数を、検査の
 COVERAGE_HEAD = "The coverage statistics at"
 # 行為の見出しの行（本物の TLC 2.19 で確かめた形——`<Inc line 5, col 1 to line 5, col 3 of module M>: 3:6`。数は distinct:total）。
 # 本体が選択肢（`A == (…) \/ (…)`）の行為は、分岐ごとに位置の接尾辞の付いた見出しに分かれる——`<Inc line 5, … of module M (5 12 5 30)>: 2:2`
-COVERAGE_ACTION = re.compile(r"^<([A-Za-z_][A-Za-z0-9_]*) line [0-9]+, col [0-9]+ to line [0-9]+, col [0-9]+ of module [A-Za-z_][A-Za-z0-9_]*(?: \([0-9 ]+\))?>:"
+COVERAGE_ACTION = re.compile(r"^<([A-Za-z_][A-Za-z0-9_]*) line [0-9]+, col [0-9]+ to line [0-9]+, col [0-9]+ of module ([A-Za-z_][A-Za-z0-9_]*)"
+                             r"(?: \(([0-9]+) ([0-9]+) ([0-9]+) ([0-9]+)\))?>:"
                              r"[ \t]*([0-9][0-9,.\u00a0\u202f]*):([0-9][0-9,.\u00a0\u202f]*)[ \t\r]*$", re.MULTILINE)
 
 
@@ -461,100 +472,192 @@ def body_definitions(module, directory: Path, name: str) -> dict[str, str]:
     return split_module(module_end(module.baseline.strip_comments((directory / name).read_text(encoding="utf-8")))[0])[0]
 
 
+def model_texts(module, directory: Path, records_: dict[str, str]) -> dict[str, str]:
+    """一覧の `.tla` のうち陽性対照でないもの: モジュールの名前（ファイルの名前の `.tla` の前）→ そのままの本文。"""
+    controls = module.baseline.FILE.findall(records_.get("陽性対照のファイル", ""))
+    return {name[:-4]: (directory / name).read_text(encoding="utf-8")
+            for name in module.baseline.FILE.findall(records_.get("モデルのファイル", ""))
+            if name.endswith(".tla") and name not in controls and (directory / name).is_file()}
+
+
 def rewritten_actions(module, saved: Path, code: Path, saved_records: dict[str, str]) -> list[str]:
-    """対応に挙げた行為のうち、コードのモデルの本体の `.tla` で定義が保存したモデルと違うもの（`weakened` が違いを出さなかった後に呼ぶ）。"""
+    """対応に挙げた行為のうち、コードのモデルの本体の `.tla`（EXTENDS した別のファイルも）で定義が保存したモデルと違うもの。
+
+    `weakened` が違いを出さなかった後に呼ぶ。空白と空行だけの違いは書き直しに数えない。"""
     actions = {action for action, _, _ in mapping(module, saved, saved_records)}
-    controls = module.baseline.FILE.findall(saved_records.get("陽性対照のファイル", ""))
     changed: set[str] = set()
-    for name in module.baseline.FILE.findall(saved_records.get("モデルのファイル", "")):
-        if name.endswith(".tla") and name not in controls:
-            saved_defs, code_defs = body_definitions(module, saved, name), body_definitions(module, code, name)
-            changed |= {a for a in actions & set(saved_defs) if code_defs.get(a) != saved_defs[a]}
+    for name in model_texts(module, saved, saved_records):
+        saved_defs, code_defs = body_definitions(module, saved, f"{name}.tla"), body_definitions(module, code, f"{name}.tla")
+        changed |= {a for a in actions & set(saved_defs) if " ".join(code_defs.get(a, "").split()) != " ".join(saved_defs[a].split())}
     return sorted(changed)
 
 
-def coverage_counts(out: str) -> dict[str, tuple[int, int]] | None:
-    """TLC の `-coverage` の出力の最後の塊から、行為の見出しの名前 → (distinct, total)。
+def coverage_headers(out: str) -> list[tuple[str, str, tuple[int, int, int, int] | None, int, int]] | None:
+    """TLC の `-coverage` の出力の最後の塊の行為の見出し: (名前, モジュール, 分岐の位置（行・列・行・列。分かれていなければ None）, distinct, total)。
 
-    total が起きた回数、distinct はそのうち新しい状態を作った数。同じ名前の見出し（分岐ごとに分かれた見出し）は足す。塊が無ければ None。"""
+    total が起きた回数、distinct はそのうち新しい状態を作った数。塊が無ければ None。"""
     if COVERAGE_HEAD not in (out or ""):
         return None
     block = out.rsplit(COVERAGE_HEAD, 1)[1]
-    counts: dict[str, tuple[int, int]] = {}
+    headers = []
     for m in COVERAGE_ACTION.finditer(block):
-        distinct, total = (int(re.sub(r"[^0-9]", "", m.group(i))) for i in (2, 3))
-        before = counts.get(m.group(1), (0, 0))
-        counts[m.group(1)] = (before[0] + distinct, before[1] + total)
-    return counts
+        span = tuple(int(m.group(i)) for i in range(3, 7)) if m.group(3) else None
+        distinct, total = (int(re.sub(r"[^0-9]", "", m.group(i))) for i in (7, 8))
+        headers.append((m.group(1), m.group(2), span, distinct, total))
+    return headers
 
 
-def inner_actions(action: str, definitions: dict[str, str], counts: dict[str, tuple[int, int]]) -> list[str]:
-    """見出しの無い行為 `action` の本体から定義をたどり、見出しのある名前（TLC が行為を分けた内側の行為——`Inc == IncA \\/ IncB` の
-    `IncA`・`IncB`）を並べる。見出しのある名前の先はたどらない。"""
-    found: list[str] = []
-    seen = {action}
-    todo = [action]
+def unwrap(text: str) -> str:
+    """全体を囲む括弧を外す（`(x < 2 /\\ Inc)` → `x < 2 /\\ Inc`）。"""
+    text = text.strip()
+    while text.startswith("(") and text.endswith(")"):
+        depth = 0
+        for i, c in enumerate(text):
+            depth += c == "("
+            depth -= c == ")"
+            if depth == 0 and i < len(text) - 1:
+                return text  # 最初の括弧が途中で閉じる——全体を囲んでいない
+        text = text[1:-1].strip()
+    return text
+
+
+def named_parts(text: str, op: str) -> list[str]:
+    """`text` を括弧の外の `op`（`\\/` か `/\\`）で分け、名前だけ（引数つきの適用も）の部分の名前を並べる。"""
+    parts, current, depth, i = [], [], 0, 0
+    text = unwrap(text)
+    while i < len(text):
+        c = text[i]
+        depth += c in "([{"
+        depth -= c in ")]}"
+        if depth == 0 and text.startswith(op, i):
+            parts.append("".join(current))
+            current, i = [], i + len(op)
+            continue
+        current.append(c)
+        i += 1
+    parts.append("".join(current))
+    return [m.group(1) for part in parts if (m := CALLED.match(unwrap(part)))]
+
+
+def span_text(text: str, span: tuple[int, int, int, int]) -> str:
+    """本文の、TLC の位置（1 から数えた行・列。終わりの列を含む）の部分。"""
+    lines = text.splitlines()
+    (l1, c1, l2, c2) = span
+    if not (1 <= l1 <= l2 <= len(lines)):
+        return ""
+    if l1 == l2:
+        return lines[l1 - 1][c1 - 1:c2]
+    return "\n".join([lines[l1 - 1][c1 - 1:]] + lines[l1:l2 - 1] + [lines[l2 - 1][:c2]])
+
+
+def action_count(module, action: str, texts: dict[str, str], headers) -> tuple[int, int, str] | None:
+    """書き直した行為 `action` の (distinct, total, 数えた見出しの説明)。数える見出しが無ければ None（#1896）。
+
+    数えるのは、(1) 行為を定義したモジュールの、行為の名前の見出し（選択肢の行為は分岐ごとの見出しを全部）、
+    (2) 本体の括弧の外の選択肢に名前だけで書いた行為（`Inc == IncA \\/ IncB`。たどって見出しのあるもの）の見出し。
+    どちらも無いときだけ、(3) 行為を括弧の外の連言に名前だけで書いた分岐（`Next == (x < 2 /\\ Inc) \\/ Reset` の
+    `<Next … (7 10 7 21)>`、分かれていない見出しはその名前の定義）の見出しを数える——その分岐が起きれば行為も起きている。"""
+    definitions = {name: (mod, body.split("==", 1)[-1])
+                   for mod, text in texts.items()
+                   for name, body in split_module(module_end(module.baseline.strip_comments(text))[0])[0].items()}
+    if action not in definitions:
+        return None
+    own = [h for h in headers if (h[0], h[1]) == (action, definitions[action][0])]
+    inner: list[str] = []
+    todo, seen = [action], {action}
     while todo:
-        for word in IDENT.findall(definitions.get(todo.pop(), "")):
-            if word in seen or word not in definitions:
-                continue
-            seen.add(word)
-            if word in counts:
-                found.append(word)
+        for name in named_parts(definitions[todo.pop()][1], "\\/"):
+            if name in definitions and name not in seen:
+                seen.add(name)
+                if any((h[0], h[1]) == (name, definitions[name][0]) for h in headers):
+                    inner.append(name)
+                else:
+                    todo.append(name)
+    counted = own + [h for h in headers for name in inner if (h[0], h[1]) == (name, definitions[name][0])]
+    via = f"・内側の行為 {'・'.join(sorted(inner))} を足した" if inner else ""
+    if not counted:
+        for h in headers:
+            if h[2] is not None:
+                text = module.baseline.strip_comments(span_text(texts.get(h[1], ""), h[2]))
+            elif h[0] in definitions and definitions[h[0]][0] == h[1]:
+                text = definitions[h[0]][1]
             else:
-                todo.append(word)
-    return sorted(found)
+                continue
+            if action in named_parts(text, "/\\"):
+                counted.append(h)
+        via = f"・行為を連言に持つ分岐 {'・'.join(sorted({h[0] for h in counted}))} の見出し" if counted else ""
+    if not counted:
+        return None
+    return sum(h[3] for h in counted), sum(h[4] for h in counted), via
 
 
-def vacuous(module, call: str, code: Path, records_: dict[str, str], actions: list[str], timeout: int) -> tuple[list[str], list[str]]:
-    """(書き直した行為のうち、コードのモデルの到達できる状態で 1 回も起きない・起きた回数を読めないものの説明, 起きた行為の注記)。前が空なら全部起きた（#1896）。
+def coverage(module, call: str, directory: Path, records_: dict[str, str], actions: list[str], timeout: int) -> tuple[dict[str, tuple[int, int, str] | None], list[str]]:
+    """`directory` のモデルの本体ごとに `-coverage 1` で走らせ、(行為 → `action_count` の結果, 走らせられなかった説明)。
 
-    コードのモデルの本体ごとに、一覧のファイルを一時ディレクトリに写し、spec-loop の `check-tlc.py` の呼び方（`for_verdict`）に
-    `-coverage 1` を足して `run_model` で走らせる（呼び方は写さない）。どれかの本体で起きた回数が 0 でなければ、その行為は起きた。
-    """
-    if not actions:
-        return [], []  # 写したまま（書き直した行為が無い）——保存したモデルと同じで、空振りは spec-loop の陽性対照が見る
+    一覧のファイルを spec-loop の走らせ直しと同じ一時ディレクトリ（`check-tlc.py` の `owned_dir`・`record_group`）に写し、
+    `for_verdict` の呼び方に `-coverage 1` を足して `run_model` で走らせる（呼び方は写さない）。本体ごとの見出しは足し合わせる。"""
     controls = module.baseline.FILE.findall(records_.get("陽性対照のファイル", ""))
     models = module.baseline.FILE.findall(records_.get("モデルのファイル", ""))
     names = list(dict.fromkeys(models + controls))
     bodies = [n for n in module.entries(models) if n not in module.entries(controls)]
-    seen: dict[str, tuple[int, int]] = {}
-    definitions: dict[str, str] = {}
+    headers: list = []
     problems: list[str] = []
     runs = f"{module.tlc.for_verdict(call)} {COVERAGE_OPTION}"
     # spec-loop の走らせ直しと同じ一時ディレクトリの頭と記録——SIGKILL の後に残った TLC とディレクトリを、次の走らせ直しの回収が見つける（#1600）
     with module.tlc.owned_dir(module.PREFIX) as tmp:
         group = module.tlc.record_group(tmp)
         for body in bodies:
-            definitions.update(body_definitions(module, code, f"{body}.tla"))
             where = Path(tempfile.mkdtemp(dir=tmp))
             for name in names:
-                (where / name).write_bytes((code / name).read_bytes())
+                (where / name).write_bytes((directory / name).read_bytes())
             rc, out = module.tlc.run_model(runs, str(where), body, timeout, started=group)
-            counts = coverage_counts(out)
-            if rc != 0 or module.tlc.GOOD_MARK not in (out or "") or counts is None:
-                problems.append(f"空振りを確かめられない: 本体 {body}.tla の {COVERAGE_OPTION} の回が通らないか（時間切れなら --timeout を上げて当て直す）、"
+            found = coverage_headers(out)
+            if rc != 0 or module.tlc.GOOD_MARK not in (out or "") or found is None:
+                problems.append(f"本体 {body}.tla の {COVERAGE_OPTION} の回が通らないか（時間切れなら --timeout を上げて当て直す）、"
                                 f"行為ごとの回数を出さなかった（終了コード {rc}）: {module.tlc.tail(out)}")
                 continue
-            for action, (distinct, total) in counts.items():
-                before = seen.get(action, (0, 0))
-                seen[action] = (before[0] + distinct, before[1] + total)
+            headers += found
     if problems:
-        return problems, []
+        return {}, problems
+    texts = model_texts(module, directory, records_)
+    return {action: action_count(module, action, texts, headers) for action in actions}, []
+
+
+def vacuous(module, call: str, saved: Path, code: Path, records_: dict[str, str], actions: list[str], timeout: int) -> tuple[list[str], list[str]]:
+    """(書き直した行為のうち、コードのモデルの到達できる状態で 1 回も起きない・起きた回数を読めないものの説明, 起きた行為の注記)。前が空なら全部起きた（#1896）。
+
+    コードのモデルで 0 回の行為があれば、保存したモデルにも同じ回を当てる——保存したモデルでも 0 回なら、周の書き直しの誤りではなく
+    保存したモデルの構成で届かない行為なので、別の説明にする（どちらも `判定できなかった`）。"""
+    if not actions:
+        return [], []  # 写したまま（書き直した行為が無い）——保存したモデルと同じで、空振りは spec-loop の陽性対照が見る
+    counts, failed = coverage(module, call, code, records_, actions, timeout)
+    if failed:
+        return [f"空振りを確かめられない: {line}" for line in failed], []
+    problems: list[str] = []
     notes: list[str] = []
+    zero = [a for a in actions if counts[a] is not None and counts[a][1] == 0]
+    saved_counts, saved_failed = coverage(module, call, saved, records_, zero, timeout) if zero else ({}, [])
     for action in actions:
-        names_ = [action] if action in seen else inner_actions(action, definitions, seen)
-        if not names_:
+        found = counts[action]
+        if found is None:
             problems.append(f"空振りを確かめられない: 書き直した行為「{action}」の起きた回数が {COVERAGE_OPTION} の出力に無い"
-                            "（行為の見出しも、TLC が行為を分けた内側の行為の見出しも無い——Next からたどれない行為か、TLC の出力の形が違う）")
+                            "（行為の見出しも、本体の選択肢の内側の行為の見出しも、行為を連言に持つ分岐の見出しも無い——TLC の出力の形が違うか、読めない形の行為）")
             continue
-        distinct = sum(seen[n][0] for n in names_)
-        total = sum(seen[n][1] for n in names_)
-        via = "" if names_ == [action] else f"・内側の行為 {'・'.join(names_)} の合計"
+        distinct, total, via = found
         if total == 0:
-            problems.append(f"空振り: 書き直した行為「{action}」が、コードのモデルの到達できる状態で 1 回も起きない（{COVERAGE_OPTION} で 0{via}）——ガードが常に偽になっていないかを見る")
+            before = saved_counts.get(action)
+            if saved_failed or before is None:
+                why = "保存したモデルの回数を読めない: " + " / ".join(saved_failed) if saved_failed else "保存したモデルの回数を読めない"
+                problems.append(f"空振り: 書き直した行為「{action}」が、コードのモデルの到達できる状態で 1 回も起きない（{COVERAGE_OPTION} で 0{via}）——{why}")
+            elif before[1] == 0:
+                problems.append(f"空振りを確かめられない: 書き直した行為「{action}」は保存したモデルでも 1 回も起きない（{COVERAGE_OPTION} で 0）"
+                                "——周の書き直しではなく保存したモデルの構成で届かない行為（spec-loop で見る）")
+            else:
+                problems.append(f"空振り: 書き直した行為「{action}」が、コードのモデルの到達できる状態で 1 回も起きない（{COVERAGE_OPTION} で 0{via}。"
+                                f"保存したモデルでは {before[1]} 回）——ガードが常に偽になっていないかを見る")
         elif distinct == 0:
-            notes.append(f"空振りでない: 書き直した行為「{action}」が {total} 回起きた（{COVERAGE_OPTION}{via}）——ただし新しい状態を 1 つも作らない（既に在る状態に戻るだけの行為でもこうなる。状態を変えない書き直しでないかを見る）")
+            notes.append(f"空振りでない: 書き直した行為「{action}」が {total} 回起きた（{COVERAGE_OPTION}{via}）"
+                         "——ただし新しい状態を 1 つも作らない（既に在る状態に戻るだけの行為でもこうなる。状態を変えない書き直しでないかを見る）")
         else:
             notes.append(f"空振りでない: 書き直した行為「{action}」が {total} 回起きた（{COVERAGE_OPTION}{via}）")
     return problems, ([] if problems else notes)
@@ -594,7 +697,7 @@ def rerun(target: Path, code: Path, spec_loop: Path | None, canon: Path | None, 
             lines += [f"コードのモデル: {line}" for line in code_lines]
             if code_verdict == module.PASS:
                 # 本体で反例なしでも、書き直した行為が起きなければ性質は自明に成り立つ——空振りを確かめる（#1896）
-                empty, fired = vacuous(module, call, code, saved_records, rewritten_actions(module, target, code, saved_records), timeout)
+                empty, fired = vacuous(module, call, target, code, saved_records, rewritten_actions(module, target, code, saved_records), timeout)
                 lines += [f"コードのモデル: {line}" for line in empty + fired]
                 result = UNKNOWN if empty else NO_COUNTEREXAMPLE
             elif code_verdict == module.COUNTEREXAMPLE:

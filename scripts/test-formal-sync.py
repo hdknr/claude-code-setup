@@ -22,7 +22,8 @@ spec-loop の `check-formal-rerun.py`・`formal-baseline.py`・`check-tlc.py` �
    書き直した行為の見出しが無い・回数の塊が無い・回数の回が通らないも 4。途中の塊ではなく終わりの塊を読む。書き直していない行為の空振りは見ず、写したままのモデルには `-coverage` の回を走らせない
    （偽の TLC が起こされた回数を数え、その回が spec-loop の `owned_dir` の頭の一時ディレクトリで走ったことも見る）。本物の TLC 2.19 の回数の塊の形
    （引数つきの行為・回数の無い性質の見出し・選択肢の行為の分岐ごとの位置の接尾辞つきの見出し）を本体の読み方に当てる。選択肢の行為は分岐の見出しを足し、
-   名前つきの行為の選択肢（`Inc == IncA \\/ IncB`）は内側の行為を足す（全部 0 なら 4）。新しい状態を作らない行為には注記を出す。
+   名前つきの行為の選択肢（`Inc == IncA \\/ IncB`）は内側の行為を足す（全部 0 なら 4。行為の見出しがあっても足す）。見出しの無い行為は、行為を連言に持つ分岐（`Next == (x < 2 /\\ Inc) \\/ Reset`）の見出しで数える。
+   別のモジュールの同じ名前の見出しは数えない。保存したモデルでも 0 回の行為は別の説明の 4。空白だけの違いは書き直しに数えない。新しい状態を作らない行為には注記を出す。
    `vacuous` のソースが spec-loop の呼び方と一時ディレクトリを通り、`subprocess` を持たないことを静的に見る。
 4. **リポジトリの外で単体で動く**——本体と spec-loop の `scripts/` を一時ディレクトリに写し、`python3 -I` で走らせる。
 
@@ -67,6 +68,14 @@ if "FAKE:PASS" in text:
                         continue
                     dead = "FAKE:DEAD" in body or (blocks == 2 and b == 0)  # 2 つの塊なら、途中の塊は 0（終わりの塊が本当の回数）
                     live = "0:2" if "FAKE:NODISTINCT" in body else "1:2"
+                    if "FAKE:OTHERMOD" in body:  # INSTANCE した別のモジュールの同じ名前の行為（起きる）
+                        print(f"<{name} line 1, col 1 to line 1, col {len(name)} of module Other>: 1:2")
+                    if "FAKE:OUTER" in body:  # 行為を連言に持つ分岐（`Next == (x < 2 /\ Inc) \/ Reset`）——括弧の中の位置の接尾辞つき（本物の TLC 2.19 の形）
+                        line_no = text[:at].count(chr(10)) + 1
+                        line = text.splitlines()[line_no - 1]
+                        print(f"<{name} line {line_no}, col 1 to line {line_no}, col {len(name)} of module Counter ({line_no} {line.index('(') + 2} {line_no} {line.index(')')})>: "
+                              + ("0:0" if "FAKE:BRANCHDEAD" in text else "1:2"))
+                        continue
                     if "FAKE:SPLIT" in body:  # 選択肢の行為は分岐ごとに位置の接尾辞つきの見出し（本物の TLC 2.19 の形）。2 つ目の分岐は 0
                         print(f"<{name} line {i + 1}, col 1 to line {i + 1}, col {len(name)} of module Counter ({i + 1} 9 {i + 1} 23)>: {'0:0' if dead else live}")
                         print(f"<{name} line {i + 1}, col 1 to line {i + 1}, col {len(name)} of module Counter ({i + 2} 9 {i + 2} 23)>: 0:0")
@@ -101,7 +110,8 @@ End of statistics.
 4 states generated, 4 distinct states found, 0 states left on queue.
 """
 OWNED_PREFIX = "spec-loop-formal-rerun-"  # spec-loop の check-formal-rerun.py の PREFIX（main で本物と突き合わせる）
-REAL_COUNTS = {"Init": (2, 2), "Inc": (3, 6), "Stop": (0, 0), "Send": (0, 0), "Inl": (1, 3)}
+REAL_HEADERS = [("Init", "M", None, 2, 2), ("Inc", "M", None, 3, 6), ("Stop", "M", None, 0, 0), ("Send", "M", None, 0, 0),
+                ("Inl", "M", (8, 9, 8, 23), 1, 3), ("Inl", "M", (8, 30, 8, 44), 0, 0)]
 CFG = "INIT Init\nNEXT Next\nINVARIANT Inv\n"
 MODEL = """---- MODULE Counter ----
 EXTENDS Naturals
@@ -166,6 +176,10 @@ LIVE = MODEL.replace("  /\\ x < 2\n", "  /\\ x < 2 + 0\n")  # 書き直したが
 SPLIT = MODEL.replace("  /\\ x < 2\n", "  /\\ x < 2 + 0 \\* FAKE:SPLIT（選択肢の行為）\n")
 NAMED = MODEL.replace("Inc ==\n  /\\ x < 2\n  /\\ x' = x + 1\n", "IncA == x < 2 /\\ x' = x + 1\nIncB == x = 99 /\\ x' = 5\nInc == IncA \\/ IncB \\* FAKE:HIDE（TLC は内側の名前で見出しを出す）\n")
 NAMED_DEAD = NAMED.replace("IncA == x < 2 /\\ x' = x + 1\n", "IncA == x = 98 /\\ x' = x + 1 \\* FAKE:DEAD\n").replace("IncB == x = 99 /\\ x' = 5\n", "IncB == x = 99 /\\ x' = 5 \\* FAKE:DEAD\n")
+MIXED = MODEL.replace("Inc ==\n  /\\ x < 2\n  /\\ x' = x + 1\n", "IncA == x < 2 /\\ x' = x + 1\nInc == IncA \\/ (x = 99 /\\ x' = 0) \\* FAKE:SPLIT（名前の無い分岐は 0）FAKE:DEAD\n")
+OUTER = MODEL.replace("Inc ==\n  /\\ x < 2\n  /\\ x' = x + 1\n", "Inc == x' = x + 1 \\* FAKE:HIDE（TLC は連言の中の行為の見出しを出さない）\n").replace(
+    "Next == Inc \\/ Reset\n", "Next == (x < 2 /\\ Inc) \\/ Reset \\* FAKE:OUTER\n")
+WS = MODEL.replace("  /\\ x' = x + 1\n", "\n  /\\   x' = x + 1\n")
 MODEL_DEAD_RESET = MODEL.replace("Reset == x' = 0\n", "Reset == x' = 0 \\* FAKE:DEAD（書き直していない行為の空振り）\n")
 HELPER = MODEL.replace("Inc ==\n  /\\ x < 2\n  /\\ x' = x + 1\n", "Step(n) == n + 1\nInc ==\n  /\\ x < 2\n  /\\ x' = Step(x)\n")
 
@@ -334,7 +348,7 @@ CASES: dict[str, dict] = {
                                "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"], "code": 4, "word": "空振りの疑い"},
     # 空振り（#1896）
     "rerun: ガードが常に偽の行為（空振り。#1896 の陽性対照）": {"code_model": {"Counter.tla": DEAD}, "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"],
-                                                     "code": 4, "word": "空振り: 書き直した行為「Inc」が、コードのモデルの到達できる状態で 1 回も起きない", "coverage_runs": 1},
+                                                     "code": 4, "word": "空振り: 書き直した行為「Inc」が、コードのモデルの到達できる状態で 1 回も起きない（-coverage 1 で 0。保存したモデルでは 2 回）", "coverage_runs": 2},
     "rerun: 書き直した行為が起きる": {"code_model": {"Counter.tla": LIVE}, "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"],
                               "code": 0, "word": "空振りでない: 書き直した行為「Inc」が 2 回起きた", "coverage_runs": 1},
     "rerun: 書き直した行為の見出しが無い": {"code_model": {"Counter.tla": LIVE.replace("  /\\ x < 2 + 0\n", "  /\\ x < 2 + 0 \\* FAKE:HIDE\n")},
@@ -348,11 +362,24 @@ CASES: dict[str, dict] = {
     "rerun: 選択肢の行為は分岐ごとの見出しを足す": {"code_model": {"Counter.tla": SPLIT}, "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"],
                                        "code": 0, "word": "空振りでない: 書き直した行為「Inc」が 2 回起きた（-coverage 1）\n", "coverage_runs": 1},
     "rerun: 名前つきの行為の選択肢は内側の行為を足す": {"code_model": {"Counter.tla": NAMED}, "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"],
-                                          "code": 0, "word": "空振りでない: 書き直した行為「Inc」が 4 回起きた（-coverage 1・内側の行為 IncA・IncB の合計）", "coverage_runs": 1},
+                                          "code": 0, "word": "空振りでない: 書き直した行為「Inc」が 4 回起きた（-coverage 1・内側の行為 IncA・IncB を足した）", "coverage_runs": 1},
     "rerun: 内側の行為が全部 0 回なら空振り": {"code_model": {"Counter.tla": NAMED_DEAD}, "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"],
-                                    "code": 4, "word": "空振り: 書き直した行為「Inc」が、コードのモデルの到達できる状態で 1 回も起きない（-coverage 1 で 0・内側の行為 IncA・IncB の合計）"},
+                                    "code": 4, "word": "空振り: 書き直した行為「Inc」が、コードのモデルの到達できる状態で 1 回も起きない（-coverage 1 で 0・内側の行為 IncA・IncB を足した。保存したモデルでは 2 回）"},
     "rerun: 新しい状態を作らない行為には注記": {"code_model": {"Counter.tla": LIVE.replace("  /\\ x < 2 + 0\n", "  /\\ x < 2 + 0 \\* FAKE:NODISTINCT\n")}, "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"],
                                     "code": 0, "word": "——ただし新しい状態を 1 つも作らない"},
+    "rerun: 内側の行為と名前の無い分岐を両方持つ（2 パス目の CR2-1）": {"code_model": {"Counter.tla": MIXED}, "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"],
+                                                         "code": 0, "word": "空振りでない: 書き直した行為「Inc」が 2 回起きた（-coverage 1・内側の行為 IncA を足した）"},
+    "rerun: 行為を連言に持つ分岐で数える（2 パス目の V2-1）": {"setup": {f"{DIR1}/Counter.tla": OUTER}, "code_model": {"Counter.tla": OUTER.replace("Inc == x' = x + 1 ", "Inc == x' = x + 1 + 0 ")},
+                                                   "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"], "code": 0, "word": "空振りでない: 書き直した行為「Inc」が 2 回起きた（-coverage 1・行為を連言に持つ分岐 Next の見出し）"},
+    "rerun: 行為を連言に持つ分岐が 0 回なら空振り": {"setup": {f"{DIR1}/Counter.tla": OUTER},
+                                         "code_model": {"Counter.tla": OUTER.replace("Inc == x' = x + 1 ", "Inc == FALSE /\\ x' = x + 1 \\* FAKE:BRANCHDEAD ")},
+                                         "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"], "code": 4, "word": "空振り: 書き直した行為「Inc」が、コードのモデルの到達できる状態で 1 回も起きない（-coverage 1 で 0・行為を連言に持つ分岐 Next の見出し。保存したモデルでは 2 回）"},
+    "rerun: 保存したモデルでも起きない行為（2 パス目の CR2-4）": {"setup": {f"{DIR1}/Counter.tla": MODEL_DEAD_RESET},
+                                                    "code_model": {"Counter.tla": MODEL_DEAD_RESET.replace("Reset == x' = 0 ", "Reset == x' = 0 + 0 ")}, "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"],
+                                                    "code": 4, "word": "空振りを確かめられない: 書き直した行為「Reset」は保存したモデルでも 1 回も起きない", "coverage_runs": 2},
+    "rerun: 空白と空行だけの違いは書き直しに数えない": {"code_model": {"Counter.tla": WS}, "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"], "code": 0, "word": "counter 反例なし", "coverage_runs": 0},
+    "rerun: 別のモジュールの同じ名前の見出しを数えない": {"code_model": {"Counter.tla": DEAD.replace("FAKE:DEAD（ガードが常に偽）", "FAKE:DEAD FAKE:OTHERMOD")}, "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"],
+                                           "code": 4, "word": "空振り: 書き直した行為「Inc」が"},
     "rerun: 書き直していない行為の空振りは見ない": {"setup": {f"{DIR1}/Counter.tla": MODEL_DEAD_RESET}, "code_model": {"Counter.tla": MODEL_DEAD_RESET.replace("  /\\ x < 2\n", "  /\\ x < 2 + 0\n")},
                                          "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"], "code": 0, "word": "空振りでない: 書き直した行為「Inc」", "coverage_runs": 1},
     "rerun: 写したままには回数の回を走らせない": {"setup": {f"{DIR1}/Counter.tla": MODEL_DEAD_RESET}, "code_model": {}, "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"],
@@ -436,23 +463,27 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("空振りを確かめない", "                result = UNKNOWN if empty else NO_COUNTEREXAMPLE\n", "                result = NO_COUNTEREXAMPLE\n",
      "rerun: ガードが常に偽の行為（空振り。#1896 の陽性対照）"),
     ("起きた回数を見ない", "        if total == 0:\n", "        if False:\n", "rerun: ガードが常に偽の行為（空振り。#1896 の陽性対照）"),
-    ("見出しが無いのを起きたと読む", "        if not names_:\n", "        if False:\n", "rerun: 書き直した行為の見出しが無い"),
-    ("塊が無いのを通す", "        return None\n", "        return {}\n", "rerun: 行為ごとの回数の塊が無い"),
+    ("見出しが無いのを起きたと読む", "    if not counted:\n        return None\n", "    if not counted:\n        return 1, 1, \"\"\n", "rerun: 書き直した行為の見出しが無い"),
+    ("塊が無いのを通す", "    if COVERAGE_HEAD not in (out or \"\"):\n        return None\n", "    if COVERAGE_HEAD not in (out or \"\"):\n        return []\n", "rerun: 行為ごとの回数の塊が無い"),
     ("途中の塊を読む", "    block = out.rsplit(COVERAGE_HEAD, 1)[1]\n", "    block = out.split(COVERAGE_HEAD)[1]\n", "rerun: 終わりの塊の回数を読む"),
     ("写したままでも回数の回を走らせる", "    if not actions:\n        return [], []  #", "    if False:\n        return [], []  #", "rerun: 写したままには回数の回を走らせない"),
-    ("書き直していない行為も確かめる", "            changed |= {a for a in actions & set(saved_defs) if code_defs.get(a) != saved_defs[a]}\n",
-     "            changed |= actions & set(saved_defs)\n", "rerun: 書き直していない行為の空振りは見ない"),
-    ("分岐ごとの見出しを読まない", "of module [A-Za-z_][A-Za-z0-9_]*(?: \\([0-9 ]+\\))?>:", "of module [A-Za-z_][A-Za-z0-9_]*>:",
+    ("書き直していない行為も確かめる", "        changed |= {a for a in actions & set(saved_defs) if \" \".join(code_defs.get(a, \"\").split()) != \" \".join(saved_defs[a].split())}\n",
+     "        changed |= actions & set(saved_defs)\n", "rerun: 書き直していない行為の空振りは見ない"),
+    ("分岐ごとの見出しを読まない", 'r"(?: \\(([0-9]+) ([0-9]+) ([0-9]+) ([0-9]+)\\))?>:"', 'r"()()()()>:"',
      "rerun: 選択肢の行為は分岐ごとの見出しを足す"),
-    ("内側の行為をたどらない", "        names_ = [action] if action in seen else inner_actions(action, definitions, seen)\n",
-     "        names_ = [action] if action in seen else []\n", "rerun: 名前つきの行為の選択肢は内側の行為を足す"),
-    ("内側の行為を 1 つで数える", "            if word in counts:\n                found.append(word)\n", "            if word in counts:\n                found.append(word)\n                return found\n",
-     "rerun: 名前つきの行為の選択肢は内側の行為を足す"),
+    ("内側の行為をたどらない", "                    inner.append(name)\n", "                    pass\n", "rerun: 名前つきの行為の選択肢は内側の行為を足す"),
+    ("行為の見出しがあれば内側を足さない", "    counted = own + [h for h", "    counted = own or [h for h", "rerun: 内側の行為と名前の無い分岐を両方持つ（2 パス目の CR2-1）"),
+    ("連言に持つ分岐で数えない", "            if action in named_parts(text, \"/\\\\\"):\n", "            if False:\n", "rerun: 行為を連言に持つ分岐で数える（2 パス目の V2-1）"),
+    ("保存したモデルの回数で分けない", "            elif before[1] == 0:\n", "            elif False:\n", "rerun: 保存したモデルでも起きない行為（2 パス目の CR2-4）"),
+    ("空白の違いも書き直しに数える", "if \" \".join(code_defs.get(a, \"\").split()) != \" \".join(saved_defs[a].split())}", "if code_defs.get(a, \"\") != saved_defs[a]}",
+     "rerun: 空白と空行だけの違いは書き直しに数えない"),
+    ("見出しのモジュールを見ない", "    own = [h for h in headers if (h[0], h[1]) == (action, definitions[action][0])]\n", "    own = [h for h in headers if h[0] == action]\n",
+     "rerun: 別のモジュールの同じ名前の見出しを数えない"),
     ("一時ディレクトリを spec-loop の頭にしない", "    with module.tlc.owned_dir(module.PREFIX) as tmp:\n", "    with tempfile.TemporaryDirectory() as tmp:\n",
      "rerun: 書き直した行為が起きる"),
     ("新しい状態を作らない行為に注記しない", "        elif distinct == 0:\n", "        elif False:\n", "rerun: 新しい状態を作らない行為には注記"),
-    ("回数の回の失敗を見ない", "            if rc != 0 or module.tlc.GOOD_MARK not in (out or \"\") or counts is None:\n",
-     "            if counts is None:\n", "rerun: 回数の回が通らない"),
+    ("回数の回の失敗を見ない", "            if rc != 0 or module.tlc.GOOD_MARK not in (out or \"\") or found is None:\n",
+     "            if found is None:\n", "rerun: 回数の回が通らない"),
 ]
 
 
@@ -566,15 +597,19 @@ def main() -> int:
         loaded = importlib.util.spec_from_file_location("formal_sync_under_test", body)
         under_test = importlib.util.module_from_spec(loaded)
         loaded.loader.exec_module(under_test)
-        check("本物の TLC 2.19 の塊を読む（引数つきの Send・回数の無い Inv の見出し）", under_test.coverage_counts(REAL_COVERAGE) == REAL_COUNTS,
-              repr(under_test.coverage_counts(REAL_COVERAGE)))
-        check("塊が無ければ None", under_test.coverage_counts("Model checking completed. No error has been found.\n") is None)
-        check("途中の塊ではなく終わりの塊を読む", under_test.coverage_counts(REAL_COVERAGE.replace("3:6", "0:0") + REAL_COVERAGE)["Inc"] == (3, 6))
+        check("本物の TLC 2.19 の塊を読む（引数つきの Send・回数の無い Inv・分岐の位置の接尾辞）", under_test.coverage_headers(REAL_COVERAGE) == REAL_HEADERS,
+              repr(under_test.coverage_headers(REAL_COVERAGE)))
+        check("塊が無ければ None", under_test.coverage_headers("Model checking completed. No error has been found.\n") is None)
+        check("途中の塊ではなく終わりの塊を読む", under_test.coverage_headers(REAL_COVERAGE.replace("3:6", "0:0") + REAL_COVERAGE)[1] == ("Inc", "M", None, 3, 6))
+        check("連言の名前を括弧と行をまたいで読む（本物の TLC の分岐の範囲）", under_test.named_parts("/\\ x < 2\n           /\\ Inc", "/\\") == ["Inc"]
+              and under_test.named_parts("(x < 2 /\\ Send(m))", "/\\") == ["Send"] and under_test.named_parts("~ENABLED Tick /\\ x' = 0", "/\\") == [])
+        check("位置の部分を切り出す", under_test.span_text("Next == (x < 2 /\\ Inc) \\/ Reset\n", (1, 10, 1, 21)) == "x < 2 /\\ Inc")
         check("写しの頭が spec-loop の PREFIX と同じ", f'PREFIX = "{OWNED_PREFIX}"' in (spec / "scripts" / "check-formal-rerun.py").read_text(encoding="utf-8"))
-        vacuous_src = source[source.index("def vacuous("):source.index("def rerun(")]
-        check("-coverage の回は spec-loop の呼び方と一時ディレクトリを使う（写さない）",
-              all(w in vacuous_src for w in ("module.tlc.for_verdict(call)", "module.tlc.run_model(", "module.tlc.owned_dir(module.PREFIX)", "module.tlc.record_group("))
-              and "subprocess" not in vacuous_src and "Popen" not in vacuous_src)
+        coverage_src = source[source.index("def coverage("):source.index("def rerun(")]
+        check("-coverage の回は spec-loop の呼び方と一時ディレクトリと記録を使う（写さない）",
+              all(w in coverage_src for w in ("module.tlc.for_verdict(call)", "module.tlc.run_model(", "module.tlc.owned_dir(module.PREFIX)",
+                                              "group = module.tlc.record_group(tmp)", "started=group)"))
+              and "subprocess" not in coverage_src and "Popen" not in coverage_src)
         print("  OK")
         print("変異テスト")
         for name, before, after, killer in MUTATIONS:
