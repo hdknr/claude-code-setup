@@ -5,8 +5,8 @@ description: "要求確定のループを 1 周（= レビュー会 1 回分）�
 
 # req-loop スキル
 
-<!-- skill-version: 0.162.0 -->
-> **このスキルの版: 0.162.0**（プラグイン `spec-loop`）。
+<!-- skill-version: 0.163.0 -->
+> **このスキルの版: 0.163.0**（プラグイン `spec-loop`）。
 > 手元で読まれている版がリポジトリの最新より古いなら、
 > `/plugin marketplace update` → `/plugin update spec-loop@claude-code-setup` の順に実行し、
 > Claude Code を再起動する（[#63](https://github.com/hdknr/claude-code-setup/issues/63)）。
@@ -273,6 +273,7 @@ python3 <このスキルの base ディレクトリ>/../../scripts/review-meetin
 
 **利用者が、エンジニアでない人の書いた動くコード（PR・ブランチ・ディレクトリ）を渡したときだけ行う。** 渡されなければ飛ばす。
 コードから要求・業務ルール・暗黙の前提を取り出して**質問の候補**として起票し、既存の正本との食い違いを挙げる。
+**仕様の無い既存システムのコードから、形式検査の対象の候補（守るべき性質を訊く質問）も起こせる**（#1900。`../../references/intake.md` の「形式検査の対象」）——回答の後は formal-baseline がモデルを組む。
 **決まり（守ること・UI モックとの向き・取り出すもの・食い違い・手順・候補の JSON・起票の形）は `../../references/intake.md` を正とする。**
 
 - **持ち込まれたコードをマージしない・仕様の正本にしない・実行しない。** 写すのも行にするのも同梱の `intake-code.py` で行う（`snapshot` と `rows`）。
