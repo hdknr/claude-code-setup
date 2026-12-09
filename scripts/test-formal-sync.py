@@ -207,6 +207,14 @@ BOUND_SPEC = "Bound == x <= 5\nSpec == Init /\\ Bound /\\ [][Next]_x /\\ WF_x(In
 CFG_BOUND = "SPECIFICATION Spec\nINVARIANT Inv\nCONSTRAINT Bound\n"
 VIEW_DEF = "View == x\n====\n"
 CFG_VIEW = CFG + "VIEW View\n"
+# 2 パス目の指摘（#1895）: Init を書き直さない行為のガードにも使う（V2-1・CR2-1）・ACTION_CONSTRAINT（CR2-2）・時相の性質（CR2-3）・CASE の [] を持つ Init（CR2-4）・空白のある公平性の添字（CR2-5）
+SHARED_INIT = ("Reset == x' = 0\n", "Reset == Init /\\ x' = 0\n")
+ACTION_CFG = CFG + "ACTION_CONSTRAINT Moves\n"
+MOVES = "Moves == x' /= x\n====\n"
+PROPERTY_CFG = CFG + "PROPERTY Live\n"
+LIVENESS = "Live == <>(x = 2)\n====\n"
+CASE_INIT = ("Init == x = 0\n", "Init == x = CASE 1 > 0 -> 0 [] OTHER -> 0\n")
+SPACED_WF = "Spec == Init /\\ WF_<<x, x>>(Reset) /\\ [][Next]_x\n====\n"
 # 保存したモデルにある名前の宣言は、宣言を複数行に書いた保存したモデルで試す（1 行の宣言なら、それを足した宣言と読んだ時点で定義の外の行が違って 4 になり、名前の確かめの変異が見えない）
 # 対応に挙げるのは Inc だけ——Reset は書き直さない行為（足した変数を変えないと後ろの行に足す）
 ONLY_INC = {f"{DIR1}/README.md": readme("`Inc` → `app/counter.py::inc`")}
@@ -430,6 +438,16 @@ CASES: dict[str, dict] = {
         "code": 4, "word": "右辺がプライムか足した変数を使う"},
     "rerun: 同じ名前を 2 度宣言する（#1895 の CR1-5）": {"setup": ONLY_INC, "code_model": {"Counter.tla": STAGED.replace("VARIABLE pend\n", "VARIABLE pend, pend\n")}, "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"],
         "code": 4, "word": "定義の外の行"},
+    "rerun: Init を書き直さない行為のガードにも使う（#1895 の V2-1）": {"setup": {**ONLY_INC, f"{DIR1}/Counter.tla": MODEL.replace(*SHARED_INIT)},
+        "code_model": {"Counter.tla": STAGED.replace("Reset == x' = 0\n", "Reset == Init /\\ x' = 0\n")}, "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"], "code": 4, "word": "ちょうど 1 回決めていない（0 回"},
+    "rerun: ACTION_CONSTRAINT を名指す設定で変数を足す（#1895 の CR2-2）": {"setup": {**ONLY_INC, f"{DIR1}/Counter.tla": MODEL.replace("====\n", MOVES), f"{DIR1}/Counter.cfg": ACTION_CFG},
+        "code_model": {"Counter.tla": STAGED.replace("====\n", MOVES)}, "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"], "code": 4, "word": "ACTION_CONSTRAINT を名指す"},
+    "rerun: 時相の性質を名指す設定で変数を足す（#1895 の CR2-3）": {"setup": {**ONLY_INC, f"{DIR1}/Counter.tla": MODEL.replace("====\n", LIVENESS), f"{DIR1}/Counter.cfg": PROPERTY_CFG},
+        "code_model": {"Counter.tla": STAGED.replace("====\n", LIVENESS)}, "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"], "code": 4, "word": "PROPERTY を名指す"},
+    "rerun: CASE の [] を持つ Init の SPECIFICATION 形で変数を足す（#1895 の CR2-4）": {"setup": {**ONLY_INC, f"{DIR1}/Counter.tla": MODEL_SPEC.replace(*CASE_INIT), f"{DIR1}/Counter.cfg": CFG_SPEC},
+        "code_model": {"Counter.tla": STAGED_SPEC.replace("Init == x = 0\n", CASE_INIT[1])}, "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"], "code": 0, "word": "counter 反例なし"},
+    "rerun: 公平性の添字に空白のある Spec で変数を足す（#1895 の CR2-5）": {"setup": {**ONLY_INC, f"{DIR1}/Counter.tla": MODEL.replace("====\n", SPACED_WF), f"{DIR1}/Counter.cfg": CFG_SPEC},
+        "code_model": {"Counter.tla": STAGED.replace("====\n", SPACED_WF)}, "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"], "code": 0, "word": "counter 反例なし"},
     "rerun: 書き直していない行為に足した変数のガードを足す（#1895）": {"setup": ONLY_INC, "code_model": {"Counter.tla": STAGED.replace("  /\\ UNCHANGED pend\n", "  /\\ pend = 0\n")}, "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"],
         "code": 4, "word": "足してよい形でない"},
     "rerun: 書き直していない行為に保存したモデルの変数の UNCHANGED を足す（#1895）": {"setup": ONLY_INC, "code_model": {"Counter.tla": STAGED.replace("  /\\ UNCHANGED pend\n", "  /\\ UNCHANGED <<pend, x>>\n")}, "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"],
@@ -602,8 +620,8 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("既にある名前も足した変数と読む", "        if names and not (set(names) & (known | declared)) and len(set(names)) == len(names):\n",
      "        if names:\n", "rerun: 保存したモデルにある名前を変数として足す（#1895）"),
     ("性質が使う定義にも足させる", "    if is_strict:\n", "    if False:\n", "rerun: 足した変数で性質を狭める（#1895）"),
-    ("Init が使う補助の定義を性質と同じに守らない", "    strict = closure(everything, (roots - steps - inits) | checked) | (closure(everything, inits) - inits)\n",
-     "    strict = closure(everything, (roots - steps - inits) | checked)\n", "rerun: Init が使う補助の定義に足す（#1895）"),
+    ("Init が使う補助の定義を性質と同じに守らない", "    strict = closure(everything, (roots - steps - inits) | checked) | (closure(everything, inits) - inits) | shared\n",
+     "    strict = closure(everything, (roots - steps - inits) | checked) | shared\n", "rerun: Init が使う補助の定義に足す（#1895）"),
     ("初めの値を決めないのを通す", "        if initial.get(variable, 0) != 1:\n", "        if initial.get(variable, 0) > 1:\n", "rerun: 足した変数の初めの値を決めない（#1895）"),
     ("初めの値を 2 つ決めるのを通す", "        if initial.get(variable, 0) != 1:\n", "        if initial.get(variable, 0) == 0:\n", "rerun: 足した変数の初めの値を 2 つ決める（#1895）"),
     ("Init に保存したモデルの変数の条件を足させる", "            if start.group(1) not in added:\n", "            if False:\n", "rerun: Init に足した変数でない行を足す（#1895）"),
@@ -613,17 +631,27 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("対応の行為を使う定義にも UNCHANGED を足させる", "            if uses_actions:\n", "            if False:\n", "rerun: 対応の行為を使う定義に UNCHANGED を足す（#1895）"),
     ("足した変数が無くても足させる", "    if not added:\n        return \"足した変数が無い\"\n", "    if False:\n        return \"足した変数が無い\"\n", "rerun: 変数を足さずに行に連言を足す（#1895）"),
     ("初めの値の式の結合子を見ない", "            if CONNECTIVE.search(start.group(2)):\n", "            if False:\n", "rerun: 初めの値の行に保存したモデルの変数の条件を連言で足す（#1895 の V1-1）"),
-    ("入れ子の Spec をたどらない", "            if \"[]\" in everything[name].split(\"==\", 1)[-1]:\n", "            if False:\n", "rerun: 入れ子の Spec で変数を足して 2 段に分ける（#1895 の CR1-4）"),
-    ("Spec の Init に公平性の中も数える", "        for name in module.baseline.spec_references(everything[spec].split(\"==\", 1)[-1].split(\"[]\", 1)[0]):\n",
-     "        for name in IDENT.findall(everything[spec].split(\"==\", 1)[-1].split(\"[]\", 1)[0]):\n", "rerun: 公平性を [] より前に書いた Spec で変数を足して 2 段に分ける（#1895 の CR1-4）"),
-    ("性質・制約として名指した名前を Init の形なら足させる", "    strict = closure(everything, (roots - steps - inits) | checked) | (closure(everything, inits) - inits)\n",
-     "    strict = closure(everything, roots - steps - inits) | (closure(everything, inits) - inits)\n", "rerun: Spec が Init の前に書いた制約に初めの値を足す（#1895 の CR1-2）"),
-    ("VIEW を見ない", "    if added and viewed:\n", "    if False:\n", "rerun: VIEW を名指す設定で変数を足す（#1895 の CR1-3）"),
+    ("入れ子の Spec をたどらない", "            if BOX_ACTION.search(everything[name].split(\"==\", 1)[-1]):\n", "            if False:\n", "rerun: 入れ子の Spec で変数を足して 2 段に分ける（#1895 の CR1-4）"),
+    ("Spec の Init に公平性の中も数える", "        for name in module.baseline.spec_references(head):\n",
+     "        for name in IDENT.findall(head):\n", "rerun: 公平性を [] より前に書いた Spec で変数を足して 2 段に分ける（#1895 の CR1-4）"),
+    ("性質・制約として名指した名前を Init の形なら足させる", "    strict = closure(everything, (roots - steps - inits) | checked) | (closure(everything, inits) - inits) | shared\n",
+     "    strict = closure(everything, roots - steps - inits) | (closure(everything, inits) - inits) | shared\n", "rerun: Spec が Init の前に書いた制約に初めの値を足す（#1895 の CR1-2）"),
+    ("VIEW を見ない", "    if added and blinders:\n", "    if False:\n", "rerun: VIEW を名指す設定で変数を足す（#1895 の CR1-3）"),
     ("初めの値のプライムを見ない", "            if \"'\" in start.group(2) or set(IDENT.findall(start.group(2))) & added:\n",
      "            if set(IDENT.findall(start.group(2))) & added:\n", "rerun: 初めの値にプライムを使う（#1895 の CR1-5）"),
     ("同じ名前の 2 度の宣言を通す", "        if names and not (set(names) & (known | declared)) and len(set(names)) == len(names):\n",
      "        if names and not (set(names) & (known | declared)):\n", "rerun: 同じ名前を 2 度宣言する（#1895 の CR1-5）"),
-    ("SPECIFICATION 形の Init を読まない", "    inits |= spec_inits(module, everything, specs)\n", "    inits |= set()\n",
+    ("Init をほかの定義が使っても足させる", "    strict = closure(everything, (roots - steps - inits) | checked) | (closure(everything, inits) - inits) | shared\n",
+     "    strict = closure(everything, (roots - steps - inits) | checked) | (closure(everything, inits) - inits)\n", "rerun: Init を書き直さない行為のガードにも使う（#1895 の V2-1）"),
+    ("ACTION_CONSTRAINT を見ない", 'BLINDERS = {"VIEW", "ACTION_CONSTRAINT", "ACTION_CONSTRAINTS", "PROPERTY", "PROPERTIES"}',
+     'BLINDERS = {"VIEW", "PROPERTY", "PROPERTIES"}', "rerun: ACTION_CONSTRAINT を名指す設定で変数を足す（#1895 の CR2-2）"),
+    ("時相の性質を見ない", 'BLINDERS = {"VIEW", "ACTION_CONSTRAINT", "ACTION_CONSTRAINTS", "PROPERTY", "PROPERTIES"}',
+     'BLINDERS = {"VIEW", "ACTION_CONSTRAINT", "ACTION_CONSTRAINTS"}', "rerun: 時相の性質を名指す設定で変数を足す（#1895 の CR2-3）"),
+    ("CASE の [] も Spec と読む", 'BOX_ACTION = re.compile(r"\\[\\]\\s*\\[")', 'BOX_ACTION = re.compile(r"\\[\\]")',
+     "rerun: CASE の [] を持つ Init の SPECIFICATION 形で変数を足す（#1895 の CR2-4）"),
+    ("公平性の添字の空白を詰めない", '        head = re.sub(r"<<[^<>]*>>", lambda m: re.sub(r"\\s+", "", m.group()), head)\n', "",
+     "rerun: 公平性の添字に空白のある Spec で変数を足す（#1895 の CR2-5）"),
+    ("SPECIFICATION 形の Init を読まない", "    inits |= found\n", "    inits |= set()\n",
      "rerun: SPECIFICATION 形で変数を足して 2 段に分ける（#1895）"),
 ]
 

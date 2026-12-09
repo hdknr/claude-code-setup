@@ -51,7 +51,8 @@ cwd は周の worktree（実装のリポジトリ）。`--spec-loop` は spec-lo
 **足した変数は、性質と `Init` の判定に効かない**——機械で確かめるのは次の 3 つ: (1) 性質・`CONSTRAINT` などが（たどって）使う定義と、`Init` が使う補助の定義には 1 行も足せない（保存したモデルと同じ本文なので、足した変数の名前は出ない）、
 (2) `Init` に足すのは足した変数ごとに 1 つの `=` だけ（保存したモデルの変数の初めの値の選び方は変わらない）、(3) ほかの定義に足すのは `UNCHANGED <足した変数>` だけ（いつでも満たせるので、保存したモデルの変数の動き方を狭めない）。
 足した変数を書き直していない行為が変えないと書かなければ、TLC は `not completely specified` で止まる（本物の TLC 2.19 で確かめた——`判定できなかった`）。
-**本体の設定が `VIEW` を名指すなら、変数を足した写しは `判定できなかった`**——足した変数は `VIEW` の外なので、TLC は足した変数だけが違う状態を 1 つにまとめ、段の間の状態を探さない（設定は変えられない）。
+**本体の設定が `VIEW`・`ACTION_CONSTRAINT`・時相の性質（`PROPERTY`）を名指すなら、変数を足した写しは `判定できなかった`**——足した変数だけが変わる段を、`VIEW` は前の状態とまとめ、`ACTION_CONSTRAINT` は刈り、保存したモデルの変数の添字の公平性は何も変わらない一歩と読む（設定と Spec は変えられない）。
+**Init の定義をほかの定義（書き直さない行為のガードなど）も使うなら、そこに初めの値を書けない**（足した `=` がそのガードにもなるので——初めの値が 0 回になり `判定できなかった`）。
 
 **渡す保存したモデルは、正本の対象の記録（番号が最大の版）そのもの**——別の版・写しを渡すと 2。
 
@@ -113,6 +114,9 @@ cwd は周の worktree（実装のリポジトリ）。`--spec-loop` は spec-lo
 | `Init` に足すのは足した変数の `= <式>` だけで、足した変数ごとにちょうど 1 回（#1895） | `Init` に保存したモデルの変数の条件を足す・足した変数の値を 2 つ決めて初期状態を空にする・決めずに走らせる |
 | 初めの値の式はプライムも足した変数も使わない（#1895） | 足した変数どうしで初めの値を縛り合い、初期状態を狭める |
 | 性質・制約として名指した定義は、Spec が `[]` より前に書いても Init と読まない（#1895 の 1 パス目の CR1-2） | `Spec == Init /\\ Bound /\\ [][Next]_v`・`CONSTRAINT Bound` の `Bound` に初めの値を書き、状態制約で段の間の状態を切り捨てる |
+| Init の定義をほかの定義が使えば、足した変数の行を足せない（#1895 の 2 パス目の V2-1・CR2-1） | Init を書き直さない行為のガードにも使うモデルで、足した初めの値をそのガードに効かせて行為を塞ぎ、競合の反例を隠す |
+| 変数を足した写しは、設定が `ACTION_CONSTRAINT`・`PROPERTY` を名指せば `判定できなかった`（#1895 の 2 パス目の CR2-2・CR2-3） | 保存したモデルの変数が変わる段だけを残す行為の制約が足した変数だけの段を刈り、競合を隠す・時相の性質が段を足踏みと読んで正しい写しを止める |
+| Spec の `[]` は `[][` の形だけを Spec と読み、公平性の添字の空白を詰めて読む（#1895 の 2 パス目の CR2-4・CR2-5） | `CASE` の区切りの `[]` を持つ Init を入れ子の Spec と読み、その前の補助の定義に初めの値を書かせる・`WF_<<x, y>>(A)` の `A` を Init と読む |
 | 変数を足した写しは、設定が `VIEW` を名指せば `判定できなかった`（#1895 の 1 パス目の CR1-3） | `VIEW` の外の足した変数の違いを TLC がまとめ、段の間の割り込みを探さずに「反例なし」にする |
 | 初めの値の式は論理の結合子を使わない（#1895 の 1 パス目の V1-1） | `/\\ seen = {} /\\ owners = {}` の同じ行で保存したモデルの変数の条件を足し、Init を狭めて不具合の反例を隠す |
 | ほかの定義に足すのは `UNCHANGED <足した変数>` だけ（#1895） | 書き直していない行為に足した変数のガード（`/\\ pend = 0`）や保存したモデルの変数の `UNCHANGED` を足し、その行為を起きなくする |
@@ -167,6 +171,7 @@ cwd は周の worktree（実装のリポジトリ）。`--spec-loop` は spec-lo
 | **`SPECIFICATION` の `[][…]_` に行為を直に書いたモデル** | `Spec` が直に使う名前は書き直させないので、その行為を書き直したコードのモデルは `判定できなかった`（止まる側）。`Next` を定義して名指せば書き直せる |
 | **段に分けた行為の、全部の段が起きるか**（#1895） | 段は書き直した行為の選択肢の内側の行為なので、空振りの確かめは行為の単位（どれか 1 段でも起きれば起きた）——「書き直した行為の全部の分岐が起きるか」と同じ。書く段が起きないまま読む段だけが起きる書き直しは関門が見る |
 | **足した連言の行の位置**（#1895） | 保存したモデルの定義の行の後ろに足した行の字下げは読まない。字下げで最後の分岐だけに掛かっても、`UNCHANGED <足した変数>` はいつでも満たせ、`Init` の `=` は足した変数の値を 1 つ決めるだけなので、保存したモデルの変数の動き方は変わらない（掛からなかった行為が足した変数を決めなければ TLC が止まる） |
+| **深さを抑える状態制約**（#1895 の 2 パス目の CR2-2） | `CONSTRAINT` に `TLCGet("level")` などで実行の長さを抑えると、段を足して長くなった実行順が切られうる——式の意味は読まないので見分けない。関門が見る |
 | **足した変数の型・値の範囲** | 足した変数に性質は掛からない（`.cfg` は変えない）。途中の状態の値が実装に合っているかは、行為の書き直しと同じく関門が見る |
 | **字下げした定義・`LET` の中の定義** | 行頭から始まる行だけを定義の始まりと読む。字下げした定義は、それを含む定義の本文として比べる（行為のほかなら違いになる） |
 
@@ -216,6 +221,8 @@ CONNECTIVE = re.compile(r"/\\|\\/|\\land\b|\\lor\b|=>|<=>|\\equiv\b|~>")
 CFG_KEYWORDS = {"INIT", "NEXT", "SPECIFICATION", "INVARIANT", "INVARIANTS", "PROPERTY", "PROPERTIES", "CONSTANT", "CONSTANTS",
                 "CONSTRAINT", "CONSTRAINTS", "ACTION_CONSTRAINT", "ACTION_CONSTRAINTS", "SYMMETRY", "VIEW", "CHECK_DEADLOCK",
                 "POSTCONDITION", "ALIAS", "TRUE", "FALSE"}
+BLINDERS = {"VIEW", "ACTION_CONSTRAINT", "ACTION_CONSTRAINTS", "PROPERTY", "PROPERTIES"}  # 変数を足した写しでは段の間を探さなくなる見出し（#1895）
+BOX_ACTION = re.compile(r"\[\]\s*\[")  # Spec の `[][Next]_v`——CASE の区切りの `[]` と分ける（#1895 の 2 パス目の CR2-4）
 STEP_KEYWORDS = {"NEXT", "SPECIFICATION"}  # ここからたどるときだけ、対応の行為で止める（行為は書き直してよい）
 COVERAGE_OPTION = "-coverage 1"  # 行為ごとの起きた回数を、検査の終わりに出させる（#1896）
 COVERAGE_HEAD = "The coverage statistics at"
@@ -418,7 +425,7 @@ def weakened(module, saved: Path, code: Path, saved_records: dict[str, str]) -> 
     actions = {action for action, _, _ in mapping(module, saved, saved_records)}
     controls = module.baseline.FILE.findall(saved_records.get("陽性対照のファイル", ""))
     models = module.baseline.FILE.findall(saved_records.get("モデルのファイル", ""))
-    roots, steps, specs, inits, checked, viewed = cfg_names(module, saved, [n for n in models if n.endswith(".cfg") and n not in controls])
+    roots, steps, specs, inits, checked, blinders = cfg_names(module, saved, [n for n in models if n.endswith(".cfg") and n not in controls])
     known = known_names(module, saved, models + controls)  # 足した変数の名前は、保存したモデルのどのファイルにも出ない名前に限る（#1895）
     added: set[str] = set()
     parsed: list[tuple[str, dict[str, str], list[str], dict[str, str], list[str]]] = []
@@ -461,10 +468,14 @@ def weakened(module, saved: Path, code: Path, saved_records: dict[str, str]) -> 
     protected = roots | closure(everything, roots - steps) | closure(everything, steps | spec_direct, stop=actions)  # 根（spec_direct も）は closure が数える
     # SPECIFICATION 形の Init は、Spec の本文の最初の [] より前に公平性の外で書いた定義（`Spec == Init /\ [][Next]_x` の Init）——足した変数の初めの値を書く先（#1895）。
     # その定義の本文が [] を持てば、入れ子の Spec としてたどる（`FairSpec == Spec /\ WF_x(Inc)`。1 パス目の CR1-4）
-    inits |= spec_inits(module, everything, specs)
+    found, chain = spec_inits(module, everything, specs)
+    inits |= found
+    # Init の定義をほかの定義（Spec の連鎖のほか）も使うなら、足した初めの値はそこでガードにもなる——足せない側に倒す（2 パス目の V2-1・CR2-1）
+    shared = {n for n in inits if any(re.search(rf"(?<![A-Za-z0-9_]){re.escape(n)}(?![A-Za-z0-9_])", body.split("==", 1)[-1])
+                                      for d, body in everything.items() if d != n and d not in chain)}
     # 足した変数に連言を 1 行も足せない定義——性質・制約などが（たどって）使う定義と、Init が使う補助の定義（#1895）。
     # 性質・制約として名指した名前は、Init の形でも足せない側に倒す（`Spec == Init /\ Bound /\ [][Next]_v` で `CONSTRAINT Bound`。1 パス目の CR1-2）
-    strict = closure(everything, (roots - steps - inits) | checked) | (closure(everything, inits) - inits)
+    strict = closure(everything, (roots - steps - inits) | checked) | (closure(everything, inits) - inits) | shared
     initial: dict[str, int] = {}
     for name, saved_defs, _, code_defs, _ in parsed:
         for action in sorted(actions & protected & set(saved_defs)):
@@ -480,8 +491,9 @@ def weakened(module, saved: Path, code: Path, saved_records: dict[str, str]) -> 
                 if extra is None or why:
                     problems.append(f"{name} の定義「{definition}」が保存したモデルと違う（書き直してよいのは実装の対応に挙げた行為だけ"
                                     + (f"——{why}" if why else "") + "）")
-    if added and viewed:
-        problems.append("本体の設定（.cfg）が VIEW を名指す——足した変数は VIEW の外なので、TLC が段の間の状態を前の状態とまとめて探さない（#1895 の 1 パス目の CR1-3）")
+    if added and blinders:
+        problems.append(f"本体の設定（.cfg）が {'・'.join(sorted(blinders))} を名指す——足した変数だけが変わる段を、VIEW はまとめ、ACTION_CONSTRAINT は刈り、"
+                        "時相の性質（PROPERTY）は保存したモデルの変数の添字の公平性から見て何も変わらない一歩と読む（#1895 の 1 パス目の CR1-3・2 パス目の CR2-2・CR2-3）")
     for variable in sorted(added):
         if initial.get(variable, 0) != 1:
             problems.append(f"足した変数「{variable}」の初めの値を、Init の定義の後ろの `/\\ {variable} = …` の行でちょうど 1 回決めていない（{initial.get(variable, 0)} 回。#1895）")
@@ -558,15 +570,15 @@ def added_conjuncts(definition: str, extra: list[str], added: set[str], is_init:
     return None
 
 
-def cfg_names(module, directory: Path, cfgs: list[str]) -> tuple[set[str], set[str], set[str], set[str], set[str], bool]:
+def cfg_names(module, directory: Path, cfgs: list[str]) -> tuple[set[str], set[str], set[str], set[str], set[str], set[str]]:
     """本体の `.cfg` が（注釈の外で）名指す名前の全部と、そのうち `NEXT`・`SPECIFICATION` として名指す名前と、`SPECIFICATION` として名指す名前と、`INIT` として名指す名前と、
-    `INIT`・`NEXT`・`SPECIFICATION` のほか（性質・制約など）として名指す名前と、`VIEW` を名指すか。"""
+    `INIT`・`NEXT`・`SPECIFICATION` のほか（性質・制約など）として名指す名前と、変数を足すと段の間を探さなくなる見出し（`BLINDERS`）のうち書いたもの。"""
     named: set[str] = set()
     steps: set[str] = set()
     specs: set[str] = set()
     inits: set[str] = set()
     checked: set[str] = set()
-    viewed = False
+    blinders: set[str] = set()
     for cfg in cfgs:
         try:
             text = module.baseline.strip_comments((directory / cfg).read_text(encoding="utf-8"))
@@ -576,7 +588,8 @@ def cfg_names(module, directory: Path, cfgs: list[str]) -> tuple[set[str], set[s
         for word in IDENT.findall(text):
             if word in CFG_KEYWORDS:
                 keyword = word
-                viewed = viewed or word == "VIEW"
+                if word in BLINDERS:
+                    blinders.add(word)
                 continue
             named.add(word)
             if keyword in STEP_KEYWORDS:
@@ -587,12 +600,13 @@ def cfg_names(module, directory: Path, cfgs: list[str]) -> tuple[set[str], set[s
                 inits.add(word)
             if keyword not in STEP_KEYWORDS | {"INIT"}:
                 checked.add(word)
-    return named, steps, specs, inits, checked, viewed
+    return named, steps, specs, inits, checked, blinders
 
 
-def spec_inits(module, everything: dict[str, str], specs: set[str]) -> set[str]:
-    """`SPECIFICATION` 形の Init——Spec の本文の最初の `[]` より前に、公平性（`WF_…(…)`・`SF_…(…)`）の外で書いた定義（#1895）。
-    その定義の本文が `[]` を持てば Init ではなく入れ子の Spec としてたどる（`FairSpec == Spec /\\ WF_x(Inc)` の `Spec`）。"""
+def spec_inits(module, everything: dict[str, str], specs: set[str]) -> tuple[set[str], set[str]]:
+    """(`SPECIFICATION` 形の Init, たどった Spec の連鎖)。Init は Spec の本文の最初の `[][` より前に、公平性（`WF_…(…)`・`SF_…(…)`）の外で書いた定義（#1895）。
+    その定義の本文が `[][` を持てば Init ではなく入れ子の Spec としてたどる（`FairSpec == Spec /\\ WF_x(Inc)` の `Spec`）。
+    `CASE` の区切りの `[]` は `[` が続かないので Spec と読まない（2 パス目の CR2-4）。公平性の添字の `<<…>>` は空白を詰めてから読む（同 CR2-5）。"""
     found: set[str] = set()
     seen: set[str] = set()
     todo = [s for s in specs if s in everything]
@@ -601,14 +615,16 @@ def spec_inits(module, everything: dict[str, str], specs: set[str]) -> set[str]:
         if spec in seen:
             continue
         seen.add(spec)
-        for name in module.baseline.spec_references(everything[spec].split("==", 1)[-1].split("[]", 1)[0]):
+        head = BOX_ACTION.split(everything[spec].split("==", 1)[-1], 1)[0]
+        head = re.sub(r"<<[^<>]*>>", lambda m: re.sub(r"\s+", "", m.group()), head)
+        for name in module.baseline.spec_references(head):
             if name not in everything or name in seen:
                 continue
-            if "[]" in everything[name].split("==", 1)[-1]:
+            if BOX_ACTION.search(everything[name].split("==", 1)[-1]):
                 todo.append(name)
             else:
                 found.add(name)
-    return found
+    return found, seen
 
 
 def closure(definitions: dict[str, str], roots: set[str], stop: set[str] = frozenset()) -> set[str]:
