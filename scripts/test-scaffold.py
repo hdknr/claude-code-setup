@@ -4917,6 +4917,11 @@ CASES: list[Case] = [
              {"base": "F-001-C1", "rules": copy.deepcopy(TABLE_RULES)},
              {"base": "F-001-C1", "rules": [dict(r, expected={"discount": 501}) if r["ref"] == "R-F1" else r for r in copy.deepcopy(TABLE_RULES)]}])),
          spec={"order.md": TABLE_SPEC}),
+    # code-review・Verifier 2 パス目: 決定表を持つ機能に形の崩れたケースがあっても、食い違いの比べで落ちずに違反を名指して止まる
+    Case("決定表: 崩れたケースがあっても違反を名指して止まる", 1, "expected と error のちょうど片方だけを書く",
+         ir=edit(lambda ir: (ir["features"][0].update(tables=[{"base": "F-001-C1", "rules": copy.deepcopy(TABLE_RULES)}]),
+                             ir["features"][0]["cases"][1].pop("expected", None), ir["features"][0]["cases"][1].pop("error", None))),
+         spec={"order.md": TABLE_SPEC}),
     Case("決定表: 土台の本文のケースの数に決定表のケースを数える", 0, "作った", ir=tabled(), spec={"order.md": TABLE_SPEC}, args=("--foundation",),
          post=lambda repo: None if f"Red テストのケース {3 + TABLE_COMBOS} 件" in foundation_text(repo) else foundation_text(repo)[:600]),
     Case("決定表: 行の番号が原文に無い", 1, "R-F4 が仕様の原文（source）のどこにも無い", ir=tabled(),
@@ -6021,8 +6026,9 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ('今の版の暫定反映の照合で決定表の行の qa を数えない', '            + [n for t in f.get(TABLES, []) for r in t["rules"] for n in r.get("qa", [])]}', '            + []}', '決定表: --provisional で行の qa だけが指す暫定反映'),
     ('前の版の暫定反映の照合で決定表の行の qa を数えない', 'c.get("qa") for c in cases + rules if isinstance(c, dict)]:', 'c.get("qa") for c in cases if isinstance(c, dict)]:', '決定表: --provisional で前の版の行の qa だけが指す暫定反映を確定する'),
     ('決定表の行の全部を Red テストに数えない', '    red |= {unicodedata.normalize("NFKC", rule["ref"]).strip() for feature in features_of(ir) for table in feature.get(TABLES, [])\n            for rule in table["rules"]}', '    pass', '決定表: 同じ結果の重なりは止めない'),
-    ('決定表のケースと書いたケースの食い違いを見ない', '    if not problems:\n        problems += table_clashes(where, feature)\n', '', '決定表: 手で書いたケースと同じ入力に違う結果を期待すれば止まる'),
+    ('決定表のケースと書いたケースの食い違いを見ない', '                problems += table_clashes(f"{where}.{TABLES}", feature)\n', '                pass\n', '決定表: 手で書いたケースと同じ入力に違う結果を期待すれば止まる'),
     ('土台の本文で決定表のケースを数えない', '    total = sum(len(all_cases(f)) for f in features)  # 決定表のケース', '    total = sum(len(f["cases"]) for f in features)  # 決定表のケース', '決定表: 土台の本文のケースの数に決定表のケースを数える'),
+    ('機能の形の違反があっても食い違いを比べる', '            if len(problems) == before:\n', '            if True:\n', '決定表: 崩れたケースがあっても違反を名指して止まる'),
     ('tables を機能のキーに許さない', '{CALLED_BY, OUT_OF_SCOPE, NFR, BRANCHES_KEY, REFS, ACCEPTANCE, TABLES})', '{CALLED_BY, OUT_OF_SCOPE, NFR, BRANCHES_KEY, REFS, ACCEPTANCE})', '決定表: 正しい実装は緑'),
 ]
 

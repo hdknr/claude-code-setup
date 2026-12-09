@@ -947,6 +947,7 @@ def check_ir(ir, whole: Path, answered: dict[str, dict[str, str]], path_rules: b
     type_names = {}  # pascal(operation.id) → 最初に使った operation.id
     for index, feature in enumerate(features):
         where = f"features[{index}]"
+        before = len(problems)
         found = keys_problem(where, feature, {"id", "title", "source", "qa", "operation", "cases"},
                              {CALLED_BY, OUT_OF_SCOPE, NFR, BRANCHES_KEY, REFS, ACCEPTANCE, TABLES})
         if found:
@@ -1085,6 +1086,9 @@ def check_ir(ir, whole: Path, answered: dict[str, dict[str, str]], path_rules: b
                 problems += check_ref(f"{at}.ref", case["ref"], feature.get("source"), whole)
         if TABLES in feature:
             problems += check_tables(f"{where}.{TABLES}", feature, fields_in, fields_out, errors, answered, provisional, whole)
+            if len(problems) == before:
+                # 機能のどこかに形の違反があれば比べない——崩れたケースで落ちずに、違反の名指しで止める（2 パス目の指摘）
+                problems += table_clashes(f"{where}.{TABLES}", feature)
     if traced and RESET in operation_ids:
         problems.append(f"spec_ir.json: 入口の名前 `{RESET}` は、トレースのケースが実装に求める口（状態を空に戻す関数）と重なる")
     elif staged and RESET in operation_ids:
@@ -1140,14 +1144,14 @@ def check_tables(where: str, feature: dict, fields_in: dict, fields_out: dict, e
                 problems += check_qa_refs(f"{rat}.qa", rule["qa"], answered, provisional)
         _, stops = dtable.judge(fields_in, rules)
         problems += [f"{at}: {line}" if not line.startswith("  ") else line for line in stops]
-    if not problems:
-        problems += table_clashes(where, feature)
     return problems
 
 
 def table_clashes(where: str, feature: dict) -> list[str]:
     """決定表のケースが、手で書いた入出力のケース・ほかの表のケースと同じ入力に違う結果を期待していれば名指す（どの実装でも緑にできない Red テストを出さない）。
-    比べるのは前提・後の状態・`as`・`$any`・`$ref` の無い入出力のケース（入力だけで結果が決まるもの）。表の形の検査を通った機能に当てる。"""
+    比べるのは前提・後の状態・`as`・`$any`・`$ref` の無い入出力のケース（入力だけで結果が決まるもの）。機能の形の検査を全部通った機能にだけ当てる。
+    Red テストが等しいと見る期待を違うと読まないように、比べる前に配列を並べ替え、整数の値の数（`1.0`）を整数にする——
+    そのため順を問う配列の並びだけが違う食い違いは見ない（そのケースは Red テストで両方は緑にならないまま出る）。"""
     seen: dict[str, tuple[str, str]] = {}
     for case in sorted(feature["cases"], key=case_order):
         if not is_trace(case) and not is_staged(case) and not is_dynamic(case) and "input" in case:
@@ -1162,7 +1166,18 @@ def table_clashes(where: str, feature: dict) -> list[str]:
 
 
 def result_key(case: dict) -> str:
-    return json.dumps(canonical({"expected": case["expected"]} if "expected" in case else {"error": case["error"]}), ensure_ascii=False)
+    return json.dumps(loose({"expected": case["expected"]} if "expected" in case else {"error": case["error"]}), ensure_ascii=False, sort_keys=True)
+
+
+def loose(value):
+    """食い違いを比べる形——配列は並べ替え、整数の値の数は整数にする（順を問わない配列・`1` と `1.0` を違う結果と読まない）。"""
+    if isinstance(value, dict):
+        return {key: loose(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return sorted((loose(item) for item in value), key=lambda item: json.dumps(item, ensure_ascii=False, sort_keys=True))
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    return value
 
 
 def operations(ir) -> dict[str, dict]:
