@@ -215,6 +215,11 @@ PROPERTY_CFG = CFG + "PROPERTY Live\n"
 LIVENESS = "Live == <>(x = 2)\n====\n"
 CASE_INIT = ("Init == x = 0\n", "Init == x = CASE 1 > 0 -> 0 [] OTHER -> 0\n")
 SPACED_WF = "Spec == Init /\\ WF_<<x, x>>(Reset) /\\ [][Next]_x\n====\n"
+# 狭いパスの指摘（#1895 の F1）: 複数形の見出し・変数を足さない写しの VIEW・空白のある `[] [`・名前の境界
+ACTIONS_CFG = CFG + "ACTION_CONSTRAINTS Moves\n"
+PROPERTIES_CFG = CFG + "PROPERTIES Live\n"
+SPACED_BOX = "Spec == Init /\\ [] [Next]_x\nFairSpec == Spec /\\ WF_x(Inc)\n====\n"
+NEAR_NAMES = "InitVal == 0\nReInit == 1\nUses == InitVal + ReInit\n====\n"
 # 保存したモデルにある名前の宣言は、宣言を複数行に書いた保存したモデルで試す（1 行の宣言なら、それを足した宣言と読んだ時点で定義の外の行が違って 4 になり、名前の確かめの変異が見えない）
 # 対応に挙げるのは Inc だけ——Reset は書き直さない行為（足した変数を変えないと後ろの行に足す）
 ONLY_INC = {f"{DIR1}/README.md": readme("`Inc` → `app/counter.py::inc`")}
@@ -448,6 +453,16 @@ CASES: dict[str, dict] = {
         "code_model": {"Counter.tla": STAGED_SPEC.replace("Init == x = 0\n", CASE_INIT[1])}, "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"], "code": 0, "word": "counter 反例なし"},
     "rerun: 公平性の添字に空白のある Spec で変数を足す（#1895 の CR2-5）": {"setup": {**ONLY_INC, f"{DIR1}/Counter.tla": MODEL.replace("====\n", SPACED_WF), f"{DIR1}/Counter.cfg": CFG_SPEC},
         "code_model": {"Counter.tla": STAGED.replace("====\n", SPACED_WF)}, "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"], "code": 0, "word": "counter 反例なし"},
+    "rerun: ACTION_CONSTRAINTS（複数形）を名指す設定で変数を足す（#1895 の F1）": {"setup": {**ONLY_INC, f"{DIR1}/Counter.tla": MODEL.replace("====\n", MOVES), f"{DIR1}/Counter.cfg": ACTIONS_CFG},
+        "code_model": {"Counter.tla": STAGED.replace("====\n", MOVES)}, "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"], "code": 4, "word": "ACTION_CONSTRAINTS を名指す"},
+    "rerun: PROPERTIES（複数形）を名指す設定で変数を足す（#1895 の F1）": {"setup": {**ONLY_INC, f"{DIR1}/Counter.tla": MODEL.replace("====\n", LIVENESS), f"{DIR1}/Counter.cfg": PROPERTIES_CFG},
+        "code_model": {"Counter.tla": STAGED.replace("====\n", LIVENESS)}, "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"], "code": 4, "word": "PROPERTIES を名指す"},
+    "rerun: VIEW を名指す設定で変数を足さずに行為を書き直す（#1895 の F1）": {"setup": {f"{DIR1}/Counter.tla": MODEL.replace("====\n", VIEW_DEF), f"{DIR1}/Counter.cfg": CFG_VIEW},
+        "code_model": {"Counter.tla": LIVE.replace("====\n", VIEW_DEF)}, "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"], "code": 0, "word": "counter 反例なし"},
+    "rerun: [] と [ の間に空白のある入れ子の Spec で変数を足す（#1895 の F1）": {"setup": {**ONLY_INC, f"{DIR1}/Counter.tla": MODEL.replace("====\n", SPACED_BOX), f"{DIR1}/Counter.cfg": CFG_NESTED},
+        "code_model": {"Counter.tla": STAGED.replace("====\n", SPACED_BOX)}, "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"], "code": 0, "word": "counter 反例なし"},
+    "rerun: Init を名前の一部に持つ定義を使うモデルで変数を足す（#1895 の F1）": {"setup": {**ONLY_INC, f"{DIR1}/Counter.tla": MODEL.replace("====\n", NEAR_NAMES)},
+        "code_model": {"Counter.tla": STAGED.replace("====\n", NEAR_NAMES)}, "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"], "code": 0, "word": "counter 反例なし"},
     "rerun: 書き直していない行為に足した変数のガードを足す（#1895）": {"setup": ONLY_INC, "code_model": {"Counter.tla": STAGED.replace("  /\\ UNCHANGED pend\n", "  /\\ pend = 0\n")}, "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"],
         "code": 4, "word": "足してよい形でない"},
     "rerun: 書き直していない行為に保存したモデルの変数の UNCHANGED を足す（#1895）": {"setup": ONLY_INC, "code_model": {"Counter.tla": STAGED.replace("  /\\ UNCHANGED pend\n", "  /\\ UNCHANGED <<pend, x>>\n")}, "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"],
@@ -651,6 +666,17 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
      "rerun: CASE の [] を持つ Init の SPECIFICATION 形で変数を足す（#1895 の CR2-4）"),
     ("公平性の添字の空白を詰めない", '        head = re.sub(r"<<[^<>]*>>", lambda m: re.sub(r"\\s+", "", m.group()), head)\n', "",
      "rerun: 公平性の添字に空白のある Spec で変数を足す（#1895 の CR2-5）"),
+    ("ACTION_CONSTRAINTS（複数形）を見ない", 'BLINDERS = {"VIEW", "ACTION_CONSTRAINT", "ACTION_CONSTRAINTS", "PROPERTY", "PROPERTIES"}', 'BLINDERS = {"VIEW", "ACTION_CONSTRAINT", "PROPERTY", "PROPERTIES"}',
+     "rerun: ACTION_CONSTRAINTS（複数形）を名指す設定で変数を足す（#1895 の F1）"),
+    ("PROPERTIES（複数形）を見ない", 'BLINDERS = {"VIEW", "ACTION_CONSTRAINT", "ACTION_CONSTRAINTS", "PROPERTY", "PROPERTIES"}', 'BLINDERS = {"VIEW", "ACTION_CONSTRAINT", "ACTION_CONSTRAINTS", "PROPERTY"}',
+     "rerun: PROPERTIES（複数形）を名指す設定で変数を足す（#1895 の F1）"),
+    ("変数を足さない写しも VIEW で止める", "    if added and blinders:\n", "    if blinders:\n", "rerun: VIEW を名指す設定で変数を足さずに行為を書き直す（#1895 の F1）"),
+    ("[] と [ の間の空白を読まない", 'BOX_ACTION = re.compile(r"\\[\\]\\s*\\[")', 'BOX_ACTION = re.compile(r"\\[\\]\\[")',
+     "rerun: [] と [ の間に空白のある入れ子の Spec で変数を足す（#1895 の F1）"),
+    ("Init の名前の後ろの境界を見ない", '(?<![A-Za-z0-9_]){re.escape(n)}(?![A-Za-z0-9_])', '(?<![A-Za-z0-9_]){re.escape(n)}',
+     "rerun: Init を名前の一部に持つ定義を使うモデルで変数を足す（#1895 の F1）"),
+    ("Init の名前の前の境界を見ない", '(?<![A-Za-z0-9_]){re.escape(n)}(?![A-Za-z0-9_])', '{re.escape(n)}(?![A-Za-z0-9_])',
+     "rerun: Init を名前の一部に持つ定義を使うモデルで変数を足す（#1895 の F1）"),
     ("SPECIFICATION 形の Init を読まない", "    inits |= found\n", "    inits |= set()\n",
      "rerun: SPECIFICATION 形で変数を足して 2 段に分ける（#1895）"),
 ]
