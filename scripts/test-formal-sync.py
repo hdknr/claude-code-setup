@@ -32,7 +32,14 @@ spec-loop の `check-formal-rerun.py`・`formal-baseline.py`・`check-tlc.py` �
    **本物の TLC での陽性対照は `--tlc <TLC の呼び方>` で手元で回す**（CI に TLC は無い。`HOME` を一時ディレクトリに差し替えるので、呼び方は `HOME` に依らない形——`java -cp <jar の絶対パス> tlc2.TLC` など——で渡す）——空きを確かめて確保する原子的な行為を保存したモデルにし、
    読む段と書く段に分けたコードのモデルで二重確保の反例（`反例あり（コードの不具合）`）、段の間を排他にしたもので `反例なし`、書き直さない行為に `UNCHANGED` を書かないもので `判定できなかった`、
    変数を足すのを読まない本体（#1895 より前の形）では分けたモデルが `判定できなかった` になることを見る。
-4. **リポジトリの外で単体で動く**——本体と spec-loop の `scripts/` を一時ディレクトリに写し、`python3 -I` で走らせる。
+4. **drift（#1897）**: 対応を確かめたコミット（試料は base のコミット）から HEAD までに、周を通らないコミットで対応のファイルを変えたモデルが `ずれの候補`（3。受入基準の陽性対照）、
+   対応のほかのファイルだけを変えた・確かめる前の変更だけなら `ずれなし`（0）。変えて戻したのもずれの候補。出した走らせ直しの行のディレクトリを、そのまま `rerun` に渡して `反例なし` になる。
+   2 行の無いモデル・`未実装`・手元に無いコミット・読めない記録（ほかのモデルも続けて出す）は `確かめていない`（3）。確かめたコミットが HEAD の祖先でない（別の枝の先端——squash の形）なら中身で比べる
+   （同じ中身を別のコミットで入れたら `ずれなし`、違えばずれの候補）。TLC でないモデルは `対象外`（0）。モデルが無ければ `--spec-loop` 無しで 0。
+   1 パス目の指摘: SHA でない（`HEAD`）・片方だけの対応の行と、どちらの時点にも無い対応のファイルは `確かめていない`、横の枝で変えて戻してマージしたのはずれの候補、
+   正本を別のディレクトリに置いて `--canon` を渡すと、出した走らせ直しの行を（`shlex` で読み、コードのモデルの置き場所だけ埋めて）そのまま走らせて `反例なし` になる。
+   2 パス目の指摘: `--no-ff` のマージは数えない（1 件）・対応の形が崩れた TLC でないモデルは `対象外`・HEAD が確かめたコミットより古い・値が空のコミットは `確かめていない`。
+5. **リポジトリの外で単体で動く**——本体と spec-loop の `scripts/` を一時ディレクトリに写し、`python3 -I` で走らせる。
 
 **このテストは実環境を触らない。** 試料はすべて一時ディレクトリの git リポジトリで、`HOME`・`GIT_CONFIG_GLOBAL` を差し替える。
 
@@ -269,6 +276,12 @@ def plan(*lines: str) -> str:
 BASE_FILES = {"CLAUDE.md": "TLC の呼び方: {FAKE}\n", "app/counter.py": "def inc(x):\n    return x + 1\n", "app/other.py": "X = 1\n",
               **{f"{DIR1}/{k}": v for k, v in model_files().items()}}
 TOUCH = [("commit", "app/counter.py", "def inc(x):\n    return x + 2\n")]
+# drift（#1897）: base のコミットで対応を確かめたと書く（{BASE} は run_case が置き換える）
+CONFIRM_AT_BASE = ("commit", f"{DIR1}/README.md", readme().replace("abc1234", "{BASE}"))
+DRIFT_ARGS = ["drift", "--spec-loop", "{SPEC}"]
+SIDE_MAPPING = "`Inc` → `app/side.py::inc`"
+DIR_SECOND = "docs/v1/spec/formal/second"
+DIR_ROLES = "docs/v1/spec/formal/roles"
 CASES: dict[str, dict] = {
     # touched
     "touched: 触れない差分": {"after": [("commit", "app/other.py", "X = 2\n")], "args": ["touched", "{BASE}", "--spec-loop", "{SPEC}"],
@@ -531,10 +544,88 @@ CASES: dict[str, dict] = {
                             "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"], "code": 4, "word": "counter 判定できなかった"},
     "rerun: 対応の無いモデル": {"setup": {f"{DIR1}/README.md": readme("未実装")}, "code_model": {},
                             "args": ["rerun", DIR1, "--code-model", "{CODE}", "--spec-loop", "{SPEC}"], "code": 2, "word": "実装の対応が無い"},
+    # drift（#1897）——対応を確かめたコミットから HEAD までのずれ。周の差分（{BASE}）は渡さない
+    "drift: 周を通らないコミットで対応の関数を変える（受入基準 4）": {"after": [CONFIRM_AT_BASE, ("commit", "app/counter.py", "def inc(x):\n    return x + 9\n")],
+                                                   "args": DRIFT_ARGS, "code": 3, "word": "ずれの候補: counter——対応を確かめたコミット",
+                                                   "also": ["1 件: ", "（変わったファイル: app/counter.py）", "走らせ直す: python3 ", "見直すモデル: 1 件（ずれの候補 1・確かめていない 0）"]},
+    "drift: 確かめた後に対応のファイルを変えていない": {"after": [CONFIRM_AT_BASE, ("commit", "app/other.py", "X = 2\n")], "args": DRIFT_ARGS,
+                                        "code": 0, "word": "ずれなし: counter——対応を確かめたコミット", "also": ["見直すモデル: 0 件"]},
+    "drift: 変えて戻した": {"after": [CONFIRM_AT_BASE, ("commit", "app/counter.py", "def inc(x):\n    return x + 9\n"), ("commit", "app/counter.py", BASE_FILES["app/counter.py"])],
+                         "args": DRIFT_ARGS, "code": 3, "word": "2 件（中身は同じ——変えて戻した）"},
+    "drift: 一覧の対象を rerun で確かめる（受入基準 2）": {"after": [CONFIRM_AT_BASE, ("commit", "app/counter.py", "def inc(x):\n    return x + 9\n")],
+                                           "args": DRIFT_ARGS, "then_rerun": True, "code": 0, "word": "形式検査の再検査: counter 反例なし", "also": ["[drift=3]"]},
+    "drift: 2 行の無いモデル（受入基準 3）": {"setup": {f"{DIR1}/README.md": readme(None)}, "args": DRIFT_ARGS, "code": 3,
+                                 "word": "確かめていない: counter——記録に「実装の対応」「対応を確かめたコミット」の行が無い"},
+    "drift: 対応が未実装（受入基準 3）": {"setup": {f"{DIR1}/README.md": readme("未実装")}, "args": DRIFT_ARGS, "code": 3,
+                                "word": "確かめていない: counter——対応が「未実装」のまま"},
+    "drift: 確かめたコミットが手元に無い": {"args": DRIFT_ARGS, "code": 3, "word": "確かめていない: counter——対応を確かめたコミット abc1234 が手元のリポジトリに無い"},
+    "drift: 祖先でない確かめたコミットで中身が違う": {"after": [("commit", f"{DIR1}/README.md", readme().replace("abc1234", "{OTHER}")), ("commit", "app/counter.py", "def inc(x):\n    return x + 9\n")],
+                                       "args": DRIFT_ARGS, "code": 3, "word": "は HEAD の祖先でない（squash で入ったなど）——中身で比べて、対応のファイルが違う: app/counter.py"},
+    # squash の形: 別の枝（other）の先端で確かめ、同じ中身を main に別のコミットで入れた
+    "drift: squash で入った確かめたコミット": {"after": [("commit", f"{DIR1}/README.md", readme(SIDE_MAPPING).replace("abc1234", "{OTHER}")), ("commit", "app/side.py", "S = 1\n")],
+                                  "args": DRIFT_ARGS, "code": 0, "word": "は HEAD の祖先でない——中身で比べて、対応のファイル（app/side.py）は同じ"},
+    "drift: 記録が読めないモデルがあっても続ける": {"setup": {f"{DIR1}/README.md": readme("`Inc` → app/counter.py"), **{f"{DIR_SECOND}/{k}": v for k, v in model_files().items()}},
+                                     "args": DRIFT_ARGS, "code": 3, "word": "確かめていない: counter——記録が読めない",
+                                     "also": ["確かめていない: second——", "見直すモデル: 2 件（ずれの候補 0・確かめていない 2）"]},
+    "drift: TLC でないモデル": {"setup": {**{f"{DIR1}/{k}": None for k in model_files()}, f"{DIR_ROLES}/README.md": readme(None, controls="`Broken.als`", models="`Roles.als`"),
+                                       f"{DIR_ROLES}/Roles.als": "sig User {}\n", f"{DIR_ROLES}/Broken.als": "sig User {}\n"},
+                             "args": DRIFT_ARGS, "code": 0, "word": "対象外: roles——本体に TLC のモデル", "also": ["見直すモデル: 0 件"]},
+    # 1 パス目の指摘（#1897）
+    "drift: SHA でない確かめたコミット": {"after": [("commit", f"{DIR1}/README.md", readme().replace("abc1234", "HEAD")), ("commit", "app/counter.py", "def inc(x):\n    return x + 9\n")],
+                                 "args": DRIFT_ARGS, "code": 3, "word": "確かめていない: counter——記録の対応の形が違う"},
+    "drift: 対応の行の片方だけ": {"after": [("commit", f"{DIR1}/README.md", "".join(l for l in readme().splitlines(True) if "対応を確かめたコミット" not in l)), ("commit", "app/counter.py", "def inc(x):\n    return x + 9\n")],
+                             "args": DRIFT_ARGS, "code": 3, "word": "確かめていない: counter——記録の対応の形が違う"},
+    "drift: 横の枝で変えて戻してマージした": {"after": [CONFIRM_AT_BASE, ("git", "", "checkout -q -b side2"), ("commit", "app/counter.py", "def inc(x):\n    return x + 9\n"),
+                                            ("commit", "app/counter.py", BASE_FILES["app/counter.py"]), ("git", "", "checkout -q main"),
+                                            ("commit", "app/other.py", "X = 2\n"), ("git", "", "merge -q --no-ff side2 -m merge")],
+                                  "args": DRIFT_ARGS, "code": 3, "word": "2 件（中身は同じ——変えて戻した）"},
+    "drift: 対応のファイルがどちらの時点にも無い": {"after": [("commit", f"{DIR1}/README.md", readme("`Inc` → `app/countr.py::inc`").replace("abc1234", "{BASE}")), ("commit", "app/counter.py", "def inc(x):\n    return x + 9\n")],
+                                       "args": DRIFT_ARGS, "code": 3, "word": "確かめていない: counter——対応のファイル（app/countr.py）が HEAD にも確かめたコミットにも無い"},
+    "drift: 別のディレクトリの正本で rerun まで通す": {"after": [CONFIRM_AT_BASE, ("commit", "app/counter.py", "def inc(x):\n    return x + 9\n")], "canon": True,
+                                        "args": DRIFT_ARGS + ["--canon", "{CANON}"], "then_rerun": True, "code": 0,
+                                        "word": "形式検査の再検査: counter 反例なし", "also": ["[drift=3]", " --canon "]},
+    # 2 パス目の指摘（#1897）
+    "drift: 横の枝の変更を --no-ff でマージしても 1 件": {"after": [CONFIRM_AT_BASE, ("git", "", "checkout -q -b f2"), ("commit", "app/counter.py", "def inc(x):\n    return x + 9\n"), ("git", "", "checkout -q main"),
+                                                 ("commit", "app/other.py", "X = 2\n"), ("git", "", "merge -q --no-ff f2 -m merge")],
+                                       "args": DRIFT_ARGS, "code": 3, "word": "対応のファイルを変えたコミットが 1 件: "},
+    "drift: 対応の形が崩れた TLC でないモデル": {"setup": {**{f"{DIR1}/{k}": None for k in model_files()},
+                                                 f"{DIR_ROLES}/README.md": readme("`Inc` → app/x.py", controls="`Broken.als`", models="`Roles.als`"),
+                                                 f"{DIR_ROLES}/Roles.als": "sig User {}\n", f"{DIR_ROLES}/Broken.als": "sig User {}\n"},
+                                       "args": DRIFT_ARGS, "code": 0, "word": "対象外: roles——", "also": ["見直すモデル: 0 件"]},
+    "drift: HEAD が確かめたコミットより古い": {"after": [("dirty", f"{DIR1}/README.md", readme(SIDE_MAPPING).replace("abc1234", "{OTHER}"))],
+                                    "args": DRIFT_ARGS, "code": 3, "word": "確かめていない: counter——HEAD が対応を確かめたコミット"},
+    "drift: 確かめたコミットの値が空": {"after": [("commit", f"{DIR1}/README.md", readme().replace("| 対応を確かめたコミット | abc1234 |", "| 対応を確かめたコミット |  |"))],
+                                "args": DRIFT_ARGS, "code": 3, "word": "確かめていない: counter——記録の「実装の対応」か「対応を確かめたコミット」の値が空"},
+    "drift: モデルが無い": {"setup": {f"{DIR1}/{k}": None for k in model_files()}, "args": ["drift"], "code": 0, "word": "見直すものは無い"},
+    "drift: spec-loop が無い": {"args": ["drift"], "code": 2, "word": "--spec-loop"},
 }
 
 # (名前, 壊す前, 壊した後, 殺す試料)
 MUTATIONS: list[tuple[str, str, str, str]] = [
+    # drift（#1897）——docstring の「守る」の drift の行ごと
+    ("drift: 確かめた後のコミットを数えない", 'f"{full}..HEAD", "--", *specs', 'f"HEAD..{full}", "--", *specs', "drift: 周を通らないコミットで対応の関数を変える（受入基準 4）"),
+    ("drift: 見直すものがあっても 0", "    return (3 if total else 0), lines\n", "    return 0, lines\n", "drift: 周を通らないコミットで対応の関数を変える（受入基準 4）"),
+    ("drift: 確かめる前のコミットも数える", 'f"{full}..HEAD", "--", *specs', '"HEAD", "--", *specs', "drift: 確かめた後に対応のファイルを変えていない"),
+    ("drift: 対応のほかのファイルも数える", '"--format=%h %s", f"{full}..HEAD", "--", *specs)', '"--format=%h %s", f"{full}..HEAD")', "drift: 確かめた後に対応のファイルを変えていない"),
+    ("drift: 2 行の無いモデルを外す", 'kind, detail = UNVERIFIED, f"記録に「', 'kind, detail = ALIGNED, f"記録に「', "drift: 2 行の無いモデル（受入基準 3）"),
+    ("drift: 未実装を外す", 'kind, detail = UNVERIFIED, f"対応が「', 'kind, detail = ALIGNED, f"対応が「', "drift: 対応が未実装（受入基準 3）"),
+    ("drift: 祖先でなくてもコミットをたどる", '    if subprocess.run(["git", "merge-base", "--is-ancestor", full, "HEAD"], capture_output=True).returncode != 0:\n        # squash',
+     "    if False:\n        # squash", "drift: squash で入った確かめたコミット"),
+    ("drift: 祖先でなければ中身を見ずにずれなし", "        if differ:\n            return DRIFT, f\"対応を確かめたコミット {commit} は HEAD の祖先でない", "        if False:\n            return DRIFT, f\"対応を確かめたコミット {commit} は HEAD の祖先でない",
+     "drift: 祖先でない確かめたコミットで中身が違う"),
+    ("drift: 手元に無いコミットをずれなしと読む", 'return UNVERIFIED, f"対応を確かめたコミット {commit} が手元', 'return ALIGNED, f"対応を確かめたコミット {commit} が手元', "drift: 確かめたコミットが手元に無い"),
+    ("drift: 記録が読めないと止める", "        except Unjudged as e:  # 1 つの記録", "        except KeyError as e:  # 1 つの記録", "drift: 記録が読めないモデルがあっても続ける"),
+    ("drift: TLC でないモデルも見直すに数える", "            if not module.tlc_bodies(found)[0]:  #", "            if False:  #", "drift: TLC でないモデル"),
+    ("drift: SHA でないコミットを起点にする", '            if problems:\n                kind, detail = UNVERIFIED, f"記録の対応の形が違う', '            if False:\n                kind, detail = UNVERIFIED, f"記録の対応の形が違う',
+     "drift: SHA でない確かめたコミット"),
+    ("drift: 横の枝をたどらない", '"--full-history", ', '', "drift: 横の枝で変えて戻してマージした"),
+    ("drift: どちらの時点にも無いファイルをずれなし", "    if not commits and absent:\n", "    if False:\n", "drift: 対応のファイルがどちらの時点にも無い"),
+    ("drift: マージのコミットも数える", '"--no-merges", ', '', "drift: 横の枝の変更を --no-ff でマージしても 1 件"),
+    ("drift: TLC でないモデルの対応の行を先に読む", "            if not module.tlc_bodies(found)[0]:  # 対応の行を読む前に",
+     "            entries = mapping(module, directory, found)\n            if not module.tlc_bodies(found)[0]:  # 対応の行を読む前に", "drift: 対応の形が崩れた TLC でないモデル"),
+    ("drift: HEAD が古くてもずれと呼ぶ", '    if full != git("rev-parse", "HEAD").strip() and', '    if False and', "drift: HEAD が確かめたコミットより古い"),
+    ("drift: 空の値をコミットとして引く", "            elif not found.get(SYNC_ITEMS[0]) or not commit:\n", "            elif False:\n", "drift: 確かめたコミットの値が空"),
+    ("drift: 走らせ直しの行に正本を書かない", 'extra = f" --canon {shlex.quote(str(canon))}" if canon else ""', 'extra = ""', "drift: 別のディレクトリの正本で rerun まで通す"),
     ("未追跡を数えない", '    names += git("ls-files", "--others", "--exclude-standard", "-z").split("\\0")\n', "", "touched: 未追跡で触れる"),
     ("3 点の差分にする", 'names = git("diff", "--name-only", "--no-renames", "-z", base).split("\\0")',
      'names = git("diff", "--name-only", "--no-renames", "-z", f"{base}...HEAD").split("\\0")', "touched: 未コミットで触れる"),
@@ -733,10 +824,19 @@ def run_case(body: Path, spec: Path, work: Path, fake: Path, env: dict[str, str]
     other = git(repo, env, "rev-parse", "HEAD")
     git(repo, env, "checkout", "-q", "main")
     for kind, rel, text in case.get("after", []):
-        write(repo / rel, text)
+        if kind == "git":  # 枝を切る・マージする（#1897 の横の枝の試料）
+            git(repo, env, *text.split())
+            continue
+        write(repo / rel, None if text is None else text.replace("{BASE}", base).replace("{OTHER}", other))
         if kind == "commit":
             git(repo, env, "add", "-A")
             git(repo, env, "commit", "-q", "-m", "change")
+    canon = work / "canon"
+    if case.get("canon"):  # 正本を別のディレクトリに移す（#1897 の 1 パス目の指摘: 走らせ直しの行に --canon が要る）
+        shutil.copytree(repo / "docs", canon / "docs")
+        shutil.copyfile(repo / "CLAUDE.md", canon / "CLAUDE.md")
+        git(repo, env, "rm", "-q", "-r", "docs")
+        git(repo, env, "commit", "-q", "-m", "move canon")
     plan_path = work / "plan.md"
     plan_path.write_text(case.get("plan", plan()), encoding="utf-8")
     code_dir = work / "code-model" / "counter"
@@ -744,12 +844,22 @@ def run_case(body: Path, spec: Path, work: Path, fake: Path, env: dict[str, str]
         shutil.copytree(repo / DIR1, code_dir)
         for name, text in case["code_model"].items():
             write(code_dir / name, text)
-    args = [a.replace("{SPEC}", str(spec)).replace("{BASE}", base).replace("{OTHER}", other).replace("{PLAN}", str(plan_path)).replace("{CODE}", str(code_dir))
+    args = [a.replace("{SPEC}", str(spec)).replace("{BASE}", base).replace("{OTHER}", other).replace("{PLAN}", str(plan_path)).replace("{CODE}", str(code_dir)).replace("{CANON}", str(canon))
             for a in case["args"]]
     before = git(repo, env, "status", "--porcelain")
     log = Path(str(fake) + ".coverage.log")
     runs_before = len(log.read_text(encoding="utf-8").splitlines()) if log.exists() else 0  # 偽の TLC が -coverage の回の cwd を 1 行ずつ足す
     proc = subprocess.run([sys.executable, "-I", str(body), *args], capture_output=True, text=True, cwd=repo, env=env, timeout=120)
+    if case.get("then_rerun"):  # drift が出した走らせ直しの行のディレクトリを、そのまま rerun に渡す（#1897 の受入基準 2）
+        # 行そのもの（shlex で読む）を、コードのモデルの置き場所だけ埋めて走らせる——--canon・--spec-loop も行のまま
+        line = next((l for l in proc.stdout.splitlines() if "走らせ直す: " in l), "")
+        words = [str(code_dir) if w == "<書いたコードのモデル>" else w for w in shlex.split(line.split("走らせ直す: ", 1)[1])] if line else []
+        target = words[words.index("rerun") + 1] if "rerun" in words else "（行が無い）"
+        shutil.copytree(repo / target, code_dir) if (repo / target).is_dir() else None
+        first = f"[drift={proc.returncode}]\n" + proc.stdout + proc.stderr
+        proc = subprocess.run([sys.executable, "-I", *words[1:]] if words else [sys.executable, "-c", "raise SystemExit(9)"],
+                              capture_output=True, text=True, cwd=repo, env=env, timeout=120)
+        proc.stdout = first + proc.stdout
     after = git(repo, env, "status", "--porcelain")
     check("走らせても実装のリポジトリを変えない", before == after, f"{before!r} → {after!r}")
     check("正本に states/ を残さない", not any(p.name == "states" for p in (repo / "docs").rglob("*")) if (repo / "docs").exists() else True)
@@ -763,7 +873,8 @@ def as_expected(case: dict, result: tuple[int, str, list[str]]) -> bool:
     一時ディレクトリ（`check-tlc.py` の `owned_dir`。`<頭><pid>-…`）の下で走ったことも（#1896）。"""
     runs_ok = "coverage_runs" not in case or (len(result[2]) == case["coverage_runs"]
                                               and all(Path(cwd).parent.name.startswith(OWNED_PREFIX) for cwd in result[2]))
-    return result[0] == case["code"] and case["word"] in result[1] and "Traceback" not in result[1] and runs_ok
+    also = all(w in result[1] for w in case.get("also", []))
+    return result[0] == case["code"] and case["word"] in result[1] and also and "Traceback" not in result[1] and runs_ok
 
 
 def real_tlc(call: str) -> int:
