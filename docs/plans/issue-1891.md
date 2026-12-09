@@ -67,7 +67,10 @@ Issue の「確かめていないこと」の 2（Domain Checker の時間とト
 ## 関門の進捗（再開点）
 
 - 周の在り処: ブランチ `issue/1891-integration-contract-check`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1891`・起点 `121e8d6a`・base（`origin/main` の merge-base）`121e8d6a83cfe1eed3e4efe73ed0d7dac3a44a3f`
-- 関門: まだ
+- 実装: `4f683768`（check-all 緑。手元で `check-plan-counts.py` だけ件数の行を足して直した）
+- 関門: 1 パス目を起動（2026-12-09）。Verifier（`dev-loop:dev-loop-verifier`・sonnet）の報告 `/private/tmp/claude-503/s/172357750487/scratchpad/gate-1891-verifier-1-20261209T051528Z.md`・`/code-review` の報告 `/private/tmp/claude-503/s/172357750487/scratchpad/gate-1891-code-review-1-20261209T051528Z.md`
+- 1 パス目の指摘対応の起点: このコミット（計画ファイルの更新だけを足したもの）——下の関門の記録の `base` の次に当てる
+- 割り目（手順 4）: 割った（`/clear` して `/dev-loop 1891` で再開した）
 - 交絡を潰した手順: 実験なし
 
 ## 既知の限界・決着済みの論点
