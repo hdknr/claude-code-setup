@@ -114,7 +114,7 @@ PRUNE_SECONDS = 30 * 24 * 3600
 SAFE_NAME = re.compile(r"[^/\x00]+")
 TIMEOUT = 600
 # 判定を出して終わった回の印（`check-formal-rerun.py` の判定と同じ文字列）。どれも無い回は記録しない
-VERDICT_MARKS = (tlc.GOOD_MARK, tlc.BROKEN_MARK, "were violated", "Deadlock reached")
+VERDICT_MARKS = (tlc.GOOD_MARK, tlc.BROKEN_MARK, *tlc.TEMPORAL_MARKS, "Deadlock reached")
 # 走りきった回の印——違反を出した後にメモリ切れ・例外で落ちた回（`-continue`）には出ない。本物の TLC 2.19 は違反・行き止まり・`-continue` の回にも出す
 FINISHED_MARK = "Finished in"
 # `sh` が子の信号を返す 128+信号の範囲（1〜31）

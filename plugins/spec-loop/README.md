@@ -273,7 +273,9 @@ TLC の呼び方: java -cp /opt/tla/tla2tools.jar tlc2.TLC
 python3 <spec-loop の base ディレクトリ>/scripts/check-tlc.py <正本リポジトリの根>
 ```
 
-**反例を JSON で書く `-dumpTrace json` は任意です**——持つ TLC（TLA+ のプレリリース v1.8.0 の `tla2tools.jar`・`apalache.jar` に入っている TLC）の呼び方なら、Formal Checker は反例の段の並びを `scripts/tlc-trace.py` で JSON から出します。安定版の v1.7.4（TLC 2.19）は持たず、そのときは今のとおり出力から写します（`check-tlc.py` はこれを確かめません）。
+**反例を JSON で書く `-dumpTrace json` は任意です**——持つ TLC（TLA+ の v1.8.0 の `tla2tools.jar`・`apalache.jar` に入っている TLC）の呼び方なら、Formal Checker は反例の段の並びを `scripts/tlc-trace.py` で JSON から出します。v1.7.4（TLC 2.19）は持たず、そのときは今のとおり出力から写します（`check-tlc.py` はこれを確かめません）。
+
+**TLC の版**——同梱のスクリプトが読む TLC の出力の形は、v1.7.4（TLC 2.19）と正式版の v1.8.0（2026-12）の両方で確かめてあります（#1892）。v1.8.0 は時相の性質の違反の文と状態グラフの形が変わり、`CONSTRAINT` と時相の性質を一緒に検査したときの警告を出さなくなりましたが、どちらの版でも判定と図は同じになります。
 
 ### 業務フローを形式検査しない案件
 

@@ -15,13 +15,13 @@ TLC の `-dumpTrace json` は、行為ごとに名前（`name`）と引数（`pa
 
 ## 反例の JSON
 
-TLC に `-dumpTrace json <ファイル>` を渡すと、違反したときだけ書く（違反が無ければ書かない）。形（TLA+ のプレリリース v1.8.0 の `tla2tools.jar`——`-h` の版 `2026.11.15.002146`——で確かめた）:
+TLC に `-dumpTrace json <ファイル>` を渡すと、違反したときだけ書く（違反が無ければ書かない）。形（TLA+ のプレリリース v1.8.0 の `tla2tools.jar`——`-h` の版 `2026.11.15.002146`——で確かめ、正式版の v1.8.0——`2026.12.06.053005`——でも同じモデルで同じ JSON だった。#1892）:
 
     {"counterexample": {"action": [[[1, {状態}], {"name": "Read", "context": {"w": "new"}, "parameters": ["w"], "location": {…}}, [2, {状態}]], …],
                         "state": [[1, {状態}], …]},
      "vars": [変数の名前, …]}
 
-- **`-dumpTrace` を持たない TLC がある**——安定版の v1.7.4（TLC 2.19）は `Error: unrecognized option: -dumpTrace` で止まる。v1.8.0 のプレリリースと、`apalache.jar` に入っている TLC は持つ（#1015）。
+- **`-dumpTrace` を持たない TLC がある**——v1.7.4（TLC 2.19）は `Error: unrecognized option: -dumpTrace` で止まる。v1.8.0（プレリリースと正式版。#1892）と、`apalache.jar` に入っている TLC は持つ（#1015）。
   持たない TLC なら、このスクリプトは使えない（反例の出力から手で写す。`agents/formal-checker.md`）。
 - **引数の無い行為には `context`・`parameters` が無い**。**`\E w \in W : …` を行為の中に書いたモデルは、行為の名前が `Next` になり引数を持たない**——
   呼び出しを決めるには、呼び出しを引数に取る名前つきの行為（`Read(w)`）で書く。
@@ -91,7 +91,7 @@ TLC に `-dumpTrace json <ファイル>` を渡すと、違反したときだけ
   **使うのは不変条件の違反（TLC の `Invariant … is violated`。終了コード 12）の反例だけにする**——呼び出し側（`agents/formal-checker.md`）の決まり。
 - **行為の中の選択**（`Put(w) == \E v \in S : …`）——選んだ値は JSON に出ない（`context` は行為の引数だけ）ので、0 で `steps` を出し、テストは値を強制できない。
   呼び出しの入力に写る選択は、行為の引数にしてモデルを書く（引数にすれば、ほかの引数として 1 で止まる）。
-- **TLC の版による JSON の形の違い**——v1.8.0 のプレリリースで確かめた形だけ。CI には TLC が無いので、回帰テストは手元で取った JSON を試料にする。
+- **TLC の版による JSON の形の違い**——v1.8.0 のプレリリースと正式版で確かめた形だけ（正式版は試料と同じモデル 5 つで、プレリリースと同じ JSON だった。#1892）。CI には TLC が無いので、回帰テストは手元で取った JSON を試料にする。
 """
 
 import json
