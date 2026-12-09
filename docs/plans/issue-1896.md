@@ -99,6 +99,11 @@
 - 関門: 1 パス目に渡した（終点 40aa6b2aa1233a23758a29e60dbbb1749614ccfa。**1 パス目の指摘対応の起点も 40aa6b2a**）
   - Verifier 1 パス目（`dev-loop:dev-loop-verifier`・sonnet。参照＋差分で渡し、テンプレートの 260 行を読んだと報告——`wc -l` と一致）: 報告 `/private/tmp/claude-503/s/035856545960/scratchpad/gate-1896-verifier-1-20261209T101401Z.md`——**反証 1 件**（V1-1。受入基準 1〜9 の破れは 0）。呼び出しの結果は「報告を届けずに終わった」の形で、報告はファイルから読んだ。手順 4 への差し戻し: なし
   - `/code-review` 1 パス目（high。文面は貼って渡した）: 報告 `/private/tmp/claude-503/s/035856545960/scratchpad/gate-1896-code-review-1-20261209T101401Z.md`——**指摘 8 件**（採否は下の表）
+- 割り目（2 パス目の前）: 割らない（cruise の周）
+- 1 パス目の指摘対応: 40aa6b2a..15b08af5（check-all 緑・試料 77 件・変異 57 件）。本物の TLC で選択肢・名前つき・名前つきで全部偽・`UNCHANGED` の 4 形を手元で回した（反例なし 2 回は回数つき・全部偽は 4・`UNCHANGED` は注記つきの反例なし）
+- 関門: 2 パス目に渡した（終点 15b08af5cbd56feb077b8e2b641ccaa18f76324b。**2 パス目の指摘対応の起点も 15b08af5**）
+  - Verifier 2 パス目: 報告 `/private/tmp/claude-503/s/035856545960/scratchpad/gate-1896-verifier-2-20261209T112009Z.md`
+  - `/code-review` 2 パス目: 報告 `/private/tmp/claude-503/s/035856545960/scratchpad/gate-1896-code-review-2-20261209T112009Z.md`
 
 ### 1 パス目の指摘の採否（直す線: 既定）
 
