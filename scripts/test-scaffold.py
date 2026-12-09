@@ -3274,6 +3274,124 @@ def plant_arr_reordered_v2(repo: Path) -> None:
         path.write_text(body, encoding="utf-8")
 
 
+
+# ---- 決定表のケース（#1898。`references/spec-ir.md` の「決定表のケース」）。F-001 の割引の決定表を `tables` に書く
+TABLE_SPEC = SPEC + """
+## 割引の決定表
+
+| 行 | ランク | 金額 | 割引 |
+| --- | --- | --- | --- |
+| R-F1 | gold | 0 以上 | 500 |
+| R-F2 | silver | 10000 以上 | 300 |
+| R-F3 | silver | 0〜9999 | 0 |
+| R-F4 | どれでも | 負 | INVALID_AMOUNT |
+"""
+TABLE_RULES = [
+    {"ref": "R-F1", "when": {"rank": "gold", "amount": {"min": 0}}, "expected": {"discount": 500}},
+    {"ref": "R-F2", "when": {"rank": "silver", "amount": {"min": 10000}}, "expected": {"discount": 300}, "qa": ["Q-001"]},
+    {"ref": "R-F3", "when": {"rank": "silver", "amount": {"min": 0, "max": 9999}}, "expected": {"discount": 0}},
+    {"ref": "R-F4", "when": {"amount": {"max": -1}}, "error": "INVALID_AMOUNT"},
+]
+# 仕様のテストケースの表（番号が `scaffold.py` の内訳に数えられる）として書いた決定表——重なりの行 R-F5 を持つ
+TABLE_SPEC_CASES = TABLE_SPEC.replace("| 行 | ランク |", "| テストケース | ランク |") + "| R-F5 | gold | 5 以上 | 500 |\n"
+# 分け方: rank は silver・gold、amount は -1・0・9999・10000——8 件。silver・10000 は 4 番目（T1-C4）
+TABLE_COMBOS = 8
+
+
+def tabled(fn: Callable[[dict], None] | None = None) -> Callable[[dict], dict]:
+    def apply(ir: dict) -> None:
+        table = {"base": "F-001-C1", "rules": copy.deepcopy(TABLE_RULES)}
+        ir["features"][0]["tables"] = [table]
+        if fn:
+            fn(table)
+    return edit(apply)
+
+
+def table_out(field: str, spec: dict, base, rule):
+    """F-001 の出力に項目を 1 つ足し、書いたケース F-001-C1 と、同じ入力に当たる決定表の行 R-F3 に、その項目の期待を書く（狭いパスの反証 1・2）。"""
+    def apply(ir: dict) -> None:
+        feature = ir["features"][0]
+        feature["operation"]["output"][field] = spec
+        next(c for c in feature["cases"] if c["id"] == "F-001-C1")["expected"][field] = base
+        rules = copy.deepcopy(TABLE_RULES)
+        for index, value in ((0, base), (1, base), (2, rule)):
+            rules[index]["expected"] = {**rules[index]["expected"], field: value}
+        feature["tables"] = [{"base": "F-001-C1", "rules": rules}]
+    return edit(apply)
+
+
+TABLE_ONLY_RANK = edit(lambda ir: ir["features"][0].update(tables=[{"base": "F-001-C1", "rules": [
+    {"ref": "R-F1", "when": {"rank": "gold"}, "expected": {"discount": 500}},
+    {"ref": "R-F3", "when": {"rank": "silver"}, "expected": {"discount": 0}}]}]))
+TABLE_IMPL = """
+def calc_discount(rank, amount):
+    if amount < 0:
+        return {"error": "INVALID_AMOUNT"}
+    if rank == "gold":
+        return {"discount": 500}
+    return {"discount": 300 if amount >= 10000 else 0}
+
+
+def can_cancel(shipped):
+    return {"ok": not shipped}
+"""
+# 陽性対照: 決定表の 1 つの組み合わせ（silver・10000）だけ違う結果を返す——手で書いたケース（silver・9999 と gold・-1）は満たす
+ONE_OFF_IMPL = TABLE_IMPL.replace("amount >= 10000", "amount > 10000")
+assert ONE_OFF_IMPL != TABLE_IMPL
+
+
+def table_generated(repo: Path) -> str | None:
+    test = (repo / "scaffold" / "tests" / "test_f_001.py").read_text(encoding="utf-8")
+    methods = re.findall(r"def (test_f_001_t1_c\d+)\(self\)", test)
+    if methods != [f"test_f_001_t1_c{n}" for n in range(1, TABLE_COMBOS + 1)]:
+        return f"決定表のケースのメソッドが分け方の直積（{TABLE_COMBOS} 件）でない: {methods}"
+    pairs = re.findall(r'# F-001-T1-C(\d+): 決定表 (R-F\d): rank="(\w+)"・amount=(-?\d+)', test)
+    if [(r, k, int(a)) for _, r, k, a in pairs] != [("R-F4", "silver", -1), ("R-F3", "silver", 0), ("R-F3", "silver", 9999), ("R-F2", "silver", 10000),
+                                                     ("R-F4", "gold", -1), ("R-F1", "gold", 0), ("R-F1", "gold", 9999), ("R-F1", "gold", 10000)]:
+        return f"決定表のケースの行と組み合わせが分け方どおりでない: {pairs}"
+    if "# F-001-T1-C4: 決定表 R-F2: rank=\"silver\"・amount=10000（Q-001）" not in test:
+        return "行の qa がケースのコメントに出ない"
+    if "self.check({'amount': 10000, 'rank': 'silver'}, {'discount': 300})" not in test:
+        return "silver・10000 の期待が R-F2 の結果でない"
+    body = (repo / "build" / "scaffold" / "issues" / "F-001.md").read_text(encoding="utf-8")
+    for needle in ("F-001-T1-C4", "R-F2", "test_f_001_t1_c4"):
+        if needle not in body:
+            return f"Issue の本文に {needle} が無い（どの行のどの組み合わせか分からない）"
+    return None
+
+
+def one_off_red(repo: Path) -> str | None:
+    code, out = red_run(repo)
+    if code == 0 or "FAILED (failures=1)" not in out:
+        return f"1 つの組み合わせだけ違う実装で、失敗がちょうど 1 件でない: {out[-400:]}"
+    if "test_f_001_t1_c4" not in out:
+        return f"失敗したのが silver・10000 の組み合わせ（T1-C4）でない: {out[-400:]}"
+    return None
+
+
+def enum_amount(ir: dict) -> None:
+    """amount に enum を書く——分け方は境で分けず enum の値だけ（-1・0・9999・10000・20000 の 5 値。Verifier 1 パス目の反証 1）。"""
+    ir["features"][0]["operation"]["input"]["amount"]["enum"] = [-1, 0, 9999, 10000, 20000]
+    ir["features"][0]["tables"] = [{"base": "F-001-C1", "rules": copy.deepcopy(TABLE_RULES)}]
+
+
+ENUM_TABLE = edit(enum_amount)
+OVER_LIMIT = tabled(lambda t: t["rules"].__setitem__(2, {"ref": "R-F3", "when": {"rank": "silver", "amount": list(range(0, 430, 10))},
+                                                        "expected": {"discount": 0}}))
+TABLE_V2 = copy.deepcopy(IR["features"][0])
+TABLE_V2["tables"] = [{"base": "F-001-C1", "rules": copy.deepcopy(TABLE_RULES)}]
+TABLE_V2["tables"][0]["rules"][1]["expected"] = {"discount": 400}  # v2 で R-F2 の割引を変えた
+
+
+def table_v2_changed(repo: Path) -> str | None:
+    body = (repo / "build" / "scaffold" / "issues" / "F-001.md").read_text(encoding="utf-8")
+    if "| `F-001-T1-C4` | 変更 | 決定表 R-F2" not in body or "| `F-001-T1-C3` | 回帰 |" not in body:
+        return f"v2 の本文に変えた組み合わせ（T1-C4）と新しい期待が無い: {body[body.find('## Red'):][:1500]}"
+    if (repo / "build" / "scaffold" / "issues" / "F-002.md").exists():
+        return "変えていない F-002 の本文を作った"
+    return None
+
+
 CASES: list[Case] = [
     # 仕様レビューの記録（#1044）——最後の実行の行が `抜けた` でなければ何も作らない（Issue の受入基準 3）
     Case("記録: 最後の実行が抜けていない", 1, "最後の実行の行（回 3）が 抜けていない——仕様レビューを抜けていない",
@@ -4764,6 +4882,92 @@ CASES: list[Case] = [
     Case("Red の状態: 撤去と追加（前の版の実装）", 0, "失敗 1 件（追加・変更）・緑 2 件（回帰）", args=("--red-check",),
          generate_first=True, extra=v2([V2_RETURN], removed="機能,F-002,取り消しはやめる\n"), impl=GOOD_IMPL,
          post=red_check_wrote_nothing),
+    # ---- 決定表のケース（#1898）
+    Case("決定表: 全組み合わせを Red テストにする", 0, f"ケース {3 + TABLE_COMBOS} 件", ir=tabled(), spec={"order.md": TABLE_SPEC},
+         post=lambda repo: table_generated(repo) or expect_red(3 + TABLE_COMBOS)(repo)),
+    Case("決定表: 正しい実装は緑", 0, "作った", ir=tabled(), spec={"order.md": TABLE_SPEC}, impl=TABLE_IMPL, post=expect_green),
+    Case("決定表: 1 つの組み合わせだけ違う実装に赤（陽性対照）", 0, "作った", ir=tabled(), spec={"order.md": TABLE_SPEC},
+         impl=ONE_OFF_IMPL, post=one_off_red),
+    Case("決定表: 同じ実装は書いたケースだけなら緑（陰性対照）", 0, "作った", spec={"order.md": TABLE_SPEC}, impl=ONE_OFF_IMPL,
+         post=expect_green),
+    Case("決定表: 条件に無い項目は base の値", 0, "作った", ir=TABLE_ONLY_RANK, spec={"order.md": TABLE_SPEC}, impl=TABLE_IMPL,
+         post=expect_green),
+    Case("決定表: --red-check が決定表のケースも判定する", 0, "失敗 1 件（追加・変更）・緑 0 件（回帰）・もう緑 10 件", ir=tabled(), spec={"order.md": TABLE_SPEC},
+         impl=ONE_OFF_IMPL, args=("--red-check",), generate_first=True),
+    Case("決定表: 上限を超えたら間引かずに止まる", 1, "組み合わせ 262 件が上限 256 を超える（rank 2 値 × amount 131 値）", ir=OVER_LIMIT,
+         spec={"order.md": TABLE_SPEC}, pre=plant_old_issues, post=issues_gone),
+    Case("決定表: 上限を超えたら --dry-run も止まる", 1, "上限 256 を超える", ir=OVER_LIMIT, spec={"order.md": TABLE_SPEC},
+         args=("--dry-run",)),
+    Case("決定表: 上限を超えたら --check も止まる", 1, "上限 256 を超える", ir=OVER_LIMIT, spec={"order.md": TABLE_SPEC},
+         args=("--check",)),
+    Case("決定表: 上限を超えたら --red-check も止まる", 1, "上限 256 を超える", ir=OVER_LIMIT, spec={"order.md": TABLE_SPEC},
+         impl=TABLE_IMPL, args=("--red-check",)),
+    Case("決定表: integer の enum は enum の値だけで分ける", 0, f"ケース {3 + 2 * 5} 件",
+         ir=ENUM_TABLE, spec={"order.md": TABLE_SPEC}),
+    # Verifier 1 パス目の反証 2: 決定表の行の qa も、暫定反映を「指す」に数える（今の版は cited_qa・前の版は cited_loosely）
+    Case("決定表: --provisional で行の qa だけが指す暫定反映", 0, "仮回答（暫定反映）に依存する本文 1 件（F-001）", args=("--provisional",),
+         qa=HEADER + QA_DONE + QA_DONE2 + QA_PROVISIONAL_UNCITED, ir=tabled(lambda t: t["rules"][0].update(qa=["Q-004"])),
+         spec={"order.md": TABLE_SPEC}),
+    Case("決定表: --provisional で前の版の行の qa だけが指す暫定反映を確定する", 0, "作った", args=("--provisional",),
+         qa=HEADER + QA_DONE + QA_DONE2 + QA_PROVISIONAL_UNCITED, ir=tabled(lambda t: t["rules"][0].update(qa=["Q-004"])),
+         spec={"order.md": TABLE_SPEC},
+         extra=v2([V2_CHANGED], qa=HEADER + QA_PROVISIONAL_UNCITED.replace("暫定反映", "反映済み"))),
+    Case("決定表: 抜けを名指して止まる", 1, "抜け: どの行にも当たらない組み合わせが 2 件ある", ir=tabled(lambda t: t["rules"].pop()),
+         spec={"order.md": TABLE_SPEC}),
+    Case("決定表: 範囲の上の抜けを名指して止まる", 1, 'rank="silver"・amount=10000', ir=tabled(lambda t: t["rules"].pop(1)),
+         spec={"order.md": TABLE_SPEC}),
+    Case("決定表: 矛盾を名指して止まる", 1, 'rank="gold"・amount=0: R-F1・R-F5',
+         ir=tabled(lambda t: t["rules"].append({"ref": "R-F5", "when": {"rank": "gold"}, "expected": {"discount": 1}})),
+         spec={"order.md": TABLE_SPEC + "| R-F5 | gold | どれでも | 1 |\n"}),
+    # code-review 1 パス目: 自分の番号を持つ重なりの行（R-F5）が、組み合わせを最初の行（R-F1）に結ばれても、仕様のケースとして Red テストに数えられる
+    Case("決定表: 同じ結果の重なりは止めない", 0, "作った",
+         ir=tabled(lambda t: t["rules"].append({"ref": "R-F5", "when": {"rank": "gold", "amount": {"min": 5}}, "expected": {"discount": 500}})),
+         spec={"order.md": TABLE_SPEC_CASES}),
+    Case("決定表: 手で書いたケースと同じ入力に違う結果を期待すれば止まる", 1, "F-001-T1-C3（R-F3）と F-001-C1 が同じ入力",
+         ir=tabled(lambda t: t["rules"][2].update(expected={"discount": 5})), spec={"order.md": TABLE_SPEC}),
+    # 狭いパスの反証 1・2: 順を問う配列の並びだけの違いは止める・順を問わない配列の並びと整数の値の数の違いは止めない
+    Case("決定表: 順を問う配列の並びだけが違えば止まる", 1, "F-001-T1-C3（R-F3）と F-001-C1 が同じ入力",
+         ir=table_out("tags", {"type": "array", "items": {"type": "string"}}, ["a", "b"], ["b", "a"]), spec={"order.md": TABLE_SPEC}),
+    Case("決定表: 順を問わない配列の並びの違いは止めない", 0, "作った",
+         ir=table_out("tags", {"type": "array", "items": {"type": "string"}, "unordered": True}, ["a", "b"], ["b", "a"]), spec={"order.md": TABLE_SPEC}),
+    Case("決定表: 順を問わない配列の中身が違えば止まる", 1, "F-001-T1-C3（R-F3）と F-001-C1 が同じ入力",
+         ir=table_out("tags", {"type": "array", "items": {"type": "string"}, "unordered": True}, ["a", "b"], ["a", "c"]), spec={"order.md": TABLE_SPEC}),
+    Case("決定表: 整数の値の数の違いは止めない", 0, "作った",
+         ir=table_out("rate", {"type": "number"}, 1, 1.0), spec={"order.md": TABLE_SPEC}),
+    Case("決定表: 数の値が違えば止まる", 1, "F-001-T1-C3（R-F3）と F-001-C1 が同じ入力",
+         ir=table_out("rate", {"type": "number"}, 1, 1.5), spec={"order.md": TABLE_SPEC}),
+    Case("決定表: 2 つの表が同じ入力に違う結果を期待すれば止まる", 1, "F-001-T2-C6（R-F1）と F-001-T1-C6 が同じ入力",
+         ir=edit(lambda ir: ir["features"][0].update(tables=[
+             {"base": "F-001-C1", "rules": copy.deepcopy(TABLE_RULES)},
+             {"base": "F-001-C1", "rules": [dict(r, expected={"discount": 501}) if r["ref"] == "R-F1" else r for r in copy.deepcopy(TABLE_RULES)]}])),
+         spec={"order.md": TABLE_SPEC}),
+    # code-review・Verifier 2 パス目: 決定表を持つ機能に形の崩れたケースがあっても、食い違いの比べで落ちずに違反を名指して止まる
+    Case("決定表: 崩れたケースがあっても違反を名指して止まる", 1, "expected と error のちょうど片方だけを書く",
+         ir=edit(lambda ir: (ir["features"][0].update(tables=[{"base": "F-001-C1", "rules": copy.deepcopy(TABLE_RULES)}]),
+                             ir["features"][0]["cases"][1].pop("expected", None), ir["features"][0]["cases"][1].pop("error", None))),
+         spec={"order.md": TABLE_SPEC}),
+    Case("決定表: 土台の本文のケースの数に決定表のケースを数える", 0, "作った", ir=tabled(), spec={"order.md": TABLE_SPEC}, args=("--foundation",),
+         post=lambda repo: None if f"Red テストのケース {3 + TABLE_COMBOS} 件" in foundation_text(repo) else foundation_text(repo)[:600]),
+    Case("決定表: 行の番号が原文に無い", 1, "R-F4 が仕様の原文（source）のどこにも無い", ir=tabled(),
+         spec={"order.md": TABLE_SPEC.replace("| R-F4 |", "| R-X |")}),
+    Case("決定表: 条件の項目が入力に無い", 1, "tables[0].rules[0].when.size: 入力の項目に無い",
+         ir=tabled(lambda t: t["rules"][0]["when"].update(size=1)), spec={"order.md": TABLE_SPEC}),
+    Case("決定表: 条件の値が型に合わない", 1, "tables[0].rules[0].when.rank: 値が型に合わない: 'platinum'",
+         ir=tabled(lambda t: t["rules"][0]["when"].update(rank="platinum")), spec={"order.md": TABLE_SPEC}),
+    Case("決定表: base が入出力のケースでない", 1, "tables[0].base: 同じ機能の入出力のケースの id でない: 'F-001-C9'",
+         ir=tabled(lambda t: t.update(base="F-001-C9")), spec={"order.md": TABLE_SPEC}),
+    Case("決定表: error が errors に無い", 1, "tables[0].rules[3].error: operation.errors に無い: 'NOPE'",
+         ir=tabled(lambda t: t["rules"][3].update(error="NOPE")), spec={"order.md": TABLE_SPEC}),
+    Case("決定表: expected の型が出力に合わない", 1, "tables[0].rules[0].expected",
+         ir=tabled(lambda t: t["rules"][0].update(expected={"discount": "x"})), spec={"order.md": TABLE_SPEC}),
+    Case("決定表: expected に $any を書けない", 1, "`$any`・`$ref` は書けない",
+         ir=tabled(lambda t: t["rules"][0].update(expected={"discount": {"$any": "integer"}})), spec={"order.md": TABLE_SPEC}),
+    Case("決定表: 表のキーの違反", 1, "tables[0]",
+         ir=tabled(lambda t: t.update(extra=1)), spec={"order.md": TABLE_SPEC}),
+    Case("決定表: 行の qa が Q&A 表に無い", 1, "tables[0].rules[0].qa: Q-099 は Q&A 表に無い",
+         ir=tabled(lambda t: t["rules"][0].update(qa=["Q-099"])), spec={"order.md": TABLE_SPEC}),
+    Case("決定表: v2 で行の結果を変える", 0, "作った", ir=tabled(), spec={"order.md": TABLE_SPEC}, extra=v2([TABLE_V2]),
+         post=table_v2_changed),
 ]
 
 # (名前, 壊す前, 壊した後, 殺すはずの試料の名前)
@@ -5232,7 +5436,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("仮回答の本文を出力で名指ししない", "    if marked:\n", "    if False:\n", "--provisional で暫定反映を指す"),
     ("性能予算に数字を写さない", "    if not rows:\n        return [NO_PERFORMANCE_BUDGET]", "    if True:\n        return [NO_PERFORMANCE_BUDGET]",
      "性能の要求: 行があれば性能テストと予算"),
-    ("nfr を決まりに無いキーとして拒む", "{CALLED_BY, OUT_OF_SCOPE, NFR, BRANCHES_KEY, REFS, ACCEPTANCE})", "{CALLED_BY, OUT_OF_SCOPE, BRANCHES_KEY, REFS, ACCEPTANCE})",
+    ("nfr を決まりに無いキーとして拒む", "{CALLED_BY, OUT_OF_SCOPE, NFR, BRANCHES_KEY, REFS, ACCEPTANCE, TABLES})", "{CALLED_BY, OUT_OF_SCOPE, BRANCHES_KEY, REFS, ACCEPTANCE, TABLES})",
      "性能の要求: 行があれば性能テストと予算"),
     ("性能テストを作らない", "        if rows:\n            contract[f\"{PERF_DIR}/", "        if False:\n            contract[f\"{PERF_DIR}/",
      "性能の要求: 行があれば性能テストと予算"),
@@ -5300,7 +5504,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
      "作らないもの: 範囲の外の行と次の版の候補を写す"),
     ("表でない行を空の行で区切らない", "            if index and (header is None or header != group[index - 1][1]):",
      "            if index and header is not None and header != group[index - 1][1]:", "作らないもの: 範囲の外の行と次の版の候補を写す"),
-    ("out_of_scope を決まりに無いキーとして拒む", "{CALLED_BY, OUT_OF_SCOPE, NFR, BRANCHES_KEY, REFS, ACCEPTANCE})", "{CALLED_BY, NFR, BRANCHES_KEY, REFS, ACCEPTANCE})",
+    ("out_of_scope を決まりに無いキーとして拒む", "{CALLED_BY, OUT_OF_SCOPE, NFR, BRANCHES_KEY, REFS, ACCEPTANCE, TABLES})", "{CALLED_BY, NFR, BRANCHES_KEY, REFS, ACCEPTANCE, TABLES})",
      "作らないもの: 範囲の外の行と次の版の候補を写す"),
     ("out_of_scope の検査を呼ばない", "        if OUT_OF_SCOPE in feature:\n            problems += check_out_of_scope",
      "        if False:\n            problems += check_out_of_scope", "作らないもの: 節に無い行"),
@@ -5326,7 +5530,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
      "作らないもの: 複数行"),
     ("out_of_scope の前後の空白を許す", " or row != row.strip() for row in picked", " for row in picked", "作らないもの: 前後に空白"),
     # #1301: Red テストにしない受入基準
-    ("acceptance を決まりに無いキーとして拒む", "{CALLED_BY, OUT_OF_SCOPE, NFR, BRANCHES_KEY, REFS, ACCEPTANCE})", "{CALLED_BY, OUT_OF_SCOPE, NFR, BRANCHES_KEY, REFS})",
+    ("acceptance を決まりに無いキーとして拒む", "{CALLED_BY, OUT_OF_SCOPE, NFR, BRANCHES_KEY, REFS, ACCEPTANCE, TABLES})", "{CALLED_BY, OUT_OF_SCOPE, NFR, BRANCHES_KEY, REFS, TABLES})",
      "受入基準: 行を原文のまま本文に写す"),
     ("acceptance の検査を呼ばない", "        if ACCEPTANCE in feature:\n            problems += check_acceptance(", "        if False:\n            problems += check_acceptance(",
      "受入基準: 仕様に無い行"),
@@ -5441,7 +5645,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
      "課題一覧（案）: 未決定事項と受入基準の雛形と作らないもの"),
     ("案が無いことを書かない", "    if not entries:\n", "    if False:\n", "課題一覧（案）: v2 で機能を消すだけなら案は無い"),
     ("案の件数を出さない", "（案 {len(entries)} 件", "（案 {len(changes)} 件", "課題一覧（案）: 呼ばれる関数には案を作らない"),
-    ("branches を決まりに無いキーとして拒む", "{CALLED_BY, OUT_OF_SCOPE, NFR, BRANCHES_KEY, REFS, ACCEPTANCE})", "{CALLED_BY, OUT_OF_SCOPE, NFR, REFS, ACCEPTANCE})",
+    ("branches を決まりに無いキーとして拒む", "{CALLED_BY, OUT_OF_SCOPE, NFR, BRANCHES_KEY, REFS, ACCEPTANCE, TABLES})", "{CALLED_BY, OUT_OF_SCOPE, NFR, REFS, ACCEPTANCE, TABLES})",
      "課題一覧（案）: 未決定事項と受入基準の雛形と作らないもの"),
     ("branches の検査を呼ばない", "        if BRANCHES_KEY in feature:\n            problems += check_branches",
      "        if False:\n            problems += check_branches", "呼ぶ側の分岐: 原文に無い行"),
@@ -5672,8 +5876,8 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("エラーのケースで error を期待しない",
      '            expected = case["expected"] if "expected" in case else {"error": case["error"]}\n            if is_dynamic(case):',
      '            expected = case.get("expected", {})\n            if is_dynamic(case):', "正しい実装で緑"),
-    ("ケースを 1 つしか作らない", '    for case in sorted(feature["cases"], key=case_order):\n        refs',
-     '    for case in sorted(feature["cases"], key=case_order)[:1]:\n        refs',
+    ("ケースを 1 つしか作らない", '    for case in all_cases(feature):\n        refs',
+     '    for case in all_cases(feature)[:1]:\n        refs',
      "Red テストが失敗する"),
     ("中間表現の指紋を取らない",
      "            f\"- 中間表現: `{merged(IR_PATH)}` の `{feature['id']}`（機能の指紋: `{fingerprint(feature)}`）\",",
@@ -5829,6 +6033,30 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("一時ディレクトリの名前で言う", "return [line.replace(str(whole), MERGED_DIR) for line in lines]", "return lines",
      "v2 の Q&A が確認中"),
     ("本文に重ね合わせた全体の場所を書かない", 'return f"{MERGED_DIR}/{path}"', "return path", "本文から辿れる"),
+    # #1898: 決定表のケース
+    ('決定表のケースを Red テストに出さない', '    return sorted(feature["cases"], key=case_order) + (table_cases(feature) if TABLES in feature else [])\n', '    return sorted(feature["cases"], key=case_order)\n', '決定表: 1 つの組み合わせだけ違う実装に赤（陽性対照）'),
+    ('決定表を検査しない', '        if TABLES in feature:\n            problems += check_tables(', '        if False:\n            problems += check_tables(', '決定表: 抜けを名指して止まる'),
+    ('決定表の上限・抜け・矛盾を見ない', '        _, stops = dtable.judge(fields_in, rules)\n', '        stops = []\n', '決定表: 上限を超えたら間引かずに止まる'),
+    ('決定表の行の番号を原文に照らさない', '            problems += check_ref(f"{rat}.ref", rule["ref"], feature.get("source"), whole)\n', '', '決定表: 行の番号が原文に無い'),
+    ('決定表の error を errors に照らさない', '            elif rule["error"] not in errors:\n', '            elif False:\n', '決定表: error が errors に無い'),
+    ('決定表の expected に $any を通す', '                if contains_dynamic(rule["expected"]):\n', '                if False:\n', '決定表: expected に $any を書けない'),
+    ('決定表の expected の型を見ない', '                    problems += check_values(f"{rat}.expected", rule["expected"], fields_out)\n', '                    pass\n', '決定表: expected の型が出力に合わない'),
+    ('決定表の行の qa を見ない', '                problems += check_qa_refs(f"{rat}.qa", rule["qa"], answered, provisional)\n', '                pass\n', '決定表: 行の qa が Q&A 表に無い'),
+    ('決定表の base を見ない', '        if base is None:\n            problems.append(f"{at}.base:', '        if False:\n            problems.append(f"{at}.base:', '決定表: base が入出力のケースでない'),
+    ('条件に無い項目に base の値を入れない', '"input": {**base, **combo}, "ref": rule["ref"]}', '"input": dict(combo), "ref": rule["ref"]}', '決定表: 条件に無い項目は base の値'),
+    ('決定表のケースに行の番号を結ばない', 'case = {"id": f"{feature[\'id\']}-T{tindex}-C{cindex}", "title": f"決定表 {rule[\'ref\']}: {dtable.label(combo)}",', 'case = {"id": f"{feature[\'id\']}-T{tindex}-C{cindex}", "title": f"決定表: {dtable.label(combo)}",', '決定表: 全組み合わせを Red テストにする'),
+    ('v2 の比べで決定表のケースを見ない', '    old = {c["id"]: c for c in all_cases(change.before)}\n', '    old = {c["id"]: c for c in change.before["cases"]}\n', '決定表: v2 で行の結果を変える'),
+    ('--red-check で決定表のケースを判定しない', '    expected = [test_id(f, c) for f in features_of(loaded.ir) for c in all_cases(f)]\n', '    expected = [test_id(f, c) for f in features_of(loaded.ir) for c in f["cases"]]\n', '決定表: --red-check が決定表のケースも判定する'),
+    ('今の版の暫定反映の照合で決定表の行の qa を数えない', '            + [n for t in f.get(TABLES, []) for r in t["rules"] for n in r.get("qa", [])]}', '            + []}', '決定表: --provisional で行の qa だけが指す暫定反映'),
+    ('前の版の暫定反映の照合で決定表の行の qa を数えない', 'c.get("qa") for c in cases + rules if isinstance(c, dict)]:', 'c.get("qa") for c in cases if isinstance(c, dict)]:', '決定表: --provisional で前の版の行の qa だけが指す暫定反映を確定する'),
+    ('決定表の行の全部を Red テストに数えない', '    red |= {unicodedata.normalize("NFKC", rule["ref"]).strip() for feature in features_of(ir) for table in feature.get(TABLES, [])\n            for rule in table["rules"]}', '    pass', '決定表: 同じ結果の重なりは止めない'),
+    ('決定表のケースと書いたケースの食い違いを見ない', '                problems += table_clashes(f"{where}.{TABLES}", feature, fields_out)\n', '                pass\n', '決定表: 手で書いたケースと同じ入力に違う結果を期待すれば止まる'),
+    ('土台の本文で決定表のケースを数えない', '    total = sum(len(all_cases(f)) for f in features)  # 決定表のケース', '    total = sum(len(f["cases"]) for f in features)  # 決定表のケース', '決定表: 土台の本文のケースの数に決定表のケースを数える'),
+    ('機能の形の違反があっても食い違いを比べる', '            if len(problems) == before:\n', '            if True:\n', '決定表: 崩れたケースがあっても違反を名指して止まる'),
+    ('食い違いの比べで順を問う配列も並べ替える', '        if field.get(UNORDERED) is True:\n            items.sort(', '        if True:\n            items.sort(', '決定表: 順を問う配列の並びだけが違えば止まる'),
+    ('食い違いの比べで順を問わない配列を並べ替えない', '        if field.get(UNORDERED) is True:\n            items.sort(', '        if False:\n            items.sort(', '決定表: 順を問わない配列の並びの違いは止めない'),
+    ('食い違いの比べで整数の値の数を整数にしない', '    if isinstance(value, float) and value.is_integer():\n        return int(value)\n    return value\n', '    return value\n', '決定表: 整数の値の数の違いは止めない'),
+    ('tables を機能のキーに許さない', '{CALLED_BY, OUT_OF_SCOPE, NFR, BRANCHES_KEY, REFS, ACCEPTANCE, TABLES})', '{CALLED_BY, OUT_OF_SCOPE, NFR, BRANCHES_KEY, REFS, ACCEPTANCE})', '決定表: 正しい実装は緑'),
 ]
 
 failures: list[str] = []
@@ -5963,6 +6191,18 @@ DESIGN_MUTATIONS: list[tuple[str, str, str, str]] = [
      "if False}", "機能一覧: 必須度が Won't の機能が中間表現に在れば止める（#1163）"),
     ("必須度の列の位置を読まない", "    at = header.index(PRIORITY_COLUMN)\n", "    at = 0\n",
      "機能一覧: 必須度が Won't の機能は中間表現に要らない（#1163）"),
+]
+DTABLE = "decision-table.py"
+# 分け方の原本を壊すと scaffold の生成が変わる——scaffold は写しを持たずに読む（#1898）
+DTABLE_MUTATIONS: list[tuple[str, str, str, str]] = [
+    ("分け方で min の下の値を落とす", "                points |= {cond[\"min\"] - 1, cond[\"min\"]}\n", "                points |= {cond[\"min\"]}\n",
+     "決定表: 抜けを名指して止まる"),
+    ("分け方で max の上の値を落とす", "                points |= {cond[\"max\"], cond[\"max\"] + 1}\n", "                points |= {cond[\"max\"]}\n",
+     "決定表: 範囲の上の抜けを名指して止まる"),
+    ("上限を上げる", "LIMIT = 256\n", "LIMIT = 4096\n", "決定表: 上限を超えたら間引かずに止まる"),
+    ("enum のある integer を境で分ける", '        if "enum" in fields[name]:\n', '        if "enum" in fields[name] and kind == "string":\n',
+     "決定表: integer の enum は enum の値だけで分ける"),
+    ("抜けを数えない", "        if not found:\n            gaps.append(combo)\n", "        if not found:\n            continue\n", "決定表: 抜けを名指して止まる"),
 ]
 CHECKER = "check-qa-csv.py"
 CHECKER_MUTATIONS: list[tuple[str, str, str, str]] = [
@@ -6278,6 +6518,15 @@ def main() -> int:
             plan(f"変異が生き残った: {name}（{killer} で殺せるはず）",
                  functools.partial(mutated_run, tmp_path / f"design-mut{index}", tmp_path / f"design-mutwork{index}",
                                    by_name[killer], name=DESIGN, text=design_source.replace(before, after)))
+        dtable_source = (SCRIPTS / DTABLE).read_text(encoding="utf-8")
+        for index, (name, before, after, killer) in enumerate(DTABLE_MUTATIONS):
+            count = dtable_source.count(before)
+            if count != 1:
+                unreached(name, count)
+                continue
+            plan(f"変異が生き残った: {name}（{killer} で殺せるはず）",
+                 functools.partial(mutated_run, tmp_path / f"dtable-mut{index}", tmp_path / f"dtable-mutwork{index}",
+                                   by_name[killer], name=DTABLE, text=dtable_source.replace(before, after)))
         unknown = sorted(set(FOLDING_ONLY) - {name for name, *_ in MUTATIONS})
         planned.append(("FOLDING_ONLY に MUTATIONS に無い変異の名前がある", None, not unknown, f"{unknown}"))
         for index, (name, before, after, killer) in enumerate(MUTATIONS):
@@ -6325,7 +6574,7 @@ def main() -> int:
         for message in failures:
             print(f"  - {message}")
         return 1
-    print(f"OK: 試料 {len(CASES)} 件・変異 {len(MUTATIONS) + len(CHECKER_MUTATIONS) + len(DESIGN_MUTATIONS) - len(skipped)} 件"
+    print(f"OK: 試料 {len(CASES)} 件・変異 {len(MUTATIONS) + len(CHECKER_MUTATIONS) + len(DESIGN_MUTATIONS) + len(DTABLE_MUTATIONS) - len(skipped)} 件"
           + (f"（ほかに当てなかった変異 {len(skipped)} 件: {'・'.join(skipped)}）" if skipped else ""))
     return 0
 
