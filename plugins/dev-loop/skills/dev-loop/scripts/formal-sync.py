@@ -40,12 +40,19 @@ cwd は周の worktree（実装のリポジトリ）。`--spec-loop` は spec-lo
 
 **渡す保存したモデルは、正本の対象の記録（番号が最大の版）そのもの**——別の版・写しを渡すと 2。
 
+**空振りを確かめる（#1896）**——コードのモデルの本体が反例なしでも、**書き直した行為**（`実装の対応` に挙げた行為のうち、注釈を除いた定義が保存したモデルと違うもの）が
+到達できる状態で 1 回も起きなければ、性質は自明に成り立つ（ガードが常に偽になる誤り）。陽性対照は保存したモデルを壊した別の `.tla` なので、書き直した行為を通らない。
+そこで、コードのモデルの本体ごとに一覧のファイルを一時ディレクトリに写し、`check-tlc.py` の `for_verdict` の呼び方に `-coverage 1` を足して `run_model` で走らせ（呼び方は写さない）、
+出力の最後の `The coverage statistics at` の塊の行為の見出し（`<名前 line …, col … to line …, col … of module …>: <distinct>:<total>`。本物の TLC 2.19 で確かめた形）の total を読む。
+**どれかの本体で total が 0 でなければ、その行為は起きた**。書き直した行為のどれかが 0 回・見出しが無い・塊が無い・その回が通らないなら `判定できなかった`。
+書き直した行為が無い（写したまま）なら走らせない。起きた行為は `空振りでない:` の行で回数を出す。
+
 | 結果 | 条件 | 終了コード |
 | --- | --- | --- |
 | `反例なし` | 保存したモデルもコードのモデルも `満たす`（本体で反例なし・陽性対照で反例あり） | 0 |
 | `反例あり（コードの不具合）` | 保存したモデルが `満たす` で、コードのモデルの本体が反例を出す（既定） | 1 |
 | `反例あり（モデルのずれ）` | 同じで、`--intended`（周の Issue が求める意図した変更と周が判断した）を付けた | 1 |
-| `判定できなかった` | 弱めた違いがある・保存したモデルが `満たす` でない（基準が壊れている——spec-loop で直す）・コードのモデルが走らない・空振り・TLC の呼び方が無い | 4 |
+| `判定できなかった` | 弱めた違いがある・保存したモデルが `満たす` でない（基準が壊れている——spec-loop で直す）・コードのモデルが走らない・空振り（陽性対照で反例が出ない、または書き直した行為が 1 回も起きない・起きた回数を読めない——#1896）・TLC の呼び方が無い | 4 |
 
 出力の最後の行が、計画ファイルに写す行（`形式検査の再検査: <対象> <結果>`）である。
 
@@ -80,6 +87,10 @@ cwd は周の worktree（実装のリポジトリ）。`--spec-loop` は spec-lo
 | `モデルのずれ` は `正本に起票する行:` を要る | 性質を変えたことを正本に残さずに、モデルのずれと言って通す |
 | 対応の行為の定義のほかが保存したモデルと違えば `判定できなかった` | 性質・`Init`・設定・陽性対照を弱めて「反例なし」にする |
 | 保存したモデルが `満たす` でなければ `判定できなかった` | 壊れた基準と比べて「反例なし」と読む |
+| 書き直した行為が、コードのモデルの到達できる状態で 1 回も起きなければ `判定できなかった` | 行為のガードを常に偽に書き直し、不変条件が自明に成り立って「反例なし」になる（#1896） |
+| 書き直した行為の起きた回数を読めなければ（見出しが無い・塊が無い・その回が通らない）`判定できなかった` | 回数を出さない回・見出しに出ない行為を「起きた」と読む（#1896） |
+| 行為の回数は `-coverage` の出力の最後の塊から読む | 検査の途中に出た塊（`-coverage 1` は 1 分ごとにも出す）の 0 を、終わりの回数と読む（#1896） |
+| 写したまま（書き直した行為が無い）のコードのモデルには `-coverage` の回を走らせない | 保存したモデルの空振りを、周の誤りと読む（そちらは spec-loop の陽性対照の範囲） |
 | 未コミット・未追跡の変更も触れたに数える | 2 点の差分の外にある実装を見落とす |
 | 差分の名前を `-z` で読む | ASCII でない名前が引用符つきの 8 進で出て、対応の名前と合わない |
 | 注釈を除いてから比べる | 注釈で行頭の性質を隠し、行頭でない位置の弱めた定義を TLC に読ませる |
@@ -98,6 +109,10 @@ cwd は周の worktree（実装のリポジトリ）。`--spec-loop` は spec-lo
 | --- | --- |
 | **コードのモデルが今のコードを正しく写しているか** | 周（LLM）が書く。機械が見るのは、対応の行為のほかを変えていないことと、TLC の結果だけ。Verifier に確かめさせる（`references/formal-sync.md`） |
 | **計画の行が本当に `rerun` の結果か** | 行の申告の真偽は機械で決まらない（`check-spec-writeback.py` と同じ） |
+| **書き直した行為の全部の分岐が起きるか**（#1896） | 見るのは行為の見出しの total（行為が起きた回数）だけ。式の行の回数は評価の回数で、起きた回数と区別がつかない（ガードは評価されても起きない）——行為の中の一部の分岐だけが空振りする誤りは関門が見る |
+| **書き直していない行為の空振り**（#1896） | 定義が保存したモデルと同じで、空振りは spec-loop の陽性対照と spec-review の範囲 |
+| **`-coverage` の出力の形が TLC 2.19 以外の版でも同じか**（#1896） | 2.19 の 1 版だけを手元で確かめた。形が違えば見出しが読めず `判定できなかった`（止まる側）に倒れる |
+| **`Next` の直の選択肢でない行為**（別の行為の中で使う補助の行為・`SPECIFICATION` の `[][…]_` に直に書いた式の一部）（#1896） | TLC は直の選択肢の名前でしか見出しを出さない。読めないものは起きたとせず `判定できなかった`（止まる側） |
 | **`--intended` の判断が正しいか** | 意図は機械で決まらない。既定を不具合の側に倒し、ずれには正本に戻す行を課す |
 | **対応に挙げていないファイルの変更**（対応の外で性質を破る） | 対応が網羅しているかは決まらない。対応を書く周が見る |
 | **TLC でないモデル**（Alloy など） | `check-formal-rerun.py` が走らせ直さない（`判定できなかった`） |
@@ -148,6 +163,11 @@ CFG_KEYWORDS = {"INIT", "NEXT", "SPECIFICATION", "INVARIANT", "INVARIANTS", "PRO
                 "CONSTRAINT", "CONSTRAINTS", "ACTION_CONSTRAINT", "ACTION_CONSTRAINTS", "SYMMETRY", "VIEW", "CHECK_DEADLOCK",
                 "POSTCONDITION", "ALIAS", "TRUE", "FALSE"}
 STEP_KEYWORDS = {"NEXT", "SPECIFICATION"}  # ここからたどるときだけ、対応の行為で止める（行為は書き直してよい）
+COVERAGE_OPTION = "-coverage 1"  # 行為ごとの起きた回数を、検査の終わりに出させる（#1896）
+COVERAGE_HEAD = "The coverage statistics at"
+# 行為の見出しの行（本物の TLC 2.19 で確かめた形——`<Inc line 5, col 1 to line 5, col 3 of module M>: 3:6`。数は distinct:total）
+COVERAGE_ACTION = re.compile(r"^<([A-Za-z_][A-Za-z0-9_]*) line [0-9]+, col [0-9]+ to line [0-9]+, col [0-9]+ of module [A-Za-z_][A-Za-z0-9_]*>:"
+                             r"[ \t]*([0-9][0-9,.\u00a0\u202f]*):([0-9][0-9,.\u00a0\u202f]*)[ \t\r]*$", re.MULTILINE)
 
 
 class Unjudged(Exception):
@@ -427,6 +447,71 @@ def closure(definitions: dict[str, str], roots: set[str], stop: set[str] = froze
     return seen
 
 
+def body_definitions(module, directory: Path, name: str) -> dict[str, str]:
+    """`<directory>/<name>` の、注釈を除いてモジュールの終わりまでの定義（`weakened` と同じ読み方）。"""
+    return split_module(module_end(module.baseline.strip_comments((directory / name).read_text(encoding="utf-8")))[0])[0]
+
+
+def rewritten_actions(module, saved: Path, code: Path, saved_records: dict[str, str]) -> list[str]:
+    """対応に挙げた行為のうち、コードのモデルの本体の `.tla` で定義が保存したモデルと違うもの（`weakened` が違いを出さなかった後に呼ぶ）。"""
+    actions = {action for action, _, _ in mapping(module, saved, saved_records)}
+    controls = module.baseline.FILE.findall(saved_records.get("陽性対照のファイル", ""))
+    changed: set[str] = set()
+    for name in module.baseline.FILE.findall(saved_records.get("モデルのファイル", "")):
+        if name.endswith(".tla") and name not in controls:
+            saved_defs, code_defs = body_definitions(module, saved, name), body_definitions(module, code, name)
+            changed |= {a for a in actions & set(saved_defs) if code_defs.get(a) != saved_defs[a]}
+    return sorted(changed)
+
+
+def coverage_counts(out: str) -> dict[str, int] | None:
+    """TLC の `-coverage` の出力の最後の塊から、行為の見出しの名前 → 起きた回数（total。同じ名前が 2 つあれば足す）。塊が無ければ None。"""
+    if COVERAGE_HEAD not in (out or ""):
+        return None
+    block = out.rsplit(COVERAGE_HEAD, 1)[1]
+    counts: dict[str, int] = {}
+    for m in COVERAGE_ACTION.finditer(block):
+        counts[m.group(1)] = counts.get(m.group(1), 0) + int(re.sub(r"[^0-9]", "", m.group(3)))
+    return counts
+
+
+def vacuous(module, call: str, code: Path, records_: dict[str, str], actions: list[str], timeout: int) -> tuple[list[str], list[str]]:
+    """(書き直した行為のうち、コードのモデルの到達できる状態で 1 回も起きない・起きた回数を読めないものの説明, 起きた行為の注記)。前が空なら全部起きた（#1896）。
+
+    コードのモデルの本体ごとに、一覧のファイルを一時ディレクトリに写し、spec-loop の `check-tlc.py` の呼び方（`for_verdict`）に
+    `-coverage 1` を足して `run_model` で走らせる（呼び方は写さない）。どれかの本体で起きた回数が 0 でなければ、その行為は起きた。
+    """
+    if not actions:
+        return [], []  # 写したまま（書き直した行為が無い）——保存したモデルと同じで、空振りは spec-loop の陽性対照が見る
+    controls = module.baseline.FILE.findall(records_.get("陽性対照のファイル", ""))
+    models = module.baseline.FILE.findall(records_.get("モデルのファイル", ""))
+    names = list(dict.fromkeys(models + controls))
+    bodies = [n for n in module.entries(models) if n not in module.entries(controls)]
+    seen: dict[str, int] = {}
+    problems: list[str] = []
+    runs = f"{module.tlc.for_verdict(call)} {COVERAGE_OPTION}"
+    with tempfile.TemporaryDirectory(prefix="dev-loop-formal-sync-coverage-") as tmp:
+        for body in bodies:
+            where = Path(tempfile.mkdtemp(dir=tmp))
+            for name in names:
+                (where / name).write_bytes((code / name).read_bytes())
+            rc, out = module.tlc.run_model(runs, str(where), body, timeout)
+            counts = coverage_counts(out)
+            if rc != 0 or module.tlc.GOOD_MARK not in (out or "") or counts is None:
+                problems.append(f"空振りを確かめられない: 本体 {body}.tla の {COVERAGE_OPTION} の回が通らないか、行為ごとの回数を出さなかった（終了コード {rc}）: {module.tlc.tail(out)}")
+                continue
+            for action, count in counts.items():
+                seen[action] = seen.get(action, 0) + count
+    if problems:
+        return problems, []
+    for action in actions:
+        if action not in seen:
+            problems.append(f"空振りを確かめられない: 書き直した行為「{action}」の起きた回数が {COVERAGE_OPTION} の出力に無い（Next の直の選択肢でない行為は見出しに出ない）")
+        elif seen.get(action) == 0:
+            problems.append(f"空振り: 書き直した行為「{action}」が、コードのモデルの到達できる状態で 1 回も起きない（{COVERAGE_OPTION} で 0）——ガードが常に偽になっていないかを見る")
+    return problems, [f"空振りでない: 書き直した行為「{a}」が {seen[a]} 回起きた（{COVERAGE_OPTION}）" for a in actions if not problems]
+
+
 def rerun(target: Path, code: Path, spec_loop: Path | None, canon: Path | None, intended: bool, timeout: int) -> tuple[int, list[str]]:
     module = load_spec_loop(spec_loop)
     root = canon or repo_root()
@@ -460,7 +545,10 @@ def rerun(target: Path, code: Path, spec_loop: Path | None, canon: Path | None, 
             code_verdict, code_lines = module.rerun(call, code, timeout)
             lines += [f"コードのモデル: {line}" for line in code_lines]
             if code_verdict == module.PASS:
-                result = NO_COUNTEREXAMPLE
+                # 本体で反例なしでも、書き直した行為が起きなければ性質は自明に成り立つ——空振りを確かめる（#1896）
+                empty, fired = vacuous(module, call, code, saved_records, rewritten_actions(module, target, code, saved_records), timeout)
+                lines += [f"コードのモデル: {line}" for line in empty + fired]
+                result = UNKNOWN if empty else NO_COUNTEREXAMPLE
             elif code_verdict == module.COUNTEREXAMPLE:
                 result = MODEL_DRIFT if intended else CODE_BUG
             else:
