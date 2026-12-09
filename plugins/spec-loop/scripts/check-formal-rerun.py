@@ -240,10 +240,33 @@ def violated(out: str) -> bool:
 
 
 def constrained(cfg: str) -> bool:
-    """`.cfg` が状態・行為の制約（`CONSTRAINT`・`ACTION_CONSTRAINT` と複数形）を宣言しているか。コメント（`\\*` の行末まで・`(* *)`）は読まない。"""
-    text = re.sub(r"\(\*.*?\*\)", " ", cfg, flags=re.DOTALL)
-    text = re.sub(r"\\\*[^\n]*", " ", text)
-    return any(word in CONSTRAINT_WORDS for word in re.findall(r"[A-Za-z0-9_]+", text))
+    """`.cfg` が状態・行為の制約（`CONSTRAINT`・`ACTION_CONSTRAINT` と複数形）を宣言しているか。コメント（`\\*` の行末まで・入れ子の `(* *)`）は読まない。"""
+    return any(word in CONSTRAINT_WORDS for word in re.findall(r"[A-Za-z0-9_]+", uncommented(cfg)))
+
+
+def uncommented(text: str) -> str:
+    """TLA+ のコメントを空白にした `.cfg`。左から 1 度だけ読む——行末のコメントの中の `(*` はブロックを開かず、ブロックの中の `\\*` は読まず、
+    ブロックは入れ子を数えて閉じる（#1892 の /code-review 1 パス目の CR1-1・CR1-2）。閉じないブロックは終わりまでコメントとする。"""
+    out: list[str] = []
+    depth, i = 0, 0
+    while i < len(text):
+        if text.startswith("(*", i):
+            depth += 1
+            i += 2
+        elif depth and text.startswith("*)", i):
+            depth -= 1
+            i += 2
+            out.append(" ")
+        elif depth:
+            i += 1
+        elif text.startswith("\\*", i):
+            end = text.find("\n", i)
+            i = len(text) if end < 0 else end
+            out.append(" ")
+        else:
+            out.append(text[i])
+            i += 1
+    return "".join(out)
 
 
 def pruned(out: str, cfg: str) -> bool:

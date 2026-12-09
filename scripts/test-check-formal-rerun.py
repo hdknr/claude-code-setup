@@ -141,6 +141,10 @@ CFG_LIVE = "SPECIFICATION Spec\nPROPERTY P\n"
 CFG_PRUNED = CFG_LIVE + "CONSTRAINT C\n"
 CFG_COMMENTED = CFG_LIVE + "\\* CONSTRAINT C\n(* ACTION_CONSTRAINT A\n   は外した *)\n"
 CFG_ACTION = CFG_LIVE + "ACTION_CONSTRAINTS A B\n"
+# 行末のコメントの中の `(*` はブロックを開かない——後ろの本物の制約を隠さない（#1892 の /code-review 1 パス目の CR1-1）
+CFG_LINE_PAREN = "\\* old: (* see below\nSPECIFICATION Spec\nCONSTRAINT Bound\nPROPERTY P\n\\* end *)\n"
+# 入れ子のブロックのコメントは外側の `*)` まで（CR1-2）
+CFG_NESTED = CFG_LIVE + "(* note (* old *) CONSTRAINT C was removed *)\n"
 ITEMS = ("| 対象 | x |", "| 検査器 | TLC 2.19 |", "| 構成の大きさ | 1 |", "| 結果 | 反例なし |", "| 陽性対照 | Inv を壊した |",
          "| 置いた前提 | なし |", "| 前回のモデル | 無かった |")
 
@@ -218,6 +222,8 @@ CASES: dict[str, tuple] = {
     "v1.8.0: 制約が無ければ時相の性質の反例なしは満たす": (f"TLC の呼び方: {CALL}\n", {T1: target(body="LIVE180", cfg=CFG_LIVE)}, [], 0,
                                             "本体 Order.tla: 反例なし（状態数 5・"),
     "v1.8.0: コメントの中の制約は数えない": (f"TLC の呼び方: {CALL}\n", {T1: target(body="LIVE180", cfg=CFG_COMMENTED)}, [], 0, "渡した 1 件とも満たす"),
+    "v1.8.0: 行末のコメントの中の (* が制約を隠さない": (f"TLC の呼び方: {CALL}\n", {T1: target(body="LIVE180", cfg=CFG_LINE_PAREN)}, [], 4, "根拠にならない"),
+    "v1.8.0: 入れ子のコメントの中の制約は数えない": (f"TLC の呼び方: {CALL}\n", {T1: target(body="LIVE180", cfg=CFG_NESTED)}, [], 0, "渡した 1 件とも満たす"),
     "時相の性質を検査しない回の制約は満たす": (f"TLC の呼び方: {CALL}\n", {T1: target(cfg=CFG_PRUNED)}, [], 0, "渡した 1 件とも満たす"),
     "v1.8.0: 時相の性質 1 つの違反の印を読む": (f"TLC の呼び方: {CALL}\n", {T1: target(controls=("TEMPORAL1",))}, [], 0, "渡した 1 件とも満たす"),
     "v1.8.0: 本体の時相の性質 1 つの違反は反例あり": (f"TLC の呼び方: {CALL}\n", {T1: target(body="TEMPORAL1")}, [], 1, "本体 Order.tla で反例が出た"),
@@ -262,8 +268,10 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("時相の性質を検査しない回も刈ったと読む", "(tlc.LIVENESS_MARK in out and constrained(cfg))", "constrained(cfg)", "時相の性質を検査しない回の制約は満たす"),
     ("制約の宣言を見ずに刈ったと読む", "(tlc.LIVENESS_MARK in out and constrained(cfg))", "(tlc.LIVENESS_MARK in out)",
      "v1.8.0: 制約が無ければ時相の性質の反例なしは満たす"),
-    ("行末のコメントの中の制約も数える", '    text = re.sub(r"\\\\\\*[^\\n]*", " ", text)\n', "", "v1.8.0: コメントの中の制約は数えない"),
-    ("(* *) の中の制約も数える", '    text = re.sub(r"\\(\\*.*?\\*\\)", " ", cfg, flags=re.DOTALL)\n', "    text = cfg\n", "v1.8.0: コメントの中の制約は数えない"),
+    ("(* *) の中の制約も数える", '        if text.startswith("(*", i):\n            depth += 1\n', '        if False:\n            depth += 1\n', "v1.8.0: コメントの中の制約は数えない"),
+    ("行末のコメントの中の制約も数える", '        elif text.startswith("\\\\*", i):\n', "        elif False:\n", "v1.8.0: コメントの中の制約は数えない"),
+    ("行末のコメントの中の (* でブロックを開く", "            i = len(text) if end < 0 else end\n", "            i += 2\n", "v1.8.0: 行末のコメントの中の (* が制約を隠さない"),
+    ("入れ子を数えない", "            depth += 1\n", "            depth = 1\n", "v1.8.0: 入れ子のコメントの中の制約は数えない"),
     ("行為の制約・複数形を見ない", 'CONSTRAINT_WORDS = ("CONSTRAINT", "CONSTRAINTS", "ACTION_CONSTRAINT", "ACTION_CONSTRAINTS")',
      'CONSTRAINT_WORDS = ("CONSTRAINT",)', "v1.8.0: 行為の制約（複数形）も刈った検査"),
     ("陽性対照の空振りを通す", '空振りの疑い）{weight}: {tlc.tail(out)}")\n                if verdict == PASS:\n',
