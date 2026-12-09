@@ -1140,7 +1140,29 @@ def check_tables(where: str, feature: dict, fields_in: dict, fields_out: dict, e
                 problems += check_qa_refs(f"{rat}.qa", rule["qa"], answered, provisional)
         _, stops = dtable.judge(fields_in, rules)
         problems += [f"{at}: {line}" if not line.startswith("  ") else line for line in stops]
+    if not problems:
+        problems += table_clashes(where, feature)
     return problems
+
+
+def table_clashes(where: str, feature: dict) -> list[str]:
+    """決定表のケースが、手で書いた入出力のケース・ほかの表のケースと同じ入力に違う結果を期待していれば名指す（どの実装でも緑にできない Red テストを出さない）。
+    比べるのは前提・後の状態・`as`・`$any`・`$ref` の無い入出力のケース（入力だけで結果が決まるもの）。表の形の検査を通った機能に当てる。"""
+    seen: dict[str, tuple[str, str]] = {}
+    for case in sorted(feature["cases"], key=case_order):
+        if not is_trace(case) and not is_staged(case) and not is_dynamic(case) and "input" in case:
+            seen.setdefault(json.dumps(canonical(case["input"]), ensure_ascii=False), (case["id"], result_key(case)))
+    problems = []
+    for case in table_cases(feature):
+        key = json.dumps(canonical(case["input"]), ensure_ascii=False)
+        other = seen.setdefault(key, (case["id"], result_key(case)))
+        if other[1] != result_key(case):
+            problems.append(f"{where}: {case['id']}（{case['ref']}）と {other[0]} が同じ入力 {key} に違う結果を期待する——どの実装でも両方は緑にならない")
+    return problems
+
+
+def result_key(case: dict) -> str:
+    return json.dumps(canonical({"expected": case["expected"]} if "expected" in case else {"error": case["error"]}), ensure_ascii=False)
 
 
 def operations(ir) -> dict[str, dict]:
@@ -2870,7 +2892,10 @@ def cited_loosely(raw: bytes | None) -> set[str]:
         if not isinstance(feature, dict):
             continue
         cases = feature.get("cases") if isinstance(feature.get("cases"), list) else []
-        for refs in [feature.get("qa")] + [c.get("qa") for c in cases if isinstance(c, dict)]:
+        tables = feature.get(TABLES) if isinstance(feature.get(TABLES), list) else []
+        # 決定表の行の `qa`（#1898）も、ケースの `qa` と同じく根拠に数える（`cited_qa` と揃える）
+        rules = [r for t in tables if isinstance(t, dict) and isinstance(t.get("rules"), list) for r in t["rules"]]
+        for refs in [feature.get("qa")] + [c.get("qa") for c in cases + rules if isinstance(c, dict)]:
             if isinstance(refs, list):
                 found |= {no for no in refs if isinstance(no, str)}
     return found
@@ -3374,6 +3399,10 @@ def coverage_lines(rendered: dict[str, bytes], ir: dict) -> tuple[list[str], lis
         by_row.setdefault(text, set()).add(number)
     red = {unicodedata.normalize("NFKC", case["ref"]).strip() for feature in features_of(ir) for case in all_cases(feature)
            if isinstance(case.get("ref"), str)}
+    # 決定表の行は、どれも 1 つ以上の組み合わせに当たり（当たらない行は `decision-table.py` が止める）、同じ結果の重なりで最初の行に結んだ組み合わせも
+    # その行の結果を期待する——結んだ行に限らず、表の行の全部を Red テストに数える（#1898）
+    red |= {unicodedata.normalize("NFKC", rule["ref"]).strip() for feature in features_of(ir) for table in feature.get(TABLES, [])
+            for rule in table["rules"]}
     accepted: set[str] = set()
     unnumbered = 0
     for feature in features_of(ir):
@@ -3847,7 +3876,7 @@ def foundation_body(loaded: Loaded) -> str:
     ir = loaded.ir
     impl_module = ir.get("impl_module", DEFAULT_IMPL_MODULE)
     features = features_of(ir)
-    total = sum(len(f["cases"]) for f in features)
+    total = sum(len(all_cases(f)) for f in features)  # 決定表のケース（#1898）も Red テストのケースに数える
     reset = sum(1 for f in features for c in f["cases"] if is_trace(c) or is_staged(c))
     seeds = seed_uses(ir)
     seeded = sum(1 for f in features for c in f["cases"] if is_staged(c)

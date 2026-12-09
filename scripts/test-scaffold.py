@@ -3292,6 +3292,8 @@ TABLE_RULES = [
     {"ref": "R-F3", "when": {"rank": "silver", "amount": {"min": 0, "max": 9999}}, "expected": {"discount": 0}},
     {"ref": "R-F4", "when": {"amount": {"max": -1}}, "error": "INVALID_AMOUNT"},
 ]
+# 仕様のテストケースの表（番号が `scaffold.py` の内訳に数えられる）として書いた決定表——重なりの行 R-F5 を持つ
+TABLE_SPEC_CASES = TABLE_SPEC.replace("| 行 | ランク |", "| テストケース | ランク |") + "| R-F5 | gold | 5 以上 | 500 |\n"
 # 分け方: rank は silver・gold、amount は -1・0・9999・10000——8 件。silver・10000 は 4 番目（T1-C4）
 TABLE_COMBOS = 8
 
@@ -3354,6 +3356,13 @@ def one_off_red(repo: Path) -> str | None:
     return None
 
 
+def enum_amount(ir: dict) -> None:
+    """amount に enum を書く——分け方は境で分けず enum の値だけ（-1・0・9999・10000・20000 の 5 値。Verifier 1 パス目の反証 1）。"""
+    ir["features"][0]["operation"]["input"]["amount"]["enum"] = [-1, 0, 9999, 10000, 20000]
+    ir["features"][0]["tables"] = [{"base": "F-001-C1", "rules": copy.deepcopy(TABLE_RULES)}]
+
+
+ENUM_TABLE = edit(enum_amount)
 OVER_LIMIT = tabled(lambda t: t["rules"].__setitem__(2, {"ref": "R-F3", "when": {"rank": "silver", "amount": list(range(0, 430, 10))},
                                                         "expected": {"discount": 0}}))
 TABLE_V2 = copy.deepcopy(IR["features"][0])
@@ -4880,6 +4889,16 @@ CASES: list[Case] = [
          args=("--check",)),
     Case("決定表: 上限を超えたら --red-check も止まる", 1, "上限 256 を超える", ir=OVER_LIMIT, spec={"order.md": TABLE_SPEC},
          impl=TABLE_IMPL, args=("--red-check",)),
+    Case("決定表: integer の enum は enum の値だけで分ける", 0, f"ケース {3 + 2 * 5} 件",
+         ir=ENUM_TABLE, spec={"order.md": TABLE_SPEC}),
+    # Verifier 1 パス目の反証 2: 決定表の行の qa も、暫定反映を「指す」に数える（今の版は cited_qa・前の版は cited_loosely）
+    Case("決定表: --provisional で行の qa だけが指す暫定反映", 0, "仮回答（暫定反映）に依存する本文 1 件（F-001）", args=("--provisional",),
+         qa=HEADER + QA_DONE + QA_DONE2 + QA_PROVISIONAL_UNCITED, ir=tabled(lambda t: t["rules"][0].update(qa=["Q-004"])),
+         spec={"order.md": TABLE_SPEC}),
+    Case("決定表: --provisional で前の版の行の qa だけが指す暫定反映を確定する", 0, "作った", args=("--provisional",),
+         qa=HEADER + QA_DONE + QA_DONE2 + QA_PROVISIONAL_UNCITED, ir=tabled(lambda t: t["rules"][0].update(qa=["Q-004"])),
+         spec={"order.md": TABLE_SPEC},
+         extra=v2([V2_CHANGED], qa=HEADER + QA_PROVISIONAL_UNCITED.replace("暫定反映", "反映済み"))),
     Case("決定表: 抜けを名指して止まる", 1, "抜け: どの行にも当たらない組み合わせが 2 件ある", ir=tabled(lambda t: t["rules"].pop()),
          spec={"order.md": TABLE_SPEC}),
     Case("決定表: 範囲の上の抜けを名指して止まる", 1, 'rank="silver"・amount=10000', ir=tabled(lambda t: t["rules"].pop(1)),
@@ -4887,9 +4906,19 @@ CASES: list[Case] = [
     Case("決定表: 矛盾を名指して止まる", 1, 'rank="gold"・amount=0: R-F1・R-F5',
          ir=tabled(lambda t: t["rules"].append({"ref": "R-F5", "when": {"rank": "gold"}, "expected": {"discount": 1}})),
          spec={"order.md": TABLE_SPEC + "| R-F5 | gold | どれでも | 1 |\n"}),
+    # code-review 1 パス目: 自分の番号を持つ重なりの行（R-F5）が、組み合わせを最初の行（R-F1）に結ばれても、仕様のケースとして Red テストに数えられる
     Case("決定表: 同じ結果の重なりは止めない", 0, "作った",
-         ir=tabled(lambda t: t["rules"].append({"ref": "R-F1", "when": {"rank": "gold", "amount": {"min": 5}}, "expected": {"discount": 500}})),
+         ir=tabled(lambda t: t["rules"].append({"ref": "R-F5", "when": {"rank": "gold", "amount": {"min": 5}}, "expected": {"discount": 500}})),
+         spec={"order.md": TABLE_SPEC_CASES}),
+    Case("決定表: 手で書いたケースと同じ入力に違う結果を期待すれば止まる", 1, "F-001-T1-C3（R-F3）と F-001-C1 が同じ入力",
+         ir=tabled(lambda t: t["rules"][2].update(expected={"discount": 5})), spec={"order.md": TABLE_SPEC}),
+    Case("決定表: 2 つの表が同じ入力に違う結果を期待すれば止まる", 1, "F-001-T2-C6（R-F1）と F-001-T1-C6 が同じ入力",
+         ir=edit(lambda ir: ir["features"][0].update(tables=[
+             {"base": "F-001-C1", "rules": copy.deepcopy(TABLE_RULES)},
+             {"base": "F-001-C1", "rules": [dict(r, expected={"discount": 501}) if r["ref"] == "R-F1" else r for r in copy.deepcopy(TABLE_RULES)]}])),
          spec={"order.md": TABLE_SPEC}),
+    Case("決定表: 土台の本文のケースの数に決定表のケースを数える", 0, "作った", ir=tabled(), spec={"order.md": TABLE_SPEC}, args=("--foundation",),
+         post=lambda repo: None if f"Red テストのケース {3 + TABLE_COMBOS} 件" in foundation_text(repo) else foundation_text(repo)[:600]),
     Case("決定表: 行の番号が原文に無い", 1, "R-F4 が仕様の原文（source）のどこにも無い", ir=tabled(),
          spec={"order.md": TABLE_SPEC.replace("| R-F4 |", "| R-X |")}),
     Case("決定表: 条件の項目が入力に無い", 1, "tables[0].rules[0].when.size: 入力の項目に無い",
@@ -5989,6 +6018,11 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ('決定表のケースに行の番号を結ばない', 'case = {"id": f"{feature[\'id\']}-T{tindex}-C{cindex}", "title": f"決定表 {rule[\'ref\']}: {dtable.label(combo)}",', 'case = {"id": f"{feature[\'id\']}-T{tindex}-C{cindex}", "title": f"決定表: {dtable.label(combo)}",', '決定表: 全組み合わせを Red テストにする'),
     ('v2 の比べで決定表のケースを見ない', '    old = {c["id"]: c for c in all_cases(change.before)}\n', '    old = {c["id"]: c for c in change.before["cases"]}\n', '決定表: v2 で行の結果を変える'),
     ('--red-check で決定表のケースを判定しない', '    expected = [test_id(f, c) for f in features_of(loaded.ir) for c in all_cases(f)]\n', '    expected = [test_id(f, c) for f in features_of(loaded.ir) for c in f["cases"]]\n', '決定表: --red-check が決定表のケースも判定する'),
+    ('今の版の暫定反映の照合で決定表の行の qa を数えない', '            + [n for t in f.get(TABLES, []) for r in t["rules"] for n in r.get("qa", [])]}', '            + []}', '決定表: --provisional で行の qa だけが指す暫定反映'),
+    ('前の版の暫定反映の照合で決定表の行の qa を数えない', 'c.get("qa") for c in cases + rules if isinstance(c, dict)]:', 'c.get("qa") for c in cases if isinstance(c, dict)]:', '決定表: --provisional で前の版の行の qa だけが指す暫定反映を確定する'),
+    ('決定表の行の全部を Red テストに数えない', '    red |= {unicodedata.normalize("NFKC", rule["ref"]).strip() for feature in features_of(ir) for table in feature.get(TABLES, [])\n            for rule in table["rules"]}', '    pass', '決定表: 同じ結果の重なりは止めない'),
+    ('決定表のケースと書いたケースの食い違いを見ない', '    if not problems:\n        problems += table_clashes(where, feature)\n', '', '決定表: 手で書いたケースと同じ入力に違う結果を期待すれば止まる'),
+    ('土台の本文で決定表のケースを数えない', '    total = sum(len(all_cases(f)) for f in features)  # 決定表のケース', '    total = sum(len(f["cases"]) for f in features)  # 決定表のケース', '決定表: 土台の本文のケースの数に決定表のケースを数える'),
     ('tables を機能のキーに許さない', '{CALLED_BY, OUT_OF_SCOPE, NFR, BRANCHES_KEY, REFS, ACCEPTANCE, TABLES})', '{CALLED_BY, OUT_OF_SCOPE, NFR, BRANCHES_KEY, REFS, ACCEPTANCE})', '決定表: 正しい実装は緑'),
 ]
 
@@ -6133,6 +6167,8 @@ DTABLE_MUTATIONS: list[tuple[str, str, str, str]] = [
     ("分け方で max の上の値を落とす", "                points |= {cond[\"max\"], cond[\"max\"] + 1}\n", "                points |= {cond[\"max\"]}\n",
      "決定表: 範囲の上の抜けを名指して止まる"),
     ("上限を上げる", "LIMIT = 256\n", "LIMIT = 4096\n", "決定表: 上限を超えたら間引かずに止まる"),
+    ("enum のある integer を境で分ける", '        if "enum" in fields[name]:\n', '        if "enum" in fields[name] and kind == "string":\n',
+     "決定表: integer の enum は enum の値だけで分ける"),
     ("抜けを数えない", "        if not found:\n            gaps.append(combo)\n", "        if not found:\n            continue\n", "決定表: 抜けを名指して止まる"),
 ]
 CHECKER = "check-qa-csv.py"

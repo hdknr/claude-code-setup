@@ -19,7 +19,8 @@ r"""決定表の入力の分け方と、全組み合わせの抜け・矛盾（#
                {"ref": "R-F2", "when": {"rank": "silver", "amount": {"min": 10000}}, "expected": {"discount": 3}},
                {"ref": "R-F3", "when": {"rank": "silver", "amount": {"max": 9999}}, "expected": {"discount": 0}}]}
 
-- `fields`——入力の項目（中間表現の `operation.input` と同じ形。`type`・`enum`・`nullable`）。**条件に書けるのは boolean・`enum` のある string・integer で、`nullable` でない項目だけ**。
+- `fields`——入力の項目（中間表現の `operation.input` と同じ形。`type`・`enum`・`nullable`）。**条件に書けるのは boolean・`enum` のある string・integer で、`nullable` でない項目だけ**
+  （integer・boolean にも `enum` を書ける——書けば入力の空間はその値だけになる）。
   `scaffold.py` は `operation.input` を渡す（CLI の `fields` には、条件に使う項目だけを書けばよい）。
 - `rules`——決定表の行の並び。行は `ref`（仕様の中の行の番号。1 行の文字列）・`when`（項目 → 条件。1 つ以上）・結果（`expected` のオブジェクトか `error` の名前の、ちょうど片方）。
   `scaffold.py` の中間表現では `qa` も書ける（ここでは見ない）。**結果の中身（出力の項目と型）はここでは見ない**——`scaffold.py` が中間表現の検査で見る。
@@ -33,8 +34,8 @@ r"""決定表の入力の分け方と、全組み合わせの抜け・矛盾（#
 | 型 | 値 |
 | --- | --- |
 | boolean | `false`・`true`（全部の値が代表値） |
-| `enum` のある string | `enum` の全部の値を `enum` の順に（全部の値が代表値） |
-| integer | **境界値**——条件が変わる境の両側。値 `v`（配列の要素も）→ `v-1`・`v`・`v+1`、`min a` → `a-1`・`a`、`max b` → `b`・`b+1`。小さい順・重複なし |
+| `enum` のある項目（string・integer・boolean） | `enum` の全部の値を `enum` の順に（全部の値が代表値。境で分けない——`enum` の外の値は入力にならない） |
+| integer（`enum` なし） | **境界値**——条件が変わる境の両側。値 `v`（配列の要素も）→ `v-1`・`v`・`v+1`、`min a` → `a-1`・`a`、`max b` → `b`・`b+1`。小さい順・重複なし |
 
 **integer の代表値は境界値が兼ねる**——境で分けたどの区間（境の間と、両端の区間）も 1 つ以上の境界値を含むので、区間ごとの当たり方（どの行に当たるか）はどれも組み合わせに現れる。
 
@@ -46,13 +47,14 @@ r"""決定表の入力の分け方と、全組み合わせの抜け・矛盾（#
 
 - **抜け**——どの行にも当たらない組み合わせ。
 - **矛盾**——違う結果の行が 2 つ以上当たる組み合わせ（同じ結果の行どうしの重なりは矛盾ではない——最初の行に結ぶ）。
+- **当たらない行**——どの組み合わせにも当たらない行。
 
 ## 終了コード
 
 | コード | 意味 |
 | --- | --- |
 | 0 | 抜けも矛盾も無い（入力ごとの値と組み合わせの数を出す） |
-| 1 | 抜けか矛盾がある、組み合わせの数が上限を超える |
+| 1 | 抜けか矛盾がある、どの組み合わせにも当たらない行がある、組み合わせの数が上限を超える |
 | 2 | 引数が違う・読めない・JSON でない・表の形が違う（条件に書けない型・値が型に合わない・結果の形など） |
 
 ## 何を守り、何を守らないか
@@ -60,12 +62,14 @@ r"""決定表の入力の分け方と、全組み合わせの抜け・矛盾（#
 守る:
 
 - **boolean は 2 値とも、enum は全部の値を分ける**——条件に現れた値だけに絞らない。
+- **`enum` のある integer・boolean は `enum` の値だけで分ける**——`enum` の外の境界値で組み合わせを作らない（手で書いたケースが拒む値を Red テストにしない）。
 - **integer の境は両側の値を入れる**——`min a` の `a-1`、`max b` の `b+1`、値 `v` の `v-1` と `v+1` を落とさない。
 - **条件に現れない項目は分けない**——直積に入れない（`scaffold.py` は中間表現の `base` のケースの値を使う）。
 - **組み合わせの順を決める**——項目は `fields` の順、値は上の表の順。同じ表から同じ並びを出す。
 - **上限を超える表を間引かない**——組み合わせを 1 つも出さずに 1。
 - **抜けを黙って通さない**——当たる行の無い組み合わせを名指しして 1。
 - **違う結果の行が重なる組み合わせを名指しする**——どれかに決めずに 1。同じ結果の重なりは止めずに最初の行に結ぶ。
+- **どの組み合わせにも当たらない行を名指しする**——`enum` の値を 1 つも含まない範囲など、入力の空間の外の条件の行は 1（scaffold の内訳は表の行の全部を Red テストに数えるので、当たらない行を通さない）。
 - **条件に書けない型・`nullable` の項目を条件にした表を読まない**——2（scaffold では生成しない）。
 - **型に合わない条件の値を読まない**——boolean に `1`、integer に `true`・`1.5`、enum に無い値、空の配列・重複のある配列、`min > max`、integer でない項目の範囲は 2。
 - **ファイルを書かない**——出すのは標準出力だけ。
@@ -98,15 +102,21 @@ def one_line(value) -> bool:
     return isinstance(value, str) and value.strip() != "" and "\n" not in value and "\r" not in value
 
 
-def value_fits(field: dict, value) -> bool:
-    kind = field.get("type")
+def type_fits(kind, value) -> bool:
     if kind == "boolean":
         return isinstance(value, bool)
     if kind == "integer":
         return is_int(value)
     if kind == "string":
-        return isinstance(value, str) and value in field.get("enum", [])
+        return isinstance(value, str)
     return False
+
+
+def value_fits(field: dict, value) -> bool:
+    """値が項目の型に合い、`enum` があればその値のどれか（型も同じ——`1` と `true` を同じ値と読まない）。"""
+    if not type_fits(field.get("type"), value):
+        return False
+    return "enum" not in field or any(type(v) is type(value) and v == value for v in field["enum"])
 
 
 def condition_field_problem(field) -> str | None:
@@ -210,10 +220,10 @@ def partition(fields: dict, rules: list) -> dict[str, list]:
     parts: dict[str, list] = {}
     for name in condition_fields(fields, rules):
         kind = fields[name]["type"]
-        if kind == "boolean":
-            parts[name] = [False, True]
-        elif kind == "string":
+        if "enum" in fields[name]:
             parts[name] = list(fields[name]["enum"])
+        elif kind == "boolean":
+            parts[name] = [False, True]
         else:
             parts[name] = integer_values(name, rules)
     return parts
@@ -259,9 +269,10 @@ def judge(fields: dict, rules: list, limit: int = LIMIT) -> tuple[list[tuple[dic
     if total > limit:
         sizes = " × ".join(f"{name} {len(values)} 値" for name, values in parts.items())
         return [], [f"組み合わせ {total} 件が上限 {limit} を超える（{sizes}）。間引かない——表を条件の少ない表に分ける"]
-    pairs, gaps, conflicts = [], [], []
+    pairs, gaps, conflicts, used = [], [], [], set()
     for combo in combinations(parts):
         found = [i for i, rule in enumerate(rules) if hits(rule, combo)]
+        used |= set(found)
         if not found:
             gaps.append(combo)
         elif len({result_of(rules[i]) for i in found}) > 1:
@@ -269,6 +280,9 @@ def judge(fields: dict, rules: list, limit: int = LIMIT) -> tuple[list[tuple[dic
         else:
             pairs.append((combo, found[0]))
     problems = []
+    unused = [rule["ref"] for i, rule in enumerate(rules) if i not in used]
+    if unused:
+        problems.append("どの組み合わせにも当たらない行がある（条件が入力の空間の外か、書き写しの誤り）: " + "・".join(unused))
     if gaps:
         problems.append(f"抜け: どの行にも当たらない組み合わせが {len(gaps)} 件ある")
         problems += [f"  {label(combo)}" for combo in gaps[:NAMED]]
@@ -285,8 +299,10 @@ def field_problems(fields) -> list[str]:
     for name, field in fields.items():
         if not isinstance(field, dict) or not isinstance(field.get("type"), str):
             problems.append(f"fields.{name}: type を持つオブジェクトでない")
-        elif "enum" in field and not (isinstance(field["enum"], list) and all(isinstance(v, str) for v in field["enum"])):
-            problems.append(f"fields.{name}.enum: 文字列の配列でない")
+        elif "enum" in field and not (isinstance(field["enum"], list) and field["enum"]
+                                      and all(type_fits(field["type"], v) for v in field["enum"])
+                                      and len({json.dumps(v) for v in field["enum"]}) == len(field["enum"])):
+            problems.append(f"fields.{name}.enum: 型に合う値の 1 つ以上の配列（重複なし）でない")
     return problems
 
 

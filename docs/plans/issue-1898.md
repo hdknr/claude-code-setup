@@ -113,6 +113,21 @@
 - 陽性対照: 新側の `scaffold.py` の Red テストのコメントの書式を 1 か所変えた写し（`# {id}: {title}` → `# {id} {title}`）で先頭 10 件に当てると、違う 2 件（Red テストのファイルと本文を生成する試料。残り 8 件は生成の前に止まる試料）——差分テストは挙動の変更を検出する
 - 回した場所: リポジトリの外（scratchpad の一時ディレクトリ）
 
+## 関門の採否（1 パス目）
+
+| 出所 | 指摘 | 採否 | 理由・直し |
+| --- | --- | --- | --- |
+| Verifier 反証 1・/code-review（並行して再現） | integer・boolean の `enum` を見ずに境界値で分け、`enum` の外の値で Red テストを作る（逆向きに偽の抜けで止まる） | 採る（直す） | `decision-table.py` の分け方を、`enum` のある項目は型によらず `enum` の値だけにした。値の照合も `enum` を見る。CLI は integer・boolean の `enum` を受ける。試料と変異（`decision-table.py` の 2・scaffold の 1） |
+| Verifier 反証 2・/code-review（並行して再現） | 前の版の `--provisional` の照合（`cited_loosely`）が決定表の行の `qa` を数えない。`cited_qa` の変異が素通り | 採る（直す） | `cited_loosely` も行の `qa` を数える。今の版・前の版の試料と変異を 1 つずつ |
+| Verifier 反証 3 | 差分テストの「新」`10ab958a` から HEAD までの差が計画ファイルだけでない（試料を 1 つ足した `8ad93fa5`） | 採る（記録を直す） | `plugins/spec-loop/scripts/` は `10ab958a` から 1 パス目の終点まで変えていない。足した試料は `tables` を含むので差分テストの対象の外。2 パス目の前に、直した本体で差分テストを回し直して記録を書き直す |
+| /code-review 1 | 決定表のケースが、手で書いたケース・ほかの表のケースと同じ入力に違う結果を期待しても止まらない（緑にできない Red テスト） | 採る（直す） | `table_clashes` で同じ入力の違う結果を両方の id で名指して止める。試料 2 つ（書いたケース・2 つの表）と変異 |
+| /code-review 2 | 同じ結果の重なりで前の行に全部覆われた行が、仕様のテストケースの内訳で「どちらにも無い」になり止まる。試料が同じ ref で判別しない | 採る（直す） | 内訳は表の行の全部を Red テストに数える。どの組み合わせにも当たらない行は `decision-table.py` が名指して止める（全部の行が 1 つ以上の組み合わせに当たり、その結果を期待する）。試料は自分の番号の行 R-F5 を仕様のテストケースの表に置いて書き直した |
+| /code-review 3 | dev-loop の readiness の確認表が `tables[].rules[].ref` を読まず、決定表で Red テストにした行を穴と数える | 外に出す（修正の行。起票は親） | 別のプラグイン（dev-loop。並行の #1896 の周が版を上げる）で、この周の範囲（spec-loop の生成）の外。後退ではない（`tables` は新しい口で、今までの案件の確認表は変わらない）。仕様の穴ではない（readiness が scaffold の `all_cases` を読み込めば決まる） |
+| /code-review 4 | `--foundation` の土台の本文の「Red テストのケース N 件」と seed の共有の分母が決定表のケースを数えない | 採る（直す） | `all_cases` で数える。試料と変異 |
+| /code-review 5（nit） | 組み合わせの番号のずれの副作用（削除として出る・緑のケースの一覧と spec-writeback が指紋の変化と読む）が文書に無い | 採る（文書） | `spec-ir.md` の「決定表のケース」に書いた。id を内容から決める形は採らない——id は Red テストのメソッドの名前で、値に `-` や全角を含む enum から名前を作る決まりが要り、この周では決めない |
+
+- **周の途中の手続きの誤り**: /code-review の 1 パス目が走っている間に、Verifier の反証 1・2 の直しを作業ツリーに書いた（/code-review の報告の `git status` の後の行に出た）。/code-review は起点の差分（`8ad93fa5`）で指摘を出しており、直しの検証はしていないと報告した——指摘は 1 パス目の終点のものとして採り、直しは 2 パス目で両方の関門に当てる。
+
 ## 未解決の判断
 
 - なし
@@ -126,4 +141,4 @@
 - 周の在り処: ブランチ `issue/1898-decision-table-red-tests`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1898`・起点 `origin/main`（`refs/remotes/origin/HEAD`）・base `2fe7142f828a1a2a48b138a86539db88d9f45164`
 - 割り目（手順 4 の完了時）: 割らない（cruise の周）
 - 交絡を潰した手順: 実験なし（差分テストの陽性対照は記録の節）
-- 1 パス目（起こした 2026-12-09T11:29:46Z・対象 `10ab958a`）: Verifier の報告 `/private/tmp/claude-503/s/035856545960/scratchpad/gate-1898-verifier-1-20261209T112946Z.md`・`/code-review` の報告 `/private/tmp/claude-503/s/035856545960/scratchpad/gate-1898-code-review-1-20261209T112946Z.md`
+- 1 パス目（起こした 2026-12-09T11:29:46Z・対象 `8ad93fa5`）: Verifier の報告 `/private/tmp/claude-503/s/035856545960/scratchpad/gate-1898-verifier-1-20261209T112946Z.md`・`/code-review` の報告 `/private/tmp/claude-503/s/035856545960/scratchpad/gate-1898-code-review-1-20261209T112946Z.md`
