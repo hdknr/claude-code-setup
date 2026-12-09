@@ -485,6 +485,10 @@ jobs:
       - name: spec-loop の TLC の反例の JSON から trace ケースを作る変換のテスト（#1020）
         run: python3 scripts/test-tlc-trace.py
 
+      # 本体は plugins/spec-loop/scripts/decision-table.py（決定表の入力の分け方と全組み合わせの抜け・矛盾。scaffold が読み込んで Red テストを作る経路は test-scaffold.py）。
+      - name: spec-loop の決定表の分け方のテスト（#1898）
+        run: python3 scripts/test-decision-table.py
+
       # 本体は plugins/spec-loop/scripts/check-alloy.py（Alloy の確かめ。偽の Alloy と一時ディレクトリの正本で当て、本物の Alloy は走らせない）。
       - name: spec-loop の Alloy の確かめのテスト（#922）
         run: python3 scripts/test-check-alloy.py

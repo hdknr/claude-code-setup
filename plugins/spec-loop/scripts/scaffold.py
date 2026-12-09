@@ -479,6 +479,9 @@ PERF_CALLS = 200
 
 # トレースのケース（#923。`references/spec-ir.md` の「トレースのケース」が原本）——形式検査の反例の実行順を、実装の口で強制して再現する
 TRACE = "trace"
+# 決定表のケース（#1898。`references/spec-ir.md` の「決定表のケース」）
+TABLES = "tables"
+TABLE_KEYS = {"base", "rules"}
 # 実装に求める口: 呼び出しのキーワード引数（段の前で呼ぶ）と、状態を空に戻すモジュールの関数
 CHECKPOINT = "checkpoint"
 RESET = "reset_state"
@@ -538,6 +541,8 @@ profiles = _load("profile_gate", "profile-gate.py")
 # 仕様レビューの記録の表の読み方は `check-review-record.py` のもの（写さない——#1044）
 review = _load("check_review_record", "check-review-record.py")
 REVIEW_DIR = "spec-review"
+# 決定表の入力の分け方・組み合わせ・抜けと矛盾は `decision-table.py` のもの（写さない——Formal Checker の総当たりと同じ決まり。#1898）
+dtable = _load("decision_table", "decision-table.py")
 
 
 def merged(path: str) -> str:
@@ -943,7 +948,7 @@ def check_ir(ir, whole: Path, answered: dict[str, dict[str, str]], path_rules: b
     for index, feature in enumerate(features):
         where = f"features[{index}]"
         found = keys_problem(where, feature, {"id", "title", "source", "qa", "operation", "cases"},
-                             {CALLED_BY, OUT_OF_SCOPE, NFR, BRANCHES_KEY, REFS, ACCEPTANCE})
+                             {CALLED_BY, OUT_OF_SCOPE, NFR, BRANCHES_KEY, REFS, ACCEPTANCE, TABLES})
         if found:
             problems += found
             if not isinstance(feature, dict):
@@ -1078,6 +1083,8 @@ def check_ir(ir, whole: Path, answered: dict[str, dict[str, str]], path_rules: b
                 problems += check_qa_refs(f"{at}.qa", case["qa"], answered, provisional)
             if "ref" in case:
                 problems += check_ref(f"{at}.ref", case["ref"], feature.get("source"), whole)
+        if TABLES in feature:
+            problems += check_tables(f"{where}.{TABLES}", feature, fields_in, fields_out, errors, answered, provisional, whole)
     if traced and RESET in operation_ids:
         problems.append(f"spec_ir.json: 入口の名前 `{RESET}` は、トレースのケースが実装に求める口（状態を空に戻す関数）と重なる")
     elif staged and RESET in operation_ids:
@@ -1091,6 +1098,49 @@ def check_ir(ir, whole: Path, answered: dict[str, dict[str, str]], path_rules: b
             if SEED in op_fields(op, "input"):
                 problems.append(f"spec_ir.json: 入口 {oid} の入力に項目 `{SEED}` がある（`{SETUP}`・`{AFTER}` の口の名前と重なる）")
     return problems + check_called_by(features)
+
+
+def check_tables(where: str, feature: dict, fields_in: dict, fields_out: dict, errors: list,
+                 answered: dict[str, dict[str, str]], provisional: bool, whole: Path) -> list[str]:
+    """機能の `tables`（#1898。`references/spec-ir.md` の「決定表のケース」）。形の違反と、分けた組み合わせの抜け・矛盾・上限を見る。
+    **分け方と抜け・矛盾の判定は `decision-table.py` のもの**（読み込む——写さない）。"""
+    tables = feature[TABLES]
+    if not isinstance(tables, list) or not tables:
+        return [f"{where}: 決定表の 1 つ以上の配列でない"]
+    cases = {c.get("id"): c for c in feature.get("cases", []) if isinstance(c, dict)} if isinstance(feature.get("cases"), list) else {}
+    problems = []
+    for tindex, table in enumerate(tables):
+        at = f"{where}[{tindex}]"
+        found = keys_problem(at, table, TABLE_KEYS)
+        if found:
+            problems += found
+            if not isinstance(table, dict):
+                continue
+        base = cases.get(table.get("base")) if isinstance(table.get("base"), str) else None
+        if base is None:
+            problems.append(f"{at}.base: 同じ機能の入出力のケースの id でない: {table.get('base')!r}")
+        elif is_trace(base) or SETUP in base or AFTER in base or AS in base or "input" not in base:
+            problems.append(f"{at}.base: {table['base']} は前提・後の状態・束ねる名前の無い入出力のケースでない")
+        rules = table.get("rules")
+        shape = dtable.rule_problems(at, fields_in, rules)
+        problems += shape
+        if shape:
+            continue
+        for rindex, rule in enumerate(rules):
+            rat = f"{at}.rules[{rindex}]"
+            problems += check_ref(f"{rat}.ref", rule["ref"], feature.get("source"), whole)
+            if "expected" in rule:
+                if contains_dynamic(rule["expected"]):
+                    problems.append(f"{rat}.expected: `{ANY}`・`{REF}` は書けない（組み合わせごとに同じ期待と比べる）")
+                else:
+                    problems += check_values(f"{rat}.expected", rule["expected"], fields_out)
+            elif rule["error"] not in errors:
+                problems.append(f"{rat}.error: operation.errors に無い: {rule['error']!r}")
+            if "qa" in rule:
+                problems += check_qa_refs(f"{rat}.qa", rule["qa"], answered, provisional)
+        _, stops = dtable.judge(fields_in, rules)
+        problems += [f"{at}: {line}" if not line.startswith("  ") else line for line in stops]
+    return problems
 
 
 def operations(ir) -> dict[str, dict]:
@@ -1971,7 +2021,8 @@ def listed_problems(ir: dict, listed: list[str] | None, wont: set[str] = frozens
 
 def cited_qa(ir: dict) -> set[str]:
     """中間表現の機能とケースの `qa` が指す No の全部（検査を通った後に呼ぶ）。"""
-    return {no for f in features_of(ir) for no in f["qa"] + [n for c in f["cases"] for n in c.get("qa", [])]}
+    return {no for f in features_of(ir) for no in f["qa"] + [n for c in f["cases"] for n in c.get("qa", [])]
+            + [n for t in f.get(TABLES, []) for r in t["rules"] for n in r.get("qa", [])]}
 
 
 # ---------------------------------------------------------------- 生成する
@@ -2170,6 +2221,32 @@ def is_dynamic(case: dict) -> bool:
 def seeds_used(feature: dict) -> bool:
     """機能の入出力のケースが、入口の無い前提を作る口（`seed`）を呼ぶか。"""
     return any(SEED in item for case in feature["cases"] if is_staged(case) for key in (SETUP, AFTER) for item in case.get(key, []))
+
+
+def table_cases(feature: dict) -> list[dict]:
+    """決定表（`tables`。#1898）の組み合わせごとの入出力のケース。表の順・組み合わせの順（`decision-table.py` の分け方の順）。
+    id は `<機能>-T<表の番号>-C<組み合わせの番号>`、`ref` は結んだ行。条件に使わない項目の値は `base` のケースから取る。
+    検査（`check_tables`）を通った機能に当てる。**機能のオブジェクトは書き換えない**——機能の指紋（`fingerprint`）は中間表現のまま。"""
+    found = []
+    cases = {c["id"]: c for c in feature["cases"]}
+    for tindex, table in enumerate(feature.get(TABLES, []), 1):
+        fields = feature["operation"]["input"]
+        pairs, _ = dtable.judge(fields, table["rules"])
+        base = cases[table["base"]]["input"]
+        for cindex, (combo, rindex) in enumerate(pairs, 1):
+            rule = table["rules"][rindex]
+            case = {"id": f"{feature['id']}-T{tindex}-C{cindex}", "title": f"決定表 {rule['ref']}: {dtable.label(combo)}",
+                    "input": {**base, **combo}, "ref": rule["ref"]}
+            case.update({"expected": rule["expected"]} if "expected" in rule else {"error": rule["error"]})
+            if rule.get("qa"):
+                case["qa"] = rule["qa"]
+            found.append(case)
+    return found
+
+
+def all_cases(feature: dict) -> list[dict]:
+    """Red テストにするケースの全部——書いたケースを番号の順に、その後ろに決定表のケース（`table_cases`）。`tables` の無い機能は書いたケースだけ。"""
+    return sorted(feature["cases"], key=case_order) + (table_cases(feature) if TABLES in feature else [])
 
 
 def plain_cases(feature: dict) -> list[dict]:
@@ -2617,7 +2694,7 @@ def red_test(feature: dict, impl_module: str, ops: dict[str, dict] | None = None
         *(dynamic_methods(composite) if dynamic else []),
         *(trace_methods() if traced else []),
     ]
-    for case in sorted(feature["cases"], key=case_order):
+    for case in all_cases(feature):
         refs = "・".join(case.get("qa", []))
         if is_trace(case):
             run = f"        self.trace({literal(canonical(case[TRACE]))})"
@@ -3029,12 +3106,12 @@ def case_changed(before: dict, old: dict, impl_before: str, feature: dict, case:
 def case_changes(change: Change, impl_now: str, impl_before: str, ops_now: dict[str, dict] | None = None,
                  ops_before: dict[str, dict] | None = None) -> tuple[list[tuple[str, dict]], list[dict]]:
     """([(変化, ケース)], 消したケース) を返す。並びはケースの番号の順。`ops_*` はトレースのケース（#923）の入口の型を見るのに使う。"""
-    cases = sorted(change.feature["cases"], key=case_order)
+    cases = all_cases(change.feature)
     if change.kind == REMOVE:
         return [(CASE_REMOVED, c) for c in cases], []
     if change.kind == ADD:
         return [(CASE_ADDED, c) for c in cases], []
-    old = {c["id"]: c for c in change.before["cases"]}
+    old = {c["id"]: c for c in all_cases(change.before)}
     rows = []
     for case in cases:
         if case["id"] not in old:
@@ -3044,7 +3121,7 @@ def case_changes(change: Change, impl_now: str, impl_before: str, ops_now: dict[
         else:
             rows.append((CASE_KEPT, case))
     ids = {case["id"] for case in cases}
-    return rows, sorted((c for c in change.before["cases"] if c["id"] not in ids), key=case_order)
+    return rows, [c for c in all_cases(change.before) if c["id"] not in ids]
 
 
 def test_name(feature: dict, case: dict) -> str:
@@ -3295,7 +3372,7 @@ def coverage_lines(rendered: dict[str, bytes], ir: dict) -> tuple[list[str], lis
     for rel, line, number, text in rows:
         cases.setdefault(number, (rel, line))
         by_row.setdefault(text, set()).add(number)
-    red = {unicodedata.normalize("NFKC", case["ref"]).strip() for feature in features_of(ir) for case in feature["cases"]
+    red = {unicodedata.normalize("NFKC", case["ref"]).strip() for feature in features_of(ir) for case in all_cases(feature)
            if isinstance(case.get("ref"), str)}
     accepted: set[str] = set()
     unnumbered = 0
@@ -3973,7 +4050,7 @@ def red_check(repo: Path, loaded: Loaded, changes: list[Change], before: Before,
         if change.kind != REMOVE:
             rows, _ = case_changes(change, impl_now, before.impl_module, operations(loaded.ir), operations(before.ir))
             red |= {test_id(change.feature, case) for case in red_cases(rows)}
-    expected = [test_id(f, c) for f in features_of(loaded.ir) for c in sorted(f["cases"], key=case_order)]
+    expected = [test_id(f, c) for f in features_of(loaded.ir) for c in all_cases(f)]
     try:
         outcomes = run_tests(repo, Path(OUT_DIR) / "tests")
         previous = previous_outcomes(repo, before)
@@ -4284,7 +4361,7 @@ def run(repo: Path, args, writing: bool) -> int:
                 mock_missing = [f"{OUT_DIR}/{REFS_DIR}/{MOCK_COPY}: 無い（生成したモックの写し。画面の表が機能を挙げる画面がある——書く生成で作る）"]
     contract = render_contract(loaded)
     features = len(loaded.ir["features"])
-    cases = sum(len(f["cases"]) for f in loaded.ir["features"])
+    cases = sum(len(all_cases(f)) for f in loaded.ir["features"])  # 決定表のケース（#1898）も Red テストなので数える
     if args.check:
         problems = mock_missing + stale(repo / OUT_DIR, contract)
         for line in (loaded.coverage + uncovered if uncovered else []) + problems:

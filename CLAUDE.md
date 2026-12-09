@@ -294,6 +294,9 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
     - `scripts/tlc-trace.py` - **TLC の反例の JSON（`-dumpTrace json`）と、人が書く対応表から、spec-ir のトレースのケース（`calls`・`steps` と期待）を作る**（#1020。
       **段は行為の名前と呼び出しの引数だけで決め、状態（`pc`）の差から推さない**。表に無い行為・呼び出しを決められない行為・繰り返しのある反例（活性の違反）は止める。
       `-dumpTrace` は任意（安定版の TLC 2.19 は持たない）。Formal Checker が反例の段の並びを出すのに使う。対応表の形と守る／守らないは docstring を正とする。テストは `scripts/test-tlc-trace.py`）
+    - `scripts/decision-table.py` - **決定表の入力の分け方（boolean は 2 値・enum は全部・integer は境の両側）と、全組み合わせの抜け・矛盾・上限（256 件。超えたら間引かずに 1）の原本**（#1898）。
+      `scaffold.py` が読み込んで機能の `tables` から全組み合わせの Red テストを作り（写さない）、Formal Checker は決定表の総当たりにこの分け方（CLI）を使う。**読むだけ**。
+      **権限・ロール（Alloy）は実装と照らさない**（理由と実装の側の手段は `references/tree.md` の「権限・ロールは実装と照らさない」）。表の形は `references/spec-ir.md` の「決定表のケース」、守る／守らないは docstring を正とする。テストは `scripts/test-decision-table.py`（scaffold の経路は `scripts/test-scaffold.py`））
     - `scripts/check-alloy.py` - **Alloy が正本の `CLAUDE.md` に書いた呼び方（`Alloy の呼び方:`。`exec` まで含めた形）で使えるか**を、小さいモデル 2 つ（到達でき反例の出ないもの・わざと反例の出るもの）を CLI で検査させて確かめる（#922。
       **Alloy は必須ではなく、spec-review の手順 3 が権限・ロールを対象に選んだときに呼ぶ**。**引数なし・`gui` の形は GUI を開くので、`exec` の無い・`gui` の在る呼び方は走らせずに 4**。
       **`command -v` では探さない**。宣言の読み方は `check-tlc.py` の `scan_declarations` を読み込む（写さない）。守る／守らないは docstring を正とする。テストは `scripts/test-check-alloy.py`）
@@ -784,6 +787,8 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
     **置き場所は `SPEC_LOOP_TLC_CACHE` と `HOME` で一時ディレクトリに向ける**——利用者の `~/.cache` に書かない
   - `test-tlc-trace.py` - spec-loop の TLC の反例の JSON から trace ケースを作る変換（#1020）の回帰テスト（変異テストを含む）。
     **試料の反例の JSON は本物の TLC（v1.8.0 のプレリリース）で手元で取ったものを埋める**——CI に TLC は無い。出力は本物の `scaffold.py` の `check_trace` に当てる
+  - `test-decision-table.py` - spec-loop の決定表の分け方と全組み合わせの抜け・矛盾（#1898）の回帰テスト（変異テストを含む）。**本体は `plugins/spec-loop/scripts/decision-table.py`**。
+    CLI を一時ディレクトリで `python3 -I` で走らせ、分け方・抜け・矛盾・上限の境（256 件で 0・257 件で 1）・形の違反と、**分け方の性質（不変条件 I10。標準ライブラリの `random`。seed は出力に出す。境の片側を落とす変異で反例が出る陽性対照つき）**、scaffold が写さずに読み込むこと・文書（`spec-ir.md`・`tree.md` の権限・ロールの節・`agents/formal-checker.md`）の指し先を見る。**変異の数は docstring の「守ること」の行の数以上**
   - `test-check-alloy.py` - spec-loop の Alloy の確かめ（#922）の回帰テスト（変異テストを含む）。
     **偽の Alloy（Alloy 6.2.0 の `exec` の結果の行の形を出すスクリプト）を絶対パスで呼び、`PATH` の先頭に `command -v` で見つかる偽の `alloy` を置く**——本物の Alloy は走らせない（出力の形は見ない）。
     **引数なし・`gui` の形は偽物でも走らせない**（走ったら印を書く偽物で見る）

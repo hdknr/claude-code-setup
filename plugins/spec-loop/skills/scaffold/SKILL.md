@@ -5,8 +5,8 @@ description: "確定した仕様を dev-loop の入力（Issue）に変える引
 
 # scaffold スキル
 
-<!-- skill-version: 0.159.0 -->
-> **このスキルの版: 0.159.0**（プラグイン `spec-loop`）。
+<!-- skill-version: 0.160.0 -->
+> **このスキルの版: 0.160.0**（プラグイン `spec-loop`）。
 > 手元で読まれている版がリポジトリの最新より古いなら、
 > `/plugin marketplace update` → `/plugin update spec-loop@claude-code-setup` の順に実行し、
 > Claude Code を再起動する（[#63](https://github.com/hdknr/claude-code-setup/issues/63)）。
@@ -144,6 +144,7 @@ python3 <このスキルの base ディレクトリ>/../../scripts/check-spec-ex
   `qa` に決定の根拠にした Q&A の No を書く。
 - **仕様が決定表の行やテストケースに番号を振っていれば、各ケースの `ref` にその番号を書く**（`R-F10` など）——
   生成と `--check` が、その番号が `source` の原文に在るかを確かめる（書き起こしの誤り・仕様の後からの修正とのずれを拾う。#465）。
+- **仕様の決定表・計算ルールの条件が、入力の項目ごとの値・範囲で書けるなら、機能の `tables` に表のまま書き起こす**（`../../references/spec-ir.md` の「決定表のケース」。#1898）——スクリプトが Formal Checker の総当たりと同じ分け方で全組み合わせの Red テストを作り、抜け・矛盾・組み合わせの上限で止まる。止まったら行を足さず、抜け・矛盾は `/spec-loop:spec-review` に戻し、上限は表を条件の少ない表に分ける。行の `ref` には仕様の決定表の行の番号を書く。
 - **仕様が形式検査の反例のトレースをテストケースとして書いていれば（呼び出し・段の順・結果）、そのケースを `trace` を持つケースに書き起こす**
   （`../../references/spec-ir.md` の「トレースのケース」）——Red テストがトレースの順を実装の口で強制して再現する（#923）。
   `formal` には反例を出した形式検査の対象の名前（`spec/formal/<対象>/`）を書く。**仕様が段の名前や結果を書いていなければ、もっともらしく足さず `/spec-loop:spec-review` に戻す。**

@@ -323,6 +323,7 @@ TESTS: list[str] = [
     "test-formal-baseline.py",
     "test-check-tlc.py",
     "test-tlc-trace.py",
+    "test-decision-table.py",
     "test-check-alloy.py",
     "test-autopilot-loop.py",
     "test-init-mkdocs.py",
