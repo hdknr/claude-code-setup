@@ -4,13 +4,14 @@
 usage:
   python3 intake-code.py snapshot <正本の根> <取り込む元> <出力先> [--remote <名前>]
   python3 intake-code.py rows <正本の根> <候補の JSON> <スナップショット> [--dry-run]
+  python3 intake-code.py targets <正本の根>
 
 取り込む元: `pr:<番号>`（`refs/pull/<番号>/head` を取る）・`branch:<名前>`（手元のブランチかリモート追跡）・`dir:<パス>`
 
 **決まりの正は `references/intake.md` である**（このプラグインの中にある）。下の定数（候補の種類・候補と食い違いの鍵・起票元の詳細・
-取り込みの出所の印の名前・読み飛ばすディレクトリ・基盤要件の目印）はそこに書いた決まりの写しで、目印の一覧の本体はここにある。
+取り込みの出所の印の名前・読み飛ばすディレクトリ・基盤要件の目印・形式検査の対象の種類と鍵）はそこに書いた決まりの写しで、目印の一覧の本体はここにある。
 
-2 つの口がある:
+3 つの口がある:
 
 - **`snapshot`**——取り込む元を、**読むだけで**出力先に写す（コミットの木を `git ls-tree`・`git cat-file` で書き出すか、ディレクトリの写し）。出所の印 `.intake-source.json` を書く。
   **出力先は正本の外か、正本の `build/` の下だけ**——`docs/`・`scaffold/` などの正本の中には置かない。
@@ -18,6 +19,10 @@ usage:
   `確認中`・`未回答`・`—` の行として足す。足した後の表全体を `check-qa-csv.py` に当て、通らなければ書かない。
   あわせて、**既存の正本との食い違い**を出す——スキルが書いた食い違い（引用が正本のそのファイルに在るかを見る）と、
   基盤要件の表（`shared/infra.csv`）の `決定` とコードの目印を機械で照らした食い違い。`--dry-run` は書かずに行を出す。
+  **候補の種類 `形式検査の対象`（#1900）**は、ほかの鍵に加えて `aspect`（対象の種類）・`harm`（壊れたときの害）・`tests`（既存のテストが届くか）と、
+  `code` の各項の `function` が要る。質問の文の添え書きに、該当箇所を `` `<パス>::<関数>`:<行> `` の形で、続けて対象の種類・害・既存のテストを足す。
+- **`targets`**（#1900）——重ね合わせた全体の共有の Q&A 表から `形式検査の対象` の取り込みの行を拾い、**`反映済み` の行だけを「組んでよい」**とし、
+  出所のコミット（手元で引ければ全桁）と、`実装の対応` に書ける `<パス>::<関数>` と、出所の木を写すコマンドを出す（formal-baseline が読む）。**何も書かない。**
 
 **守ること**:
 
@@ -38,12 +43,16 @@ usage:
 - スキルが書いた食い違いは、`canon` が重ね合わせた全体のファイルで、`canon_quote` がその中に在るときだけ出す（無ければ違反）
 - 基盤要件の `ホスティング環境`・`DBMS` の行で `決定` の値から種類を読めれば、コードの目印が別の種類を示すたびに食い違いを 1 件出す。
   `言語` は拡張子で数え、決定の言語のファイルより多いほかの言語ごとに 1 件出す（同じ数以下のほかの言語——設定や補助の数本——は出さない）
+- `形式検査の対象` の候補は `aspect`・`harm`・`tests` と `code` の各項の `function` が要り、`aspect` が 3 つの種類のどれでもなければ、ほかの種類の候補がその鍵を書けば違反（1）
+- `形式検査の対象` の候補の `path::function` は `実装の対応` の 1 項に書ける形（`formal-baseline.py` の `parse_mapping` が読める形）でなければ違反（1）。質問の文に `` `<パス>::<関数>`:<行> `` と対象の種類・壊れたときの害・既存のテストを足す
+- `形式検査の対象` の候補は、コミットの無い取り込む元（`dir:`）のスナップショットからは違反（1）——`対応を確かめたコミット` に書く SHA が無い。質問・振る舞い・害・テストの欄のバッククォートも違反（1）——該当箇所の印と読み違える
+- `targets` は `反映済み` の行だけを「組んでよい」とし、`確認中`・`暫定反映` などの行は「組まない」と出す（性質を推測で決めない）。出所のコミットと該当箇所が読めない行は「形が崩れている」と名指しして 1
 
 終了コード:
 
-- 0: `snapshot` は写した。`rows` は書いた（`--dry-run` なら出した）、食い違いは 0 件
+- 0: `snapshot` は写した。`rows` は書いた（`--dry-run` なら出した）、食い違いは 0 件。`targets` は出した（行が無くても）
 - 3: `rows` は書いた（出した）が、食い違いがある（止まる理由ではない——スキルが利用者に示す）
-- 1: `rows` の候補の JSON が決まりに反する（全部を出す）。何も書いていない
+- 1: `rows` の候補の JSON が決まりに反する（全部を出す）。何も書いていない。`targets` で形の崩れた形式検査の対象の行がある（名指す。ほかの行も出す）
 - 2: 判定していない——引数の誤り・正本が読めない・版を重ねられない・既にある表が検査を通らない・スナップショットでない・`git` が失敗した・出力先が不正
 
 対象リポジトリ（正本リポジトリ）で単体で動くよう、**標準ライブラリだけ**を使う。Q&A 表の列・印・検査は `check-qa-csv.py`、
@@ -60,6 +69,9 @@ usage:
 | **目印の文脈**（コメントや文字列の中・使っていない依存） | 行単位の一致で、構文を読まない。コメントの中の `boto3` も目印に数える |
 | **`決定` の値から読めない種類**（「自社のデータセンター」） | 種類を読めない行は照らさず、照らしていないと出す |
 | **出所の印を手で書き換えたスナップショット** | 印は `snapshot` が書いたものとして読む |
+| **`形式検査の対象` の候補が、本当に形式検査に向くか・害とテストの見立てが正しいか・関数が該当箇所の行を含むか** | 判断で、一意に決まらない。関数の名前が行のコードに在るかも、言語ごとの構文を読まないので照らさない |
+| **`targets` が出した値で、formal-baseline が本当にコードどおりのモデルを組んだか** | 判定役（Formal Checker）とスキルの仕事。記録の形は `formal-baseline.py check` が、確かめたコミットからのずれは dev-loop の `formal-sync.py drift` が見る |
+| **短い SHA が後で曖昧になること** | 起票元の出所は 7 桁。`targets` は手元で引ければ全桁を出し、引けなければ短いまま出してそう言う |
 """
 from __future__ import annotations
 
@@ -87,14 +99,26 @@ def _load(name: str, filename: str):
 
 qa = _load("check_qa_csv", "check-qa-csv.py")
 mv = _load("merge_versions", "merge-versions.py")
+fb = _load("formal_baseline", "formal-baseline.py")  # `実装の対応` の 1 項の形（parse_mapping）——写さない
 
 # ---- `references/intake.md` の写し
 SOURCE_FILE = ".intake-source.json"
 SOURCE_NAME = "要求確定"  # 起票元（印は qa.MARKS から引く）
 MARK = qa.MARKS[SOURCE_NAME]
-KINDS = ("要求", "業務ルール", "暗黙の前提")
+KINDS = ("要求", "業務ルール", "暗黙の前提", "形式検査の対象")
 CANDIDATE_KEYS = {"kind", "question", "options", "recommend", "reason", "code_behavior", "code"}
 CANDIDATE_OPTIONAL = {"cost"}
+# 形式検査の対象（#1900）——ほかの種類の鍵に加えて要る鍵と、対象の種類・該当箇所の鍵
+FORMAL_KIND = "形式検査の対象"
+FORMAL_KEYS = {"aspect", "harm", "tests"}
+FORMAL_ASPECTS = ("並行・リトライ・取り消し", "認可の判定", "決定表に当たる分岐")
+FORMAL_CODE_KEYS = {"path", "line", "function"}
+# 形式検査の対象の行の質問の文の中の該当箇所 `<パス>::<関数>`:<行>（targets が読む——書くのは build_row）
+FORMAL_PLACE = re.compile(r"`([^`]+)::([^`]+)`:([0-9]+)")
+# 形式検査の対象の行の起票元（targets が読む）と、出所の終わりの短い SHA
+FORMAL_SOURCE = re.compile(r"要求確定（取り込み・形式検査の対象。(?P<label>.+)）")
+LABEL_COMMIT = re.compile(r"（(?P<commit>[0-9a-f]{7,40})）$")
+READY = "反映済み"  # 利用者が回答して反映した行だけを、モデルを組む対象にする（暫定反映は利用者に確かめていない）
 FINDING_KEYS = {"summary", "canon", "canon_quote", "code_behavior", "code"}
 TOP_KEYS = {"candidates", "findings"}
 # 取り込んだ行を確定扱いにする鍵（書けない）
@@ -319,16 +343,17 @@ def read_lines(path: Path) -> list[str] | None:
         return None
 
 
-def locate(snap: Path, code, where: str, problems: list[str]) -> list[str]:
-    """`code` を検査し、`パス:行` の並びを返す。"""
+def locate(snap: Path, code, where: str, problems: list[str], formal: bool = False) -> list[str]:
+    """`code` を検査し、`パス:行` の並びを返す。`formal`（形式検査の対象。#1900）なら各項に `function` が要り、`` `パス::関数`:行 `` の並びを返す。"""
     if not isinstance(code, list) or not code:
         problems.append(f"{where}: `code`（コードの該当箇所）が 1 つも無い")
         return []
     places = []
+    keys = FORMAL_CODE_KEYS if formal else {"path", "line"}
     for i, loc in enumerate(code):
         at = f"{where}.code[{i}]"
-        if not isinstance(loc, dict) or set(loc) != {"path", "line"}:
-            problems.append(f"{at}: `path` と `line` の 2 つの鍵で書く")
+        if not isinstance(loc, dict) or set(loc) != keys:
+            problems.append(f"{at}: {'`path`・`line`・`function` の 3 つ' if formal else '`path` と `line` の 2 つ'}の鍵で書く")
             continue
         rel, line = loc["path"], loc["line"]
         if not isinstance(rel, str) or not rel or rel.startswith("/") or ".." in Path(rel).parts:
@@ -350,6 +375,14 @@ def locate(snap: Path, code, where: str, problems: list[str]) -> list[str]:
             continue
         if line > len(lines):
             problems.append(f"{at}: {rel} は {len(lines)} 行しかない（{line} 行目）")
+            continue
+        if formal:
+            function = loc["function"]
+            # `実装の対応` の 1 項に書ける形か（ファイルは正規の相対パス・関数に空白とバッククォートを含めない）——formal-baseline.py の読み方で確かめる
+            if not isinstance(function, str) or fb.parse_mapping(f"`A` → `{rel}::{function}`") is None:
+                problems.append(f"{at}: `path::function` が `実装の対応` に書けない形（正規の相対パス・`:` と空白とバッククォートを含まない関数）: {rel}::{function!r}")
+                continue
+            places.append(f"`{rel}::{function}`:{line}")
             continue
         places.append(f"{rel}:{line}")
     return places
@@ -382,9 +415,12 @@ def check_keys(obj, allowed: set[str], required: set[str], where: str, problems:
     return not (confirming or unknown or missing)
 
 
-def build_row(c: dict, where: str, snap: Path, label: str, problems: list[str]) -> dict[str, str] | None:
+def build_row(c: dict, where: str, snap: Path, meta: dict, problems: list[str]) -> dict[str, str] | None:
     before = len(problems)
-    if not check_keys(c, CANDIDATE_KEYS | CANDIDATE_OPTIONAL, CANDIDATE_KEYS, where, problems):
+    label = meta["label"]
+    formal = isinstance(c, dict) and c.get("kind") == FORMAL_KIND
+    extra = FORMAL_KEYS if formal else set()
+    if not check_keys(c, CANDIDATE_KEYS | CANDIDATE_OPTIONAL | extra, CANDIDATE_KEYS | extra, where, problems):
         return None
     kind = c["kind"]
     if kind not in KINDS:
@@ -392,6 +428,20 @@ def build_row(c: dict, where: str, snap: Path, label: str, problems: list[str]) 
     question = text_field(c, "question", where, problems)
     reason = text_field(c, "reason", where, problems)
     behavior = text_field(c, "code_behavior", where, problems)
+    note = ""
+    if formal:
+        aspect = c["aspect"]
+        if aspect not in FORMAL_ASPECTS:
+            problems.append(f"{where}: `aspect` が {'・'.join(FORMAL_ASPECTS)} のどれでもない: {aspect!r}")
+        harm = text_field(c, "harm", where, problems)
+        tests = text_field(c, "tests", where, problems)
+        # 質問の文の該当箇所は targets がバッククォートで読む——ほかの欄にバッククォートを入れさせない（読み違えを起こさない）
+        for key, value in (("question", question), ("code_behavior", behavior), ("harm", harm), ("tests", tests)):
+            if "`" in value:
+                problems.append(f"{where}: 形式検査の対象の `{key}` にバッククォートを入れない（該当箇所の印と読み違える）")
+        if not meta.get("commit"):
+            problems.append(f"{where}: 形式検査の対象は、コミットの無い取り込む元（{label}）からは起こさない——`対応を確かめたコミット` に書く SHA が無い。pr:・branch: で写し直す")
+        note = f"。対象の種類: {aspect}。壊れたときの害: {harm}。既存のテスト: {tests}"
     cost = c.get("cost", "")
     if not isinstance(cost, str) or "\n" in cost:
         problems.append(f"{where}: `cost` は 1 行の文字列")
@@ -410,12 +460,12 @@ def build_row(c: dict, where: str, snap: Path, label: str, problems: list[str]) 
     recommend = c["recommend"]
     if labels and recommend not in labels + [qa.NO_RECOMMENDATION]:
         problems.append(f"{where}: `recommend` が選択肢のラベル（{'・'.join(labels)}）でも `{qa.NO_RECOMMENDATION}` でもない: {recommend!r}")
-    places = locate(snap, c["code"], where, problems)
+    places = locate(snap, c["code"], where, problems, formal)
     if len(problems) != before:
         return None
     return {
         "No": "", "起票元": f"{SOURCE_NAME}（取り込み・{kind}。{label}）",
-        "質問": f"{question}（コードではこうなっていた: {behavior}。{'、'.join(places)}）",
+        "質問": f"{question}（コードではこうなっていた: {behavior}。{'、'.join(places)}{note}）",
         "選択肢": qa.OPTION_SEPARATOR.join(f"{l}: {o.strip()}" for l, o in zip(labels, options)),
         "推奨": recommend, "推奨の理由": reason,
         "回答": qa.NO_ANSWER, "反映先": qa.NO_TARGET, "状態": PENDING, "費用への影響": cost.strip(),
@@ -531,7 +581,7 @@ def rows(root: Path, candidates_path: Path, snap: Path, dry_run: bool) -> tuple[
     meta_path = snap / SOURCE_FILE
     try:
         meta = json.loads(meta_path.read_text(encoding="utf-8"))
-        label = meta["label"]
+        meta["label"]
     except (OSError, ValueError, KeyError, TypeError):
         raise Stop(f"{snap}: スナップショットでない（{SOURCE_FILE} が読めない——snapshot で作る）") from None
     try:
@@ -566,7 +616,7 @@ def rows(root: Path, candidates_path: Path, snap: Path, dry_run: bool) -> tuple[
             # 候補の質問を、既にある行の質問そのものか、それに取り込みの添え書きを足した形と照らす——同じ候補で当て直したときに重ねて足さない
             asked = [squash(r["質問"]) for r in csv.DictReader(io.StringIO(canon.get(QA_PATH, b"").decode("utf-8-sig"), newline=""))]
             for i, c in enumerate(data["candidates"]):
-                row = build_row(c, f"candidates[{i}]", snap, label, errors)
+                row = build_row(c, f"candidates[{i}]", snap, meta, errors)
                 if row is None:
                     continue
                 if already_asked(c["question"], asked):
@@ -620,6 +670,61 @@ def rows(root: Path, candidates_path: Path, snap: Path, dry_run: bool) -> tuple[
     return (3 if findings else 0), report
 
 
+# ---------------------------------------------------------------- targets（#1900）
+
+def targets(root: Path) -> tuple[int, list[str]]:
+    """重ね合わせた全体の共有の Q&A 表から、形式検査の対象の取り込みの行を拾い、モデルを組んでよいかと、記録に書く値を出す。何も書かない。"""
+    try:
+        name = mv.canon_dir(root)
+    except mv.CanonDirError as e:
+        raise Stop(str(e)) from None
+    docs = root / name
+    if not docs.is_dir():
+        raise Stop(f"{docs}: 正本の {name}/ が無い")
+    try:
+        problems, _, _, canon = mv.merge(docs)
+    except mv.Unreadable as e:
+        raise Stop(str(e)) from None
+    if problems:
+        raise Stop("版を重ねられない:\n" + "\n".join(f"  {p}" for p in problems))
+    rows_ = list(csv.DictReader(io.StringIO(canon.get(QA_PATH, b"").decode("utf-8-sig"), newline="")))
+    report: list[str] = []
+    broken: list[str] = []
+    ready = 0
+    for row in rows_:
+        m = FORMAL_SOURCE.fullmatch((row.get("起票元") or "").strip())
+        if not m:
+            continue
+        number, state = row.get("No") or "?", (row.get("状態") or "").strip()
+        commit = LABEL_COMMIT.search(m["label"])
+        places = FORMAL_PLACE.findall(row.get("質問") or "")
+        wrong = [f"`{path}::{function}`" for path, function, _ in places if fb.parse_mapping(f"`A` → `{path}::{function}`") is None]
+        if not commit or not places or wrong:
+            why = "出所にコミットが無い" if not commit else "質問の文に該当箇所（`<パス>::<関数>`:<行>）が無い" if not places else f"`実装の対応` に書けない該当箇所: {'、'.join(wrong)}"
+            broken.append(f"{number}: 形式検査の対象の行の形が崩れている（{why}）——intake-code.py rows が書いた形に戻す")
+            continue
+        short = commit["commit"]
+        full = subprocess.run(["git", "-C", str(root), "rev-parse", "--verify", "--quiet", f"{short}^{{commit}}"], capture_output=True, text=True)
+        sha = full.stdout.strip() if full.returncode == 0 and full.stdout.strip() else short
+        functions = "、".join(dict.fromkeys(f"`{path}::{function}`" for path, function, _ in places))
+        if state == READY:
+            ready += 1
+            report.append(f"{number}: 組んでよい（{state}。回答: {row.get('回答') or ''}。反映先: {row.get('反映先') or ''}）")
+        else:
+            report.append(f"{number}: 組まない（{state or '状態が空'}——性質が利用者の回答で決まっていない。{READY} になってから組む）")
+        report.append(f"  出所: {m['label']}——対応を確かめたコミットに書く: {sha}"
+                      + ("" if sha != short else "（手元で引けない短い SHA——写す前に取り込む元を取る）"))
+        report.append(f"  実装の対応に書ける関数: {functions}")
+        report.append(f"  写す: python3 {Path(__file__).resolve()} snapshot {root} branch:{sha} <正本の外か build/intake/ の下の空のディレクトリ>")
+    if not report and not broken:
+        report.append("形式検査の対象の取り込みの行は無い")
+    else:
+        report.append(f"組んでよい対象: {ready} 件")
+    if broken:
+        return 1, report + ["形の崩れた行（組まない）:"] + [f"  {line}" for line in broken]
+    return 0, report
+
+
 # ---------------------------------------------------------------- 入口
 
 def main(argv: list[str]) -> int:
@@ -639,6 +744,12 @@ def main(argv: list[str]) -> int:
             for line in snapshot(Path(args[1]).resolve(), args[2], Path(args[3]).resolve(), remote):
                 print(line)
             return 0
+        if args[:1] == ["targets"]:
+            if len(args) != 2:
+                raise Stop(usage)
+            code, report = targets(Path(args[1]).resolve())
+            print("\n".join(report))
+            return code
         if args[:1] == ["rows"]:
             dry_run = "--dry-run" in args
             args = [a for a in args if a != "--dry-run"]

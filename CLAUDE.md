@@ -112,6 +112,7 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
     - `scripts/intake-code.py` - 持ち込まれた動くコード（PR・ブランチ・ディレクトリ）から要求の候補を起こす取り込みの段（req-loop の手順 3a。#998）の機械で決まる部分。
       **`snapshot` は正本で `fetch`・`rev-parse`・`ls-tree`・`cat-file`・`check-ignore` だけを走らせて正本の外か（`.gitignore` に外された）`build/` の下へ写し（マージしない）、`rows` はスキルが書いた候補の JSON を検査して作業中の版の Q&A 表に `確認中`・`未回答` の行で足す**
       （回答・状態・反映先の鍵は違反。足した表全体を `check-qa-csv.py` に当ててから書く）。基盤要件の 3 項目はコードの目印と機械で照らし、ほかの食い違いはスキルが引いた正本の文が在るかだけを見る。
+      **候補の種類 `形式検査の対象`（#1900。仕様の無い既存システムのコードから、守るべき性質を訊く質問を起こす——対象の種類・壊れたときの害・既存のテスト・`<パス>::<関数>` が要り、コミットの無い `dir:` からは起こさない）と、回答で性質が決まった（`反映済み`）行だけを formal-baseline が組む対象として出す `targets`（読むだけ）も持つ**——formal-baseline はその行から組んだ TLC のモデルの記録に最初から `実装の対応`・`対応を確かめたコミット` を書く。`実装の対応` の形は `formal-baseline.py` の `parse_mapping` を読み込む。
       決まりの原本は `references/intake.md`、守る／守らないは docstring を正とする。テストは `scripts/test-intake-code.py`）
     - `scripts/external-profile.py` - **外部の profile（パターンの持ち主のリポジトリの `spec-profile/<名前>/`）を中身を知らずに読む共通の部分**（#1455。platform-spec と screen-spec が読み込んで使い、写さない）——
       手元の clone の探し方（引数 → 環境変数 `SPEC_PROFILE_CLONE` → 案件の `CLAUDE.md` の行。**`gh` では取りに行かない**）・タグの時点の読み出し（`rev-parse`・`ls-tree`・`cat-file` だけ。**checkout しない**）・形式の版の範囲（呼ぶ側が渡す）・リンクの検査・2 つのタグの間の ID を鍵にした差分。
@@ -743,7 +744,7 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
     **本体は `plugins/spec-loop/scripts/` にある**。**Q&A 表の履歴は一時ディレクトリに本物の git リポジトリで作り**（`HOME`・`GIT_CONFIG_GLOBAL` を差し替える）、
     Issue の本文は `test-rebuild-scope.py` の試料のまま本物の `scaffold.py --provisional` で作る——本物の GitHub には届かない。
     **`--record` の記録は `SPEC_LOOP_REWORK_LOG` と一時の `HOME` の下、一時ディレクトリを cwd にした子プロセスでだけ書き、利用者の記録にもテストを走らせた cwd にも書かないことも見る**（#989）
-  - `test-intake-code.py` - spec-loop の持ち込まれたコードの取り込み（#998）の回帰テスト（変異テストを含む）。
+  - `test-intake-code.py` - spec-loop の持ち込まれたコードの取り込み（#998）の回帰テスト（変異テストを含む）。**形式検査の対象（#1900）は、取り込み → 回答を反映 → `targets` → 記録が本物の `formal-baseline.py check` を通り、本物の dev-loop の `formal-sync.py drift`（写して走らせる）がそのモデルを `ずれなし`・ファイルを変えた後に `ずれの候補` に出すまでを通す**。
     **本体は `plugins/spec-loop/scripts/` にある**。**正本と取り込む元は一時ディレクトリに本物の git リポジトリで作り（PR は bare の `origin` の `refs/pull/<n>/head`）、
     写した前後で正本の参照・HEAD・`git status` が変わらないことと、足した表に本物の `check-qa-csv.py` が通ることを見る**——本物の GitHub には届かない
   - `test-external-profile.py` - spec-loop の外部の profile を読む共通の部分（#1455）の回帰テスト（変異テストを含む）。
