@@ -187,4 +187,6 @@
 - 割り目（2 パス目の前）: 割らない（cruise の周）
 - 狭いパス（対象 `b376e238..8800ecaf`）: `/private/tmp/claude-503/s/035856545960/scratchpad/gate-1898-narrow-1-20261209T124500Z.md`（反証 2。直さずに修正の行へ）
 - check-all（`8800ecaf`）: 失敗 1（`test-check-formal-rerun-jobs.py` の SIGINT 20 秒の時間切れ。この周の 3 回の check-all で毎回落ち、単独では 3 回とも緑——負荷の下の不安定。この周は触れていない）
-- 次: PR の前の検査 → PR → PR 側の CI
+- PR の前の取り込み: main（#1904。dev-loop の formal-sync）を `4e41de52` で取り込んだ。衝突なし。同じ名前のぶつかりなし。spec-loop の版は 0.161.0 のまま（main は 0.160.1）。取り込みの後の check-all は失敗 0
+- PR #1905（先端 `4e41de52`）: PR 側の CI 23 件通過・1 件 skipping。外部レビューは該当なし（宣言なし）。関門と狭いパスの振り分けは PR コメント
+- 次: 親がマージする（この周はここまで）
