@@ -103,7 +103,7 @@ JSON のオブジェクト。Formal Checker が報告に書き（`agents/formal-
 | **対応の言葉が正しいか**（状態の言葉が変数の値を正しく言い表しているか） | 判定役（Formal Checker）が書き、人が読む。機械が見るのは全部の状態と、`skip` に入れた行為のほかの全部の行為に言葉があることだけ |
 | **図の鮮度**（モデルか対応を直した後で図を作り直したか） | 作り直すのは spec-review の「モデルを残す」（`tree.md`）。作り直すには TLC が要り、正本の CI には無いことが多い |
 | **Mermaid の図が GitHub・MkDocs で描けるか** | 描くのは閲覧側。出す文字列の形（`stateDiagram-v2`・`classDef`）は回帰テストで見るが、描画は確かめていない |
-| **TLC の版による出力の違い** | 状態グラフ（`-dump dot,actionlabels`）と反例の出力の形は TLC 2.19（tla2tools v1.7.4）で確かめた。回帰テストは本物で取った出力を偽の TLC が返す |
+| **TLC の版による出力の違い** | 状態グラフ（`-dump dot,actionlabels`）と反例の出力の形は TLC 2.19（tla2tools v1.7.4）と正式版の v1.8.0（`-h` の版 2026.12.06.053005。#1892）で確かめた——v1.8.0 は初めの状態でない節点に `tooltip` を足し、引数のある行為の辺のラベルに引数を足し（`Write(a)`。名前だけを読む）、時相の性質 1 つの違反を `was violated` と書く。同じモデルで両方の版の図は同じだった。回帰テストは両方の版の本物で取った出力を偽の TLC が返す。**`ALIAS` を置いたモデル**は確かめていない（v1.8.0 は節点の `label` に `ALIAS` の値を書く） |
 | **最初の反例のほかの反例の経路** | 印は全部の反例の最後の状態に付けるが、経路は最初の 1 つだけ描く |
 | **TLC でないモデル**（Alloy・総当たり・Z3） | Issue の範囲の外。渡されたら TLC のモデルが無いとして 4 |
 | **TLC が走っている間の 1 モデル分の状態グラフの大きさ** | TLC が走りながら書く。大きさの上限で止める仕組みは無い（#1594 の任意の案。入れていない） |
@@ -150,13 +150,17 @@ EXIT_OK, EXIT_UNDRAWABLE, EXIT_USAGE, EXIT_UNKNOWN = 0, 1, 2, 4
 BAD_MARK = "⚠ "
 # 言葉に使えない文字（Mermaid の構文の文字）
 FORBIDDEN = set('":;#<>{}[]|`')
-NODE = re.compile(r'(-?\d+) \[label="((?:[^"\\]|\\.)*)"(,style = filled)?\];?')
+# TLC v1.8.0 は初めの状態でない節点に `tooltip`（状態そのもの。`ALIAS` が無ければ `label` と同じ）を足す（#1892）——読むのは `label`
+NODE = re.compile(r'(-?\d+) \[label="((?:[^"\\]|\\.)*)"(?:,tooltip="(?:[^"\\]|\\.)*")?(,style = filled)?\];?')
 # 活性を確かめる設定のとき TLC が書く、行為の名前の無い足踏み（同じ状態に留まる）の辺
-STUTTER = re.compile(r'(-?\d+) -> (-?\d+) \[style="dashed"\];?')
+# （v1.8.0 は `-dump dot,stuttering` のときだけ書き、`color="lightgray"` を足す。#1892）
+STUTTER = re.compile(r'(-?\d+) -> (-?\d+) \[style="dashed"(?:,color="lightgray")?\];?')
 EDGE = re.compile(r'(-?\d+) -> (-?\d+) \[label="((?:[^"\\]|\\.)*)"(?:,[^\]]*)?\];?')
+# 引数を足した行為のラベル（`<名前>(<引数>)`。v1.8.0。#1892）
+ACTION_WITH_ARGS = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)\((.*)\)", re.DOTALL)
 STATE = re.compile(r"State (\d+): <(.*)>$")
 QUEUE = re.compile(r"(\d+) states? left on queue")
-TRACE_START = ("is violated", "Deadlock reached", "were violated")
+TRACE_START = ("is violated", "Deadlock reached", *tlc.TEMPORAL_MARKS)
 # 反例の本体の前置き（反例の印の後ろに TLC が書く行）。ほかの `Error: ` の行は、TLC が走りきらなかった印
 BEHAVIOR = ("Error: The behavior up to this point is:", "Error: The following behavior constitutes a counter-example:")
 INITIAL = "by the initial state:"
@@ -287,6 +291,15 @@ def key(state: dict[str, str]) -> tuple:
     return tuple(sorted(state.items()))
 
 
+def action_name(label: str) -> str:
+    """辺のラベルの行為の名前。TLC v1.8.0 は引数のある行為に引数を足す（`Write(a)`。TLC 2.19 は `Write`。#1892）——名前だけを読む。
+
+    反例の段（`State <n>: <Write(a) line …>`）も先頭の名前だけを読むので、図の対応の `actions` は版に依らず名前で書ける。
+    """
+    m = ACTION_WITH_ARGS.fullmatch(label)
+    return m.group(1) if m else label
+
+
 def read_dot(text: str) -> tuple[dict[str, dict[str, str]], set[str], list[tuple[str, str, str]]]:
     """状態グラフ（`-dump dot,actionlabels`）を (節点 → 状態, 初めの節点, 辺 (元, 先, 行為)) にする。"""
     nodes: dict[str, dict[str, str]] = {}
@@ -307,7 +320,7 @@ def read_dot(text: str) -> tuple[dict[str, dict[str, str]], set[str], list[tuple
             m = EDGE.fullmatch(line)
             if m is None:
                 raise Stop(EXIT_UNKNOWN, f"状態グラフの節点・辺を読めない（辺に行為の名前が無い・形が違う）: {line[:120]!r}")
-            edges.append((m.group(1), m.group(2), unescape(m.group(3))))
+            edges.append((m.group(1), m.group(2), action_name(unescape(m.group(3)))))
     if not nodes:
         raise Stop(EXIT_UNKNOWN, "状態グラフに節点が 1 つも無い")
     for a, b, _ in edges:
@@ -326,7 +339,7 @@ def read_traces(out: str) -> list[tuple[bool, list[tuple[str | None, dict[str, s
     while i < len(lines):
         line = lines[i]
         if line.startswith("Error: ") and any(mark in line for mark in TRACE_START):
-            if "were violated" in line:
+            if any(mark in line for mark in tlc.TEMPORAL_MARKS):
                 raise Stop(EXIT_UNDRAWABLE, "時相の性質の反例（繰り返しのある反例）は描かない")
             if line.startswith("Error: Action property"):
                 raise Stop(EXIT_UNDRAWABLE, "行為の性質の反例は描かない（破るのは状態ではなく遷移で、最後の状態に印を付けると誤る）")

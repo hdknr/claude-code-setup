@@ -5,8 +5,8 @@ description: "仕様レビューをせずに、今の仕様から形式検査の
 
 # formal-baseline スキル
 
-<!-- skill-version: 0.159.0 -->
-> **このスキルの版: 0.159.0**（プラグイン `spec-loop`）。
+<!-- skill-version: 0.160.1 -->
+> **このスキルの版: 0.160.1**（プラグイン `spec-loop`）。
 > 手元で読まれている版がリポジトリの最新より古いなら、
 > `/plugin marketplace update` → `/plugin update spec-loop@claude-code-setup` の順に実行し、
 > Claude Code を再起動する（[#63](https://github.com/hdknr/claude-code-setup/issues/63)）。
@@ -64,7 +64,7 @@ python3 <このスキルの base ディレクトリ>/../../scripts/merge-version
 
 ### 2. 対象と検査器を確かめる
 
-**`../spec-review/SKILL.md` の「はじめに — プロジェクト固有の事情を読む」の表のうち、形式検査の道具・Domain Checker の照合先（Formal Checker にも同じ照合先を渡す）・commit の決まりを、正本の `CLAUDE.md` から拾う。**
+**`../spec-review/SKILL.md` の「はじめに — プロジェクト固有の事情を読む」の表のうち、形式検査の道具・Domain Checker の照合先（Formal Checker にも同じ照合先を渡す。`連携の照合先:` の行は拾わない——#1891）・commit の決まりを、正本の `CLAUDE.md` から拾う。**
 そのうえで `../spec-review/SKILL.md` の「起動する前に、照合先と検査器が手元にあるかを確かめる」の 1〜3 を当てる——**照合先・形式検査の対象の選び方・検査器の確かめ方（`check-tlc.py`・`check-alloy.py`）はそこを正とする**。
 ただし**対象を選ぶ範囲は、作業中の版の差分ではなく重ね合わせた全体**（v1 は `docs/v1/`）である——基準は全体のモデルにする。
 

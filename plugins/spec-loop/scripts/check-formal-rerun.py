@@ -28,6 +28,8 @@ usage:
   **本体・陽性対照の 1 回ごとに、一覧のファイルを別の空の一時ディレクトリへ写して走らせる**（#1346）——TLC は作業ディレクトリに `states/<yy-MM-dd-HH-mm-ss>`（秒の単位の名前）を作り、
   時相の性質の違反・構文の誤りで終わった回はそれを残す（TLC 2.19 で確かめた。不変条件の違反・行き止まり・通った回は消した）。同じディレクトリで続けて走らせると、次の回が同じ秒に起動したとき
   `util.FileUtil.makeMetaDir` で検査の前に落ち（`… but that directory already exists.`）、陽性対照なら「空振りの疑い」と読み違える。
+  正式版の v1.8.0 は不変条件の違反・行き止まりの回も `states/` を残し（名前はミリ秒まで——`states/26-12-09-14-48-51.988`）、違反の回には
+  反例をたどる仕様（`<名前>_TTrace_<数>.tla`・`.bin`）も作業ディレクトリに書く（#1892 で確かめた）——どれも 1 回ごとの一時ディレクトリに書かれ、正本には残らない。
 - **複数ワーカーで走らせる**（#1602）——呼び方の行に `-workers` の語が無ければ、後ろに `-workers auto` を足す（有れば足さない）。判定（`満たす`／`反例あり`）は経路に依らない。
   反例で止まった回の状態数はワーカーの数で変わる（重さの注記。判定には使わない）。決まりと実測は同梱の `check-tlc.py` の「ワーカーの数と指紋」を正とする。
 - **保存した `.cfg` のまま走らせる**——`PROPERTY`（時相の性質）を外して速くしない（外すと判定が弱くなる。`references/tree.md` の「保存したモデルを CI で走らせ続ける」）。
@@ -61,9 +63,11 @@ usage:
 | --- | --- |
 | `満たす` | 本体がどれも終了コード 0 で `No error has been found` を出し、陽性対照がどれも違反の印（下）を出した |
 | `反例あり` | 本体のどれかが違反の印を出した |
-| `判定できなかった` | 上のどれでもない——**陽性対照が違反の印を出さない（空振り）**・**本体が通ったが、制約（`CONSTRAINT`）で刈ったまま時相の性質を検査した（TLC の警告 `Declaring state or action constraints during liveness checking is dangerous` が出た。#1339）**・本体が通らず違反の印も出さない（構文の誤り・時間切れ）・TLC のモデルが一覧に無い・`陽性対照のファイル` が無いか TLC のモデルを含まない・一覧のファイルが無い・記録が読めない・呼び方の行が無い |
+| `判定できなかった` | 上のどれでもない——**陽性対照が違反の印を出さない（空振り）**・**本体が通ったが、制約（`CONSTRAINT`）で刈ったまま時相の性質を検査した（TLC 2.19 の警告 `Declaring state or action constraints during liveness checking is dangerous` が出た。#1339。
+警告を出さない v1.8.0 では、時相の性質を検査した行 `Implied-temporal checking--satisfiability problem has` が出て、`.cfg` が `CONSTRAINT`・`ACTION_CONSTRAINT`（複数形も。コメントの中は数えない）を宣言した。#1892）**・本体が通らず違反の印も出さない（構文の誤り・時間切れ）・TLC のモデルが一覧に無い・`陽性対照のファイル` が無いか TLC のモデルを含まない・一覧のファイルが無い・記録が読めない・呼び方の行が無い |
 
-**違反の印**: `is violated`（不変条件。`check-tlc.py` の陽性対照と同じ）・`were violated`（時相の性質）・`Deadlock reached`（行き止まり）。
+**違反の印**: `is violated`（不変条件。`check-tlc.py` の陽性対照と同じ）・`were violated`・`was violated`（時相の性質。`check-tlc.py` の `TEMPORAL_MARKS`——
+v1.8.0 は性質 1 つの違反を `Temporal property <名前> was violated.` と書く。#1892）・`Deadlock reached`（行き止まり）。
 
 ## 前景の上限を超える回——報告のファイルと待ち（#1722）
 
@@ -118,7 +122,7 @@ Claude Code の Bash の前景は、`timeout` を渡さなければ既定の 120
 | 本体で反例が出たら 1 | 判定役が「反例なし」と書き写したモデルを通す |
 | 本体が通らず違反も出さない（構文の誤り・時間切れ）なら 4 | 走っていないモデルを反例なしと読む |
 | `陽性対照のファイル` が無い対象は 4 | 空振りでないことを確かめないまま 0 にする |
-| 制約で刈ったまま時相の性質を検査した本体の「反例なし」は 4（#1339） | `CONSTRAINT` で刈った先の時相の性質の違反を隠したまま 0 にする |
+| 制約で刈ったまま時相の性質を検査した本体の「反例なし」は 4（#1339。警告を出さない v1.8.0 では出力の行と `.cfg` から読む——#1892） | `CONSTRAINT` で刈った先の時相の性質の違反を隠したまま 0 にする |
 | 呼び方の行が無ければ 4 | `PATH` の `tlc` で走らせる（探し方を `check-tlc.py` に揃える） |
 | 一時ディレクトリで走らせる | 正本に `states/` と出力が残り、`formal-baseline.py check` が落ちる |
 | 走らせる 1 回ごとに別の空の一時ディレクトリで走らせる（#1346） | 前の回が残した `states/<秒>` と同じ秒に起動した回が TLC の `makeMetaDir` で落ち、陽性対照を「空振りの疑い」・本体を「通らず、反例も出さなかった」と読む |
@@ -151,8 +155,8 @@ Claude Code の Bash の前景は、`timeout` を渡さなければ既定の 120
 | --- | --- |
 | **TLC でないモデル**（Alloy・総当たり・Z3） | Issue の範囲の外（`check-tlc.py` の呼び方で走らせ直す）。渡されたら `判定できなかった`——spec-review は TLC の対象だけを渡し、ほかは判定役の判定を使う |
 | **モデルが仕様を正しく写しているか・陽性対照が意味のある壊し方か** | 判定役の仕事（記録の `陽性対照` に書く）。機械が見るのは、壊した形で反例が出ることだけ |
-| **TLC の版による出力の違い** | 判定の文字列は TLC 2.19 で確かめた——`is violated`・`No error has been found` は `check-tlc.py`（#912）、`Temporal properties were violated.`・`Deadlock reached.` はこの周（#1044）に、本体が通り陽性対照が反例を出す形と、本体が行き止まりで反例を出す形を走らせた。ほかの版は確かめていない。回帰テストは偽の TLC で当てる |
-| **状態数の行の形の違い** | `distinct states found` の形は TLC 2.19 で確かめた（#1339。手元で英語・ドイツ語・フランス語のロケールで走らせた）。ほかの版・ほかの区切りで形が違えば「読めなかった」になるだけで、判定は変わらない |
+| **TLC の版による出力の違い** | 判定の文字列は TLC 2.19 で確かめた——`is violated`・`No error has been found` は `check-tlc.py`（#912）、`Temporal properties were violated.`・`Deadlock reached.` はこの周（#1044）に、本体が通り陽性対照が反例を出す形と、本体が行き止まりで反例を出す形を走らせた。**正式版の v1.8.0（`-h` の版 2026.12.06.053005）でも確かめた**（#1892。この機械・小さいモデルで、本体が通る・反例・行き止まり・時相の性質の違反（性質 1 つと 2 つ）・刈った時相の性質の検査の形を TLC 2.19 と並べて走らせ、判定が揃った）。ほかの版は確かめていない。回帰テストは偽の TLC で当てる |
+| **状態数の行の形の違い** | `distinct states found` の形は TLC 2.19 で確かめた（#1339。手元で英語・ドイツ語・フランス語のロケールで走らせた）。v1.8.0 でも同じ形だった（#1892。同じ 3 つのロケールで、時間切れの前の進み具合の行の区切りも同じ）。ほかの版・ほかの区切りで形が違えば「読めなかった」になるだけで、判定は変わらない |
 | **呼び方の安全** | 正本の `CLAUDE.md` の文字列をそのまま `sh` で走らせる（`check-tlc.py` と同じ） |
 | **前の版の残りのファイル** | 一覧のファイルだけを写す（`tree.md` の「次の回が使うのは一覧のファイルだけ」） |
 | **pid の無い古い名前の一時ディレクトリ**（`spec-loop-formal-rerun-<乱字>`。#1600 より前の版の残り） | 持ち主が分からないので回収しない。手で消す |
@@ -195,10 +199,13 @@ tlc_cache = _load("tlc_cache", "tlc-cache.py")
 
 MODEL_ITEM = "モデルのファイル"
 CONTROL_ITEM = "陽性対照のファイル"
-VIOLATED = (tlc.BROKEN_MARK, "were violated", "Deadlock reached")
-# 状態・行為の制約（`CONSTRAINT`・`ACTION_CONSTRAINT`）と時相の性質を一緒に検査したときに TLC 2.19 が出す警告（#1339 で本物の TLC で確かめた）。
+VIOLATED = (tlc.BROKEN_MARK, *tlc.TEMPORAL_MARKS, "Deadlock reached")
+# 状態・行為の制約（`CONSTRAINT`・`ACTION_CONSTRAINT`）と時相の性質を一緒に検査したときに TLC 2.19 が出す警告（#1339 で本物の TLC で確かめた。
+# 正式版の v1.8.0 は出さない——`pruned` が `.cfg` からも読む。#1892）。
 # 刈った先の状態が消えるので、時相の性質の「反例なし」は根拠にならない（`agents/formal-checker.md` の「検査が重いとき」）
 PRUNED_LIVENESS = "Declaring state or action constraints during liveness checking is dangerous"
+# 状態・行為の制約を宣言する `.cfg` の語（#1892。v1.8.0 は上の警告を出さないので、`.cfg` から読む）
+CONSTRAINT_WORDS = ("CONSTRAINT", "CONSTRAINTS", "ACTION_CONSTRAINT", "ACTION_CONSTRAINTS")
 TIMEOUT = 600
 # 一時ディレクトリの名前の頭（後ろに持ち主の pid。#1600）
 PREFIX = "spec-loop-formal-rerun-"
@@ -230,6 +237,45 @@ def entries(names: list[str]) -> list[str]:
 
 def violated(out: str) -> bool:
     return any(mark in out for mark in VIOLATED)
+
+
+def constrained(cfg: str) -> bool:
+    """`.cfg` が状態・行為の制約（`CONSTRAINT`・`ACTION_CONSTRAINT` と複数形）を宣言しているか。コメント（`\\*` の行末まで・入れ子の `(* *)`）は読まない。"""
+    return any(word in CONSTRAINT_WORDS for word in re.findall(r"[A-Za-z0-9_]+", uncommented(cfg)))
+
+
+def uncommented(text: str) -> str:
+    """TLA+ のコメントを空白にした `.cfg`。左から 1 度だけ読む——行末のコメントの中の `(*` はブロックを開かず、ブロックの中の `\\*` は読まず、
+    ブロックは入れ子を数えて閉じる（#1892 の /code-review 1 パス目の CR1-1・CR1-2）。閉じないブロックは終わりまでコメントとする。"""
+    out: list[str] = []
+    depth, i = 0, 0
+    while i < len(text):
+        if text.startswith("(*", i):
+            depth += 1
+            i += 2
+        elif depth and text.startswith("*)", i):
+            depth -= 1
+            i += 2
+            out.append(" ")
+        elif depth:
+            i += 1
+        elif text.startswith("\\*", i):
+            end = text.find("\n", i)
+            i = len(text) if end < 0 else end
+            out.append(" ")
+        else:
+            out.append(text[i])
+            i += 1
+    return "".join(out)
+
+
+def pruned(out: str, cfg: str) -> bool:
+    """制約で刈ったまま時相の性質を検査した回か（#1892）。
+
+    TLC 2.19（v1.7.4）は警告 `PRUNED_LIVENESS` を出すが、正式版の v1.8.0 は出さない（警告を出す行がコメントアウトされた）。
+    v1.7.4 の警告と同じ条件——時相の性質を検査した（`LIVENESS_MARK` の行がある）かつ制約を宣言した——を出力と `.cfg` から読む。
+    """
+    return PRUNED_LIVENESS in out or (tlc.LIVENESS_MARK in out and constrained(cfg))
 
 
 def measure(out: str, seconds: float) -> str:
@@ -387,7 +433,7 @@ def rerun(call: str | None, directory: Path, timeout: int, cache: bool = False, 
                 lines.append(f"{directory}: 本体 {name}.tla が通らず、反例も出さなかった（終了コード {rc}）{weight}: {tlc.tail(out)}")
                 if verdict == PASS:
                     verdict = UNKNOWN
-            elif PRUNED_LIVENESS in out:
+            elif pruned(out, (directory / f"{name}.cfg").read_text(encoding="utf-8", errors="replace")):
                 lines.append(f"{directory}: 本体 {name}.tla は反例なしだが、制約（CONSTRAINT）で刈ったまま時相の性質を検査している——"
                              f"時相の性質の「反例なし」は根拠にならない{weight}")
                 if verdict == PASS:
