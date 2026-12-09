@@ -67,7 +67,9 @@ spec-review の確かめ（手順 3）と autopilot の起動時の点検はこ�
 - **判定と、状態空間を全部たどった回（反例で止まらない回）の状態数は、ワーカーの数で変わらなかった**——同じ機械で各 3 回: `PROPERTY` を持ち反例の無いモデル（456,976 状態）は 1 ワーカーも `-workers auto`（28）もどれも `No error has been found`・456,976 状態、
   時相の性質を破るモデル（陽性対照）はどれも `Temporal properties were violated.`・6,561 状態、不変条件を破るモデル（陽性対照）はどれも `is violated`。
   **反例で止まった回の状態数はワーカーの数で変わる**（不変条件の反例で 1 ワーカーは 3 回とも 331、`-workers auto` は 216・296・280——最初の違反で止まるまでにたどった数）。判定と終了コードには使わない（`check-formal-rerun.py` の重さの注記）。
-- **確かめたのは TLC 2.19・この機械（28 コア）・小さいモデル 3 つ・各 3 回だけ**——ほかの版・大きいモデルで後の値が使われること・1 ワーカーと `-fp 0` でトレースが揺れないことは確かめていない。
+- **正式版の v1.8.0 でも同じだった**（#1892。同じ機械で `-workers` の 4 つの並べ方が上と同じ数のワーカーで走り、不変条件の反例（最短の反例が多数ある形）と時相の性質の反例を
+  `-workers 1 -fp 0` で各 3 回走らせて 3 回とも同じトレース（時刻の行を除く）、しかも TLC 2.19 と同じトレースだった）。
+- **確かめたのは TLC 2.19 と v1.8.0・この機械（28 コア）・小さいモデル・各 3 回だけ**——ほかの版・大きいモデルで後の値が使われること・1 ワーカーと `-fp 0` でトレースが揺れないことは確かめていない。
 
 ## 確かめ方
 
@@ -147,7 +149,7 @@ spec-review の確かめ（手順 3）と autopilot の起動時の点検はこ�
 - **HTML コメント（`<!-- -->`）の中の行も読む**——コメントで消した宣言を消えたと読まない。
 - **TLC の版による出力の違い**——判定に使う 2 つの文字列（`No error has been found`・`is violated`）と 2 つのモデルは、
   TLC 2.19（`tla2tools.jar` v1.7.4）で確かめた（#912 の周。モデルが通り、違反するモデルで `Error: Invariant Inv is violated.` と終了コード 12）。
-  ほかの版は確かめていない。**回帰テストは偽の TLC で当てる**ので、モデルの中身（TLC が意味解析で落とす書き方）はテストでは見えない。
+  正式版の v1.8.0（`-h` の版 2026.12.06.053005）でも同じ文字列・同じ終了コードで、この CLI が通った（#1892）。ほかの版は確かめていない。**回帰テストは偽の TLC で当てる**ので、モデルの中身（TLC が意味解析で落とす書き方）はテストでは見えない。
 - **呼び方が、Formal Checker が書く大きいモデルを検査できるか**（メモリ・時間・モジュール）——小さいモデル 2 つを検査できることだけを見る。
 - **呼び方の安全**——正本の `CLAUDE.md` に書いた文字列をそのまま `sh` で走らせる（正本の `CLAUDE.md` は利用者が書くもので、Formal Checker も同じ文字列を走らせる）。
 - **子孫のプロセスが自分で別のプロセスグループに移ったとき**——時間切れで止めるのはプロセスグループまで。
@@ -179,6 +181,12 @@ BROKEN_MODEL = ("Broken", "---- MODULE Broken ----\nVARIABLE x\nInit == x = FALS
 MODEL_CFG = "INIT Init\nNEXT Next\nINVARIANT Inv\n"
 GOOD_MARK = "No error has been found"
 BROKEN_MARK = "is violated"
+# 時相の性質の違反の印（#1892）——TLC 2.19（v1.7.4）は性質の数に依らず `Temporal properties were violated.`、
+# 正式版の v1.8.0（2026.12.06）は 1 つなら `Temporal property <名前> was violated.`、2 つ以上なら `Temporal properties <名前> and <名前> were violated.`。
+# 読む側（`check-formal-rerun.py`・`formal-statechart.py`・`tlc-cache.py`）はここを読む——写さない
+TEMPORAL_MARKS = ("were violated", "was violated")
+# 時相の性質を検査する回に TLC が出す行（v1.7.4・v1.8.0 とも。性質の無い回には出ない）。`check-formal-rerun.py` が刈った検査を見分けるのに使う
+LIVENESS_MARK = "Implied-temporal checking--satisfiability problem has"
 
 # ワーカーの数（#1602。docstring の「ワーカーの数と指紋」）——判定だけが要る検査は複数、反例の経路・状態グラフが要る検査は 1 で指紋も固定
 WORKERS_OPTION = "-workers"

@@ -11,7 +11,8 @@
 
 1. **入力を変えずに 2 回目を走らせると、偽の TLC を起こさずに同じ終了コード・出力・状態グラフが返り、`キャッシュから（指紋` が出る**（`tlc-cache.py` の CLI・`check-formal-rerun.py --cache`・`formal-statechart.py --cache`）。
 2. **`.tla`・`.cfg`・TLC のファイル（偽の TLC のバイト）・オプションのどれか 1 つを変えると当たらない**——変異ごとに、変えた後の 2 回目は当たる（陽性対照）。
-3. `-dumpTrace` の回・時間切れの回は記録しない。`-dump` の書く先が作業ディレクトリの外・TLC のファイルを決められない呼び方は使わない。壊れた記録・コマンドの食い違う記録は使わない。
+3. **判定を出して走りきった回だけを記録する**——判定の印は `check-formal-rerun.py` と同じ（正式版の v1.8.0 の `Temporal property <名前> was violated.` も。#1892）。
+   `-dumpTrace` の回・時間切れの回は記録しない。`-dump` の書く先が作業ディレクトリの外・TLC のファイルを決められない呼び方は使わない。壊れた記録・コマンドの食い違う記録は使わない。
 4. **`--cache` を付けなければ前と同じ**——毎回起こし、置き場所に何も書かない。
 
 **変異テストを含む。** `tlc-cache.py` を 1 箇所ずつ壊し、名指しした検査が落ちることを確かめる（壊す箇所が本体にちょうど 1 回現れることを先に確かめる）。
@@ -63,6 +64,10 @@ if "-dump" in args:
     open(name, "w", encoding="utf-8").write("digraph {{ 1 -> 2 }} // " + str(len(text)) + "\\n")
     open(args[-1][:-4] + ".dump_liveness.dot", "w", encoding="utf-8").write("liveness\\n")
 print("TLC2 Version 2.19 of 08 August 2024 (偽物)")
+if "FAKE:TEMPORAL1" in text:  # 正式版の v1.8.0 の性質 1 つの違反の行（#1892 で本物の TLC から取った。v1.8.0 も違反の回に `Finished in` を出す）
+    print("Error: Temporal property P was violated.")
+    print("3 states generated, 2 distinct states found, 0 states left on queue.")
+    print("Finished in 00s at (2026-12-09 14:48:52)"); sys.exit(13)
 if "FAKE:VIOLATE" in text:
     print("Error: Invariant Inv is violated.")
     print("5 states generated, 4 distinct states found, 1 states left on queue.")
@@ -148,6 +153,14 @@ def cli_problems(base: Path, scripts: Path) -> None:
     rc1, out1 = w.cli()
     rc2, out2 = w.cli()
     check("反例の回の 2 回目も起こさず、終了コードと出力が同じ", w.calls() == 1 and rc1 == rc2 == 12 and body(out1) == body(out2) and HIT in out2,
+          f"{w.calls()} {rc1} {rc2}")
+
+    # v1.8.0 の時相の性質 1 つの違反（`was violated`。#1892）も判定を出した回として記録する
+    w = World(base / "temporal1", scripts)
+    (w.work / "Order.tla").write_text("---- MODULE Order ----\n\\* FAKE:TEMPORAL1\n====\n", encoding="utf-8")
+    rc1, out1 = w.cli()
+    rc2, out2 = w.cli()
+    check("時相の性質 1 つの違反（v1.8.0）の回も記録する", w.calls() == 1 and rc1 == rc2 == 13 and body(out1) == body(out2) and HIT in out2,
           f"{w.calls()} {rc1} {rc2}")
 
     # 2. 入力を 1 つずつ変えると当たらない（変えた後の 2 回目は当たる——陽性対照）
@@ -398,6 +411,7 @@ MUTANTS = [
     ("状態グラフを記録しない", "        written = written_file(workdir, target)  #", "        written = {}  #", "2 回目は TLC を起こさない"),
     ("拡張子を足さない", 'return name if not name or name.endswith(".dot") else name + ".dot"', "return name", "拡張子の無い dot の書く先は"),
     ("dot でない -dump を使う", "    if target is NOT_DOT:\n", "    if False:\n", "dot でない -dump は使わない"),
+    ("時相の性質の印を TLC 2.19 の形だけにする", "*tlc.TEMPORAL_MARKS", '"were violated"', "時相の性質 1 つの違反（v1.8.0）の回も記録する"),
     ("走りきった印を見ない", "    return FINISHED_MARK in out and any(", "    return any(", "違反を出した後に落ちた回は記録しない"),
     ("2 語目以降を PATH で引かない", '            if "/" not in text and not (workdir / text).is_file():', '            if i == 0 and "/" not in text and not (workdir / text).is_file():', "起動の語の後ろのコマンドを上げると当たらない"),
     ("jar の無い java を使う", '    if any(p.name == "java" for p in found)', "    if False and any(p.name == \"java\" for p in found)", "jar の無い java の呼び方では使わない"),
