@@ -14,6 +14,7 @@
 - `plugins/spec-loop/agents/domain-checker.md` — 観点「連携の契約との食い違い」と、見た照合先の鮮度の報告
 - `plugins/spec-loop/references/tree.md` — 節「連携の契約（#1891）」（`連携の照合先:` の行・`契約の正:`・食い違ったときの扱い）
 - `plugins/spec-loop/references/hearing.md` — 型に「他のシステムとの連携」を足し、落とし先
+- `plugins/spec-loop/references/spec-exit.md` — 「内部の表の行を確かめる」の #1875 の例外の写しだけ（2 パス目の R1 で広げた。2026-12-09。抜ける条件 1〜5 は変えない）
 - `plugins/spec-loop/references/spec-scope.md` — 「決める順」の 5 から契約の正の節を指す 1 文（要るなら）
 - `plugins/spec-loop/skills/*/SKILL.md` — 版の 2 行
 - `plugins/spec-loop/.claude-plugin/plugin.json` — 版
