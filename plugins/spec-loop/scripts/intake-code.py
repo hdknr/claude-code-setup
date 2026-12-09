@@ -43,10 +43,11 @@ usage:
 - スキルが書いた食い違いは、`canon` が重ね合わせた全体のファイルで、`canon_quote` がその中に在るときだけ出す（無ければ違反）
 - 基盤要件の `ホスティング環境`・`DBMS` の行で `決定` の値から種類を読めれば、コードの目印が別の種類を示すたびに食い違いを 1 件出す。
   `言語` は拡張子で数え、決定の言語のファイルより多いほかの言語ごとに 1 件出す（同じ数以下のほかの言語——設定や補助の数本——は出さない）
-- `形式検査の対象` の候補は `aspect`・`harm`・`tests` と `code` の各項の `function` が要り、`aspect` が 3 つの種類のどれでもなければ、ほかの種類の候補がその鍵を書けば違反（1）
-- `形式検査の対象` の候補の `path::function` は `実装の対応` の 1 項に書ける形（`formal-baseline.py` の `parse_mapping` が読める形）でなければ違反（1）。質問の文に `` `<パス>::<関数>`:<行> `` と対象の種類・壊れたときの害・既存のテストを足す
+- `形式検査の対象` の候補は `aspect`・`harm`・`tests` と `code` の各項の `function` が要る（欠ければ違反（1））。`aspect` が 3 つの種類のどれでもなくても違反（1）。ほかの種類の候補がそれらの鍵を書いても違反（1）
+- `形式検査の対象` の候補の `path::function` は `実装の対応` の 1 項に書ける形（`formal-baseline.py` の `parse_mapping` が読める形で、パスに `:` を含まない）でなければ違反（1）。質問の文に `` `<パス>::<関数>`:<行> `` と対象の種類・壊れたときの害・既存のテストを足す
 - `形式検査の対象` の候補は、コミットの無い取り込む元（`dir:`）のスナップショットからは違反（1）——`対応を確かめたコミット` に書く SHA が無い。質問・振る舞い・害・テストの欄のバッククォートも違反（1）——該当箇所の印と読み違える
-- `targets` は `反映済み` の行だけを「組んでよい」とし、`確認中`・`暫定反映` などの行は「組まない」と出す（性質を推測で決めない）。出所のコミットと該当箇所が読めない行は「形が崩れている」と名指しして 1
+- `targets` は `反映済み` の行だけを「組んでよい」とし、`確認中`・`暫定反映` などの行は「組まない」と出す（性質を推測で決めない）。出所のコミット・該当箇所・対象の種類が読めない行は「形が崩れている」と名指しして 1
+- `targets` は対象の種類と検査器を出し、`実装の対応` に書ける関数と `対応を確かめたコミット` を案内するのは TLC の対象（`並行・リトライ・取り消し`）だけ——Alloy・総当たりの対象には書かないと出す。写すコマンドの引数はシェルの引用で囲む
 
 終了コード:
 
@@ -81,6 +82,7 @@ import io
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -112,6 +114,9 @@ CANDIDATE_OPTIONAL = {"cost"}
 FORMAL_KIND = "形式検査の対象"
 FORMAL_KEYS = {"aspect", "harm", "tests"}
 FORMAL_ASPECTS = ("並行・リトライ・取り消し", "認可の判定", "決定表に当たる分岐")
+# 対象の種類ごとの検査器——`実装の対応`・`対応を確かめたコミット` を書くのは TLC の対象だけ（tree.md の「権限・ロールは実装と照らさない」）
+FORMAL_CHECKER = {"並行・リトライ・取り消し": "TLC", "認可の判定": "Alloy", "決定表に当たる分岐": "総当たり"}
+FORMAL_ASPECT = re.compile(r"。対象の種類: ([^。]+)。壊れたときの害: ")
 FORMAL_CODE_KEYS = {"path", "line", "function"}
 # 形式検査の対象の行の質問の文の中の該当箇所 `<パス>::<関数>`:<行>（targets が読む——書くのは build_row）
 FORMAL_PLACE = re.compile(r"`([^`]+)::([^`]+)`:([0-9]+)")
@@ -379,8 +384,9 @@ def locate(snap: Path, code, where: str, problems: list[str], formal: bool = Fal
         if formal:
             function = loc["function"]
             # `実装の対応` の 1 項に書ける形か（ファイルは正規の相対パス・関数に空白とバッククォートを含めない）——formal-baseline.py の読み方で確かめる
-            if not isinstance(function, str) or fb.parse_mapping(f"`A` → `{rel}::{function}`") is None:
-                problems.append(f"{at}: `path::function` が `実装の対応` に書けない形（正規の相対パス・空白とバッククォートを含まない関数）: {rel}::{function!r}")
+            # パスの `:` は parse_mapping が通しても（`a::b.py`）、`実装の対応` を読むときにファイルと関数の境を誤る
+            if not isinstance(function, str) or ":" in rel or fb.parse_mapping(f"`A` → `{rel}::{function}`") is None:
+                problems.append(f"{at}: `path::function` が `実装の対応` に書けない形（`:` を含まない正規の相対パス・空白とバッククォートを含まない関数）: {rel}::{function!r}")
                 continue
             places.append(f"`{rel}::{function}`:{line}")
             continue
@@ -699,8 +705,11 @@ def targets(root: Path) -> tuple[int, list[str]]:
         commit = LABEL_COMMIT.search(m["label"])
         places = FORMAL_PLACE.findall(row.get("質問") or "")
         wrong = [f"`{path}::{function}`" for path, function, _ in places if fb.parse_mapping(f"`A` → `{path}::{function}`") is None]
-        if not commit or not places or wrong:
-            why = "出所にコミットが無い" if not commit else "質問の文に該当箇所（`<パス>::<関数>`:<行>）が無い" if not places else f"`実装の対応` に書けない該当箇所: {'、'.join(wrong)}"
+        aspect = FORMAL_ASPECT.search(row.get("質問") or "")
+        checker = FORMAL_CHECKER.get(aspect.group(1)) if aspect else None
+        if not commit or not places or wrong or not checker:
+            why = ("出所にコミットが無い" if not commit else "質問の文に該当箇所（`<パス>::<関数>`:<行>）が無い" if not places
+                   else f"`実装の対応` に書けない該当箇所: {'、'.join(wrong)}" if wrong else "質問の文の対象の種類が読めない")
             broken.append(f"{number}: 形式検査の対象の行の形が崩れている（{why}）——intake-code.py rows が書いた形に戻す")
             continue
         short = commit["commit"]
@@ -712,10 +721,16 @@ def targets(root: Path) -> tuple[int, list[str]]:
             report.append(f"{number}: 組んでよい（{state}。回答: {row.get('回答') or ''}。反映先: {row.get('反映先') or ''}）")
         else:
             report.append(f"{number}: 組まない（{state or '状態が空'}——性質が利用者の回答で決まっていない。{READY} になってから組む）")
-        report.append(f"  出所: {m['label']}——対応を確かめたコミットに書く: {sha}"
-                      + ("" if sha != short else "（手元で引けない短い SHA——写す前に取り込む元を取る）"))
-        report.append(f"  実装の対応に書ける関数: {functions}")
-        report.append(f"  写す: python3 {Path(__file__).resolve()} snapshot {root} branch:{sha} <正本の外か build/intake/ の下の空のディレクトリ>")
+        report.append(f"  対象の種類: {aspect.group(1)}（検査器: {checker}）")
+        unresolved = "" if sha != short else "（手元で引けない短い SHA——写す前に取り込む元を取る）"
+        if checker == "TLC":
+            report.append(f"  出所: {m['label']}——対応を確かめたコミットに書く: {sha}{unresolved}")
+            report.append(f"  実装の対応に書ける関数: {functions}")
+        else:
+            report.append(f"  出所: {m['label']}——写すコミット: {sha}{unresolved}")
+            report.append(f"  該当箇所: {functions}——{checker} の対象なので、記録に `実装の対応`・`対応を確かめたコミット` を書かない")
+        report.append("  写す: " + shlex.join(["python3", str(Path(__file__).resolve()), "snapshot", str(root), f"branch:{sha}"])
+                      + " <正本の外か build/intake/ の下の空のディレクトリ>")
     if not report and not broken:
         report.append("形式検査の対象の取り込みの行は無い")
     else:

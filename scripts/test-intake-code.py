@@ -29,7 +29,8 @@
 - 基盤要件のホスティング環境・DBMS・言語は、決定と違う種類の目印があれば食い違い（3）、同じ種類だけなら 0 件（0）。言語は決定の言語のファイルより多いほかの言語を出す（同じ数なら出さない）。読み飛ばすディレクトリ（`node_modules`）は照らさない
 - `形式検査の対象`（#1900）の行は、質問の文に `` `<パス>::<関数>`:<行> `` と対象の種類・壊れたときの害・既存のテストが付き、起票元が `要求確定（取り込み・形式検査の対象。<出所>）` で、本物の `check-qa-csv.py` を通る
 - `形式検査の対象` の候補は、`aspect`・`harm`・`tests`・`code` の `function` の欠け・`harm`・`tests` の空と改行・種類の外の `aspect`・`実装の対応` に書けない `path::function`・コミットの無い取り込む元（`dir:`）・欄のバッククォートで 1 で何も書かず、ほかの種類の候補がその鍵を書いても 1
-- `targets` は `反映済み` の行だけを「組んでよい」とし（`確認中`・`暫定反映` は「組まない」）、手元で引ける出所のコミットを全桁で、`実装の対応` に書ける `<パス>::<関数>` を出し、形の崩れた行は 1。形式検査の対象の行が無ければ 0
+- `targets` は `反映済み` の行だけを「組んでよい」とし（`確認中`・`暫定反映` は「組まない」）、手元で引ける出所のコミットを全桁で、`実装の対応` に書ける `<パス>::<関数>` を出し、形の崩れた行（対象の種類が読めない行も）は 1。形式検査の対象の行が無ければ 0
+- `targets` は対象の種類と検査器を出し、2 行（`実装の対応`・`対応を確かめたコミット`）を案内するのは TLC の対象だけ。写すコマンドは空白のあるパスでもそのまま走る。パスに `:` を含む該当箇所は `rows` が 1
 - 通しの試料（#1900）: 取り込み → 回答を反映 → `targets` の値で書いた記録が本物の `formal-baseline.py check` を通り、本物の dev-loop の `formal-sync.py drift` がそのモデルを `ずれなし`（0）に、対応の外のファイルを変えても `ずれなし`、対応のファイルを変えたコミットの後は `ずれの候補`（3）に出す
 
 **変異テストを含む。** 写した本体を 1 箇所ずつ壊し、**名指しした試料が期待どおりでなくなること**を確かめる。
@@ -43,6 +44,7 @@ import io
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -684,6 +686,18 @@ def case_rows_formal_bad_function(e, fx):
     return None
 
 
+def case_rows_formal_colon_path(e, fx):
+    # パスに `::` を含むファイルは parse_mapping が通しても、`実装の対応` を読むときに境を誤る（2 パス目の Verifier R2-1）
+    snap = snap_of(e, fx)
+    write(snap / "app" / "a::b.py", "def f():\n    return 1\n")
+    code, out, before, after, *_ = rows_case(e, fx, formal(code=[{"path": "app/a::b.py", "line": 1, "function": "f"}]), snap=snap)
+    if code != 1 or before != after or "`実装の対応` に書けない形" not in out:
+        return f"exit={code}: {out}"
+    # 陽性対照: 関数の `::` は書ける
+    code, out, *_ = rows_case(e, fx, formal(code=[{"path": "app/main.py", "line": 4, "function": "Mod::discount"}]))
+    return None if code == 3 else f"関数の `::`: exit={code}: {out}"
+
+
 def case_rows_formal_dir(e, fx):
     snap = snap_of(e, fx, f"dir:{fx['proto']}")
     code, out, before, after, *_ = rows_case(e, fx, formal(), snap=snap)
@@ -715,11 +729,12 @@ def case_rows_formal_keys_on_other(e, fx):
     return None if code == 1 and before == after and "知らない鍵: harm" in out else f"exit={code}: {out}"
 
 
-def formal_canon(e, fx, states: dict[str, str], edits: dict[int, dict[str, str]] | None = None) -> tuple[Path, list[dict[str, str]]]:
-    """形式検査の対象の行を 3 つ足した正本を作り、行ごとに状態を差し替える（キーは足した順の番号 0・1・2）。`edits` は足した順の番号ごとに列を書き換える。"""
-    canon = canon_copy(e, fx)
+def formal_canon(e, fx, states: dict[str, str], edits: dict[int, dict[str, str]] | None = None,
+                 aspects: dict[int, str] | None = None, canon: Path | None = None) -> tuple[Path, list[dict[str, str]]]:
+    """形式検査の対象の行を 3 つ足した正本を作り、行ごとに状態を差し替える（キーは足した順の番号 0・1・2）。`edits` は足した順の番号ごとに列を書き換え、`aspects` は候補の対象の種類を変える。"""
+    canon = canon or canon_copy(e, fx)
     snap = snap_of(e, fx)
-    data = {"candidates": [dict(FORMAL, question=f"{FORMAL['question']}{i}") for i in range(3)], "findings": []}
+    data = {"candidates": [dict(FORMAL, question=f"{FORMAL['question']}{i}", aspect=(aspects or {}).get(i, FORMAL["aspect"])) for i in range(3)], "findings": []}
     path = e.fresh("c").with_suffix(".json")
     path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     code, out = e.run("rows", str(canon), str(path), str(snap))
@@ -775,6 +790,34 @@ def case_targets_broken(e, fx):
         if needle not in out:
             return f"出力に {needle!r} が無い: {out}"
     return None
+
+
+def case_targets_checker(e, fx):
+    """対象の種類と検査器を出し、TLC の対象にだけ 2 行を案内する。対象の種類が読めない行は崩れた行。写すコマンドは空白のあるパスでもそのまま走る。"""
+    spaced = e.work / f"canon with space-{e.n}"
+    shutil.copytree(fx["canon"], spaced, symlinks=True)
+    canon, added = formal_canon(e, fx, {"0": "反映済み", "2": "反映済み"}, {1: {"質問": FORMAL["question"] + "1（コードではこうなっていた: x。`app/main.py::discount`:4。壊れたときの害: y。既存のテスト: z）"}},
+                                aspects={0: "認可の判定"}, canon=spaced)
+    code, out = e.run("targets", str(canon))
+    no = [r["No"] for r in added]
+    if code != 1:
+        return f"exit={code}（期待 1）: {out}"
+    alloy = out.split(f"{no[0]}: ", 1)[1].split("\nQ-", 1)[0]
+    for needle in ("対象の種類: 認可の判定（検査器: Alloy）", "Alloy の対象なので、記録に `実装の対応`・`対応を確かめたコミット` を書かない"):
+        if needle not in alloy:
+            return f"Alloy の行に {needle!r} が無い: {alloy}"
+    if "対応を確かめたコミットに書く" in alloy or "実装の対応に書ける関数" in alloy:
+        return f"Alloy の対象に 2 行を案内した: {alloy}"
+    if f"{no[1]}: 形式検査の対象の行の形が崩れている（質問の文の対象の種類が読めない）" not in out:
+        return f"対象の種類の読めない行を名指していない: {out}"
+    tlc = out.split(f"{no[2]}: ", 1)[1]
+    if "対象の種類: 並行・リトライ・取り消し（検査器: TLC）" not in tlc or "対応を確かめたコミットに書く: " not in tlc:
+        return f"TLC の行が {tlc}"
+    line = next(l for l in out.splitlines() if l.strip().startswith("写す: "))
+    argv = shlex.split(line.strip()[len("写す: "):].split(" <", 1)[0]) + [str(e.fresh("copied"))]
+    argv[0] = sys.executable
+    proc = subprocess.run(argv, capture_output=True, text=True, env=e.env, cwd=e.work)
+    return None if proc.returncode == 0 else f"写すコマンドが走らない: {argv}: {proc.stdout}{proc.stderr}"
 
 
 def case_targets_none(e, fx):
@@ -859,8 +902,8 @@ CASES = {f.__name__[5:]: f for f in [
     case_snapshot_bad_source, case_rows_good, case_rows_control, case_rows_db, case_rows_language, case_rows_unreadable_value,
     case_rows_answer, case_rows_bad_code, case_rows_bad_finding, case_rows_bad_option, case_rows_duplicate, case_rows_duplicate_in_json, case_rows_dry,
     case_rows_rerun, case_rows_rerun_edited, case_rows_rerun_note_in_behavior, case_rows_rerun_note_then_edited, case_rows_bom_crlf, case_rows_empty_keeps_bytes, case_rows_v2, case_rows_broken_table, case_rows_not_snapshot,
-    case_rows_formal, case_rows_formal_missing, case_rows_formal_bad_function, case_rows_formal_dir, case_rows_formal_backtick, case_rows_formal_empty, case_rows_formal_keys_on_other,
-    case_targets, case_targets_broken, case_targets_none, case_formal_end_to_end,
+    case_rows_formal, case_rows_formal_missing, case_rows_formal_bad_function, case_rows_formal_colon_path, case_rows_formal_dir, case_rows_formal_backtick, case_rows_formal_empty, case_rows_formal_keys_on_other,
+    case_targets, case_targets_broken, case_targets_checker, case_targets_none, case_formal_end_to_end,
 ]}
 
 # (名前, 壊す箇所, 置き換え, 落ちるはずの試料)
@@ -918,19 +961,23 @@ MUTATIONS = [
     ("出所の印が無くても読む", '        raise Stop(f"{snap}: スナップショットでない（{SOURCE_FILE} が読めない——snapshot で作る）") from None', '        label = "?"', "rows_not_snapshot"),
     ("形式検査の対象の種類を見ない", "        if aspect not in FORMAL_ASPECTS:", "        if False:", "rows_formal_missing"),
     ("該当箇所に function を求めない", '    keys = FORMAL_CODE_KEYS if formal else {"path", "line"}', '    keys = {"path", "line"}', "rows_formal_missing"),
-    ("関数の形を見ない", 'if not isinstance(function, str) or fb.parse_mapping(f"`A` → `{rel}::{function}`") is None:', "if False:", "rows_formal_bad_function"),
+    ("関数の形を見ない", 'if not isinstance(function, str) or ":" in rel or fb.parse_mapping(f"`A` → `{rel}::{function}`") is None:', "if False:", "rows_formal_bad_function"),
     ("dir: からも起こす", '        if not meta.get("commit"):', "        if False:", "rows_formal_dir"),
     ("欄のバッククォートを見ない", '            if "`" in value:', "            if False:", "rows_formal_backtick"),
     ("害の欄だけバッククォートを見る", '        for key, value in (("question", question), ("code_behavior", behavior), ("harm", harm), ("tests", tests)):', '        for key, value in (("harm", harm),):', "rows_formal_backtick"),
     ("害を空でも通す", '        harm = text_field(c, "harm", where, problems)', '        harm = str(c["harm"])', "rows_formal_empty"),
     ("テストを空でも通す", '        tests = text_field(c, "tests", where, problems)', '        tests = str(c["tests"])', "rows_formal_empty"),
+    ("パスの : を見ない", '            if not isinstance(function, str) or ":" in rel or fb.parse_mapping', '            if not isinstance(function, str) or fb.parse_mapping', "rows_formal_colon_path"),
+    ("対象の種類が読めなくても組む", "        if not commit or not places or wrong or not checker:", '        checker = checker or "TLC"\n        if not commit or not places or wrong:', "targets_checker"),
+    ("Alloy にも 2 行を案内する", '        if checker == "TLC":', "        if True:", "targets_checker"),
+    ("写すコマンドを引用しない", '        report.append("  写す: " + shlex.join(', '        report.append("  写す: " + " ".join(', "targets_checker"),
     ("書けない該当箇所を見ない", '        wrong = [f"`{path}::{function}`" for path, function, _ in places if fb.parse_mapping(f"`A` → `{path}::{function}`") is None]', "        wrong = []", "targets_broken"),
     ("ほかの種類にも形式検査の鍵を許す", "    extra = FORMAL_KEYS if formal else set()", "    extra = FORMAL_KEYS", "rows_formal_keys_on_other"),
     ("質問に対象の種類と害を足さない", "{'、'.join(places)}{note}）\"", "{'、'.join(places)}）\"", "rows_formal"),
     ("該当箇所に関数を書かない", '            places.append(f"`{rel}::{function}`:{line}")', '            places.append(f"{rel}:{line}")', "rows_formal"),
     ("反映済みでなくても組んでよい", "        if state == READY:", "        if True:", "targets"),
     ("暫定反映も組んでよい", "        if state == READY:", '        if state in (READY, "暫定反映"):', "targets"),
-    ("崩れた行を見ない", "        if not commit or not places or wrong:", "        if False:", "targets_broken"),
+    ("崩れた行を見ない", "        if not commit or not places or wrong or not checker:", "        if False:", "targets_broken"),
     ("出所のコミットを全桁に引かない", '        sha = full.stdout.strip() if full.returncode == 0 and full.stdout.strip() else short', "        sha = short", "targets"),
     ("形式検査の対象でない行も出す", '        if not m:\n            continue\n        number, state', '        if not m:\n            m = {"label": "x（abcdef0）"}\n        number, state', "targets"),
 ]
