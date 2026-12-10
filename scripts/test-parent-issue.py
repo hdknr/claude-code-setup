@@ -32,6 +32,10 @@ from pathlib import Path
 REAL_REPO = Path(__file__).resolve().parent.parent
 SCRIPT = REAL_REPO / "plugins" / "dev-loop" / "skills" / "cruise" / "scripts" / "parent-issue.py"
 LEDGER = REAL_REPO / "plugins" / "dev-loop" / "skills" / "dev-loop" / "scripts" / "ledger.py"
+CRUISE_SKILL = REAL_REPO / "plugins" / "dev-loop" / "skills" / "cruise" / "SKILL.md"
+CRUISE_PAGE = REAL_REPO / "docs" / "plugins" / "dev-loop-cruise.md"
+# 書いていない `周の途中の課題` の既定と、そのとき起きること（#1914）。show・問いの画面・公開ページが同じ文で言う
+FOUND_DEFAULT = "直すべき課題は起票の候補として PR コメントに残るだけで、この cruise では回らない"
 
 failures: list[str] = []
 
@@ -161,6 +165,21 @@ def assert_not_real_repo(root: Path) -> None:
     assert resolved != REAL_REPO, "テストが実リポジトリを対象にしている"
     assert not str(resolved).startswith(str(REAL_REPO) + os.sep), "対象が実リポジトリの内側にある"
     assert resolved.is_relative_to(Path(tempfile.gettempdir()).resolve()), "対象がテンポラリの外"
+
+
+def found_default_missing(skill: str, page: str, unwritten: str) -> list[str]:
+    """`周の途中の課題` の既定（外に出す）とそのとき起きることを、言うべき場所のうち言っていないものを返す（#1914）。"""
+    missing = []
+    section = skill.split("\n## 2. ")[1].split("\n## 3. ")[0] if "\n## 2. " in skill else ""
+    if f"答えが無ければ既定の `外に出す`（{FOUND_DEFAULT}）" not in section:
+        missing.append("SKILL.md §2 の 1 の説明")
+    if f"答えが無ければ（親 Issue に書かなければ）`外に出す`——{FOUND_DEFAULT}" not in section:
+        missing.append("SKILL.md §2 の問いの画面")
+    if f"書かず・答えなければ `外に出す` です——{FOUND_DEFAULT}" not in page:
+        missing.append("公開ページ")
+    if not unwritten.startswith(f"既定: 外に出す——{FOUND_DEFAULT}。"):
+        missing.append("show の説明")
+    return missing
 
 
 def check(name: str, cond: bool) -> None:
@@ -486,6 +505,8 @@ MUTATIONS = {
         ("sorted(lines.items())]", "[]]")],
     "周の途中の課題の書いていない説明を他の項目と同じにする": [
         ("UNWRITTEN.get(key, UNWRITTEN[None])", "UNWRITTEN[None]")],
+    "周の途中の課題の書いていない説明に既定と回らないことを書かない（#1914）": [
+        ('"既定: 外に出す——直すべき課題は起票の候補として PR コメントに残るだけで、この cruise では回らない。起動時に', '"起動時に')],
     "マージ前の判断の書いていない説明を他の項目と同じにする（#829）": [
         ('    "マージ前の判断": "--absent の新規の起動で', '    "マージ前の判断（無効）": "--absent の新規の起動で')],
     "確かめた線を台帳に残さない": [
@@ -572,7 +593,8 @@ def main() -> int:
               o["線の show"][:2] == (0, ["直す線 = 既定", "仕様の穴 = 推奨で決めて起票",
                                          "実機確認: 書いていない（台帳に残さない。各周の読み方は absent-lines.md の「cruise で確かめた線」）",
                                          "マージ: 書いていない（台帳に残さない。各周の読み方は absent-lines.md の「cruise で確かめた線」）",
-                                         "周の途中の課題: 書いていない（起動時に 1 度だけ訊く。答えが無ければ外に出す。"
+                                         "周の途中の課題: 書いていない（既定: 外に出す——直すべき課題は起票の候補として PR コメントに残るだけで、"
+                                         "この cruise では回らない。起動時に 1 度だけ訊く。答えが無ければ外に出す。"
                                          ".claude/dev-loop.md の行は効かない。意味は found-lines.md）",
                                          "マージ前の判断: 書いていない（--absent の新規の起動でマージの線が効けば、起動時に 1 度だけ訊く。"
                                          "答えが無ければ台帳に残さず、止まる。.claude/dev-loop.md の行は効かない。"
@@ -593,6 +615,26 @@ def main() -> int:
         none, alldone = o["空の言い分け"]
         check("チェックリストが無いことと、全部済んだことを別の言葉で言う",
               "1 本も無い" in none and "/dev-loop:dev-loop" in none and "すべて [x]" in alldone)
+
+        print("\n周の途中の課題の既定を起動時に見せる（#1914）")
+        skill_text = CRUISE_SKILL.read_text(encoding="utf-8")
+        page_text = CRUISE_PAGE.read_text(encoding="utf-8")
+        unwritten = mod.UNWRITTEN["周の途中の課題"]
+        check("SKILL.md §2（1 の説明と問いの画面）・公開ページ・show の説明が、同じ文で既定と回らないことを言う",
+              found_default_missing(skill_text, page_text, unwritten) == [])
+        # 陽性対照: どれか 1 つから文を外すと、その場所を名指しする
+        check("陽性対照: 問いの画面から文を外すと名指しする",
+              found_default_missing(skill_text.replace(f"`外に出す`——{FOUND_DEFAULT}", "`外に出す`"), page_text, unwritten)
+              == ["SKILL.md §2 の問いの画面"])
+        check("陽性対照: 1 の説明から文を外すと名指しする",
+              found_default_missing(skill_text.replace(f"既定の `外に出す`（{FOUND_DEFAULT}）", "既定の `外に出す`"), page_text, unwritten)
+              == ["SKILL.md §2 の 1 の説明"])
+        check("陽性対照: 公開ページから文を外すと名指しする",
+              found_default_missing(skill_text, page_text.replace(FOUND_DEFAULT, "回らない"), unwritten) == ["公開ページ"])
+        check("陽性対照: show の説明から文を外すと名指しする",
+              found_default_missing(skill_text, page_text, unwritten.replace(FOUND_DEFAULT, "")) == ["show の説明"])
+        check("既定は外に出すのまま（ledger.py の LINES の最初の値）",
+              mod.lines_table(LEDGER)["周の途中の課題"][0] == "外に出す")
 
         print("\nspec-loop から来た子 Issue（C14・#470）")
         tag_no = "#12, #13——仕様の穴 の線は効かない（値が 推奨で決めて起票（spec-loop の Issue を含む） でなければ、穴に当たれば止まる）"
