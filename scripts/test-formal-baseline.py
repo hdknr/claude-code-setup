@@ -597,6 +597,33 @@ def oo_problems(scripts: Path, cwd: Path, env: dict[str, str]) -> list[str]:
     return problems
 
 
+# 上限を写さず check-formal-rerun.py の TIMEOUT から読むこと（#1903）——写しの TIMEOUT を 1000 に書き換え、半分の 500 秒の境の両側を当てる
+TIMEOUT_CASES = [
+    ("上限を変えるとちょうど半分は通る", "`order.tla` 12,480 状態・500 秒、`broken.tla` 310 状態・3 秒", 0, "形どおり"),
+    ("上限を変えると半分を超えて止まる", "`order.tla` 12,480 状態・501 秒、`broken.tla` 310 状態・3 秒", 1, "「order.tla」が 501 秒で、走らせ直しの既定の上限（check-formal-rerun.py の --timeout の既定 1000 秒）の半分 500 秒を超える"),
+]
+TIMEOUT_MUTATIONS = [
+    ("上限の値を写す", "    limit = rerun.TIMEOUT / 2\n", "    limit = 300\n"),
+]
+
+
+def timeout_problems(scripts: Path, work: Path, env: dict[str, str]) -> list[str]:
+    """写しの check-formal-rerun.py の TIMEOUT を 1000 にして、上限がそれに付いて動くかを見る。"""
+    rerun = scripts / "check-formal-rerun.py"
+    text = rerun.read_text(encoding="utf-8")
+    if text.count("TIMEOUT = 600\n") != 1:
+        return ["check-formal-rerun.py に `TIMEOUT = 600` の行が 1 つ無い（書き換えられない）"]
+    rerun.write_text(text.replace("TIMEOUT = 600\n", "TIMEOUT = 1000\n"), encoding="utf-8")
+    problems = []
+    for index, (name, value, code, text_) in enumerate(TIMEOUT_CASES):
+        args = build_check(work / f"to{index}", GOOD_DIR, weight(value))
+        proc = subprocess.run([sys.executable, "-I", str(scripts / TARGET), *args], capture_output=True, text=True, cwd=work, env=env)
+        out = proc.stdout + proc.stderr
+        if proc.returncode != code or text_ not in out:
+            problems.append(f"{name}: 期待 {code}・{text_!r} / 実際 {proc.returncode}・{out[-300:]!r}")
+    return problems
+
+
 def copy_scripts(dest: Path) -> Path:
     assert_in_tmp(dest)
     shutil.copytree(SCRIPTS, dest, ignore=shutil.ignore_patterns("__pycache__"))
@@ -648,6 +675,21 @@ def main() -> int:
         for problem in oo_problems(scripts, work, env):
             check("想定外の例外・-OO", False, problem)
 
+        # 上限を TIMEOUT から読む（#1903）
+        twork = base / "timeout-work"
+        twork.mkdir()
+        for problem in timeout_problems(copy_scripts(base / "timeout"), twork, env):
+            check("上限は check-formal-rerun.py の TIMEOUT に付いて動く", False, problem)
+        for index, (name, before, after) in enumerate(TIMEOUT_MUTATIONS):
+            if source.count(before) != 1:
+                check(f"変異が届いていない: {name}", False, f"壊す箇所が {source.count(before)} 回現れる")
+                continue
+            mutated = copy_scripts(base / f"tm{index}")
+            (mutated / TARGET).write_text(source.replace(before, after), encoding="utf-8")
+            mwork = base / f"tmw{index}"
+            mwork.mkdir()
+            check(f"変異が殺されない: {name}", bool(timeout_problems(mutated, mwork, env)))
+
         # 変異
         rows = guard_rows(source)
         check("変異の数が「守ること」の行の数以上", len(MUTATIONS) >= rows, f"変異 {len(MUTATIONS)} < 行 {rows}")
@@ -678,7 +720,7 @@ def main() -> int:
             print(f"NG: {failure}", file=sys.stderr)
         print(f"失敗 {len(failures)} 件", file=sys.stderr)
         return 1
-    print(f"OK: 試料 {len(all_cases())} 件・変異 {len(MUTATIONS) + len(OO_MUTATIONS) + len(REFERENCE_MUTATIONS)} 件")
+    print(f"OK: 試料 {len(all_cases()) + len(TIMEOUT_CASES)} 件・変異 {len(MUTATIONS) + len(OO_MUTATIONS) + len(REFERENCE_MUTATIONS) + len(TIMEOUT_MUTATIONS)} 件")
     return 0
 
 
