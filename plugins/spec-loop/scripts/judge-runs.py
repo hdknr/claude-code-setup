@@ -30,10 +30,11 @@ usage:
 | 本番と影は書き手と違うティアで、対の実行ごとに入れ替わる | `plan` |
 | トークンは `message.id` ごとに 1 度だけ（出力の最も大きい行を）数え、`<synthetic>` を除く | `usage` |
 | 判定役の記録の表の `回` は記録の表の実行の行を指し、日付が同じ | `check` |
-| 影の行は同じ回・同じ判定役の本番の行と組で、印もモデルも違う | `check` |
+| 影の行は同じ回・同じ判定役の本番の行と組で、印もモデルも違う。印のある本番の行には影の行がある | `check` |
 | 対の実行の表の回は影の行のある回で、出した報告の印はその回の印だけ | `check` |
 | 検査に通らない表があれば数えない（2） | `summary` |
 | 指摘の文面を出さない | `summary` |
+| 対の実行の表のトークンは採点した回の印のある行だけを足し、指摘が 0 件のモデルも出す | `summary` |
 | 本番の振り分けの commit（HEAD の記録の表にその回の実行の行・`spec-review/` に commit していない変更が無い。BOM の付いた表も読む）より前は写さない | `blind` |
 | 写した報告からモデル名の語と、記録の表のその回のモデル名（4 文字以上）を伏せる | `blind` |
 | 書き出す先に既にファイルがあれば写さない | `blind` |
@@ -44,7 +45,7 @@ usage:
 - 子の jsonl の置き場所と形がハーネスの版で変わらないこと（手元の記録で見た形。変われば `usage` が 2 で止まる）。
 - 文体や言い回しからモデルを推せること（伏せるのはモデル名の語だけ）。
 - `blind` が見る commit は `spec-review/` の表だけで、仕様（`docs/`）の直しが commit されたかは見ない。
-- 同じモデルの書き方の揺れ（取れなかったときの `fable` と、取れたときの `claude-…`）を 1 つにまとめること——`summary` は書いたとおりの名前で分ける。
+- 同じモデルの書き方の揺れ（取れなかったときの `fable` と、取れたときの `claude-…`）を 1 つにまとめること——`summary` は書いたとおりの名前で分け、`check` の本番と影が同じモデルかの判定も文字列の一致だけで見る。
 - 再実行で報告を返さなかった起動の費用（記録の表は回・レビュー・判定役・役ごとに最後の起動の 1 行だけを持つ）。
 - 親が影の報告のファイルを開かないこと（手順の決まりで、スクリプトは見ない）。
 
@@ -263,6 +264,9 @@ def check_judges(path: Path) -> tuple[list[str], list[dict]]:
             problems.append(f"{where}: 同じ回・レビュー・判定役・役の行が 2 つある")
         keys.add(key)
     for r in rows:
+        if r["役"] == "本番" and r["印"] in LABELS and not any(
+                s["役"] == "影" and (s["回"], s["レビュー"], s["判定役"]) == (r["回"], r["レビュー"], r["判定役"]) for s in rows):
+            problems.append(f"{path.name}: 回 {r['回']} の {r['判定役']} の本番に印があるのに影の行が無い——対の実行をやめた回は印を - にする")
         if r["役"] != "影":
             continue
         mains = [m for m in rows if m["役"] == "本番" and (m["回"], m["レビュー"], m["判定役"]) == (r["回"], r["レビュー"], r["判定役"])]
@@ -384,19 +388,25 @@ def cmd_summary(argv: list[str]) -> int:
         per_t = str(s["トークン"] // (n - s["測れなかった"])) if n - s["測れなかった"] > 0 else "-"
         print(f"| {model} | {judge} | {n} | {s['採用']} | {s['判断が要る']} | {s['結果が割れる']} | {s['退ける']} | {s['トークン']} | {per_a} | {per_t} |")
     pair: dict[str, dict] = {}
+    scored: set[tuple] = set()
+
+    def pslot(model: str) -> dict:
+        return pair.setdefault(model, {"正しい": 0, "そのモデルだけ正しい": 0, "誤り": 0, "確かめられない": 0, "トークン": 0})
+
     for v, rows in tables["paired"].items():
         for r in rows:
+            scored.add((v, r["回"], r["判定役"]))
             label_model = {j["印"]: j["モデル"] for j in tables["judges"][v] if j["回"] == r["回"] and j["判定役"] == r["判定役"] and j["印"] in LABELS}
             labels = r["出した報告"].split("・")
             for label in labels:
-                p = pair.setdefault(label_model[label], {"正しい": 0, "そのモデルだけ正しい": 0, "誤り": 0, "確かめられない": 0, "トークン": 0})
+                p = pslot(label_model[label])
                 p[r["採点"]] += 1
                 if r["採点"] == "正しい" and len(labels) == 1:
                     p["そのモデルだけ正しい"] += 1
     for v, rows in tables["judges"].items():
-        for j in rows:  # 対の実行の回の本番と影（印のある行）は同じ入力なので、費用もここで比べる
-            if j["印"] in LABELS and j["モデル"] in pair:
-                pair[j["モデル"]]["トークン"] += tokens(j["トークン"])
+        for j in rows:  # 採点した対の実行の回の本番と影（印のある行）は同じ入力なので、費用もここで比べる。採点していない回は数えない
+            if j["印"] in LABELS and (v, j["回"], j["判定役"]) in scored:
+                pslot(j["モデル"])["トークン"] += tokens(j["トークン"])
     if pair:
         print()
         print("| モデル（対の実行） | 正しい | そのモデルだけ正しい | 誤り | 確かめられない | トークン |")
