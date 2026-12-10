@@ -266,7 +266,7 @@ def check_judges(path: Path) -> tuple[list[str], list[dict]]:
     for r in rows:
         if r["役"] == "本番" and r["印"] in LABELS and not any(
                 s["役"] == "影" and (s["回"], s["レビュー"], s["判定役"]) == (r["回"], r["レビュー"], r["判定役"]) for s in rows):
-            problems.append(f"{path.name}: 回 {r['回']} の {r['判定役']} の本番に印があるのに影の行が無い——対の実行をやめた回は印を - にする")
+            problems.append(f"{path.name}: 回 {r['回']} の {r['レビュー']} の {r['判定役']} の本番に印があるのに影の行が無い——対の実行をやめた回は印を - にする")
         if r["役"] != "影":
             continue
         mains = [m for m in rows if m["役"] == "本番" and (m["回"], m["レビュー"], m["判定役"]) == (r["回"], r["レビュー"], r["判定役"])]
