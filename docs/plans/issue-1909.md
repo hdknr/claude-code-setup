@@ -57,6 +57,9 @@
 
 - 周の在り処: ブランチ `issue/1909-test-scaffold-nested-unordered`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1909`・起点 `0a672448`・base `origin/main` → `0a672448dd02ad6c71481d8976da0b45dfb7ea2f`
 - 割り目（手順 4）: 割らない（cruise の周）
+- 1 パス目の指摘対応の起点: `ed435709d058d39c402aaf19c14c264786d83e74`（1 パス目の 2 つの関門に渡した時点の HEAD）
+- Verifier 1 パス目（`dev-loop:dev-loop-verifier`・sonnet）: 報告のファイル `/private/tmp/claude-503/s/398768019350/scratchpad/gate-1909-verifier-1-20261210T021909Z.md`
+- `/code-review` 1 パス目: 報告のファイル `/private/tmp/claude-503/s/398768019350/scratchpad/gate-1909-code-review-1-20261210T021909Z.md`
 - 交絡を潰した手順（受入基準 3 の実験。どれも `run-serial.py` 越しに `python3 scripts/test-scaffold.py` を 1 回ずつ回した）:
   - **直す前（生き残る）**: base `0a672448` の木を `git archive` で scratchpad に写し、`scaffold.py` の `items = [loose(item, field.get("items")) for item in value]`（1 回だけ現れることを確かめた）を `items = list(value)` に替え、
     その木の `test-scaffold.py`（直す前の試料）を走らせた → `OK: 試料 759 件・変異 600 件`・終了コード 0。変異を殺す試料が無い（Issue の主張どおり）。
@@ -67,13 +70,32 @@
   - **直した後（殺される）**: worktree の木で `test-scaffold.py` → `OK: 試料 761 件・変異 601 件`・終了コード 0（変異は `MUTATIONS` の当て方で殺された——生き残れば「変異が生き残った」で 1 になる）。
   - 観測窓: 各 1 回。`--jobs` は既定（4）。
 
+- 1 パス目の結果: Verifier（sonnet）反証 0 件（受入基準 1〜4 を独立に当て直し、受入基準 3 の 3 つの実験も別の写しで再現）。`/code-review` 指摘 1 件（nit）——採否は「既知の限界・決着済みの論点」の採否の表。
+- 1 パス目の指摘対応: 0 行 → 2 パス目は該当なし（起点 `ed435709d058d39c402aaf19c14c264786d83e74`）・狭いパスも該当なし。
+- 効いた行: R-05（CR1-1。対照の試料を killer に名指す変異が無いことの指摘。Verifier は反証 0 件なので行を挙げない）
+
 ```dev-loop-gates
 周の base: 0a672448dd02ad6c71481d8976da0b45dfb7ea2f
+関門: Verifier 1 ed435709d058d39c402aaf19c14c264786d83e74 反証=0
+関門: /code-review 1 ed435709d058d39c402aaf19c14c264786d83e74 指摘=1
+関門: 2 パス目 該当なし ed435709d058d39c402aaf19c14c264786d83e74
+関門: 狭いパス 該当なし
+受入基準: 1 満たす
+受入基準: 2 満たす
+受入基準: 3 満たす
+受入基準: 4 満たす
+マージの反映: ドキュメントとプラグインの配布
 ```
 
 ## 既知の限界・決着済みの論点
 
 - 本体 `scaffold.py` は変えない（Issue のとおり本体は正しい。この周はテストの穴だけを埋める）。
+
+採否の表（1 パス目）:
+
+| 関門 | 指摘 | 採否 | 理由 | 振り分け |
+| --- | --- | --- | --- | --- |
+| `/code-review` 1（nit） | 対照の試料「順を問う配列の中の配列の並びが違えば止まる」を killer に名指す変異が `MUTATIONS` に無い | 採らない | 対照の試料の役目は「新しい試料が外側まで並べ替えて通っているのではない」ことを示すことで、変異の殺し手として登録しなくても全体のスイートの試料として赤になる（指摘の失敗の筋書きも「検出はされる」）。全部の配列を並べ替える退行は既存の試料が既に殺している（関門が `if True:` で確かめた）。受入基準の範囲（内側の再帰を切る変異）の外 | 記録だけ（後退なし） |
 
 ## 経験の還元（手順 8）
 
