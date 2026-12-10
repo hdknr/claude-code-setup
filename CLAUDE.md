@@ -100,7 +100,7 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
       proposal の判別の実測（git が動く形で回した結果）は `docs/plans/issue-832.md`）
     - `agents/` - 仕様の判定役 3 体（red-team / domain-checker / formal-checker）と見積りの検証役（estimate-checker）。
       **書き込みツールを持たず `model` を書かない**——`check-plugin-versions.py` が全プラグインの `agents/` で見る
-      **定義 1 つは毎回読む本体として 8,000 字まで**（目安の原本は `plugins/spec-loop/README.md`。#1899）——Formal Checker の場面でしか要らない細部は `references/formal-tlc.md`（TLC で検査するとき）・`references/formal-calls.md`（保存したモデル・コードから始めた対象・狭いパス）に分け、定義の「読むもの」で名指す。`scripts/test-agent-prose.py` が当てる
+      **定義 1 つの本体の量に目安がある**（値の原本は `plugins/spec-loop/README.md`。#1899）——Formal Checker の場面でしか要らない細部は `references/formal-tlc.md`（TLC で検査するとき）・`references/formal-calls.md`（保存したモデル・コードから始めた対象・狭いパス）に分け、定義の「読むもの」で名指す。`scripts/test-agent-prose.py` が当てる
     - `references/` - **データの決まりの原本**（**ただし `operations.md` だけは利用者向けの運用の決まりの要約（#1249）で、原本ではない**——決まりの写しを持ち、細部は各原本を正とする）（ツリー・Q&A 表・スケジュールと見積りの表・サインオフのタグ・仕様レビューを抜ける条件・
       **仕様に書く範囲の線と振り分けの区分**（`spec-scope.md`。#329））。
       **スキルの中ではなくプラグイン直下にある**——スキルからは `../../references/…` で指し、

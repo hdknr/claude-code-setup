@@ -14,6 +14,7 @@
 4. **同じ 3 ファイルで、括弧が入れ子にならない**——コードスパン（バッククォート）とコードブロックの外で、`（`・`(` の深さが 2 にならない。
    1 文に条件を重ねた形（括弧の中の括弧）の代わりに見る。1 文に条件が 1 つかは見ない（関門と人のレビューが読む）。
 5. **定義の「読むもの」が、分けた参照を名指す**——`references/formal-tlc.md` の全部と、`references/formal-calls.md` の `##` の節の全部。
+   見るのは「## 読むもの」の節の中だけで、本文のほかの場所（報告の形の表など）にある同じ指し先では通さない。
 
 守らないもの:
 
@@ -114,8 +115,18 @@ def nesting_problems(text: str) -> list[str]:
     return problems
 
 
-def reading_problems(agent: str, calls: str) -> list[str]:
+def reading_section(agent: str) -> str:
+    """定義の「## 読むもの」の節（次の ## の見出しの前まで）。無ければ空。"""
+    m = re.search(r"^## 読むもの\n(.*?)(?=^## |\Z)", agent, re.M | re.S)
+    return m.group(1) if m else ""
+
+
+def reading_problems(agent_text: str, calls: str) -> list[str]:
+    """「読むもの」の節の中だけを見る——本文のほかの場所（報告の形など）にある同じ指し先では通さない。"""
     problems = []
+    agent = reading_section(agent_text)
+    if not agent:
+        problems.append("定義に「## 読むもの」の節が無い")
     if "`references/formal-tlc.md` の全部" not in agent:
         problems.append("読むものが references/formal-tlc.md を名指さない")
     sections = re.findall(r"^## (.+)$", calls, re.M)
@@ -169,6 +180,7 @@ def main() -> int:
         "入れ子の括弧（全角）": ("括弧の入れ子", readme, agents, {**formal, "formal-checker.md": body + "\n- 値（版（設定）など）が変わる。\n"}),
         "入れ子の括弧（半角が中）": ("括弧の入れ子", readme, agents, {**formal, "formal-tlc.md": formal["formal-tlc.md"] + "\n- 値（版 (設定) など）が変わる。\n"}),
         "読むものから節を消す": ("読むもの", readme, agents, {**formal, "formal-checker.md": body.replace("`references/formal-calls.md` の「狭いパスで呼ばれたら」", "狭いパスの決まり")}),
+        "読むものの表から、本文のほかにも指し先がある行を消す": ("読むもの", readme, agents, {**formal, "formal-checker.md": re.sub(r"\n\| コードから始めた対象を渡された \|[^\n]*", "", body, count=1)}),
         "読むものから TLC の参照を消す": ("読むもの", readme, agents, {**formal, "formal-checker.md": body.replace("`references/formal-tlc.md` の全部", "TLC の決まり")}),
         "参照に節を足して名指さない": ("読むもの", readme, agents, {**formal, "formal-calls.md": formal["formal-calls.md"] + "\n## 新しい呼ばれ方\n\n- 足した。\n"}),
     }

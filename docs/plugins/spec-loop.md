@@ -138,7 +138,7 @@ spec-loop は、要求・仕様・見積りを **1 つの git リポジトリ（
 仕様レビューを抜ける**条件 4**（形式検査の対象ごとに、検査器が範囲の中で反例を出さず、空振りでない。対象が無ければ「対象なし」と書く）を判定する役です
 （3 つの判定役の一覧は [プラグイン一覧の「3 つの判定役」](index.md#spec-loop-judges)）。
 対象と選び方の原本は [`spec-exit.md`](https://github.com/hdknr/claude-code-setup/blob/main/plugins/spec-loop/references/spec-exit.md) の「形式検査の対象」、
-Formal Checker の手順（道具の使い方・報告の形）の原本は [`formal-checker.md`](https://github.com/hdknr/claude-code-setup/blob/main/plugins/spec-loop/agents/formal-checker.md) です。
+Formal Checker の手順（道具・報告の形）の原本は [`formal-checker.md`](https://github.com/hdknr/claude-code-setup/blob/main/plugins/spec-loop/agents/formal-checker.md) で、TLC で検査するときの決まりは [`formal-tlc.md`](https://github.com/hdknr/claude-code-setup/blob/main/plugins/spec-loop/references/formal-tlc.md)、呼ばれ方ごとの決まりは [`formal-calls.md`](https://github.com/hdknr/claude-code-setup/blob/main/plugins/spec-loop/references/formal-calls.md) です。
 
 ### 道具 { #formal-tools }
 
