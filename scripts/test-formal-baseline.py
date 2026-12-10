@@ -112,6 +112,12 @@ def readme(drop: tuple[str, ...] = (), **over: str) -> str:
     return "# order-cancel\n\n" + "\n".join(rows) + "\n"
 
 
+def weight(value: str, models: str = "`order.tla`・`order.cfg`", extra: dict[str, str] | None = None) -> dict[str, str | None]:
+    """陽性対照（`broken`）と `検査の重さ` の行を持つ試料のファイル（#1903）。"""
+    text = readme(**{"モデルのファイル": models}) + "| 陽性対照のファイル | `broken.tla`・`broken.cfg` |\n" + f"| 検査の重さ | {value} |\n"
+    return {"README.md": text, **MODEL_FILES, "broken.tla": "x", "broken.cfg": "x", **(extra or {})}
+
+
 # (名前, 対象のディレクトリの根からのパス, {ディレクトリからの相対パス: 中身（None なら order.tla への symlink）}, 期待する終了コード, 出力の文字列)
 GOOD_DIR = "docs/v1/spec/formal/order-cancel"
 CheckCase = tuple[str, str, dict[str, str | None] | None, int, str]
@@ -128,6 +134,21 @@ CHECK_CASES: list[CheckCase] = [
     ("状態遷移図のファイルが無い", GOOD_DIR, {"README.md": readme() + "| 図の対応のファイル | `view.json` |\n| 状態遷移図のファイル | `statechart.md` |\n",
                                        **MODEL_FILES, "view.json": "{}"}, 1, "状態遷移図のファイル「statechart.md」がこのディレクトリの通常のファイルとして無い"),
     ("一覧に無い状態遷移図", GOOD_DIR, {"README.md": readme(), **MODEL_FILES, "statechart.md": "x"}, 1, "statechart.md: モデルのファイルの一覧に無い"),
+    # 検査の重さ（#1903。任意の項目）——上限は check-formal-rerun.py の TIMEOUT（600）の半分の 300 秒
+    ("検査の重さが形どおり", GOOD_DIR, weight("`order.tla` 12,480 状態・41 秒、`broken.tla` 310 状態・3 秒"), 0, "形どおり（モデルのファイル 2 件・陽性対照のファイル 2 件・"),
+    ("検査の重さがちょうど半分", GOOD_DIR, weight("`order.tla` 159,600,000 状態・300 秒、`broken.tla` 310 状態・300.0 秒"), 0, "形どおり"),
+    ("本体が半分を超える", GOOD_DIR, weight("`order.tla` 136,700,000 状態・300.5 秒、`broken.tla` 310 状態・3 秒"), 1,
+     ("検査の重さの「order.tla」が 300.5 秒で、走らせ直しの既定の上限（check-formal-rerun.py の --timeout の既定 600 秒）の半分 300 秒を超える",)),
+    ("陽性対照が半分を超える", GOOD_DIR, weight("`order.tla` 12,480 状態・41 秒、`broken.tla` 310 状態・301 秒"), 1, "検査の重さの「broken.tla」が 301 秒で"),
+    ("検査の重さに本体が無い", GOOD_DIR, weight("`broken.tla` 310 状態・3 秒"), 1, "検査の重さに TLC の「order.tla」が無い"),
+    ("検査の重さに一覧に無い名前", GOOD_DIR, weight("`order.tla` 12,480 状態・41 秒、`broken.tla` 310 状態・3 秒、`other.tla` 5 状態・1 秒"), 1,
+     "検査の重さの「other.tla」は TLC の本体・陽性対照でない"),
+    ("検査の重さに .cfg の無い .tla", GOOD_DIR, weight("`order.tla` 12,480 状態・41 秒、`broken.tla` 310 状態・3 秒、`helper.tla` 5 状態・1 秒",
+                                                  models="`order.tla`・`order.cfg`・`helper.tla`", extra={"helper.tla": "x"}), 1,
+     "検査の重さの「helper.tla」は TLC の本体・陽性対照でない"),
+    ("検査の重さに 2 回", GOOD_DIR, weight("`order.tla` 12,480 状態・41 秒、`broken.tla` 310 状態・3 秒、`order.tla` 12,480 状態・41 秒"), 1,
+     "検査の重さに「order.tla」が 2 回ある"),
+    ("検査の重さの形が違う", GOOD_DIR, weight("`order.tla` 41 秒、`broken.tla` 310 状態・3 秒"), 1, "検査の重さの項が `<名前>.tla` <状態数> 状態・<秒> 秒 の形でない: '`order.tla` 41 秒'"),
     ("陽性対照のファイルが無い", GOOD_DIR, {"README.md": readme() + "| 陽性対照のファイル | `broken.tla`・`broken.cfg` |\n", **MODEL_FILES,
                                          "broken.tla": "x"}, 1, "陽性対照のファイル「broken.cfg」がこのディレクトリの通常のファイルとして無い"),
     ("陽性対照のファイルが空", GOOD_DIR, {"README.md": readme() + "| 陽性対照のファイル |  |\n", **MODEL_FILES}, 1, "項目「陽性対照のファイル」の記録が空"),
@@ -285,7 +306,21 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("定義しない行為を通す", "            if texts and not any(defines(t, action) for t in texts):\n", "            if False:\n", "本体が定義しない行為"),
     ("陽性対照も本体に数える", 'n.endswith(".tla") and n not in controls]', 'n.endswith(".tla")]', "陽性対照だけが定義する行為"),
     ("2 回の行為を通す", "            if action in seen:\n", "            if False:\n", "行為が 2 回"),
-    ("対応の 2 行を必須にする", '"状態遷移図のファイル", "実装の対応", "対応を確かめたコミット")\n# 実装との対応', '"状態遷移図のファイル")\n# 実装との対応', "形どおり"),
+    ("対応の 2 行を必須にする", '"検査の重さ", "実装の対応", "対応を確かめたコミット")\n# 実装との対応', '"検査の重さ")\n# 実装との対応', "形どおり"),
+    # 検査の重さ（#1903）
+    ("検査の重さの行の欠けを落とす", '"状態遷移図のファイル", "検査の重さ", "実装の対応", "対応を確かめたコミット")', '"状態遷移図のファイル", "実装の対応", "対応を確かめたコミット")', "形どおり"),
+    ("検査の重さを見ない", "    problems += check_weight(records)\n", "", "本体が半分を超える"),
+    ("上限を超えても通す", "        elif seconds > limit:\n", "        elif False:\n", "本体が半分を超える"),
+    ("ちょうど半分で落とす", "        elif seconds > limit:\n", "        elif seconds >= limit:\n", "検査の重さがちょうど半分"),
+    ("上限を半分にしない", "    limit = rerun.TIMEOUT / 2\n", "    limit = rerun.TIMEOUT\n", "本体が半分を超える"),
+    ("陽性対照の重さを見ない", '    expected = {f"{n}.tla" for n in bodies + controls}\n', '    expected = {f"{n}.tla" for n in bodies}\n', "陽性対照が半分を超える"),
+    ("重さの書き漏れを通す", "    for name in sorted(expected - seen):\n", "    for name in []:\n", "検査の重さに本体が無い"),
+    ("本体でない名前を通す", "        if name not in expected:\n", "        if False:\n", "検査の重さに一覧に無い名前"),
+    (".cfg の無い .tla も数える", '    expected = {f"{n}.tla" for n in bodies + controls}\n',
+     '    expected = {f"{n}.tla" for n in bodies + controls} | {n for n in FILE.findall(records.get("モデルのファイル", "")) if n.endswith(".tla")}\n',
+     "検査の重さに .cfg の無い .tla"),
+    ("重さの 2 回を通す", "        if name in seen:\n", "        if False:\n", "検査の重さに 2 回"),
+    ("重さの形の違いを通す", "        if not match:\n            problems.append(", "        if not match:\n            0 and problems.append(", "検査の重さの形が違う"),
     ("対応を確かめない", "    problems += check_sync(directory, records)\n", "", "片方だけ未実装"),
     ("引数つきの定義を読まない", r'\s*(\([^)]*\))?\s*==', r'\s*==', "対応とコミット"),
     ("正規でないパスを通す", "        if not m or not normal_path(m.group(2)):\n", "        if not m:\n", "対応のパスが正規でない"),
@@ -562,6 +597,33 @@ def oo_problems(scripts: Path, cwd: Path, env: dict[str, str]) -> list[str]:
     return problems
 
 
+# 上限を写さず check-formal-rerun.py の TIMEOUT から読むこと（#1903）——写しの TIMEOUT を 1000 に書き換え、半分の 500 秒の境の両側を当てる
+TIMEOUT_CASES = [
+    ("上限を変えるとちょうど半分は通る", "`order.tla` 12,480 状態・500 秒、`broken.tla` 310 状態・3 秒", 0, "形どおり"),
+    ("上限を変えると半分を超えて止まる", "`order.tla` 12,480 状態・501 秒、`broken.tla` 310 状態・3 秒", 1, "「order.tla」が 501 秒で、走らせ直しの既定の上限（check-formal-rerun.py の --timeout の既定 1000 秒）の半分 500 秒を超える"),
+]
+TIMEOUT_MUTATIONS = [
+    ("上限の値を写す", "    limit = rerun.TIMEOUT / 2\n", "    limit = 300\n"),
+]
+
+
+def timeout_problems(scripts: Path, work: Path, env: dict[str, str]) -> list[str]:
+    """写しの check-formal-rerun.py の TIMEOUT を 1000 にして、上限がそれに付いて動くかを見る。"""
+    rerun = scripts / "check-formal-rerun.py"
+    text = rerun.read_text(encoding="utf-8")
+    if text.count("TIMEOUT = 600\n") != 1:
+        return ["check-formal-rerun.py に `TIMEOUT = 600` の行が 1 つ無い（書き換えられない）"]
+    rerun.write_text(text.replace("TIMEOUT = 600\n", "TIMEOUT = 1000\n"), encoding="utf-8")
+    problems = []
+    for index, (name, value, code, text_) in enumerate(TIMEOUT_CASES):
+        args = build_check(work / f"to{index}", GOOD_DIR, weight(value))
+        proc = subprocess.run([sys.executable, "-I", str(scripts / TARGET), *args], capture_output=True, text=True, cwd=work, env=env)
+        out = proc.stdout + proc.stderr
+        if proc.returncode != code or text_ not in out:
+            problems.append(f"{name}: 期待 {code}・{text_!r} / 実際 {proc.returncode}・{out[-300:]!r}")
+    return problems
+
+
 def copy_scripts(dest: Path) -> Path:
     assert_in_tmp(dest)
     shutil.copytree(SCRIPTS, dest, ignore=shutil.ignore_patterns("__pycache__"))
@@ -613,6 +675,21 @@ def main() -> int:
         for problem in oo_problems(scripts, work, env):
             check("想定外の例外・-OO", False, problem)
 
+        # 上限を TIMEOUT から読む（#1903）
+        twork = base / "timeout-work"
+        twork.mkdir()
+        for problem in timeout_problems(copy_scripts(base / "timeout"), twork, env):
+            check("上限は check-formal-rerun.py の TIMEOUT に付いて動く", False, problem)
+        for index, (name, before, after) in enumerate(TIMEOUT_MUTATIONS):
+            if source.count(before) != 1:
+                check(f"変異が届いていない: {name}", False, f"壊す箇所が {source.count(before)} 回現れる")
+                continue
+            mutated = copy_scripts(base / f"tm{index}")
+            (mutated / TARGET).write_text(source.replace(before, after), encoding="utf-8")
+            mwork = base / f"tmw{index}"
+            mwork.mkdir()
+            check(f"変異が殺されない: {name}", bool(timeout_problems(mutated, mwork, env)))
+
         # 変異
         rows = guard_rows(source)
         check("変異の数が「守ること」の行の数以上", len(MUTATIONS) >= rows, f"変異 {len(MUTATIONS)} < 行 {rows}")
@@ -643,7 +720,7 @@ def main() -> int:
             print(f"NG: {failure}", file=sys.stderr)
         print(f"失敗 {len(failures)} 件", file=sys.stderr)
         return 1
-    print(f"OK: 試料 {len(all_cases())} 件・変異 {len(MUTATIONS) + len(OO_MUTATIONS) + len(REFERENCE_MUTATIONS)} 件")
+    print(f"OK: 試料 {len(all_cases()) + len(TIMEOUT_CASES)} 件・変異 {len(MUTATIONS) + len(OO_MUTATIONS) + len(REFERENCE_MUTATIONS) + len(TIMEOUT_MUTATIONS)} 件")
     return 0
 
 

@@ -290,7 +290,7 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
       記録の表に `モデルの保存` の行（実行の行ではない）を足す。素のスキルとして張れないのは同上
     - `scripts/formal-baseline.py` - 形式検査のモデルを**書いてよい版を決め**（`target`。作業中の版がリリース済みなら 3）、**残したモデルの形を確かめる**（`check`。記録の項目・値と、
       **一覧に無いファイル（検査器の作業ファイル・出力・前の残り）**を見る。spec-review の「モデルを残す」も呼ぶ）、**写し終えた Formal Checker の `$TMPDIR` のモデルのディレクトリを消す**（`cleanup`。**報告のパスを信じず、一時ディレクトリの実体の下のディレクトリだけを消し、外・symlink・リポジトリや `HOME` を含むものは消さずに名指しする**——#1601）（#1031。版の見つけ方は `merge-versions.py`、凍結は `check-frozen.py` を読み込む——写さない。
-      記録の項目は `references/tree.md` の写しで、テストが突き合わせる。**記録の `実装の対応`・`対応を確かめたコミット`（任意の 2 行。#1178）の形も見る——dev-loop の `formal-sync.py` は `parse_mapping` を読み込む**。守る／守らないは docstring を正とする。テストは `scripts/test-formal-baseline.py`）
+      記録の項目は `references/tree.md` の写しで、テストが突き合わせる。**記録の `実装の対応`・`対応を確かめたコミット`（任意の 2 行。#1178）の形も見る——dev-loop の `formal-sync.py` は `parse_mapping` を読み込む**。**記録の `検査の重さ`（任意。#1903）があれば、TLC の本体と陽性対照の書き漏れと、経過時間が走らせ直しの既定の上限（`check-formal-rerun.py` の `TIMEOUT`。読み込む——写さない）の半分を超える回を名指して止まる**。守る／守らないは docstring を正とする。テストは `scripts/test-formal-baseline.py`）
     - `scripts/check-tlc.py` - **TLC が正本の `CLAUDE.md` に書いた呼び方で使えるか**を、小さいモデル 2 つ（通るもの・わざと違反するもの）を検査させて確かめる（#912。
       **TLC は既定で必須の前提**で、書く行（`TLC の呼び方:`・外す宣言 `業務フローの形式検査: しない`）の原本はここの docstring。**`command -v` では探さない**。
       spec-review の手順 3 が呼び、autopilot は起動時の点検（`autopilot-check.py check` が読み込む）と Formal Checker を起こす段の始め（`--autopilot`。`commit` の段と feasibility では確かめない）で使う。テストは `scripts/test-check-tlc.py`）
@@ -801,7 +801,7 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
     **引数なし・`gui` の形は偽物でも走らせない**（走ったら印を書く偽物で見る）
   - `test-formal-baseline.py` - spec-loop の形式検査のモデルの書く場所と形の確かめ（#1031）と、モデルのディレクトリの片付け（`cleanup`。#1601）の回帰テスト（変異テストを含む）。
     **本体は `plugins/spec-loop/scripts/` にある**。**一時ディレクトリに本物の git リポジトリとタグを作って**当て、**本体の記録の項目が `references/tree.md` の表と一致すること**と、
-    `check-findings-csv.py` が `モデルの保存` の行を実行の行と読まないことも見る
+    `check-findings-csv.py` が `モデルの保存` の行を実行の行と読まないことも見る。**`検査の重さ`（#1903）は、上限のちょうど半分で通り半分を超える本体・陽性対照で止まる境の両側の試料と、書き漏れ・`.cfg` の無い `.tla`・2 回・形の違いで見る。上限を写さないことは、写しの `check-formal-rerun.py` の `TIMEOUT` を書き換えた試料で見る**
   - `test-autopilot-loop.py` - spec-loop の autopilot の外側のループ（#850）の回帰テスト（変異テストを含む。変異は別のプロセスで並列に観測する。
     **CI では `--shard K/N` で変異の観測を複数のジョブに分ける**——#1475。分け方と各シャードで回すものは docstring を正とする。
     **`check-all.py` は既定で `--shard 1/4` だけを回す**——#1556。全部は CI）。
