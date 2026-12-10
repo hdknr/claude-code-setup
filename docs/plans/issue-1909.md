@@ -72,6 +72,7 @@
 
 - 1 パス目の結果: Verifier（sonnet）反証 0 件（受入基準 1〜4 を独立に当て直し、受入基準 3 の 3 つの実験も別の写しで再現）。`/code-review` 指摘 1 件（nit）——採否は「既知の限界・決着済みの論点」の採否の表。
 - 1 パス目の指摘対応: 0 行 → 2 パス目は該当なし（起点 `ed435709d058d39c402aaf19c14c264786d83e74`）・狭いパスも該当なし。
+- PR #1920。PR 側の CI は全部通った（23 pass・deploy は skipping。head `c6c55aed`）。外部レビュー: 該当なし（`.claude/dev-loop.md` に `外部レビュー:` の宣言が無い。`external-reviews.py` が 3）
 - 効いた行: R-05（CR1-1。対照の試料を killer に名指す変異が無いことの指摘。Verifier は反証 0 件なので行を挙げない）
 
 ```dev-loop-gates
