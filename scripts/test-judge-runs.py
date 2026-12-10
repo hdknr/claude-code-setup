@@ -223,8 +223,8 @@ CASES: dict[str, dict] = {
         + m("M-003", 6, "red-team", "仕様レビュー", "6", "2026-11-06") + m("M-004", 2, "red-team", "仕様レビュー", "v1:3", "2026-11-03"),
         ["参照 v1:6 が元の回より後の回でない", "参照 v1:4 が記録の表の実行の行に無い", "参照が v<版>:<回> でない"]),
     "check: 仕様の穴とリリース後の参照の形": missed_case(m("M-001", 2, "red-team", "仕様の穴", "#3", "2026-11-02") + m("M-002", 2, "red-team", "リリース後", "Q-D-001", "2026-11-02")
-                                               + m("M-003", 2, "red-team", "仕様の穴", "D-S-001", "2026-11-02"),
-                                               ["参照が Q&A の番号でない", "参照が #<番号> か URL でない"]),
+                                               + m("M-003", 2, "red-team", "仕様の穴", "D-D-001", "2026-11-02"),
+                                               ["参照が Q&A の番号でない", "参照が #<番号> か URL でない"]) | {"hasnt": ["v1-missed.csv:4:"]},
     "check: 見落としの回が ASCII の数字でない": missed_case(m("M-001", 2, "red-team", "仕様レビュー", "v1:3", "2026-11-03").replace(",2,", ",²,", 1),
                                               ["回 ² が記録の表の実行の行に無い"]),
     "check: 仕様レビューの見つけた日付は参照の回より前でない": missed_case(m("M-001", 1, "red-team", "仕様レビュー", "v1:3", "2026-11-02")
@@ -236,6 +236,9 @@ CASES: dict[str, dict] = {
     "check: 前の版の回を参照した見落とし": dict(
         files={**MISSED_FILES, "spec-review/v2-missed.csv": M_HEAD + m("M-001", 1, "red-team", "仕様レビュー", "v1:3", "2026-11-03")},
         argv=["check", "spec-review"], code=1, has=["v2-missed.csv:2: 参照 v1:3 が元の回より後の回でない"]),
+    "summary: 記録の表の回が ASCII の数字でない行は広げない": dict(
+        files={**MISSED_FILES, "spec-review/v1.csv": runs(10, extra="²,2026-11-03,抜けていない,満たさない,1,1,1,1,-,-\n", skip=(4,))},
+        argv=["summary", "spec-review"], code=0, has=MISSED_EXPECT),
     "check: 見落としの指摘が空": missed_case("M-001,2,red-team,リリース後,#1,2026-11-02,\n", ["指摘が空"]),
     "summary: 見落としを数える（陽性対照: 目印は表に在る）": dict(files=MISSED_FILES, argv=["summary", "spec-review"], code=0, has=MISSED_EXPECT,
                                                     hasnt=[SECRET, "見落とし\n", "M-001", "Q-D-001", "#12", "example.invalid"]),
@@ -322,6 +325,8 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
      "check: 仕様レビューの見つけた日付は参照の回より前でない"),
     ("後の版の参照も回で切る", "        if ref and int(ref.group(1)) == version:\n", "        if ref:\n", "summary: 後の版の回で見つけた見落としは日付で切る"),
     ("前の版の参照を通す", "            elif int(m.group(1)) < version or (", "            elif False or (", "check: 前の版の回を参照した見落とし"),
+    ("記録の表の回を数で見ずに広げる", "        if not is_run(k) or int(k) < start:\n", "        if int(k) < start:\n", "summary: 記録の表の回が ASCII の数字でない行は広げない"),
+    ("仕様の穴の参照に内部の番号を通さない", ' or qa.INTERNAL_NUMBER.fullmatch(r["参照"])', "", "check: 仕様の穴とリリース後の参照の形"),
     ("見落としの指摘の空を見ない", '        if not r["指摘"]:\n', "        if False:\n", "check: 見落としの指摘が空"),
 ]
 
