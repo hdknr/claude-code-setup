@@ -37,6 +37,9 @@ usage:
   `実装の対応` は `未実装` か、`` `<行為>` → `<ファイル>::<関数>` `` を `、` で区切った並び（行為は 2 回書かない。本体のモデル（`モデルのファイル` の `.tla` のうち陽性対照でないもの）が、注釈（`(* … *)`・`\\*`）を除いた本文の行頭から `<行為> ==` で定義していること。
   `.tla` が無い対象（Alloy など）は形だけを見る。本体の `.cfg` が（注釈の外で）名指す名前（`Init`・`Next`・性質）は行為として挙げない。ファイルは正規の相対パス（`./`・`..`・`//`・絶対パスは違反））。`対応を確かめたコミット` は `未実装` か 7〜40 桁の小文字の 16 進で、**`未実装` は 2 行で食い違わない**。
   対応のファイル・関数が在るか、コミットが在るかは見ない（正本と実装のリポジトリが別のことがある——dev-loop の `formal-sync.py` が実装のリポジトリで読む）。
+- **`検査の重さ`（任意。#1903）**: 行があれば、TLC の本体と陽性対照（`check-formal-rerun.py` の `tlc_bodies`——`モデルのファイル`・`陽性対照のファイル` の `.tla` のうち同じ名前の `.cfg` も一覧にあるもの）ごとに
+  `` `<名前>.tla` <状態数> 状態・<秒> 秒 `` を `、` で区切って 1 つずつ書いてあり、**秒が走らせ直しの既定の上限（`check-formal-rerun.py` の `TIMEOUT`）の半分を超える回が無い**（ちょうど半分は通す）。
+  形の違う項・本体でも陽性対照でもない名前・2 回書いた名前・書いていない本体と陽性対照も違反。行が無くても違反にしない——前から残したモデルは持たない。
 - **ディレクトリの中身は、`README.md` と `モデルのファイル`・`陽性対照のファイル`・`図の対応のファイル`・`状態遷移図のファイル` の一覧だけ**——TLC の `states/`・Alloy の `<名前>/`・出力を落としたファイル・前に残したファイルが在れば違反。
 
 `cleanup` — **Formal Checker が報告したモデルのディレクトリ**（`$TMPDIR` の下で組んで走らせた場所。TLC の `states/` などの作業ファイルが残る）を、
@@ -71,6 +74,8 @@ usage:
 | `陽性対照のファイル` の一覧のファイルが無ければ違反にし、一覧のファイルは残ってよいとする | 走らせ直し（`check-formal-rerun.py`）が陽性対照を読めない・陽性対照を残すと違反になる |
 | `図の対応のファイル`・`状態遷移図のファイル` の一覧のファイルが無ければ違反にし、一覧のファイルは残ってよいとする（#1177） | 図（`formal-statechart.py`）が対応を読めない・質問から指す図が無い・対応と図を残すと違反になる |
 | `結果`・`前回のモデル` は値そのものか、値に `（…）` の要約を 1 つだけ続けた形（閉じた後ろに何も無い）だけを通す | `反例なしかは判定できなかった`・`反例なし（N=3）かは判定できなかった` のような、走らせていないモデルが残る |
+| `検査の重さ` の行があれば、秒が `check-formal-rerun.py` の `TIMEOUT` の半分を超える本体・陽性対照を名指して違反にし、ちょうど半分は通す（#1903） | 走らせ直すたびに時間切れ（判定できなかった）になるモデルが基準として残る |
+| `検査の重さ` の行があれば、TLC の本体・陽性対照の書き漏れ・一覧に無い名前・2 回書いた名前・形の違う項を違反にする（行が無いのは通す。#1903） | 軽い本体だけを書いて重い本体を見逃す・別の対象の重さを写す |
 | 置き場所と名前の形を見る | 次の回が同じ名前で探せない |
 | `実装の対応`・`対応を確かめたコミット` の片方だけ・`未実装` の食い違い・対応の形の違い・本体が定義しない行為・SHA でないコミットを違反にする（2 行とも無いのは通す。#1178） | dev-loop の周が触れたファイルからモデルを引けない・確かめていないのにコミットだけ進んだ形が残る |
 | `SPECIFICATION` が公平性の外で直に使う定義（`Init`・`Next`）を行為として挙げたら違反にする（#1178 の 2 パス目） | `SPECIFICATION Spec` 形の設定で `Next`・`Init` を対応に挙げて書き直し、検査を弱める |
@@ -88,6 +93,8 @@ usage:
 | **モデルの中身が仕様に合っているか・検査器が本当に走らせたものか** | 判定役の仕事で、報告から写すときにスキルが守る（`cp` で写す） |
 | **記録の値が正しいか**（陽性対照が本当に反例を出したか・前提が全部か） | 文面の真偽は機械で決まらない |
 | **`実装の対応` のファイル・関数が在るか、`対応を確かめたコミット` が在るか・本当に確かめたか** | 正本と実装のリポジトリが別のことがあり、このディレクトリからは決まらない（dev-loop の `formal-sync.py` が実装のリポジトリで読む） |
+| **`検査の重さ` の値が本当か・走らせ直す機械で収まるか**（#1903） | 値は判定役の機械で測ったもので、文面の真偽は機械で決まらない。半分の余裕で受ける（`references/formal-tlc.md` の「走らせ直しの上限に収める」） |
+| **既定でない `--timeout` で走らせ直す運用**（#1903） | 比べるのは既定の上限だけ。上限を変える運用は呼ぶ側が決める |
 | **`残した回` が記録の表の行を指しているか** | 記録の表は版ごとに `docs/` の外にあり、このディレクトリからは決まらない |
 | **`cleanup` が、判定役の作った場所のうち `TMPDIR` の外のものを消すこと**（`TMPDIR` の違う環境で走った判定役・macOS の素の `mktemp -d`——`TMPDIR` を読まずに利用者の一時ディレクトリに作る） | 消し過ぎより残すほうに倒し、名指しする。判定役には `$TMPDIR` を含むテンプレートで作らせる（`agents/formal-checker.md`） |
 | **`cleanup` が、渡したディレクトリが判定役の作ったものか** | 一時ディレクトリの下の、ほかの道具の作業中のディレクトリを渡されたら消す。渡すのは報告の `モデルの場所` だけ（spec-review の「モデルを残す」） |
@@ -123,10 +130,11 @@ versions = _load("merge_versions", "merge-versions.py")
 frozen = _load("check_frozen", "check-frozen.py")
 
 # ---- `references/tree.md` の「形式検査のモデル」の写し（`README.md` の記録の項目）
-ITEMS = ("対象", "検査器", "構成の大きさ", "結果", "陽性対照", "置いた前提", "前回のモデル", "モデルのファイル", "陽性対照のファイル", "図の対応のファイル", "状態遷移図のファイル", "実装の対応", "対応を確かめたコミット", "残した回")
+ITEMS = ("対象", "検査器", "構成の大きさ", "結果", "陽性対照", "置いた前提", "前回のモデル", "モデルのファイル", "陽性対照のファイル", "図の対応のファイル", "状態遷移図のファイル", "検査の重さ", "実装の対応", "対応を確かめたコミット", "残した回")
 # 行が無くてもよい項目（#1044。前から残したモデルは持たない——`check-formal-rerun.py` は無ければ判定できなかったにする。
 # 図の対応と状態遷移図（#1177）も前から残したモデルは持たない——`formal-statechart.py` は対応が無ければ描かない）
-OPTIONAL = ("陽性対照のファイル", "図の対応のファイル", "状態遷移図のファイル", "実装の対応", "対応を確かめたコミット")
+# 検査の重さ（#1903）も前から残したモデルは持たない——行が無ければ上限と比べない
+OPTIONAL = ("陽性対照のファイル", "図の対応のファイル", "状態遷移図のファイル", "検査の重さ", "実装の対応", "対応を確かめたコミット")
 # 実装との対応（#1178）——2 行はそろって在るか、そろって無い。実装の前は両方 `未実装`
 SYNC = ("実装の対応", "対応を確かめたコミット")
 UNIMPLEMENTED = "未実装"
@@ -140,6 +148,9 @@ PREVIOUS = ("無かった", "直さず使った", "直して使った", "組み�
 README = "README.md"
 NAME = re.compile(r"[a-z0-9-]+")
 FILE = re.compile(r"`([^`]+)`")
+# 検査の重さ（#1903）——TLC の本体と陽性対照ごとに `` `<名前>.tla` <状態数> 状態・<秒> 秒 `` を `、` で区切って並べる
+WEIGHT = "検査の重さ"
+WEIGHT_ENTRY = re.compile(r"`([^`]+)`\s*([0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)\s*状態・([0-9]+(?:\.[0-9]+)?)\s*秒")
 
 
 class Unjudged(Exception):
@@ -298,9 +309,45 @@ def check(directory: Path) -> tuple[int, list[str]]:
         if entry != README and entry not in listed:
             problems.append(f"{directory}/{entry}: モデルのファイルの一覧に無い（陽性対照・図の対応・状態遷移図のファイルの一覧にも無い。検査器の作業ファイル・出力・前の残りは残さない）")
     problems += check_sync(directory, records)
+    problems += check_weight(records)
     if problems:
         return 1, problems
     return 0, [f"{directory}: 形どおり（{'・'.join(counts)}）"]
+
+
+def check_weight(records: dict[str, str]) -> list[str]:
+    """`検査の重さ`（#1903）の行があれば、形・網羅と、走らせ直しの既定の上限の半分を超える回を見る。行が無い・空なら何も言わない（空は `check` が言う）。
+
+    見る相手（TLC の本体と陽性対照）の決め方は `check-formal-rerun.py` の `tlc_bodies`、上限は同じスクリプトの `TIMEOUT`——読み込む（写さない）。
+    `check-formal-rerun.py` は読み込むときにこのスクリプトを読み込むので、ここで遅れて読み込む。
+    """
+    value = records.get(WEIGHT, "")
+    if not value:
+        return []
+    rerun = _load("check_formal_rerun", "check-formal-rerun.py")
+    bodies, controls = rerun.tlc_bodies(records)
+    expected = {f"{n}.tla" for n in bodies + controls}
+    limit = rerun.TIMEOUT / 2
+    problems: list[str] = []
+    seen: set[str] = set()
+    for part in value.split("、"):
+        match = WEIGHT_ENTRY.fullmatch(part.strip())
+        if not match:
+            problems.append(f"{README}: {WEIGHT}の項が `<名前>.tla` <状態数> 状態・<秒> 秒 の形でない: {part.strip()!r}")
+            continue
+        name, seconds = match.group(1), float(match.group(3))
+        if name in seen:
+            problems.append(f"{README}: {WEIGHT}に「{name}」が 2 回ある")
+            continue
+        seen.add(name)
+        if name not in expected:
+            problems.append(f"{README}: {WEIGHT}の「{name}」は TLC の本体・陽性対照でない（モデルのファイル・陽性対照のファイルの一覧の、同じ名前の .cfg もある .tla でない）")
+        elif seconds > limit:
+            problems.append(f"{README}: {WEIGHT}の「{name}」が {match.group(3)} 秒で、走らせ直しの既定の上限（check-formal-rerun.py の --timeout の既定 {rerun.TIMEOUT} 秒）の半分 {limit:g} 秒を超える"
+                            "——残す前に縮める（references/formal-tlc.md の「走らせ直しの上限に収める」）")
+    for name in sorted(expected - seen):
+        problems.append(f"{README}: {WEIGHT}に TLC の「{name}」が無い（本体と陽性対照は全部書く）")
+    return problems
 
 
 def parse_mapping(value: str) -> list[tuple[str, str, str]] | None:
