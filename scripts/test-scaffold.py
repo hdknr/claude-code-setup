@@ -4932,6 +4932,14 @@ CASES: list[Case] = [
          ir=table_out("tags", {"type": "array", "items": {"type": "string"}, "unordered": True}, ["a", "b"], ["b", "a"]), spec={"order.md": TABLE_SPEC}),
     Case("決定表: 順を問わない配列の中身が違えば止まる", 1, "F-001-T1-C3（R-F3）と F-001-C1 が同じ入力",
          ir=table_out("tags", {"type": "array", "items": {"type": "string"}, "unordered": True}, ["a", "b"], ["a", "c"]), spec={"order.md": TABLE_SPEC}),
+    # #1909: 外側が順を問う配列・内側が順を問わない配列——内側だけ並びが違う 2 行は止めない（要素への再帰（`items`）を切ると止まる）。
+    # 対照: 同じ入れ子で外側の並びが違えば止まる（外側まで並べ替えて通っているのではない）
+    Case("決定表: 順を問う配列の中の順を問わない配列の並びの違いは止めない", 0, "作った",
+         ir=table_out("groups", {"type": "array", "items": {"type": "array", "items": {"type": "string"}, "unordered": True}},
+                      [["a", "b"], ["c"]], [["b", "a"], ["c"]]), spec={"order.md": TABLE_SPEC}),
+    Case("決定表: 順を問う配列の中の配列の並びが違えば止まる", 1, "F-001-T1-C3（R-F3）と F-001-C1 が同じ入力",
+         ir=table_out("groups", {"type": "array", "items": {"type": "array", "items": {"type": "string"}, "unordered": True}},
+                      [["a", "b"], ["c"]], [["c"], ["a", "b"]]), spec={"order.md": TABLE_SPEC}),
     Case("決定表: 整数の値の数の違いは止めない", 0, "作った",
          ir=table_out("rate", {"type": "number"}, 1, 1.0), spec={"order.md": TABLE_SPEC}),
     Case("決定表: 数の値が違えば止まる", 1, "F-001-T1-C3（R-F3）と F-001-C1 が同じ入力",
@@ -6056,6 +6064,8 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ('食い違いの比べで順を問う配列も並べ替える', '        if field.get(UNORDERED) is True:\n            items.sort(', '        if True:\n            items.sort(', '決定表: 順を問う配列の並びだけが違えば止まる'),
     ('食い違いの比べで順を問わない配列を並べ替えない', '        if field.get(UNORDERED) is True:\n            items.sort(', '        if False:\n            items.sort(', '決定表: 順を問わない配列の並びの違いは止めない'),
     ('食い違いの比べで整数の値の数を整数にしない', '    if isinstance(value, float) and value.is_integer():\n        return int(value)\n    return value\n', '    return value\n', '決定表: 整数の値の数の違いは止めない'),
+    ('食い違いの比べで配列の要素へ再帰しない', '        items = [loose(item, field.get("items")) for item in value]\n', '        items = list(value)\n',
+     '決定表: 順を問う配列の中の順を問わない配列の並びの違いは止めない'),
     ('tables を機能のキーに許さない', '{CALLED_BY, OUT_OF_SCOPE, NFR, BRANCHES_KEY, REFS, ACCEPTANCE, TABLES})', '{CALLED_BY, OUT_OF_SCOPE, NFR, BRANCHES_KEY, REFS, ACCEPTANCE})', '決定表: 正しい実装は緑'),
 ]
 
