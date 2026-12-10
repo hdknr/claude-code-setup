@@ -81,8 +81,8 @@ REPORTS = {"main.md": "本番は fable で、claude-fable-1 が書いた。指�
 
 SUMMARY_FABLE = "| claude-fable-1 | domain-checker | 1 | 2 | 1 | 1 | 1 | 1000 | 2.00 | 1000 |"
 SUMMARY_SONNET = "| claude-sonnet-5 | red-team | 1 | 0 | 0 | 0 | 0 | 0 | 0.00 | - |"
-PAIR_FABLE = "| claude-fable-1 | 1 | 0 | 1 | 0 |"
-PAIR_SONNET = "| claude-sonnet-5 | 2 | 1 | 0 | 0 |"
+PAIR_FABLE = "| claude-fable-1 | 1 | 0 | 1 | 0 | 1000 |"
+PAIR_SONNET = "| claude-sonnet-5 | 2 | 1 | 0 | 0 | 500 |"
 
 # 名前 → dict(files, argv, code, has, hasnt, commit, after)
 CASES: dict[str, dict] = {
@@ -102,6 +102,8 @@ CASES: dict[str, dict] = {
     "plan: 書き手の誤り": dict(files={"spec-review/v1.csv": runs(4)}, argv=["plan", "spec-review", "--writer", "gpt"], code=2, has=["usage"]),
     "usage: id ごとに 1 度・synthetic を除く": dict(files={"a.jsonl": JSONL}, argv=["usage", "a.jsonl"], code=0,
                                                has=["モデル: claude-fable-1", "トークン: 1125", "出力トークン: 7", "秒: 100"], hasnt=["<synthetic>", "2124"]),
+    "usage: 育つ出力は最も大きい行を採る": dict(files={"a.jsonl": entry("g1", "claude-fable-1", 1, 3, "2026-12-10T00:00:00Z") + entry("g1", "claude-fable-1", 1, 3477, "2026-12-10T00:00:05Z")},
+                                         argv=["usage", "a.jsonl"], code=0, has=["トークン: 3478", "出力トークン: 3477"]),
     "usage: 応答の無い記録は 2": dict(files={"a.jsonl": entry("s1", "<synthetic>", 1, 1, "2026-12-10T00:00:00Z")}, argv=["usage", "a.jsonl"], code=2, has=["読めない"]),
     "usage: JSON でない行は 2": dict(files={"a.jsonl": "{x\n"}, argv=["usage", "a.jsonl"], code=2, has=["JSON でない"]),
     "usage: 無いファイルは 2": dict(files={}, argv=["usage", "a.jsonl"], code=2, has=["読めない"]),
@@ -128,6 +130,8 @@ CASES: dict[str, dict] = {
                             argv=["check", "spec-review"], code=1, has=["本番の行が無い"]),
     "check: 本番と影の印が同じ": dict(files={"spec-review/v1.csv": runs(5), "spec-review/v1-judges.csv": J_HEAD + j(5, "domain-checker", "本番", "A", "m") + j(5, "domain-checker", "影", "A", "n")},
                                argv=["check", "spec-review"], code=1, has=["組になっていない"]),
+    "check: 本番と影が同じモデル": dict(files={"spec-review/v1.csv": runs(5), "spec-review/v1-judges.csv": J_HEAD + j(5, "domain-checker", "本番", "A", "m") + j(5, "domain-checker", "影", "B", "m")},
+                                 argv=["check", "spec-review"], code=1, has=["同じモデル"]),
     "check: 対の実行の表の回に影が無い": dict(files={"spec-review/v1.csv": runs(5), "spec-review/v1-judges.csv": J_HEAD + j(5, "domain-checker", "本番", "-", "m"),
                                             "spec-review/v1-paired.csv": P_HEAD + "5,domain-checker,A,正しい,x\n"}, argv=["check", "spec-review"], code=1, has=["影の行が無い"]),
     "check: 出した報告と採点の値": dict(files={**BASE, "spec-review/v1-paired.csv": P_HEAD + "5,domain-checker,C,たぶん,x\n"},
@@ -147,6 +151,12 @@ CASES: dict[str, dict] = {
     "blind: 記録のモデル名をそのまま伏せる": dict(files={"spec-review/v1.csv": runs(5), "spec-review/v1-judges.csv": J_HEAD + j(5, "domain-checker", "本番", "A", "us.anthropic.claude-fable-1-v1:0")
                                                      + j(5, "domain-checker", "影", "B", "m"), "main.md": "us.anthropic.claude-fable-1-v1:0 が書いた\n", "shadow.md": "x\n"},
                                           commit=True, argv=["blind", ".", "1", "5", "main.md", "shadow.md", "out"], code=0, has=["写した"], out={"A.md": ["<伏せた> が書いた"]}),
+    "blind: BOM の付いた記録の表も読む": dict(files={**BASE, **REPORTS, "spec-review/v1.csv": "\ufeff" + runs(5)}, commit=True,
+                                         argv=["blind", ".", "1", "5", "main.md", "shadow.md", "out"], code=0, has=["写した"], out={"A.md": ["<伏せた>"]}),
+    "blind: 日本語と数に続くモデル名も伏せ、短い記録の名前では潰さない": dict(files={"spec-review/v1.csv": runs(5), "spec-review/v1-judges.csv": J_HEAD + j(5, "domain-checker", "本番", "A", "m")
+                                                     + j(5, "domain-checker", "影", "B", "n"), "main.md": "Fableの判定と sonnet4 と Opusで呼んだ。mmm\n", "shadow.md": "x\n"},
+                                          commit=True, argv=["blind", ".", "1", "5", "main.md", "shadow.md", "out"], code=0, has=["写した"],
+                                          out={"A.md": ["<伏せた>の判定と <伏せた>4 と <伏せた>で呼んだ。mmm"]}),
     "blind: HEAD に回の実行の行が無ければ写さない": dict(files={**BASE, **REPORTS, "spec-review/v1.csv": runs(4)}, commit=True,
                                                argv=["blind", ".", "1", "5", "main.md", "shadow.md", "out"], code=1,
                                                has=["commit の前"], absent=["out"]),
@@ -170,7 +180,13 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("間隔を 4 にする", "INTERVAL = 5", "INTERVAL = 4", "plan: 5 の倍数の回は対の実行（陽性対照）"),
     ("書き手を除かない", "pool = [t for t in TIERS if t != writer][:2]", "pool = list(TIERS)[:2]", "plan: 書き手が fable なら fable を使わない"),
     ("入れ替えない", "if p % 2 == 1 else", "if True else", "plan: 10 回目は入れ替わる"),
-    ("同じ id を 2 度数える", "        if not isinstance(key, str) or key in seen:\n", "        if not isinstance(key, str):\n", "usage: id ごとに 1 度・synthetic を除く"),
+    ("同じ id を 2 度数える", "            best[key] = parts\n", "            best[key + str(len(best))] = parts\n", "usage: id ごとに 1 度・synthetic を除く"),
+    ("最初の行を採る", "if key not in best or parts[3] > best[key][3]:", "if key not in best:", "usage: 育つ出力は最も大きい行を採る"),
+    ("本番と影のモデルを比べない", '        elif mains[0]["モデル"] == r["モデル"]:\n', "        elif False:\n", "check: 本番と影が同じモデル"),
+    ("BOM を外さない", 'shown.stdout.lstrip("\\ufeff")', "shown.stdout", "blind: BOM の付いた記録の表も読む"),
+    ("日本語の前の境で止める", "(?![a-z])", "\\b", "blind: 日本語と数に続くモデル名も伏せ、短い記録の名前では潰さない"),
+    ("短い記録の名前も伏せる", "if len(m.strip()) >= 4:", "if m.strip():", "blind: 日本語と数に続くモデル名も伏せ、短い記録の名前では潰さない"),
+    ("対の実行のトークンを数えない", '                pair[j["モデル"]]["トークン"] += tokens(j["トークン"])\n', "                pass\n", "summary: 数える（陽性対照: 目印は表に在る）"),
     ("synthetic を数える", 'if not isinstance(model, str) or model == "<synthetic>":', "if not isinstance(model, str):", "usage: id ごとに 1 度・synthetic を除く"),
     ("cache_read を数えない", '"cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")]',
      '"cache_creation_input_tokens", "output_tokens", "output_tokens")]', "usage: id ごとに 1 度・synthetic を除く"),
@@ -191,7 +207,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("影も起動に数える", '                if r["役"] != "本番":\n                    continue\n                s = slot', "                s = slot", "summary: 数える（陽性対照: 目印は表に在る）"),
     ("1 つだけの報告を数えない", 'if r["採点"] == "正しい" and len(labels) == 1:', 'if r["採点"] == "正しい" and len(labels) == 2:', "summary: 数える（陽性対照: 目印は表に在る）"),
     ("指摘の文面を出す", '    if pair:\n        print()\n', '    print(SECRET_LEAK)\n    if pair:\n        print()\n', "summary: 数える（陽性対照: 目印は表に在る）"),
-    ("commit を見ない", '    if not any(r.get("回") == run and r.get("結果") in findings.RUN_RESULTS for r in reader):\n', "    if False:\n",
+    ("commit を見ない", '    if not any((r.get("回") or "").strip() == run and (r.get("結果") or "").strip() in findings.RUN_RESULTS for r in reader):\n', "    if False:\n",
      "blind: HEAD に回の実行の行が無ければ写さない"),
     ("commit していない変更を見ない", "    if status.returncode != 0 or status.stdout.strip():\n", "    if False:\n", "blind: commit していない変更があれば写さない"),
     ("モデル名を伏せない", "        text = MODEL_WORDS.sub(MASK, text)\n", "", "blind: commit の後は写して伏せる（陽性対照）"),

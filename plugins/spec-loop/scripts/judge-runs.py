@@ -28,13 +28,13 @@ usage:
 | 回の番号は全部の版の記録の表の実行の行の数 + 1 で、`上限` などの実行でない行を数えない | `plan` |
 | 対の実行は番号が 5 の倍数の回だけで、影は Domain Checker だけ | `plan` |
 | 本番と影は書き手と違うティアで、対の実行ごとに入れ替わる | `plan` |
-| トークンは `message.id` ごとに 1 度だけ数え、`<synthetic>` を除く | `usage` |
+| トークンは `message.id` ごとに 1 度だけ（出力の最も大きい行を）数え、`<synthetic>` を除く | `usage` |
 | 判定役の記録の表の `回` は記録の表の実行の行を指し、日付が同じ | `check` |
-| 影の行は同じ回・同じ判定役の本番の行と組で、印が違う | `check` |
+| 影の行は同じ回・同じ判定役の本番の行と組で、印もモデルも違う | `check` |
 | 対の実行の表の回は影の行のある回で、出した報告の印はその回の印だけ | `check` |
 | 検査に通らない表があれば数えない（2） | `summary` |
 | 指摘の文面を出さない | `summary` |
-| 本番の振り分けの commit（HEAD の記録の表にその回の実行の行・`spec-review/` に commit していない変更が無い）より前は写さない | `blind` |
+| 本番の振り分けの commit（HEAD の記録の表にその回の実行の行・`spec-review/` に commit していない変更が無い。BOM の付いた表も読む）より前は写さない | `blind` |
 | 写した報告からモデル名の語と、記録の表のその回のモデル名（4 文字以上）を伏せる | `blind` |
 | 書き出す先に既にファイルがあれば写さない | `blind` |
 
@@ -43,6 +43,9 @@ usage:
 - 判定役の記録の表に、実行の行ごとに 3 体の本番の行が揃っていること（前の版の回は表が無い。揃いは spec-review の手順が求める）。
 - 子の jsonl の置き場所と形がハーネスの版で変わらないこと（手元の記録で見た形。変われば `usage` が 2 で止まる）。
 - 文体や言い回しからモデルを推せること（伏せるのはモデル名の語だけ）。
+- `blind` が見る commit は `spec-review/` の表だけで、仕様（`docs/`）の直しが commit されたかは見ない。
+- 同じモデルの書き方の揺れ（取れなかったときの `fable` と、取れたときの `claude-…`）を 1 つにまとめること——`summary` は書いたとおりの名前で分ける。
+- 再実行で報告を返さなかった起動の費用（記録の表は回・レビュー・判定役・役ごとに最後の起動の 1 行だけを持つ）。
 - 親が影の報告のファイルを開かないこと（手順の決まりで、スクリプトは見ない）。
 
 終了コード: 0 済んだ（`plan` は対の実行でなくても 0）／1 形の違反（`check`）・commit の前（`blind`）／2 読めない・引数の誤り・書き出す先が空でない。
@@ -84,7 +87,7 @@ TIERS = ("fable", "opus", "sonnet")
 WRITERS = TIERS + ("haiku",)
 ADOPTED_EXCLUDE = "退ける"
 MASK = "<伏せた>"
-MODEL_WORDS = re.compile(r"(?i)claude-[a-z0-9][a-z0-9.\-]*|\b(?:fable|opus|sonnet|haiku)\b")
+MODEL_WORDS = re.compile(r"(?i)claude-[a-z0-9][a-z0-9.\-]*|(?<![a-z0-9])(?:fable|opus|sonnet|haiku)(?![a-z])")  # 後ろが日本語・数でも伏せる
 JUDGES_NAME = re.compile(r"^v([0-9]+)-judges\.csv$")
 PAIRED_NAME = re.compile(r"^v([0-9]+)-paired\.csv$")
 RUNS_NAME = re.compile(r"^v([0-9]+)\.csv$")
@@ -168,9 +171,8 @@ def parse_time(text: str) -> datetime:
 
 
 def usage_of(path: Path) -> dict:
-    seen: set[str] = set()
+    best: dict[str, list[int]] = {}
     models: list[str] = []
-    total = output = 0
     times: list[datetime] = []
     for line in path.read_text(encoding="utf-8").splitlines():
         if not line.strip():
@@ -193,17 +195,19 @@ def usage_of(path: Path) -> dict:
         if not isinstance(model, str) or model == "<synthetic>":
             continue
         key = message.get("id")
-        if not isinstance(key, str) or key in seen:
+        if not isinstance(key, str):
             continue
-        seen.add(key)
         if model not in models:
             models.append(model)
         u = message.get("usage") or {}
         parts = [u.get(k, 0) for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")]
         if not all(isinstance(x, int) for x in parts):
             raise Bad(f"usage が数でない: {key}")
-        total += sum(parts)
-        output += parts[3]
+        # 同じ応答が複数の行に書かれ、出力トークンが行ごとに育つことがある——id ごとに出力の最も大きい行を採る（token-metrics.py と同じ）
+        if key not in best or parts[3] > best[key][3]:
+            best[key] = parts
+    total = sum(sum(v) for v in best.values())
+    output = sum(v[3] for v in best.values())
     if not models:
         raise Bad("応答の記録（assistant の行）が無い")
     seconds = int((max(times) - min(times)).total_seconds()) if times else 0
@@ -266,6 +270,8 @@ def check_judges(path: Path) -> tuple[list[str], list[dict]]:
             problems.append(f"{path.name}: 回 {r['回']} の {r['判定役']} の影に本番の行が無い")
         elif mains[0]["印"] == "-" or mains[0]["印"] == r["印"]:
             problems.append(f"{path.name}: 回 {r['回']} の {r['判定役']} の本番と影の印が組になっていない")
+        elif mains[0]["モデル"] == r["モデル"]:
+            problems.append(f"{path.name}: 回 {r['回']} の {r['判定役']} の本番と影が同じモデル——対の実行に使えない（影の行を消す）")
     return problems, rows
 
 
@@ -383,16 +389,20 @@ def cmd_summary(argv: list[str]) -> int:
             label_model = {j["印"]: j["モデル"] for j in tables["judges"][v] if j["回"] == r["回"] and j["判定役"] == r["判定役"] and j["印"] in LABELS}
             labels = r["出した報告"].split("・")
             for label in labels:
-                p = pair.setdefault(label_model[label], {"正しい": 0, "そのモデルだけ正しい": 0, "誤り": 0, "確かめられない": 0})
+                p = pair.setdefault(label_model[label], {"正しい": 0, "そのモデルだけ正しい": 0, "誤り": 0, "確かめられない": 0, "トークン": 0})
                 p[r["採点"]] += 1
                 if r["採点"] == "正しい" and len(labels) == 1:
                     p["そのモデルだけ正しい"] += 1
+    for v, rows in tables["judges"].items():
+        for j in rows:  # 対の実行の回の本番と影（印のある行）は同じ入力なので、費用もここで比べる
+            if j["印"] in LABELS and j["モデル"] in pair:
+                pair[j["モデル"]]["トークン"] += tokens(j["トークン"])
     if pair:
         print()
-        print("| モデル（対の実行） | 正しい | そのモデルだけ正しい | 誤り | 確かめられない |")
-        print("| --- | --- | --- | --- | --- |")
+        print("| モデル（対の実行） | 正しい | そのモデルだけ正しい | 誤り | 確かめられない | トークン |")
+        print("| --- | --- | --- | --- | --- | --- |")
         for model, p in sorted(pair.items()):
-            print(f"| {model} | {p['正しい']} | {p['そのモデルだけ正しい']} | {p['誤り']} | {p['確かめられない']} |")
+            print(f"| {model} | {p['正しい']} | {p['そのモデルだけ正しい']} | {p['誤り']} | {p['確かめられない']} | {p['トークン']} |")
     return 0
 
 
@@ -411,8 +421,8 @@ def cmd_blind(argv: list[str]) -> int:
     if shown.returncode != 0:
         print(f"commit の前なので写さない: HEAD に {runs_rel} が無い", file=sys.stderr)
         return 1
-    reader = csv.DictReader(shown.stdout.splitlines())
-    if not any(r.get("回") == run and r.get("結果") in findings.RUN_RESULTS for r in reader):
+    reader = csv.DictReader(shown.stdout.lstrip("\ufeff").splitlines())
+    if not any((r.get("回") or "").strip() == run and (r.get("結果") or "").strip() in findings.RUN_RESULTS for r in reader):
         print(f"commit の前なので写さない: HEAD の {runs_rel} に回 {run} の実行の行が無い", file=sys.stderr)
         return 1
     status = git(root, "status", "--porcelain", "--", "spec-review")
