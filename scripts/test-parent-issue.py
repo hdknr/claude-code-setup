@@ -35,7 +35,7 @@ LEDGER = REAL_REPO / "plugins" / "dev-loop" / "skills" / "dev-loop" / "scripts" 
 CRUISE_SKILL = REAL_REPO / "plugins" / "dev-loop" / "skills" / "cruise" / "SKILL.md"
 CRUISE_PAGE = REAL_REPO / "docs" / "plugins" / "dev-loop-cruise.md"
 # 書いていない `周の途中の課題` の既定と、そのとき起きること（#1914）。show・問いの画面・公開ページが同じ文で言う
-FOUND_DEFAULT = "直すべき課題は起票の候補として PR コメントに残るだけで、この cruise では回らない"
+FOUND_DEFAULT = "直すべき課題は台帳に足さず、この cruise では回らない（起票の候補として PR コメントに残る）"
 
 failures: list[str] = []
 
@@ -175,8 +175,14 @@ def found_default_missing(skill: str, page: str, unwritten: str) -> list[str]:
         missing.append("SKILL.md §2 の 1 の説明")
     if f"答えが無ければ（親 Issue に書かなければ）`外に出す`——{FOUND_DEFAULT}" not in section:
         missing.append("SKILL.md §2 の問いの画面")
+    if f"`外に出す`——{FOUND_DEFAULT}。回したいなら `台帳に足して直す` を選ぶ」" not in section:
+        missing.append("SKILL.md §2 の問いの画面の回し方")
+    if "**`周の途中の課題` も同じで、本文に行が無くても台帳に値があれば" not in section:
+        missing.append("SKILL.md §2 の再開の言い直し")
     if f"書かず・答えなければ `外に出す` です——{FOUND_DEFAULT}" not in page:
         missing.append("公開ページ")
+    if "その課題を同じ cruise で直したいなら、親 Issue に `cruise: 周の途中の課題 = 台帳に足して直す` を書くか、起動時の問いで選びます" not in page:
+        missing.append("公開ページの回し方")
     if not unwritten.startswith(f"既定: 外に出す——{FOUND_DEFAULT}。"):
         missing.append("show の説明")
     return missing
@@ -506,7 +512,7 @@ MUTATIONS = {
     "周の途中の課題の書いていない説明を他の項目と同じにする": [
         ("UNWRITTEN.get(key, UNWRITTEN[None])", "UNWRITTEN[None]")],
     "周の途中の課題の書いていない説明に既定と回らないことを書かない（#1914）": [
-        ('"既定: 外に出す——直すべき課題は起票の候補として PR コメントに残るだけで、この cruise では回らない。起動時に', '"起動時に')],
+        ('"既定: 外に出す——直すべき課題は台帳に足さず、この cruise では回らない（起票の候補として PR コメントに残る）。新規の起動で', '"新規の起動で')],
     "マージ前の判断の書いていない説明を他の項目と同じにする（#829）": [
         ('    "マージ前の判断": "--absent の新規の起動で', '    "マージ前の判断（無効）": "--absent の新規の起動で')],
     "確かめた線を台帳に残さない": [
@@ -593,8 +599,8 @@ def main() -> int:
               o["線の show"][:2] == (0, ["直す線 = 既定", "仕様の穴 = 推奨で決めて起票",
                                          "実機確認: 書いていない（台帳に残さない。各周の読み方は absent-lines.md の「cruise で確かめた線」）",
                                          "マージ: 書いていない（台帳に残さない。各周の読み方は absent-lines.md の「cruise で確かめた線」）",
-                                         "周の途中の課題: 書いていない（既定: 外に出す——直すべき課題は起票の候補として PR コメントに残るだけで、"
-                                         "この cruise では回らない。起動時に 1 度だけ訊く。答えが無ければ外に出す。"
+                                         "周の途中の課題: 書いていない（既定: 外に出す——直すべき課題は台帳に足さず、"
+                                         "この cruise では回らない（起票の候補として PR コメントに残る）。新規の起動で 1 度だけ訊く。"
                                          ".claude/dev-loop.md の行は効かない。意味は found-lines.md）",
                                          "マージ前の判断: 書いていない（--absent の新規の起動でマージの線が効けば、起動時に 1 度だけ訊く。"
                                          "答えが無ければ台帳に残さず、止まる。.claude/dev-loop.md の行は効かない。"
@@ -625,10 +631,19 @@ def main() -> int:
         # 陽性対照: どれか 1 つから文を外すと、その場所を名指しする
         check("陽性対照: 問いの画面から文を外すと名指しする",
               found_default_missing(skill_text.replace(f"`外に出す`——{FOUND_DEFAULT}", "`外に出す`"), page_text, unwritten)
-              == ["SKILL.md §2 の問いの画面"])
+              == ["SKILL.md §2 の問いの画面", "SKILL.md §2 の問いの画面の回し方"])
         check("陽性対照: 1 の説明から文を外すと名指しする",
               found_default_missing(skill_text.replace(f"既定の `外に出す`（{FOUND_DEFAULT}）", "既定の `外に出す`"), page_text, unwritten)
               == ["SKILL.md §2 の 1 の説明"])
+        check("陽性対照: 問いの画面から回し方を外すと名指しする",
+              found_default_missing(skill_text.replace("。回したいなら `台帳に足して直す` を選ぶ」", "」"), page_text, unwritten)
+              == ["SKILL.md §2 の問いの画面の回し方"])
+        check("陽性対照: 再開の言い直しを外すと名指しする",
+              found_default_missing(skill_text.replace("**`周の途中の課題` も同じで、本文に行が無くても台帳に値があれば", "**"), page_text, unwritten)
+              == ["SKILL.md §2 の再開の言い直し"])
+        check("陽性対照: 公開ページから回し方を外すと名指しする",
+              found_default_missing(skill_text, page_text.replace("その課題を同じ cruise で直したいなら", "直したいなら"), unwritten)
+              == ["公開ページの回し方"])
         check("陽性対照: 公開ページから文を外すと名指しする",
               found_default_missing(skill_text, page_text.replace(FOUND_DEFAULT, "回らない"), unwritten) == ["公開ページ"])
         check("陽性対照: show の説明から文を外すと名指しする",

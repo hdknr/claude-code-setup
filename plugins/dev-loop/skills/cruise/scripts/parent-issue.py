@@ -160,7 +160,7 @@ SPEC_GAP_ALL = "推奨で決めて起票（spec-loop の Issue を含む）"
 # show が「書いていない」項目に添える説明（項目ごとに違うものだけ名指しし、残りは None の文）
 UNWRITTEN = {
     None: "台帳に残さない。各周の読み方は absent-lines.md の「cruise で確かめた線」",
-    "周の途中の課題": "既定: 外に出す——直すべき課題は起票の候補として PR コメントに残るだけで、この cruise では回らない。起動時に 1 度だけ訊く。答えが無ければ外に出す。.claude/dev-loop.md の行は効かない。意味は found-lines.md",
+    "周の途中の課題": "既定: 外に出す——直すべき課題は台帳に足さず、この cruise では回らない（起票の候補として PR コメントに残る）。新規の起動で 1 度だけ訊く。.claude/dev-loop.md の行は効かない。意味は found-lines.md",
     "マージ前の判断": "--absent の新規の起動でマージの線が効けば、起動時に 1 度だけ訊く。答えが無ければ台帳に残さず、止まる。.claude/dev-loop.md の行は効かない。--absent の周だけに効く。意味は absent-lines.md",
 }
 CHECK_RE = re.compile(r"^\s*(?P<quote>(?:>\s*)+)?(?:[-*+]|[0-9]+[.)])\s+\[(?P<mark>[ xX])\]\s*(?P<rest>.*)$")
