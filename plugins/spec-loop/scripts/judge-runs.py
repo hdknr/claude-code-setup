@@ -37,7 +37,7 @@ usage:
 | 検査に通らない表があれば数えない（2） | `summary` |
 | 指摘の文面を出さない | `summary` |
 | 対の実行の表のトークンは採点した回の印のある行だけを足し、指摘が 0 件のモデルも出す | `summary` |
-| 見落としの表の `回` は記録の表の実行の行を指し、`見つけた日付` はその回の日付より前でない | `check` |
+| 見落としの表の `回` は記録の表の実行の行を指し（ASCII の数字だけ）、`見つけた日付` はその回の日付と、`仕様レビュー` の `参照` の回の日付より前でない | `check` |
 | 見落としの表の `参照` は出どころの形（`仕様レビュー` は元の回より後の実行の行 `v<m>:<回>`・`仕様の穴` は Q&A の番号・`リリース後` は `#<番号>` か URL）で、`No` は重ならない | `check` |
 | 見落としは元の回から見つかる前の同じ版の実行の行に広げ、見つけた回とその後・実行でない行・別の版の回には数えない | `summary` |
 | 見落としのモデルは 1 回目のレビューの本番の行から引き、判定役 `-` は 3 体ぜんぶ・名指しはその判定役だけに数える | `summary` |
@@ -59,6 +59,7 @@ usage:
 - 見落としの表の `参照` の Q&A の番号・Issue が実在すること（形だけを見る。Q&A 表と Issue は `spec-review/` の外にある）。
 - 見つけた日付と同じ日付の回が、見つける前だったこと（記録の表は時刻を持たないので、`仕様レビュー` の出どころで同じ版の回を名指したときのほかは、同じ日付の回も見落としに数える）。
 - 版をまたいだ見落とし（同じ版の回にだけ広げる）。
+- 「両方が見落とした」の影が、その欠陥を本当に挙げなかったこと——影の報告は振り分けに使わず結ぶ側も開かないので、影が挙げて本番が採用しなかった欠陥も数える（対の実行の表の指摘とは結ばない）。
 
 終了コード: 0 済んだ（`plan` は対の実行でなくても 0）／1 形の違反（`check`）・commit の前（`blind`）／2 読めない・引数の誤り・書き出す先が空でない。
 """
@@ -110,6 +111,7 @@ MISSED_NAME = re.compile(r"^v([0-9]+)-missed\.csv$")
 MISSED_NO = re.compile(r"^M-[0-9]{3,}$")
 SOURCES = ("仕様レビュー", "仕様の穴", "リリース後")
 ALL_JUDGES = "-"
+DIGITS = re.compile(r"[0-9]+")
 REF_RUN = re.compile(r"^v([0-9]+):([0-9]+)$")
 REF_ISSUE = re.compile(r"^(?:#[0-9]+|https?://\S+)$")
 USAGE = __doc__.split("決まりの原本", 1)[0].strip()
@@ -317,6 +319,11 @@ def check_paired(path: Path, judges: list[dict]) -> list[str]:
     return problems
 
 
+def is_run(text: str) -> bool:
+    """`回` が ASCII の数字だけか（`str.isdigit` は `²` も真にし、`int` で落ちる）。"""
+    return DIGITS.fullmatch(text) is not None
+
+
 def runs_of(folder: Path, version: int, cache: dict) -> dict[str, str]:
     """版の記録の表の実行の行の `回` → `日付`（表が無ければ空）。"""
     if version not in cache:
@@ -339,7 +346,7 @@ def check_missed(path: Path, version: int, folder: Path, cache: dict) -> tuple[l
         elif r["No"] in seen:
             problems.append(f"{where}: No {r['No']} が 2 つある")
         seen.add(r["No"])
-        if not r["回"].isdigit() or r["回"] not in runs:
+        if not is_run(r["回"]) or r["回"] not in runs:
             problems.append(f"{where}: 回 {r['回']} が記録の表の実行の行に無い")
         if r["判定役"] not in findings.JUDGES + (ALL_JUDGES,):
             problems.append(f"{where}: 判定役が {'/'.join(findings.JUDGES)}/{ALL_JUDGES} でない")
@@ -355,8 +362,10 @@ def check_missed(path: Path, version: int, folder: Path, cache: dict) -> tuple[l
                 problems.append(f"{where}: 参照が v<版>:<回> でない")
             elif m.group(2) not in runs_of(folder, int(m.group(1)), cache):
                 problems.append(f"{where}: 参照 {r['参照']} が記録の表の実行の行に無い")
-            elif int(m.group(1)) < version or (int(m.group(1)) == version and r["回"].isdigit() and int(m.group(2)) <= int(r["回"])):
+            elif int(m.group(1)) < version or (int(m.group(1)) == version and is_run(r["回"]) and int(m.group(2)) <= int(r["回"])):
                 problems.append(f"{where}: 参照 {r['参照']} が元の回より後の回でない")
+            elif findings.valid_date(r["見つけた日付"]) and r["見つけた日付"] < runs_of(folder, int(m.group(1)), cache)[m.group(2)]:
+                problems.append(f"{where}: 見つけた日付が参照 {r['参照']} の回の日付より前")
         elif r["出どころ"] == "仕様の穴":
             if not (qa.NUMBER.fullmatch(r["参照"]) or qa.INTERNAL_NUMBER.fullmatch(r["参照"])):
                 problems.append(f"{where}: 参照が Q&A の番号でない")
@@ -373,7 +382,7 @@ def missed_runs(version: int, row: dict, runs: dict[str, str]) -> list[str]:
     ref = REF_RUN.fullmatch(row["参照"]) if row["出どころ"] == "仕様レビュー" else None
     out = []
     for k, d in runs.items():
-        if not k.isdigit() or int(k) < start:
+        if not is_run(k) or int(k) < start:
             continue
         if ref and int(ref.group(1)) == version:
             if int(k) < int(ref.group(2)):
