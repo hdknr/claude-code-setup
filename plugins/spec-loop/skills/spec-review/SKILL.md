@@ -5,8 +5,8 @@ description: "仕様レビューのループを 1 回分進める。確定した
 
 # spec-review スキル
 
-<!-- skill-version: 0.163.0 -->
-> **このスキルの版: 0.163.0**（プラグイン `spec-loop`）。
+<!-- skill-version: 0.164.0 -->
+> **このスキルの版: 0.164.0**（プラグイン `spec-loop`）。
 > 手元で読まれている版がリポジトリの最新より古いなら、
 > `/plugin marketplace update` → `/plugin update spec-loop@claude-code-setup` の順に実行し、
 > Claude Code を再起動する（[#63](https://github.com/hdknr/claude-code-setup/issues/63)）。
@@ -298,7 +298,7 @@ Alloy は Java と Alloy の jar を置き、正本の `CLAUDE.md` に `Alloy �
   **内部の決定（重ね合わせた全体の `spec/qa-dev.csv`。無ければ「無い」と）と構成図（重ね合わせた全体の `shared/infra.drawio`。無ければ「無い」と）と、「内部の決定と構成図が描く組み立て（保存と削除の流れ・ロール・基盤の決定）を照合先の実装（IaC・コードなど）と突き合わせ、食い違いは振り分けの案『実装に渡す』で、内部の行の印を付けない別の行で挙げよ。
   構成図だけが内部の決定と食い違う（構成図の置き去り）なら、案は『仕様を直す』にせよ」**（`../../agents/domain-checker.md`。#1793）と、
   **連携先ごとの連携の照合先（手順 3 の 4。照合先が無いと決めた連携先は「無い」と）と、仕様の `契約の正:` の行（無ければ「無い」と）と、「仕様の連携の項目——認証の方式と資格の発行元・endpoint と口の名前・冪等性と再送の結果・エラーの形・知らせの schema——を、連携先の手順書・契約の文書・実装と突き合わせ、
-  食い違いの振り分けの案は契約の正で決めよ（`../../references/tree.md` の「連携の契約」の「食い違ったとき」の表のとおり）。契約の正が決まっていなければ、それも質問の案にせよ」**（`../../agents/domain-checker.md`・`../../references/tree.md` の「連携の契約」。#1891）と、**照合先ごとの最後のコミットの日付**（手順 3 の 1・4。clone でなければ「clone でない」と）、Formal Checker には spec-loop の根の絶対パス（このスキルの base ディレクトリの 2 つ上。反例の段の並びを `../../scripts/tlc-trace.py` で出すため——`../../agents/formal-checker.md`。#1020）と、形式検査の道具（「はじめに」で拾ったもの。TLC は `TLC の呼び方:` の行の呼び方、Alloy は**手順 3 の `check-alloy.py` が 0 を返したときだけ** `Alloy の呼び方:` の行の呼び方——0 でなければ（`用意せずに進める` を選んだときを含む）呼び方を渡さず「Alloy は無い」と渡す）と、
+  食い違いの振り分けの案は契約の正で決めよ（`../../references/tree.md` の「連携の契約」の「食い違ったとき」の表のとおり）。契約の正が決まっていなければ、それも質問の案にせよ」**（`../../agents/domain-checker.md`・`../../references/tree.md` の「連携の契約」。#1891）と、**照合先ごとの最後のコミットの日付**（手順 3 の 1・4。clone でなければ「clone でない」と）、Formal Checker には spec-loop の根の絶対パス（このスキルの base ディレクトリの 2 つ上。反例の段の並びを `../../scripts/tlc-trace.py` で出すため——`../../references/formal-tlc.md`。#1020）と、形式検査の道具（「はじめに」で拾ったもの。TLC は `TLC の呼び方:` の行の呼び方、Alloy は**手順 3 の `check-alloy.py` が 0 を返したときだけ** `Alloy の呼び方:` の行の呼び方——0 でなければ（`用意せずに進める` を選んだときを含む）呼び方を渡さず「Alloy は無い」と渡す）と、
   **権限・ロールを対象に選んだら、権限一覧（重ね合わせた全体の `requirements/roles.csv`。無ければ「無い」と）を入力として**（#957。`../../references/tree.md` の「権限一覧（`requirements/roles.csv`）」）、
   **並べて機能とデータの対応（重ね合わせた全体の `requirements/crud.csv`。無ければ「無い」と。権限一覧の操作と、機能が触るデータの食い違いを見る材料）も**（#1162。`../../references/tree.md` の「機能とデータの対応（`requirements/crud.csv`）」）、
   **このスキルが選んだ形式検査の対象と選んだ理由、外した対象と外した理由**（`../../references/spec-exit.md` の「改修の性質で選ぶ」。
@@ -325,7 +325,7 @@ Alloy は Java と Alloy の jar を置き、正本の `CLAUDE.md` に `Alloy �
    **図の対応のファイル**と**状態遷移図のファイル**（TLC の対象なら、`view.json` と `statechart.md`。下の 3。#1177）と、
    残した回（版・日付・何回目のレビューか）。**実装の対応**と**対応を確かめたコミット**（#1178）は、前の記録（重ね合わせた全体の同じ対象の `README.md`）に在れば引き継ぎ、値を自分で決めない——引き継ぎ方（行為がモデルから消えたら外す）は `../../references/tree.md` の同じ節の「実装との対応」を正とする。**v2 以降は、重ね合わせた全体の同じディレクトリに前の版のファイルが残ることがある**（前の版のファイルは直さない）——
    **次の回が使うのは `README.md` の「モデルのファイル」の一覧のファイルだけ**なので、前の版の残りを `removed.csv` で消さない。
-3. **状態遷移図を作る**（TLC の対象だけ。#1177）——報告の「図の対応」（`../../agents/formal-checker.md`）を**そのまま** `view.json` に書き（書き起こさない・言葉を足さない）、次で図を作る:
+3. **状態遷移図を作る**（TLC の対象だけ。#1177）——報告の「図の対応」（`../../references/formal-tlc.md`）を**そのまま** `view.json` に書き（書き起こさない・言葉を足さない）、次で図を作る:
    ```bash
    python3 <このスキルの base ディレクトリ>/../../scripts/formal-statechart.py <正本の根> docs/v<n>/spec/formal/<対象> --out docs/v<n>/spec/formal/<対象>/statechart.md --cache
    ```

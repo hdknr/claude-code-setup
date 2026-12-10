@@ -28,8 +28,8 @@
 
 8. **呼び方に `-workers auto` があっても最初の反例の経路が揺れない**（#1602）——偽の TLC は、最後の `-workers` が 1・最後の `-fp` が 0 でなければ反例の並びを走らせるたびにずらす。
    同じモデルを 2 回描いて同じ図になり、偽の TLC が受けた最後の値が `1`・`0` であることを見る。
-9. **Formal Checker の図の対応の書き方が本体の検査と食い違わない**（#1740）——`agents/formal-checker.md` の「図の対応」が `actions` に `skip` の行為を除くと言い、
-   `skip` に `actions` と重ねないと言い、手元の確かめに重なりを入れていること、定義のどの文も（節を限らず、文ごとに）`skip` の行為を除かずに「（全部・すべて・全て）の…行為」の語順で全部の行為を求めないこと
+9. **Formal Checker の図の対応の書き方が本体の検査と食い違わない**（#1740）——`references/formal-tlc.md` の「図の対応」が `actions` に `skip` の行為を除くと言い、
+   `skip` に `actions` と重ねないと言い、手元の確かめに重なりを入れていること、定義のどの文も（`references/formal-tlc.md` と `agents/formal-checker.md` の両方で、節を限らず、文ごとに）`skip` の行為を除かずに「（全部・すべて・全て）の…行為」の語順で全部の行為を求めないこと
    （#1740 の前の書き方・`actions` の項を書き換えた書き方・別の節に足した書き方・除外の語句のある行の別の文に足した書き方で食い違うと言う陽性対照つき）。
    見るのは決めた語句とその語順だけで、「行為の全部に」「どの行為にも」のような語順・意味を逆にした括弧は見ない。判定役がそのとおりに書くかも見ない。
 
@@ -2420,7 +2420,7 @@ def view_doc_problems(checker: str, source: str) -> list[str]:
     """Formal Checker の「図の対応」の `actions`・`skip` の書き方が、本体の検査（重ねると 1）と食い違わないか（#1740）。"""
     problems = []
     if "## 図の対応" not in checker:
-        return ["formal-checker.md に「図の対応」の節が無い"]
+        return ["formal-tlc.md に「図の対応」の節が無い"]
     section = checker.split("## 図の対応", 1)[1].split("\n## ", 1)[0]
     actions = [line for line in section.splitlines() if line.startswith("- **`actions`**")]
     skip = section.split("- **`skip`**", 1)[1].split("\n- ", 1)[0] if "- **`skip`**" in section else ""
@@ -2512,9 +2512,11 @@ def main() -> int:
         print(f"  {len(CASES)} 件 OK（突き合わせの陽性対照 3 件）")
 
         print("Formal Checker の図の対応の書き方（#1740）")
-        checker = (SCRIPTS.parent / "agents" / "formal-checker.md").read_text(encoding="utf-8")
+        # 図の対応の節は references/formal-tlc.md にある。全部の行為を求める文は、判定役が読む 2 つのどちらにも置かない（#1899）
+        checker = ((SCRIPTS.parent / "references" / "formal-tlc.md").read_text(encoding="utf-8") + "\n\n"
+                   + (SCRIPTS.parent / "agents" / "formal-checker.md").read_text(encoding="utf-8"))
         problems = view_doc_problems(checker, source)
-        check("formal-checker.md の actions・skip の書き方が本体の検査と食い違わない", not problems, "・".join(problems))
+        check("formal-tlc.md の actions・skip の書き方が本体の検査と食い違わない", not problems, "・".join(problems))
         # 陽性対照: #1740 の前の書き方（skip を除かずに「全部の行為に書く」・重ねないと言わない）は食い違うと言う
         old_checker = checker.replace("**`skip` に入れた行為を除く**全部の行為に書く。", "全部の行為に書く。")
         old_checker = re.sub(r"\n  \*\*`actions` に書いた行為は入れない\*\*[^\n]*", "", old_checker)
@@ -2528,9 +2530,9 @@ def main() -> int:
             # `actions` の項は残したまま、別の節に「すべての行為」を足す——`ALL_ACTIONS` の `すべて` の枝だけで赤になる（2 パス目の R2-3）
             "別の節にすべての行為": checker.replace("\n## 報告の形", "\nすべての行為に `actions` の言葉を書く。\n\n## 報告の形", 1),
             # 除外の語句のある長い 1 行に、除外しない文を足す（2 パス目の R2-2）
-            "同じ行の別の文に全部の行為": checker.replace("報告に「重ねていない」と書くだけで済ませない）。", "報告に「重ねていない」と書くだけで済ませない）。最後に全部の行為に `actions` の言葉があることを確かめます。", 1),
-            "確かめを全部の状態と行為に戻す": checker.replace("出た状態グラフの全部の状態に言葉が当たること、`skip` に入れた行為のほかの全部の行為に言葉が当たること（`skip` の行為には言葉を当てない）、",
-                                                 "出た状態グラフの全部の状態と行為に言葉が当たることと、"),
+            "同じ行の別の文に全部の行為": checker.replace("（`skip` の行為には言葉を当てない）である。", "（`skip` の行為には言葉を当てない）である。最後に全部の行為に `actions` の言葉があることを確かめます。", 1),
+            "確かめを全部の状態と行為に戻す": checker.replace("出た状態グラフの全部の状態に言葉が当たること、`skip` に入れた行為のほかの全部の行為に言葉が当たること（`skip` の行為には言葉を当てない）である。",
+                                                 "出た状態グラフの全部の状態と行為に言葉が当たることである。"),
         }
         for label, variant in variants.items():
             check(f"陽性対照: {label}", variant != checker and bool(view_doc_problems(variant, source)), "崩せていないか、食い違うと言わない")

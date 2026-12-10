@@ -100,6 +100,7 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
       proposal の判別の実測（git が動く形で回した結果）は `docs/plans/issue-832.md`）
     - `agents/` - 仕様の判定役 3 体（red-team / domain-checker / formal-checker）と見積りの検証役（estimate-checker）。
       **書き込みツールを持たず `model` を書かない**——`check-plugin-versions.py` が全プラグインの `agents/` で見る
+      **定義 1 つの本体の量に目安がある**（値の原本は `plugins/spec-loop/README.md`。#1899）——Formal Checker の場面でしか要らない細部は `references/formal-tlc.md`（TLC で検査するとき）・`references/formal-calls.md`（保存したモデル・コードから始めた対象・狭いパス）に分け、定義の「読むもの」で名指す。`scripts/test-agent-prose.py` が当てる
     - `references/` - **データの決まりの原本**（**ただし `operations.md` だけは利用者向けの運用の決まりの要約（#1249）で、原本ではない**——決まりの写しを持ち、細部は各原本を正とする）（ツリー・Q&A 表・スケジュールと見積りの表・サインオフのタグ・仕様レビューを抜ける条件・
       **仕様に書く範囲の線と振り分けの区分**（`spec-scope.md`。#329））。
       **スキルの中ではなくプラグイン直下にある**——スキルからは `../../references/…` で指し、
@@ -792,6 +793,9 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
     **試料の反例の JSON は本物の TLC（v1.8.0 のプレリリース）で手元で取ったものを埋める**（正式版の v1.8.0 でも同じ JSON だった——#1892）——CI に TLC は無い。出力は本物の `scaffold.py` の `check_trace` に当てる
   - `test-decision-table.py` - spec-loop の決定表の分け方と全組み合わせの抜け・矛盾（#1898）の回帰テスト（変異テストを含む）。**本体は `plugins/spec-loop/scripts/decision-table.py`**。
     CLI を一時ディレクトリで `python3 -I` で走らせ、分け方・抜け・矛盾・上限の境（256 件で 0・257 件で 1）・形の違反と、**分け方の性質（不変条件 I10。標準ライブラリの `random`。seed は出力に出す。境の片側を落とす変異で反例が出る陽性対照つき）**、scaffold が写さずに読み込むこと・文書（`spec-ir.md`・`tree.md` の権限・ロールの節・`agents/formal-checker.md`）の指し先を見る。**変異の数は docstring の「守ること」の行の数以上**
+  - `test-agent-prose.py` - spec-loop の判定役の指示文の目安（#1899）のテスト（変異テストを含む）。**本体は `plugins/spec-loop/agents/*.md` と `references/formal-tlc.md`・`references/formal-calls.md`**。
+    判定役の定義 1 つの文字数が README の目安（その行から読む——写さない）以下・Formal Checker の 3 ファイルに 400 字を超える行・語「パス目」・Issue 番号を 2 つ持つ文・コードスパンの外の括弧の入れ子が無いこと・定義の「読むもの」が分けた参照の節を全部名指すことを見る。
+    崩した文面（目安を超える本体・401 字の行・経緯・入れ子・名指さない節・README の目安の行を消す）で赤になる変異と、境の陰性対照（ちょうど 400 字・コードスパンの中の括弧・別の文の番号）つき。読むだけ
   - `test-check-alloy.py` - spec-loop の Alloy の確かめ（#922）の回帰テスト（変異テストを含む）。
     **偽の Alloy（Alloy 6.2.0 の `exec` の結果の行の形を出すスクリプト）を絶対パスで呼び、`PATH` の先頭に `command -v` で見つかる偽の `alloy` を置く**——本物の Alloy は走らせない（出力の形は見ない）。
     **引数なし・`gui` の形は偽物でも走らせない**（走ったら印を書く偽物で見る）

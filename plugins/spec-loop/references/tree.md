@@ -722,7 +722,7 @@ spec/formal/<対象>/
 
 - **状態遷移図（#1177）——TLC の対象は、モデルを利用者の言葉の状態遷移図にして残す。** 図は描かずに、モデルからレンダリングする:
     - **対応（`view.json`）は Formal Checker が報告に書く**——状態ごとの言葉（変数の値 → 利用者に見える状態の言葉）と、行為ごとの言葉（行為の名前 → 利用者の操作の言葉）。
-      形は `scripts/formal-statechart.py` の docstring の「対応」を正とする。書き方の頼み方は `agents/formal-checker.md`（プラグイン直下）の「図の対応」。
+      形は `scripts/formal-statechart.py` の docstring の「対応」を正とする。書き方の頼み方は `references/formal-tlc.md` の「図の対応」。
       spec-review（と formal-baseline）はモデルと一緒に報告の対応をそのまま `view.json` に書き、記録の `図の対応のファイル` に名前を書く。
     - **図は `scripts/formal-statechart.py` で作る**——`python3 <spec-loop の base ディレクトリ>/scripts/formal-statechart.py <正本の根> docs/v<n>/spec/formal/<対象> --out docs/v<n>/spec/formal/<対象>/statechart.md`。
       TLC で状態グラフ（`-dump dot,actionlabels`）を展開し、対応の言葉だけで Mermaid の状態遷移図を書く（**変数名・行為の名前は図に出ない**——対応に無い状態・行為があれば描かずに止まる）。
@@ -1307,7 +1307,7 @@ spec-review は抜けるたびに走らせ直す（`check-formal-rerun.py`。#10
 - **TLC の呼び方は正本の `CLAUDE.md` の `TLC の呼び方:` の行のまま**（`check-tlc.py` の docstring を正とする）。手元と CI で jar の場所が違うなら、行を環境変数で書いて CI で値を渡す
   ——例: `TLC の呼び方: java -XX:+UseParallelGC -cp "${TLA2TOOLS_JAR:-$HOME/.local/share/formal-tools/tla2tools.jar}" tlc2.TLC`（行は `sh` に渡るので、`${…:-…}` が効く）。
 - **保存した `.cfg` のまま走らせる——`PROPERTY`（時相の性質）を外して速くしない**（#1339）。外すと、時相の性質の反例が CI で見えなくなる。重いモデルは
-  `--timeout` かメモリの呼び方のオプション（`check-tlc.py` の docstring の「呼び方に足すオプション」）で受け——**ワーカーの数は `check-formal-rerun.py` が足す**（呼び方に `-workers` が無ければ `-workers auto`。同じ docstring の「ワーカーの数と指紋」。#1602）——、モデルを軽くするのは spec-review の回にする（`agents/formal-checker.md` の「検査が重いとき」）。
+  `--timeout` かメモリの呼び方のオプション（`check-tlc.py` の docstring の「呼び方に足すオプション」）で受け——**ワーカーの数は `check-formal-rerun.py` が足す**（呼び方に `-workers` が無ければ `-workers auto`。同じ docstring の「ワーカーの数と指紋」。#1602）——、モデルを軽くするのは spec-review の回にする（`references/formal-tlc.md` の「検査が重いとき」）。
 - **TLC を CI に入れる**——Java（17 以上）を入れ、`tla2tools.jar` を版を固定して取る（下の雛形は GitHub の tlaplus のリリースから取る形）。**版を上げたら、手元の TLC と同じ版にそろえる**——判定の文字列は TLC 2.19（v1.7.4）と正式版の v1.8.0 で確かめた（`check-formal-rerun.py` の「守らない」。#1892）。
 - **CI でプラグインのスクリプトをどこから取るかは、正本のリポジトリの `CLAUDE.md` に書く**（上の「Red テストを CI で走らせ続ける」と同じ。雛形はこのリポジトリを版を固定して取る形の例）。
 

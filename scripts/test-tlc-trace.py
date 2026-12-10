@@ -297,9 +297,12 @@ def main() -> int:
         spec_ir = (PLUGIN / "references" / "spec-ir.md").read_text(encoding="utf-8")
         section = spec_ir.split("## トレースのケース")[1].split("\n## ")[0]
         check("spec-ir.md の「トレースのケース」が scripts/tlc-trace.py を指す", "scripts/tlc-trace.py" in section)
-        formal = (PLUGIN / "agents" / "formal-checker.md").read_text(encoding="utf-8")
-        check("Formal Checker が scripts/tlc-trace.py と -dumpTrace json を名指しする",
+        formal = (PLUGIN / "references" / "formal-tlc.md").read_text(encoding="utf-8")
+        check("Formal Checker の TLC の決まり（references/formal-tlc.md）が scripts/tlc-trace.py と -dumpTrace json を名指しする",
               "scripts/tlc-trace.py" in formal and "-dumpTrace json" in formal)
+        agent = (PLUGIN / "agents" / "formal-checker.md").read_text(encoding="utf-8")
+        check("Formal Checker の定義が、TLC の対象のときに references/formal-tlc.md を読ませる",
+              "`references/formal-tlc.md` の全部" in agent)
         readme = (PLUGIN / "README.md").read_text(encoding="utf-8")
         check("README の中身の表と「TLC の用意」が tlc-trace.py を挙げる",
               "| `scripts/tlc-trace.py` |" in readme and "tlc-trace.py" in readme.split("### TLC の用意")[1].split("\n### ")[0])
