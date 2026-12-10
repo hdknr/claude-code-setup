@@ -230,6 +230,12 @@ CASES: dict[str, dict] = {
     "check: 仕様レビューの見つけた日付は参照の回より前でない": missed_case(m("M-001", 1, "red-team", "仕様レビュー", "v1:3", "2026-11-02")
                                                        + m("M-002", 1, "red-team", "仕様レビュー", "v1:3", "2026-11-03"),
                                                        ["v1-missed.csv:2: 見つけた日付が参照 v1:3 の回の日付より前"]),
+    "summary: 後の版の回で見つけた見落としは日付で切る": dict(
+        files={**MISSED_FILES, "spec-review/v1-missed.csv": M_HEAD + m("M-001", 2, "domain-checker", "仕様レビュー", "v2:1", "2026-11-03")},
+        argv=["summary", "spec-review"], code=0, has=["| claude-fable-1 | domain-checker | 5 | 0 | 0 | 0 | 0 | 2 |"]),
+    "check: 前の版の回を参照した見落とし": dict(
+        files={**MISSED_FILES, "spec-review/v2-missed.csv": M_HEAD + m("M-001", 1, "red-team", "仕様レビュー", "v1:3", "2026-11-03")},
+        argv=["check", "spec-review"], code=1, has=["v2-missed.csv:2: 参照 v1:3 が元の回より後の回でない"]),
     "check: 見落としの指摘が空": missed_case("M-001,2,red-team,リリース後,#1,2026-11-02,\n", ["指摘が空"]),
     "summary: 見落としを数える（陽性対照: 目印は表に在る）": dict(files=MISSED_FILES, argv=["summary", "spec-review"], code=0, has=MISSED_EXPECT,
                                                     hasnt=[SECRET, "見落とし\n", "M-001", "Q-D-001", "#12", "example.invalid"]),
@@ -314,6 +320,8 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("見落としの回を isdigit で見る", "    return DIGITS.fullmatch(text) is not None\n", "    return text.isdigit()\n", "check: 見落としの回が ASCII の数字でない"),
     ("見落としの日付を参照の回と比べない", '            elif findings.valid_date(r["見つけた日付"]) and r["見つけた日付"] < runs_of(', '            elif False and r["見つけた日付"] < runs_of(',
      "check: 仕様レビューの見つけた日付は参照の回より前でない"),
+    ("後の版の参照も回で切る", "        if ref and int(ref.group(1)) == version:\n", "        if ref:\n", "summary: 後の版の回で見つけた見落としは日付で切る"),
+    ("前の版の参照を通す", "            elif int(m.group(1)) < version or (", "            elif False or (", "check: 前の版の回を参照した見落とし"),
     ("見落としの指摘の空を見ない", '        if not r["指摘"]:\n', "        if False:\n", "check: 見落としの指摘が空"),
 ]
 
@@ -427,7 +435,7 @@ def reference_problems(source: str, spec_exit: str, skill: str) -> list[str]:
         problems.append("spec-exit.md の節に対の実行の間隔が無い")
     if "SHADOW_JUDGE" in ns and f"`{ns['SHADOW_JUDGE']}`" not in section:
         problems.append("spec-exit.md の節に影を足す判定役が無い")
-    if "ALL_JUDGES" in ns and f"`{ns['ALL_JUDGES']}`" not in section:
+    if "ALL_JUDGES" in ns and f"どれとも言えなければ `{ns['ALL_JUDGES']}`" not in section:
         problems.append("spec-exit.md の節に 3 体ぜんぶを表す判定役の値が無い")
     for phrase in ("v<n>-missed.csv", "機械で決まる", "人が決める", "最初にあった回"):
         if phrase not in section:
@@ -488,6 +496,8 @@ def main() -> int:
         check("SKILL.md の見落としを結ぶ段を判定役の記録の表の後ろへ移すと落ちる（陽性対照）", reference_problems(source, spec_exit, moved) != [])
         check("spec-exit.md の結ぶ時点を「足した後」に戻すと落ちる（陽性対照）",
               reference_problems(source, spec_exit.replace("判定役の記録の表を足す前に", "判定役の記録の表を足した後に"), skill) != [])
+        check("spec-exit.md の判定役の列から `-` を消すと落ちる（陽性対照）",
+              reference_problems(source, spec_exit.replace("どれとも言えなければ `-`", "どれとも言えなければ空"), skill) != [])
         check("spec-exit.md から人が決める部分を消すと落ちる（陽性対照）", reference_problems(source, spec_exit.replace("人が決める", ""), skill) != [])
         print("  OK")
 
