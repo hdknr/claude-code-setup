@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""仕様レビューの判定役の起動ごとのモデルと費用を記録し、ときどきの対の実行で比べる（#1889）。
+"""仕様レビューの判定役の起動ごとのモデルと費用を記録し、ときどきの対の実行で比べ、後で見つかった見落としを元の回に結んで数える（#1889・#1890）。
 
 usage:
     python3 judge-runs.py plan <spec-review のディレクトリ> --writer <fable|opus|sonnet|haiku>
@@ -8,7 +8,7 @@ usage:
     python3 judge-runs.py summary <spec-review のディレクトリ>
     python3 judge-runs.py blind <正本の根> <版> <回> <本番の報告> <影の報告> <書き出すディレクトリ>
 
-決まりの原本は `references/spec-exit.md` の「判定役の記録の表」「対の実行」。ここに置くのはその写しで、テストが突き合わせる。
+決まりの原本は `references/spec-exit.md` の「判定役の記録の表」「対の実行」「見落としを結ぶ」。ここに置くのはその写しで、テストが突き合わせる。
 
 - `plan`——いまの回が対の実行かを決める。回の番号は、ディレクトリの全部の `v<n>.csv` の実行の行（`結果` が `抜けた`・`抜けていない`）の数に 1 を足したもの。
   **番号が 5 の倍数の回だけ対の実行で、影を足すのは 1 回目のレビューの Domain Checker だけ。** 本番と影のモデルは、書き手と違う 2 つのティア
@@ -16,9 +16,11 @@ usage:
   書き手が 3 つの外（`haiku`）なら、`fable`・`opus` を使う。
 - `usage`——子の jsonl（判定役のサブエージェントの記録）から、応答の記録に残ったモデル名・トークンの合計（`message.id` ごとに 1 度だけ、
   `input_tokens`＋`cache_creation_input_tokens`＋`cache_read_input_tokens`＋`output_tokens`）・出力トークン・秒（最初と最後の記録の時刻の差）を出す。モデル `<synthetic>` の行は数えない。
-- `check`——`v<n>-judges.csv`（判定役の記録の表）と `v<n>-paired.csv`（対の実行の突き合わせの表）の形を見る。
+- `check`——`v<n>-judges.csv`（判定役の記録の表）と `v<n>-paired.csv`（対の実行の突き合わせの表）と `v<n>-missed.csv`（見落としの表。#1890）の形を見る。
 - `summary`——検査に通った表から、モデル × 判定役ごとに、起動の数・採用（`確かめた` で `退ける` でない）・`判断が要る`・`結果が割れる`・`退ける`・トークンの合計と 1 起動あたりを出し、
   対の実行の突き合わせを印からモデルに戻して数える。**数とモデル・判定役の名前だけを出し、指摘の文面は出さない。**
+  見落としの表の行は、`回`（欠陥が最初にあった回）から、見つかる前の同じ版の実行の行の全部に広げ（`参照` が同じ版の回なら、その回の前まで。ほかは `見つけた日付` 以前の日付の回）、
+  各回の 1 回目のレビューの本番の行のモデルの `見落とし` に数える（判定役が `-` なら 3 体ぜんぶ）。対の実行の回なら、Domain Checker の本番と影の両方のモデルの「両方が見落とした」にも数える。
 - `blind`——本番の振り分けを commit した後に、本番と影の報告を `A.md`・`B.md` に写す（モデル名を伏せ字にする）。**commit の前なら写さない。**
 
 守ること:
@@ -35,6 +37,11 @@ usage:
 | 検査に通らない表があれば数えない（2） | `summary` |
 | 指摘の文面を出さない | `summary` |
 | 対の実行の表のトークンは採点した回の印のある行だけを足し、指摘が 0 件のモデルも出す | `summary` |
+| 見落としの表の `回` は記録の表の実行の行を指し（ASCII の数字だけ）、`見つけた日付` はその回の日付と、`仕様レビュー` の `参照` の回の日付より前でない | `check` |
+| 見落としの表の `参照` は出どころの形（`仕様レビュー` は元の回より後の実行の行 `v<m>:<回>`・`仕様の穴` は Q&A の番号・`リリース後` は `#<番号>` か URL）で、`No` は重ならない | `check` |
+| 見落としは元の回から見つかる前の同じ版の実行の行に広げ、見つけた回とその後・実行でない行・別の版の回には数えない | `summary` |
+| 見落としのモデルは 1 回目のレビューの本番の行から引き、判定役 `-` は 3 体ぜんぶ・名指しはその判定役だけに数える | `summary` |
+| 対の実行の回の見落としは、Domain Checker の本番と影の両方に数える（判定役が `domain-checker` か `-` のときだけ） | `summary` |
 | 本番の振り分けの commit（HEAD の記録の表にその回の実行の行・`spec-review/` に commit していない変更が無い。BOM の付いた表も読む）より前は写さない | `blind` |
 | 写した報告からモデル名の語と、記録の表のその回のモデル名（4 文字以上）を伏せる | `blind` |
 | 書き出す先に既にファイルがあれば写さない | `blind` |
@@ -48,6 +55,12 @@ usage:
 - 同じモデルの書き方の揺れ（取れなかったときの `fable` と、取れたときの `claude-…`）を 1 つにまとめること——`summary` は書いたとおりの名前で分け、`check` の本番と影が同じモデルかの判定も文字列の一致だけで見る。
 - 再実行で報告を返さなかった起動の費用（記録の表は回・レビュー・判定役・役ごとに最後の起動の 1 行だけを持つ）。
 - 親が影の報告のファイルを開かないこと（手順の決まりで、スクリプトは見ない）。
+- 見落としの表の `回`（最初にあった回）と `判定役`（受け持ち）が正しいこと——人が決める。結ぶ人がモデル名を知って偏らないかも見ない（見落としの表にモデルの列を置かないだけ）。
+- 見落としの表の `参照` の Q&A の番号・Issue が実在すること（形だけを見る。Q&A 表と Issue は `spec-review/` の外にある）。
+- 見つけた日付と同じ日付の回が、見つける前だったこと（記録の表は時刻を持たないので、`仕様レビュー` の出どころで同じ版の回を名指したときのほかは、同じ日付の回も見落としに数える）。
+- 版をまたいだ見落とし（同じ版の回にだけ広げる）。
+- 「両方が見落とした」の影が、その欠陥を本当に挙げなかったこと——影の報告は振り分けに使わず結ぶ側も開かないので、影が挙げて本番が採用しなかった欠陥も数える（対の実行の表の指摘とは結ばない）。採点していない対の実行の回も数える（同じ表のトークンは採点した回だけ）。
+- `仕様の穴` の参照の起票元が `開発` であること（Q&A の番号の形だけを見る）。見落としの表の行の余ったセル（引用符の無いカンマ）——`read_table` はほかの表と同じく捨てる。
 
 終了コード: 0 済んだ（`plan` は対の実行でなくても 0）／1 形の違反（`check`）・commit の前（`blind`）／2 読めない・引数の誤り・書き出す先が空でない。
 """
@@ -75,6 +88,7 @@ def _load(name: str, filename: str):
 
 
 findings = _load("check_findings_csv", "check-findings-csv.py")
+qa = _load("check_qa_csv", "check-qa-csv.py")
 
 JUDGES_COLUMNS = ["回", "日付", "レビュー", "判定役", "役", "印", "モデル", "トークン", "出力トークン", "秒"]
 PAIRED_COLUMNS = ["回", "判定役", "出した報告", "採点", "指摘"]
@@ -93,6 +107,14 @@ JUDGES_NAME = re.compile(r"^v([0-9]+)-judges\.csv$")
 PAIRED_NAME = re.compile(r"^v([0-9]+)-paired\.csv$")
 RUNS_NAME = re.compile(r"^v([0-9]+)\.csv$")
 FINDINGS_NAME = re.compile(r"^v([0-9]+)-findings\.csv$")
+MISSED_COLUMNS = ["No", "回", "判定役", "出どころ", "参照", "見つけた日付", "指摘"]
+MISSED_NAME = re.compile(r"^v([0-9]+)-missed\.csv$")
+MISSED_NO = re.compile(r"^M-[0-9]{3,}$")
+SOURCES = ("仕様レビュー", "仕様の穴", "リリース後")
+ALL_JUDGES = "-"
+DIGITS = re.compile(r"[0-9]+")
+REF_RUN = re.compile(r"^v([0-9]+):([0-9]+)$")
+REF_ISSUE = re.compile(r"^(?:#[0-9]+|https?://\S+)$")
 USAGE = __doc__.split("決まりの原本", 1)[0].strip()
 NO_RECORD = "（記録なし）"
 
@@ -298,9 +320,82 @@ def check_paired(path: Path, judges: list[dict]) -> list[str]:
     return problems
 
 
+def is_run(text: str) -> bool:
+    """`回` が ASCII の数字だけか（`str.isdigit` は `²` も真にし、`int` で落ちる）。"""
+    return DIGITS.fullmatch(text) is not None
+
+
+def runs_of(folder: Path, version: int, cache: dict) -> dict[str, str]:
+    """版の記録の表の実行の行の `回` → `日付`（表が無ければ空）。"""
+    if version not in cache:
+        path = folder / f"v{version}.csv"
+        cache[version] = findings.run_rows(path) if path.is_file() else {}
+    return cache[version]
+
+
+def check_missed(path: Path, version: int, folder: Path, cache: dict) -> tuple[list[str], list[dict]]:
+    header, rows = read_table(path, "見落としの表")
+    if header != MISSED_COLUMNS:
+        return [f"{path.name}: 見出しの行が {','.join(MISSED_COLUMNS)} でない"], []
+    runs = runs_of(folder, version, cache)
+    problems: list[str] = []
+    seen: set[str] = set()
+    for i, r in enumerate(rows, start=2):
+        where = f"{path.name}:{i}"
+        if not MISSED_NO.fullmatch(r["No"]):
+            problems.append(f"{where}: No が M- と 3 桁以上の数でない")
+        elif r["No"] in seen:
+            problems.append(f"{where}: No {r['No']} が 2 つある")
+        seen.add(r["No"])
+        if not is_run(r["回"]) or r["回"] not in runs:
+            problems.append(f"{where}: 回 {r['回']} が記録の表の実行の行に無い")
+        if r["判定役"] not in findings.JUDGES + (ALL_JUDGES,):
+            problems.append(f"{where}: 判定役が {'/'.join(findings.JUDGES)}/{ALL_JUDGES} でない")
+        if not findings.valid_date(r["見つけた日付"]):
+            problems.append(f"{where}: 見つけた日付が YYYY-MM-DD でない")
+        elif r["回"] in runs and r["見つけた日付"] < runs[r["回"]]:
+            problems.append(f"{where}: 見つけた日付が回 {r['回']} の日付より前")
+        if r["出どころ"] not in SOURCES:
+            problems.append(f"{where}: 出どころが {'/'.join(SOURCES)} でない")
+        elif r["出どころ"] == "仕様レビュー":
+            m = REF_RUN.fullmatch(r["参照"])
+            if not m:
+                problems.append(f"{where}: 参照が v<版>:<回> でない")
+            elif m.group(2) not in runs_of(folder, int(m.group(1)), cache):
+                problems.append(f"{where}: 参照 {r['参照']} が記録の表の実行の行に無い")
+            elif int(m.group(1)) < version or (int(m.group(1)) == version and is_run(r["回"]) and int(m.group(2)) <= int(r["回"])):
+                problems.append(f"{where}: 参照 {r['参照']} が元の回より後の回でない")
+            elif findings.valid_date(r["見つけた日付"]) and r["見つけた日付"] < runs_of(folder, int(m.group(1)), cache)[m.group(2)]:
+                problems.append(f"{where}: 見つけた日付が参照 {r['参照']} の回の日付より前")
+        elif r["出どころ"] == "仕様の穴":
+            if not (qa.NUMBER.fullmatch(r["参照"]) or qa.INTERNAL_NUMBER.fullmatch(r["参照"])):
+                problems.append(f"{where}: 参照が Q&A の番号でない")
+        elif not REF_ISSUE.fullmatch(r["参照"]):
+            problems.append(f"{where}: 参照が #<番号> か URL でない")
+        if not r["指摘"]:
+            problems.append(f"{where}: 指摘が空")
+    return problems, rows
+
+
+def missed_runs(version: int, row: dict, runs: dict[str, str]) -> list[str]:
+    """見落としの行を、元の回から見つかる前の同じ版の実行の行に広げる。"""
+    start = int(row["回"])
+    ref = REF_RUN.fullmatch(row["参照"]) if row["出どころ"] == "仕様レビュー" else None
+    out = []
+    for k, d in runs.items():
+        if not is_run(k) or int(k) < start:
+            continue
+        if ref and int(ref.group(1)) == version:
+            if int(k) < int(ref.group(2)):
+                out.append(k)
+        elif d <= row["見つけた日付"]:
+            out.append(k)
+    return out
+
+
 def check_folder(folder: Path) -> tuple[list[str], dict]:
     problems: list[str] = []
-    tables: dict = {"judges": {}, "paired": {}}
+    tables: dict = {"judges": {}, "paired": {}, "missed": {}, "runs": {}}
     for v, path in versions(folder, JUDGES_NAME):
         p, rows = check_judges(path)
         problems += p
@@ -308,6 +403,10 @@ def check_folder(folder: Path) -> tuple[list[str], dict]:
     for v, path in versions(folder, PAIRED_NAME):
         problems += check_paired(path, tables["judges"].get(v, []))
         tables["paired"][v] = read_table(path, "対の実行の表")[1]
+    for v, path in versions(folder, MISSED_NAME):
+        p, rows = check_missed(path, v, folder, tables["runs"])
+        problems += p
+        tables["missed"][v] = rows
     return problems, tables
 
 
@@ -327,7 +426,7 @@ def cmd_check(argv: list[str]) -> int:
         print(p)
     if problems:
         return 1
-    print(f"OK: 判定役の記録の表 {len(tables['judges'])} 件・対の実行の表 {len(tables['paired'])} 件")
+    print(f"OK: 判定役の記録の表 {len(tables['judges'])} 件・対の実行の表 {len(tables['paired'])} 件・見落としの表 {len(tables['missed'])} 件")
     return 0
 
 
@@ -346,12 +445,12 @@ def cmd_summary(argv: list[str]) -> int:
             print("判定役の記録の表（v<n>-judges.csv）が無いので数えていない", file=sys.stderr)
             return 2
         if problems:
-            print(f"判定役の記録の表か対の実行の表が検査に通らないので数えていない——python3 judge-runs.py check {folder} で見る", file=sys.stderr)
+            print(f"判定役の記録の表・対の実行の表・見落としの表のどれかが検査に通らないので数えていない——python3 judge-runs.py check {folder} で見る", file=sys.stderr)
             return 2
         stats: dict[tuple[str, str], dict] = {}
 
         def slot(model: str, judge: str) -> dict:
-            return stats.setdefault((model, judge), {"起動": 0, "採用": 0, "判断が要る": 0, "結果が割れる": 0, "退ける": 0, "トークン": 0, "測れなかった": 0})
+            return stats.setdefault((model, judge), {"起動": 0, "採用": 0, "判断が要る": 0, "結果が割れる": 0, "退ける": 0, "見落とし": 0, "トークン": 0, "測れなかった": 0})
 
         model_of: dict[tuple, str] = {}
         for v, rows in tables["judges"].items():
@@ -377,21 +476,28 @@ def cmd_summary(argv: list[str]) -> int:
                     s["退ける"] += 1
                 if r["重さ"] in ("判断が要る", "結果が割れる"):
                     s[r["重さ"]] += 1
+        missed: list[tuple[int, str, str]] = []  # (版, 回, 判定役)——見落とした回ごと
+        for v, rows in tables["missed"].items():
+            for r in rows:
+                for k in missed_runs(v, r, tables["runs"][v]):
+                    for judge in (findings.JUDGES if r["判定役"] == ALL_JUDGES else (r["判定役"],)):
+                        missed.append((v, k, judge))
+                        slot(model_of.get((v, k, "1回目", judge), NO_RECORD), judge)["見落とし"] += 1
     except findings.Unreadable as e:
         print(f"読めない: {e}", file=sys.stderr)
         return 2
-    print("| モデル | 判定役 | 起動 | 採用 | 判断が要る | 結果が割れる | 退ける | トークン | 1 起動あたりの採用 | 1 起動あたりのトークン |")
-    print("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+    print("| モデル | 判定役 | 起動 | 採用 | 判断が要る | 結果が割れる | 退ける | 見落とし | トークン | 1 起動あたりの採用 | 1 起動あたりのトークン |")
+    print("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
     for (model, judge), s in sorted(stats.items()):
         n = s["起動"]
         per_a = f"{s['採用'] / n:.2f}" if n else "-"
         per_t = str(s["トークン"] // (n - s["測れなかった"])) if n - s["測れなかった"] > 0 else "-"
-        print(f"| {model} | {judge} | {n} | {s['採用']} | {s['判断が要る']} | {s['結果が割れる']} | {s['退ける']} | {s['トークン']} | {per_a} | {per_t} |")
+        print(f"| {model} | {judge} | {n} | {s['採用']} | {s['判断が要る']} | {s['結果が割れる']} | {s['退ける']} | {s['見落とし']} | {s['トークン']} | {per_a} | {per_t} |")
     pair: dict[str, dict] = {}
     scored: set[tuple] = set()
 
     def pslot(model: str) -> dict:
-        return pair.setdefault(model, {"正しい": 0, "そのモデルだけ正しい": 0, "誤り": 0, "確かめられない": 0, "トークン": 0})
+        return pair.setdefault(model, {"正しい": 0, "そのモデルだけ正しい": 0, "誤り": 0, "確かめられない": 0, "トークン": 0, "両方が見落とした": 0})
 
     for v, rows in tables["paired"].items():
         for r in rows:
@@ -407,12 +513,18 @@ def cmd_summary(argv: list[str]) -> int:
         for j in rows:  # 採点した対の実行の回の本番と影（印のある行）は同じ入力なので、費用もここで比べる。採点していない回は数えない
             if j["印"] in LABELS and (v, j["回"], j["判定役"]) in scored:
                 pslot(j["モデル"])["トークン"] += tokens(j["トークン"])
+    for v, k, judge in missed:  # 対の実行の回（影の行のある 1 回目の Domain Checker）の見落としは、本番と影の両方が見落とした
+        if judge != SHADOW_JUDGE:
+            continue
+        for j in tables["judges"].get(v, []):
+            if j["回"] == k and j["判定役"] == SHADOW_JUDGE and j["レビュー"] == "1回目" and j["印"] in LABELS:
+                pslot(j["モデル"])["両方が見落とした"] += 1
     if pair:
         print()
-        print("| モデル（対の実行） | 正しい | そのモデルだけ正しい | 誤り | 確かめられない | トークン |")
-        print("| --- | --- | --- | --- | --- | --- |")
+        print("| モデル（対の実行） | 正しい | そのモデルだけ正しい | 誤り | 確かめられない | トークン | 両方が見落とした |")
+        print("| --- | --- | --- | --- | --- | --- | --- |")
         for model, p in sorted(pair.items()):
-            print(f"| {model} | {p['正しい']} | {p['そのモデルだけ正しい']} | {p['誤り']} | {p['確かめられない']} | {p['トークン']} |")
+            print(f"| {model} | {p['正しい']} | {p['そのモデルだけ正しい']} | {p['誤り']} | {p['確かめられない']} | {p['トークン']} | {p['両方が見落とした']} |")
     return 0
 
 

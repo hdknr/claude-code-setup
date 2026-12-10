@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""`judge-runs.py`（仕様レビューの判定役の起動ごとのモデルと費用の記録と、対の実行。#1889）の回帰テスト。
+"""`judge-runs.py`（仕様レビューの判定役の起動ごとのモデルと費用の記録と、対の実行。#1889。見落としを元の回に結んで数える。#1890）の回帰テスト。
 
     python3 scripts/test-judge-runs.py
 
@@ -10,10 +10,11 @@
 1. **`plan`**——回の番号（全部の版の記録の表の実行の行 + 1。実行でない行を数えない）・5 の倍数の回だけ対の実行・本番と影が書き手と違い、対の実行ごとに入れ替わること
    （回の番号 1〜40 と書き手 4 つを全部当てる）。
 2. **`usage`**——`message.id` ごとに 1 度だけ足す・`<synthetic>` を除く・出力トークン・秒・モデル名・読めない形は 2。
-3. **`check`**——判定役の記録の表と対の実行の表の列・値・回と日付・影と本番の組・出した報告の印。
+3. **`check`**——判定役の記録の表と対の実行の表の列・値・回と日付・影と本番の組・出した報告の印。見落としの表（#1890）の列・No・回・判定役・出どころごとの参照の形・日付の順・指摘。
 4. **`summary`**——モデル × 判定役ごとの件数とトークン、対の実行の突き合わせ。**指摘の文面（目印）を出さない**（陽性対照: 目印は試料の表に在る）。検査に通らない表で 2。
+   見落とし（#1890）は、元の回から見つかる前の同じ版の実行の行に広げ（見つけた回・日付の後・実行でない行・別の版に数えない）、1 回目の本番のモデルに数え、`-` は 3 体・対の実行の回は本番と影の両方。
 5. **`blind`**——本番の振り分けの commit の前（HEAD に回の実行の行が無い・`spec-review/` に commit していない変更）は写さない（1）。commit の後は `A.md`・`B.md` に写し、モデル名を伏せる。
-6. **原本との突き合わせ**——本体の列と値が `references/spec-exit.md` の「判定役の記録の表」「対の実行」と一致し、spec-review の `SKILL.md` が対の実行・影の報告・振り分けとの分け方を書く（崩す陽性対照つき）。
+6. **原本との突き合わせ**——本体の列と値が `references/spec-exit.md` の「判定役の記録の表」「対の実行」「見落としを結ぶ」と一致し、spec-review の `SKILL.md` が対の実行・影の報告・振り分けとの分け方・見落としを結ぶ段を書く（崩す陽性対照つき）。
 7. **リポジトリの外で単体で動く**——プラグインの `scripts/` を一時ディレクトリに写し、`python3 -I` で走らせる。
 
 **このテストは実環境を触らない。** 試料はすべて一時ディレクトリに書く（`blind` の git も一時ディレクトリの中で、`HOME`・`GIT_CONFIG_GLOBAL` を差し替える）。
@@ -44,11 +45,18 @@ RUN_HEAD = "回,日付,結果,条件2〜4,要求の行,決定表の行,テスト
 J_HEAD = "回,日付,レビュー,判定役,役,印,モデル,トークン,出力トークン,秒\n"
 P_HEAD = "回,判定役,出した報告,採点,指摘\n"
 F_HEAD = "回,日付,レビュー,判定役,重さ,確かめたか,振り分け,指摘,根拠,結果\n"
+M_HEAD = "No,回,判定役,出どころ,参照,見つけた日付,指摘\n"
 SECRET = "秘密の文面"
 
 
-def runs(n: int, extra: str = "") -> str:
-    return RUN_HEAD + "".join(f"{i},2026-11-{i:02d},抜けていない,満たさない,1,1,1,1,-,-\n" for i in range(1, n + 1)) + extra
+def runs(n: int, extra: str = "", skip: tuple[int, ...] = ()) -> str:
+    """回 1〜n の実行の行（日付は 2026-11-<回>）。skip の回は実行でない `上限` の行にする。"""
+    return RUN_HEAD + "".join(f"{i},2026-11-{i:02d},上限,-,-,-,-,-,続ける,-\n" if i in skip else f"{i},2026-11-{i:02d},抜けていない,満たさない,1,1,1,1,-,-\n"
+                              for i in range(1, n + 1)) + extra
+
+
+def m(no: str, run: int, judge: str, source: str, ref: str, found: str) -> str:
+    return f"{no},{run},{judge},{source},{ref},{found},{SECRET}の見落とし\n"
 
 
 def j(no: int, judge: str, role: str, label: str, model: str, tok: str = "1000", out: str = "100", sec: str = "60", review: str = "1回目") -> str:
@@ -79,10 +87,32 @@ PAIRED = P_HEAD + f"5,domain-checker,A・B,正しい,{SECRET}\n5,domain-checker,
 BASE = {"spec-review/v1.csv": runs(5), "spec-review/v1-judges.csv": PAIRED_JUDGES}
 REPORTS = {"main.md": "本番は fable で、claude-fable-1 が書いた。指摘 X\n", "shadow.md": "影は Sonnet の claude-sonnet-5。指摘 Y\n"}
 
-SUMMARY_FABLE = "| claude-fable-1 | domain-checker | 1 | 2 | 1 | 1 | 1 | 1000 | 2.00 | 1000 |"
-SUMMARY_SONNET = "| claude-sonnet-5 | red-team | 1 | 0 | 0 | 0 | 0 | 0 | 0.00 | - |"
-PAIR_FABLE = "| claude-fable-1 | 1 | 0 | 1 | 0 | 1000 |"
-PAIR_SONNET = "| claude-sonnet-5 | 2 | 1 | 0 | 0 | 500 |"
+SUMMARY_FABLE = "| claude-fable-1 | domain-checker | 1 | 2 | 1 | 1 | 1 | 0 | 1000 | 2.00 | 1000 |"
+SUMMARY_SONNET = "| claude-sonnet-5 | red-team | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0.00 | - |"
+PAIR_FABLE = "| claude-fable-1 | 1 | 0 | 1 | 0 | 1000 | 0 |"
+PAIR_SONNET = "| claude-sonnet-5 | 2 | 1 | 0 | 0 | 500 | 0 |"
+
+# 見落とし（#1890）の試料: 版 1 は回 1〜10（回 4 は実行でない）。Domain Checker の 1 回目の本番は回 2・3・5・6・7 で fable、回 5 は対の実行（影は sonnet）、
+# 回 5 の 2 回目は haiku（引かない）。Red Team と Formal Checker の記録は回 6 だけ。版 2 の回 1（2026-11-01）は別の版——広げない。
+MISSED_RUNS = runs(10, skip=(4,))
+MISSED_JUDGES = (J_HEAD + "".join(j(k, "domain-checker", "本番", "B" if k == 5 else "-", "claude-fable-1") for k in (2, 3, 5, 6, 7))
+                 + j(5, "domain-checker", "影", "A", "claude-sonnet-5", "500") + j(5, "domain-checker", "本番", "-", "claude-haiku-x", review="2回目")
+                 + j(6, "red-team", "本番", "-", "claude-sonnet-5") + j(6, "formal-checker", "本番", "-", "claude-opus-9"))
+MISSED = (M_HEAD + m("M-001", 2, "domain-checker", "仕様レビュー", "v1:6", "2026-11-06")  # 回 2・3・5（4 は実行でない・6 は見つけた回）
+          + m("M-002", 6, "-", "仕様の穴", "Q-D-001", "2026-11-07")  # 回 6・7（8 以降は見つけた日付の後）を 3 体に
+          + m("M-003", 9, "red-team", "リリース後", "#12", "2026-11-09")  # 回 9（記録なし）
+          + m("M-004", 5, "red-team", "リリース後", "https://example.invalid/bug/1", "2026-11-05"))  # 対の実行の回だが Red Team なので両方には数えない
+MISSED_FILES = {"spec-review/v1.csv": MISSED_RUNS, "spec-review/v1-judges.csv": MISSED_JUDGES, "spec-review/v1-missed.csv": MISSED,
+                "spec-review/v2.csv": runs(1), "spec-review/v2-judges.csv": J_HEAD + j(1, "domain-checker", "本番", "-", "claude-v2")}
+MISSED_EXPECT = ["| claude-fable-1 | domain-checker | 5 | 0 | 0 | 0 | 0 | 5 |", "| claude-haiku-x | domain-checker | 1 | 0 | 0 | 0 | 0 | 0 |",
+                 "| claude-sonnet-5 | red-team | 1 | 0 | 0 | 0 | 0 | 1 |", "| claude-opus-9 | formal-checker | 1 | 0 | 0 | 0 | 0 | 1 |",
+                 "| （記録なし） | red-team | 0 | 0 | 0 | 0 | 0 | 3 |", "| （記録なし） | formal-checker | 0 | 0 | 0 | 0 | 0 | 1 |",
+                 "| claude-v2 | domain-checker | 1 | 0 | 0 | 0 | 0 | 0 |",
+                 "| claude-fable-1 | 0 | 0 | 0 | 0 | 0 | 1 |", "| claude-sonnet-5 | 0 | 0 | 0 | 0 | 0 | 1 |"]
+
+
+def missed_case(rows: str, has: list[str]) -> dict:
+    return dict(files={**MISSED_FILES, "spec-review/v1-missed.csv": M_HEAD + rows}, argv=["check", "spec-review"], code=1, has=has)
 
 # 名前 → dict(files, argv, code, has, hasnt, commit, after)
 CASES: dict[str, dict] = {
@@ -145,7 +175,7 @@ CASES: dict[str, dict] = {
                                                          + j(10, "red-team", "本番", "-", "claude-fable-1", "7")
                                                          + j(5, "domain-checker", "本番", "-", "claude-sonnet-5", "9", review="2回目"),
                                                          "spec-review/v1-paired.csv": P_HEAD + "5,domain-checker,A,正しい,x\n"}, argv=["summary", "spec-review"], code=0,
-                                           has=["| claude-sonnet-5 | 1 | 1 | 0 | 0 | 500 |", "| claude-fable-1 | 0 | 0 | 0 | 0 | 1000 |"]),
+                                           has=["| claude-sonnet-5 | 1 | 1 | 0 | 0 | 500 | 0 |", "| claude-fable-1 | 0 | 0 | 0 | 0 | 1000 | 0 |"]),
     "check: 印のある本番に影が無い": dict(files={"spec-review/v1.csv": runs(10), "spec-review/v1-judges.csv": J_HEAD + j(5, "domain-checker", "本番", "A", "m")
                                                   + j(5, "domain-checker", "影", "B", "n") + j(5, "red-team", "本番", "A", "m") + j(10, "domain-checker", "本番", "A", "m")
                                                   + j(5, "domain-checker", "本番", "A", "m", review="2回目")},
@@ -179,6 +209,41 @@ CASES: dict[str, dict] = {
                                            argv=["blind", ".", "1", "5", "main.md", "shadow.md", "out"], code=2, has=["空でない"], out={"A.md": ["前の"]}),
     "blind: 印の無い回は 2": dict(files={**BASE, **REPORTS, "spec-review/v1-judges.csv": J_HEAD + j(5, "domain-checker", "本番", "-", "m")}, commit=True,
                                argv=["blind", ".", "1", "5", "main.md", "shadow.md", "out"], code=2, has=["印が無い"], absent=["out"]),
+    "check: 見落としの表の形が通れば 0（陽性対照）": dict(files=MISSED_FILES, argv=["check", "spec-review"], code=0, has=["OK", "見落としの表 1 件"]),
+    "check: 見落としの表の見出し": dict(files={**MISSED_FILES, "spec-review/v1-missed.csv": M_HEAD.replace(",指摘", ",文面")}, argv=["check", "spec-review"], code=1, has=["見出しの行"]),
+    "check: 見落としの No": missed_case(m("X-1", 2, "red-team", "リリース後", "#1", "2026-11-02") + m("M-001", 2, "red-team", "リリース後", "#1", "2026-11-02") * 2,
+                                     ["No が M-", "No M-001 が 2 つある"]),
+    "check: 見落としの回は実行の行": missed_case(m("M-001", 4, "red-team", "リリース後", "#1", "2026-11-09") + m("M-002", 11, "red-team", "リリース後", "#1", "2026-11-11"),
+                                         ["回 4 が記録の表の実行の行に無い", "回 11 が記録の表の実行の行に無い"]),
+    "check: 見落としの判定役と出どころ": missed_case(m("M-001", 2, "planner", "雑談", "#1", "2026-11-02"), ["判定役が", "出どころが"]),
+    "check: 見落としの見つけた日付": missed_case(m("M-001", 3, "red-team", "リリース後", "#1", "2026-11-02") + m("M-002", 3, "red-team", "リリース後", "#1", "11/03"),
+                                         ["見つけた日付が回 3 の日付より前", "見つけた日付が YYYY-MM-DD"]),
+    "check: 仕様レビューの参照は元の回より後の実行の行": missed_case(
+        m("M-001", 6, "red-team", "仕様レビュー", "v1:6", "2026-11-06") + m("M-002", 6, "red-team", "仕様レビュー", "v1:4", "2026-11-06")
+        + m("M-003", 6, "red-team", "仕様レビュー", "6", "2026-11-06") + m("M-004", 2, "red-team", "仕様レビュー", "v1:3", "2026-11-03"),
+        ["参照 v1:6 が元の回より後の回でない", "参照 v1:4 が記録の表の実行の行に無い", "参照が v<版>:<回> でない"]),
+    "check: 仕様の穴とリリース後の参照の形": missed_case(m("M-001", 2, "red-team", "仕様の穴", "#3", "2026-11-02") + m("M-002", 2, "red-team", "リリース後", "Q-D-001", "2026-11-02")
+                                               + m("M-003", 2, "red-team", "仕様の穴", "D-D-001", "2026-11-02"),
+                                               ["参照が Q&A の番号でない", "参照が #<番号> か URL でない"]) | {"hasnt": ["v1-missed.csv:4:"]},
+    "check: 見落としの回が ASCII の数字でない": missed_case(m("M-001", 2, "red-team", "仕様レビュー", "v1:3", "2026-11-03").replace(",2,", ",²,", 1),
+                                              ["回 ² が記録の表の実行の行に無い"]),
+    "check: 仕様レビューの見つけた日付は参照の回より前でない": missed_case(m("M-001", 1, "red-team", "仕様レビュー", "v1:3", "2026-11-02")
+                                                       + m("M-002", 1, "red-team", "仕様レビュー", "v1:3", "2026-11-03"),
+                                                       ["v1-missed.csv:2: 見つけた日付が参照 v1:3 の回の日付より前"]),
+    "summary: 後の版の回で見つけた見落としは日付で切る": dict(
+        files={**MISSED_FILES, "spec-review/v1-missed.csv": M_HEAD + m("M-001", 2, "domain-checker", "仕様レビュー", "v2:1", "2026-11-03")},
+        argv=["summary", "spec-review"], code=0, has=["| claude-fable-1 | domain-checker | 5 | 0 | 0 | 0 | 0 | 2 |"]),
+    "check: 前の版の回を参照した見落とし": dict(
+        files={**MISSED_FILES, "spec-review/v2-missed.csv": M_HEAD + m("M-001", 1, "red-team", "仕様レビュー", "v1:3", "2026-11-03")},
+        argv=["check", "spec-review"], code=1, has=["v2-missed.csv:2: 参照 v1:3 が元の回より後の回でない"]),
+    "summary: 記録の表の回が ASCII の数字でない行は広げない": dict(
+        files={**MISSED_FILES, "spec-review/v1.csv": runs(10, extra="²,2026-11-03,抜けていない,満たさない,1,1,1,1,-,-\n", skip=(4,))},
+        argv=["summary", "spec-review"], code=0, has=MISSED_EXPECT),
+    "check: 見落としの指摘が空": missed_case("M-001,2,red-team,リリース後,#1,2026-11-02,\n", ["指摘が空"]),
+    "summary: 見落としを数える（陽性対照: 目印は表に在る）": dict(files=MISSED_FILES, argv=["summary", "spec-review"], code=0, has=MISSED_EXPECT,
+                                                    hasnt=[SECRET, "見落とし\n", "M-001", "Q-D-001", "#12", "example.invalid"]),
+    "summary: 見落としの表が検査に通らなければ 2": dict(files={**MISSED_FILES, "spec-review/v1-missed.csv": M_HEAD + m("M-001", 4, "red-team", "リリース後", "#1", "2026-11-09")},
+                                               argv=["summary", "spec-review"], code=2, has=["検査に通らない"], hasnt=["| claude", SECRET]),
     "引数なし": dict(files={}, argv=[], code=2, has=["usage"]),
 }
 
@@ -224,7 +289,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
      "check: 対の実行の表の回に影が無い"),
     ("採点の値を見ない", '        if r["採点"] not in SCORES:\n', "        if False:\n", "check: 出した報告と採点の値"),
     ("検査に通らない指摘の表を数える", "            if code != 0:\n", "            if False:\n", "summary: 指摘の表が検査に通らなければ 2"),
-    ("検査に通らない記録の表を数える", "        if problems:\n            print(f\"判定役の記録の表か", "        if False:\n            print(f\"判定役の記録の表か",
+    ("検査に通らない記録の表を数える", "        if problems:\n            print(f\"判定役の記録の表・", "        if False:\n            print(f\"判定役の記録の表・",
      "summary: 判定役の記録の表が検査に通らなければ 2"),
     ("退けた行も採用に数える", 'if r["確かめたか"] == "確かめた" and r["振り分け"] != ADOPTED_EXCLUDE:', 'if r["確かめたか"] == "確かめた":', "summary: 数える（陽性対照: 目印は表に在る）"),
     ("影も起動に数える", '                if r["役"] != "本番":\n                    continue\n                s = slot', "                s = slot", "summary: 数える（陽性対照: 目印は表に在る）"),
@@ -236,6 +301,33 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("モデル名を伏せない", "        text = MODEL_WORDS.sub(MASK, text)\n", "", "blind: commit の後は写して伏せる（陽性対照）"),
     ("記録のモデル名を伏せない", "                text = text.replace(m, MASK)\n", "                pass\n", "blind: 記録のモデル名をそのまま伏せる"),
     ("書き出す先の中身を見ない", "    if out.exists() and (not out.is_dir() or any(out.iterdir())):\n", "    if False:\n", "blind: 書き出す先が空でなければ写さない"),
+    ("見落としを見つけた回まで広げる", "            if int(k) < int(ref.group(2)):", "            if int(k) <= int(ref.group(2)):", "summary: 見落としを数える（陽性対照: 目印は表に在る）"),
+    ("見落としを日付で切らない", '        elif d <= row["見つけた日付"]:', "        else:", "summary: 見落としを数える（陽性対照: 目印は表に在る）"),
+    ("元の回より前にも広げる", "        if not is_run(k) or int(k) < start:", "        if not is_run(k):", "summary: 見落としを数える（陽性対照: 目印は表に在る）"),
+    ("見落としのモデルを 2 回目から引く", '(v, k, "1回目", judge)', '(v, k, "2回目", judge)', "summary: 見落としを数える（陽性対照: 目印は表に在る）"),
+    ("- を 1 体にだけ数える", '(findings.JUDGES if r["判定役"] == ALL_JUDGES', '(findings.JUDGES[:1] if r["判定役"] == ALL_JUDGES', "summary: 見落としを数える（陽性対照: 目印は表に在る）"),
+    ("名指しを 3 体に数える", 'else (r["判定役"],)):', "else findings.JUDGES):", "summary: 見落としを数える（陽性対照: 目印は表に在る）"),
+    ("対の実行の見落としを数えない", '                pslot(j["モデル"])["両方が見落とした"] += 1\n', "                pass\n", "summary: 見落としを数える（陽性対照: 目印は表に在る）"),
+    ("対の実行の見落としを判定役を見ずに数える", "        if judge != SHADOW_JUDGE:\n            continue\n", "", "summary: 見落としを数える（陽性対照: 目印は表に在る）"),
+    ("影でない行も両方に数える", 'j["レビュー"] == "1回目" and j["印"] in LABELS:\n                pslot', 'j["レビュー"] == "1回目":\n                pslot', "summary: 見落としを数える（陽性対照: 目印は表に在る）"),
+    ("検査に通らない見落としの表を数える", '        p, rows = check_missed(path, v, folder, tables["runs"])\n        problems += p\n',
+     '        p, rows = check_missed(path, v, folder, tables["runs"])\n', "summary: 見落としの表が検査に通らなければ 2"),
+    ("見落としの No の重なりを見ない", '        elif r["No"] in seen:\n', "        elif False:\n", "check: 見落としの No"),
+    ("見落としの回を見ない", '        if not is_run(r["回"]) or r["回"] not in runs:\n', "        if False:\n", "check: 見落としの回は実行の行"),
+    ("見落としの日付の順を見ない", '        elif r["回"] in runs and r["見つけた日付"] < runs[r["回"]]:\n', "        elif False:\n", "check: 見落としの見つけた日付"),
+    ("仕様レビューの参照の順を見ない", '            elif int(m.group(1)) < version or (int(m.group(1)) == version and is_run(r["回"]) and int(m.group(2)) <= int(r["回"])):\n',
+     "            elif False:\n", "check: 仕様レビューの参照は元の回より後の実行の行"),
+    ("仕様レビューの参照の回を見ない", "            elif m.group(2) not in runs_of(folder, int(m.group(1)), cache):\n", "            elif False:\n", "check: 仕様レビューの参照は元の回より後の実行の行"),
+    ("仕様の穴の参照を見ない", '            if not (qa.NUMBER.fullmatch(r["参照"]) or qa.INTERNAL_NUMBER.fullmatch(r["参照"])):\n', "            if False:\n", "check: 仕様の穴とリリース後の参照の形"),
+    ("リリース後の参照を見ない", '        elif not REF_ISSUE.fullmatch(r["参照"]):\n', "        elif False:\n", "check: 仕様の穴とリリース後の参照の形"),
+    ("見落としの回を isdigit で見る", "    return DIGITS.fullmatch(text) is not None\n", "    return text.isdigit()\n", "check: 見落としの回が ASCII の数字でない"),
+    ("見落としの日付を参照の回と比べない", '            elif findings.valid_date(r["見つけた日付"]) and r["見つけた日付"] < runs_of(', '            elif False and r["見つけた日付"] < runs_of(',
+     "check: 仕様レビューの見つけた日付は参照の回より前でない"),
+    ("後の版の参照も回で切る", "        if ref and int(ref.group(1)) == version:\n", "        if ref:\n", "summary: 後の版の回で見つけた見落としは日付で切る"),
+    ("前の版の参照を通す", "            elif int(m.group(1)) < version or (", "            elif False or (", "check: 前の版の回を参照した見落とし"),
+    ("記録の表の回を数で見ずに広げる", "        if not is_run(k) or int(k) < start:\n", "        if int(k) < start:\n", "summary: 記録の表の回が ASCII の数字でない行は広げない"),
+    ("仕様の穴の参照に内部の番号を通さない", ' or qa.INTERNAL_NUMBER.fullmatch(r["参照"])', "", "check: 仕様の穴とリリース後の参照の形"),
+    ("見落としの指摘の空を見ない", '        if not r["指摘"]:\n', "        if False:\n", "check: 見落としの指摘が空"),
 ]
 
 
@@ -321,10 +413,14 @@ def plan_property(script: Path, root: Path, env: dict) -> list[str]:
     return problems
 
 
+LINK_STEP = "**前の回の後に見つかった欠陥を、見落としの表"
+JUDGES_STEP = "手順 3 の `build/spec-review/v<n>-judges-pending.csv` の行"
+
+
 def reference_problems(source: str, spec_exit: str, skill: str) -> list[str]:
     problems = []
     ns: dict = {}
-    for name in ("JUDGES_COLUMNS", "PAIRED_COLUMNS", "ROLES", "REPORTED", "SCORES", "INTERVAL", "SHADOW_JUDGE"):
+    for name in ("JUDGES_COLUMNS", "PAIRED_COLUMNS", "MISSED_COLUMNS", "ROLES", "REPORTED", "SCORES", "SOURCES", "ALL_JUDGES", "INTERVAL", "SHADOW_JUDGE"):
         m = re.search(rf"^{name} = (.+)$", source, re.M)
         if not m:
             problems.append(f"本体に {name} が無い")
@@ -333,10 +429,10 @@ def reference_problems(source: str, spec_exit: str, skill: str) -> list[str]:
     section = spec_exit.split("### 判定役の記録の表", 1)[-1].split("\n## ", 1)[0] if "### 判定役の記録の表" in spec_exit else ""
     if not section:
         problems.append("spec-exit.md に「判定役の記録の表」の節が無い")
-    for key in ("JUDGES_COLUMNS", "PAIRED_COLUMNS"):
+    for key in ("JUDGES_COLUMNS", "PAIRED_COLUMNS", "MISSED_COLUMNS"):
         if key in ns and f"`{','.join(ns[key])}`" not in section:
             problems.append(f"spec-exit.md の節に {key} の見出しの行が無い")
-    for key in ("ROLES", "REPORTED", "SCORES"):
+    for key in ("ROLES", "REPORTED", "SCORES", "SOURCES"):
         for v in ns.get(key, ()):
             if f"`{v}`" not in section:
                 problems.append(f"spec-exit.md の節に {key} の値 `{v}` が無い")
@@ -344,13 +440,24 @@ def reference_problems(source: str, spec_exit: str, skill: str) -> list[str]:
         problems.append("spec-exit.md の節に対の実行の間隔が無い")
     if "SHADOW_JUDGE" in ns and f"`{ns['SHADOW_JUDGE']}`" not in section:
         problems.append("spec-exit.md の節に影を足す判定役が無い")
+    if "ALL_JUDGES" in ns and f"どれとも言えなければ `{ns['ALL_JUDGES']}`" not in section:
+        problems.append("spec-exit.md の節に 3 体ぜんぶを表す判定役の値が無い")
+    for phrase in ("v<n>-missed.csv", "機械で決まる", "人が決める", "最初にあった回"):
+        if phrase not in section:
+            problems.append(f"spec-exit.md の節に見落としを結ぶ決まり（{phrase}）が無い")
     if "`judge-runs.py`" not in section:
         problems.append("spec-exit.md の節が本体を指さない")
     for phrase, what in (("judge-runs.py plan", "対の実行の回の決め方"), ("hand-back は 1 行", "影の報告の書き方"),
                          ("影の報告を開かない", "本番の振り分けとの分け方"), ("judge-runs.py blind", "commit の後の突き合わせ"),
-                         ("judge-runs.py usage", "モデルとトークンの記録")):
+                         ("judge-runs.py usage", "モデルとトークンの記録"), ("見落としの表", "見落としを結ぶ段"),
+                         ("最初にあった回", "人が決める部分")):
         if phrase not in skill:
             problems.append(f"spec-review の SKILL.md に{what}（{phrase}）が無い")
+    link, judges_add = skill.find(LINK_STEP), skill.find(JUDGES_STEP)
+    if link < 0 or judges_add < 0 or link > judges_add:
+        problems.append("spec-review の SKILL.md の手順 6 で、見落としを結ぶ段が判定役の記録の表を足す段より前に無い")
+    if "判定役の記録の表を足す前に" not in spec_exit:
+        problems.append("spec-exit.md に見落としを結ぶ時点（判定役の記録の表を足す前）が無い")
     return problems
 
 
@@ -387,6 +494,16 @@ def main() -> int:
         check("崩した見出しで突き合わせが落ちる（陽性対照）",
               reference_problems(source.replace('"出力トークン", "秒"]', '"出力トークン", "時間"]', 1), spec_exit, skill) != [])
         check("SKILL.md から影の分け方を消すと落ちる（陽性対照）", reference_problems(source, spec_exit, skill.replace("影の報告を開かない", "")) != [])
+        check("見落としの表の列を崩すと落ちる（陽性対照）",
+              reference_problems(source.replace('"見つけた日付", "指摘"]', '"見つけた日", "指摘"]', 1), spec_exit, skill) != [])
+        check("SKILL.md から見落としを結ぶ段を消すと落ちる（陽性対照）", reference_problems(source, spec_exit, skill.replace("見落としの表", "")) != [])
+        moved = skill.replace(LINK_STEP, "**移した段**", 1).replace(JUDGES_STEP, JUDGES_STEP + " " + LINK_STEP, 1)
+        check("SKILL.md の見落としを結ぶ段を判定役の記録の表の後ろへ移すと落ちる（陽性対照）", reference_problems(source, spec_exit, moved) != [])
+        check("spec-exit.md の結ぶ時点を「足した後」に戻すと落ちる（陽性対照）",
+              reference_problems(source, spec_exit.replace("判定役の記録の表を足す前に", "判定役の記録の表を足した後に"), skill) != [])
+        check("spec-exit.md の判定役の列から `-` を消すと落ちる（陽性対照）",
+              reference_problems(source, spec_exit.replace("どれとも言えなければ `-`", "どれとも言えなければ空"), skill) != [])
+        check("spec-exit.md から人が決める部分を消すと落ちる（陽性対照）", reference_problems(source, spec_exit.replace("人が決める", ""), skill) != [])
         print("  OK")
 
         print("変異テスト")

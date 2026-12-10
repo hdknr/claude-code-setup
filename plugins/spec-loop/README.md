@@ -54,7 +54,7 @@
 | `references/writing-style.md` | 正本に書く文書の文章の記法（太字の見出し 1 行と一文ずつの箇条）と、前の書き方の正本を移す手順と確かめ方 |
 | `scripts/merge-versions.py` | 版ごとの差分を重ねて、ある版の時点の全体を作る（標準ライブラリのみ） |
 | `scripts/diff-versions.py` | ある版が前の版から何を足し・変え・消したかを、前の版の時点の全体と比べて出す（標準ライブラリのみ） |
-| `scripts/judge-runs.py` | 仕様レビューの判定役の起動ごとのモデル名と費用を子の記録から取り、ときどきの対の実行（影の判定役）の回と本番・影のモデルを決め、モデル × 判定役ごとの件数と費用を文面を出さずに数える。決まりは `references/spec-exit.md` の「判定役の記録の表」（標準ライブラリと `git`） |
+| `scripts/judge-runs.py` | 仕様レビューの判定役の起動ごとのモデル名と費用を子の記録から取り、ときどきの対の実行（影の判定役）の回と本番・影のモデルを決め、モデル × 判定役ごとの件数と費用を文面を出さずに数える。後で見つかった欠陥を見落としの表（`spec-review/v<n>-missed.csv`）で最初にあった回に結び、見落とした回とモデルを引いて見落としの件数も数える（#1890）。決まりは `references/spec-exit.md` の「判定役の記録の表」（標準ライブラリと `git`） |
 | `scripts/check-frozen.py` | リリースした版（`release-v<n>` のタグ）の `docs/v<n>/` が直されていないかの確かめ（標準ライブラリと `git`） |
 | `templates/mkdocs/` | 正本リポジトリを MkDocs で閲覧するための雛形（設定・Q&A 表を CSV から描くフック・表示用のページ） |
 | `scripts/autopilot-ledger.py` | autopilot の台帳（版ごとの `.claude/plans/spec-autopilot-v<版>.json`）の読み書き（標準ライブラリと `git`） |

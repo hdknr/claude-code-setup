@@ -57,6 +57,7 @@ spec-review/v<n>.csv         # 仕様レビューの実行の記録（版ごと�
 spec-review/v<n>-findings.csv  # 仕様レビューの指摘の表（1 指摘 1 行。同上——列は spec-exit.md の「指摘の表」）
 spec-review/v<n>-judges.csv    # 判定役の記録の表（判定役の起動 1 回 1 行。モデル名と費用。同上——列は spec-exit.md の「判定役の記録の表」）
 spec-review/v<n>-paired.csv    # 対の実行の突き合わせの表（1 指摘 1 行。同上——同じ節の「対の実行」）
+spec-review/v<n>-missed.csv    # 見落としの表（後で見つかった欠陥 1 件 1 行。<n> は最初にあった回の版。同上——同じ節の「見落としを結ぶ」）
 reviews/<YYYY-MM-DD>/        # レビュー会の記録（会ごと。commit する。docs/ の外——サインオフで比べない。下の「レビュー会の記録」）
 ├── mock.html                # 会で見せたモックの写し
 ├── notes.csv                # 会の記録（会で出た指摘と回答のメモ）
