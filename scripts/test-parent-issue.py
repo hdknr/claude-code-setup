@@ -177,13 +177,17 @@ def found_default_missing(skill: str, page: str, unwritten: str) -> list[str]:
         missing.append("SKILL.md §2 の問いの画面")
     if f"`外に出す`——{FOUND_DEFAULT}。回したいなら `台帳に足して直す` を選ぶ」" not in section:
         missing.append("SKILL.md §2 の問いの画面の回し方")
-    if "**`周の途中の課題` も同じで、本文に行が無くても台帳に値があれば" not in section:
+    if "**`周の途中の課題` も同じで、本文に行が無くても台帳に値があれば、`show` の「書いていない（既定: 外に出す…）」を見せずに台帳の値で言い直して見せる**" not in section:
         missing.append("SKILL.md §2 の再開の言い直し")
+    if "**この問いは新規の起動でだけ出る——再開（`--absent` の有無・`--timer` の起動に依らない）では出ない**" not in section:
+        missing.append("SKILL.md §2 の問いが出る起動")
     if f"書かず・答えなければ `外に出す` です——{FOUND_DEFAULT}" not in page:
         missing.append("公開ページ")
     if "その課題を同じ cruise で直したいなら、親 Issue に `cruise: 周の途中の課題 = 台帳に足して直す` を書くか、起動時の問いで選びます" not in page:
         missing.append("公開ページの回し方")
-    if not unwritten.startswith(f"既定: 外に出す——{FOUND_DEFAULT}。"):
+    if "この問いは新規の起動でだけ出ます（再開では出ません）" not in page:
+        missing.append("公開ページの問いが出る起動")
+    if not unwritten.startswith(f"既定: 外に出す——{FOUND_DEFAULT}。新規の起動で 1 度だけ訊き、答えは台帳に残って既定より効く（再開では台帳の値を見る）。"):
         missing.append("show の説明")
     return missing
 
@@ -600,7 +604,8 @@ def main() -> int:
                                          "実機確認: 書いていない（台帳に残さない。各周の読み方は absent-lines.md の「cruise で確かめた線」）",
                                          "マージ: 書いていない（台帳に残さない。各周の読み方は absent-lines.md の「cruise で確かめた線」）",
                                          "周の途中の課題: 書いていない（既定: 外に出す——直すべき課題は台帳に足さず、"
-                                         "この cruise では回らない（起票の候補として PR コメントに残る）。新規の起動で 1 度だけ訊く。"
+                                         "この cruise では回らない（起票の候補として PR コメントに残る）。新規の起動で 1 度だけ訊き、"
+                                         "答えは台帳に残って既定より効く（再開では台帳の値を見る）。"
                                          ".claude/dev-loop.md の行は効かない。意味は found-lines.md）",
                                          "マージ前の判断: 書いていない（--absent の新規の起動でマージの線が効けば、起動時に 1 度だけ訊く。"
                                          "答えが無ければ台帳に残さず、止まる。.claude/dev-loop.md の行は効かない。"
@@ -639,8 +644,16 @@ def main() -> int:
               found_default_missing(skill_text.replace("。回したいなら `台帳に足して直す` を選ぶ」", "」"), page_text, unwritten)
               == ["SKILL.md §2 の問いの画面の回し方"])
         check("陽性対照: 再開の言い直しを外すと名指しする",
-              found_default_missing(skill_text.replace("**`周の途中の課題` も同じで、本文に行が無くても台帳に値があれば", "**"), page_text, unwritten)
+              found_default_missing(skill_text.replace("を見せずに台帳の値で言い直して見せる**", "をそのまま見せる**"), page_text, unwritten)
               == ["SKILL.md §2 の再開の言い直し"])
+        check("陽性対照: 問いが新規の起動でだけ出ることを §2 から外すと名指しする",
+              found_default_missing(skill_text.replace("**この問いは新規の起動でだけ出る——", "**この問いは"), page_text, unwritten)
+              == ["SKILL.md §2 の問いが出る起動"])
+        check("陽性対照: 問いが新規の起動でだけ出ることを公開ページから外すと名指しする",
+              found_default_missing(skill_text, page_text.replace("この問いは新規の起動でだけ出ます（再開では出ません）", "この問いは出ます"), unwritten)
+              == ["公開ページの問いが出る起動"])
+        check("陽性対照: show の説明から台帳の値が効くことを外すと名指しする",
+              found_default_missing(skill_text, page_text, unwritten.replace("、答えは台帳に残って既定より効く（再開では台帳の値を見る）", "")) == ["show の説明"])
         check("陽性対照: 公開ページから回し方を外すと名指しする",
               found_default_missing(skill_text, page_text.replace("その課題を同じ cruise で直したいなら", "直したいなら"), unwritten)
               == ["公開ページの回し方"])
