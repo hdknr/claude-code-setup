@@ -55,6 +55,8 @@ scaffold/                    # dev-loop に渡す契約（scaffold が生成し�
 build/merged/                # 版を重ね合わせた全体（生成物。commit しない。versions.md）
 spec-review/v<n>.csv         # 仕様レビューの実行の記録（版ごと。commit する。docs/ の外——列と理由は spec-exit.md の「実行の上限と記録」）
 spec-review/v<n>-findings.csv  # 仕様レビューの指摘の表（1 指摘 1 行。同上——列は spec-exit.md の「指摘の表」）
+spec-review/v<n>-judges.csv    # 判定役の記録の表（判定役の起動 1 回 1 行。モデル名と費用。同上——列は spec-exit.md の「判定役の記録の表」）
+spec-review/v<n>-paired.csv    # 対の実行の突き合わせの表（1 指摘 1 行。同上——同じ節の「対の実行」）
 reviews/<YYYY-MM-DD>/        # レビュー会の記録（会ごと。commit する。docs/ の外——サインオフで比べない。下の「レビュー会の記録」）
 ├── mock.html                # 会で見せたモックの写し
 ├── notes.csv                # 会の記録（会で出た指摘と回答のメモ）

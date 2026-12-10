@@ -611,6 +611,10 @@ jobs:
       - name: spec-loop の指摘の機能ごとの数え方のテスト（#1045）
         run: python3 scripts/test-findings-by-feature.py
 
+      # 本体は plugins/spec-loop/scripts/ にある（判定役の起動ごとのモデルと費用の記録・対の実行・モデルごとの集計。check-findings-csv.py を読み込む。blind は一時の git リポジトリ）。
+      - name: spec-loop の判定役のモデルと費用の記録と対の実行のテスト（#1889）
+        run: python3 scripts/test-judge-runs.py
+
   # screen-spec の表の検査・デザインシステムの版の差分・書き込み・UI モック・MkDocs のフック・照らし合わせの道具と、spec-loop の画面の表の関門（#1819 で spec-loop-tables から分けた）
   screen-spec:
     runs-on: ubuntu-latest

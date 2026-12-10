@@ -5,8 +5,8 @@ description: "仕様レビューのループを 1 回分進める。確定した
 
 # spec-review スキル
 
-<!-- skill-version: 0.165.0 -->
-> **このスキルの版: 0.165.0**（プラグイン `spec-loop`）。
+<!-- skill-version: 0.166.0 -->
+> **このスキルの版: 0.166.0**（プラグイン `spec-loop`）。
 > 手元で読まれている版がリポジトリの最新より古いなら、
 > `/plugin marketplace update` → `/plugin update spec-loop@claude-code-setup` の順に実行し、
 > Claude Code を再起動する（[#63](https://github.com/hdknr/claude-code-setup/issues/63)）。
@@ -275,6 +275,27 @@ Alloy は Java と Alloy の jar を置き、正本の `CLAUDE.md` に `Alloy �
 （dev-loop プラグインの cruise スキルの `SKILL.md`「4. 周を回す」の 2。#633）。
 **報告を返さなかった判定役の再実行（上の「守ること」）・2 回目のレビューと狭いパス（手順 5）の判定役も同じ**である。**対話のセッションでは、1 回目と 2 回目のレビューの 3 体を、上のとおり同時に起動する**（再実行と狭いパスで起こす体は、上の「守ること」と手順 5 のとおり）。
 
+**1 回目のレビューの起動の前に、この回が対の実行かを決める**（#1889。決まりの原本は `../../references/spec-exit.md` の「判定役の記録の表」の「対の実行」）:
+
+```bash
+python3 <このスキルの base ディレクトリ>/../../scripts/judge-runs.py plan spec-review --writer <このスキルを動かしているモデルのティア>
+```
+
+`対の実行: しない` なら、上の「守ること」のとおりに起動する。`対の実行: する` なら、**`domain-checker` を出力の `本番のモデル:` で呼び（上の「守ること」の Domain Checker のティアの既定より、この出力を取る）、
+同じ入力でもう 1 体を `影のモデル:` で影として足す**——人がモデルを選び直さない。`fable` が使えない回（上の「守ること」）は影を起こさず、本番を「守ること」のとおり呼び直す。
+**本番の `domain-checker` には、いつもの報告に加えて同じ全文を `<正本の根>/build/spec-review/v<n>-<回>-main.md` にも書かせる**（後で比べるため。hand-back の中身はいつもどおり）。
+**影には、上の「各体に、次を毎回まるごと渡す」に加えて「報告は `<正本の根>/build/spec-review/v<n>-<回>-shadow.md` にだけ書け（Bash のヒアドキュメントで書く。`build/` は commit しない生成物の置き場所で、書くのはこの 1 ファイルだけ）。hand-back は 1 行——『影の報告を書いた: <パス>』だけにせよ」と渡す**——
+hand-back は 1 行にする（全文が会話に入ると振り分けに混ざる。#1593）。**本番の振り分けを commit するまで、影の報告を開かない**（`Read`・`cat` で読まず、hand-back が 1 行より長ければその回の影を突き合わせに使わない）。
+影の指摘は手順 4 の表にも指摘の表にも載せない。**2 回目のレビューと狭いパスには影を足さない**（直しの差分だけを見るので、比べる入力が揃わない）。
+
+**起動した判定役ごとに（影も）、終わったら子の記録からモデルと費用を取る**——起動の結果が返す id の子の記録（`~/.claude/projects/<プロジェクト>/<セッション>/subagents/agent-<id>.jsonl`）を渡す:
+
+```bash
+python3 <このスキルの base ディレクトリ>/../../scripts/judge-runs.py usage <子の jsonl>
+```
+
+出力の `モデル:`・`トークン:`・`出力トークン:`・`秒:` を、手順 6 で判定役の記録の表に写す。**渡した `model` を応答のモデルとして書かない**——取れなければ（2 で止まった・記録が見つからない）`モデル` に渡した `model` を、`トークン` 以降に `-` を書く。
+
 **各体に、次を毎回まるごと渡す**:
 
 - **対象**: 作業中の版の仕様・要求・Q&A 表のパスと、前の版からの差分の一覧（上の「差分モード」）
@@ -499,6 +520,23 @@ python3 <このスキルの base ディレクトリ>/../../scripts/scaffold-esti
 ```bash
 python3 <このスキルの base ディレクトリ>/../../scripts/check-findings-csv.py spec-review/v<n>-findings.csv
 ```
+
+**同じ回の番号で、この実行で起動した判定役の全部（影を含む）を判定役の記録の表 `spec-review/v<n>-judges.csv` に 1 起動 1 行で足し、検査が 0 で終わるまで先へ進まない**（#1889。列は `../../references/spec-exit.md` の「判定役の記録の表」を正とする）:
+
+```bash
+python3 <このスキルの base ディレクトリ>/../../scripts/judge-runs.py check spec-review
+```
+
+**対の実行の回は、本番の振り分け（手順 4 の表を足した指摘の表と、この回の直し）を commit した後でだけ、2 つの報告を突き合わせる**——commit するかは上の「守ること」の決まりのまま（commit しなければ突き合わせない）。
+commit した後に、モデル名を伏せた写しを作る（commit の前なら写さずに 1）:
+
+```bash
+python3 <このスキルの base ディレクトリ>/../../scripts/judge-runs.py blind <正本の根> <n> <回> build/spec-review/v<n>-<回>-main.md build/spec-review/v<n>-<回>-shadow.md build/spec-review/v<n>-<回>-blind
+```
+
+**採点は `A.md`・`B.md` だけを見る側がする**——利用者か、新しく起こしたサブエージェント（書き手と違うティア。どちらが本番か・モデル・印の決め方を渡さない）に、仕様のパスと 2 つの写しを渡し、
+指摘ごとに `A`・`B`・`A・B`（両方が挙げた）と `正しい`・`誤り`・`確かめられない` を返させ、`spec-review/v<n>-paired.csv` に足して `judge-runs.py check spec-review` を当て直す。
+**親（このスキル）は採点しない**——本番の報告で振り分けたので、どちらが本番かを知っている。モデルごとに数えるのは `judge-runs.py summary spec-review`（文面を出さない）。
 
 **検査が 0 になったら、条件 2・3 と、条件 5 のうち内部の Q&A 表の行の確かめを、指摘の表から数え直す**（#1044・#1155。`../../references/spec-exit.md` の「条件 2〜4 と上限を数え直す」）:
 
