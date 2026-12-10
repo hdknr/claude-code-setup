@@ -8,7 +8,7 @@
 見るもの（実物のファイルに当てる）:
 
 1. **判定役の定義 1 つの文字数が、README の目安以下**——目安の値は `plugins/spec-loop/README.md` の行
-   「判定役の定義（`agents/*.md`）は、1 回の起動で読む量として 1 つ N 字まで」から読む（写さない）。4 体全部に当てる。
+   「判定役の定義（`agents/*.md`）は、毎回読む本体として 1 つ N 字まで」から読む（写さない）。全部の判定役に当てる。
 2. **Formal Checker の定義と、そこから分けた 2 つの参照に、400 字を超える行が無い。**
 3. **同じ 3 ファイルに Issue の経緯が無い**——語「パス目」が無く、1 文（`。` か改行まで）に Issue 番号（`#` と数字）は 1 つまで。
 4. **同じ 3 ファイルで、括弧が入れ子にならない**——コードスパン（バッククォート）とコードブロックの外で、`（`・`(` の深さが 2 にならない。
@@ -17,6 +17,7 @@
 
 守らないもの:
 
+- 行をまたぐもの。番号は 1 行の中の文ごとに数え、括弧の深さは行ごとに 0 に戻す——改行で続く文の番号や、行をまたいで開いた括弧の中の入れ子は見えない。
 - 文の長さ・言い回し・決まりの中身。決まりが移す前と同じかは見ない（計画ファイルの対応の表と関門が見る）。
 - 判定役が分けた参照を実際に読むか。指し先が在るかは `check-skill-pointers.py` が見る。
 - ほかの指示文（スキルの `SKILL.md`・`references/` のほかのファイル）。
@@ -43,7 +44,7 @@ TLC = PLUGIN / "references" / "formal-tlc.md"
 CALLS = PLUGIN / "references" / "formal-calls.md"
 
 LINE_LIMIT = 400
-LIMIT_LINE = re.compile(r"判定役の定義（`agents/\*\.md`）は、1 回の起動で読む量として 1 つ ([0-9][0-9,]*) 字まで")
+LIMIT_LINE = re.compile(r"判定役の定義（`agents/\*\.md`）は、毎回読む本体として 1 つ ([0-9][0-9,]*) 字まで")
 ISSUE = re.compile(r"#[0-9]+")
 FENCE = re.compile(r"^(```|~~~)")
 
@@ -145,7 +146,7 @@ def main() -> int:
     formal = {p.name: p.read_text(encoding="utf-8") for p in (FORMAL, TLC, CALLS)}
 
     print("実物")
-    check("判定役の定義が 4 つある", len(agents) == 4, str(sorted(agents)))
+    check("判定役の定義を読めた（全部に当てる）", bool(agents) and "formal-checker.md" in agents, str(sorted(agents)))
     limit = size_limit(readme)
     check("README の目安を読める", limit is not None)
     if limit is not None:
@@ -180,7 +181,7 @@ def main() -> int:
     print("\n陰性対照（境と、数えないもの）")
     negatives = {
         "ちょうど 400 字の行": ("400 字の行", {**formal, "formal-checker.md": body + "\n" + "あ" * 400 + "\n"}),
-        "コードスパンの中の括弧": ("括弧の入れ子", {**formal, "formal-checker.md": body + "\n- 形は `( … ) &` で（包まない）。\n"}),
+        "コードスパンの中の括弧": ("括弧の入れ子", {**formal, "formal-checker.md": body + "\n- 形は（`( … ) &` で包まない）。\n"}),
         "別の文の番号": ("経緯", {**formal, "formal-checker.md": body + "\n- 足した（#1044）。直した（#1178）。\n"}),
         "コードブロックの中の「パス目」": ("経緯", {**formal, "formal-calls.md": formal["formal-calls.md"] + "\n```text\n2 パス目（#1・#2（x））\n```\n"}),
     }
