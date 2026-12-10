@@ -526,7 +526,7 @@ python3 <このスキルの base ディレクトリ>/../../scripts/scaffold-esti
 python3 <このスキルの base ディレクトリ>/../../scripts/check-findings-csv.py spec-review/v<n>-findings.csv
 ```
 
-**同じ回の番号で、手順 3 の `build/spec-review/v<n>-judges-pending.csv` の行（この実行で起動した判定役の全部。影を含む）に `回`・`日付` を入れて判定役の記録の表 `spec-review/v<n>-judges.csv` に足し（無ければ見出しの行から作る。**この回の行が既に在れば——段のやり直し——足さない**）、検査が 0 で終わるまで先へ進まない**（#1889。列は `../../references/spec-exit.md` の「判定役の記録の表」を正とする）。足したら pending のファイルを消す:
+**同じ回の番号で、手順 3 の `build/spec-review/v<n>-judges-pending.csv` の行（この実行で起動した判定役の全部。影を含む）に `回`・`日付` を入れて判定役の記録の表 `spec-review/v<n>-judges.csv` に足し（無ければ見出しの行から作る。この回の行が既に在れば——段のやり直し——足さない）、検査が 0 で終わるまで先へ進まない**（#1889。列は `../../references/spec-exit.md` の「判定役の記録の表」を正とする）。足したら pending のファイルを消す:
 
 ```bash
 python3 <このスキルの base ディレクトリ>/../../scripts/judge-runs.py check spec-review
