@@ -69,6 +69,10 @@ Issue は tlaplus/tlaplus#482 の数字（名前つき 24 秒・名前なし 8 �
 
 - なし
 
+## 手順 8 の記録
+
+- この周の起票: 0 件
+
 ## 関門の進捗（再開点）
 
 - 周の在り処: ブランチ `issue/1940-named-instance-hint`、worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1940`、起点 `d0738761`、base の参照 `origin/main` → `d0738761011c24fbb797f43492e4b3a4fad026ef`
