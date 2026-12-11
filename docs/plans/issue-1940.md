@@ -76,7 +76,10 @@ Issue は tlaplus/tlaplus#482 の数字（名前つき 24 秒・名前なし 8 �
 ## 関門の進捗（再開点）
 
 - 周の在り処: ブランチ `issue/1940-named-instance-hint`、worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1940`、起点 `d0738761`、base の参照 `origin/main` → `d0738761011c24fbb797f43492e4b3a4fad026ef`
-- 関門: まだ
+- 実装: 済み（`0838a0df`・計画の件数の行 `a4f77310`）。`check-all.py` は `check-plan-counts.py` だけが落ち（件数の行が無かった）、足して当て直して緑。ほかは全部 OK か CACHED。
+- 手順 4 の割り目: 訊いた（2026-12-11）→ **ここで割る**。再開は worktree の中で `/clear` してから `/dev-loop:dev-loop 1940`、手順 5 から。
+- 関門: まだ（Verifier 1 パス目・`/code-review` 1 パス目とも未着手）。1 パス目の指摘対応の起点は、関門に渡す時点の HEAD をそのとき書く。
+- 関門に渡す測定のスクリプト: `/private/tmp/claude-503/s/795542695821/scratchpad/inst/run.sh`（scratchpad はセッションで消えうる。消えていたら、背景の表の 4 つの形を同じ形で作り直す）
 - 交絡を潰した手順: 手元の測定（背景の表）で陽性対照（列を直に書く形）を取り、`LET` の中の遅さが作り直しによることを対照と並べた。名前なしは差が出なかったので「再現していない」と書く（否定的な結果を「起きない」と書かない——試料が #482 と違う）。
 
 ## 既知の限界・決着済みの論点
