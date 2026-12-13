@@ -79,7 +79,7 @@ r"""spec-loop の autopilot の外側のループ（`autopilot-loop.py`。#850�
 - **`--claude`・`--settings` を渡させない——ループに渡す引数では `--claude` の略した書き方（`--clau` など）も**（2）——この起動口の決めるものを黙って上書きさせない。
 - **Claude Code が読み込む spec-loop の外の起動口では起こさない**（4）——settings のパスが外れて周の途中で拒まれる。
 - **`--dry-run` は台帳を書かず、外側のループを起こさない。**
-- **`--install-launcher` は、置いた起動口でないファイル・シンボリックリンク・ディレクトリを上書きしない**（2）。
+- **`--install-launcher` は、置いた起動口でないファイル・読めないファイル・シンボリックリンク・ディレクトリを上書きしない**（2）。
 - **置いた起動口は版を含まない**——呼ぶたびに `autopilot-start.py` を探す。
 - **置いた起動口は、読み込まれる版の記録（`installPath`）が 1 つに決まればそれを、キャッシュの最大の版より先に使う。**
 
@@ -392,12 +392,18 @@ def token_mode(mode, account, cwd):
     return EXIT_UNKNOWN  # 届かない
 
 
+def placed_by_us(target):
+    try:
+        return LAUNCHER_MARK in target.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+
+
 def install(place):
     directory = Path(place) if place else Path.home() / ".local" / "bin"
     target = directory / LAUNCHER_NAME
-    if target.is_symlink() or (target.exists() and (not target.is_file()
-                                                     or LAUNCHER_MARK not in target.read_text(encoding="utf-8", errors="replace"))):
-        say(f"{target} がシンボリックリンク・ディレクトリか、この起動口が置いたファイルではない——上書きしない（置く場所を変えるか、消してから）", err=True)
+    if target.is_symlink() or (target.exists() and (not target.is_file() or not placed_by_us(target))):
+        say(f"{target} がシンボリックリンク・ディレクトリか、読めないか、この起動口が置いたファイルではない——上書きしない（置く場所を変えるか、消してから）", err=True)
         return EXIT_USAGE
     try:
         directory.mkdir(parents=True, exist_ok=True)

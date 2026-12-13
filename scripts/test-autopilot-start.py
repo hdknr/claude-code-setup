@@ -59,13 +59,15 @@ MUTATIONS = {
     "線がそろわなくても起こす": [("    if code == 3:\n        say(err.strip(), err=True)\n", "    if code == 99:\n        say(err.strip(), err=True)\n")],
     "done でも settings を書く": [('        say(f"台帳は done——何もしない（{out.strip()}）")\n        return EXIT_OK\n',
                                '        say(f"台帳は done——何もしない（{out.strip()}）")\n')],
-    "--claude を渡させる（略した書き方）": [('        return len(name) >= 3 and "--claude".startswith(name)\n', '        return name == "--claude"\n')],
+    "--claude を渡させる（略した書き方）": [('        return len(name) >= 3 and "--claude".startswith(name)\n', '        return len(name) >= 4 and "--claude".startswith(name)\n')],
     "読み込まれる spec-loop の外の起動口で起こす": [("    check_installed()\n    project = main_worktree(cwd)", "    project = main_worktree(cwd)")],
     "--dry-run で起こす": [('    if "--dry-run" in flags:\n', '    if "--dry-run" in flags and False:\n')],
-    "置いていないファイルを上書きする": [("    if target.is_symlink() or (target.exists() and (not target.is_file()\n", "    if False and (target.exists() and (not target.is_file()\n")],
+    "置いていないファイルを上書きする": [("    if target.is_symlink() or (target.exists() and (not target.is_file() or not placed_by_us(target))):\n",
+                                  "    if False:\n")],
     "置いた起動口が記録の installPath を使わない": [('[ -n "$script" ] || script=$(ls -d', 'script=$(ls -d')],
-    "置いた起動口が版を含む": [('script=$(ls -d "$base"/*/scripts/autopilot-start.py 2>/dev/null | sort -V | tail -1)',
-                          'script=$(ls -d "$base"/*/scripts/autopilot-start.py 2>/dev/null | sort | tail -1)')],
+    "置いた起動口が版を含む": [('        target.write_text(LAUNCHER_BODY.format(mark=LAUNCHER_MARK, name=LAUNCHER_NAME, key=INSTALLED_KEY), encoding="utf-8")\n',
+                          '        target.write_text(LAUNCHER_BODY.format(mark=LAUNCHER_MARK, name=LAUNCHER_NAME, key=INSTALLED_KEY)'
+                          ' + "# " + str(Path(__file__).resolve().parent) + "\\n", encoding="utf-8")\n')],
 }
 
 
@@ -176,6 +178,7 @@ def scenario(base: Path, body: str) -> dict:
     (w["base"] / "token-code").unlink()
     o["--claude を渡す"] = start(w, "2", "--claude", "x")[0], log(w)
     o["--clau を渡す（略記）"] = start(w, "2", "--clau", "claude")[0], log(w)
+    o["--c を渡す（略記の境）"] = start(w, "2", "--c", "claude")[0], log(w)
     o["--max-total-usd は渡せる（--c で始まらない陰性対照）"] = start(w, "2", "--max-total-usd", "1", "--dry-run")[0]
     # 受入基準 #10: 起動口は環境のトークンを読まず、出力・settings・ループの引数に出さない
     marker = "sk-ant-oat01-MARKER1944"
@@ -241,7 +244,9 @@ def scenario(base: Path, body: str) -> dict:
         p.parent.mkdir(parents=True)
         p.write_text(FAKE_START.replace("{ver}", ver), encoding="utf-8")
     ran = subprocess.run(["bash", str(launcher), "2", "--account", "a b"], env=w["env"], capture_output=True, text=True)
-    o["置いた起動口"] = rc, ran.returncode, log(w), "/0.10.0/" in launcher.read_text(encoding="utf-8")
+    text = launcher.read_text(encoding="utf-8")
+    here = [str(w["plugin"]), str(w["plugin"].resolve()), str(w["plugin"].parent), str(w["plugin"].parent.resolve())]
+    o["置いた起動口"] = rc, ran.returncode, log(w), bool(re.search(r"\d+\.\d+\.\d+", text)) or any(h in text for h in here)
     installed = w["base"] / "config" / "plugins" / "installed_plugins.json"
     installed.write_text(json.dumps({"version": 2, "plugins": {"spec-loop@claude-code-setup": [{"installPath": str(spec_cache / "0.9.0")}]}}), encoding="utf-8")
     ran = subprocess.run(["bash", str(launcher), "3"], env=w["env"], capture_output=True, text=True)
@@ -250,6 +255,10 @@ def scenario(base: Path, body: str) -> dict:
     o["置き直す"] = start(w, "--install-launcher", str(bindir))[0]
     launcher.write_text("#!/bin/bash\necho 利用者の\n", encoding="utf-8")
     o["置いていないファイル"] = start(w, "--install-launcher", str(bindir))[0], launcher.read_text(encoding="utf-8")
+    launcher.chmod(0o000)
+    o["読めないファイル"] = start(w, "--install-launcher", str(bindir))[0]
+    launcher.chmod(0o644)
+    o["読めないファイルは変わらない"] = launcher.read_text(encoding="utf-8")
     launcher.unlink()
     launcher.mkdir()
     o["ディレクトリ"] = start(w, "--install-launcher", str(bindir))[0], launcher.is_dir()
@@ -286,6 +295,7 @@ def main() -> int:
         check("--claude は渡せない: 2", o["--claude を渡す"] == (2, []))
         check("-- の後ろでも --settings は渡せない: 2", o["-- の後ろで --settings を渡す"] == (2, []))
         check("略した書き方（--clau）でも --claude は渡せない: 2（autopilot-loop の argparse は略記を受ける）", o["--clau を渡す（略記）"] == (2, []))
+        check("略記の境（--c。autopilot-loop の引数で --c で始まるのは --claude だけ）でも渡せない: 2", o["--c を渡す（略記の境）"] == (2, []))
         check("--max-total-usd は渡せる（陰性対照）", o["--max-total-usd は渡せる（--c で始まらない陰性対照）"] == 0)
         check("トークン: 環境に置いた値が、起動口の出力・作った settings・外側のループの引数に出ない（受入基準 #10）", o["トークンを出さない"] == (0, False))
         check("トークン（陽性対照）: 長期トークンの起動口が値を出せば観測に現れる——素通しを止めるのは dev-loop の起動口の守り",
@@ -313,10 +323,12 @@ def main() -> int:
         rc, ran, entries, versioned = o["置いた起動口"]
         check("置いた起動口: いちばん新しい版（0.10.0）に引数をそのまま渡す（空白を含む引数も）",
               rc == 0 and ran == 0 and entries == [{"who": "start", "ver": "0.10.0", "argv": ["2", "--account", "a b"]}])
-        check("置いた起動口は版を含まない", not versioned)
+        check("置いた起動口は版を含まない（版の形の文字列も、置いた本体の場所も無い）", not versioned)
         check("置いた起動口は置き直せる", o["置き直す"] == 0)
         check("置いていないファイルは上書きしない: 2", o["置いていないファイル"] == (2, "#!/bin/bash\necho 利用者の\n"))
         check("シンボリックリンクは上書きしない: 2", o["シンボリックリンク"] == (2, True))
+        check("読めないファイルは上書きしない: 2（トレースバックで落ちない）",
+              o["読めないファイル"] == 2 and o["読めないファイルは変わらない"] == "#!/bin/bash\necho 利用者の\n")
 
         print("\n変異テスト（壊したのに観測がそろったままなら失格）")
         for i, (name, pairs) in enumerate(MUTATIONS.items()):
