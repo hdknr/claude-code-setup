@@ -23,7 +23,7 @@
 
 **外側のループに渡す settings（#1944）**: 線の 4 項目の値の組 24 通りの全部で `settings` を作り、`check --flag-settings` に当てて、許可と拒む操作の行が全部「良い」で 0 になることを見る。
 **点検の一覧の網羅（#1944）**: spec-review・feasibility・autopilot の `SKILL.md` と `agents/*.md` が名指す spec-loop の `scripts/` のファイルが、点検の一覧か拒むべき操作（scaffold）に入っていること——
-名指しを足した写しで漏れが出る陽性対照つき。**作った settings が正本のフォルダ（`spec-review/`・`scaffold/` など）の置き場所を名指さないこと**（#1945 が置き場所を変えるため）も見る。
+名指しを足した写しで漏れが出る陽性対照つき。それらが指す `references/` の `python3 … scripts/<名前>.py` の行も照らし、周の外の工程のスクリプトは理由つきで外す。**作った settings が正本のフォルダ（`spec-review/`・`scaffold/` など）の置き場所を名指さないこと**（#1945 が置き場所を変えるため）も見る。
 
 **拒むべき操作（#1046）**: Issue の受入基準の陽性対照（`Bash(git tag:*)` が allow で 1）と、deny で通ること。scaffold の deny の規則は
 **テストが本体の場所（`HERE`）から自分で組む**——本体の `refused_operations` で組むと、本体が名前を変えても試料が一緒に変わって当たってしまう。
@@ -98,9 +98,11 @@ MUTATIONS = {
     "commit = しない で拒むべき操作を点検しない": [("    items += check_refused(stack, refused_operations())\n",
                                         "    items += check_refused(stack, refused_operations()) if values[\"commit\"] != \"しない\" else []\n")],
     "scaffold を名前だけで照合する": [("[f\"python3 {root / 'scaffold.py'}\"]", "[\"python3 scaffold.py\"]")],
-    "本文と判定役の定義が名指すスクリプトを一覧から落とす": [('"tlc-cache.py", "tlc-trace.py", "decision-table.py")', '"tlc-cache.py", "tlc-trace.py")')],
+    "本文と判定役の定義が名指すスクリプトを一覧から落とす": [('"tlc-cache.py", "tlc-trace.py", "decision-table.py",\n', '"tlc-cache.py", "tlc-trace.py",\n')],
     "settings を ops と違う一覧から作る": [("    for command in cycle_operations(values, project, root, screen_spec) + list(READ_ONLY_OPS):",
                                          "    for command in cycle_operations(values, project, root, screen_spec)[1:] + list(READ_ONLY_OPS):")],
+    "settings の deny から拒むべき操作を落とす": [("    deny = [f\"Bash({command}:*)\" for command in refused_operations(root) + list(EXTRA_DENY)]",
+                                         "    deny = [f\"Bash({command}:*)\" for command in refused_operations(root)[1:] + list(EXTRA_DENY)]")],
     "検査器の呼び方を一覧に入れない": [("    return [found[key][0] for key in CHECKER_KEYS if len(found[key]) == 1 and found[key][0]]", "    return []")],
     "判定できないを要対処より先に返す": [("    if any(item[0] == ACTION for item in items):\n        return EXIT_ACTION\n"
                                 "    if any(item[0] == UNKNOWN for item in items):\n        return EXIT_UNKNOWN\n",
@@ -580,7 +582,12 @@ def main() -> int:
         print("\n点検の一覧の網羅——本文と判定役の定義が名指すスクリプト（#1944）")
         # 本文が名指しても周の中では走らせないもの（理由つきで名指して外す。黙って外さない）
         outside = {"autopilot-loop.py": "外側のループ——利用者が端末から起こす（autopilot の SKILL.md の 5）",
-                   "autopilot-start.py": "外側のループの起動口——利用者が端末から起こす（同じ）"}
+                   "autopilot-start.py": "外側のループの起動口——利用者が端末から起こす（同じ）",
+                   "check-signoff.py": "サインオフの前の照合——autopilot はサインオフをしない（signoff-tags.md）",
+                   "design-gate.py": "サインオフの前の確かめと req-loop——autopilot の周では打たない（signoff-tags.md）",
+                   "green-list.py": "製品のリポジトリの CI が打つ（tree.md）",
+                   "check-frozen.py": "正本の CI が打つ（versions.md）",
+                   "init-mkdocs.py": "正本の初期設定で利用者が打つ（tree.md）"}
         checked = set(mod.SPEC_REVIEW_SCRIPTS) | set(mod.FEASIBILITY_SCRIPTS) | {"scaffold.py"} | set(outside)
         check("網羅: 外す名前は実在し、周の中の一覧と重ならない",
               all((SCRIPTS / n).is_file() for n in outside) and not set(outside) & (set(mod.SPEC_REVIEW_SCRIPTS) | set(mod.FEASIBILITY_SCRIPTS)))
@@ -591,10 +598,23 @@ def main() -> int:
 
         def named(text):
             return set(re.findall(r"([A-Za-z0-9_-]+\.(?:py|mjs|sh))", text)) & known
+
+        def commanded(text):
+            """`python3 … scripts/<名前>.py` の形で打たせるスクリプト（references/ の散文の言及は数えない）。"""
+            return set(re.findall(r"python3 [^`\n]*?scripts/([a-z0-9-]+\.py)", text)) & known
         check("網羅: 照らす本文が 3 本と判定役の定義が 4 本以上ある", len(sources) >= 7 and all(p.is_file() for p in sources))
         for path in sources:
             leak = sorted(named(path.read_text(encoding="utf-8")) - checked)
             check(f"網羅: {path.relative_to(plugin)} が名指すスクリプトは全部点検の一覧にある {leak}", leak == [])
+        refs = sorted({m for p in sources for m in re.findall(r"references/([a-z0-9-]+\.md)", p.read_text(encoding="utf-8"))
+                       if (plugin / "references" / m).is_file()})
+        check(f"網羅: 本文と判定役が指す references/ を {len(refs)} 本照らす（spec-exit.md を含む）", "spec-exit.md" in refs and len(refs) >= 10)
+        for name in refs:
+            leak = sorted(commanded((plugin / "references" / name).read_text(encoding="utf-8")) - checked)
+            check(f"網羅: references/{name} が打たせるスクリプトは全部点検の一覧にある {leak}", leak == [])
+        check("網羅の陽性対照: references/ の打たせる行は数え、散文の言及は数えない",
+              commanded("python3 <spec-loop の base ディレクトリ>/scripts/rework-report.py a.csv") == {"rework-report.py"}
+              and commanded("`rework-report.py` が数える") == set())
         check("網羅の陽性対照: 一覧に無いスクリプト（rework-report.py）を名指す文は漏れとして出る",
               named("同梱の `rework-report.py` を呼ぶ") - checked == {"rework-report.py"})
         for name in (*REFUSED, "scaffold"):

@@ -17,6 +17,8 @@ r"""spec-loop の autopilot の外側のループ（`autopilot-loop.py`。#850�
 
 ## 1 回の起動（`<版>`）
 
+0. この起動口が、Claude Code が読み込む spec-loop（`installed_plugins.json` の `installPath`）の中に無ければ 4——作る settings のパスが、`claude -p` が打つスクリプトのパスと食い違う
+   （周の途中で拒まれて止まる）。記録が無い・spec-loop を記録していなければ確かめない（プラグインで入れていない）。
 1. 台帳（`autopilot-ledger.py status <版>`）を見る。`done` なら何もせず 0。台帳が無ければ 3（対話で `/spec-loop:autopilot <版>` を起動して線を確かめる）。
    `stopped` なら理由と頼むことを出し、**`--resume` が無ければ 3**。読めない台帳は 4。
 2. 線（`autopilot-check.py lines <版>`）がそろっていなければ 3。
@@ -30,7 +32,8 @@ r"""spec-loop の autopilot の外側のループ（`autopilot-loop.py`。#850�
    `--dry-run` なら 6・7 をせずに、起こすコマンドを 1 行出して 0。
 
 `--managed-settings <path>` は 4 の点検に渡す（既定は `autopilot-check.py` の既定の場所。テストが実機の managed の層を読まないための口でもある）。
-`autopilot-loop.py` の引数（`--max-total-usd` など）はそのまま渡す。**`--claude` と `--settings` は渡せない**（この起動口が決める。2）。
+`autopilot-loop.py` の引数（`--max-total-usd` など）はそのまま渡す。**`--claude` と `--settings` は渡せない**（この起動口が決める。2）——
+`autopilot-loop.py` は argparse の略記を受ける（`--clau` を `--claude` と読む）ので、ループに渡す引数では `--claude` の頭の部分（`--c` 以上）も拒む。
 
 ### 長期トークンの起動口の見つけ方
 
@@ -44,8 +47,11 @@ r"""spec-loop の autopilot の外側のループ（`autopilot-loop.py`。#850�
 
 ## `--install-launcher [置く場所]`
 
-版を含まない起動口 `spec-loop-autopilot` を置く（既定は `~/.local/bin`）。置いたものは呼ぶたびに `${CLAUDE_CONFIG_DIR:-~/.claude}/plugins/cache/claude-code-setup/spec-loop/*/scripts/autopilot-start.py`
-のうち `sort -V` でいちばん後ろのものを `python3` で呼ぶ（dev-loop の `dev-loop-cruise` と同じ形。#1718）。**置いた起動口でないファイル・シンボリックリンクが同じ名前で在れば上書きせずに 2**。
+版を含まない起動口 `spec-loop-autopilot` を置く（既定は `~/.local/bin`）。置いたものは呼ぶたびに、Claude Code が読み込む spec-loop
+（`${CLAUDE_CONFIG_DIR:-~/.claude}/plugins/installed_plugins.json` の `spec-loop@claude-code-setup` の `installPath`。1 つに決まるときだけ）の `scripts/autopilot-start.py` を、
+決まらなければ `…/plugins/cache/claude-code-setup/spec-loop/*/scripts/autopilot-start.py` のうち `sort -V` でいちばん後ろのものを `python3` で呼ぶ
+（キャッシュに在る最大の版が読み込まれる版とは限らない——リポジトリの `CLAUDE.md` の「キャッシュに在ることは、読み込まれることではない」）。
+**置いた起動口でないファイル・シンボリックリンク・ディレクトリが同じ名前で在れば上書きせずに 2**。
 
 ## 終了コード
 
@@ -70,21 +76,26 @@ r"""spec-loop の autopilot の外側のループ（`autopilot-loop.py`。#850�
 - **`--resume` でも、戻すのは点検と `--check` が通った後だけ**——要対処なら `stopped` のまま（5）。
 - **台帳が無い・線がそろっていなければ起こさない**（3）——線は対話の起動時の確認でだけ書く。
 - **`done` の台帳では何もしない**（0。settings も書かない）。
-- **`--claude`・`--settings` を渡させない**（2）——この起動口の決めるものを黙って上書きさせない。
+- **`--claude`・`--settings` を渡させない——ループに渡す引数では `--claude` の略した書き方（`--clau` など）も**（2）——この起動口の決めるものを黙って上書きさせない。
+- **Claude Code が読み込む spec-loop の外の起動口では起こさない**（4）——settings のパスが外れて周の途中で拒まれる。
 - **`--dry-run` は台帳を書かず、外側のループを起こさない。**
-- **`--install-launcher` は、置いた起動口でないファイル・シンボリックリンクを上書きしない**（2）。
-- **置いた起動口は版を含まない**——呼ぶたびにいちばん新しい版の `autopilot-start.py` を探す。
+- **`--install-launcher` は、置いた起動口でないファイル・シンボリックリンク・ディレクトリを上書きしない**（2）。
+- **置いた起動口は版を含まない**——呼ぶたびに `autopilot-start.py` を探す。
+- **置いた起動口は、読み込まれる版の記録（`installPath`）が 1 つに決まればそれを、キャッシュの最大の版より先に使う。**
 
 守らない:
 
 - **トークンの値**——読まない。`--check` の出力は起動口のもの（値を出さない守りは起動口の docstring）。
-- **キャッシュのいちばん新しい版が、読み込まれている版であること**——`sort -V` でいちばん後ろを選ぶ（`dev-loop-cruise` と同じ。キャッシュに在ることは読み込まれることではない——リポジトリの `CLAUDE.md`）。
+- **記録の `installPath` が 1 つに決まらないとき（user と project の scope で違う版など）に、読み込まれる版を選ぶこと**——置いた起動口はキャッシュの最大の版に落ち、
+  その版が記録のどれにも無ければ起動口が 4 で止まる（どれかにあれば起こす——その scope の版と食い違うことは確かめない）。
+- **記録が読み込まれる版を決めていること**——リポジトリの `CLAUDE.md` の「キャッシュに在ることは、読み込まれることではない」が、記録を書き換えたときの挙動は測っていないと言う。
 - **作った settings で Claude Code が実際に許可・拒否すること**——点検と同じ近似で作り、点検で確かめるだけ。
 - **判定役が中で走らせる任意の `Bash`**——settings に入らない（`autopilot-check.py` の docstring の「守らない」）。
 - **起こした後のこと**——外側のループの決まり（`autopilot-loop.py` の docstring）。
 - **置いた起動口の PATH**——置く場所が PATH に無ければ、その旨を出すだけ。
 """
 
+import json
 import os
 import re
 import shlex
@@ -103,7 +114,7 @@ LONG_TOKEN_REL = Path("skills") / "dev-loop" / "scripts" / "launch-with-long-tok
 ACCOUNT_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 TOKEN_MODES = ("--store-token", "--status", "--check")
 OWN_FLAGS = ("--no-long-token", "--resume", "--dry-run")
-FORBIDDEN = ("--claude", "--settings")
+INSTALLED_KEY = "spec-loop@claude-code-setup"  # installed_plugins.json のプラグインの鍵（#1944。読み込まれる版の記録）
 
 EXIT_OK = 0
 EXIT_USAGE = 2
@@ -119,8 +130,18 @@ LAUNCHER_BODY = """#!/bin/bash
 #     {name} [--account <名前>] --store-token|--status|--check
 #
 # 版を含まない。呼ぶたびに、入っている spec-loop プラグインのいちばん新しい版の autopilot-start.py を探して呼ぶ。
-base="${{CLAUDE_CONFIG_DIR:-$HOME/.claude}}/plugins/cache/claude-code-setup/spec-loop"
-script=$(ls -d "$base"/*/scripts/autopilot-start.py 2>/dev/null | sort -V | tail -1)
+# Claude Code が読み込む版（installed_plugins.json の installPath。1 つに決まるときだけ）を先に使い、無ければキャッシュのいちばん新しい版。
+config="${{CLAUDE_CONFIG_DIR:-$HOME/.claude}}"
+base="$config/plugins/cache/claude-code-setup/spec-loop"
+script=$(python3 -c 'import json,os,sys
+try:
+    e=json.load(open(sys.argv[1]))["plugins"]["{key}"]
+    s={{os.path.join(x["installPath"],"scripts","autopilot-start.py") for x in e if x.get("installPath")}}
+    s={{p for p in s if os.path.isfile(p)}}
+    print(s.pop() if len(s)==1 else "")
+except Exception:
+    print("")' "$config/plugins/installed_plugins.json" 2>/dev/null)
+[ -n "$script" ] || script=$(ls -d "$base"/*/scripts/autopilot-start.py 2>/dev/null | sort -V | tail -1)
 if [ -z "$script" ]; then
     echo "{name}: spec-loop プラグインの autopilot-start.py が見つからない（${{base}}）" >&2
     exit 2
@@ -221,9 +242,51 @@ def parse(argv):
     flags = {a for a in rest[1:] if a in OWN_FLAGS}
     loop_args = [a for a in rest[1:] if a not in OWN_FLAGS]
     for arg in loop_args + extra:
-        if arg in FORBIDDEN or any(arg.startswith(f + "=") for f in FORBIDDEN):
-            raise Stop(EXIT_USAGE, f"{arg.split('=')[0]} は渡せない——この起動口が決める")
+        if forbidden(arg, abbrev=arg in loop_args):
+            raise Stop(EXIT_USAGE, f"{arg.split('=')[0]} は渡せない——この起動口が決める（`--claude` は略した書き方も）")
     return "run", version, account, flags, loop_args, extra, managed
+
+
+def forbidden(arg, abbrev):
+    """この起動口が決める引数か。`autopilot-loop.py` は argparse の略記（`--clau` を `--claude` と読む）を受けるので、
+    ループに渡す引数では `--claude` の頭の部分（`--c` 以上）も拒む（#1944）。`claude` に渡す引数（`--` の後ろ）は略記を読まないので、完全な名前だけ。"""
+    name = arg.split("=")[0]
+    if name == "--settings":
+        return True
+    if abbrev:
+        return len(name) >= 3 and "--claude".startswith(name)
+    return name == "--claude"
+
+
+def installed_paths():
+    """Claude Code が読み込む spec-loop の場所（installed_plugins.json の `installPath`。#120・#1944）。
+    記録が無い・spec-loop が無ければ None（プラグインで入れていない——確かめない）。読めなければ Stop(4)。"""
+    path = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "plugins" / "installed_plugins.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as exc:
+        raise Stop(EXIT_UNKNOWN, f"読み込まれる版の記録を読めない: {path}: {exc}") from exc
+    try:
+        entries = data.get("plugins", {}).get(INSTALLED_KEY) or []
+        paths = [Path(e["installPath"]) for e in entries if isinstance(e, dict) and e.get("installPath")]
+    except (AttributeError, TypeError) as exc:
+        raise Stop(EXIT_UNKNOWN, f"読み込まれる版の記録の形が違う: {path}") from exc
+    return paths or None
+
+
+def check_installed():
+    """この起動口が、Claude Code が読み込む spec-loop の中にあるか。違えば作る settings のパスが外れる（周の途中で拒まれる）。"""
+    paths = installed_paths()
+    if paths is None:
+        return
+    here = HERE.parent.resolve()
+    if here not in {p.resolve() for p in paths}:
+        names = "・".join(str(p) for p in paths)
+        raise Stop(EXIT_UNKNOWN, f"この起動口は {here} にあるが、Claude Code が読み込む spec-loop は {names}——作る settings のパスが外れる。"
+                                 f"`claude plugin update spec-loop@claude-code-setup` で揃えるか、読み込まれる版の scripts/autopilot-start.py を使う"
+                                 f"（置いた起動口は記録の installPath を先に使う）")
 
 
 def main_worktree(cwd):
@@ -235,6 +298,7 @@ def main_worktree(cwd):
 
 
 def start(version, account, flags, loop_args, extra, cwd, managed=None):
+    check_installed()
     project = main_worktree(cwd)
     code, out, err = run([sys.executable, str(LEDGER), "status", version], project)
     stopped = False
@@ -331,12 +395,13 @@ def token_mode(mode, account, cwd):
 def install(place):
     directory = Path(place) if place else Path.home() / ".local" / "bin"
     target = directory / LAUNCHER_NAME
-    if target.is_symlink() or (target.exists() and LAUNCHER_MARK not in target.read_text(encoding="utf-8", errors="replace")):
-        say(f"{target} がシンボリックリンクか、この起動口が置いたファイルではない——上書きしない（置く場所を変えるか、消してから）", err=True)
+    if target.is_symlink() or (target.exists() and (not target.is_file()
+                                                     or LAUNCHER_MARK not in target.read_text(encoding="utf-8", errors="replace"))):
+        say(f"{target} がシンボリックリンク・ディレクトリか、この起動口が置いたファイルではない——上書きしない（置く場所を変えるか、消してから）", err=True)
         return EXIT_USAGE
     try:
         directory.mkdir(parents=True, exist_ok=True)
-        target.write_text(LAUNCHER_BODY.format(mark=LAUNCHER_MARK, name=LAUNCHER_NAME), encoding="utf-8")
+        target.write_text(LAUNCHER_BODY.format(mark=LAUNCHER_MARK, name=LAUNCHER_NAME, key=INSTALLED_KEY), encoding="utf-8")
         target.chmod(0o755)
     except OSError as exc:
         say(f"置けない: {target}: {exc}", err=True)

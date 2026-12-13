@@ -59,9 +59,11 @@ MUTATIONS = {
     "線がそろわなくても起こす": [("    if code == 3:\n        say(err.strip(), err=True)\n", "    if code == 99:\n        say(err.strip(), err=True)\n")],
     "done でも settings を書く": [('        say(f"台帳は done——何もしない（{out.strip()}）")\n        return EXIT_OK\n',
                                '        say(f"台帳は done——何もしない（{out.strip()}）")\n')],
-    "--claude を渡させる": [('FORBIDDEN = ("--claude", "--settings")', 'FORBIDDEN = ("--settings",)')],
+    "--claude を渡させる（略した書き方）": [('        return len(name) >= 3 and "--claude".startswith(name)\n', '        return name == "--claude"\n')],
+    "読み込まれる spec-loop の外の起動口で起こす": [("    check_installed()\n    project = main_worktree(cwd)", "    project = main_worktree(cwd)")],
     "--dry-run で起こす": [('    if "--dry-run" in flags:\n', '    if "--dry-run" in flags and False:\n')],
-    "置いていないファイルを上書きする": [("    if target.is_symlink() or (target.exists() and LAUNCHER_MARK not in", "    if False and (target.exists() and LAUNCHER_MARK not in")],
+    "置いていないファイルを上書きする": [("    if target.is_symlink() or (target.exists() and (not target.is_file()\n", "    if False and (target.exists() and (not target.is_file()\n")],
+    "置いた起動口が記録の installPath を使わない": [('[ -n "$script" ] || script=$(ls -d', 'script=$(ls -d')],
     "置いた起動口が版を含む": [('script=$(ls -d "$base"/*/scripts/autopilot-start.py 2>/dev/null | sort -V | tail -1)',
                           'script=$(ls -d "$base"/*/scripts/autopilot-start.py 2>/dev/null | sort | tail -1)')],
 }
@@ -173,6 +175,31 @@ def scenario(base: Path, body: str) -> dict:
     o["--check が 0 でない"] = start(w, "2")[0], [e["argv"] for e in log(w)]
     (w["base"] / "token-code").unlink()
     o["--claude を渡す"] = start(w, "2", "--claude", "x")[0], log(w)
+    o["--clau を渡す（略記）"] = start(w, "2", "--clau", "claude")[0], log(w)
+    o["--max-total-usd は渡せる（--c で始まらない陰性対照）"] = start(w, "2", "--max-total-usd", "1", "--dry-run")[0]
+    # 受入基準 #10: 起動口は環境のトークンを読まず、出力・settings・ループの引数に出さない
+    marker = "sk-ant-oat01-MARKER1944"
+    w["env"].update(CLAUDE_CODE_OAUTH_TOKEN=marker, ANTHROPIC_API_KEY=marker)
+    rc, out, err = start(w, "2")
+    seen = out + err + settings_file(w).read_text(encoding="utf-8") + json.dumps(log(w))
+    o["トークンを出さない"] = rc, marker in seen
+    token_sh = w["cache"] / "2.10.0" / "skills" / "dev-loop" / "scripts" / "launch-with-long-token.sh"
+    original = token_sh.read_text(encoding="utf-8")
+    token_sh.write_text(original.replace("code=$(", 'echo "$CLAUDE_CODE_OAUTH_TOKEN"\ncode=$('), encoding="utf-8")
+    rc, out, err = start(w, "2", "--dry-run")
+    log(w)
+    o["トークンを出さない（陽性対照: 起動口が出せば見える）"] = marker in out + err
+    token_sh.write_text(original, encoding="utf-8")
+    del w["env"]["CLAUDE_CODE_OAUTH_TOKEN"], w["env"]["ANTHROPIC_API_KEY"]
+    # 読み込まれる版の記録（installed_plugins.json）
+    installed = w["base"] / "config" / "plugins" / "installed_plugins.json"
+    installed.write_text(json.dumps({"version": 2, "plugins": {"spec-loop@claude-code-setup": [{"installPath": str(w["base"] / "elsewhere" / "0.1.0")}]}}), encoding="utf-8")
+    o["読み込まれる版の外"] = start(w, "2")[0], log(w)
+    installed.write_text(json.dumps({"version": 2, "plugins": {"spec-loop@claude-code-setup": [{"installPath": str(w["plugin"].parent)}]}}), encoding="utf-8")
+    o["読み込まれる版の中"] = start(w, "2", "--dry-run")[0], [e["who"] for e in log(w)]
+    installed.write_text("{壊れた", encoding="utf-8")
+    o["読み込まれる版の記録が読めない"] = start(w, "2")[0], log(w)
+    installed.unlink()
     o["-- の後ろで --settings を渡す"] = start(w, "2", "--", "--settings", "x")[0], log(w)
     o["--account の形"] = start(w, "2", "--account", "-x")[0], start(w, "2", "--account=alt")[0]
     o["版の形"] = start(w, "02")[0]
@@ -215,10 +242,18 @@ def scenario(base: Path, body: str) -> dict:
         p.write_text(FAKE_START.replace("{ver}", ver), encoding="utf-8")
     ran = subprocess.run(["bash", str(launcher), "2", "--account", "a b"], env=w["env"], capture_output=True, text=True)
     o["置いた起動口"] = rc, ran.returncode, log(w), "/0.10.0/" in launcher.read_text(encoding="utf-8")
+    installed = w["base"] / "config" / "plugins" / "installed_plugins.json"
+    installed.write_text(json.dumps({"version": 2, "plugins": {"spec-loop@claude-code-setup": [{"installPath": str(spec_cache / "0.9.0")}]}}), encoding="utf-8")
+    ran = subprocess.run(["bash", str(launcher), "3"], env=w["env"], capture_output=True, text=True)
+    o["置いた起動口は記録の installPath を先に使う"] = ran.returncode, [e.get("ver") for e in log(w)]
+    installed.unlink()
     o["置き直す"] = start(w, "--install-launcher", str(bindir))[0]
     launcher.write_text("#!/bin/bash\necho 利用者の\n", encoding="utf-8")
     o["置いていないファイル"] = start(w, "--install-launcher", str(bindir))[0], launcher.read_text(encoding="utf-8")
     launcher.unlink()
+    launcher.mkdir()
+    o["ディレクトリ"] = start(w, "--install-launcher", str(bindir))[0], launcher.is_dir()
+    launcher.rmdir()
     launcher.symlink_to(w["base"] / "elsewhere")
     o["シンボリックリンク"] = start(w, "--install-launcher", str(bindir))[0], launcher.is_symlink()
     return o
@@ -250,6 +285,17 @@ def main() -> int:
         check("--check が 0 でない: 6 で外側のループを起こさない", o["--check が 0 でない"] == (6, [["--check"]]))
         check("--claude は渡せない: 2", o["--claude を渡す"] == (2, []))
         check("-- の後ろでも --settings は渡せない: 2", o["-- の後ろで --settings を渡す"] == (2, []))
+        check("略した書き方（--clau）でも --claude は渡せない: 2（autopilot-loop の argparse は略記を受ける）", o["--clau を渡す（略記）"] == (2, []))
+        check("--max-total-usd は渡せる（陰性対照）", o["--max-total-usd は渡せる（--c で始まらない陰性対照）"] == 0)
+        check("トークン: 環境に置いた値が、起動口の出力・作った settings・外側のループの引数に出ない（受入基準 #10）", o["トークンを出さない"] == (0, False))
+        check("トークン（陽性対照）: 長期トークンの起動口が値を出せば観測に現れる——素通しを止めるのは dev-loop の起動口の守り",
+              o["トークンを出さない（陽性対照: 起動口が出せば見える）"])
+        check("読み込まれる版の記録が別の場所を指せば 4 で何も起こさない", o["読み込まれる版の外"] == (4, []))
+        check("読み込まれる版の記録がこの場所を指せば起こせる（陽性対照）", o["読み込まれる版の中"] == (0, ["token"]))
+        check("読み込まれる版の記録が読めなければ 4", o["読み込まれる版の記録が読めない"] == (4, []))
+        check("置いた起動口は記録の installPath（0.9.0）をキャッシュの最大の版（0.10.0）より先に使う",
+              o["置いた起動口は記録の installPath を先に使う"] == (0, ["0.9.0"]))
+        check("ディレクトリは上書きしない: 2（トレースバックで落ちない）", o["ディレクトリ"] == (2, True))
         check("--account の名前の形（- で始まる・= でつなぐ）: 2", o["--account の形"] == (2, 2))
         check("版の形（先頭の 0）: 2", o["版の形"] == 2)
         check("起動口が無い: 6 で素の claude にも落ちない", o["起動口が無い"] == (6, []))

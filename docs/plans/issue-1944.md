@@ -34,11 +34,13 @@
 - `plugins/spec-loop/skills/autopilot/SKILL.md` — 長期トークンで回す手順・止まったあとの `--resume`・「守らないもの」のプラグイン更新の項・版の 2 行
 - `plugins/spec-loop/skills/*/SKILL.md`（spec-review・formal-baseline・mock-review・req-loop・scaffold・feasibility・proposal）— 版の 2 行だけ
 - `plugins/spec-loop/README.md` — 部品の表と autopilot の節
-- `plugins/spec-loop/.claude-plugin/plugin.json`・`.claude-plugin/marketplace.json` — 版
+- `plugins/spec-loop/.claude-plugin/plugin.json` — 版
+- `.claude-plugin/marketplace.json` — 版
 - `docs/plugins/spec-loop-autopilot.md` — 起動口の手順
 - `scripts/test-autopilot-check.py` — 一覧の漏れの検査・`settings` の試料と変異
 - `scripts/test-autopilot-start.py` — 新しいテスト
-- `scripts/check-all.py`・`.github/workflows/plugins.yml` — 新しいテストの登録
+- `scripts/check-all.py` — 新しいテストの登録
+- `.github/workflows/plugins.yml` — 新しいテストの登録
 - `CLAUDE.md` — 新しいスクリプトとテストの説明
 - `docs/plans/issue-1944.md` — この計画
 
@@ -78,7 +80,7 @@
 | 7 | 起動口は点検に要対処・判定できないがあれば、外側のループを起こさない | 点検の結果を見ずに起こす | `check` の終了コードで分ける | テスト（拒む操作を allow する層を正本に置く → 起こさない） |
 | 8 | 起動口は `stopped` の台帳を自分で `running` に戻さない——`--resume` を付けたとき、点検が通ってからだけ戻す | 黙って戻す・点検の前に戻す | 順序 | テスト（`--resume` なしで台帳が変わらない・点検で止まると戻さない） |
 | 9 | 台帳が無い・線がそろっていないなら、起動口は起こさずに対話の `/spec-loop:autopilot <版>` を案内する | 線の無いまま起こす | `autopilot-check.py lines` の終了コード | テスト |
-| 10 | 起動口・settings の生成はトークンを読まない・出力に出さない | dev-loop の起動口の出力をそのまま混ぜる | `--check` の出力は dev-loop の起動口がトークンを出さない（あちらの守り）。起動口は値に触れない | テスト（偽のトークンが出力に出ない）・コードを読む |
+| 10 | 起動口・settings の生成はトークンを読まない・出力に出さない | 環境のトークンを出力・settings・ループの引数に混ぜる。dev-loop の起動口の出力をそのまま混ぜる | 起動口は値に触れない。`--check` の出力の素通しを止めるのは dev-loop の起動口の守り（起動口では止めない） | テスト（環境に置いた目印の値が出力・settings・ループの引数に無い。起動口が値を出せば観測に現れる陽性対照）・コードを読む |
 | 11 | `--install-launcher` は、置いた起動口でないファイル・シンボリックリンクを上書きしない | 同じ名前の別のコマンドを消す | dev-loop の `install_launcher` と同じ守り（印の行） | テスト |
 | 12 | 掛け算: 1〜11 を Verifier と `/code-review` の両方に、1 パス目と 2 パス目（該当すれば）で渡す | — | 委譲文に受入基準をまるごと貼る | 関門の記録 |
 
@@ -91,7 +93,8 @@
 
 - 周の在り処: ブランチ `issue/1944-autopilot-launcher`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1944`・起点 `1c4943c6`・base（`origin/main` の merge-base）`1c4943c6e03aa9b231920aeb54745cc6f4724653`
 - 実装: `61f9380d` で完了（check-all.py は 135 本中 check-plan-counts.py だけが落ち、件数の行を足して単独で通した）
-- 関門: まだ（Verifier・`/code-review` とも 1 パス目の前）
+- 関門: 1 パス目 Verifier（sonnet）反証 1・ずれ 3・参考 1 ／ `/code-review`（high）5 件——採否は下の「1 パス目の指摘と採否」（10 件とも直す）。指摘対応の起点 `bfed3d35`、終点はこの後のコミット
+- 2 パス目: まだ
 - 交絡を潰した手順: 実験なし（テストの試料のほかに実機の実験はしていない）
 - 割り目（手順 4 の後）: AskUserQuestion で訊き、「このまま続ける」を選んだ
 
@@ -102,6 +105,22 @@
 | 版に依らない allow の規則（`Bash(python3 …/spec-loop/*/scripts/*:*)`）にするか、起動のたびに作り直すか | 作り直す | 規則の途中の `*` が本物でどう照合されるかを測っていない。点検（`rule_matches`）も途中の `*` を照合しない。作り直せば点検と本物の両方で当たる形のまま更新に追いつく |
 | 利用者が足したい許可（照合先の `git -C` など）を作る settings に入れる口 | 入れない | 正本の `.claude/settings.local.json` に足せば層が重なって効く（点検もその層を読む）。作る settings は毎回上書きする |
 | #1945（正本のフォルダを `docs/_spec-loop/` の下に置く）との取り合わせ（利用者のコメント 2026-12-13） | 起動口と settings に正本のフォルダ（`spec-review/`・`scaffold/`・`hooks/`・`reviews/`・`mock-review/` など）の置き場所を書かない | 作る settings は spec-loop のスクリプトのパス・操作・読むだけの操作だけで、起動口が書くのは台帳の隣の `.claude/plans/spec-autopilot-v<版>-settings.json` だけ（正本のフォルダではない）。書かずに済んだので #1945 の直す範囲に足すものは無い。2 つのテストが、作った settings（と外側のループの引数）に正本のフォルダのパスが無いことを見る。既にある autopilot の `SKILL.md` の `spec-review/v<版>.csv` を名指す行は #1945 で直す（この周では触らない） |
+
+## 1 パス目の指摘と採否
+
+報告のファイル: Verifier `/private/tmp/claude-503/s/112342447692/scratchpad/gate-1944-verifier-1-20261213T050937Z.md`（反証 1・ずれ 3・参考 1）・
+`/code-review` `/private/tmp/claude-503/s/112342447692/scratchpad/gate-1944-code-review-1-20261213T050937Z.md`（5 件）。1 パス目の指摘対応の起点: `bfed3d35`。
+
+| # | 関門 | 指摘 | 示せるか | 受入基準 | 採否 | 理由・直し方 |
+| --- | --- | --- | --- | --- | --- | --- |
+| V1 | Verifier | 同じ名前のディレクトリがあると `--install-launcher` がトレースバックで 1（docstring は 2） | 示せる（親が再現） | #11 の守り方の主張が偽 | 直す | ファイルでないものは上書きせずに 2 |
+| V2・C5 | 両方 | #10 の証明手段「偽のトークンが出力に出ない」のテストが無い | 示せる（テストに値が無い） | #10 の証明手段が無い | 直す | 環境に目印のトークンを置き、出力・settings・ループの引数に無いことを見る。起動口の `--check` の出力の素通しは dev-loop の守り——計画の守り方にそう書く |
+| V3 | Verifier | #2 の「deny を 1 本落とす変異」が無い | 示せる | #2 の証明手段のずれ | 直す | 「守る」を allow と deny に分け、deny から拒む操作を 1 本落とす変異を足す |
+| V4・C4 | 両方 | 網羅の検査が `references/` を見ない——spec-exit.md が打たせる `findings-by-feature.py` が一覧に無い | 示せる（spec-exit.md の行） | #1 の経路（同じ型が 1 段深い） | 直す | 3 本の SKILL.md と判定役が指す references/ の `python3 … scripts/<名前>.py` の行も照らす。`findings-by-feature.py` を一覧に足し、周で打たないもの（サインオフ・CI・初期設定）は理由つきで外す |
+| C1 | `/code-review` | `--clau` など略した書き方で `--claude` の禁止をすり抜ける（argparse の略記） | 示せる（関門が再現） | #5・#6 を破る | 直す | `--claude` の頭の部分（`--cl` 以上）をループの引数として拒む |
+| C2 | `/code-review` | 置いた起動口がキャッシュの最大の版を選び、読み込まれる版（installed_plugins.json）と違うと settings のパスが外れる | 示せる（#120 の実例・記録の形を親が確かめた） | #4（今の版のパス）が偽になりうる | 直す | 置いた起動口は installed_plugins.json の `installPath` を先に使い、起動口も自分の場所が記録の `installPath` に無ければ 4 で止まる |
+| C3 | `/code-review` | 作る settings が広すぎる——素の `Write`・`Edit`、書き込める `sed -n`、前方一致の deny をすり抜ける `git push` の別の形 | 示せる | #3 の書いた形の外（不在のループの許可） | 直す（一部は名指し） | `Write`・`Edit`（`acceptEdits` が作業ディレクトリの中の編集を通す）と `sed -n` を外す。deny の前方一致の限界は docstring の「守らない」に名指す |
+| V5 | Verifier | 参考: `git push origin refs/tags/x` は deny に当たらない | 示せる | 既存の限界 | C3 と同じ | 名指す |
 
 ## 起票
 
