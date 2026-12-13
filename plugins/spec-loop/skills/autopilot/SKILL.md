@@ -5,8 +5,8 @@ description: "spec-loop を利用者の不在のあいだに回す入口。1 回
 
 # autopilot スキル
 
-<!-- skill-version: 0.168.1 -->
-> **このスキルの版: 0.168.1**（プラグイン `spec-loop`）。
+<!-- skill-version: 0.169.0 -->
+> **このスキルの版: 0.169.0**（プラグイン `spec-loop`）。
 > 手元で読まれている版がリポジトリの最新より古いなら、
 > `/plugin marketplace update` → `/plugin update spec-loop@claude-code-setup` の順に実行し、
 > Claude Code を再起動する（[#63](https://github.com/hdknr/claude-code-setup/issues/63)）。
@@ -57,6 +57,7 @@ python3 <このスキルの base ディレクトリ>/../../scripts/autopilot-led
 | 2 | 版の番号が違う。何もせずに終える |
 
 **`stopped` から再開するのは利用者である**——頼むこと（`next`）を済ませたら、利用者が `autopilot-ledger.py set <版> status=running reason= next=` で戻す。このスキルは自分で戻さない。
+起動口（下の 5）を使うなら、利用者が `spec-loop-autopilot <版> --resume` を打つ——点検が通った後だけ `running` に戻して外側のループを起こす（#1944）。
 
 ## 2. 起動時の確認（台帳が無いとき・`--lines`）
 
@@ -106,7 +107,9 @@ python3 <このスキルの base ディレクトリ>/../../scripts/autopilot-che
 `マージまで` なら `gh pr merge` も。正本の `CLAUDE.md` が周の中で求める操作（タグ以外の書き込み・デプロイの口など）があれば `--command '<コマンド>'` で足す。
 **読むだけで、設定も台帳も書き換えない。**
 
-- **点検が読む flag の層は、この確認のセッションのもの**（祖先の `claude` の `--settings`）である。外側のループが `claude -p` を別の `--settings` で起動するなら、そのファイルを `--flag-settings <file>` で渡して点検する。`--permission-mode`・`--allowedTools` で起動するなら、それは点検に映らないと利用者に伝える。
+- **点検が読む flag の層は、この確認のセッションのもの**（祖先の `claude` の `--settings`）である。外側のループが `claude -p` を別の `--settings` で起動するなら、そのファイルを `--flag-settings <file>` で渡して点検する。
+  **外側のループを起動口（下の 5）で起こすなら、settings は手で書かない**——起動口が `autopilot-check.py settings <版>` で起動のたびに作り直し、`--flag-settings` で点検してから起こす。この確認では、その settings で回すことと、
+  利用者が足したい許可は正本の `.claude/settings.local.json` に足すことを伝える（#1944）。`--permission-mode`・`--allowedTools` で起動するなら、それは点検に映らないと利用者に伝える。
 - **点検するのは settings の `Bash` の規則だけである**——仕様・Q&A 表・`triage`・`held` の書き込み（`Write`・`Edit`）と判定役の起動（`Agent`）の許可は見ない。出力の「人が見る」にそう出るので、利用者に確かめてもらう（`defaultMode` が `acceptEdits` か `bypassPermissions` か、など）。
 - **点検には TLC の前提の項目（`TLC（業務フローの形式検査）`）も入る**（#912）——TLC は既定で必須である（`../../README.md` の「前提」）。
   正本の `CLAUDE.md` に `業務フローの形式検査: しない` の宣言が無く、`TLC の呼び方:` の行が無いか通らなければ要対処になる。
@@ -129,7 +132,7 @@ python3 <このスキルの base ディレクトリ>/../../scripts/autopilot-che
 3. **終了コードで先へ進むかを決めない**——要対処が残っても、利用者が (c) を選べば台帳はそのまま使える。各起動は拒まれたら止まる（下の 3 の「止まる」）。
 
 **これで確認は終わりである。** 次を利用者に伝えて終える: 台帳のパス・確かめた線・点検の要対処と選んだもの・
-外側のループ（#850）か、同じ引数の `claude -p "/spec-loop:autopilot <版>"` の起動し直しで 1 単位ずつ進むこと・止まったら台帳の `next` を済ませて `status=running` に戻すこと。
+外側のループ（#850。起こし方は下の 5）か、同じ引数の `claude -p "/spec-loop:autopilot <版>"` の起動し直しで 1 単位ずつ進むこと・止まったら台帳の `next` を済ませて `status=running` に戻す（起動口なら `--resume`）こと。
 
 ## 3. 1 単位を進める（`running` の起動）
 
@@ -238,11 +241,36 @@ python3 <このスキルの base ディレクトリ>/../../scripts/autopilot-led
 - 線で決めたこと（上限で続けた・暫定で採った行の番号・作った PR）
 - 止まったなら理由と利用者に頼むこと
 
+## 5. 外側のループを長期トークンで起こす（起動口。#1944）
+
+外側のループは、**このスキルの外で、利用者が端末から**起こす。手で `autopilot-loop.py` と長期トークンの起動口と settings を版のパスで書かない——同梱の起動口を使う。
+**利用者に示すのは次の手順で、このスキルは打たない**（キーチェーンと端末の操作は利用者のもの）:
+
+1. **起動口を 1 度だけ置く**（版を含まないので、プラグインを更新しても置き直さない）:
+   ```bash
+   python3 <このスキルの base ディレクトリ>/../../scripts/autopilot-start.py --install-launcher   # ~/.local/bin/spec-loop-autopilot
+   ```
+2. **長期トークンを登録する**（`claude setup-token` で作ったもの。別のアカウントなら `--account <名前>`）。Claude Code のセッションの外の端末で:
+   ```bash
+   spec-loop-autopilot --account <名前> --store-token
+   spec-loop-autopilot --account <名前> --check      # 使えるか・先に使われる認証が環境に無いか
+   ```
+   **長期トークンの起動口は dev-loop の `launch-with-long-token.sh` を使う**（写さない）。dev-loop が入っていなければ起動口はそう言って止まる——dev-loop を入れるか、
+   対話ログインのまま回すなら `--no-long-token`（トークンは 8 時間で切れる）。
+3. **正本リポジトリの中で起こす**——この 2 の確認（線）を済ませた台帳があること:
+   ```bash
+   spec-loop-autopilot <版> --account <名前> --max-total-usd <上限>      # autopilot-loop.py の引数はそのまま渡る
+   spec-loop-autopilot <版> --account <名前> --resume                    # stopped の next を済ませた後
+   spec-loop-autopilot <版> --account <名前> --dry-run                   # 起こすコマンドを見るだけ
+   ```
+   起動口は台帳と線を見て、settings を作り直して点検し（要対処なら起こさない）、長期トークンの `--check` が通ったときだけ外側のループを起こす。
+   **何をして何をしないか・終了コードは `../../scripts/autopilot-start.py` の docstring を正とする。**
+
 ## 守らないもの
 
 - **モデルが 1 単位で止まること・線どおりに振る舞うこと**——この本文は散文で、判定はスクリプトにあるが振る舞いは機械で見ていない。外側のループ（#850）は進捗の欄が動かなければ止まる。
 - **プラグインを更新したあとの許可**——`ops` のパスはインストール先の版のディレクトリを含む（`…/spec-loop/<版>/scripts/…`）。パスを名指しした allow の規則は、版が変わると当たらなくなる。
-  更新したら `--lines` で確かめ直す（点検も回し直す）か、allow は版に依らない規則にする。
+  **起動口（上の 5）で起こすなら、起動のたびに今の版のパスで settings を作り直すので手当ては要らない**。手で書いた settings で回すなら、更新したら `--lines` で確かめ直す（点検も回し直す）か、allow は版に依らない規則にする。
   **scaffold の deny の規則は版に依らない形にできない**——版のディレクトリを名指した deny は更新した版の scaffold に当たらず、点検は途中に `*` を置いた規則を照合しない。更新したら点検を回し直し、出た deny の案を足し直す。
 - **拒むべき操作を settings が実際に拒むこと**——点検は settings の規則を近似で照合するだけで、各起動では点検しない。deny の形に当たらない呼び方（`git push origin --tags`・`gh api` での登録など）は点検にも映らない（`../../scripts/autopilot-check.py` の docstring の「守らない」）。
 - **判定役が中で走らせる `Bash`**（Formal Checker の検査器・`python3 -c` など）——点検の一覧に無い。拒まれれば判定できなかったになり、その周は抜けない。

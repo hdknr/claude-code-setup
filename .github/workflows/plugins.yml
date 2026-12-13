@@ -473,6 +473,10 @@ jobs:
       - name: spec-loop の autopilot の線と権限の点検のテスト（#849）
         run: python3 scripts/test-autopilot-check.py
 
+      # 本体は plugins/spec-loop/scripts/autopilot-start.py（autopilot の外側のループの起動口。偽の外側のループと偽の長期トークンの起動口で当てる）。
+      - name: spec-loop の autopilot の起動口のテスト（#1944）
+        run: python3 scripts/test-autopilot-start.py
+
       # 本体は plugins/spec-loop/scripts/formal-baseline.py（形式検査のモデルの書く場所と形の確かめ。一時ディレクトリの git リポジトリとタグで当てる）。
       - name: spec-loop の形式検査のモデルの書く場所と形の確かめのテスト（#1031）
         run: python3 scripts/test-formal-baseline.py

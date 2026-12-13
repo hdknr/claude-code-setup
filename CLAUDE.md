@@ -289,7 +289,9 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
       **`AskUserQuestion` は台帳が無いときの起動時の確認でだけ使い**、各起動は線に従う。**`stopped`・`done` なら何もせず台帳も書き換えない**。素のスキルとして張れないのは同上
     - `scripts/autopilot-check.py` - autopilot の**線の検査**（項目と値の一覧はここが正）と、線から決まる周で使う操作の**権限の点検**（#849）。
       **入口がしない操作（`git tag`・`git push --tags`・`gh issue create`・`scaffold.py`）を settings が拒むか（deny か）も点検し、deny・ask に当たらずに allow に当たれば要対処にする**（#1046）。
-      **設定の層と許可の判定は dev-loop の `check-unattended-env.py` の写し**で、テストが突き合わせる。守る／守らないは docstring を正とする。テストは `scripts/test-autopilot-check.py`）
+      **設定の層と許可の判定は dev-loop の `check-unattended-env.py` の写し**で、テストが突き合わせる。**`settings` は点検と同じ一覧（`ops`）から外側のループの `claude -p` に渡す settings（allow と deny）を作り、正本の `CLAUDE.md` の検査器の呼び方（`TLC の呼び方:`・`Alloy の呼び方:`）も周で使う操作に入れる**（#1944）。守る／守らないは docstring を正とする。テストは `scripts/test-autopilot-check.py`——**spec-review・feasibility・autopilot の本文と判定役の定義が名指すスクリプトが点検の一覧にあることと、線の 24 通りで作った settings が点検で 0 になることも見る**）
+    - `scripts/autopilot-start.py` - autopilot の**外側のループの起動口**（#1944。版を含まない `spec-loop-autopilot` を `--install-launcher` で置ける）。台帳と線を見て、起動のたびに settings を作り直して `check --flag-settings` で点検し（要対処なら起こさない）、
+      **長期トークンは dev-loop の `launch-with-long-token.sh` を写さずにキャッシュのいちばん新しい版から使い**（無ければ `--no-long-token` のほかは止まる）、その `--check` が通ったときだけ `autopilot-loop.py` を起こす。`stopped` は `--resume` で、点検の後だけ戻す。守る／守らないは docstring を正とする。テストは `scripts/test-autopilot-start.py`）
     - `skills/formal-baseline/` - **レビューをせずに、今の仕様から形式検査のモデルを組んで `spec/formal/<対象>/` に基準として残す**入口（#1031。`/spec-loop:formal-baseline`）。
       Formal Checker だけを別ティアで呼び、渡し方と残し方は spec-review の手順 3 を指す（写さない）。**作業中の版がリリース済みなら書かず、反例が出たらモデルを残して振り分けずに止まる**。
       記録の表に `モデルの保存` の行（実行の行ではない）を足す。素のスキルとして張れないのは同上
@@ -789,6 +791,9 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
     **一時ディレクトリに本物の git リポジトリと worktree を作って**当て、本体の時刻を差し替える。**`main_worktree` の写しを dev-loop の `ledger.py` と突き合わせる**
   - `test-autopilot-check.py` - spec-loop の autopilot の線と権限の点検（#849）の回帰テスト（変異テストを含む）。
     **`HOME` をテンポラリにし `CLAUDE_CONFIG_DIR` を外し、flag と managed の層をテンポラリのファイルで渡す**——実機の設定を読まない。**許可の判定の写しを dev-loop の `check-unattended-env.py` と突き合わせる**
+  - `test-autopilot-start.py` - spec-loop の autopilot の外側のループの起動口（#1944）の回帰テスト（変異テストを含む）。**本体は `plugins/spec-loop/scripts/autopilot-start.py`**。
+    **spec-loop の `scripts/` を一時ディレクトリに写し、写しの `autopilot-loop.py` を引数を記録する偽物に、長期トークンの起動口を一時の `CLAUDE_CONFIG_DIR` のキャッシュの形に置いた 2 つの版の偽物にする**——本物の外側のループ・`claude`・キーチェーンには届かない。
+    点検は本物の `autopilot-check.py`（managed の層は一時のパス）で、要対処で起こさない・`stopped` を点検の後だけ戻す・置いた起動口がいちばん新しい版を選ぶ（bash で走らせる）・置いていないファイルを上書きしないことを見る
   - `test-check-tlc.py` - spec-loop の TLC の前提の確かめ（#912）の回帰テスト（変異テストを含む）。
     **偽の TLC（本物の出力に合わせた 2 つの文字列を出すスクリプト）を絶対パスで呼び、`PATH` の先頭に `command -v` で見つかる偽の `tlc` を置く**——本物の TLC は走らせない（出力の形は見ない）
   - `test-formal-statechart.py` - spec-loop の保存した TLC のモデルの状態遷移図（#1177）の回帰テスト（変異テストを含む）。

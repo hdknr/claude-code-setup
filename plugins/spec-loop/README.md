@@ -58,7 +58,8 @@
 | `scripts/check-frozen.py` | リリースした版（`release-v<n>` のタグ）の `docs/v<n>/` が直されていないかの確かめ（標準ライブラリと `git`） |
 | `templates/mkdocs/` | 正本リポジトリを MkDocs で閲覧するための雛形（設定・Q&A 表を CSV から描くフック・表示用のページ） |
 | `scripts/autopilot-ledger.py` | autopilot の台帳（版ごとの `.claude/plans/spec-autopilot-v<版>.json`）の読み書き（標準ライブラリと `git`） |
-| `scripts/autopilot-check.py` | autopilot の線の検査と、線から決まる周で使う操作の権限の点検・しない操作（タグ・Issue の登録・scaffold）を settings が拒むかの点検（標準ライブラリと `git`） |
+| `scripts/autopilot-check.py` | autopilot の線の検査と、線から決まる周で使う操作の権限の点検・しない操作（タグ・Issue の登録・scaffold）を settings が拒むかの点検と、外側のループに渡す settings を作る（`settings`。#1944）（標準ライブラリと `git`） |
+| `scripts/autopilot-start.py` | autopilot の外側のループの起動口——起動のたびに settings を作り直して点検し、長期トークン（dev-loop の起動口）で `autopilot-loop.py` を起こす。版を含まない `spec-loop-autopilot` を置ける（#1944。標準ライブラリと `git`） |
 | `scripts/formal-baseline.py` | 形式検査のモデルを書いてよい版を決め（リリース済みなら書かない）、残したモデルの形（記録の項目・一覧に無いファイル・実装との対応の 2 行。#1178）を確かめる（標準ライブラリと `git`） |
 | `scripts/check-tlc.py` | TLC が正本リポジトリの `CLAUDE.md` に書いた呼び方で使えるかの確かめ（標準ライブラリと、書いた呼び方の TLC。下の「前提」） |
 | `scripts/tlc-trace.py` | TLC の反例の JSON（`-dumpTrace json`）と対応表から、トレースのケース（`references/spec-ir.md` の「トレースのケース」）を作る（標準ライブラリのみ） |
@@ -181,7 +182,11 @@ python3 <spec-loop の base ディレクトリ>/scripts/green-list.py {record|ch
 周で使う操作の権限を点検して示します（単位は進めません）。各起動は線に従って訊かず、線に無い判断では台帳を `stopped` にして止まります。
 **サインオフのタグ・scaffold・Issue の登録はしません。**
 
-手順と守ることは [`skills/autopilot/SKILL.md`](skills/autopilot/SKILL.md) を、台帳の形と線の一覧は `scripts/autopilot-ledger.py`・`scripts/autopilot-check.py` の docstring を正とします。
+外側のループは、同梱の起動口で長期トークンで起こします（#1944）——1 度だけ `python3 <spec-loop の根>/scripts/autopilot-start.py --install-launcher` で版を含まない `spec-loop-autopilot` を置き、
+`spec-loop-autopilot --account <名前> --store-token` でトークンを入れたら、正本リポジトリで `spec-loop-autopilot <版> --account <名前>` を打ちます
+（止まった後は `--resume`）。settings は起動のたびに作り直すので手で書かず、プラグインを更新しても打つコマンドは変わりません。
+
+手順と守ることは [`skills/autopilot/SKILL.md`](skills/autopilot/SKILL.md) を、台帳の形と線の一覧は `scripts/autopilot-ledger.py`・`scripts/autopilot-check.py` の docstring を、起動口は `scripts/autopilot-start.py` の docstring を正とします。
 
 ## `formal-baseline` — 形式検査のモデルを基準として残す
 

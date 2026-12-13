@@ -6,7 +6,8 @@ r"""spec-loop の autopilot（#789）を外から繰り返し起こすループ�
         [--limit-wait 1800] [--max-limit-wait 21600] [--max-total-usd <ドル>] [--autocompact-window <トークン数>] [--claude claude] [--prompt "/spec-loop:autopilot <版>"] \
         [-- <claude に足す引数> …]
 
-長期トークン（#584）で起こすなら、dev-loop の起動口を `--claude` に渡す——`--claude "bash <dev-loop の skills/dev-loop>/scripts/launch-with-long-token.sh"`
+**ふつうは起動口 `autopilot-start.py`（#1944）が、settings を作り直して点検し、長期トークンの起動口を `--claude` に、settings を `-- --settings` に渡してこれを起こす。**
+直に起こすなら: 長期トークン（#584）で起こすときは、dev-loop の起動口を `--claude` に渡す——`--claude "bash <dev-loop の skills/dev-loop>/scripts/launch-with-long-token.sh"`
 （アカウントを分けるなら起動口の決まりどおり `… launch-with-long-token.sh --account <名前>`）。起動口は受けた引数をそのまま `claude` に渡す。
 
 ## なぜ在るのか（#789・#790）

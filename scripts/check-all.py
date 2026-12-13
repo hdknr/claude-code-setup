@@ -321,6 +321,7 @@ TESTS: list[str] = [
     "test-check-frozen.py",
     "test-autopilot-ledger.py",
     "test-autopilot-check.py",
+    "test-autopilot-start.py",
     "test-formal-baseline.py",
     "test-check-tlc.py",
     "test-tlc-trace.py",
