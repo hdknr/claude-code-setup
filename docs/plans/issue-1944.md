@@ -96,8 +96,8 @@
 - 関門: 1 パス目 Verifier（sonnet）反証 1・ずれ 3・参考 1 ／ `/code-review`（high）5 件——採否は下の「1 パス目の指摘と採否」（10 件とも直す）。指摘対応の起点 `bfed3d35`、終点はこの後のコミット
 - 1 パス目の指摘対応: 起点 `bfed3d35`・終点 `335e9265`（テスト 2 本は全合格。check-all は check-plan-scope.py だけ落ち、行を分けて単独で通した）
 - 2 パス目: Verifier（sonnet）反証 0・参考 3 ／ `/code-review`（high）12 件（重要 5・nit 7。報告のファイルは返事の後に 2 件足した版を採る）。報告のファイル: Verifier `/private/tmp/claude-503/s/179637969385/scratchpad/gate-1944-verifier-2-20261213T062226Z.md`・`/code-review` `/private/tmp/claude-503/s/179637969385/scratchpad/gate-1944-code-review-2-20261213T062226Z.md`。採否は下の「2 パス目の指摘と採否」（直す 3・残課題 12）
-- 2 パス目の指摘対応: 起点 `27fbccf9`（指摘対応に入る前の HEAD）・終点はこの後のコミット
-- 狭いパス: まだ（終点を書いたら、起点 → 終点の 2 点で Verifier を 1 回）
+- 2 パス目の指摘対応: 起点 `27fbccf9`（指摘対応に入る前の HEAD）・終点 `5765cd5c`（テスト全合格・新しいテストを直す前の本体に当てると「読めないファイル」が赤の陽性対照・check-all.py 緑）
+- 狭いパス: 起動（`git diff 27fbccf9 5765cd5c`）。報告のファイル `/private/tmp/claude-503/s/179637969385/scratchpad/gate-1944-narrow-1-20261213T071604Z.md`。結果はまだ
 - 割り目（2 パス目の前）: AskUserQuestion で訊き、「ここで割る」を選んだ——worktree の中で /clear して `/dev-loop:dev-loop 1944` で再開する
 - 交絡を潰した手順: 実験なし（テストの試料のほかに実機の実験はしていない）
 - 割り目（手順 4 の後）: AskUserQuestion で訊き、「このまま続ける」を選んだ
