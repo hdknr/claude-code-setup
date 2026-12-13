@@ -3,6 +3,7 @@ r"""spec-loop の autopilot（#789）の入口（#849）が使う判定——台
 
     python3 <spec-loop の根>/scripts/autopilot-check.py lines <版>
     python3 <…>/autopilot-check.py ops   <版>
+    python3 <…>/autopilot-check.py settings <版> [--project <dir>]
     python3 <…>/autopilot-check.py check <版> [--project <dir>] [--command '<コマンド>' …]
                                              [--flag-settings <file>] [--managed-settings <file>]
 
@@ -40,6 +41,8 @@ r"""spec-loop の autopilot（#789）の入口（#849）が使う判定——台
   `python3 <screen-spec の根>/scripts/check-screens.py`（spec-review が画面の表の検査の出力を読むのに直に呼ぶ。spec-loop の `screen-gate.py` も子のプロセスで呼ぶ）。
   見つけ方と画面の表とは何かは spec-loop の `screen-gate.py` の docstring を正とする。画面の表が無ければ足さない
 - **git と PR**——`commit` の値で `COMMIT_OPS` から（`しない` なら無し）
+- **検査器の呼び方**（#1944）——正本（`check`・`settings` は `--project`、`ops` はメインの作業ツリー）の `CLAUDE.md` に `TLC の呼び方:`・`Alloy の呼び方:` の行が 1 行ずつあれば、その文字列
+  （判定役と spec-review はその文字列で検査器を起こす）。読み方は `check-tlc.py` の `scan_declarations`。読めない・2 行以上・空なら足さない
 - `--command` で渡したもの（繰り返し可）
 
 `check` は、これらに加えて **screen-spec の項目**（#1097）を 1 つ足す——画面の表が無ければ人が見る（点検しない）、
@@ -74,6 +77,18 @@ settings に現れないので、「良い」と出た操作も止まりうる�
 **`Bash(git tag:*)` は `git tag --list` も拒む**——案の `git tag` の行がそう添える。Q&A 表の移行の手順（`references/tree.md` の「Q&A 表を移す」）が `git tag --list` を打つので、
 deny を足した正本では止まる。手当ては tree.md の同じ節が書く。Claude Code が実際にこの規則で `git tag --list` を拒むかは測っていない（判定は上の写しの `rule_matches`）。
 
+## 外側のループに渡す settings（`settings`。#1944）
+
+`settings` は、外側のループ（`autopilot-loop.py`）が起こす `claude -p` に `--settings` で渡す settings（JSON）を標準出力に出す。**写さずに、`ops` と同じ一覧から作る**——
+allow は周で使う操作（上の「点検する操作」。`ops` の行の全部）を `Bash(<操作>:*)` にしたものと `TOOL_RULES`（`Read`・`Glob`・`Grep`・`Agent`）と
+`READ_ONLY_OPS`（読むだけの操作）、deny は拒むべき操作（下の「拒むべき操作」の一覧と scaffold）と `EXTRA_DENY`（`git push --force` などの壊す操作）、`defaultMode` は `acceptEdits`
+（仕様・Q&A 表の書き込みは `acceptEdits` が作業ディレクトリの中だけ通す——`Write`・`Edit` を allow に置かない）。
+**deny は前方一致である**——`git push origin --tags`・`git push origin <タグ名>`・`git push origin --force`・`rm -fr` のような別の形は当たらず、`Bash(git push:*)` の allow で通る（拒むべき操作の点検と同じ限界。下の「守らない」）。
+**版のディレクトリを含む絶対パスのまま作る**——起動口（`autopilot-start.py`）が起動のたびに作り直すので、プラグインを更新しても今の版のパスになる。
+作った settings を `check --flag-settings` に当てると、許可の行（`許可:`）と拒む操作の行（`拒む:`）に要対処が出ない（ほかの層の ask・deny・読めない層が無ければ）。
+**利用者が足したい許可は正本の `.claude/settings.local.json` に足す**——作る settings に足す口は持たない（層が重なって効き、点検もその層を読む）。
+**`--command` で足す操作は `settings` に入らない**（引数を持たない）。
+
 ## 写し
 
 **`Unreadable`・`read_json`・`run`・`is_claude`・`nearest_claude`・`find_flag_settings`・`config_dir`・`managed_dropins`・`layers`・`perm_value`・
@@ -86,7 +101,7 @@ spec-loop だけを入れた利用者に dev-loop が在るとは限らず、プ
 
 | コード | 意味 |
 | --- | --- |
-| 0 | 通った——`lines`・`ops` は線がそろっている、`check` は要対処も判定できないも無い（**人が見る項目は残っている**——出力を読む） |
+| 0 | 通った——`lines`・`ops`・`settings` は線がそろっている、`check` は要対処も判定できないも無い（**人が見る項目は残っている**——出力を読む） |
 | 1 | `check` だけ: 要対処がある（`deny`・`ask` に当たる・`allow` に無い） |
 | 2 | 引数が違う（版の形を含む） |
 | 3 | 線がそろっていない（台帳に線が無い・項目の欠けや余り・一覧に無い値）。**`check` は点検していない** |
@@ -104,7 +119,11 @@ spec-loop だけを入れた利用者に dev-loop が在るとは限らず、プ
 - **`周 <N> まで続ける` の N は 1 から始まる半角の整数だけ**——0・先頭の 0・全角の数字・5 桁以上を 3。
 - **線の無い台帳を 0 にしない**——起動時の確認を済ませていない台帳は 3。
 - **読めない台帳を「線がそろっている」と読まない**——台帳が無い・壊れている・形が違うは 4。
-- **台帳を書かない**——`lines`・`ops`・`check` のどれも。
+- **台帳を書かない**——`lines`・`ops`・`check`・`settings` のどれも。`settings` はファイルも書かない（標準出力だけ）。
+- **spec-review・feasibility・autopilot の本文と判定役の定義が名指す spec-loop のスクリプトと、それらが指す `references/` が打たせる（`python3 … scripts/<名前>.py` の行）スクリプトを、点検の一覧から落とさない**（#1944）——scaffold は拒むべき操作。利用者が端末から起こす外側のループとその起動口（`autopilot-loop.py`・`autopilot-start.py`）と、references/ が打たせても周の外の工程（サインオフ・正本と製品のリポジトリの CI・初期設定）のスクリプトは入れない（テストが理由つきで名指して外す）。照らすのは `scripts/test-autopilot-check.py`。
+- **`settings` の allow は `ops` と同じ一覧から作る**——`ops` の行は全部 allow に入る（#1944）。
+- **`settings` の deny は拒むべき操作の一覧から作る**——拒むべき操作（scaffold を含む）は全部 deny に入る（#1944）。
+- **正本の `CLAUDE.md` に検査器の呼び方があれば、`ops`・`check`・`settings` の一覧に入れる**（#1944）。
 - **線がそろっていなければ権限を点検しない**——`check` は 3 で終え、許可の項目を出さない（そろっていない線から操作を決めない）。
 - **spec-loop のスクリプトを線に依らず点検する**——`commit = しない` でも、各起動が呼ぶスクリプトの許可は見る。
 - **`commit = マージまで` で `gh pr merge` を点検から落とさない**——#790 で拒まれたのはマージである。
@@ -132,6 +151,9 @@ spec-loop だけを入れた利用者に dev-loop が在るとは限らず、プ
 - **線の値が利用者の意図どおりか**——値の形だけを見る。線を書いたのが利用者かも見ない（`autopilot-ledger.py` の出所の文字列を残すだけ）。
 - **入口が線どおりに振る舞うか**——振る舞いは入口のスキルの散文で、ここは判定だけ。
 - **分類器・ガードが実際にどの操作を止めるか**——試さない。止まりうるとして並べるだけ（cruise の点検と同じ限界）。
+- **`settings` の deny が別の形を拒むこと**——deny は前方一致で、`git push origin --tags`・`git push origin <タグ名>`・`rm -fr` などは当たらない（`Bash(git push:*)` の allow で通る）。
+- **`settings` の allow が足りること**——判定役が中で走らせる任意の `Bash`（`python3 -c`・一覧に無いコマンド）と、正本の `CLAUDE.md` が求める操作は入らない（拒まれればその段で止まる）。
+  **作った settings の規則を Claude Code が実際にどう照合するか**も試さない（点検と同じ近似で作っている）。
 - **点検の一覧の網羅**——正本リポジトリの `CLAUDE.md` が求める操作（別のブランチの規則・タグなど）は `--command` で渡さない限り見えない。
   **ファイルの書き込み（`Write`・`Edit`）と判定役（`Agent`）の起動の許可も見ない**——settings の `Bash` の規則しか照合しない（止まりうる操作の項目でそう言う）。
 - **flag の層は点検を走らせたセッションのもの**——外側のループが `claude -p` を別の `--settings` で起動するなら、`--flag-settings` で渡さない限り映らない。`--permission-mode`・`--allowedTools` はどちらにしても見ない。
@@ -168,8 +190,23 @@ LIMIT_RE = re.compile(r"周 ([1-9][0-9]{0,3}) まで続ける")
 SPEC_REVIEW_SCRIPTS = ("autopilot-ledger.py", "autopilot-check.py", "check-tlc.py", "check-alloy.py", "check-qa-csv.py", "merge-versions.py",
                        "diff-versions.py", "check-spec-exit.py", "render-diagrams.py", "check-findings-csv.py",  # 指摘の表（#982）
                        "check-review-record.py", "check-formal-rerun.py",  # 条件 2〜4 と上限の数え直し（#1044）
-                       "screen-gate.py")  # 画面の表の関門（#1097）
-FEASIBILITY_SCRIPTS = ("check-feasibility-csv.py", "schedule-to-gantt.py", "check-infra-csv.py")  # 基盤要件のゲート（#950）
+                       "screen-gate.py",  # 画面の表の関門（#1097）
+                       # spec-review の本文と判定役の定義が名指すのに、一覧に無く周の途中で拒まれていた（#1944）
+                       "check-design-csv.py", "formal-baseline.py", "formal-statechart.py", "judge-runs.py", "scaffold-estimate.py",
+                       "tlc-cache.py", "tlc-trace.py", "decision-table.py",
+                       "findings-by-feature.py")  # spec-review が読む references/spec-exit.md が打たせる（#1944）
+FEASIBILITY_SCRIPTS = ("check-feasibility-csv.py", "schedule-to-gantt.py", "check-infra-csv.py",  # 基盤要件のゲート（#950）
+                       "profile-gate.py")  # 外部の profile の関門（#1457。feasibility の本文が名指す——#1944）
+# 正本の `CLAUDE.md` の検査器の呼び方（#1944）。行があれば周で使う操作に足す——判定役と spec-review がその文字列で検査器を起こす
+CHECKER_KEYS = ("TLC の呼び方:", "Alloy の呼び方:")
+# `settings` が allow に置く、Bash でない道具と読むだけの操作（#1944）。点検は Bash の規則しか照合しないので、ここは点検に出ない。
+# `Write`・`Edit` は置かない——`defaultMode` の `acceptEdits` が作業ディレクトリの中の編集を通し、外（`~/.zshrc` など）は通さない。
+# 書き込める形を持つもの（`sed`。`-i`・`w`）も置かない
+TOOL_RULES = ("Read", "Glob", "Grep", "Agent")
+READ_ONLY_OPS = ("ls", "cat", "head", "tail", "wc", "grep", "diff", "test", "mkdir -p", "mktemp",
+                 "git status", "git diff", "git log", "git show", "git branch --list", "gh pr view", "gh pr list", "gh issue view")
+# `settings` が deny に置く、拒むべき操作のほかの壊す操作（#1944）。点検の「拒む:」の行には出さない
+EXTRA_DENY = ("git push --follow-tags", "git push --force", "git push -f", "git reset --hard", "rm -rf")
 PR_OPS = ("git switch", "git pull", "git add", "git commit", "git push", "gh pr create")
 COMMIT_OPS = {"しない": (), "PR で止まる": PR_OPS, "マージまで": PR_OPS + ("gh pr merge",)}
 # 入口が線に依らずしない操作（#1046）。settings が拒むかを `check` が点検する。scaffold は `refused_operations` が足す
@@ -502,6 +539,35 @@ def operations(values, root=HERE, screen_spec=None):
     return [f"python3 {root / name}" for name in scripts] + screen + list(COMMIT_OPS[values["commit"]])
 
 
+def checker_operations(project):
+    """正本の `CLAUDE.md` の検査器の呼び方（`CHECKER_KEYS` の順。#1944）。行の読み方は `check-tlc.py` の `scan_declarations`（写さない）。
+    読めない・鍵ごとに 1 行でない・空なら、その鍵は足さない（呼び方の誤りは TLC の項目と `check-alloy.py` が言う）。"""
+    try:
+        text = (Path(project) / "CLAUDE.md").read_text(encoding="utf-8").removeprefix("\ufeff")
+    except (OSError, ValueError):
+        return []
+    found = tlc_module().scan_declarations(text, CHECKER_KEYS)
+    return [found[key][0] for key in CHECKER_KEYS if len(found[key]) == 1 and found[key][0]]
+
+
+def cycle_operations(values, project, root=HERE, screen_spec=None):
+    """`ops` が出し、`check` が点検し、`settings` が allow に置く一覧——線から決まる操作と、正本の検査器の呼び方（#1944）。"""
+    ops = operations(values, root, screen_spec)
+    return ops + [c for c in checker_operations(project) if c not in ops]
+
+
+def build_settings(values, project, root=HERE, screen_spec=None):
+    """外側のループの `claude -p` に `--settings` で渡す settings（#1944）。allow は周で使う操作（`operations`）と検査器の呼び方と
+    `TOOL_RULES`・`READ_ONLY_OPS`、deny は拒むべき操作（`refused_operations`）と `EXTRA_DENY`——どれも写さずにここの一覧から作る。"""
+    allow = list(TOOL_RULES)
+    for command in cycle_operations(values, project, root, screen_spec) + list(READ_ONLY_OPS):
+        rule = f"Bash({command}:*)"
+        if rule not in allow:
+            allow.append(rule)
+    deny = [f"Bash({command}:*)" for command in refused_operations(root) + list(EXTRA_DENY)]
+    return {"permissions": {"defaultMode": "acceptEdits", "allow": allow, "deny": deny}}
+
+
 def refused_operations(root=HERE):
     """拒むべき操作（点検する順）。scaffold は点検するスクリプトと同じ絶対パスの形。"""
     return list(REFUSED_OPS) + [f"python3 {root / 'scaffold.py'}"]
@@ -615,7 +681,7 @@ def cmd_check(args, values, project, state):
         flag_path, flag_note = find_flag_settings()
     managed = args.managed_settings or MANAGED_DEFAULTS.get(sys.platform)
     stack = layers(project, flag_path, managed, Path.home(), None, flag_note)
-    ops = operations(values, screen_spec=state[1])
+    ops = cycle_operations(values, project, screen_spec=state[1])
     commands = ops + [c for c in (args.command or []) if c not in ops]
     items = [(UNKNOWN, f"設定（{name}）", f"{path} を読めなかった: {data.reason}", "")
              for name, path, data in stack if isinstance(data, Unreadable)]
@@ -632,6 +698,9 @@ def build_parser():
     sub = p.add_subparsers(dest="cmd", required=True)
     for name in ("lines", "ops"):
         sub.add_parser(name).add_argument("version")
+    st = sub.add_parser("settings")
+    st.add_argument("version")
+    st.add_argument("--project", type=Path, default=None)
     c = sub.add_parser("check")
     c.add_argument("version")
     c.add_argument("--project", type=Path, default=None)
@@ -650,7 +719,7 @@ def main(argv=None, cwd=None):
     try:
         version = lg.parse_version(args.version)
         values, source = read_lines(lg, version, cwd)
-        project = args.project if args.cmd == "check" and args.project else None
+        project = args.project if args.cmd in ("check", "settings") and args.project else None
         if project is None:
             project = lg.main_worktree(cwd)
     except lg.Usage as exc:
@@ -674,8 +743,14 @@ def main(argv=None, cwd=None):
             # 正本のディレクトリの名前を決められない（#1620）——screen-spec の点検を黙って一覧から落とさない
             print(f"判定できなかった: 画面の表があるかを確かめられない。{state[2]}", file=sys.stderr)
             return EXIT_UNKNOWN
-        for command in operations(values, screen_spec=state[1]):
+        for command in cycle_operations(values, project, screen_spec=state[1]):
             print(command)
+    elif args.cmd == "settings":
+        state = screen_spec_state(project)
+        if state[0] is None:
+            print(f"判定できなかった: 画面の表があるかを確かめられない。{state[2]}", file=sys.stderr)
+            return EXIT_UNKNOWN
+        print(json.dumps(build_settings(values, project, screen_spec=state[1]), ensure_ascii=False, indent=2))
     else:
         return cmd_check(args, values, project, screen_spec_state(project))
     return EXIT_OK

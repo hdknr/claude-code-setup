@@ -21,6 +21,7 @@ spec-loop 全体の流れは [spec-loop の流れと Red テスト](spec-loop.md
 | 台帳 | `scripts/autopilot-ledger.py` | 版ごとの台帳（`phase`・周・段と、状態の欄 `status`）の読み書き。外側のループが見る `status`・`progress` もここ |
 | 線と権限の点検 | `scripts/autopilot-check.py` | 線の検査（**線の項目と値の一覧はここが正**）と、線から決まる周で使う操作が非対話の権限で通るかの点検 |
 | 外側のループ | `scripts/autopilot-loop.py` | `claude -p` を繰り返し起動し、止まったら理由を出して通知する |
+| 起動口 | `scripts/autopilot-start.py` | 起動のたびに settings を作り直して点検し、長期トークンで外側のループを起こす。版を含まない `spec-loop-autopilot` を置ける（[#1944](https://github.com/hdknr/claude-code-setup/issues/1944)） |
 | TLC の前提の確かめ | `scripts/check-tlc.py` | 正本の `CLAUDE.md` に書いた TLC の呼び方で TLC が使えるか（[#912](https://github.com/hdknr/claude-code-setup/issues/912)） |
 | 長期トークンの起動口 | dev-loop の `skills/dev-loop/scripts/launch-with-long-token.sh` | 対話ログインの 8 時間の期限で止めないよう、キーチェーンの長期トークンで `claude` を起動する（[cruise を長期トークンで起動する](../usage/cruise-long-lived-token.md)） |
 
@@ -69,17 +70,28 @@ spec-loop 全体の流れは [spec-loop の流れと Red テスト](spec-loop.md
 ループを手で書かないでください——#789 の試作で手書きしたループは、止まったことに気づかず、前進を台帳のファイルのハッシュで見ていたので、
 時刻を書き換えるだけの起動を前進と数えて**約 15 時間・約 1,900 回 `claude -p` を空回りさせました**（#790）。
 
-```bash
-cd <正本リポジトリのメインの作業ツリー>
-python3 <spec-loop の根>/scripts/autopilot-loop.py <版>
-```
-
-長期トークンで起動するなら、dev-loop の起動口を `--claude` に渡します（トークンの入れ方は [cruise を長期トークンで起動する](../usage/cruise-long-lived-token.md)）:
+**起こすのは同梱の起動口 `autopilot-start.py` を使います**（[#1944](https://github.com/hdknr/claude-code-setup/issues/1944)）。
+起動のたびに、線から決まる操作の settings を今の版のパスで作り直し（`autopilot-check.py settings <版>`）、`check --flag-settings` で点検して要対処が無く、
+長期トークンの `--check` が通ったときだけ `autopilot-loop.py` を起こします。**settings を手で書かず、プラグインを更新しても打つコマンドは変わりません。**
 
 ```bash
-python3 <spec-loop の根>/scripts/autopilot-loop.py <版> \
-  --claude "bash <dev-loop の skills/dev-loop>/scripts/launch-with-long-token.sh"
+# 1 度だけ: 版を含まない起動口 ~/.local/bin/spec-loop-autopilot を置く
+python3 <spec-loop の根>/scripts/autopilot-start.py --install-launcher
+# 1 度だけ: 長期トークン（claude setup-token で作ったもの）をキーチェーンに入れる。Claude Code のセッションの外の端末で
+spec-loop-autopilot --account <名前> --store-token
+spec-loop-autopilot --account <名前> --check
+
+cd <正本リポジトリ>
+spec-loop-autopilot <版> --account <名前> --max-total-usd 50   # autopilot-loop.py の引数はそのまま渡る
+spec-loop-autopilot <版> --account <名前> --resume             # stopped の next を済ませた後（点検が通ってから running に戻す）
+spec-loop-autopilot <版> --account <名前> --dry-run            # 起こすコマンドを見るだけ
 ```
+
+- **長期トークンの起動口は dev-loop の `launch-with-long-token.sh` です**（トークンの入れ方は [cruise を長期トークンで起動する](../usage/cruise-long-lived-token.md)）。
+  dev-loop が入っていなければ起動口はそう言って止まります——dev-loop を入れるか、対話ログインのまま回すなら `--no-long-token`（8 時間で切れます）。
+- **作る settings は台帳の隣の `.claude/plans/spec-autopilot-v<版>-settings.json` で、起動のたびに上書きします。** 足したい許可は正本の `.claude/settings.local.json` に足してください（点検もその層を読みます）。
+  作る中身（allow・deny）は `autopilot-check.py` の docstring の「外側のループに渡す settings」を正とします。
+- **起動口が何をして何をしないか・終了コードは `autopilot-start.py` の docstring を正とします。** 起動口を使わずに `autopilot-loop.py` を直に起こすこともできます（`--claude` と `-- --settings <ファイル>` を自分で渡す）。
 
 - **起動の前に毎回 `autopilot-ledger.py status <版>` を見て、`running`（終了コード 0）のときだけ `claude -p` を起こします。**
   `stopped`・`done`・判定できない台帳では起こさずに止まります。

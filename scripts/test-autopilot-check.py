@@ -21,6 +21,10 @@
 **screen-spec の項目（#1097）**: 正本の `docs/v1/requirements/screens/` に画面の表を置き、screen-spec は偽物（`plugin.json` の `name` が `screen-spec` のディレクトリ）を
 環境変数 `SPEC_LOOP_SCREEN_SPEC` で渡す——**本体はテンポラリの写し（`scripts/` を丸ごと）から読み込む**（リポジトリの `plugins/screen-spec/` が隣に在って見つかるのを避ける。正しい本体と変異で同じ場所の形にする）。
 
+**外側のループに渡す settings（#1944）**: 線の 4 項目の値の組 24 通りの全部で `settings` を作り、`check --flag-settings` に当てて、許可と拒む操作の行が全部「良い」で 0 になることを見る。
+**点検の一覧の網羅（#1944）**: spec-review・feasibility・autopilot の `SKILL.md` と `agents/*.md` が名指す spec-loop の `scripts/` のファイルが、点検の一覧か拒むべき操作（scaffold）に入っていること——
+名指しを足した写しで漏れが出る陽性対照つき。それらが指す `references/` の `python3 … scripts/<名前>.py` の行も照らし、周の外の工程のスクリプトは理由つきで外す。**作った settings が正本のフォルダ（`spec-review/`・`scaffold/` など）の置き場所を名指さないこと**（#1945 が置き場所を変えるため）も見る。
+
 **拒むべき操作（#1046）**: Issue の受入基準の陽性対照（`Bash(git tag:*)` が allow で 1）と、deny で通ること。scaffold の deny の規則は
 **テストが本体の場所（`HERE`）から自分で組む**——本体の `refused_operations` で組むと、本体が名前を変えても試料が一緒に変わって当たってしまう。
 """
@@ -94,6 +98,12 @@ MUTATIONS = {
     "commit = しない で拒むべき操作を点検しない": [("    items += check_refused(stack, refused_operations())\n",
                                         "    items += check_refused(stack, refused_operations()) if values[\"commit\"] != \"しない\" else []\n")],
     "scaffold を名前だけで照合する": [("[f\"python3 {root / 'scaffold.py'}\"]", "[\"python3 scaffold.py\"]")],
+    "本文と判定役の定義が名指すスクリプトを一覧から落とす": [('"tlc-cache.py", "tlc-trace.py", "decision-table.py",\n', '"tlc-cache.py", "tlc-trace.py",\n')],
+    "settings を ops と違う一覧から作る": [("    for command in cycle_operations(values, project, root, screen_spec) + list(READ_ONLY_OPS):",
+                                         "    for command in cycle_operations(values, project, root, screen_spec)[1:] + list(READ_ONLY_OPS):")],
+    "settings の deny から拒むべき操作を落とす": [("    deny = [f\"Bash({command}:*)\" for command in refused_operations(root) + list(EXTRA_DENY)]",
+                                         "    deny = [f\"Bash({command}:*)\" for command in refused_operations(root)[1:] + list(EXTRA_DENY)]")],
+    "検査器の呼び方を一覧に入れない": [("    return [found[key][0] for key in CHECKER_KEYS if len(found[key]) == 1 and found[key][0]]", "    return []")],
     "判定できないを要対処より先に返す": [("    if any(item[0] == ACTION for item in items):\n        return EXIT_ACTION\n"
                                 "    if any(item[0] == UNKNOWN for item in items):\n        return EXIT_UNKNOWN\n",
                                 "    if any(item[0] == UNKNOWN for item in items):\n        return EXIT_UNKNOWN\n"
@@ -285,7 +295,7 @@ def scenario(mod, lg, base: Path, tag: str) -> dict:
     settings.write_text(json.dumps({"permissions": {"allow": ALLOW_ALL}}), encoding="utf-8")
     rc, out, _ = call(["check", "3", "--flag-settings", str(flag), "--managed-settings", str(managed)])
     o["拒む: deny の案"] = [line.strip() for line in out.splitlines() if "permissions.deny" in line]
-    o["拒む: ops に出ない"] = [c for c in call(["ops", "3"])[1].splitlines() if "scaffold" in c or c.startswith(("git tag", "gh issue"))]
+    o["拒む: ops に出ない"] = [c for c in call(["ops", "3"])[1].splitlines() if c.endswith("/scaffold.py") or c.startswith(("git tag", "gh issue"))]
     o["線の書き直しで台帳は変わる（陽性対照）"] = snapshot(ledger) != before  # 線を書き直したので変わっている（陽性対照）
     before = snapshot(ledger)
     for c in ("lines", "ops"):
@@ -310,20 +320,63 @@ def scenario(mod, lg, base: Path, tag: str) -> dict:
     shutil.rmtree(root / "docs")
 
     # TLC の前提（#912）。許可は全部 allow にして、TLC の項目だけを動かす
+    tlc_safe = {"allow": ALLOW_ALL + [f"Bash({fake_tlc}:*)"], "deny": deny_refused}
+    claude_md.write_text(f"TLC の呼び方: {fake_tlc}\n", encoding="utf-8")
+    o["TLC: 呼び方を allow しない"] = check_with(safe)  # 呼び方も周で使う操作（#1944）
+    o["TLC: 呼び方が ops に出る"] = call(["ops", "3"])[1].splitlines()[-1]
     for name, text in (("宣言なし・呼び方なし", "# 正本\n"),
                        ("宣言なし・通る呼び方", f"TLC の呼び方: {fake_tlc}\n"),
                        ("宣言なし・通らない呼び方", "TLC の呼び方: false\n"),
                        ("宣言あり・呼び方なし", "業務フローの形式検査: しない\n"),
                        ("同じ宣言が 2 行", "業務フローの形式検査: しない\n業務フローの形式検査: しない\n")):
         claude_md.write_text(text, encoding="utf-8")
-        o["TLC: " + name] = check_with(safe)
+        o["TLC: " + name] = check_with(tlc_safe)
     claude_md.unlink()
     o["TLC: CLAUDE.md が無い"] = check_with(safe)
     claude_md.write_text("業務フローの形式検査: しない\n", encoding="utf-8")
 
+    # 外側のループに渡す settings（#1944）。正本の層は空にし、作った settings だけを flag の層で渡す
+    settings.write_text("{}", encoding="utf-8")
+    if local.exists():
+        local.unlink()
+
+    def raw_settings():
+        """`settings` の出力をそのまま（本体の場所を伏せない——伏せると、作った settings が本体を指さなくなる）。"""
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            rc = mod.main(["settings", "3"], cwd=str(root))
+        return rc, out.getvalue(), ""
+
+    def settings_check(extra_md=None):
+        rc, out, _ = raw_settings()
+        if rc != 0:
+            return rc, []
+        made = base / tag / "made.json"
+        made.write_text(out, encoding="utf-8")
+        rc, out, _ = call(["check", "3", "--flag-settings", str(made), "--managed-settings", str(managed)])
+        return rc, [(st, lab) for st, lab in items_of(out) if lab.startswith(("許可:", "拒む:"))]
+
+    combos = {}
+    for limit in ("止まる", "周 5 まで続ける"):
+        for need in ("推奨を暫定で採る", "止まる"):
+            for commit in ("しない", "PR で止まる", "マージまで"):
+                for stop in ("spec-review を抜けたら", "feasibility の後"):
+                    write_lines({"上限": limit, "判断が要る": need, "commit": commit, "止まる地点": stop})
+                    combos[(limit, need, commit, stop)] = settings_check()
+    o["settings: 24 通り"] = combos
+    write_lines(GOOD_LINES)
+    o["settings: 出力"] = json.loads(call(["settings", "3"])[1])
+    claude_md.write_text(f"TLC の呼び方: {fake_tlc}\nAlloy の呼び方: java -jar alloy.jar exec\n", encoding="utf-8")
+    o["settings: 検査器の呼び方あり"] = (json.loads(call(["settings", "3"])[1])["permissions"]["allow"], settings_check())
+    claude_md.write_text("業務フローの形式検査: しない\n", encoding="utf-8")
+    before = snapshot(ledger)
+    listing = sorted(p.name for p in (base / tag).rglob("*"))
+    call(["settings", "3"])
+    o["settings: 書かない"] = snapshot(ledger) == before and sorted(p.name for p in (base / tag).rglob("*")) == listing
+
     # 壊れた台帳
     ledger.write_text("{壊れた", encoding="utf-8")
-    o["壊れた台帳"] = tuple(call([c, "3"])[0] for c in ("lines", "ops", "check"))
+    o["壊れた台帳"] = tuple(call([c, "3"])[0] for c in ("lines", "ops", "check", "settings"))
     return o
 
 
@@ -460,7 +513,34 @@ def main() -> int:
         check("--command で足した操作も点検する", o["--command つき"][0] == 1
               and ("要対処", "許可: `gh workflow run`") in o["--command つき"][1] and o["--command を足す"][0] == 0)
         check("lines・ops・check は台帳を書かない（線を書き直した台帳は変わる——陽性対照）", o["読むだけ"] and o["線の書き直しで台帳は変わる（陽性対照）"])
-        check("壊れた台帳: lines・ops・check とも 4", o["壊れた台帳"] == (4, 4, 4))
+        check("壊れた台帳: lines・ops・check・settings とも 4", o["壊れた台帳"] == (4, 4, 4, 4))
+        print("\n外側のループに渡す settings（#1944）")
+        combos = o["settings: 24 通り"]
+        check("settings: 線の 24 通りの組を全部当てた", len(combos) == 24)
+        for key, (rc, items) in combos.items():
+            check(f"settings: {' / '.join(key)} は check --flag-settings で 0、許可と拒む操作が全部良い",
+                  rc == 0 and items and all(st == "良い" for st, _ in items)
+                  and sum(lab.startswith("拒む:") for _, lab in items) == len(REFUSED) + 1)
+        made = o["settings: 出力"]["permissions"]
+        check("settings: deny は拒むべき操作（scaffold を含む）と壊す操作",
+              made["deny"] == [f"Bash({c}:*)" for c in (*REFUSED, "python3 <scripts>/scaffold.py", *mod.EXTRA_DENY)])
+        check("settings: allow は Bash でない道具・周で使う操作（ops の行の全部）・読むだけの操作の順",
+              made["allow"] == list(mod.TOOL_RULES) + [f"Bash({c}:*)" for c in sr + fe + pr + ["gh pr merge"] + list(mod.READ_ONLY_OPS)]
+              and made["defaultMode"] == "acceptEdits")
+        allow, (rc, items) = o["settings: 検査器の呼び方あり"]
+        check("settings: 正本の CLAUDE.md の TLC・Alloy の呼び方を allow に足し、check も 0",
+              any(r.endswith("fake-tlc:*)") for r in allow) and "Bash(java -jar alloy.jar exec:*)" in allow and rc == 0
+              and ("良い", "許可: `java -jar alloy.jar exec`") in items)
+        check("settings: 台帳もファイルも書かない（標準出力だけ）", o["settings: 書かない"])
+        # #1945 との取り合わせ（Issue #1944 のコメント）: 正本のフォルダの置き場所を settings に書かない
+        canon = re.compile(r"(?<![\w.-])(spec-review|scaffold|hooks|reviews|mock-review|design-review)/")
+        check("settings: 正本のフォルダ（spec-review/・scaffold/・hooks/・reviews/・mock-review/ など）のパスを書かない",
+              not canon.search(json.dumps(o["settings: 出力"], ensure_ascii=False)))
+        check("陽性対照: 正本のフォルダを指す規則は当たる", bool(canon.search('"Bash(cat spec-review/v1.csv:*)"')))
+        check("TLC の呼び方も周で使う操作: ops の最後に出て、allow しなければ要対処（#1944）",
+              o["TLC: 呼び方が ops に出る"].endswith("fake-tlc")
+              and o["TLC: 呼び方を allow しない"][0] == 1
+              and any(st == "要対処" and lab.endswith("fake-tlc`") for st, lab in o["TLC: 呼び方を allow しない"][1]))
         def tlc_status(key):
             rc, items = o["TLC: " + key]
             return rc, [st for st, lab in items if lab == TLC_LABEL]
@@ -499,6 +579,44 @@ def main() -> int:
         for name in mod.SPEC_REVIEW_SCRIPTS + mod.FEASIBILITY_SCRIPTS + ("scaffold.py",):
             check(f"点検するスクリプトが実在する: {name}", (SCRIPTS / name).is_file())
         check(f"本体の拒む操作 {mod.REFUSED_OPS} とテストの REFUSED が同じ", mod.REFUSED_OPS == REFUSED)
+        print("\n点検の一覧の網羅——本文と判定役の定義が名指すスクリプト（#1944）")
+        # 本文が名指しても周の中では走らせないもの（理由つきで名指して外す。黙って外さない）
+        outside = {"autopilot-loop.py": "外側のループ——利用者が端末から起こす（autopilot の SKILL.md の 5）",
+                   "autopilot-start.py": "外側のループの起動口——利用者が端末から起こす（同じ）",
+                   "check-signoff.py": "サインオフの前の照合——autopilot はサインオフをしない（signoff-tags.md）",
+                   "design-gate.py": "サインオフの前の確かめと req-loop——autopilot の周では打たない（signoff-tags.md）",
+                   "green-list.py": "製品のリポジトリの CI が打つ（tree.md）",
+                   "check-frozen.py": "正本の CI が打つ（versions.md）",
+                   "init-mkdocs.py": "正本の初期設定で利用者が打つ（tree.md）"}
+        checked = set(mod.SPEC_REVIEW_SCRIPTS) | set(mod.FEASIBILITY_SCRIPTS) | {"scaffold.py"} | set(outside)
+        check("網羅: 外す名前は実在し、周の中の一覧と重ならない",
+              all((SCRIPTS / n).is_file() for n in outside) and not set(outside) & (set(mod.SPEC_REVIEW_SCRIPTS) | set(mod.FEASIBILITY_SCRIPTS)))
+        known = {p.name for p in SCRIPTS.iterdir() if p.suffix in (".py", ".mjs", ".sh")}
+        plugin = SCRIPTS.parent
+        sources = [plugin / "skills" / n / "SKILL.md" for n in ("spec-review", "feasibility", "autopilot")]
+        sources += sorted((plugin / "agents").glob("*.md"))
+
+        def named(text):
+            return set(re.findall(r"([A-Za-z0-9_-]+\.(?:py|mjs|sh))", text)) & known
+
+        def commanded(text):
+            """`python3 … scripts/<名前>.py` の形で打たせるスクリプト（references/ の散文の言及は数えない）。"""
+            return set(re.findall(r"python3 [^`\n]*?scripts/([a-z0-9-]+\.py)", text)) & known
+        check("網羅: 照らす本文が 3 本と判定役の定義が 4 本以上ある", len(sources) >= 7 and all(p.is_file() for p in sources))
+        for path in sources:
+            leak = sorted(named(path.read_text(encoding="utf-8")) - checked)
+            check(f"網羅: {path.relative_to(plugin)} が名指すスクリプトは全部点検の一覧にある {leak}", leak == [])
+        refs = sorted({m for p in sources for m in re.findall(r"references/([a-z0-9-]+\.md)", p.read_text(encoding="utf-8"))
+                       if (plugin / "references" / m).is_file()})
+        check(f"網羅: 本文と判定役が指す references/ を {len(refs)} 本照らす（spec-exit.md を含む）", "spec-exit.md" in refs and len(refs) >= 10)
+        for name in refs:
+            leak = sorted(commanded((plugin / "references" / name).read_text(encoding="utf-8")) - checked)
+            check(f"網羅: references/{name} が打たせるスクリプトは全部点検の一覧にある {leak}", leak == [])
+        check("網羅の陽性対照: references/ の打たせる行は数え、散文の言及は数えない",
+              commanded("python3 <spec-loop の base ディレクトリ>/scripts/rework-report.py a.csv") == {"rework-report.py"}
+              and commanded("`rework-report.py` が数える") == set())
+        check("網羅の陽性対照: 一覧に無いスクリプト（rework-report.py）を名指す文は漏れとして出る",
+              named("同梱の `rework-report.py` を呼ぶ") - checked == {"rework-report.py"})
         for name in (*REFUSED, "scaffold"):
             check(f"スキルの「権限の点検」に拒む操作 {name} が書かれている", f"`{name}`" in skill.split("### 権限の点検")[1].split("## ")[0])
 
