@@ -94,7 +94,9 @@
 - 周の在り処: ブランチ `issue/1944-autopilot-launcher`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1944`・起点 `1c4943c6`・base（`origin/main` の merge-base）`1c4943c6e03aa9b231920aeb54745cc6f4724653`
 - 実装: `61f9380d` で完了（check-all.py は 135 本中 check-plan-counts.py だけが落ち、件数の行を足して単独で通した）
 - 関門: 1 パス目 Verifier（sonnet）反証 1・ずれ 3・参考 1 ／ `/code-review`（high）5 件——採否は下の「1 パス目の指摘と採否」（10 件とも直す）。指摘対応の起点 `bfed3d35`、終点はこの後のコミット
-- 2 パス目: まだ
+- 1 パス目の指摘対応: 起点 `bfed3d35`・終点 `335e9265`（テスト 2 本は全合格。check-all は check-plan-scope.py だけ落ち、行を分けて単独で通した）
+- 2 パス目: まだ。Verifier と `/code-review` の両方に、受入基準 #1〜#12 と既知の限界と「1 パス目の指摘と採否」を渡し、base `1c4943c6e03aa9b231920aeb54745cc6f4724653` で当てる（指摘対応の差分 `bfed3d35..335e9265` をとくに見させる）
+- 割り目（2 パス目の前）: AskUserQuestion で訊き、「ここで割る」を選んだ——worktree の中で /clear して `/dev-loop:dev-loop 1944` で再開する
 - 交絡を潰した手順: 実験なし（テストの試料のほかに実機の実験はしていない）
 - 割り目（手順 4 の後）: AskUserQuestion で訊き、「このまま続ける」を選んだ
 
