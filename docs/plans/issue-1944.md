@@ -90,8 +90,10 @@
 ## 関門の進捗（再開点）
 
 - 周の在り処: ブランチ `issue/1944-autopilot-launcher`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1944`・起点 `1c4943c6`・base（`origin/main` の merge-base）`1c4943c6e03aa9b231920aeb54745cc6f4724653`
-- 関門: まだ
-- 交絡を潰した手順: 実験なし（まだ）
+- 実装: `61f9380d` で完了（check-all.py は 135 本中 check-plan-counts.py だけが落ち、件数の行を足して単独で通した）
+- 関門: まだ（Verifier・`/code-review` とも 1 パス目の前）
+- 交絡を潰した手順: 実験なし（テストの試料のほかに実機の実験はしていない）
+- 割り目（手順 4 の後）: AskUserQuestion で訊き、「このまま続ける」を選んだ
 
 ## 既知の限界・決着済みの論点
 
