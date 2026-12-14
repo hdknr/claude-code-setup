@@ -64,7 +64,9 @@ MUTATIONS = {
     "--dry-run で起こす": [('    if "--dry-run" in flags:\n', '    if "--dry-run" in flags and False:\n')],
     "置いていないファイルを上書きする": [("    if target.is_symlink() or (target.exists() and (not target.is_file() or not placed_by_us(target))):\n",
                                   "    if False:\n")],
-    "読めないファイルを置いた起動口と見なす": [("    except OSError:\n        return False\n", "    except OSError:\n        return True\n")],
+    "読めないファイルを置いた起動口と見なす": [(
+        "        return LAUNCHER_MARK in target.read_text(encoding=\"utf-8\", errors=\"replace\")\n    except OSError:\n        return False\n",
+        "        return LAUNCHER_MARK in target.read_text(encoding=\"utf-8\", errors=\"replace\")\n    except OSError:\n        return True\n")],
     "置いた起動口が記録の installPath を使わない": [('[ -n "$script" ] || script=$(ls -d', 'script=$(ls -d')],
     "置いた起動口が版を含む": [('        target.write_text(LAUNCHER_BODY.format(mark=LAUNCHER_MARK, name=LAUNCHER_NAME, key=INSTALLED_KEY), encoding="utf-8")\n',
                           '        target.write_text(LAUNCHER_BODY.format(mark=LAUNCHER_MARK, name=LAUNCHER_NAME, key=INSTALLED_KEY)'
@@ -266,6 +268,10 @@ def scenario(base: Path, body: str) -> dict:
     o["読めないファイル"] = start(w, "--install-launcher", str(bindir))[0]
     launcher.chmod(0o644)
     o["読めないファイルは変わらない"] = launcher.read_text(encoding="utf-8")
+    launcher.chmod(0o000)  # 書けも読めもしない
+    o["書けも読めもしないファイル"] = start(w, "--install-launcher", str(bindir))[0]
+    launcher.chmod(0o644)
+    o["書けも読めもしないファイルは変わらない"] = launcher.read_text(encoding="utf-8")
     launcher.unlink()
     launcher.mkdir()
     o["ディレクトリ"] = start(w, "--install-launcher", str(bindir))[0], launcher.is_dir()
@@ -338,6 +344,8 @@ def main() -> int:
               o["読めない試料を作れた"])
         check("読めないファイルは上書きしない: 2（トレースバックで落ちない）",
               o["読めないファイル"] == 2 and o["読めないファイルは変わらない"] == "#!/bin/bash\necho 利用者の\n")
+        check("書けも読めもしないファイルは上書きしない: 2（トレースバックで落ちない）",
+              o["書けも読めもしないファイル"] == 2 and o["書けも読めもしないファイルは変わらない"] == "#!/bin/bash\necho 利用者の\n")
 
         print("\n変異テスト（壊したのに観測がそろったままなら失格）")
         for i, (name, pairs) in enumerate(MUTATIONS.items()):
