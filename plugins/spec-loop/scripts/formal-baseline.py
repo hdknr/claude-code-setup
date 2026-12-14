@@ -397,7 +397,7 @@ def evidence(directory: Path, path: str, line: int) -> str | None:
 
     パスは版のディレクトリ（`docs/v<n>/`）からの相対パスで、作業中の版から前の版へ順に探し、最初に見つかったファイルの行の数と比べる
     （v2 以降は差分だけを持つので、仕様の本文が前の版にしか無いことがある）。`<対象>` が版のディレクトリの下に無ければ、
-    `spec/formal/<対象>/` の 2 つ上（`spec/` の親）から探す。モデルの置き場所（`spec/formal/`）の中は指せない——性質の根拠はモデルの外の仕様の行である。"""
+    `spec/formal/<対象>/` の 3 つ上（`spec/` の親）から探す。モデルの置き場所（`spec/formal/`）の中は指せない——性質の根拠はモデルの外の仕様の行である。"""
     if not normal_path(path):
         return "が正規の相対パスでない（`./`・`..`・絶対パスは書かない）"
     if path.startswith(versions.FORMAL_DIR):

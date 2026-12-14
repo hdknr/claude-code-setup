@@ -280,12 +280,12 @@ CASES: dict[str, tuple] = {
     "呼び方の -workers を残す": (f"TLC の呼び方: {CALL} -workers 3\n", {T1: target()}, [], 0, "渡した 1 件とも満たす"),
     # 性質ごとの陽性対照（#1949）
     "自明な不変条件を足した本体と到達の確かめだけの記録（#1949 の受入基準 2）": (
-        f"TLC の呼び方: {CALL}\n", {T1: target(cfg=CFG + "INVARIANT Trivial\n", controls=(), reach=("VIOLATE",))}, [], 4, "陽性対照のファイルに TLC のモデル"),
+        f"TLC の呼び方: {CALL}\n", {T1: target(cfg=CFG + "INVARIANT Trivial\n", controls=(), reach=("BREAK=NotReached",))}, [], 4, "陽性対照のファイルに TLC のモデル"),
     "自明な不変条件を破る陽性対照が無い（#1949 の受入基準 2）": (
-        f"TLC の呼び方: {CALL}\n", {T1: target(cfg=CFG + "INVARIANT Trivial\n", controls=("BREAK=Inv",), reach=("VIOLATE",))}, [], 4,
+        f"TLC の呼び方: {CALL}\n", {T1: target(cfg=CFG + "INVARIANT Trivial\n", controls=("BREAK=Inv",), reach=("BREAK=NotReached",))}, [], 4,
         "性質 Trivial を破る陽性対照が無い"),
     "性質ごとの陽性対照がそろえば満たす（#1949 の受入基準 2）": (
-        f"TLC の呼び方: {CALL}\n", {T1: target(cfg=CFG + "INVARIANT Trivial\n", reach=("VIOLATE",))}, [], 0, "到達の確かめ Reach0.tla: 反例が出た（届いた"),
+        f"TLC の呼び方: {CALL}\n", {T1: target(cfg=CFG + "INVARIANT Trivial\n", reach=("BREAK=NotReached",))}, [], 0, "到達の確かめ Reach0.tla: 反例が出た（届いた"),
     "到達の確かめは性質の陽性対照に数えない（#1949 の受入基準 3）": (
         f"TLC の呼び方: {CALL}\n", {T1: target(cfg=CFG + "INVARIANT Trivial\n", controls=("BREAK=Inv",), reach=("BREAK=Trivial",))}, [], 4,
         "性質 Trivial を破る陽性対照が無い"),
@@ -293,8 +293,11 @@ CASES: dict[str, tuple] = {
         f"TLC の呼び方: {CALL}\n", {T1: target(controls=("BREAK=Inv", "BREAK=Reached"))}, [], 4, "本体の性質のどれの違反でもない"),
     "行き止まりの陽性対照は性質の陽性対照でない": (f"TLC の呼び方: {CALL}\n", {T1: target(controls=("BREAK=Inv", "DEADLOCK"))}, [], 4, "本体の性質のどれの違反でもない"),
     "到達の確かめが届かない": (f"TLC の呼び方: {CALL}\n", {T1: target(reach=("PASS",))}, [], 4, "届かない——空振りの疑い"),
+    # 1 パス目 CR1-1: 何も許さないモデルは行き止まりを出す——それを「届いた」と読まない
+    "到達の確かめが行き止まりだけ": (f"TLC の呼び方: {CALL}\n", {T1: target(reach=("DEADLOCK",))}, [], 4, "その設定（.cfg）の性質の違反でない"),
+    "到達の確かめが設定に無い性質を破る": (f"TLC の呼び方: {CALL}\n", {T1: target(reach=("BREAK=Inv",))}, [], 4, "その設定（.cfg）の性質の違反でない"),
     "陽性対照と到達の確かめの両方にある": (
-        f"TLC の呼び方: {CALL}\n", {T1: target(reach=("VIOLATE",), reach_list="`Broken0.tla`・`Broken0.cfg`・`Reach0.tla`・`Reach0.cfg`")}, [], 4,
+        f"TLC の呼び方: {CALL}\n", {T1: target(reach=("BREAK=NotReached",), reach_list="`Broken0.tla`・`Broken0.cfg`・`Reach0.tla`・`Reach0.cfg`")}, [], 4,
         "の両方にある"),
     "性質を検査しない本体": (f"TLC の呼び方: {CALL}\n", {T1: target(cfg="INIT Init\nNEXT Next\n", controls=("VIOLATE",))}, [], 4, "1 つも検査しない"),
     "名前の無い時相の違反は設定の性質が 1 つのときだけ": (
@@ -380,6 +383,8 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("本体の性質を破らない陽性対照を通す", "    elif not hit:\n", "    elif False:\n", "行き止まりの陽性対照は性質の陽性対照でない"),
     ("届かない到達の確かめを通す", "届かない——空振りの疑いがある）{weight}: {tlc.tail(out)}\")\n                if verdict == PASS:\n",
      "届かない——空振りの疑いがある）{weight}: {tlc.tail(out)}\")\n                if False:\n", "到達の確かめが届かない"),
+    ("到達の確かめの行き止まりを届いたと読む", "            if reached:\n", "            if reached or violated(out):\n", "到達の確かめが行き止まりだけ"),
+    ("到達の確かめの設定の性質を見ない", "& set(sum(baseline.checked_properties(reach_cfg), [])))", ")", "到達の確かめが設定に無い性質を破る"),
     ("到達の確かめを走らせない", "run_all(runs, fresh, broken + reaches, timeout, group, cache, jobs)", "run_all(runs, fresh, broken, timeout, group, cache, jobs)",
      "性質ごとの陽性対照がそろえば満たす（#1949 の受入基準 2）"),
     ("両方の一覧にある名前を通す", "    if set(broken) & set(reaches):\n", "    if False:\n", "陽性対照と到達の確かめの両方にある"),
