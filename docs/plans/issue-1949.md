@@ -76,7 +76,7 @@
 組み合わせ: 受入基準 × 2 つの関門 × 2 パス。
 
 この環境で証明できないもの（未証明）: **本物の TLC の行為の性質の違反の行の形**（`Action property X is violated`）——本物の TLC で走らせていない。形が違えばその性質は「陽性対照が無い」（4）になり、緑にはならない向きの誤り。
-**名前を読めない違反の行**（時相の性質を 2 つ以上同時に破った `Temporal properties P and Q were violated.`・初めの状態の `Property X is violated by the initial state`。TLC のメッセージの形から読んだだけ）——読めなければその陽性対照は 4 になる、緑にならない向き（1 パス目 CR1-3）。
+**名前を読めない違反の行**（時相の性質を 2 つ以上同時に破った `Temporal properties P and Q were violated.`・初めの状態の `Property X is violated by the initial state`。TLC のメッセージの形から読んだだけ）——読めなければその陽性対照は 4 になる、緑にならない向き（1 パス目 CR1-3）。初めの状態での違反の行の形（`Invariant X is violated by the initial state`。到達の確かめではこれを届いたと読まない——2 パス目 CR2-2）も本物の TLC で取っていない——形が違えば、名前つきの違反として「届いた」と読みうる向き。
 **本物の判定役が「性質の対応」で弱い性質を見つけるか**——`claude` を起こさない（課金）。手順と定義の文面までを確かめる。
 
 生成物: なし。プロパティテスト: なし（性質の名前の集まりの一致は試料で境を当てる）。差分テスト: なし（振る舞いを変える周）。
@@ -102,6 +102,14 @@
 | /code-review 1（CR1-4） | `evidence` の docstring の「2 つ上」はコード（3 つ上）と食い違う | 示せる（読んだ行） | 無し | 直した |
 | Verifier 1 | （反証なし。自前の偽の TLC で TRUE を足した本体の 4／0 を判別した） | — | — | — |
 
+### 2 パス目（Verifier: 反証 0 件・観察 1 件／/code-review: 指摘 2 件（低 2）。どちらも cc4ee888 に当てた）
+
+| 出所 | 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
+| --- | --- | --- | --- | --- |
+| /code-review 2（CR2-1） | 受入基準 3 の試料「到達の確かめは性質の陽性対照に数えない」は CR1-1 の後、到達の確かめそのものが設定の性質の違反でないので 4 になり、変異「到達の確かめを陽性対照に数える」を終了コードでは殺せない（文言でだけ殺す） | 示せる（関門が外の写しで、到達の確かめの設定を `INVARIANT Trivial` にした試料なら変異が rc 0 になることを確かめた） | 3 の歯止めが弱い（実装は満たす） | 直した——到達の確かめの設定を引数（`reach_cfg`）にし、試料の設定を `INVARIANT Trivial` にした |
+| /code-review 2（CR2-2） | 到達の確かめが初めの状態で破れる（`Invariant X is violated by the initial state`）と「届いた」と読む——0 歩の到達は何も許さないモデルでも起きる | 示せる（`NAMED_VIOLATION` がその行に当たる。直した後は試料「到達の確かめが初めの状態で破れる」が 4） | 3（届かない到達の確かめを通さない）・docstring の守る行 | 直した——到達の確かめでは初めの状態の違反の行を読まない。試料 1・変異 1。本物の TLC の行の形は未確認（未証明に足す） |
+| Verifier 2（O1） | 到達の確かめの設定の時相の性質が 1 つで、TLC 2.19 の名前の無い違反で届く形の試料が無い | 示せない（実装は正しく動く。歯止めの薄さ） | 無し | 直した（試料「到達の確かめの名前の無い時相の違反」を足した） |
+
 ## 未解決の判断
 
 - なし
@@ -123,3 +131,6 @@
 - Verifier 1: 報告 /private/tmp/claude-503/s/315615340157/scratchpad/gate-1949-verifier-1-20261214T064340Z.md・反証 0 件
 - /code-review 1: 報告 /private/tmp/claude-503/s/315615340157/scratchpad/gate-1949-code-review-1-20261214T064340Z.md・指摘 4 件（直す 4 件）
 - 割り目（2 パス目の前）: 割らない（cruise の周）
+- 2 パス目: Verifier 2 報告 /private/tmp/claude-503/s/315615340157/scratchpad/gate-1949-verifier-2-20261214T072854Z.md・反証 0 件／/code-review 2 報告 /private/tmp/claude-503/s/315615340157/scratchpad/gate-1949-code-review-2-20261214T072854Z.md・指摘 2 件
+- 2 パス目の指摘対応の起点: cc4ee88831228a38e4943055622b5573cbf024f7
+- 歯止め: `check-all.py`（run-serial 越し）は 2 パス目の直しの後、`test-check-formal-rerun-jobs.py` の「信号 SIGINT: 20 秒で終わらない」だけで落ち、run-serial 越しに単独で回し直すと緑——**不安定なテスト**（#1953 の周でも同じ形）。ほかは緑

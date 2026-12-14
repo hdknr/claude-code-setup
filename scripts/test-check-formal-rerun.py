@@ -28,7 +28,7 @@
 
 **性質ごとの陽性対照と到達の確かめ**（#1949）——偽の TLC は印 `FAKE:BREAK=<名前>`・`FAKE:TBREAK=<名前>` でその名前の不変条件・時相の性質（v1.8.0 の形）の違反を出す。試料の陽性対照は既定で本体の性質ごとに 1 つ。
    自明な不変条件（`TRUE`）を足した本体と到達の確かめだけの記録で 4・性質ごとの陽性対照がそろえば 0（Issue の受入基準 2 の陽性対照）、到達の確かめ（`到達の確かめのファイル`）は届かなければ 4 で性質に数えない、
-   陽性対照の一覧に入れた到達の確かめ・行き止まりだけの陽性対照・性質を検査しない本体・陽性対照と到達の確かめの両方にある名前は 4、名前を出さない TLC 2.19 の時相の違反は陽性対照の設定の時相の性質が 1 つのときだけ数える。
+   陽性対照の一覧に入れた到達の確かめ・行き止まりだけの陽性対照・性質を検査しない本体・陽性対照と到達の確かめの両方にある名前は 4、名前を出さない TLC 2.19 の時相の違反は陽性対照の設定の時相の性質が 1 つのときだけ数える。到達の確かめは、その設定の性質の名前の違反だけを届いたと読む（行き止まりだけ・設定に無い性質・`FAKE:IBREAK=<名前>` の初めの状態での違反は 4）。
 
 7. **本体と陽性対照を複数ワーカーで走らせる**（#1602）——偽の TLC が受けた呼び方の後ろの引数を記録し、呼び方に `-workers` が無ければ 2 回とも `-workers auto`、`-workers 3` を書いた呼び方では `-workers 3` のままであることを見る。
 8. **背景で起こした回の報告のファイルと待ち**（#1722）——`--report` の回はどの終わり方（0・1・4・TLC が走っている間の SIGTERM の 143・`check` が信号の扱いを入れる前の SIGINT の 130・想定外の例外の 2）でも
@@ -80,10 +80,12 @@ def clean():  # 本物の TLC 2.19 は通った回・不変条件の違反・行
 text = open(name, encoding="utf-8").read()
 print("TLC2 Version 2.19 of 08 August 2024 (偽物)")
 import re
-broke = re.search(r"FAKE:(T?)BREAK=([A-Za-z_][A-Za-z0-9_]*)", text)
+broke = re.search(r"FAKE:([TI]?)BREAK=([A-Za-z_][A-Za-z0-9_]*)", text)
 if broke:  # 名前を出す違反の行（#1949）——不変条件は TLC 2.19 と v1.8.0 の形、時相の性質は v1.8.0 の性質 1 つの違反の形（#1892 で本物の TLC から取った）
-    if broke.group(1):
+    if broke.group(1) == "T":
         print(f"Error: Temporal property {{broke.group(2)}} was violated."); sys.exit(13)
+    if broke.group(1) == "I":  # 初めの状態での違反（TLC のメッセージの形から書いた。本物の TLC で取っていない——#1949 の 2 パス目）
+        print(f"Error: Invariant {{broke.group(2)}} is violated by the initial state."); sys.exit(12)
     clean()
     print(f"Error: Invariant {{broke.group(2)}} is violated.")
     print("12 states generated, 9 distinct states found, 3 states left on queue."); sys.exit(12)
@@ -177,7 +179,7 @@ def per_property(cfg: str) -> tuple[str, ...]:
 
 def target(body: str = "PASS", controls: tuple[str, ...] | None = None, model_list: str | None = None,
            control_list: str | None = None, drop: tuple[str, ...] = (), cfg: str = CFG, control_cfg: str | None = None,
-           reach: tuple[str, ...] = (), reach_list: str | None = None) -> dict[str, str]:
+           reach: tuple[str, ...] = (), reach_list: str | None = None, reach_cfg: str = "INIT Init\nNEXT Next\nINVARIANT NotReached\n") -> dict[str, str]:
     """対象のディレクトリの中身（{名前: 中身}）。本体は Order（`.cfg` は `cfg`）、陽性対照は Broken<i>（`.cfg` は `control_cfg`、既定は `cfg`）、
     到達の確かめは Reach<i>。陽性対照の既定は、本体の性質ごとに 1 つ（#1949）。"""
     files = {"Order.tla": f"---- MODULE Order ----\n\\* FAKE:{body}\n====\n", "Order.cfg": cfg}
@@ -189,7 +191,7 @@ def target(body: str = "PASS", controls: tuple[str, ...] | None = None, model_li
     reaches = []
     for i, form in enumerate(reach):
         files[f"Reach{i}.tla"] = f"---- MODULE Reach{i} ----\n\\* FAKE:{form}\n====\n"
-        files[f"Reach{i}.cfg"] = "INIT Init\nNEXT Next\nINVARIANT NotReached\n"
+        files[f"Reach{i}.cfg"] = reach_cfg
         reaches += [f"`Reach{i}.tla`", f"`Reach{i}.cfg`"]
     rows = ["| 項目 | 記録 |", "| --- | --- |", *ITEMS,
             f"| モデルのファイル | {model_list if model_list is not None else '`Order.tla`・`Order.cfg`'} |"]
@@ -287,7 +289,9 @@ CASES: dict[str, tuple] = {
     "性質ごとの陽性対照がそろえば満たす（#1949 の受入基準 2）": (
         f"TLC の呼び方: {CALL}\n", {T1: target(cfg=CFG + "INVARIANT Trivial\n", reach=("BREAK=NotReached",))}, [], 0, "到達の確かめ Reach0.tla: 反例が出た（届いた"),
     "到達の確かめは性質の陽性対照に数えない（#1949 の受入基準 3）": (
-        f"TLC の呼び方: {CALL}\n", {T1: target(cfg=CFG + "INVARIANT Trivial\n", controls=("BREAK=Inv",), reach=("BREAK=Trivial",))}, [], 4,
+        # 到達の確かめの設定が Trivial を挙げ、それを破って「届いた」——届いた到達の確かめでも Trivial の陽性対照にはならない（2 パス目 CR2-1）
+        f"TLC の呼び方: {CALL}\n", {T1: target(cfg=CFG + "INVARIANT Trivial\n", controls=("BREAK=Inv",), reach=("BREAK=Trivial",),
+                                               reach_cfg="INIT Init\nNEXT Next\nINVARIANT Trivial\n")}, [], 4,
         "性質 Trivial を破る陽性対照が無い"),
     "到達の確かめを陽性対照の一覧に入れた（#1949 の受入基準 3）": (
         f"TLC の呼び方: {CALL}\n", {T1: target(controls=("BREAK=Inv", "BREAK=Reached"))}, [], 4, "本体の性質のどれの違反でもない"),
@@ -295,6 +299,9 @@ CASES: dict[str, tuple] = {
     "到達の確かめが届かない": (f"TLC の呼び方: {CALL}\n", {T1: target(reach=("PASS",))}, [], 4, "届かない——空振りの疑い"),
     # 1 パス目 CR1-1: 何も許さないモデルは行き止まりを出す——それを「届いた」と読まない
     "到達の確かめが行き止まりだけ": (f"TLC の呼び方: {CALL}\n", {T1: target(reach=("DEADLOCK",))}, [], 4, "その設定（.cfg）の性質の違反でない"),
+    "到達の確かめが初めの状態で破れる": (f"TLC の呼び方: {CALL}\n", {T1: target(reach=("IBREAK=NotReached",))}, [], 4, "初めの状態での違反"),
+    "到達の確かめの名前の無い時相の違反（設定の時相の性質が 1 つ）": (
+        f"TLC の呼び方: {CALL}\n", {T1: target(reach=("TEMPORAL",), reach_cfg="INIT Init\nNEXT Next\nPROPERTY Reached\n")}, [], 0, "破った性質: Reached"),
     "到達の確かめが設定に無い性質を破る": (f"TLC の呼び方: {CALL}\n", {T1: target(reach=("BREAK=Inv",))}, [], 4, "その設定（.cfg）の性質の違反でない"),
     "陽性対照と到達の確かめの両方にある": (
         f"TLC の呼び方: {CALL}\n", {T1: target(reach=("BREAK=NotReached",), reach_list="`Broken0.tla`・`Broken0.cfg`・`Reach0.tla`・`Reach0.cfg`")}, [], 4,
@@ -385,6 +392,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
      "届かない——空振りの疑いがある）{weight}: {tlc.tail(out)}\")\n                if False:\n", "到達の確かめが届かない"),
     ("到達の確かめの行き止まりを届いたと読む", "            if reached:\n", "            if reached or violated(out):\n", "到達の確かめが行き止まりだけ"),
     ("到達の確かめの設定の性質を見ない", "& set(sum(baseline.checked_properties(reach_cfg), [])))", ")", "到達の確かめが設定に無い性質を破る"),
+    ("到達の確かめの初めの状態での違反を届いたと読む", 'broken_properties(INITIAL_STATE_LINE.sub("", out), reach_cfg)', "broken_properties(out, reach_cfg)", "到達の確かめが初めの状態で破れる"),
     ("到達の確かめを走らせない", "run_all(runs, fresh, broken + reaches, timeout, group, cache, jobs)", "run_all(runs, fresh, broken, timeout, group, cache, jobs)",
      "性質ごとの陽性対照がそろえば満たす（#1949 の受入基準 2）"),
     ("両方の一覧にある名前を通す", "    if set(broken) & set(reaches):\n", "    if False:\n", "陽性対照と到達の確かめの両方にある"),

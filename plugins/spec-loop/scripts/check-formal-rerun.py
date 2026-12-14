@@ -129,7 +129,7 @@ Claude Code の Bash の前景は、`timeout` を渡さなければ既定の 120
 | `陽性対照のファイル` が無い対象は 4 | 空振りでないことを確かめないまま 0 にする |
 | 本体の性質ごとに、その性質の名前で違反を出す陽性対照が無ければ 4（#1949） | 自明な不変条件（`TRUE`）を足した本体を、ほかの性質の陽性対照か到達の確かめ 1 つで通す |
 | 陽性対照は、本体の性質の名前の違反を出したものだけをその性質に数える——反例を出しても本体の性質のどれでもなければ（行き止まり・本体に無い性質）4（#1949） | 到達の確かめ・行き止まりを陽性対照の一覧に入れて空振りでない根拠にする |
-| 到達の確かめ（`到達の確かめのファイル`）を走らせ、その `.cfg` が検査する性質の名前の違反を出さなければ 4（行き止まりだけも 4）、出しても性質の陽性対照に数えない。陽性対照の一覧と重なれば 4（#1949） | 届かない到達の確かめを通す・何も許さない（初めの状態で止まる）モデルの行き止まりを「届いた」と読む・到達の確かめで性質の陽性対照を埋める |
+| 到達の確かめ（`到達の確かめのファイル`）を走らせ、その `.cfg` が検査する性質の名前の違反を出さなければ 4（行き止まりだけ・初めの状態での違反（`… is violated by the initial state`）も 4）、出しても性質の陽性対照に数えない。陽性対照の一覧と重なれば 4（#1949） | 届かない到達の確かめを通す・何も許さない（初めの状態で止まる）モデルの行き止まり・初めの状態で破れる性質を「届いた」と読む・到達の確かめで性質の陽性対照を埋める |
 | 本体の設定が性質（`INVARIANT`・`PROPERTY`）を 1 つも検査しなければ 4（#1949） | 何も検査しない本体を「反例なし」と読む |
 | 名前を出さない時相の性質の違反（TLC 2.19）は、陽性対照の設定の時相の性質が 1 つのときだけその性質に数える（#1949） | 2 つの時相の性質を挙げた陽性対照 1 つで、片方しか破れていないのに両方を埋める |
 | 制約で刈ったまま時相の性質を検査した本体の「反例なし」は 4（#1339。警告を出さない v1.8.0 では出力の行と `.cfg` から読む——#1892） | `CONSTRAINT` で刈った先の時相の性質の違反を隠したまま 0 にする |
@@ -216,6 +216,8 @@ REACH_ITEM = baseline.REACH  # 到達の確かめ（#1949）——反例が出�
 NAMED_VIOLATION = re.compile(r"(?:Invariant|Action property) ([A-Za-z_][A-Za-z0-9_]*) is violated|Temporal property ([A-Za-z_][A-Za-z0-9_]*) was violated")
 # TLC 2.19 の時相の性質の違反の行（名前を出さない）——陽性対照の設定の時相の性質が 1 つだけのときに、その性質の違反と読む
 UNNAMED_TEMPORAL = "Temporal properties were violated"
+# 初めの状態での違反の行（#1949 の 2 パス目 CR2-2）——到達の確かめでは「届いた」に数えない（0 歩の到達は、何も許さないモデルでも起きる）
+INITIAL_STATE_LINE = re.compile(r"(?m)^.*is violated by the initial state.*$")
 VIOLATED = (tlc.BROKEN_MARK, *tlc.TEMPORAL_MARKS, "Deadlock reached")
 # 状態・行為の制約（`CONSTRAINT`・`ACTION_CONSTRAINT`）と時相の性質を一緒に検査したときに TLC 2.19 が出す警告（#1339 で本物の TLC で確かめた。
 # 正式版の v1.8.0 は出さない——`pruned` が `.cfg` からも読む。#1892）。
@@ -507,12 +509,12 @@ def rerun(call: str | None, directory: Path, timeout: int, cache: bool = False, 
                 lines.append(f"{directory}: 陽性対照 {name}.tla: 反例が出た（空振りでない。破った性質: {'・'.join(hit)}）{weight}")
         for name, (rc, out, weight) in zip(reaches, results[len(broken):]):
             reach_cfg = read_cfg(directory, name)
-            reached = sorted(broken_properties(out, reach_cfg) & set(sum(baseline.checked_properties(reach_cfg), [])))
+            reached = sorted(broken_properties(INITIAL_STATE_LINE.sub("", out), reach_cfg) & set(sum(baseline.checked_properties(reach_cfg), [])))
             if reached:
                 lines.append(f"{directory}: 到達の確かめ {name}.tla: 反例が出た（届いた。破った性質: {'・'.join(reached)}。性質の陽性対照には数えない）{weight}")
             elif violated(out):
                 # 行き止まりだけ・設定に無い性質の違反は「届いた」ではない——何も許さないモデルも行き止まりを出す（#1949 の 1 パス目 CR1-1）
-                lines.append(f"{directory}: 到達の確かめ {name}.tla は反例を出したが、その設定（.cfg）の性質の違反でない（行き止まりだけ・設定に無い性質。届いたと言えない）{weight}: {tlc.tail(out)}")
+                lines.append(f"{directory}: 到達の確かめ {name}.tla は反例を出したが、その設定（.cfg）の性質の違反でない（行き止まりだけ・設定に無い性質・初めの状態での違反。届いたと言えない）{weight}: {tlc.tail(out)}")
                 if verdict == PASS:
                     verdict = UNKNOWN
             else:
