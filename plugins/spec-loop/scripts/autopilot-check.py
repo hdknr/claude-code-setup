@@ -787,8 +787,10 @@ def merge_mode_item(stack):
         return (HUMAN, MERGE_LABEL,
                 f"defaultMode が auto（{layer}）——`gh pr merge` は allow に当たっても自動モードの分類器で拒まれうる"
                 "（#1946 で、対話の auto mode で allow があってもマージが拒まれたと報告された。分類器は settings に現れない）。`マージまで` を勧めない",
-                "外側のループに渡す settings で defaultMode を auto でない値（起動口が作る settings は acceptEdits）に上書きするか、"
-                "`commit` の線を `PR で止まる` に下げる")
+                ("managed の層は外側のループの settings では上書きできない——`commit` の線を `PR で止まる` に下げるか、managed の設定の管理者に相談する"
+                 if layer in MANAGED_LAYERS else
+                 "外側のループに渡す settings で defaultMode を auto でない値（起動口が作る settings は acceptEdits）に上書きするか、"
+                 "`commit` の線を `PR で止まる` に下げる"))
     shown = f"{mode}（{layer}）" if mode is not None else "未設定"
     if autos:
         return (HUMAN, MERGE_LABEL,

@@ -353,6 +353,8 @@ def scenario(mod, lg, base: Path, tag: str) -> dict:
     write_lines(GOOD_LINES)
 
     def merge_lines(text):
+        # 一時ディレクトリのパスを観測に入れない（正しい本体と変異で場所が違い、どの変異でも差が出てしまう。/code-review 2-1）
+        text = text.replace(str(base / tag), "<base>")
         return [l for l in text.splitlines() if l.startswith(("見込み:", "起動時の確認の問い", "[")) and ("gh pr merge" in l or "マージ" in l or "見込み" in l or "設定（" in l)]
 
     def check_text(perms):
@@ -756,6 +758,8 @@ def main() -> int:
               rc == 0 and any("project の層の defaultMode auto を、flag の層の null で上書きしている" in l for l in lines))
         rc, v, lines, _ = verdict("managed の auto")
         check("merge: managed の auto は起動口の settings でも上書きされず通らない見込み（1。受入基準 5）", rc == 1 and "defaultMode が auto（managed）" in v)
+        check("merge: managed の auto の手当ては上書きを勧めず、線を下げることを言う（Verifier 2 の弱い点）",
+              any("managed の層は外側のループの settings では上書きできない" in l for l in lines))
         rc, v, lines, _ = verdict("読めない層")
         check("merge: 読めない層があれば判定できない（4）で、通ると言わない（受入基準 5）", rc == 4 and v.startswith("見込み: 判定できない"))
         check("merge: 読めない層と deny は通らない見込み（1。要対処が先）", verdict("読めない層と deny")[0] == 1)

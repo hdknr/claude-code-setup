@@ -120,3 +120,7 @@
 - 交絡を潰した手順: 実験なし（本物の Claude Code を起こさない。判定は settings の照合の近似で、試料ごとに陽性対照——auto で 1・acceptEdits の上書きで 0——を並べる）
 - 割り目（2 パス目の前）: 割らない（cruise の周）。残っているのは手順 5 の当て直し（Verifier 2）と /code-review 2 の両方
 - 1 パス目の指摘対応のコミット: 1e3a40ff（2 パス目はここに当てる）
+- Verifier 2: 報告 /private/tmp/claude-503/s/195511273293/scratchpad/gate-1946-verifier-2-20261214T135011Z.md・反証 0 件（弱い点 1・軽微 1）
+- /code-review 2（high）: 報告 /private/tmp/claude-503/s/195511273293/scratchpad/gate-1946-code-review-2-20261214T135011Z.md・指摘 5 件（直す 1 件）
+- check-all.py の 2 回目（1e3a40ff）は、2 パス目の指摘対応で木を変えたので途中で止めた（結果は使わない）
+- 狭いパスの起点（2 パス目の指摘対応を始める直前の HEAD）: b5245448
