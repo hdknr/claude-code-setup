@@ -60,8 +60,9 @@ r"""spec-loop の autopilot（#789）の入口（#849）が使う判定——台
 
 **前方一致の allow**（#1947）——`Bash(<文字列>:*)`・`Bash(<文字列> *)` は文字列の直後に空白か終わりを求める（下の「写し」の `rule_matches`。公式の permissions の「Wildcard patterns」が
 `:*` を ` *` と同じとし、` *` の空白を規則の一部とする）。だから `Bash(python3 <spec-loop の根>/scripts/:*)` は `python3 <spec-loop の根>/scripts/<名前>` に当たらず、空白を置かない `Bash(python3 <spec-loop の根>/scripts/*)` は当たる。
-`check` は、allow に無いと出た許可の行に、文字列はそのコマンドの頭なのに空白を求めるので当たらない allow があれば、そう書き足し、当たる形（`Bash(<文字列>*)`）を → の行に出す。
-その形は同じディレクトリの scaffold.py にも当たるので、拒むべき操作の deny を置くよう添える（deny は allow より強い）。
+`check` は、allow に無いと出た許可の行に、文字列はそのコマンドの頭なのに空白を求めるので当たらない allow があり、その文字列が `/` で終わる（ディレクトリの規則）なら、そう書き足し、当たる形（`Bash(<文字列>*)`）を → の行に出す。
+ディレクトリで終わらない規則（`Bash(git -C <D>:*)` など）には案を出さない——空白を外すと、どのサブコマンドにも当たる形になる。
+案の形が拒むべき操作（scaffold など）にも当たるときだけ、その操作を名指して deny を置くよう添える（deny は allow より強い）。
 
 `check` は、これらの許可を settings で判定し（下の「写し」）、**止まりうる操作**（人が見る）を毎回足す——自動モードの分類器と worktree 隔離のガードは
 settings に現れないので、「良い」と出た操作も止まりうる。設定の層（user・project・local・flag・managed）の読み方は dev-loop の
@@ -138,7 +139,8 @@ spec-loop だけを入れた利用者に dev-loop が在るとは限らず、プ
 - **`settings` の deny は拒むべき操作の一覧から作る**——拒むべき操作（scaffold を含む）は全部 deny に入る（#1944）。
 - **正本の `CLAUDE.md` に検査器の呼び方があれば、`ops`・`check`・`settings` の一覧に入れる**（#1944）。
 - **正本の `CLAUDE.md` に在るパスの連携の照合先の行があれば、spec-review が打つ `git -C` の 2 つを `ops`・`check`・`settings` の一覧に入れる**（#1947）——名前や手元のパスが空白を含んでも、在るパスを取る。
-- **allow に無いと出た許可の行に、当たらない形の前方一致の allow があれば、そう書き、当たる形を案に出す**（#1947）——`Bash(<根>/scripts/:*)` を書いたのに 1 本ずつ要対処になる理由を黙らない。
+- **allow に無いと出た許可の行に、当たらない形のディレクトリの前方一致の allow があれば、そう書き、当たる形を案に出す**（#1947）——`Bash(<根>/scripts/:*)` を書いたのに 1 本ずつ要対処になる理由を黙らない。
+  ディレクトリで終わらない規則には案を出さず、拒むべき操作の deny を勧めるのは案の形がそれに当たるときだけ。
 - **止まりうる操作に、点検していない照合先の `git -C` を出す**（#1947）——spec-review の手順 3 の 1 の照合先（正本の `CLAUDE.md` の自由な書き方の行）は行の形が決まっていないので点検しない。
 - **線がそろっていなければ権限を点検しない**——`check` は 3 で終え、許可の項目を出さない（そろっていない線から操作を決めない）。
 - **spec-loop のスクリプトを線に依らず点検する**——`commit = しない` でも、各起動が呼ぶスクリプトの許可は見る。
@@ -177,7 +179,7 @@ spec-loop だけを入れた利用者に dev-loop が在るとは限らず、プ
   外したのは読むだけの操作の `--output` の形だけである（#1954）。
 - **ほかの層の allow**——外側のループは作った settings を `--settings` で足すだけなので、利用者・正本の層の allow（`Bash(git diff:*)` など）はそのまま効き、`check --flag-settings` もそれを出さない（#1954）。
 - **連携の照合先の `git -C` の文字列が spec-review の打つ形と同じこと**——spec-review が手元のパスを別の書き方（末尾の `/`・シンボリックリンクを解いたパス・`~`・空白を含むパスの別の引用符）にして打てば当たらず、その段で止まる。
-  空白などシェルが区切る文字を含むディレクトリは `shlex.quote` の形（単引用符）で一覧に入れる。
+  空白などシェルが区切る・解釈する ASCII の文字を含むディレクトリだけ `shlex.quote` の形（単引用符）で一覧に入れる（日本語などの文字は囲まない——`SHELL_SPECIAL`）。`$HOME` などの変数は展開しない（`~` は展開する）。
   手順 3 の 1 の照合先（自由な書き方の行）の `git -C` は点検しない（止まりうる操作に出すだけ）。
 - **前方一致の判定が本物の Claude Code と同じこと**——公式の文書の読み方（`:*` は ` *` と同じ）に合わせた近似で、パスで終わる規則を本物で照合して確かめてはいない。途中に置いた `*`（`Bash(python3 * scripts/x.py)`）は近似が表さない。
 - **点検の一覧の網羅**——正本リポジトリの `CLAUDE.md` が求める操作（別のブランチの規則・タグなど）は `--command` で渡さない限り見えない。
@@ -232,6 +234,7 @@ CHECKER_KEYS = ("TLC の呼び方:", "Alloy の呼び方:")
 # 形は references/tree.md の「連携の契約」の照合先の置き方の 2・3（ここは写し——呼び方の文字列を変えたら両方を直す。テストが突き合わせる）
 LINK_KEY = "連携の照合先:"
 LINK_GIT_OPS = ("rev-parse --show-toplevel", "log -1 --format=%cd --date=short --")
+SHELL_SPECIAL = re.compile(r"[\s'\"\\$`;&|<>()*?\[\]{}!#~]")
 # `settings` が allow に置く、Bash でない道具と読むだけの操作（#1944）。点検は Bash の規則しか照合しないので、ここは点検に出ない。
 # `Write`・`Edit` は置かない——`defaultMode` の `acceptEdits` が作業ディレクトリの中の編集を通し、外（`~/.zshrc` など）は通さない。
 # 書き込める形を持つもの（`sed` の `-i`・`w`、`git diff`・`git log`・`git show` の `--output=<ファイル>`——#1954）も置かない
@@ -586,8 +589,9 @@ def checker_operations(project):
 def link_directories(project):
     """正本の `CLAUDE.md` の `連携の照合先:` の行から、`git -C` に渡すディレクトリ（行の順・重ねない。#1947）。
     行の値は `<連携先の名前> <手元のパス>` で、どちらも空白を含みうるので、名前の後ろの空白で区切った後ろの部分のうち在るパスになる最も長いものを取る。
-    相対パスは正本の根から読む。ディレクトリならそれ、ファイルならその親（references/tree.md の「連携の契約」の 2）。在るパスにならない行は足さない
+    相対パスは正本の根（絶対パスにしたもの）から読み、`~` は展開する。ディレクトリならそれ、ファイルならその親（references/tree.md の「連携の契約」の 1・2）。在るパスにならない行は足さない
     ——spec-review はその照合先を読めないものに数え、`git -C` を打たない。"""
+    project = Path(project).absolute()
     try:
         text = (Path(project) / "CLAUDE.md").read_text(encoding="utf-8").removeprefix("\ufeff")
     except (OSError, ValueError):
@@ -596,7 +600,7 @@ def link_directories(project):
     for value in tlc_module().scan_declarations(text, (LINK_KEY,))[LINK_KEY]:
         rests = [m.end() for m in re.finditer(r"\s+", value)]
         for start in rests:
-            path = Path(os.path.normpath(Path(project) / value[start:].strip()))
+            path = Path(os.path.normpath(project / os.path.expanduser(value[start:].strip())))
             if path.exists():
                 d = str(path if path.is_dir() else path.parent)
                 if d not in dirs:
@@ -605,9 +609,15 @@ def link_directories(project):
     return dirs
 
 
+def shell_word(path):
+    """シェルが区切る・解釈する ASCII の文字を含むときだけ `shlex.quote` で囲む（#1947）——日本語などの文字は囲まない
+    （`shlex.quote` は ASCII でない文字も囲み、spec-review が tree.md の形のまま打つ素の文字列に当たらなくなる）。"""
+    return shlex.quote(path) if SHELL_SPECIAL.search(path) else path
+
+
 def link_operations(project):
     """連携の照合先ごとに spec-review が打つ `git -C <ディレクトリ> …` の 2 つ（#1947）。"""
-    return [f"git -C {shlex.quote(d)} {op}" for d in link_directories(project) for op in LINK_GIT_OPS]
+    return [f"git -C {shell_word(d)} {op}" for d in link_directories(project) for op in LINK_GIT_OPS]
 
 
 def cycle_operations(values, project, root=HERE, screen_spec=None):
@@ -632,13 +642,17 @@ def prefix_hints(stack, items):
             near = []
             for rule in allow:
                 m = re.fullmatch(r"Bash\((.*)(?::\*| \*)\)", rule)
-                if m and m.group(1) and call.startswith(m.group(1)) and not rule_matches(rule, call):
+                # 案を出すのはディレクトリ（`/` で終わる文字列）の規則だけ——`Bash(git -C <D>:*)` の空白を外すと、どのサブコマンドにも当たる形を勧めてしまう
+                if m and m.group(1).endswith("/") and call.startswith(m.group(1)) and not rule_matches(rule, call):
                     near.append((rule, m.group(1)))
             if near:
                 detail += "。" + "、".join(f"`{r}` は当たらない形" for r, _ in near) + \
                           "——`:*`・` *` は前の文字列の直後に空白を求める（公式の permissions の「Wildcard patterns」）"
-                fix = "、".join(dict.fromkeys(f'"Bash({p}*)"' for _, p in near)) + " と書けば当たる（`*` の前に空白を置かない）。" \
-                      "同じディレクトリの scaffold.py も当たるので、拒むべき操作の deny を置く（下の `拒む:` の行） ／ " + fix
+                shapes = list(dict.fromkeys(f"Bash({p}*)" for _, p in near))
+                hit = [c for c in refused_operations() if any(rule_matches(r, c + " <引数>") for r in shapes)]
+                fix = "、".join(f'"{r}"' for r in shapes) + " と書けば当たる（`*` の前に空白を置かない）。" + \
+                      ("その形は " + "、".join(f"`{c}`" for c in hit) + " にも当たるので、拒むべき操作の deny を置く（下の `拒む:` の行）。" if hit else "") + \
+                      " ／ " + fix
         out.append((status, label, detail, fix))
     return out
 

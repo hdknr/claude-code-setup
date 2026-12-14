@@ -99,7 +99,22 @@
 
 ## 関門の採否
 
-（関門に渡した後に足す）
+### 1 パス目（Verifier: 反証 0 件／/code-review: 指摘 7 件。どちらも b35d803c に当てた）
+
+| 出所 | 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
+| --- | --- | --- | --- | --- |
+| /code-review 1-1 | `shlex.quote` は ASCII でない文字（日本語のディレクトリ名）も囲むので、spec-review が tree.md の形のまま打つ素の `git -C /…/参照/clone …` に作った allow が当たらない。docstring の「空白などシェルが区切る文字のときだけ」とも違う | 示せる（関門が試料で `rule_matches` が False を確かめた） | 3・10 | 直す（シェルが区切る・解釈する ASCII の文字を含むときだけ囲む `shell_word`。テストは実装の関数で組まない素の文字列で当てる） |
+| /code-review 1-2 | `連携の照合先: 決済 ~/clones/pay` の `~` を展開しないので、その行は黙って落ちる | 示せる（関門が試料で `link_directories` が [] を確かめた） | 1（在るパスの行が入る） | 直す（`os.path.expanduser`） |
+| /code-review 1-3 | 案が `Bash(git -C /a/b:*)` のような規則にも `Bash(git -C /a/b*)` を勧め、従うとどのサブコマンドにも当たって #1954 が外した `--output` の形が戻る | 示せる（関門が試料で案の文を確かめた） | 3（#1954 を後退させない） | 直す（案を出すのは `/` で終わるディレクトリの規則だけ） |
+| /code-review 1-4 | 「同じディレクトリの scaffold.py も当たる」が固定の文で、spec-loop の外のディレクトリ（screen-spec）でも出る | 示せる（関門が試料で確かめた） | 10（文面が事実と同じ） | 直す（案の形が拒むべき操作に当たるときだけ、その操作を名指す） |
+| /code-review 1-5 | 受入基準 6 の確かめが git の行を 1 行も見ていない | 示せる（テストの rows は `python3 <scripts>/` の行だけ） | 6（確かめが無い） | 直す（当たる allow のある git push と前方一致の allow の無い gh pr merge の行に書き足さないことを見る） |
+| /code-review 1-6 | 「spec-review の打つ形に当たる」の確かめが実装と同じ `shlex.quote` で組んでいて循環 | 示せる（テストのソース） | 3（確かめが判別しない） | 直す（素の文字列・日本語・`~`・空白（単引用符）の 4 形で当てる） |
+| /code-review 1-7 | 相対の `--project`（`check 3 --project .`）だと D が相対パスになり、spec-review の打つ絶対パスと食い違う | 示せる（関門の試料） | 1・3 | 直す（`Path(project).absolute()`） |
+| Verifier 1 注記 1 | 案の `Bash(<根>/scripts/*)` と scaffold の deny の組でも、別の書き方（`scripts/../scripts/scaffold.py`）は deny に当たらない——公式の文書は deny をセキュリティ境界としない | 示せない（本物で走らせていない。点検の近似の「守らない」に前から書いてある形） | 無し | 残課題 |
+| Verifier 1 注記 2 | 案が `/` で終わらない接頭辞にも出る（`Bash(python3 /x/s:*)` → `/x/scripts-evil/` にも当たる） | — | — | /code-review 1-3 の直しで消える（`/` で終わる規則だけ） |
+| Verifier 1 注記 3 | 計画ファイルの未コミットの追記 | — | — | 記録だけ（関門の進捗の追記） |
+
+- 1 パス目の検証中に、親が作業ツリーの `autopilot-check.py` を一時書き換え（約 2 分）、気づいて戻した（Verifier の終わりの `git status` は計画ファイルだけ）。同じ時間に走っていた `check-all.py` の 4 本は「入力が変わった」で記録されなかった——最終の木で回し直す。
 
 ## 未解決の判断
 
@@ -113,6 +128,12 @@
 
 - 周の在り処: ブランチ `issue/1947-autopilot-check-prefix-git-c`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1947`・起点 `origin/main`（`refs/remotes/origin/HEAD`）・base `ffb75087f0ddc91af137383227ff9cb920acac29`
 - 割り目（手順 4 の完了時）: 割らない（cruise の周）
+- 1 パス目の指摘対応の起点（先に当てた Verifier 1 に渡した時点の HEAD）: b35d803c3b36439d5d34d05950ad593506a180d4
+- Verifier 1（dev-loop:dev-loop-verifier・sonnet。起動したのはその定義だと報告の形で確かめた）: 報告 /private/tmp/claude-503/s/195511273293/scratchpad/gate-1947-verifier-1-20261214T103146Z.md・反証 0 件（注記 3 件）
+- /code-review 1（high）: 報告 /private/tmp/claude-503/s/195511273293/scratchpad/gate-1947-code-review-1-20261214T103146Z.md・指摘 7 件（直す 7 件）
+- check-all.py（run-serial 越し・b35d803c）: 86/135 本を回し失敗 0（test-autopilot-check.py は 1372 秒で OK。4 本は上の書き換えの時間に重なり記録されず）
+- 割り目（2 パス目の前）: 割らない（cruise の周）。残っているのは手順 5 の当て直し（Verifier 2）と /code-review 2 の両方
+- テストの 1 回目（run-serial 越し・b35d803c の 1 つ前の木）: 赤 1 件——tree.md の鍵の行の確かめをバッククォートつきで書いたが、tree.md の該当行はコードフェンスの中で囲みが無い（テストの誤り）。直して b35d803c に入れた。ほかは全部緑（変異 37 件を全部殺し、「守る」37 行と 1 対 1）
 - 交絡を潰した手順: 前方一致の判定は、当たらない形（`:*`・` *`）と当たる形（`*` だけ）を同じ試料で並べ、当たる形で全部良い・0 になること（陽性対照）を見る。`git -C` の点検は allow しない settings で要対処（陽性対照）と作った settings で 0 を並べる。
 
 ## 関門の記録
