@@ -23,7 +23,8 @@
 
 **外側のループに渡す settings（#1944）**: 線の 4 項目の値の組 24 通りの全部で `settings` を作り、`check --flag-settings` に当てて、許可と拒む操作の行が全部「良い」で 0 になることを見る。
 **点検の一覧の網羅（#1944）**: spec-review・feasibility・autopilot の `SKILL.md` と `agents/*.md` が名指す spec-loop の `scripts/` のファイルが、点検の一覧か拒むべき操作（scaffold）に入っていること——
-名指しを足した写しで漏れが出る陽性対照つき。それらが指す `references/` の `python3 … scripts/<名前>.py` の行も照らし、周の外の工程のスクリプトは理由つきで外す。**作った settings が正本のフォルダ（`spec-review/`・`scaffold/` など）の置き場所を名指さないこと**（#1945 が置き場所を変えるため）も見る。
+名指しを足した写しで漏れが出る陽性対照つき。**ほかのプラグインのスクリプトの名前も数える**（#1953）——screen-spec のものは本体の `SCREEN_SPEC_SCRIPTS` に、周の外のものは理由つきで外す名前にあること
+（`build-mock.py` を一覧から外すと spec-review の本文が漏れとして出る陽性対照つき）。それらが指す `references/` の `python3 … scripts/<名前>.py` の行も照らし、周の外の工程のスクリプトは理由つきで外す。**作った settings が正本のフォルダ（`spec-review/`・`scaffold/` など）の置き場所を名指さないこと**（#1945 が置き場所を変えるため）も見る。
 
 **拒むべき操作（#1046）**: Issue の受入基準の陽性対照（`Bash(git tag:*)` が allow で 1）と、deny で通ること。scaffold の deny の規則は
 **テストが本体の場所（`HERE`）から自分で組む**——本体の `refused_operations` で組むと、本体が名前を変えても試料が一緒に変わって当たってしまう。
@@ -75,7 +76,9 @@ MUTATIONS = {
                                        '+ screen + list(COMMIT_OPS[values["commit"]])')],
     "マージを点検から落とす": [('"マージまで": PR_OPS + ("gh pr merge",)}', '"マージまで": PR_OPS}')],
     "見つけた screen-spec の check-screens.py を点検から落とす": [
-        ("    screen = [f\"python3 {Path(screen_spec) / 'scripts' / 'check-screens.py'}\"] if screen_spec else []\n", "    screen = []\n")],
+        ('SCREEN_SPEC_SCRIPTS = ("check-screens.py", "build-mock.py")\n', 'SCREEN_SPEC_SCRIPTS = ("build-mock.py",)\n')],
+    "見つけた screen-spec の build-mock.py を点検と settings から落とす": [
+        ('SCREEN_SPEC_SCRIPTS = ("check-screens.py", "build-mock.py")\n', 'SCREEN_SPEC_SCRIPTS = ("check-screens.py",)\n')],
     "画面の表があるのに screen-spec が無くても要対処にしない": [("    return (ACTION, label, f\"正本に画面の表がある。{reason}\",",
                                                   "    return (HUMAN, label, f\"正本に画面の表がある。{reason}\",")],
     "画面の表が無くても screen-spec を点検に足す": [("        placed = docs.is_dir() and gate.placed(docs, None)\n", "        placed = True\n")],
@@ -314,9 +317,11 @@ def scenario(mod, lg, base: Path, tag: str) -> dict:
     o["画面: ある・見つかる・ops"] = call(["ops", "3"])[1].splitlines()
     o["画面: ある・見つかる・check"] = check_with(safe)
     o["画面: ある・見つかる・check（python3 を allow しない）"] = check_with({"allow": ALLOW_ALL[1:], "deny": deny_refused})
+    o["画面: ある・見つかる・settings の allow"] = json.loads(call(["settings", "3"])[1])["permissions"]["allow"]
     del os.environ["SPEC_LOOP_SCREEN_SPEC"]
     o["画面: ある・見つからない・ops"] = call(["ops", "3"])[1].splitlines()
     o["画面: ある・見つからない・check"] = check_with(safe)
+    o["画面: ある・見つからない・settings の allow"] = json.loads(call(["settings", "3"])[1])["permissions"]["allow"]
     shutil.rmtree(root / "docs")
 
     # TLC の前提（#912）。許可は全部 allow にして、TLC の項目だけを動かす
@@ -432,17 +437,29 @@ def main() -> int:
               allowed[0] == 0 and [s for s, _ in allowed[1]] == ["良い"] * (n_ops + n_refused) + ["人が見る", "人が見る", "人が見る"]
               and allowed[1][-3][1] == SCREEN_LABEL and allowed[1][-2][1] == TLC_LABEL and allowed[1][-1][1] == "止まりうる操作")
         screen_line = f"python3 {Path(FAKE_SCREEN_SPEC[0]) / 'scripts' / 'check-screens.py'}"
+        mock_line = f"python3 {Path(FAKE_SCREEN_SPEC[0]) / 'scripts' / 'build-mock.py'}"
         check("画面の表が無い: screen-spec の項目は人が見る（点検に足さない）",
               o["画面: 無い・check"][0] == 0 and (("人が見る", SCREEN_LABEL) in o["画面: 無い・check"][1])
               and not any("check-screens" in lab for _, lab in o["画面: 無い・check"][1]))
-        check("画面の表があり screen-spec が見つかる: ops は spec-loop のスクリプトの後に check-screens.py（#1097 の受入基準）",
-              o["画面: ある・見つかる・ops"] == sr + fe + [screen_line] + pr + ["gh pr merge"])
+        check("画面の表があり screen-spec が見つかる: ops は spec-loop のスクリプトの後に check-screens.py と build-mock.py（#1097・#1953 の受入基準）",
+              o["画面: ある・見つかる・ops"] == sr + fe + [screen_line, mock_line] + pr + ["gh pr merge"])
         found = o["画面: ある・見つかる・check"]
-        check("画面の表があり screen-spec が見つかる: check-screens.py の許可を点検し（良い）、screen-spec の項目は良い、0",
-              found[0] == 0 and ("良い", f"許可: `{screen_line}`") in found[1] and ("良い", SCREEN_LABEL) in found[1])
-        check("画面の表があり screen-spec が見つかる: python3 を allow しなければ check-screens.py が要対処（陽性対照）",
+        check("画面の表があり screen-spec が見つかる: check-screens.py と build-mock.py の許可を点検し（良い）、screen-spec の項目は良い、0",
+              found[0] == 0 and ("良い", f"許可: `{screen_line}`") in found[1] and ("良い", f"許可: `{mock_line}`") in found[1]
+              and ("良い", SCREEN_LABEL) in found[1])
+        check("画面の表があり screen-spec が見つかる: python3 を allow しなければ check-screens.py と build-mock.py が要対処（陽性対照）",
               o["画面: ある・見つかる・check（python3 を allow しない）"][0] == 1
-              and ("要対処", f"許可: `{screen_line}`") in o["画面: ある・見つかる・check（python3 を allow しない）"][1])
+              and ("要対処", f"許可: `{screen_line}`") in o["画面: ある・見つかる・check（python3 を allow しない）"][1]
+              and ("要対処", f"許可: `{mock_line}`") in o["画面: ある・見つかる・check（python3 を allow しない）"][1])
+        made = o["画面: ある・見つかる・settings の allow"]
+        # spec-review の手順 6 が打つ形（`python3 <check-screens.py と同じディレクトリ>/build-mock.py docs --spec-loop <spec-loop の根>`）が allow に当たる（#1953）
+        typed = f"{mock_line} docs --spec-loop {mod.HERE.parent}"
+        check("画面の表があり screen-spec が見つかる: settings の allow に build-mock.py と check-screens.py があり、spec-review の打つ形が当たる（#1953 の受入基準）",
+              f"Bash({mock_line}:*)" in made and f"Bash({screen_line}:*)" in made
+              and any(mod.rule_matches(r, typed) for r in made if "build-mock" in r)
+              and not any(mod.rule_matches(r, typed.replace("build-mock.py", "write-screens.py")) for r in made if "screen-spec" in r))
+        check("画面の表があるのに screen-spec が見つからない: settings の allow に screen-spec のスクリプトを足さない",
+              not any("build-mock" in r or "check-screens" in r for r in o["画面: ある・見つからない・settings の allow"]))
         check("画面の表があるのに screen-spec が見つからない: ops に足さず、check は screen-spec の項目が要対処で 1",
               o["画面: ある・見つからない・ops"] == sr + fe + pr + ["gh pr merge"]
               and o["画面: ある・見つからない・check"][0] == 1 and ("要対処", SCREEN_LABEL) in o["画面: ある・見つからない・check"][1])
@@ -587,12 +604,26 @@ def main() -> int:
                    "design-gate.py": "サインオフの前の確かめと req-loop——autopilot の周では打たない（signoff-tags.md）",
                    "green-list.py": "製品のリポジトリの CI が打つ（tree.md）",
                    "check-frozen.py": "正本の CI が打つ（versions.md）",
-                   "init-mkdocs.py": "正本の初期設定で利用者が打つ（tree.md）"}
-        checked = set(mod.SPEC_REVIEW_SCRIPTS) | set(mod.FEASIBILITY_SCRIPTS) | {"scaffold.py"} | set(outside)
-        check("網羅: 外す名前は実在し、周の中の一覧と重ならない",
-              all((SCRIPTS / n).is_file() for n in outside) and not set(outside) & (set(mod.SPEC_REVIEW_SCRIPTS) | set(mod.FEASIBILITY_SCRIPTS)))
-        known = {p.name for p in SCRIPTS.iterdir() if p.suffix in (".py", ".mjs", ".sh")}
+                   "init-mkdocs.py": "正本の初期設定で利用者が打つ（tree.md）",
+                   # ほかのプラグインのスクリプト（#1953）
+                   "launch-with-long-token.sh": "dev-loop の長期トークンの起動口——外側のループの起動口が使い、利用者が端末から起こす（autopilot の SKILL.md の 5）"}
         plugin = SCRIPTS.parent
+        # ほかのプラグインのスクリプト（名前 → 在処）。spec-review が screen-spec のスクリプトを直に打つ（#1953）
+        others = {}
+        for path in sorted(plugin.parent.glob("*/scripts/*")) + sorted(plugin.parent.glob("*/skills/*/scripts/*")):
+            if path.suffix in (".py", ".mjs", ".sh") and plugin not in path.parents:
+                others.setdefault(path.name, path)
+        screen_spec_scripts = {p.name for p in (plugin.parent / "screen-spec" / "scripts").iterdir()}
+        check(f"網羅: 本体の SCREEN_SPEC_SCRIPTS {mod.SCREEN_SPEC_SCRIPTS} は screen-spec の scripts/ に実在する",
+              set(mod.SCREEN_SPEC_SCRIPTS) <= screen_spec_scripts and "build-mock.py" in mod.SCREEN_SPEC_SCRIPTS)
+        own = {p.name for p in SCRIPTS.iterdir() if p.suffix in (".py", ".mjs", ".sh")}
+        check("網羅: ほかのプラグインのスクリプトを 1 本以上見つけ、spec-loop と同じ名前のものは無い（名前で在処を決められる）",
+              len(others) > 0 and not set(others) & own)
+        checked = set(mod.SPEC_REVIEW_SCRIPTS) | set(mod.FEASIBILITY_SCRIPTS) | {"scaffold.py"} | set(mod.SCREEN_SPEC_SCRIPTS) | set(outside)
+        check("網羅: 外す名前は実在し、周の中の一覧と重ならない",
+              all((SCRIPTS / n).is_file() or n in others for n in outside)
+              and not set(outside) & (set(mod.SPEC_REVIEW_SCRIPTS) | set(mod.FEASIBILITY_SCRIPTS) | set(mod.SCREEN_SPEC_SCRIPTS)))
+        known = own | set(others)
         sources = [plugin / "skills" / n / "SKILL.md" for n in ("spec-review", "feasibility", "autopilot")]
         sources += sorted((plugin / "agents").glob("*.md"))
 
@@ -617,6 +648,11 @@ def main() -> int:
               and commanded("`rework-report.py` が数える") == set())
         check("網羅の陽性対照: 一覧に無いスクリプト（rework-report.py）を名指す文は漏れとして出る",
               named("同梱の `rework-report.py` を呼ぶ") - checked == {"rework-report.py"})
+        review = (plugin / "skills" / "spec-review" / "SKILL.md").read_text(encoding="utf-8")
+        check("網羅の陽性対照: build-mock.py を一覧から外すと、spec-review の本文が漏れとして出る（#1953 の型）",
+              "build-mock.py" in named(review) - (checked - {"build-mock.py"}))
+        check("網羅の陽性対照: ほかのプラグインの打たせる行も数える",
+              commanded("python3 <screen-spec の根>/scripts/build-mock.py docs") == {"build-mock.py"})
         for name in (*REFUSED, "scaffold"):
             check(f"スキルの「権限の点検」に拒む操作 {name} が書かれている", f"`{name}`" in skill.split("### 権限の点検")[1].split("## ")[0])
 

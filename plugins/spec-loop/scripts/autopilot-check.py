@@ -38,7 +38,8 @@ r"""spec-loop の autopilot（#789）の入口（#849）が使う判定——台
 - **spec-loop のスクリプト**——`python3 <spec-loop の根>/scripts/<名前>`。線に依らず `SPEC_REVIEW_SCRIPTS`、`止まる地点` が `feasibility の後` なら `FEASIBILITY_SCRIPTS` も。
   **入口はこの絶対パスの形で呼ぶ**（許可の規則は文字列で当たるので、`../../` を含む形で呼ぶと点検と食い違う）
 - **screen-spec のスクリプト**（#1097）——正本（`check` は `--project`、`ops` はメインの作業ツリー）の `docs/v<n>/requirements/screens/` に画面の表があり、screen-spec が見つかれば
-  `python3 <screen-spec の根>/scripts/check-screens.py`（spec-review が画面の表の検査の出力を読むのに直に呼ぶ。spec-loop の `screen-gate.py` も子のプロセスで呼ぶ）。
+  `SCREEN_SPEC_SCRIPTS` を `python3 <screen-spec の根>/scripts/<名前>` の形で——`check-screens.py`（spec-review が画面の表の検査の出力を読むのに直に呼ぶ。spec-loop の `screen-gate.py` も子のプロセスで呼ぶ）と
+  `build-mock.py`（spec-review が回の終わりにモックを作り直すのに、`check-screens.py` と同じディレクトリから直に呼ぶ。#1793・#1953）。
   見つけ方と画面の表とは何かは spec-loop の `screen-gate.py` の docstring を正とする。画面の表が無ければ足さない
 - **git と PR**——`commit` の値で `COMMIT_OPS` から（`しない` なら無し）
 - **検査器の呼び方**（#1944）——正本（`check`・`settings` は `--project`、`ops` はメインの作業ツリー）の `CLAUDE.md` に `TLC の呼び方:`・`Alloy の呼び方:` の行が 1 行ずつあれば、その文字列
@@ -46,7 +47,7 @@ r"""spec-loop の autopilot（#789）の入口（#849）が使う判定——台
 - `--command` で渡したもの（繰り返し可）
 
 `check` は、これらに加えて **screen-spec の項目**（#1097）を 1 つ足す——画面の表が無ければ人が見る（点検しない）、
-画面の表があって screen-spec が見つかれば良い（その `check-screens.py` を上で点検した）、**画面の表があるのに見つからなければ要対処**
+画面の表があって screen-spec が見つかれば良い（その `check-screens.py`・`build-mock.py` を上で点検した）、**画面の表があるのに見つからなければ要対処**
 （入れるまで spec-review の抜ける条件 1 と scaffold が止まる）。
 
 `check` は、これらに加えて **TLC の前提**（#912）を 1 項目として点検する——`check-tlc.py` を読み込み、`--project` の `CLAUDE.md` の宣言で決める
@@ -120,7 +121,7 @@ spec-loop だけを入れた利用者に dev-loop が在るとは限らず、プ
 - **線の無い台帳を 0 にしない**——起動時の確認を済ませていない台帳は 3。
 - **読めない台帳を「線がそろっている」と読まない**——台帳が無い・壊れている・形が違うは 4。
 - **台帳を書かない**——`lines`・`ops`・`check`・`settings` のどれも。`settings` はファイルも書かない（標準出力だけ）。
-- **spec-review・feasibility・autopilot の本文と判定役の定義が名指す spec-loop のスクリプトと、それらが指す `references/` が打たせる（`python3 … scripts/<名前>.py` の行）スクリプトを、点検の一覧から落とさない**（#1944）——scaffold は拒むべき操作。利用者が端末から起こす外側のループとその起動口（`autopilot-loop.py`・`autopilot-start.py`）と、references/ が打たせても周の外の工程（サインオフ・正本と製品のリポジトリの CI・初期設定）のスクリプトは入れない（テストが理由つきで名指して外す）。照らすのは `scripts/test-autopilot-check.py`。
+- **spec-review・feasibility・autopilot の本文と判定役の定義が名指す spec-loop のスクリプト（とほかのプラグインのスクリプト。screen-spec のものは `SCREEN_SPEC_SCRIPTS`——#1953）と、それらが指す `references/` が打たせる（`python3 … scripts/<名前>.py` の行）スクリプトを、点検の一覧から落とさない**（#1944）——scaffold は拒むべき操作。利用者が端末から起こす外側のループとその起動口（`autopilot-loop.py`・`autopilot-start.py`）と、references/ が打たせても周の外の工程（サインオフ・正本と製品のリポジトリの CI・初期設定）のスクリプトは入れない（テストが理由つきで名指して外す）。照らすのは `scripts/test-autopilot-check.py`。
 - **`settings` の allow は `ops` と同じ一覧から作る**——`ops` の行は全部 allow に入る（#1944）。
 - **`settings` の deny は拒むべき操作の一覧から作る**——拒むべき操作（scaffold を含む）は全部 deny に入る（#1944）。
 - **正本の `CLAUDE.md` に検査器の呼び方があれば、`ops`・`check`・`settings` の一覧に入れる**（#1944）。
@@ -128,6 +129,7 @@ spec-loop だけを入れた利用者に dev-loop が在るとは限らず、プ
 - **spec-loop のスクリプトを線に依らず点検する**——`commit = しない` でも、各起動が呼ぶスクリプトの許可は見る。
 - **`commit = マージまで` で `gh pr merge` を点検から落とさない**——#790 で拒まれたのはマージである。
 - **画面の表のある正本で、見つけた screen-spec の `check-screens.py` を点検から落とさない**（`ops`・`check`。#1097）。
+- **画面の表のある正本で、見つけた screen-spec の `build-mock.py` を点検と `settings` の allow から落とさない**（`ops`・`check`・`settings`。#1953）——spec-review が回の終わりに打つ。
 - **画面の表のある正本で screen-spec が見つからなければ、screen-spec の項目を要対処にする**——単位を進める前に利用者に見せる。
 - **画面の表の無い正本では、screen-spec のスクリプトを点検に足さない**——使わない操作で要対処を作らない。
 - **`commit = しない` で git の書き込みと PR を点検しない**——使わない操作で要対処を作らない。
@@ -197,6 +199,8 @@ SPEC_REVIEW_SCRIPTS = ("autopilot-ledger.py", "autopilot-check.py", "check-tlc.p
                        "findings-by-feature.py")  # spec-review が読む references/spec-exit.md が打たせる（#1944）
 FEASIBILITY_SCRIPTS = ("check-feasibility-csv.py", "schedule-to-gantt.py", "check-infra-csv.py",  # 基盤要件のゲート（#950）
                        "profile-gate.py")  # 外部の profile の関門（#1457。feasibility の本文が名指す——#1944）
+# 画面の表のある正本で見つけた screen-spec から、周で使うスクリプト（#1097）。spec-review が直に打つ——検査（手順 1・6）とモックの作り直し（手順 6 の回の終わり。#1793・#1953）
+SCREEN_SPEC_SCRIPTS = ("check-screens.py", "build-mock.py")
 # 正本の `CLAUDE.md` の検査器の呼び方（#1944）。行があれば周で使う操作に足す——判定役と spec-review がその文字列で検査器を起こす
 CHECKER_KEYS = ("TLC の呼び方:", "Alloy の呼び方:")
 # `settings` が allow に置く、Bash でない道具と読むだけの操作（#1944）。点検は Bash の規則しか照合しないので、ここは点検に出ない。
@@ -535,7 +539,7 @@ def screen_spec_state(project):
 def operations(values, root=HERE, screen_spec=None):
     """線から決まる、周で使う操作（点検する順）。`screen_spec` は画面の表のある正本で見つけた screen-spec の根（#1097）。"""
     scripts = SPEC_REVIEW_SCRIPTS + (FEASIBILITY_SCRIPTS if values["止まる地点"] == "feasibility の後" else ())
-    screen = [f"python3 {Path(screen_spec) / 'scripts' / 'check-screens.py'}"] if screen_spec else []
+    screen = [f"python3 {Path(screen_spec) / 'scripts' / name}" for name in SCREEN_SPEC_SCRIPTS] if screen_spec else []
     return [f"python3 {root / name}" for name in scripts] + screen + list(COMMIT_OPS[values["commit"]])
 
 
@@ -628,7 +632,7 @@ def screen_spec_item(state):
     if not placed:
         return (HUMAN, label, "正本に画面の表（docs/v<n>/requirements/screens/）が無い——screen-spec のスクリプトは点検しない", "")
     if root is not None:
-        return (GOOD, label, f"正本に画面の表があり、screen-spec を見つけた（{root}）——check-screens.py の許可は上で点検した", "")
+        return (GOOD, label, f"正本に画面の表があり、screen-spec を見つけた（{root}）——check-screens.py・build-mock.py の許可は上で点検した", "")
     return (ACTION, label, f"正本に画面の表がある。{reason}",
             "screen-spec のプラグインを入れる（か環境変数 SPEC_LOOP_SCREEN_SPEC で渡す）。入れるまで spec-review の抜ける条件 1 と scaffold は止まる")
 
