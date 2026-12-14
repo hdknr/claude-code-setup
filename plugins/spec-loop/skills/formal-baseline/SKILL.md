@@ -5,8 +5,8 @@ description: "仕様レビューをせずに、今の仕様から形式検査の
 
 # formal-baseline スキル
 
-<!-- skill-version: 0.170.1 -->
-> **このスキルの版: 0.170.1**（プラグイン `spec-loop`）。
+<!-- skill-version: 0.171.0 -->
+> **このスキルの版: 0.171.0**（プラグイン `spec-loop`）。
 > 手元で読まれている版がリポジトリの最新より古いなら、
 > `/plugin marketplace update` → `/plugin update spec-loop@claude-code-setup` の順に実行し、
 > Claude Code を再起動する（[#63](https://github.com/hdknr/claude-code-setup/issues/63)）。
@@ -122,6 +122,7 @@ python3 <このスキルの base ディレクトリ>/../../scripts/formal-baseli
 次を示して止まる。
 
 - **残したモデル**——対象ごとに、`spec/formal/<対象>/`・結果（`反例なし`／`反例あり`）・陽性対照・前回のモデル（ふつうは `無かった`）・`check` の結果
+- **性質の対応はまだ確かめていない**——記録の `性質` は Formal Checker が書いたままで、仕様の性質との対応を判定役（Red Team）が確かめるのは次の `/spec-loop:spec-review` の手順 3 の「性質の対応」である（#1949。この入口は Red Team を呼ばない）
 - **反例が出た対象**——反例の要約と、Formal Checker の判定・指摘を**そのまま**（振り分けない）。**次にすること: `/spec-loop:spec-review` を回す**（反例は抜けた仕様に対する指摘で、
   振り分けと仕様の直しはそこで行う。残したモデルは次の spec-review の Formal Checker に渡る）
 - **反例は無いが Formal Checker が挙げた指摘**——同じく振り分けずに示し、spec-review を回すかは利用者に任せる
