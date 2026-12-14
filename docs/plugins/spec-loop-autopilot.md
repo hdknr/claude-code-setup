@@ -96,6 +96,23 @@ spec-loop-autopilot <版> --account <名前> --dry-run            # 起こすコ
 - **作る settings は台帳の隣の `.claude/plans/spec-autopilot-v<版>-settings.json` で、起動のたびに上書きします。** 足したい許可は正本の `.claude/settings.local.json` に足してください（点検もその層を読みます）。
   作る中身（allow・deny）は `autopilot-check.py` の docstring の「外側のループに渡す settings」を正とします。
 - **起動口が何をして何をしないか・終了コードは `autopilot-start.py` の docstring を正とします。** 起動口を使わずに `autopilot-loop.py` を直に起こすこともできます（`--claude` と `-- --settings <ファイル>` を自分で渡す）。
+- **同じリポジトリと版のループは 1 本までです**（[#1948](https://github.com/hdknr/claude-code-setup/issues/1948)）——起動口はロックを持ってループを子として走らせ、動いていれば 2 本目を起こしません（終了コード 7）。
+  ループの終わり（終了コード）は台帳の隣の `.claude/plans/spec-autopilot-v<版>-run.json` に残ります。
+
+**再開の保険**（[#1948](https://github.com/hdknr/claude-code-setup/issues/1948)）——外側のループは起こした端末・セッションを閉じる、Mac を再起動する、のどれかで一緒に終わり、無人のあいだは誰も起こし直しません。
+起動時の確認で張るかを訊かれたら、起動口で OS のジョブ（macOS は launchd、Linux は cron）を張ります:
+
+```bash
+spec-loop-autopilot <版> --timer-install --account <名前> --max-total-usd 50   # 30 分おきに起動口を --tick で打つ（--interval <分>・--restart-on-cost）
+spec-loop-autopilot <版> --timer-status                                       # 張ったか・ループが動いているか・次の発火ですること
+spec-loop-autopilot <版> --timer-remove                                       # 外す
+```
+
+- **起こし直すのは、台帳が `running` で、ループが動いておらず、前のループが自分で止まっていないとき（落ちた・中断・シグナルで殺された）だけです。**
+  前進なし・起動の上限・`claude` の失敗・解除が遠い・週の上限・費用を取れないで止まったループは起こし直しません。費用の上限（11）は `--restart-on-cost` で張ったときだけ起こし直します（費用の合計はループ 1 本ごとに 0 から数えます）。
+- **台帳が `done`・`stopped` になったら、次の発火で保険を外します**（`stopped` を `--resume` で戻したら張り直します）。張った・外したことは台帳の `timer` に残ります。
+- **本物の launchd・cron がジョブを間隔ごとに起こすこと・ジョブの環境でキーチェーンを読めることは確かめていません。** macOS の LaunchAgent はログインしているあいだだけ動き、スリープのあいだは起こしません。
+  何をして何をしないかは `autopilot-start.py` の docstring の「再開の保険」を正とします。
 
 - **起動の前に毎回 `autopilot-ledger.py status <版>` を見て、`running`（終了コード 0）のときだけ `claude -p` を起こします。**
   `stopped`・`done`・判定できない台帳では起こさずに止まります。

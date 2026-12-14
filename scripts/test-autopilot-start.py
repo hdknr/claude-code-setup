@@ -15,14 +15,21 @@
 
 **置いた起動口（`--install-launcher`）は bash で走らせる**——キャッシュの形に `spec-loop/0.9.0` と `0.10.0` の偽の `autopilot-start.py`
 （受けた引数と自分の版を記録する）を置き、10 が選ばれること・引数をそのまま渡すことを見る。
+
+**再開の保険とロック（#1948）**: 偽のループは、ロックのファイルが取られているか・自分が起きた時点の終わりの記録・テストと同じセッションか（切り離されたか）を記録し、
+印のファイルで決めた秒だけ眠って、決めた終了コードで終わる。OS のジョブは偽の `launchctl`（読み込んだ名前を状態のファイルに持つ）と偽の `crontab`（一時のファイル）を
+`PATH` の先頭に置いて当て、`HOME` は一時のもの——本物の launchd・cron には届かない。OS は `SPEC_LOOP_TIMER_PLATFORM` で `darwin`・`linux` を選ぶ。
 """
+import fcntl
 import json
 import os
+import plistlib
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 REAL_REPO = Path(__file__).resolve().parent.parent
@@ -32,9 +39,70 @@ LEDGER = SCRIPTS / "autopilot-ledger.py"
 
 failures: list[str] = []
 
-FAKE_LOOP = """import json, os, sys
+FAKE_LOOP = """import fcntl, json, os, signal, sys, time
+plans = os.path.join(os.getcwd(), ".claude", "plans")
+if os.path.exists(os.environ["FAKE_LOOP_KILL_PARENT"]):
+    parent = os.getppid()
+    os.kill(parent, signal.SIGKILL)
+    end = time.time() + 10
+    while os.getppid() == parent and time.time() < end:
+        time.sleep(0.05)
+fd = os.open(os.path.join(plans, "spec-autopilot-v" + sys.argv[1] + "-run.lock"), os.O_RDWR | os.O_CREAT)
+try:
+    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    locked = False
+    fcntl.flock(fd, fcntl.LOCK_UN)
+except BlockingIOError:
+    locked = True
+os.close(fd)
+try:
+    with open(os.path.join(plans, "spec-autopilot-v" + sys.argv[1] + "-run.json"), encoding="utf-8") as f:
+        record = json.load(f)
+except (OSError, ValueError):
+    record = {}
+same = os.getsid(0) == int(os.environ.get("FAKE_TEST_SID", "-1"))
 with open(os.environ["FAKE_LOG"], "a", encoding="utf-8") as f:
-    f.write(json.dumps({"who": "loop", "argv": sys.argv[1:], "cwd": os.getcwd()}) + "\\n")
+    f.write(json.dumps({"who": "loop", "argv": sys.argv[1:], "cwd": os.getcwd(), "locked": locked,
+                        "record_exit": record.get("exit", "no-record"), "same_session": same}) + "\\n")
+try:
+    time.sleep(float(open(os.environ["FAKE_LOOP_SLEEP"]).read()))
+except OSError:
+    pass
+try:
+    code = int(open(os.environ["FAKE_LOOP_CODE"]).read())
+except OSError:
+    code = 0
+sys.exit(code)
+"""
+FAKE_LAUNCHCTL = """#!/bin/bash
+exec python3 - "$@" <<'PY'
+import json, os, sys
+a = sys.argv[1:]
+state = os.environ["FAKE_LAUNCHD"]
+loaded = set(open(state).read().split()) if os.path.exists(state) else set()
+open(os.environ["FAKE_LOG"], "a").write(json.dumps({"who": "launchctl", "argv": a}) + "\\n")
+code = 0
+if a[0] == "bootstrap":
+    loaded.add(os.path.basename(a[2])[:-len(".plist")])
+elif a[0] == "bootout":
+    label = a[1].split("/", 2)[2]
+    code = 0 if label in loaded else 3
+    loaded.discard(label)
+elif a[0] == "print":
+    code = 0 if a[1].split("/", 2)[2] in loaded else 113
+open(state, "w").write("\\n".join(sorted(loaded)))
+sys.exit(code)
+PY
+"""
+FAKE_CRONTAB = """#!/bin/bash
+f="$FAKE_CRONTAB"
+if [ "$1" = "-l" ]; then
+    if [ -f "$f" ]; then cat "$f"; exit 0; fi
+    echo "no crontab for t" >&2
+    exit 1
+fi
+if [ "$1" = "-" ]; then cat > "$f"; exit 0; fi
+exit 2
 """
 FAKE_TOKEN = """#!/bin/bash
 python3 -c 'import json,os,sys; open(os.environ["FAKE_LOG"],"a").write(json.dumps({"who":"token","ver":sys.argv[1],"argv":sys.argv[2:]})+"\\n")' "{ver}" "$@"
@@ -53,9 +121,9 @@ MUTATIONS = {
     "起動口が無ければ素の claude に落ちる": [('    if "--no-long-token" in flags:\n', '    if "--no-long-token" in flags or find_long_token() is None:\n')],
     "--check を当てない": [('        code, out, err = run(claude + ["--check"], project)\n', '        code, out, err = 0, "", ""\n')],
     "stopped を --resume なしで戻す": [('        if "--resume" not in flags:\n            say(f"台帳は stopped', '        if False:\n            say(f"台帳は stopped')],
-    "点検の前に running に戻す": [('    if code == 5:\n        say(f"台帳は done', '    if code == 3 and "--resume" in flags:\n'
+    "点検の前に running に戻す": [('    if code == 5:\n        if tick:\n', '    if code == 3 and "--resume" in flags:\n'
                                  '        run([sys.executable, str(LEDGER), "set", version, "status=running", "reason=", "next="], project)\n'
-                                 '    if code == 5:\n        say(f"台帳は done')],
+                                 '    if code == 5:\n        if tick:\n')],
     "線がそろわなくても起こす": [("    if code == 3:\n        say(err.strip(), err=True)\n", "    if code == 99:\n        say(err.strip(), err=True)\n")],
     "done でも settings を書く": [('        say(f"台帳は done——何もしない（{out.strip()}）")\n        return EXIT_OK\n',
                                '        say(f"台帳は done——何もしない（{out.strip()}）")\n')],
@@ -68,6 +136,20 @@ MUTATIONS = {
         "        return LAUNCHER_MARK in target.read_text(encoding=\"utf-8\", errors=\"replace\")\n    except OSError:\n        return False\n",
         "        return LAUNCHER_MARK in target.read_text(encoding=\"utf-8\", errors=\"replace\")\n    except OSError:\n        return True\n")],
     "置いた起動口が記録の installPath を使わない": [('[ -n "$script" ] || script=$(ls -d', 'script=$(ls -d')],
+    # #1948
+    "ロックが取れなくても起こす": [("    except BlockingIOError:\n        os.close(fd)\n        return None\n", "    except BlockingIOError:\n        return fd\n")],
+    "子にロックを持たせない": [("pass_fds=(lock,), ", "")],
+    "終わりを記録しない": [('    write_record(project, version, {"pid": os.getpid(), "started": started, "exit": code, "ended": now()})\n', "")],
+    "--tick が stopped で外さない": [('        if tick:\n            remove_timer(project, version, "台帳が stopped")\n', "        if tick:\n")],
+    "--tick が自分で止まったループを起こす": [("    if code == INTERRUPTED or code < 0:\n", "    if True:\n")],
+    "--tick が --restart-on-cost なしで 11 を起こす": [("    if code == COST_LIMIT and restart_on_cost:\n", "    if code == COST_LIMIT:\n")],
+    "--tick が切り離さない": [("    if tick:\n        return detach(command, project, version, lock)\n", "")],
+    "置いた起動口が無くても張る": [("    if launcher is None:\n        say(f\"置いた起動口", "    if False:\n        say(f\"置いた起動口")],
+    "張り直しで前を外さない": [('    remove_timer(project, version, "張り直す")\n', "")],
+    "台帳の timer に書かない": [('    code, out, err = run([sys.executable, str(LEDGER), "set", version, f"timer={text}"], project)\n',
+                           '    code, out, err = 0, "", ""\n')],
+    "ほかの版の crontab の行も外す": [('    return line.rstrip().endswith(f"# {label}")\n', '    return f"# {TIMER_LABEL}." in line\n')],
+    "--timer-status がロックのファイルを作る": [("    if not lock_path(project, version).exists():\n        return False\n", "")],
     "置いた起動口が版を含む": [('        target.write_text(LAUNCHER_BODY.format(mark=LAUNCHER_MARK, name=LAUNCHER_NAME, key=INSTALLED_KEY), encoding="utf-8")\n',
                           '        target.write_text(LAUNCHER_BODY.format(mark=LAUNCHER_MARK, name=LAUNCHER_NAME, key=INSTALLED_KEY)'
                           ' + "# " + str(Path(__file__).resolve().parent) + "\\n", encoding="utf-8")\n')],
@@ -89,6 +171,8 @@ def env_for(base: Path) -> dict:
     home = base / "home"
     env.update(HOME=str(home), CLAUDE_CONFIG_DIR=str(base / "config"), GIT_CONFIG_GLOBAL=str(home / "gitconfig"),
                GIT_CONFIG_NOSYSTEM="1", FAKE_LOG=str(base / "log.jsonl"), FAKE_TOKEN_CODE=str(base / "token-code"),
+               FAKE_LOOP_CODE=str(base / "loop-code"), FAKE_LOOP_SLEEP=str(base / "loop-sleep"), FAKE_LOOP_KILL_PARENT=str(base / "loop-kill-parent"), FAKE_TEST_SID=str(os.getsid(0)),
+               FAKE_LAUNCHD=str(base / "launchd"), FAKE_CRONTAB=str(base / "crontab"),
                PATH=os.environ.get("PATH", "/usr/bin:/bin"))
     return env
 
@@ -123,6 +207,13 @@ def start(w, *args, cwd=None):
         args = (args[0], "--managed-settings", str(w["base"] / "no-managed.json"), *args[1:])
     proc = subprocess.run([sys.executable, "-I", str(w["plugin"] / "autopilot-start.py"), *args],
                           cwd=cwd or w["repo"], env=w["env"], capture_output=True, text=True)
+    return proc.returncode, proc.stdout, proc.stderr
+
+
+def start_raw(w, *args):
+    """managed の層を足さずに打つ（--timer-remove・--timer-status は後ろに引数を置けない）。"""
+    proc = subprocess.run([sys.executable, "-I", str(w["plugin"] / "autopilot-start.py"), *args],
+                          cwd=w["repo"], env=w["env"], capture_output=True, text=True)
     return proc.returncode, proc.stdout, proc.stderr
 
 
@@ -237,6 +328,7 @@ def scenario(base: Path, body: str) -> dict:
     subprocess.run(["git", "worktree", "add", "-q", str(w["base"] / "wt"), "-b", "x"], cwd=w["repo"], env=w["env"], check=True)
     rc = start(w, "2", cwd=w["base"] / "wt")[0]
     o["worktree の中から"] = rc, [e["cwd"] for e in norm(w, log(w)) if e["who"] == "loop"]
+    timer_scenario(w, o)
     # 置いた起動口
     bindir = w["base"] / "bin"
     rc, out, err = start(w, "--install-launcher", str(bindir))
@@ -282,6 +374,204 @@ def scenario(base: Path, body: str) -> dict:
     launcher.symlink_to(w["base"] / "elsewhere")
     o["シンボリックリンク"] = start(w, "--install-launcher", str(bindir))[0], launcher.is_symlink()
     return o
+
+
+def loops(entries):
+    return [{k: e[k] for k in ("locked", "record_exit", "same_session")} for e in entries if e["who"] == "loop"]
+
+
+def timer_scenario(w, o):
+    """ロックと終わりの記録・--tick・再開の保険（#1948）。台帳は running で入る。"""
+    plans = w["repo"] / ".claude" / "plans"
+    lockf = plans / "spec-autopilot-v2-run.lock"
+    rec = plans / "spec-autopilot-v2-run.json"
+    data = plans / "spec-autopilot-v2.json"
+
+    def record():
+        try:
+            return json.loads(rec.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+
+    def timer_field():
+        value = json.loads(data.read_text(encoding="utf-8")).get("timer", "")
+        return value.split(" ")[0], "外し方" in value, "張り直す" in value
+
+    # 1 本に保つ: 別のプロセスがロックを持っていれば、2 本目を起こさず settings も書き換えない
+    settings_file(w).write_text("SENTINEL", encoding="utf-8")
+    fd = os.open(lockf, os.O_RDWR | os.O_CREAT)
+    fcntl.flock(fd, fcntl.LOCK_EX)
+    o["動いている"] = start(w, "2")[0], log(w), settings_file(w).read_text(encoding="utf-8")
+    o["動いている・--tick"] = start(w, "2", "--tick")[0], log(w), settings_file(w).read_text(encoding="utf-8")
+    os.close(fd)
+    o["ロックを放したら起こせる（陽性対照）"] = start(w, "2", "--dry-run")[0], [e["who"] for e in log(w)]
+    # 子として走らせ、終わりを記録する
+    (w["base"] / "loop-code").write_text("9", encoding="utf-8")
+    rc = start(w, "2")[0]
+    o["子として走らせる"] = rc, loops(log(w)), (record() or {}).get("exit")
+    (w["base"] / "loop-code").unlink()
+    # 起動口だけが殺されても、ループが生きていればロックは取られたまま（子にもロックを持たせる）
+    (w["base"] / "loop-kill-parent").write_text("", encoding="utf-8")
+    rc = start(w, "2")[0]
+    o["起動口だけが殺される"] = rc, loops(log(w)), (record() or {}).get("exit", "no-record")
+    (w["base"] / "loop-kill-parent").unlink()
+    # --tick が先へ進むか（終わりの値ごと）。線を空にしておき、先へ進めば線の検査で 3、起こさなければ 0——点検と長期トークンまで回さない
+    ledger(w, "lines", "2", "--source", "テスト（空）")
+    cases = (("記録なし", None), ("終わりが無い", {"exit": None}), ("130", {"exit": 130}), ("負", {"exit": -9}),
+             ("0", {"exit": 0}), ("3", {"exit": 3}), ("4", {"exit": 4}), ("6", {"exit": 6}), ("7", {"exit": 7}), ("8", {"exit": 8}),
+             ("9", {"exit": 9}), ("10", {"exit": 10}), ("12", {"exit": 12}), ("11", {"exit": 11}))
+    for extra in ((), ("--restart-on-cost",)):
+        got = {}
+        for name, value in cases:
+            if value is None:
+                rec.unlink(missing_ok=True)
+            else:
+                rec.write_text(json.dumps(value), encoding="utf-8")
+            got[name] = start(w, "2", "--tick", "--dry-run", *extra)[0], log(w)
+        o["--tick が進むか" + "・".join(("",) + extra)] = got
+    ledger(w, "lines", "2", *GOOD_LINES, "--source", "テスト")
+    # --tick は切り離して起こし、ループの終わりを待たずに返る
+    rec.unlink(missing_ok=True)
+    (w["base"] / "loop-sleep").write_text("5", encoding="utf-8")
+    with open(w["base"] / "tick-out.txt", "w", encoding="utf-8") as out:
+        proc = subprocess.Popen([sys.executable, "-I", str(w["plugin"] / "autopilot-start.py"), "2", "--managed-settings",
+                                 str(w["base"] / "no-managed.json"), "--tick"], cwd=w["repo"], env=w["env"], stdout=out, stderr=out)
+        rc = proc.wait(timeout=120)
+    running_at_return = record() is not None and record().get("exit") is None
+    end = time.time() + 30
+    while time.time() < end and (record() or {}).get("exit") is None:
+        time.sleep(0.2)
+    o["--tick は切り離す"] = rc, running_at_return, loops(log(w)), (record() or {}).get("exit")
+    (w["base"] / "loop-sleep").unlink()
+
+    # 再開の保険（macOS の形）
+    fakebin = w["base"] / "fakebin"
+    fakebin.mkdir()
+    for name, body in (("launchctl", FAKE_LAUNCHCTL), ("crontab", FAKE_CRONTAB)):
+        (fakebin / name).write_text(body, encoding="utf-8")
+        (fakebin / name).chmod(0o755)
+    saved_path = w["env"]["PATH"]
+    w["env"].update(PATH=f"{fakebin}:{saved_path}", SPEC_LOOP_TIMER_PLATFORM="darwin")
+    o["保険: 置いた起動口が無い"] = start(w, "2", "--timer-install")[0], log(w)
+    start(w, "--install-launcher")
+    log(w)
+    agents = w["base"] / "home" / "Library" / "LaunchAgents"
+    agents.mkdir(parents=True)
+    other = agents / "io.github.hdknr.spec-loop-autopilot.0123456789ab.v9.plist"
+    other.write_bytes(b"other")
+
+    def ours():
+        return sorted(p for p in agents.glob("*.plist") if p != other)
+
+    rc = start(w, "2", "--timer-install", "--interval", "10", "--restart-on-cost", "--account", "alt", "--max-total-usd", "5")[0]
+    found = ours()
+    body = plistlib.loads(found[0].read_bytes()) if len(found) == 1 else {}
+    keys = ("ProgramArguments", "WorkingDirectory", "StartInterval", "RunAtLoad", "AbandonProcessGroup", "StandardOutPath")
+    o["保険: 張る（launchd）"] = rc, len(found), norm(w, {k: body.get(k) for k in keys}), \
+        found and body.get("Label") == found[0].stem, [e["argv"][0] for e in log(w)], timer_field(), other.read_bytes()
+    rc = start(w, "2", "--timer-install")[0]
+    o["保険: 張り直す（launchd）"] = rc, len(ours()), [e["argv"][0] for e in log(w) if e["who"] == "launchctl"], timer_field()
+    o["保険: 間隔の範囲"] = start(w, "2", "--timer-install", "--interval", "4")[0], start(w, "2", "--timer-install", "--interval", "60")[0], log(w)
+    o["保険: 組み合わせ"] = start(w, "2", "--timer-install", "--dry-run")[0], start_raw(w, "2", "--timer-remove", "--tick")[0], \
+        start(w, "2", "--restart-on-cost")[0], start(w, "2", "--tick", "--resume")[0], log(w)
+    # --timer-status は何も書かない（ロックのファイルも作らない）
+    lockf.unlink(missing_ok=True)
+    rec.unlink(missing_ok=True)
+    before = data.read_bytes(), sorted(p.name for p in plans.iterdir()), sorted(p.name for p in agents.iterdir())
+    rc, out, err = start_raw(w, "2", "--timer-status")
+    after = data.read_bytes(), sorted(p.name for p in plans.iterdir()), sorted(p.name for p in agents.iterdir())
+    o["保険: 状態"] = rc, before == after, "次の --tick: 外側のループを起こす" in out, [e["argv"][0] for e in log(w)]
+    # --tick は stopped・done で外す
+    ledger(w, "set", "2", "status=stopped", "reason=判断が要る", "next=答える")
+    o["保険: stopped の --tick で外す"] = start(w, "2", "--tick")[0], len(ours()), [e["argv"][0] for e in log(w) if e["who"] == "launchctl"], \
+        timer_field(), other.read_bytes()
+    o["保険: stopped では張らない"] = start(w, "2", "--timer-install")[0], len(ours()), log(w)
+    ledger(w, "set", "2", "status=running", "reason=", "next=")
+    start(w, "2", "--timer-install")
+    log(w)
+    ledger(w, "set", "2", "phase=done", "status=done")
+    o["保険: done の --tick で外す"] = start(w, "2", "--tick")[0], len(ours()), timer_field()
+    log(w)
+    ledger(w, "set", "2", "phase=spec-review", "status=running")
+    start(w, "2", "--timer-install")
+    log(w)
+    o["保険: 外す"] = start_raw(w, "2", "--timer-remove")[0], len(ours()), other.read_bytes(), timer_field(), \
+        [e["argv"][0] for e in log(w) if e["who"] == "launchctl"]
+    o["保険: 外す（張っていない）"] = start_raw(w, "2", "--timer-remove")[0], start_raw(w, "2", "--timer-status")[0]
+    log(w)
+    # Linux の形（crontab）
+    w["env"]["SPEC_LOOP_TIMER_PLATFORM"] = "linux"
+    mine = ["0 * * * * echo mine", "*/30 * * * * x # io.github.hdknr.spec-loop-autopilot.0123456789ab.v3"]
+    crontab = w["base"] / "crontab"
+    crontab.write_text("\n".join(mine) + "\n", encoding="utf-8")
+    rc = start(w, "2", "--timer-install")[0]
+    lines = crontab.read_text(encoding="utf-8").splitlines()
+    added = [line for line in lines if line not in mine]
+    o["保険: 張る（cron）"] = rc, lines[:2] == mine, len(added), added and added[0].startswith("*/30 * * * * cd ") and " --tick " in added[0] \
+        and added[0].endswith(".v2"), timer_field()
+    start(w, "2", "--timer-install", "--interval", "15")
+    lines = crontab.read_text(encoding="utf-8").splitlines()
+    o["保険: 張り直す（cron）"] = len(lines), sum(line.startswith("*/15 ") for line in lines)
+    o["保険: 状態（cron）"] = start_raw(w, "2", "--timer-status")[0]
+    o["保険: 外す（cron）"] = start_raw(w, "2", "--timer-remove")[0], crontab.read_text(encoding="utf-8").splitlines(), \
+        start_raw(w, "2", "--timer-status")[0], timer_field()
+    w["env"]["SPEC_LOOP_TIMER_PLATFORM"] = "win32"
+    o["保険: 張れない OS"] = start(w, "2", "--timer-install")[0]
+    del w["env"]["SPEC_LOOP_TIMER_PLATFORM"]
+    w["env"]["PATH"] = saved_path
+    log(w)
+
+
+def check_timer(o):
+    """ロックと終わりの記録・--tick・再開の保険（#1948）の観測。"""
+    check("動いている: 7 で 2 本目を起こさず、settings も書き換えない", o["動いている"] == (7, [], "SENTINEL"))
+    check("動いている・--tick: 0 で何も起こさず、settings も書き換えない", o["動いている・--tick"] == (0, [], "SENTINEL"))
+    check("ロックを放したら起こせる（陽性対照）", o["ロックを放したら起こせる（陽性対照）"] == (0, ["token"]))
+    check("子として走らせる: 起動口はループの終了コード（9）で終わり、ループが走るあいだロックは取られ、記録の終わりは空、終わったら 9 を書く",
+          o["子として走らせる"] == (9, [{"locked": True, "record_exit": None, "same_session": True}], 9))
+    check("起動口だけが SIGKILL で殺されても、生きているループはロックを持ち（子に渡した記述子）、記録の終わりは空のまま",
+          o["起動口だけが殺される"] == (-9, [{"locked": True, "record_exit": None, "same_session": True}], None))
+    go = {"記録なし", "終わりが無い", "130", "負"}
+    got = o["--tick が進むか"]
+    check("--tick: 記録なし・終わりが無い・130・負のときだけ先へ進み、0・3・4・6〜10・12・11 では起こさずに 0",
+          all(got[name] == ((3 if name in go else 0), []) for name in got) and len(got) == 14)
+    got = o["--tick が進むか・--restart-on-cost"]
+    check("--tick・--restart-on-cost: 11 でも進む（ほかは同じ）", all(got[name] == ((3 if name in go | {"11"} else 0), []) for name in got))
+    rc, running_at_return, entries, final = o["--tick は切り離す"]
+    check("--tick は切り離して起こし、ループの終わりを待たずに 0 で返る（返った時点で記録の終わりは空）", rc == 0 and running_at_return)
+    check("--tick が起こしたループは別のセッションで、終わったら記録に終わりを書く",
+          entries == [{"locked": True, "record_exit": None, "same_session": False}] and final == 0)
+    check("保険: 置いた起動口が無ければ 3 で何もしない", o["保険: 置いた起動口が無い"] == (3, []))
+    rc, count, body, label_ok, entries, field, other = o["保険: 張る（launchd）"]
+    launcher = "<base>/home/.local/bin/spec-loop-autopilot"
+    check("保険（launchd）: 0 で plist を 1 つ置き、Label はファイル名と同じ", rc == 0 and count == 1 and label_ok)
+    check("保険（launchd）: 置いた起動口を --tick で打ち、張るときの引数をそのまま渡す・cwd は作業ツリー・10 分は 600 秒・切り離す",
+          body == {"ProgramArguments": ["/bin/bash", launcher, "2", "--tick", "--restart-on-cost", "--account", "alt", "--managed-settings",
+                                         "<base>/no-managed.json", "--max-total-usd", "5"],
+                   "WorkingDirectory": "<repo>", "StartInterval": 600, "RunAtLoad": False, "AbandonProcessGroup": True,
+                   "StandardOutPath": "<repo>/.claude/plans/spec-autopilot-v2-timer.log"})
+    check("保険（launchd）: launchctl bootstrap で読み込み、台帳の timer に張ったことと外し方を書き、ほかの plist を変えない",
+          entries == ["print", "bootstrap"] and field == ("張った", True, False) and other == b"other")
+    check("保険（launchd）: 張り直しは前を外してから張り、plist は 1 つのまま", o["保険: 張り直す（launchd）"] == (0, 1, ["print", "bootout", "bootstrap"], ("張った", True, False)))
+    check("保険: --interval は 5〜59（4・60 は 2）", o["保険: 間隔の範囲"] == (2, 2, []))
+    check("保険: 組み合わせられない引数は 2", o["保険: 組み合わせ"] == (2, 2, 2, 2, []))
+    check("保険: --timer-status は 0 で、台帳・plans・plist を変えず（ロックのファイルも作らず）、次の --tick が起こすと言う",
+          o["保険: 状態"] == (0, True, True, ["print"]))
+    check("保険: stopped の --tick で外し（plist を消して bootout）、台帳の timer に外したと書き、ほかの plist は残る",
+          o["保険: stopped の --tick で外す"] == (0, 0, ["print", "bootout"], ("外した", False, False), b"other"))
+    check("保険: stopped の台帳には張らない（3）", o["保険: stopped では張らない"] == (3, 0, []))
+    check("保険: done の --tick でも外す", o["保険: done の --tick で外す"] == (0, 0, ("外した", False, False)))
+    check("保険: --timer-remove はこの版の plist だけを外し、台帳の timer に書く",
+          o["保険: 外す"] == (0, 0, b"other", ("外した", False, False), ["print", "bootout"]))
+    check("保険: 張っていなければ --timer-remove は 0・--timer-status は 3", o["保険: 外す（張っていない）"] == (0, 3))
+    check("保険（cron）: ほかの行を残して印つきの 1 行を足し、--tick を打つ・台帳に書く",
+          o["保険: 張る（cron）"] == (0, True, 1, True, ("張った", True, False)))
+    check("保険（cron）: 張り直しは置き換え（行は 3 のまま・間隔は 15）", o["保険: 張り直す（cron）"] == (3, 1))
+    check("保険（cron）: --timer-status は張っていれば 0", o["保険: 状態（cron）"] == 0)
+    check("保険（cron）: --timer-remove はこの版の行だけを消し（ほかの版の印の行は残る）、台帳に書く",
+          o["保険: 外す（cron）"] == (0, ["0 * * * * echo mine", "*/30 * * * * x # io.github.hdknr.spec-loop-autopilot.0123456789ab.v3"],
+                                     3, ("外した", False, False)))
+    check("保険: macOS・Linux でなければ 4", o["保険: 張れない OS"] == 4)
 
 
 def main() -> int:
@@ -350,6 +640,8 @@ def main() -> int:
         check("書けも読めもしないファイルは上書きしない: 2（トレースバックで落ちない）",
               o["書けも読めもしないファイル"] == 2 and o["書けも読めもしないファイルは変わらない"] == "#!/bin/bash\necho 利用者の\n")
 
+        check_timer(o)
+
         print("\n変異テスト（壊したのに観測がそろったままなら失格）")
         for i, (name, pairs) in enumerate(MUTATIONS.items()):
             mutated = source
@@ -371,7 +663,7 @@ def main() -> int:
         promises = [line for line in body.splitlines() if line.startswith("- ")]
         check(f"本体の「守る」{len(promises)} 行に対して変異が {len(MUTATIONS)} 件", len(promises) == len(MUTATIONS))
         codes = {int(m) for m in re.findall(r"^\| (\d+) \|", source.split("## 終了コード")[1].split("## ")[0], re.M)}
-        check(f"終了コードの表 {sorted(codes)} が本体の定数と同じ", codes == {0, 2, 3, 4, 5, 6})
+        check(f"終了コードの表 {sorted(codes)} が本体の定数と同じ", codes == {0, 2, 3, 4, 5, 6, 7})
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
