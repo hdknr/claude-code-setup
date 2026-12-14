@@ -105,12 +105,18 @@
 
 （無し）
 
+## 経験の還元
+
+- この周の起票: 0 件（仕様の穴は無く、関門の指摘で直すに入った行は周の中で直した）
+
 ## 関門の進捗（再開点）
 
 - 周の在り処: ブランチ `issue/1946-autopilot-merge-outlook`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1946`・起点 `origin/main`（`refs/remotes/origin/HEAD`）・base `0125aa9015f4e19a8007840e3951b51f9bed8507`
 - 割り目（手順 4 の完了時）: 割らない（cruise の周）
 - 1 パス目の指摘対応の起点（先に当てた関門に渡した時点の HEAD）: a9d63dc900b7bcab08861d13809f0874bf71f697
-- Verifier 1（dev-loop:dev-loop-verifier・sonnet）: 報告 /private/tmp/claude-503/s/195511273293/scratchpad/gate-1946-verifier-1-20261214T133938Z.md（回収前）
-- /code-review 1（high）: 報告 /private/tmp/claude-503/s/195511273293/scratchpad/gate-1946-code-review-1-20261214T133938Z.md（回収前）
-- check-all.py の 1 回目（run-serial 越し・a9d63dc9）: 出力 /private/tmp/claude-503/s/195511273293/scratchpad/checkall-1946-1.txt（走行中）
+- Verifier 1（dev-loop:dev-loop-verifier・sonnet）: 報告 /private/tmp/claude-503/s/195511273293/scratchpad/gate-1946-verifier-1-20261214T133938Z.md（回収済み）
+- /code-review 1（high）: 報告 /private/tmp/claude-503/s/195511273293/scratchpad/gate-1946-code-review-1-20261214T133938Z.md（回収済み）
+- check-all.py の 1 回目（run-serial 越し・a9d63dc9）: 出力 /private/tmp/claude-503/s/195511273293/scratchpad/checkall-1946-1.txt（指摘対応で木を変えたので途中で止めた）
 - 交絡を潰した手順: 実験なし（本物の Claude Code を起こさない。判定は settings の照合の近似で、試料ごとに陽性対照——auto で 1・acceptEdits の上書きで 0——を並べる）
+- 割り目（2 パス目の前）: 割らない（cruise の周）。残っているのは手順 5 の当て直し（Verifier 2）と /code-review 2 の両方
+- 1 パス目の指摘対応のコミット: 1e3a40ff（2 パス目はここに当てる）
