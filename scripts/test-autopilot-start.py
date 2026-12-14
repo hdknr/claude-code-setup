@@ -64,6 +64,9 @@ MUTATIONS = {
     "--dry-run で起こす": [('    if "--dry-run" in flags:\n', '    if "--dry-run" in flags and False:\n')],
     "置いていないファイルを上書きする": [("    if target.is_symlink() or (target.exists() and (not target.is_file() or not placed_by_us(target))):\n",
                                   "    if False:\n")],
+    "読めないファイルを置いた起動口と見なす": [(
+        "        return LAUNCHER_MARK in target.read_text(encoding=\"utf-8\", errors=\"replace\")\n    except OSError:\n        return False\n",
+        "        return LAUNCHER_MARK in target.read_text(encoding=\"utf-8\", errors=\"replace\")\n    except OSError:\n        return True\n")],
     "置いた起動口が記録の installPath を使わない": [('[ -n "$script" ] || script=$(ls -d', 'script=$(ls -d')],
     "置いた起動口が版を含む": [('        target.write_text(LAUNCHER_BODY.format(mark=LAUNCHER_MARK, name=LAUNCHER_NAME, key=INSTALLED_KEY), encoding="utf-8")\n',
                           '        target.write_text(LAUNCHER_BODY.format(mark=LAUNCHER_MARK, name=LAUNCHER_NAME, key=INSTALLED_KEY)'
@@ -255,10 +258,23 @@ def scenario(base: Path, body: str) -> dict:
     o["置き直す"] = start(w, "--install-launcher", str(bindir))[0]
     launcher.write_text("#!/bin/bash\necho 利用者の\n", encoding="utf-8")
     o["置いていないファイル"] = start(w, "--install-launcher", str(bindir))[0], launcher.read_text(encoding="utf-8")
-    launcher.chmod(0o000)
+    # 書けるが読めない（#1955）。000 にすると書き込みのほうが拒まれ、読めないファイルを置いた起動口と見なす変異が「置けない」の 2 に隠れる
+    launcher.chmod(0o200)
+    try:
+        launcher.read_bytes()
+        o["読めない試料を作れた"] = False  # root など——試料が読めてしまい、見分けない
+    except OSError:
+        o["読めない試料を作れた"] = True
     o["読めないファイル"] = start(w, "--install-launcher", str(bindir))[0]
     launcher.chmod(0o644)
     o["読めないファイルは変わらない"] = launcher.read_text(encoding="utf-8")
+    # 書けも読めもしない。網羅のための試料で、読めないファイルを置いた起動口と見なす変異を見分けるのは上の 200 の試料だけ（000 では書き込みが拒まれる）。
+    # 上の試料の結果に引きずられないよう、中身を書き直してから権限を落とす
+    launcher.write_text("#!/bin/bash\necho 利用者の\n", encoding="utf-8")
+    launcher.chmod(0o000)
+    o["書けも読めもしないファイル"] = start(w, "--install-launcher", str(bindir))[0]
+    launcher.chmod(0o644)
+    o["書けも読めもしないファイルは変わらない"] = launcher.read_text(encoding="utf-8")
     launcher.unlink()
     launcher.mkdir()
     o["ディレクトリ"] = start(w, "--install-launcher", str(bindir))[0], launcher.is_dir()
@@ -327,8 +343,12 @@ def main() -> int:
         check("置いた起動口は置き直せる", o["置き直す"] == 0)
         check("置いていないファイルは上書きしない: 2", o["置いていないファイル"] == (2, "#!/bin/bash\necho 利用者の\n"))
         check("シンボリックリンクは上書きしない: 2", o["シンボリックリンク"] == (2, True))
+        check("読めないファイルの試料（chmod 200）は読めない——読めると読めないファイルの変異を見分けない（root で走らせていないか）",
+              o["読めない試料を作れた"])
         check("読めないファイルは上書きしない: 2（トレースバックで落ちない）",
               o["読めないファイル"] == 2 and o["読めないファイルは変わらない"] == "#!/bin/bash\necho 利用者の\n")
+        check("書けも読めもしないファイルは上書きしない: 2（トレースバックで落ちない）",
+              o["書けも読めもしないファイル"] == 2 and o["書けも読めもしないファイルは変わらない"] == "#!/bin/bash\necho 利用者の\n")
 
         print("\n変異テスト（壊したのに観測がそろったままなら失格）")
         for i, (name, pairs) in enumerate(MUTATIONS.items()):
