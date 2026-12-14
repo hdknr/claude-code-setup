@@ -5,8 +5,8 @@ description: "spec-loop を利用者の不在のあいだに回す入口。1 回
 
 # autopilot スキル
 
-<!-- skill-version: 0.172.0 -->
-> **このスキルの版: 0.172.0**（プラグイン `spec-loop`）。
+<!-- skill-version: 0.173.0 -->
+> **このスキルの版: 0.173.0**（プラグイン `spec-loop`）。
 > 手元で読まれている版がリポジトリの最新より古いなら、
 > `/plugin marketplace update` → `/plugin update spec-loop@claude-code-setup` の順に実行し、
 > Claude Code を再起動する（[#63](https://github.com/hdknr/claude-code-setup/issues/63)）。
@@ -82,6 +82,18 @@ python3 <このスキルの base ディレクトリ>/../../scripts/autopilot-led
 **問いの画面に、どの値でもしないことを出す**——サインオフのタグ・scaffold・Issue の登録はしない。`commit` が `マージまで` でも、正本の `CLAUDE.md` がマージを禁じていれば従い、止まる。
 **`上限` の N・`commit` の値は、利用者が決める**——推奨として示すのは `止まる`・`PR で止まる`（止まる側）でよいが、選ぶのは利用者である。
 
+**問いを出す前に、`マージまで` のマージが外側のループで通る見込みを読む**（[#1946](https://github.com/hdknr/claude-code-setup/issues/1946)）——`gh pr merge` が通るかは、どの層の設定で回るかで変わる
+（#1946 では、対話の auto mode のセッションで allow があってもマージが拒まれ、`acceptEdits` の settings で回した外側のループでは 1 回通ったと報告された——分類器が実際にどう拒むかは確かめていない）:
+
+```bash
+python3 <このスキルの base ディレクトリ>/../../scripts/autopilot-check.py merge                                  # 起動口（下の 5）で回すとき
+python3 <このスキルの base ディレクトリ>/../../scripts/autopilot-check.py merge --flag-settings <外側のループの settings>  # 手で書いた settings で回すとき
+```
+
+- **台帳も線も要らない**——起動口で回すなら、起動口が `マージまで` で作る settings を flag の層に置いて見る。**この確認のセッションの settings（起動の `--settings`）は読まない**——外側のループと別の settings で動いていることがある。
+- **1（通らない見込み）なら、問いの `マージまで` の選択肢に出力の注記（`通らない見込み: …`）を付け、推奨を `PR で止まる` にして理由（出力の `見込み:` の行）を書く**——選ぶのは利用者のまま。
+  **4（判定できない）なら**、読めない層を名指して、`マージまで` に「見込みを判定できない」と注記する。**0 でも**、出力のとおり分類器・ガード・起動の `--permission-mode` は見ていないと添える。
+
 答えが返ったら、台帳を作り（新規のとき）、線を書いて、検査する:
 
 ```bash
@@ -100,16 +112,26 @@ python3 <このスキルの base ディレクトリ>/../../scripts/autopilot-che
 **線を書いたら、周で使う操作の許可を点検する**（[#790](https://github.com/hdknr/claude-code-setup/issues/790) では、マージが自動モードの権限の判定で拒まれて止まり、起動前にそれを知る手段が無かった）:
 
 ```bash
-python3 <このスキルの base ディレクトリ>/../../scripts/autopilot-check.py check <版>
+python3 <このスキルの base ディレクトリ>/../../scripts/autopilot-check.py check <版>                                  # この確認のセッションの層で見る
+python3 <このスキルの base ディレクトリ>/../../scripts/autopilot-check.py settings <版> > <scratchpad のファイル>           # 外側のループの settings を作り
+python3 <このスキルの base ディレクトリ>/../../scripts/autopilot-check.py check <版> --flag-settings <そのファイル>          # 外側のループの層で見る
 ```
+
+**外側のループの見込みは、`--flag-settings` で作った settings を渡した点検で読む**（下の 1 つ目の項目）——素の `check` はこの確認のセッションの flag の層を見るだけである。
 
 点検する操作は線から決まる——spec-loop のスクリプト（線に依らず）、`commit` が `PR で止まる` なら `git switch`・`git pull`・`git add`・`git commit`・`git push`・`gh pr create`、
 `マージまで` なら `gh pr merge` も。正本の `CLAUDE.md` が周の中で求める操作（タグ以外の書き込み・デプロイの口など）があれば `--command '<コマンド>'` で足す。
 **読むだけで、設定も台帳も書き換えない。**
 
 - **点検が読む flag の層は、この確認のセッションのもの**（祖先の `claude` の `--settings`）である。外側のループが `claude -p` を別の `--settings` で起動するなら、そのファイルを `--flag-settings <file>` で渡して点検する。
+  **確認の途中で settings を作り直しても（線を書き直した・`commit` を下げた・手で直した）、このセッションの権限は起動時の settings のままである**（#1946 の 4）——点検は作り直したファイルに当てる:
+  `autopilot-check.py settings <版> > <scratchpad のファイル>` で作り、`autopilot-check.py check <版> --flag-settings <そのファイル>` で点検する（起動口で回すなら、起動口が起動のたびに同じことをする）。
+  `--flag-settings` を渡さない点検の結果を、外側のループの見込みと読まない。
   **外側のループを起動口（下の 5）で起こすなら、settings は手で書かない**——起動口が `autopilot-check.py settings <版>` で起動のたびに作り直し、`--flag-settings` で点検してから起こす。この確認では、その settings で回すことと、
   利用者が足したい許可は正本の `.claude/settings.local.json` に足すことを伝える（#1944）。`--permission-mode`・`--allowedTools` で起動するなら、それは点検に映らないと利用者に伝える。
+- **`commit` が `マージまで` なら、点検にマージの項目（`マージ（defaultMode）`）が入る**（#1946）——効く `defaultMode` が `auto` なら人が見るで「`マージまで` を勧めない」と出る（allow に当たっても分類器で拒まれうる）。
+  下の層の `auto` を上の層（外側のループの settings など）で上書きしているなら、その旨が人が見るに出る。どちらも利用者に見せ、`auto` なら下の 2 の (b)（線を下げる）を勧める。
+  **起動口が作る settings の `gh pr merge` は線から決まる**——`マージまで` なら allow、`しない`・`PR で止まる` なら deny（`../../scripts/autopilot-check.py` の docstring の「外側のループに渡す settings」）。線を下げれば次の起動の settings はマージを拒む。
 - **点検するのは settings の `Bash` の規則だけである**——仕様・Q&A 表・`triage`・`held` の書き込み（`Write`・`Edit`）と判定役の起動（`Agent`）の許可は見ない。出力の「人が見る」にそう出るので、利用者に確かめてもらう（`defaultMode` が `acceptEdits` か `bypassPermissions` か、など）。
 - **点検には TLC の前提の項目（`TLC（業務フローの形式検査）`）も入る**（#912）——TLC は既定で必須である（`../../README.md` の「前提」）。
   正本の `CLAUDE.md` に `業務フローの形式検査: しない` の宣言が無く、`TLC の呼び方:` の行が無いか通らなければ要対処になる。

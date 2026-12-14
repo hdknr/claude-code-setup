@@ -26,6 +26,10 @@
 名指しを足した写しで漏れが出る陽性対照つき。**ほかのプラグインのスクリプトの名前も数える**（#1953）——screen-spec のものは本体の `SCREEN_SPEC_SCRIPTS` に、周の外のものは理由つきで外す名前にあること
 （`build-mock.py` を一覧から外すと spec-review の本文が漏れとして出る陽性対照つき）。それらが指す `references/` の `python3 … scripts/<名前>.py` の行も照らし、周の外の工程のスクリプトは理由つきで外す。**作った settings が正本のフォルダ（`spec-review/`・`scaffold/` など）の置き場所を名指さないこと**（#1945 が置き場所を変えるため）も見る。
 
+**マージ（#1946）**: `settings` の `gh pr merge` を線の 3 つの値で見る（`マージまで` だけ allow、ほかは deny）。`check` のマージの項目は正本の層の `defaultMode` を `auto`・`acceptEdits` にして見る。
+`merge` は台帳の無い時点でも打ち、起動口の settings が project の `auto` を上書きする形・手書きの flag（`--flag-settings`）の deny と allow・managed の `auto`・読めない層で、見込みと終了コードを見る
+（Issue の 1 の形——allow があっても auto で通らない——と、acceptEdits で上書きすれば通る陽性対照を並べる）。
+
 **拒むべき操作（#1046）**: Issue の受入基準の陽性対照（`Bash(git tag:*)` が allow で 1）と、deny で通ること。scaffold の deny の規則は
 **テストが本体の場所（`HERE`）から自分で組む**——本体の `refused_operations` で組むと、本体が名前を変えても試料が一緒に変わって当たってしまう。
 """
@@ -79,7 +83,7 @@ MUTATIONS = {
     "commit = しない でスクリプトを点検しない": [('    return [f"python3 {root / name}" for name in scripts] + screen + list(COMMIT_OPS[values["commit"]])',
                                        '    return ([f"python3 {root / name}" for name in scripts] if values["commit"] != "しない" else []) '
                                        '+ screen + list(COMMIT_OPS[values["commit"]])')],
-    "マージを点検から落とす": [('"マージまで": PR_OPS + ("gh pr merge",)}', '"マージまで": PR_OPS}')],
+    "マージを点検から落とす": [('"マージまで": PR_OPS + (MERGE_OP,)}', '"マージまで": PR_OPS}')],
     "見つけた screen-spec の check-screens.py を点検から落とす": [
         ('SCREEN_SPEC_SCRIPTS = ("check-screens.py", "build-mock.py")\n', 'SCREEN_SPEC_SCRIPTS = ("build-mock.py",)\n')],
     "見つけた screen-spec の build-mock.py を点検と settings から落とす": [
@@ -110,8 +114,26 @@ MUTATIONS = {
     "settings を ops と違う一覧から作る": [("    for command in cycle_operations(values, project, root, screen_spec) + list(READ_ONLY_OPS):",
                                          "    for command in cycle_operations(values, project, root, screen_spec)[1:] + list(READ_ONLY_OPS):")],
     "settings の allow に外のファイルに書き込める操作を置く": [('"git status", "git branch --list",', '"git status", "git diff", "git log", "git show", "git branch --list",')],
-    "settings の deny から拒むべき操作を落とす": [("    deny = [f\"Bash({command}:*)\" for command in refused_operations(root) + list(EXTRA_DENY)]",
-                                         "    deny = [f\"Bash({command}:*)\" for command in refused_operations(root)[1:] + list(EXTRA_DENY)]")],
+    "settings の deny から拒むべき操作を落とす": [("    deny = [f\"Bash({command}:*)\" for command in refused_operations(root) + merge + list(EXTRA_DENY)]",
+                                         "    deny = [f\"Bash({command}:*)\" for command in refused_operations(root)[1:] + merge + list(EXTRA_DENY)]")],
+    # #1946
+    "マージまで でない線の settings で gh pr merge を deny に置かない": [
+        ('    merge = [] if values["commit"] == "マージまで" else [MERGE_OP]\n', "    merge = []\n")],
+    "defaultMode が auto でもマージの項目で勧めないと言わない": [
+        ("    if mode == AUTO_MODE:\n        return (HUMAN, MERGE_LABEL,", "    if False:\n        return (HUMAN, MERGE_LABEL,")],
+    "下の層の auto の上書きを言わない": [
+        ("    autos = [name for name, _path, data in stack[:max(top, 0)] if perms_of(data).get(\"defaultMode\") == AUTO_MODE]\n", "    autos = []\n")],
+    "merge に台帳を求める": [('    if args.cmd == "merge":\n',
+                           '    if args.cmd == "merge":\n        try:\n            read_lines(lg, 3, cwd)\n'
+                           '        except (lg.Unknown, LinesError):\n            return EXIT_UNKNOWN\n')],
+    "merge が台帳の線（マージまで でない値）から settings を作る": [
+        ("        made = build_settings(MERGE_LINES, project)", '        made = build_settings(MERGE_LINES | {"commit": "PR で止まる"}, project)')],
+    "merge がこのセッションの flag の層を読む": [
+        ("    stack = layers(project, flag_path, managed, Path.home(), None, None)\n    if flag_path is None:\n",
+         "    stack = layers(project, flag_path or find_flag_settings()[0], managed, Path.home(), None, None)\n"
+         "    if flag_path is None and find_flag_settings()[0] is None:\n")],
+    "merge が auto でも通る見込みと言う": [("    if mode == AUTO_MODE:\n        reasons.append(", "    if False:\n        reasons.append(")],
+    "merge が読めない層でも通る見込みと言う": [("    if any(status == UNKNOWN for status, *_ in items):\n", "    if False:\n")],
     "連携の照合先の git -C を一覧に入れない": [("    for c in checker_operations(project) + link_operations(project):\n",
                                          "    for c in checker_operations(project):\n")],
     "当たらない形の前方一致の allow を黙る": [("    items += prefix_hints(stack, check_permissions(stack, commands))\n",
@@ -239,6 +261,7 @@ def scenario(mod, lg, base: Path, tag: str) -> dict:
         return rc, items_of(out)
 
     o["台帳が無い"] = tuple(call([c, "3"])[0] for c in ("lines", "ops", "check"))
+    o["merge: 台帳が無い"] = call(["merge", "--managed-settings", str(managed)])[0]  # 線を書く前に打つ（#1946）
     o["版の形"] = tuple(call([c, "03"])[0] for c in ("lines", "ops", "check"))
     with contextlib.redirect_stdout(io.StringIO()):
         lg.main(["init", "3"], cwd=str(root))
@@ -319,6 +342,76 @@ def scenario(mod, lg, base: Path, tag: str) -> dict:
     before_settings = json.dumps({"permissions": safe})
     check_with(safe)
     o["読むだけ"] = snapshot(ledger) == before and settings.read_text(encoding="utf-8") == before_settings
+
+    # マージ（#1946）。settings の gh pr merge の扱い・check のマージの項目・線を書く前の merge
+    mo = {}
+    for commit in ("しない", "PR で止まる", "マージまで"):
+        write_lines(GOOD_LINES | {"commit": commit})
+        perms = json.loads(call(["settings", "3"])[1])["permissions"]
+        mo[f"settings: {commit}"] = ("Bash(gh pr merge:*)" in perms["allow"], "Bash(gh pr merge:*)" in perms["deny"])
+        mo[f"check の項目: {commit}"] = [x for x in check_with(safe | {"defaultMode": "auto"})[1] if x[1] == "マージ（defaultMode）"]
+    write_lines(GOOD_LINES)
+
+    def merge_lines(text):
+        # 一時ディレクトリのパスを観測に入れない（正しい本体と変異で場所が違い、どの変異でも差が出てしまう。/code-review 2-1）
+        text = text.replace(str(base / tag), "<base>")
+        # 項目の行と、その後ろの手当ての行（`→`）も残す——手当ての文を表明で見る（Verifier 2 の弱い点）
+        return [l for l in text.splitlines() if (l.startswith(("見込み:", "起動時の確認の問い", "[")) or l.lstrip().startswith("→"))
+                and ("gh pr merge" in l or "マージ" in l or "見込み" in l or "設定（" in l or l.lstrip().startswith("→"))]
+
+    def check_text(perms):
+        check_with(perms)
+        rc, out, _ = call(["check", "3", "--flag-settings", str(flag), "--managed-settings", str(managed)])
+        return rc, [l for l in out.splitlines() if "マージ（defaultMode）" in l]
+    mo["check: project の auto"] = check_text(safe | {"defaultMode": "auto"})
+    mo["check: project の acceptEdits"] = check_text(safe | {"defaultMode": "acceptEdits"})
+    hand = base / tag / "hand.json"
+    # この確認のセッションの flag の層（祖先の --settings）の代わり——gh pr merge を deny し auto にした settings。merge は読まない（#1946 の 4）
+    session = base / tag / "session.json"
+    session.write_text(json.dumps({"permissions": {"defaultMode": "auto", "deny": ["Bash(gh pr merge:*)"]}}), encoding="utf-8")
+
+    def merge_with(perms, hand_perms=None, managed_perms=None, broken_local=False):
+        settings.write_text(json.dumps({"permissions": perms}), encoding="utf-8")
+        if broken_local:
+            local.write_text("{壊れた", encoding="utf-8")
+        elif local.exists():
+            local.unlink()
+        argv = ["merge", "--managed-settings", str(managed)]
+        if managed_perms is not None:
+            managed.parent.mkdir(parents=True, exist_ok=True)
+            managed.write_text(json.dumps({"permissions": managed_perms}), encoding="utf-8")
+        if hand_perms is not None:
+            hand.write_text(json.dumps({"permissions": hand_perms}), encoding="utf-8")
+            argv += ["--flag-settings", str(hand)]
+        before = (snapshot(ledger), snapshot(settings), snapshot(hand))
+        saved = mod.find_flag_settings
+        mod.find_flag_settings = lambda pid=None: (str(session), None)
+        try:
+            rc, out, _ = call(argv)
+        finally:
+            mod.find_flag_settings = saved
+        if managed.exists():
+            managed.unlink()
+        return rc, merge_lines(out), (snapshot(ledger), snapshot(settings), snapshot(hand)) == before
+    mo["merge: 空"] = merge_with({})
+    write_lines(GOOD_LINES | {"commit": "PR で止まる"})
+    mo["merge: 台帳の commit が PR で止まる"] = merge_with({})
+    write_lines(GOOD_LINES)
+    mo["merge: project の auto（起動口の settings が上書き）"] = merge_with({"defaultMode": "auto"})
+    mo["merge: project の deny"] = merge_with({"deny": ["Bash(gh pr merge:*)"]})
+    mo["merge: project の ask"] = merge_with({"ask": ["Bash(gh pr merge:*)"]})
+    mo["merge: 手書きの flag の deny（Issue の 3）"] = merge_with({}, hand_perms={"allow": ["Bash(gh pr merge:*)"], "deny": ["Bash(gh pr merge:*)"]})
+    mo["merge: 手書きの flag の allow と project の auto（Issue の 1）"] = merge_with({"defaultMode": "auto"}, hand_perms={"allow": ["Bash(gh pr merge:*)"]})
+    mo["merge: 手書きの flag の allow と acceptEdits・project の auto"] = merge_with(
+        {"defaultMode": "auto"}, hand_perms={"allow": ["Bash(gh pr merge:*)"], "defaultMode": "acceptEdits"})
+    mo["merge: 手書きの flag の null・project の auto"] = merge_with(
+        {"defaultMode": "auto"}, hand_perms={"allow": ["Bash(gh pr merge:*)"], "defaultMode": None})
+    mo["merge: managed の auto"] = merge_with({}, managed_perms={"defaultMode": "auto"})
+    mo["merge: 読めない層"] = merge_with({}, broken_local=True)
+    mo["merge: 読めない層と deny"] = merge_with({"deny": ["Bash(gh pr merge:*)"]}, broken_local=True)
+    o["マージ（#1946）"] = mo
+    if local.exists():
+        local.unlink()
 
     # screen-spec の項目（#1097）。許可は全部 allow・拒む操作は deny
     write_lines(GOOD_LINES)
@@ -525,7 +618,8 @@ def main() -> int:
         n_refused = len(REFUSED) + 1
         allowed = o["全部 allow"]
         check("全部 allow・拒む操作は deny（TLC を外す宣言あり・画面の表なし）: 0、全操作と拒む操作が良い、screen-spec・TLC と止まりうる操作が人が見る",
-              allowed[0] == 0 and [s for s, _ in allowed[1]] == ["良い"] * (n_ops + n_refused) + ["人が見る", "人が見る", "人が見る"]
+              allowed[0] == 0 and [s for s, _ in allowed[1]] == ["良い"] * (n_ops + n_refused + 1) + ["人が見る", "人が見る", "人が見る"]
+              and allowed[1][-4] == ("良い", "マージ（defaultMode）")
               and allowed[1][-3][1] == SCREEN_LABEL and allowed[1][-2][1] == TLC_LABEL and allowed[1][-1][1] == "止まりうる操作")
         screen_line = f"python3 {Path(FAKE_SCREEN_SPEC[0]) / 'scripts' / 'check-screens.py'}"
         mock_line = f"python3 {Path(FAKE_SCREEN_SPEC[0]) / 'scripts' / 'build-mock.py'}"
@@ -622,6 +716,56 @@ def main() -> int:
               and ("要対処", "許可: `gh workflow run`") in o["--command つき"][1] and o["--command を足す"][0] == 0)
         check("lines・ops・check は台帳を書かない（線を書き直した台帳は変わる——陽性対照）", o["読むだけ"] and o["線の書き直しで台帳は変わる（陽性対照）"])
         check("壊れた台帳: lines・ops・check・settings とも 4", o["壊れた台帳"] == (4, 4, 4, 4))
+        print("\nマージ（#1946）")
+        mo = o["マージ（#1946）"]
+        check("settings: マージまで は gh pr merge を allow に置き deny に置かない（受入基準 1）", mo["settings: マージまで"] == (True, False))
+        for commit in ("しない", "PR で止まる"):
+            check(f"settings: {commit} は gh pr merge を deny に置き allow に置かない（受入基準 1）", mo[f"settings: {commit}"] == (False, True))
+        check("check: マージまで でない線はマージの項目を出さない（受入基準 3）", mo["check の項目: しない"] == [] and mo["check の項目: PR で止まる"] == [])
+        check("check: マージまで で project の defaultMode が auto なら、マージの項目は人が見る（受入基準 3）",
+              mo["check の項目: マージまで"] == [("人が見る", "マージ（defaultMode）")])
+        rc, lines = mo["check: project の auto"]
+        check("check: auto の項目は「マージまで を勧めない」と言い、終了コードは 0 のまま（受入基準 3）",
+              rc == 0 and len(lines) == 1 and "defaultMode が auto（project）" in lines[0] and "`マージまで` を勧めない" in lines[0])
+        rc, lines = mo["check: project の acceptEdits"]
+        check("check: acceptEdits なら良い（陽性対照）", rc == 0 and len(lines) == 1 and lines[0].startswith("[良い] マージ（defaultMode）:") and "acceptEdits（project）" in lines[0])
+        check("merge: 台帳が無くても打てて、起動口が作る settings では通る見込み（0。受入基準 4）", o["merge: 台帳が無い"] == 0)
+
+        def verdict(key):
+            rc, lines, same = mo["merge: " + key]
+            return rc, next((l for l in lines if l.startswith("見込み:")), ""), lines, same
+        rc, v, lines, _ = verdict("空")
+        check("merge: 空の層では起動口の settings の allow で通る見込み（0）、分類器と --permission-mode を見ないと言う（受入基準 5）",
+              rc == 0 and v.startswith("見込み: 通る") and "--permission-mode" in v and "[良い] 許可: `gh pr merge`: allow に当たる（Bash(gh pr merge:*)）" in lines)
+        rc, v, lines, _ = verdict("台帳の commit が PR で止まる")
+        check("merge: 台帳の commit が PR で止まる でも、起動口が マージまで で作る settings で見て通る見込み（0。受入基準 4。/code-review 1-2）",
+              rc == 0 and v.startswith("見込み: 通る"))
+        check("merge: このセッションの flag の層（gh pr merge の deny と auto）を読まない——空の層で 0（受入基準 4。/code-review 1-1）",
+              mo["merge: 空"][0] == 0 and not any("session.json" in l for l in mo["merge: 空"][1]))
+        rc, v, lines, _ = verdict("project の auto（起動口の settings が上書き）")
+        check("merge: project の auto を起動口の settings の acceptEdits が上書きすると通る見込み（0）で、上書きを言う（受入基準 4）",
+              rc == 0 and v.startswith("見込み: 通る")
+              and any(l.startswith("[人が見る] マージ（defaultMode）: project の層の defaultMode auto を、flag の層の acceptEdits で上書きしている") for l in lines))
+        for key in ("project の deny", "project の ask", "手書きの flag の deny（Issue の 3）"):
+            rc, v, lines, _ = verdict(key)
+            check(f"merge: {key} は通らない見込み（1）で、注記と推奨 PR で止まる の文を出す（受入基準 5）",
+                  rc == 1 and v.startswith("見込み: 通らない") and any("推奨を `PR で止まる` にする" in l and "通らない見込み:" in l for l in lines))
+        rc, v, lines, _ = verdict("手書きの flag の allow と project の auto（Issue の 1）")
+        check("merge: 手書きの flag が allow しても、効く defaultMode が auto なら通らない見込み（1。受入基準 5）",
+              rc == 1 and "defaultMode が auto（project）" in v and "[良い] 許可: `gh pr merge`: allow に当たる（Bash(gh pr merge:*)）" in lines)
+        rc, v, lines, _ = verdict("手書きの flag の allow と acceptEdits・project の auto")
+        check("merge: 手書きの flag の acceptEdits が project の auto を上書きすれば通る見込み（0。陽性対照）", rc == 0 and v.startswith("見込み: 通る"))
+        rc, v, lines, _ = verdict("手書きの flag の null・project の auto")
+        check("merge: flag の層の defaultMode が null でも、効く層は flag（perm_value と同じ）で、project の auto の上書きを言う（/code-review 1-6）",
+              rc == 0 and any("project の層の defaultMode auto を、flag の層の null で上書きしている" in l for l in lines))
+        rc, v, lines, _ = verdict("managed の auto")
+        check("merge: managed の auto は起動口の settings でも上書きされず通らない見込み（1。受入基準 5）", rc == 1 and "defaultMode が auto（managed）" in v)
+        check("merge: managed の auto の手当ては上書きを勧めず、線を下げることを言う（Verifier 2 の弱い点）",
+              any("managed の層は外側のループの settings では上書きできない" in l for l in lines))
+        rc, v, lines, _ = verdict("読めない層")
+        check("merge: 読めない層があれば判定できない（4）で、通ると言わない（受入基準 5）", rc == 4 and v.startswith("見込み: 判定できない"))
+        check("merge: 読めない層と deny は通らない見込み（1。要対処が先）", verdict("読めない層と deny")[0] == 1)
+        check("merge: 台帳・設定・手書きの flag のファイルを書かない（受入基準 6）", all(r[2] for k, r in mo.items() if k.startswith("merge: ")))
         print("\n外側のループに渡す settings（#1944）")
         combos = o["settings: 24 通り"]
         check("settings: 線の 24 通りの組を全部当てた", len(combos) == 24)
