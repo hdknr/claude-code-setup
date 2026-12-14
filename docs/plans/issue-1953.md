@@ -85,7 +85,17 @@
 
 ## 関門の採否
 
-（関門を回したら書く）
+### 1 パス目（Verifier: 反証 0 件／/code-review: 指摘 4 件（nit 3・前から 1）。どちらも 94fab677 に当てた）
+
+| 出所 | 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
+| --- | --- | --- | --- | --- |
+| /code-review 1 | テストが「画面の表が無い正本で `SPEC_LOOP_SCREEN_SPEC` を置いたまま」の `ops`・`settings` を観測していない（`screen_spec_state` が `placed` を見ずに根を返す壊れ方を見落とす） | 示せない（今の本体は `placed` が偽なら根を返さない。試料の穴で、実装の誤りではない） | 無し（4 は今の実装が満たす。前からの試料の穴） | 残課題 |
+| /code-review 2 | 見つけた screen-spec に `build-mock.py` が在るかを確かめずに点検・allow に足す（`is_screen_spec` は `check-screens.py` しか見ない） | 示せない（本物の screen-spec には在る。在らない screen-spec は手で作った偽物だけ） | 無し | 残課題 |
+| /code-review 3 | テストの `others` は同じ名前の最初の 1 つだけを残し、ほかのプラグインどうしの同名を見ていない | 示せない（いま同名は 0 件） | 無し | 残課題 |
+| /code-review 4 | autopilot の `SKILL.md` は呼び出しを symlink を解いた絶対パスに置き換えて打たせるが、screen-spec の根は解かないまま規則にする——symlink の根では前方一致に当たらない | 示せない（本物のキャッシュの根は symlink でない。前から `check-screens.py` にある形） | 無し（この周が持ち込んだものではない） | 残課題 |
+| Verifier 1 | （反証なし。テスト全体は 20 分かかるので走らせず、本体の関数を直に当てた） | — | — | — |
+
+1 パス目の指摘対応で直した行は 0 件——成果物の差分は 0 行。
 
 ## 未解決の判断
 
@@ -93,16 +103,42 @@
 
 ## 経験の還元
 
-（手順 8 で書く）
+- この周の起票: 0 件（起票の候補なし。cruise の周の起票は親がする）
+
+- 効いた行: なし
+- 切り分けの層: 戻す先なし（Issue 1 件で閉じた欠落で、切り方の問題ではない）
+- 焼き戻す学び: なし（網羅のテストをほかのプラグインに広げたこと自体が #1944 の型への歯止め）
 
 ## 関門の進捗（再開点）
 
 - 周の在り処: ブランチ `issue/1953-autopilot-build-mock`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1953`・起点 `origin/main`（`refs/remotes/origin/HEAD`）・base `772d222ea57df1f1ec52d217172dc4788738cdbf`
 - 割り目（手順 4 の完了時）: 割らない（cruise の周）
 - 交絡を潰した手順: 実験なし
+- 1 パス目の指摘対応の起点（先に当てた Verifier 1 に渡した時点の HEAD）: 94fab677a00e0c6d45491d3c40e54e749b55e82d
+- Verifier 1: 報告 /private/tmp/claude-503/s/315615340157/scratchpad/gate-1953-verifier-1-20261214T045502Z.md・反証 0 件
+- /code-review 1: 報告 /private/tmp/claude-503/s/315615340157/scratchpad/gate-1953-code-review-1-20261214T045523Z.md・指摘 4 件（直す 0 件）
+- 2 パス目: 該当なし（1 パス目の指摘対応の差分 0 行——`git diff 94fab677 -- ':(top)' ':(top,exclude)docs/plans/issue-1953.md'` が空・`git status --porcelain` に計画ファイル以外が出ない）
+- 狭いパス: 該当なし
+- 割り目（2 パス目の前）: 2 パス目が無いので置かない
+- 歯止め: `check-all.py`（run-serial 越し）は `test-autopilot-check.py` を含めて緑。落ちたのは 2 本——`check-plan-counts.py`（件数の行が無かった。計画に足して緑）と
+  `test-check-formal-rerun-jobs.py`（「信号 SIGINT: 20 秒で終わらない」。この周は触らないファイルで、run-serial 越しに単独で回し直すと緑——**不安定なテスト**として PR コメントに残す）
+- 順番待ち: 最初の `test-autopilot-check.py` の 1 回（赤 1 件を見つけた回）は run-serial を通さずに走らせた。直した後の `check-all.py` は run-serial 越し
 
 ## 関門の記録
 
 ```dev-loop-gates
 周の base: 772d222ea57df1f1ec52d217172dc4788738cdbf
+関門: Verifier 1 94fab677 反証=0
+関門: /code-review 1 94fab677 指摘=4
+関門: 2 パス目 該当なし 94fab677
+関門: 狭いパス 該当なし
+受入基準: 1 満たす
+受入基準: 2 満たす
+受入基準: 3 満たす
+受入基準: 4 満たす
+受入基準: 5 満たす
+受入基準: 6 満たす
+受入基準: 7 満たす
+受入基準: 8 満たす
+マージの反映: ドキュメントとプラグインの配布
 ```
