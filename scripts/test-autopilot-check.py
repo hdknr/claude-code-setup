@@ -118,7 +118,7 @@ MUTATIONS = {
                                          "    items += check_permissions(stack, commands)\n")],
     "止まりうる操作に点検していない照合先の git -C を出さない": [
         ('            "spec-review の手順 3 の 1 の照合先（正本の CLAUDE.md の自由な書き方の行）に打つ `git -C <照合先> rev-parse --show-toplevel`・"\n'
-         '            "`git -C <照合先> log -1 --format=%cd --date=short -- <パス>` は点検していない（連携の照合先の行のものだけを点検した）。"\n', "")],
+         '            "`git -C <照合先> log -1 --format=%cd --date=short -- <パス>` は点検していない"\n', '            ""\n')],
     "検査器の呼び方を一覧に入れない": [("    return [found[key][0] for key in CHECKER_KEYS if len(found[key]) == 1 and found[key][0]]", "    return []")],
     "判定できないを要対処より先に返す": [("    if any(item[0] == ACTION for item in items):\n        return EXIT_ACTION\n"
                                 "    if any(item[0] == UNKNOWN for item in items):\n        return EXIT_UNKNOWN\n",
@@ -398,11 +398,16 @@ def scenario(mod, lg, base: Path, tag: str) -> dict:
     home_ref = Path(os.path.expanduser("~")) / f"refs-1947-{tag}"  # `~` で書く照合先（HOME はテンポラリ——isolate_env）
     home_ref.mkdir(parents=True, exist_ok=True)
     rel = os.path.relpath(refs / "ref dir" / "sub" / "api.md", root)
+    # 短い後ろの部分も在る試料（最も長いものを取る——/code-review 2-5）: 「A <rel>」の「<rel> の一部」ではなく、空白で区切った後ろ「dir/sub/api.md」が正本の根の下に在る
+    (root / "dir" / "sub").mkdir(parents=True, exist_ok=True)
+    (root / "dir" / "sub" / "api.md").write_text("x\n", encoding="utf-8")
+    (refs / "全角\u3000空白").mkdir()
     claude_md.write_text("業務フローの形式検査: しない\n"
                          f"連携の照合先: 決済 A {rel}\n"
                          f"連携の照合先: 在庫 {refs / 'clone'}\n"
                          f"連携の照合先: 在庫の手順書 {refs / 'clone'}\n"
                          f"連携の照合先: 倉庫 {refs / '参照' / 'clone'}\n"
+                         f"連携の照合先: 全角 {refs / '全角　空白'}\n"
                          f"連携の照合先: 家 ~/refs-1947-{tag}\n"
                          "連携の照合先: 無い /nonexistent-1947/x\n"
                          f"```\n連携の照合先: フェンス {refs}\n```\n", encoding="utf-8")
@@ -420,14 +425,15 @@ def scenario(mod, lg, base: Path, tag: str) -> dict:
     o["連携: settings の allow"] = [r.replace(str(refs), "<refs>").replace(str(home_ref), "<home_ref>") for r in link_allow]
     o["連携: settings を当てる"] = settings_check()
     # spec-review が tree.md の形のまま打つ素の文字列（実装の引用の関数で組まない）。空白を含むパスだけは単引用符で囲んだ形を打つ前提（docstring の「守らない」）
-    typed = {"素": str(refs / "clone"), "日本語": str(refs / "参照" / "clone"), "~": str(home_ref), "空白（単引用符）": f"'{refs / 'ref dir' / 'sub'}'"}
+    typed = {"素": str(refs / "clone"), "日本語": str(refs / "参照" / "clone"), "全角の空白": str(refs / "全角　空白"), "~": str(home_ref),
+             "空白（単引用符）": f"'{refs / 'ref dir' / 'sub'}'"}
     o["連携: spec-review の打つ形に当たる"] = {k: [any(mod.rule_matches(r, f"git -C {d} {tail}") for r in link_allow)
                                                for tail in ("rev-parse --show-toplevel", f"log -1 --format=%cd --date=short -- {d}")]
                                            for k, d in typed.items()}
     clone = str(refs / "clone")
     o["連携: --output の形に当たる"] = [r for r in link_allow for tail in (f"log --output={OUTPUT_TARGET}", f"log -1 --format=%cd --date=short --output={OUTPUT_TARGET}")
                                   if mod.rule_matches(r, f"git -C {clone} {tail}")]
-    settings.write_text(json.dumps({"permissions": {"allow": ALLOW_ALL + [f"Bash(git -C {refs}/cl:*)"], "deny": deny_refused}}), encoding="utf-8")
+    settings.write_text(json.dumps({"permissions": {"allow": ALLOW_ALL + [f"Bash(git -C {refs}/cl:*)", f"Bash(git -C {refs}/:*)"], "deny": deny_refused}}), encoding="utf-8")
     rc, out, _ = call(["check", "3", "--flag-settings", str(flag), "--managed-settings", str(managed)])
     o["連携: ディレクトリで終わらない規則には案を出さない"] = [("当たらない形" in l, "と書けば当たる" in l) for l in out.splitlines()
                                                  if "許可: `git -C" in l or ("git -C" in l and "→" in l)]
@@ -452,6 +458,7 @@ def scenario(mod, lg, base: Path, tag: str) -> dict:
                                  for i, l in enumerate(lines) if l.startswith("[") and ("許可: `git push`" in l or "許可: `gh pr merge`" in l)])
     settings.write_text("{}", encoding="utf-8")
     rc, out, _ = call(["check", "3", "--flag-settings", str(flag), "--managed-settings", str(managed)])
+    o["止まりうる操作が照合先の行の無いことを言う"] = any(l.startswith("[人が見る] 止まりうる操作:") and "（連携の照合先の行も無い）" in l for l in out.splitlines())
     o["止まりうる操作が照合先の git -C を言う"] = any(l.startswith("[人が見る] 止まりうる操作:") and "手順 3 の 1 の照合先" in l for l in out.splitlines())
 
     before = snapshot(ledger)
@@ -658,19 +665,19 @@ def main() -> int:
               and ("良い", "許可: `java -jar alloy.jar exec`") in items)
         print("\n連携の照合先の git -C と、当たらない形の前方一致の allow（#1947）")
         q = shlex.quote("<refs>/ref dir/sub")
-        expected_link = [f"git -C {d} {op}" for d in (q, "<refs>/clone", "<refs>/参照/clone", "<home_ref>") for op in mod.LINK_GIT_OPS]
+        expected_link = [f"git -C {d} {op}" for d in (q, "<refs>/clone", "<refs>/参照/clone", "<refs>/全角\u3000空白", "<home_ref>") for op in mod.LINK_GIT_OPS]
         check("連携: ops に照合先ごとの git -C の 2 つ（空白を含む名前とパス・ファイルは親・相対パス・同じディレクトリは 1 度・日本語のディレクトリは囲まない・~ は展開する・在らないパスとフェンスの中は足さない）",
               o["連携: ops"] == expected_link)
         check("連携: 相対の --project でも絶対パスと同じディレクトリを出す（/code-review 1-7）", o["連携: 相対の project"])
         rc, items = o["連携: check（git -C を allow しない）"]
         check("連携: git -C を allow しなければ check は 1 で 8 つとも要対処（#1947 の受入基準。陽性対照）",
-              rc == 1 and [st for st, lab in items if lab.startswith("許可: `git -C")] == ["要対処"] * 8)
-        check("連携: settings の allow に 8 つが入り、作った settings を当てると 0（許可と拒む操作が全部良い）",
+              rc == 1 and [st for st, lab in items if lab.startswith("許可: `git -C")] == ["要対処"] * 10)
+        check("連携: settings の allow に 10 個が入り、作った settings を当てると 0（許可と拒む操作が全部良い）",
               o["連携: settings の allow"] == [f"Bash({c}:*)" for c in expected_link]
               and o["連携: settings を当てる"][0] == 0 and all(st == "良い" for st, _ in o["連携: settings を当てる"][1]))
         check("連携: spec-review の打つ形（references/tree.md の 2・3）に作った allow が当たる", all(v == [True, True] for v in o["連携: spec-review の打つ形に当たる"].values())
-              and len(o["連携: spec-review の打つ形に当たる"]) == 4)
-        check("連携: ディレクトリで終わらない規則（Bash(git -C <refs>/cl:*)）には当たらない形とも案とも書かない（/code-review 1-3）",
+              and len(o["連携: spec-review の打つ形に当たる"]) == 5)
+        check("連携: git -C の行には、ディレクトリで終わらない規則（Bash(git -C <refs>/cl:*)）にも終わる規則（Bash(git -C <refs>/:*)）にも当たらない形とも案とも書かない（/code-review 1-3・2-1）",
               o["連携: ディレクトリで終わらない規則には案を出さない"] != [] and not any(a or b for a, b in o["連携: ディレクトリで終わらない規則には案を出さない"]))
         check("前方一致: spec-loop の外のディレクトリには当たらない形と案を書くが、拒むべき操作の deny は勧めない（/code-review 1-4）",
               o["前方一致: spec-loop の外のディレクトリ"] == [(True, True, False)])
@@ -689,6 +696,7 @@ def main() -> int:
         check("前方一致の陽性対照: 案の形（空白を置かない Bash(python3 <scripts>/*)）ならスクリプトの行は全部良い（scaffold は deny が勝つ。終了コード 1 は外した gh pr merge の分）",
               rc == 1 and rows and all(r[0] == "良い" and not r[1] for r in rows))  # 1 は外した gh pr merge の分
         check("止まりうる操作が、点検していない照合先（手順 3 の 1）の git -C を言う", o["止まりうる操作が照合先の git -C を言う"])
+        check("止まりうる操作が、連携の照合先の行が無いときに「点検した」と言わない（/code-review 2-6）", o["止まりうる操作が照合先の行の無いことを言う"])
         check("settings: 台帳もファイルも書かない（標準出力だけ）", o["settings: 書かない"])
         # #1945 との取り合わせ（Issue #1944 のコメント）: 正本のフォルダの置き場所を settings に書かない
         canon = re.compile(r"(?<![\w.-])(spec-review|scaffold|hooks|reviews|mock-review|design-review)/")
