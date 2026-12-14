@@ -109,7 +109,21 @@
 
 ## 関門の採否
 
-（関門に当てたら書く）
+### 1 パス目（Verifier: 反証 4 件／/code-review: 指摘 9 件。どちらも 5003d809 に当てた）
+
+| 出所 | 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
+| --- | --- | --- | --- | --- |
+| /code-review 1-1 | `Popen(process_group=0)` は Python 3.11 から。README の前提は 3.10 以上で、3.10 では TypeError（`except OSError` に当たらない）——ループが起きず、記録は終わりの無いまま残って `--tick` が毎回同じ失敗を繰り返す | 示せる（関門が python3.10 で走らせ、`<版>` は TypeError の 1・`--tick` は記録が exit null） | 2・10（前の exec は 3.10 で起きた——この周の後退） | 直す（`preexec_fn=os.setpgrp` にし、起こせない失敗を広く受けて記録に 4 を書く） |
+| /code-review 1-2・Verifier 1 反証 2 | cron の行は張ったときの `CLAUDE_CONFIG_DIR` を渡さない（plist は渡す）。既定でない設定のディレクトリの利用者では `--tick` が毎回止まる | 示せる（cron の行に `PATH=` しか無い。置いた起動口は `${CLAUDE_CONFIG_DIR:-$HOME/.claude}` を探す） | 無し（docstring は Linux の行を `PATH=` だけと書き、受入基準 6 の文面どおり） | 残課題 |
+| /code-review 1-3 | テストの環境の `PATH` が利用者のまま——利用者が案内どおり `~/.local/bin` に起動口を置くと、`shutil.which` が本物を拾ってテストが赤くなる | 示せる（この機械の `PATH` に `~/.local/bin` が在る。置けば「置いた起動口が無い」の試料が 3 でなくなる） | 11（テストが利用者の環境で赤） | 直す（テストの `PATH` から `spec-loop-autopilot` を持つディレクトリを外す） |
+| /code-review 1-4 | SKILL.md の「外したことと張り直し方は台帳の `timer` と `--timer-status` が言う」が実装と合わない——外したときの記録に張り直し方が無く、`--resume` も言わない | 示せる（`remove_timer` の記録の文字列・`--resume` の出力） | 12 | 直す（外した記録に張り直すコマンドを入れ、`--resume` で台帳の `timer` が「外した」なら張り直し方を出す。文面を合わせる） |
+| /code-review 1-5 | 張り直しの `bootout` の直後の `bootstrap` が非同期で失敗しうる | 示せない（本物の launchctl で確かめていない） | 無し | 残課題 |
+| /code-review 1-6・Verifier 1 反証 3 | cron の `*/N` は 60 を割り切らない N で間隔が縮む・行の中の素の `%` を逃がさない | 示せない（本物の cron を走らせていない） | 無し | 残課題 |
+| /code-review 1-7 | `--timer-install` の `set timer=…` が動いているループの書き込みと重なると、ほかの欄を巻き戻しうる | 示せない（競合） | 無し | 残課題 |
+| /code-review 1-8 | `remove_timer` が `plist.unlink()` の OSError を受けず、`launchctl bootout` の失敗を捨てて「外した」と言う | 示せる（偽の launchctl の bootout を失敗させると「外した」と台帳に書く） | 7（外していないのに外したと書く） | 直す（`--tick` が自分のジョブを外すときのほかは先に bootout して終了コードを見る。失敗なら外したと書かずに 4。unlink の失敗も 4） |
+| /code-review 1-9 | Popen と中継の間に届いたシグナルでループが取り残される。docstring の「1 度だけ渡す」が実装（受けるたびに渡す）と合わない | 競合は示せない。文面は示せる | 12（文面） | 文面は直す（「受けるたびに子に渡す」）。競合は残課題 |
+| Verifier 1 反証 1 | 利用者が意図して Ctrl-C で止めたループも、保険が次の発火で起こし直す——文面の限界に無い | 示せる（関門が SIGINT を送り、記録に 130 が残った） | 12 | 直す（SKILL.md・公開ページ・docstring の「守らない」に「止めるなら先に `--timer-remove`」） |
+| Verifier 1 反証 4 | 「守る」の行と変異が数で 1 対 1 でも、行の前半（空の記録・running のときだけ張る）に専用の変異が無い | 示せない（当てていない） | 無し | 残課題 |
 
 ## 未解決の判断
 
@@ -122,6 +136,12 @@
 ## 関門の進捗（再開点）
 
 - 周の在り処: ブランチ `issue/1948-autopilot-resume-timer`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1948`・起点 `origin/main`（`refs/remotes/origin/HEAD`）・base `31ba766b6542abd72930e1b70d0f20900ca832d6`
+- 割り目（手順 4 の完了時）: 割らない（cruise の周）
+- 1 パス目の指摘対応の起点（先に当てた関門に渡した時点の HEAD）: 5003d8093fc91676edd0ec8122d96ae0e23b3094
+- Verifier 1（dev-loop:dev-loop-verifier・sonnet）: 報告 /private/tmp/claude-503/s/195511273293/scratchpad/gate-1948-verifier-1-20261214T153717Z.md
+- /code-review 1（high）: 報告 /private/tmp/claude-503/s/195511273293/scratchpad/gate-1948-code-review-1-20261214T153717Z.md
+- check-all.py の 1 回目（run-serial 越し・5003d809）: 出力 /private/tmp/claude-503/s/195511273293/scratchpad/checkall-1948-1.txt
+- 交絡を潰した手順: 実験なし（本物の launchd・cron・claude を起こさない。判定は偽の launchctl・crontab・ループの試料で、各試料に陽性対照——ロックを放せば起こせる・--restart-on-cost で 11 が進む・ほかの版の印の行が残る——を並べる）
 
 ## 関門の記録
 

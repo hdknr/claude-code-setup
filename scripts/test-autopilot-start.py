@@ -84,6 +84,8 @@ open(os.environ["FAKE_LOG"], "a").write(json.dumps({"who": "launchctl", "argv": 
 code = 0
 if a[0] == "bootstrap":
     loaded.add(os.path.basename(a[2])[:-len(".plist")])
+elif a[0] == "bootout" and os.path.exists(os.environ["FAKE_LAUNCHD"] + "-fail"):
+    code = 5
 elif a[0] == "bootout":
     label = a[1].split("/", 2)[2]
     code = 0 if label in loaded else 3
@@ -149,6 +151,7 @@ MUTATIONS = {
     "台帳の timer に書かない": [('    code, out, err = run([sys.executable, str(LEDGER), "set", version, f"timer={text}"], project)\n',
                            '    code, out, err = 0, "", ""\n')],
     "ほかの版の crontab の行も外す": [('    return line.rstrip().endswith(f"# {label}")\n', '    return f"# {TIMER_LABEL}." in line\n')],
+    "bootout の失敗を見ずに外したと書く": [("            if code != 0:\n                raise Stop(EXIT_UNKNOWN, f\"launchctl bootout が", "            if False:\n                raise Stop(EXIT_UNKNOWN, f\"launchctl bootout が")],
     "--timer-status がロックのファイルを作る": [("    if not lock_path(project, version).exists():\n        return False\n", "")],
     "置いた起動口が版を含む": [('        target.write_text(LAUNCHER_BODY.format(mark=LAUNCHER_MARK, name=LAUNCHER_NAME, key=INSTALLED_KEY), encoding="utf-8")\n',
                           '        target.write_text(LAUNCHER_BODY.format(mark=LAUNCHER_MARK, name=LAUNCHER_NAME, key=INSTALLED_KEY)'
@@ -173,7 +176,9 @@ def env_for(base: Path) -> dict:
                GIT_CONFIG_NOSYSTEM="1", FAKE_LOG=str(base / "log.jsonl"), FAKE_TOKEN_CODE=str(base / "token-code"),
                FAKE_LOOP_CODE=str(base / "loop-code"), FAKE_LOOP_SLEEP=str(base / "loop-sleep"), FAKE_LOOP_KILL_PARENT=str(base / "loop-kill-parent"), FAKE_TEST_SID=str(os.getsid(0)),
                FAKE_LAUNCHD=str(base / "launchd"), FAKE_CRONTAB=str(base / "crontab"),
-               PATH=os.environ.get("PATH", "/usr/bin:/bin"))
+               # 利用者が置いた本物の起動口（~/.local/bin など）を shutil.which で拾わない（#1948 の /code-review 1-3）
+               PATH=os.pathsep.join(d for d in os.environ.get("PATH", "/usr/bin:/bin").split(os.pathsep)
+                                    if d and not os.path.exists(os.path.join(d, "spec-loop-autopilot"))))
     return env
 
 
@@ -486,7 +491,9 @@ def timer_scenario(w, o):
     o["保険: stopped の --tick で外す"] = start(w, "2", "--tick")[0], len(ours()), [e["argv"][0] for e in log(w) if e["who"] == "launchctl"], \
         timer_field(), other.read_bytes()
     o["保険: stopped では張らない"] = start(w, "2", "--timer-install")[0], len(ours()), log(w)
-    ledger(w, "set", "2", "status=running", "reason=", "next=")
+    rc, out, err = start(w, "2", "--resume")
+    o["保険: --resume は張り直し方を出す"] = rc, "再開の保険は外れている" in err and "--timer-install" in err, len(ours())
+    log(w)
     start(w, "2", "--timer-install")
     log(w)
     ledger(w, "set", "2", "phase=done", "status=done")
@@ -495,6 +502,11 @@ def timer_scenario(w, o):
     ledger(w, "set", "2", "phase=spec-review", "status=running")
     start(w, "2", "--timer-install")
     log(w)
+    fail = Path(w["env"]["FAKE_LAUNCHD"] + "-fail")
+    fail.write_text("", encoding="utf-8")
+    o["保険: 外せない"] = start_raw(w, "2", "--timer-remove")[0], len(ours()), timer_field(), \
+        [e["argv"][0] for e in log(w) if e["who"] == "launchctl"]
+    fail.unlink()
     o["保険: 外す"] = start_raw(w, "2", "--timer-remove")[0], len(ours()), other.read_bytes(), timer_field(), \
         [e["argv"][0] for e in log(w) if e["who"] == "launchctl"]
     o["保険: 外す（張っていない）"] = start_raw(w, "2", "--timer-remove")[0], start_raw(w, "2", "--timer-status")[0]
@@ -558,11 +570,15 @@ def check_timer(o):
     check("保険: --timer-status は 0 で、台帳・plans・plist を変えず（ロックのファイルも作らず）、次の --tick が起こすと言う",
           o["保険: 状態"] == (0, True, True, ["print"]))
     check("保険: stopped の --tick で外し（plist を消して bootout）、台帳の timer に外したと書き、ほかの plist は残る",
-          o["保険: stopped の --tick で外す"] == (0, 0, ["print", "bootout"], ("外した", False, False), b"other"))
+          o["保険: stopped の --tick で外す"] == (0, 0, ["print", "bootout"], ("外した", False, True), b"other"))
+    check("保険: --resume で戻すと、外れた保険の張り直し方を出し、自分では張らない",
+          o["保険: --resume は張り直し方を出す"] == (0, True, 0))
     check("保険: stopped の台帳には張らない（3）", o["保険: stopped では張らない"] == (3, 0, []))
-    check("保険: done の --tick でも外す", o["保険: done の --tick で外す"] == (0, 0, ("外した", False, False)))
+    check("保険: done の --tick でも外す", o["保険: done の --tick で外す"] == (0, 0, ("外した", False, True)))
+    check("保険: bootout が失敗したら 4 で、plist を残し、台帳に外したと書かない",
+          o["保険: 外せない"] == (4, 1, ("張った", True, False), ["print", "bootout"]))
     check("保険: --timer-remove はこの版の plist だけを外し、台帳の timer に書く",
-          o["保険: 外す"] == (0, 0, b"other", ("外した", False, False), ["print", "bootout"]))
+          o["保険: 外す"] == (0, 0, b"other", ("外した", False, True), ["print", "bootout"]))
     check("保険: 張っていなければ --timer-remove は 0・--timer-status は 3", o["保険: 外す（張っていない）"] == (0, 3))
     check("保険（cron）: ほかの行を残して印つきの 1 行を足し、--tick を打つ・台帳に書く",
           o["保険: 張る（cron）"] == (0, True, 1, True, ("張った", True, False)))
@@ -570,7 +586,7 @@ def check_timer(o):
     check("保険（cron）: --timer-status は張っていれば 0", o["保険: 状態（cron）"] == 0)
     check("保険（cron）: --timer-remove はこの版の行だけを消し（ほかの版の印の行は残る）、台帳に書く",
           o["保険: 外す（cron）"] == (0, ["0 * * * * echo mine", "*/30 * * * * x # io.github.hdknr.spec-loop-autopilot.0123456789ab.v3"],
-                                     3, ("外した", False, False)))
+                                     3, ("外した", False, True)))
     check("保険: macOS・Linux でなければ 4", o["保険: 張れない OS"] == 4)
 
 

@@ -43,7 +43,8 @@ r"""spec-loop の autopilot の外側のループ（`autopilot-loop.py`。#850�
 取ったロックはループが終わるまで持つ——起動口と、子のループ（ファイル記述子を渡す）の両方が持つので、起動口だけが殺されてもループが生きていれば取れない。
 **7 で子を起こす直前に、終わりの記録 `.claude/plans/spec-autopilot-v<版>-run.json` を `{"pid": <起動口>, "started": <UTC>, "exit": null, "ended": ""}` で書き、
 ループが終わったら `exit` に終了コード（シグナルで殺されたら負）と `ended` を書く**——終わりの無い記録は「落ちた（起動口ごと殺された・Mac の再起動）」である。
-子はプロセスグループを分けて起こし、起動口が受けた SIGINT・SIGTERM・SIGHUP を子に 1 度だけ渡す（起動時に無視させられていたものは除く）。
+子はプロセスグループを分けて起こし（`preexec_fn=os.setpgrp`——Python 3.10 でも動く形）、起動口が受けた SIGINT・SIGTERM・SIGHUP を受けるたびに子に渡す（起動時に無視させられていたものは除く）。
+子を起こせなければ（例外の種類に依らず）記録の終わりに 4 を書いて 4 で止まる——終わりの無い記録を残さない（`--tick` が落ちたと読んで同じ失敗を繰り返さない）。
 
 ## 再開の保険（#1948）
 
@@ -52,7 +53,7 @@ r"""spec-loop の autopilot の外側のループ（`autopilot-loop.py`。#850�
 
 ### `<版> --tick`（OS のジョブが打つ）
 
-1. 台帳が `done`・`stopped` なら、**保険を外し**（下の `--timer-remove` と同じ。台帳の `timer` に外したことを書く）、起こさずに 0。`stopped` から `--resume` した後は張り直す。台帳が無い・読めなければ 3・4（外さない）。
+1. 台帳が `done`・`stopped` なら、**保険を外し**（下の `--timer-remove` と同じ。台帳の `timer` に外したことを書く）、起こさずに 0。外した記録には張り直し方を書く。`--resume` で戻しても張り直さない——台帳の `timer` が「外した」なら、`--resume` は張り直し方を出す。台帳が無い・読めなければ 3・4（外さない）。
 2. ロックが取れなければ（ループが動いている）、何もせずに 0。
 3. **前のループの終わり（`-run.json`）を見て、ループが自分で止まっていないときだけ先へ進む**——記録が無い・終わりが無い（落ちた）・130（中断）・負（シグナルで殺された）なら進む。
    **11（費用の上限）は `--restart-on-cost` があるときだけ進む**（起こし直すと費用の合計は 0 から数える——上限はループ 1 本ごとになる）。
@@ -76,7 +77,8 @@ cwd は正本のメインの作業ツリー、出力は台帳の隣の `spec-aut
 
 ### `<版> --timer-remove`・`<版> --timer-status`
 
-`--timer-remove` はこのリポジトリと版の名前のものだけを外し（plist を消して `launchctl bootout`・crontab の印の行を消す。ほかの行と plist は残す）、外したら台帳の `timer` に書く。張っていなければそう言って 0。
+`--timer-remove` はこのリポジトリと版の名前のものだけを外し（`launchctl bootout` して plist を消す・crontab の印の行を消す。ほかの行と plist は残す）、外したら台帳の `timer` に書く。張っていなければそう言って 0。
+**`bootout` が失敗した・plist を消せないなら、外したと書かずに 4**（`--tick` が自分のジョブを外すときだけは、plist を消して台帳に書いてから `bootout` し、その結果を見ない——自分が止められても外れている）。
 `--timer-status` は張ったか（plist と `launchctl print`・crontab の行）・台帳の `timer`・ループが動いているか（ロック）・前のループの終わり・次の `--tick` がすることを出す。**何も書かない**。張っていれば 0、無ければ 3。
 
 `--managed-settings <path>` は 4 の点検に渡す（既定は `autopilot-check.py` の既定の場所。テストが実機の managed の層を読まないための口でもある）。
@@ -141,8 +143,9 @@ cwd は正本のメインの作業ツリー、出力は台帳の隣の `spec-aut
 - **`--tick` は起こすループを端末から切り離し（新しいセッション）、終わりを待たずに返る。**
 - **`--timer-install` は台帳が `running` で、置いた起動口があるときだけ張る**（3）——ジョブは版を含まない起動口を打つ。
 - **`--timer-install` の張り直しは置き換えで、同じリポジトリと版のジョブを 2 つにしない。**
-- **`--timer-install`・`--timer-remove` は台帳の `timer` に張った・外したことを書く**——張ったときは種類と名前・間隔・外し方も。
+- **`--timer-install`・`--timer-remove` は台帳の `timer` に張った・外したことを書く**——張ったときは種類と名前・間隔・外し方も、外したときは張り直し方も。
 - **`--timer-remove` はこのリポジトリと版のジョブだけを外す**——ほかの crontab の行・ほかの plist を残す。
+- **`--timer-remove` は外せなかったら（`launchctl bootout` の失敗・plist を消せない）、外したと書かずに 4**——外れていないジョブを外したと言わない。
 - **`--timer-status` は何も書かない。**
 
 守らない:
@@ -159,6 +162,8 @@ cwd は正本のメインの作業ツリー、出力は台帳の隣の `spec-aut
   テストは偽の `launchctl`・`crontab` で、渡す引数と置くファイルだけを見る。**OS のジョブの環境で長期トークンの起動口がキーチェーンを読めること**も確かめていない。
 - **起動口を通さずに起こしたループ**（`autopilot-loop.py` を直に起こす）——ロックも終わりの記録も持たないので、`--tick` はそれを動いていると見ずに 2 本目を起こしうる。
 - **起動口だけが殺され、ループが生き残って終わったときの終わり**——記録の終わりは空のまま残るので、次の `--tick` は台帳が `running` なら落ちたと読んで起こし直す（ループが自分で止まっていても）。
+- **利用者が意図して止めたループと、落ちたループの区別**——どちらも終わりが 130（中断）なので、保険を張ったまま Ctrl-C で止めると次の発火で起こし直す。止めるなら先に `--timer-remove`。
+- **子を起こしてからシグナルの中継を置くまでのあいだに届いたシグナル**——起動口だけが終わり、ループは別のプロセスグループで残りうる（記録の終わりは空のまま）。
 - **起こし直したループの費用の合計**——ループ 1 本ごとに 0 から数える。`--max-total-usd` は保険で起こし直すたびに新しい上限になる。
 - **保険を張った後に線・設定・プラグインが変わること**——`--tick` は起こすたびに「1 回の起動」の 2〜5 を当て直すが、張ったときの引数（ループの引数・`--account`）は張り直すまで変わらない。
 - **台帳の `timer` への同時の書き込み**——台帳と同じく後勝ち（`autopilot-ledger.py` の docstring）。記録は利用者の操作の跡で、ジョブの実物ではない——在るかは `--timer-status` で見る。
@@ -415,13 +420,13 @@ def start(version, account, flags, loop_args, extra, cwd, managed=None):
     stopped = False
     if code == 5:
         if tick:
-            remove_timer(project, version, "台帳が done")
+            remove_timer(project, version, "台帳が done", own_job=True)
         say(f"台帳は done——何もしない（{out.strip()}）")
         return EXIT_OK
     if code == 3:
         say(out.strip())
         if tick:
-            remove_timer(project, version, "台帳が stopped")
+            remove_timer(project, version, "台帳が stopped", own_job=True)
             say("台帳は stopped——起こさない（--tick）。--resume で戻した後は保険を張り直す")
             return EXIT_OK
         if "--resume" not in flags:
@@ -504,10 +509,21 @@ def start(version, account, flags, loop_args, extra, cwd, managed=None):
         if code != 0:
             raise Stop(EXIT_UNKNOWN, f"台帳を running に戻せない（{code}）: {(err or out).strip()}")
         say("台帳を running に戻した（--resume）")
+        resume_timer_hint(project, version)
     say(f"外側のループを起こす: {shlex.join(command)}")
     if tick:
         return detach(command, project, version, lock)
     return run_loop(command, project, version, lock)
+
+
+def resume_timer_hint(project, version):
+    """--resume で戻したとき、台帳の timer が「外した」なら張り直し方を出す（保険は自分では張り直さない）。"""
+    try:
+        record = json.loads((project / ".claude" / "plans" / f"spec-autopilot-v{version}.json").read_text(encoding="utf-8")).get("timer", "")
+    except (OSError, ValueError, AttributeError):
+        return
+    if isinstance(record, str) and record.startswith("外した"):
+        say(f"再開の保険は外れている（{record}）——張り直すなら別の端末で `{LAUNCHER_NAME} {version} --timer-install …`", err=True)
 
 
 def now():
@@ -594,8 +610,8 @@ def run_loop(command, project, version, lock):
     started = now()
     write_record(project, version, {"pid": os.getpid(), "started": started, "exit": None, "ended": ""})
     try:
-        child = subprocess.Popen(command, cwd=project, pass_fds=(lock,), process_group=0)
-    except OSError as exc:
+        child = subprocess.Popen(command, cwd=project, pass_fds=(lock,), preexec_fn=os.setpgrp)
+    except (OSError, ValueError, TypeError, subprocess.SubprocessError) as exc:
         write_record(project, version, {"pid": os.getpid(), "started": started, "exit": EXIT_UNKNOWN, "ended": now()})
         raise Stop(EXIT_UNKNOWN, f"外側のループを起こせない: {exc}") from exc
 
@@ -707,21 +723,34 @@ def set_timer_record(project, version, text):
     return code == 0
 
 
-def remove_timer(project, version, reason):
+def removed_text(version, reason):
+    """外したときの台帳の timer の文字列——張り直し方を含める。"""
+    return f"外した {now()}（{reason}）・張り直すなら: {LAUNCHER_NAME} {version} --timer-install …（正本の中で。張るときの引数を渡し直す）"
+
+
+def remove_timer(project, version, reason, own_job=False):
     """このリポジトリと版の保険を外す（無ければ何もしない）。外したら台帳の timer に書き、外したかを返す。
-    launchd では自分のジョブを外すことがあるので、plist を消して台帳に書いてから bootout する（bootout で止められても外れている）。"""
+    `--tick` が自分のジョブを外すとき（own_job）は、plist を消して台帳に書いてから bootout する（bootout で止められても外れている）。
+    そのほかは先に bootout して終了コードを見る——失敗なら外したと書かずに Stop(4)。plist を消せなくても 4。"""
     label = timer_label(project, version)
     kind = timer_kind()
     if kind == "launchd":
         plist = plist_path(label)
         existed = plist.exists()
-        if existed:
-            plist.unlink()
         loaded = launchd_loaded(project, label)
+        if loaded and not own_job:
+            code, out, err = run(["launchctl", "bootout", f"{launchd_domain()}/{label}"], project)
+            if code != 0:
+                raise Stop(EXIT_UNKNOWN, f"launchctl bootout が {code}: {(err or out).strip()}——保険は外れていない（台帳にも書かない）")
+        if existed:
+            try:
+                plist.unlink()
+            except OSError as exc:
+                raise Stop(EXIT_UNKNOWN, f"plist を消せない: {plist}: {exc}") from exc
         if existed or loaded:
-            set_timer_record(project, version, f"外した {now()}（{reason}）")
+            set_timer_record(project, version, removed_text(version, reason))
             say(f"再開の保険を外した: launchd {label}（{reason}）")
-        if loaded:
+        if loaded and own_job:
             run(["launchctl", "bootout", f"{launchd_domain()}/{label}"], project)
         return existed or loaded
     lines = read_crontab(project)
@@ -729,7 +758,7 @@ def remove_timer(project, version, reason):
     if kept == lines:
         return False
     write_crontab(project, kept)
-    set_timer_record(project, version, f"外した {now()}（{reason}）")
+    set_timer_record(project, version, removed_text(version, reason))
     say(f"再開の保険を外した: cron {label}（{reason}）")
     return True
 
