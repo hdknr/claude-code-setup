@@ -53,6 +53,10 @@ spec-loop 全体の流れは [spec-loop の流れと Red テスト](spec-loop.md
   **線に無い判断に当たった起動は、訊かずに台帳を `stopped` にして止まります。**
   **項目と値の一覧は `autopilot-check.py` の docstring の「線」を、値ごとに各起動がすることは入口のスキル本文の「2. 起動時の確認」を、止まる場面は「3. 1 単位を進める」を正とします。**
   確かめた線は、出所（利用者の確認と日時）と一緒に台帳に残ります。
+- **`commit` の線を訊く前に、`マージまで` のマージが外側のループで通る見込みを読みます**（`autopilot-check.py merge`。[#1946](https://github.com/hdknr/claude-code-setup/issues/1946)）。
+  `gh pr merge` が通るかは、どの層の設定で回るかで変わります（自動モードの層では allow があっても拒まれ、外側のループの settings の `acceptEdits` では通りました）。
+  通らない見込みなら、`マージまで` の選択肢に注記し、推奨を `PR で止まる` にします。外側のループに渡す settings の `gh pr merge` は線から決まります（`マージまで` なら許し、それ以外なら拒む）。
+  見込みの条件と見ないもの（分類器・起動の `--permission-mode`）は `autopilot-check.py` の docstring の「線を書く前のマージの見込み」を正とします。
 - **線を書いたら、周で使う操作の許可を点検します**（`autopilot-check.py check <版>`。[#790](https://github.com/hdknr/claude-code-setup/issues/790) では、マージが自動モードの権限で拒まれて止まり、起動前にそれを知る手段がありませんでした）。
   点検する操作は線で決まります（spec-loop のスクリプト・git と PR の操作のどれを点検するかは、線の値で変わります。一覧は `autopilot-check.py` の docstring の「点検する操作」）。
   **止まりうる操作**（自動モードの分類器・worktree 隔離のガードは settings に現れません）は、操作ごとに「許可を足す／`commit` の線を下げる／このまま回して、拒まれたらその段で止まる」から選びます。

@@ -4,6 +4,7 @@ r"""spec-loop の autopilot（#789）の入口（#849）が使う判定——台
     python3 <spec-loop の根>/scripts/autopilot-check.py lines <版>
     python3 <…>/autopilot-check.py ops   <版>
     python3 <…>/autopilot-check.py settings <版> [--project <dir>]
+    python3 <…>/autopilot-check.py merge [--project <dir>] [--flag-settings <file>] [--managed-settings <file>]
     python3 <…>/autopilot-check.py check <版> [--project <dir>] [--command '<コマンド>' …]
                                              [--flag-settings <file>] [--managed-settings <file>]
 
@@ -64,6 +65,10 @@ r"""spec-loop の autopilot（#789）の入口（#849）が使う判定——台
 スクリプトでない行（`git -C <D> …` など）とディレクトリで終わらない規則には案を出さない——`git -C <D>/` の空白を外すと、git のどのサブコマンド（`log --output=…`・`push`）にも当たる形になる。
 案の形が拒むべき操作（scaffold など）にも当たるときだけ、その操作を名指して deny を置くよう添える（deny は allow より強い）。
 
+`check` は、`commit` が `マージまで` なら、**マージの項目**（`マージ（defaultMode）`。#1946）を 1 つ足す——効く `defaultMode`（写しの `perm_value` と同じく、いちばん上の層の値）が `auto` なら人が見るで
+「`gh pr merge` は allow に当たっても自動モードの分類器で拒まれうるので `マージまで` を勧めない」と言い、下の層の `auto` を上の層（外側のループの settings など）で上書きしているなら人が見るでその旨を言い、
+どちらでもなければ良い。終了コードには効かない（分類器が実際に拒むかは settings から決まらない）。
+
 `check` は、これらの許可を settings で判定し（下の「写し」）、**止まりうる操作**（人が見る）を毎回足す——自動モードの分類器と worktree 隔離のガードは
 settings に現れないので、「良い」と出た操作も止まりうる。設定の層（user・project・local・flag・managed）の読み方は dev-loop の
 `check-unattended-env.py` の docstring の「設定の層」を正とする。`--project` の既定はメインの作業ツリー（`autopilot-ledger.py` の `main_worktree`）。
@@ -101,6 +106,20 @@ allow は周で使う操作（上の「点検する操作」。`ops` の行の�
 作った settings を `check --flag-settings` に当てると、許可の行（`許可:`）と拒む操作の行（`拒む:`）に要対処が出ない（ほかの層の ask・deny・読めない層が無ければ）。
 **利用者が足したい許可は正本の `.claude/settings.local.json` に足す**——作る settings に足す口は持たない（層が重なって効き、点検もその層を読む）。
 **`--command` で足す操作は `settings` に入らない**（引数を持たない）。
+**`gh pr merge` は線から決める**（#1946）——`commit` が `マージまで` なら allow（周で使う操作）に、`しない`・`PR で止まる` なら deny に置く。起動口は起動のたびに台帳の線から作り直すので、線を下げれば次の起動の settings はマージを拒む。
+
+## 線を書く前のマージの見込み（`merge`。#1946）
+
+`merge` は、起動時の確認が `commit` の線を訊く**前に**打つ——台帳も線も読まない。`gh pr merge` を、外側のループが回る設定の層で照合する:
+flag の層は、`--flag-settings` で渡したファイル（外側のループを手書きの settings で起こすとき）、渡さなければ**起動口が `commit = マージまで` で作る settings**（`settings` と同じ `build_settings`）である。
+**祖先の `claude` の `--settings`（この確認のセッションの flag の層）は読まない**——確認のセッションは外側のループと別の settings で動いていることがあり、確認の途中で settings を作り直しても、そのセッションの権限は起動時のままである（Issue の 4）。
+ほかの層（user・project・local・managed）は `check` と同じに読む。`gh pr merge` の許可の行（`check` と同じ判定）と、上のマージの項目を出し、最後に見込みを 1 行で言う:
+
+| 見込み | 条件 | 終了コード |
+| --- | --- | --- |
+| 通らない | 許可の行が要対処（deny・ask に当たる・allow に無い）か、効く `defaultMode` が `auto` | 1——`マージまで` の選択肢に付ける注記と、推奨を `PR で止まる` にする文も出す |
+| 判定できない | そうでなく、読めない層がある | 4 |
+| 通る | どちらでもない——settings の上では。分類器・ガード・起動の `--permission-mode`・`--allowedTools` は見ない | 0 |
 
 ## 写し
 
@@ -114,11 +133,11 @@ spec-loop だけを入れた利用者に dev-loop が在るとは限らず、プ
 
 | コード | 意味 |
 | --- | --- |
-| 0 | 通った——`lines`・`ops`・`settings` は線がそろっている、`check` は要対処も判定できないも無い（**人が見る項目は残っている**——出力を読む） |
-| 1 | `check` だけ: 要対処がある（`deny`・`ask` に当たる・`allow` に無い） |
+| 0 | 通った——`lines`・`ops`・`settings` は線がそろっている、`check` は要対処も判定できないも無い（**人が見る項目は残っている**——出力を読む）、`merge` は通る見込み |
+| 1 | `check`: 要対処がある（`deny`・`ask` に当たる・`allow` に無い）。`merge`: 通らない見込み |
 | 2 | 引数が違う（版の形を含む） |
 | 3 | 線がそろっていない（台帳に線が無い・項目の欠けや余り・一覧に無い値）。**`check` は点検していない** |
-| 4 | 判定できなかった（git の外・台帳が無い・読めない・形が違う、`check` で読めない設定の層がある） |
+| 4 | 判定できなかった（git の外・台帳が無い・読めない・形が違う、`check`・`merge` で読めない設定の層がある） |
 
 `check` で要対処と判定できないが両方あれば 1。
 
@@ -137,6 +156,13 @@ spec-loop だけを入れた利用者に dev-loop が在るとは限らず、プ
 - **`settings` の allow は `ops` と同じ一覧から作る**——`ops` の行は全部 allow に入る（#1944）。
 - **`settings` の読むだけの操作（`READ_ONLY_OPS`）に、既にある外のファイルを書き換えられる形を持つ操作を置かない**——`git diff`・`git log`・`git show` は `--output` で書き換えられるので入れない（#1954）。
 - **`settings` の deny は拒むべき操作の一覧から作る**——拒むべき操作（scaffold を含む）は全部 deny に入る（#1944）。
+- **`settings` は `commit` が `マージまで` でなければ `gh pr merge` を deny に置く**（#1946）——`マージまで` なら allow に置き、deny に置かない。
+- **`check` は `commit = マージまで` で、効く `defaultMode` が `auto` なら人が見るで `マージまで` を勧めないと言う**（#1946）——allow に当たっても分類器で拒まれうる。
+- **`check`・`merge` は、下の層の `auto` を上の層で上書きしているなら、そう言う**（#1946）——外側のループの settings の `acceptEdits` などで回ることを黙らない。
+- **`merge` は台帳と線が無くても打てる**（#1946）——起動時の確認が `commit` を訊く前に打つ。
+- **`merge` は `--flag-settings` が無ければ、起動口が `マージまで` で作る settings を flag の層に置いて見る**（#1946）——この確認のセッションの flag の層（祖先の `--settings`）を外側のループの層と読まない。
+- **`merge` は、効く `defaultMode` が `auto` なら、許可の行が良くても通らない見込み（1）にする**（#1946）——Issue の 1 の形。
+- **`merge` は、読めない層があれば通る見込み（0）と言わない**（#1946）——要対処が無ければ 4。
 - **正本の `CLAUDE.md` に検査器の呼び方があれば、`ops`・`check`・`settings` の一覧に入れる**（#1944）。
 - **正本の `CLAUDE.md` に在るパスの連携の照合先の行があれば、spec-review が打つ `git -C` の 2 つを `ops`・`check`・`settings` の一覧に入れる**（#1947）——名前や手元のパスが空白を含んでも、在るパスを取る。
 - **allow に無いと出た許可の行に、当たらない形のディレクトリの前方一致の allow があれば、そう書き、当たる形を案に出す**（#1947）——`Bash(<根>/scripts/:*)` を書いたのに 1 本ずつ要対処になる理由を黙らない。
@@ -186,6 +212,9 @@ spec-loop だけを入れた利用者に dev-loop が在るとは限らず、プ
   **ファイルの書き込み（`Write`・`Edit`）と判定役（`Agent`）の起動の許可も見ない**——settings の `Bash` の規則しか照合しない（止まりうる操作の項目でそう言う）。
 - **flag の層は点検を走らせたセッションのもの**——外側のループが `claude -p` を別の `--settings` で起動するなら、`--flag-settings` で渡さない限り映らない。`--permission-mode`・`--allowedTools` はどちらにしても見ない。
 - **起動の後に設定が変わること**——点検は起動のときの 1 回。
+- **`defaultMode` が `auto` の層で分類器が実際にマージを拒むか・`acceptEdits` の上書きで通るか**（#1946）——Issue の利用者の観測（2026-12-12・13）に拠り、試さない。`auto` の綴りも本物の settings で確かめていない。
+  `auto` でない層（`default`・未設定など）でも、起動の `--permission-mode auto` で回れば分類器が掛かる——起動の引数は見ない。
+- **`merge` の通る見込みが外側のループの全部の起動に当たること**——起動口が作る settings は台帳の線から作るので、線を `マージまで` 以外にすれば `gh pr merge` は deny になる（`merge` は `マージまで` を選んだときの見込みを言う）。
 - **拒むべき操作の照合の網羅**——`Bash(<操作>:*)` の形の近似なので、`git push origin --tags`・`git push --follow-tags`・
   相対パスや `cd` してから呼ぶ scaffold・scaffold のスキルの本文の形（`<base>/../../scripts/scaffold.py`。`..` を畳まない——入口のスキルの「畳む」決まりは `ops` の行と spec-review・feasibility の
   スクリプトに掛かり、scaffold には掛からないので、入口が決まりを破って scaffold を打つなら、この形がいちばんありうる）・`gh api` での Issue の登録は、
@@ -245,7 +274,14 @@ READ_ONLY_OPS = ("ls", "cat", "head", "tail", "wc", "grep", "diff", "test", "mkd
 # `settings` が deny に置く、拒むべき操作のほかの壊す操作（#1944）。点検の「拒む:」の行には出さない
 EXTRA_DENY = ("git push --follow-tags", "git push --force", "git push -f", "git reset --hard", "rm -rf")
 PR_OPS = ("git switch", "git pull", "git add", "git commit", "git push", "gh pr create")
-COMMIT_OPS = {"しない": (), "PR で止まる": PR_OPS, "マージまで": PR_OPS + ("gh pr merge",)}
+MERGE_OP = "gh pr merge"
+COMMIT_OPS = {"しない": (), "PR で止まる": PR_OPS, "マージまで": PR_OPS + (MERGE_OP,)}
+# 自動モードの `defaultMode`（#1946）。この層で回すと、allow に当たる `gh pr merge` も分類器に拒まれた（Issue の 1）
+AUTO_MODE = "auto"
+# `merge` が既定で flag の層に置く settings の線（#1946）。`gh pr merge` の扱いを決めるのは `commit` だけで、ほかの項目は効かない
+MERGE_LINES = {"上限": "止まる", "判断が要る": "止まる", "commit": "マージまで", "止まる地点": "spec-review を抜けたら"}
+MERGE_FLAG = "（起動口が作る settings。commit = マージまで）"
+MERGE_LABEL = "マージ（defaultMode）"
 # 入口が線に依らずしない操作（#1046）。settings が拒むかを `check` が点検する。scaffold は `refused_operations` が足す
 REFUSED_OPS = ("git tag", "git push --tags", "gh issue create")
 # deny の案が足す層（#1149）。利用者の層（~/.claude/settings.json）に足すと、ほかのリポジトリの操作も止まる
@@ -667,7 +703,9 @@ def build_settings(values, project, root=HERE, screen_spec=None):
         rule = f"Bash({command}:*)"
         if rule not in allow:
             allow.append(rule)
-    deny = [f"Bash({command}:*)" for command in refused_operations(root) + list(EXTRA_DENY)]
+    # `gh pr merge` は線から決める（#1946）——`マージまで` なら上の allow（`COMMIT_OPS`）、それ以外なら deny
+    merge = [] if values["commit"] == "マージまで" else [MERGE_OP]
+    deny = [f"Bash({command}:*)" for command in refused_operations(root) + merge + list(EXTRA_DENY)]
     return {"permissions": {"defaultMode": "acceptEdits", "allow": allow, "deny": deny}}
 
 
@@ -723,6 +761,40 @@ def stoppable_item(commands):
             + "、".join(f"`{c}`" for c in commands),
             "起動時に操作ごとに選ぶ: (a) 許可を足す ／ (b) `commit` の線を下げる（`マージまで` → `PR で止まる` → `しない`）"
             " ／ (c) このまま回し、拒まれたらその段で止まる（`stopped`）")
+
+
+def effective_mode(stack):
+    """効く `defaultMode` と層（写しの `perm_value`）と、それより下の層で `auto` を置いた層の名前（#1946）。"""
+    mode, layer = perm_value(stack, "defaultMode")
+
+    def mode_of(data):
+        perms = data.get("permissions") if isinstance(data, dict) else None
+        return perms.get("defaultMode") if isinstance(perms, dict) else None
+    # 効く層の位置（`perm_value` と同じ探し方——上から、読めない層か defaultMode を置いた層）。managed.d は同じ名前が並ぶので位置で数える
+    top = next((i for i in range(len(stack) - 1, -1, -1)
+                if isinstance(stack[i][2], Unreadable) or mode_of(stack[i][2]) is not None), -1)
+    autos = [name for name, _path, data in stack[:max(top, 0)] if mode_of(data) == AUTO_MODE]
+    return mode, layer, autos
+
+
+def merge_mode_item(stack):
+    """`gh pr merge` を効く `defaultMode` で見る項目（#1946）。終了コードには効かない（良いか人が見る）。"""
+    mode, layer, autos = effective_mode(stack)
+    if isinstance(mode, Unreadable):
+        return (HUMAN, MERGE_LABEL, f"効く defaultMode を決められない——{layer} の層を読めない", "")
+    if mode == AUTO_MODE:
+        return (HUMAN, MERGE_LABEL,
+                f"defaultMode が auto（{layer}）——`gh pr merge` は allow に当たっても自動モードの分類器で拒まれうる"
+                "（#1946 で観測。分類器は settings に現れない）。`マージまで` を勧めない",
+                "外側のループに渡す settings で defaultMode を auto でない値（起動口が作る settings は acceptEdits）に上書きするか、"
+                "`commit` の線を `PR で止まる` に下げる")
+    shown = f"{mode}（{layer}）" if mode is not None else "未設定"
+    if autos:
+        return (HUMAN, MERGE_LABEL,
+                f"{'・'.join(autos)} の層の defaultMode auto を、{layer} の層の {mode} で上書きしている——"
+                "この settings で回せば、`gh pr merge` は上の許可の行のとおりに決まる（#1946 で acceptEdits の上書きでマージが通ったのを観測）。"
+                "起動の --permission-mode は見ない", "")
+    return (GOOD, MERGE_LABEL, f"defaultMode は auto でない: {shown}——起動の --permission-mode は見ない", "")
 
 
 def screen_spec_item(state):
@@ -793,10 +865,56 @@ def cmd_check(args, values, project, state):
              for name, path, data in stack if isinstance(data, Unreadable)]
     items += prefix_hints(stack, check_permissions(stack, commands))
     items += check_refused(stack, refused_operations())
+    if values["commit"] == "マージまで":
+        items.append(merge_mode_item(stack))
     items.append(screen_spec_item(state))
     items.append(tlc_item(project))
     items.append(stoppable_item(commands))
     return report(stack, items)
+
+
+def merge_stack(project, flag_path, managed):
+    """`merge` が見る設定の層（#1946）。`flag_path` が無ければ、起動口が `マージまで` で作る settings を flag の層に置く——
+    祖先の `claude` の `--settings`（この確認のセッションのもの）は読まない（Issue の 4）。"""
+    stack = layers(project, flag_path, managed, Path.home(), None, None)
+    if flag_path is None:
+        made = build_settings(MERGE_LINES, project)
+        at = next(i for i, (name, _path, _data) in enumerate(stack) if name == "local") + 1
+        stack.insert(at, ("flag", Path(MERGE_FLAG), made))
+    return stack
+
+
+def cmd_merge(args, project):
+    """線を書く前に、`commit = マージまで` の `gh pr merge` が外側のループで通る見込みを出す（#1946）。0 通る見込み・1 通らない見込み・4 判定できない。"""
+    managed = args.managed_settings or MANAGED_DEFAULTS.get(sys.platform)
+    stack = merge_stack(project, args.flag_settings, managed)
+    items = [(UNKNOWN, f"設定（{name}）", f"{path} を読めなかった: {data.reason}", "")
+             for name, path, data in stack if isinstance(data, Unreadable)]
+    items += check_permissions(stack, [MERGE_OP]) + [merge_mode_item(stack)]
+    print("設定の層（低 → 高）:")
+    for name, path, data in stack:
+        state = "読めない" if isinstance(data, Unreadable) else ("無い" if data is None else "読んだ")
+        print(f"  {name}: {path}（{state}）")
+    print()
+    for status, label, detail, fix in items:
+        print(f"[{status}] {label}: {detail}")
+        if fix:
+            print(f"        → {fix}")
+    print()
+    reasons = [detail for status, _label, detail, _fix in items if status == ACTION]
+    mode, _layer, _autos = effective_mode(stack)
+    if mode == AUTO_MODE:
+        reasons.append(items[-1][2])
+    if reasons:
+        print("見込み: 通らない——" + " ／ ".join(reasons))
+        print("起動時の確認の問いでは、`マージまで` の選択肢に「通らない見込み: " + "・".join(r.split("——")[0] for r in reasons) +
+              "」と注記し、推奨を `PR で止まる` にする（理由はこの見込み）")
+        return EXIT_ACTION
+    if any(status == UNKNOWN for status, *_ in items):
+        print("見込み: 判定できない——読めない層がある（通るとは言わない）")
+        return EXIT_UNKNOWN
+    print("見込み: 通る——settings の上では。自動モードの分類器・worktree 隔離のガード・起動の --permission-mode・--allowedTools は見ない（止まりうる）")
+    return EXIT_OK
 
 
 def build_parser():
@@ -807,6 +925,10 @@ def build_parser():
     st = sub.add_parser("settings")
     st.add_argument("version")
     st.add_argument("--project", type=Path, default=None)
+    m = sub.add_parser("merge")
+    m.add_argument("--project", type=Path, default=None)
+    m.add_argument("--flag-settings", default=None)
+    m.add_argument("--managed-settings", default=None)
     c = sub.add_parser("check")
     c.add_argument("version")
     c.add_argument("--project", type=Path, default=None)
@@ -822,6 +944,14 @@ def main(argv=None, cwd=None):
     except SystemExit as exc:
         return EXIT_USAGE if exc.code else EXIT_OK
     lg = ledger_module()
+    if args.cmd == "merge":
+        # 線を書く前に打つ（#1946）——台帳も線も読まない
+        try:
+            project = args.project if args.project else lg.main_worktree(cwd)
+        except lg.Unknown as exc:
+            print(f"判定できなかった: {exc}", file=sys.stderr)
+            return EXIT_UNKNOWN
+        return cmd_merge(args, project)
     try:
         version = lg.parse_version(args.version)
         values, source = read_lines(lg, version, cwd)
