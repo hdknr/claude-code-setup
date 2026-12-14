@@ -84,6 +84,8 @@ deny を足した正本では止まる。手当ては tree.md の同じ節が書
 allow は周で使う操作（上の「点検する操作」。`ops` の行の全部）を `Bash(<操作>:*)` にしたものと `TOOL_RULES`（`Read`・`Glob`・`Grep`・`Agent`）と
 `READ_ONLY_OPS`（読むだけの操作）、deny は拒むべき操作（下の「拒むべき操作」の一覧と scaffold）と `EXTRA_DENY`（`git push --force` などの壊す操作）、`defaultMode` は `acceptEdits`
 （仕様・Q&A 表の書き込みは `acceptEdits` が作業ディレクトリの中だけ通す——`Write`・`Edit` を allow に置かない）。
+**読むだけの操作に、ファイルに書き込める形を持つものは置かない**——`sed`（`-i`・`w`）と、`--output=<ファイル>` で外のファイルを書き換えられる `git diff`・`git log`・`git show`（#1954）。
+`--output` を deny に足す形は採らない——deny は前方一致なので、`Bash(git diff --output*)` は `git diff HEAD --output=<ファイル>` に当たらない。
 **deny は前方一致である**——`git push origin --tags`・`git push origin <タグ名>`・`git push origin --force`・`rm -fr` のような別の形は当たらず、`Bash(git push:*)` の allow で通る（拒むべき操作の点検と同じ限界。下の「守らない」）。
 **版のディレクトリを含む絶対パスのまま作る**——起動口（`autopilot-start.py`）が起動のたびに作り直すので、プラグインを更新しても今の版のパスになる。
 作った settings を `check --flag-settings` に当てると、許可の行（`許可:`）と拒む操作の行（`拒む:`）に要対処が出ない（ほかの層の ask・deny・読めない層が無ければ）。
@@ -123,6 +125,7 @@ spec-loop だけを入れた利用者に dev-loop が在るとは限らず、プ
 - **台帳を書かない**——`lines`・`ops`・`check`・`settings` のどれも。`settings` はファイルも書かない（標準出力だけ）。
 - **spec-review・feasibility・autopilot の本文と判定役の定義が名指す spec-loop のスクリプト（とほかのプラグインのスクリプト。screen-spec のものは `SCREEN_SPEC_SCRIPTS`——#1953）と、それらが指す `references/` が打たせる（`python3 … scripts/<名前>.py` の行）スクリプトを、点検の一覧から落とさない**（#1944）——scaffold は拒むべき操作。利用者が端末から起こす外側のループとその起動口（`autopilot-loop.py`・`autopilot-start.py`）と、references/ が打たせても周の外の工程（サインオフ・正本と製品のリポジトリの CI・初期設定）のスクリプトは入れない（テストが理由つきで名指して外す）。照らすのは `scripts/test-autopilot-check.py`。
 - **`settings` の allow は `ops` と同じ一覧から作る**——`ops` の行は全部 allow に入る（#1944）。
+- **`settings` の allow に、外のファイルに書き込める形を持つ操作を置かない**——`git diff`・`git log`・`git show` は `--output` で書けるので読むだけの操作に入れない（#1954）。
 - **`settings` の deny は拒むべき操作の一覧から作る**——拒むべき操作（scaffold を含む）は全部 deny に入る（#1944）。
 - **正本の `CLAUDE.md` に検査器の呼び方があれば、`ops`・`check`・`settings` の一覧に入れる**（#1944）。
 - **線がそろっていなければ権限を点検しない**——`check` は 3 で終え、許可の項目を出さない（そろっていない線から操作を決めない）。
@@ -156,6 +159,8 @@ spec-loop だけを入れた利用者に dev-loop が在るとは限らず、プ
 - **`settings` の deny が別の形を拒むこと**——deny は前方一致で、`git push origin --tags`・`git push origin <タグ名>`・`rm -fr` などは当たらない（`Bash(git push:*)` の allow で通る）。
 - **`settings` の allow が足りること**——判定役が中で走らせる任意の `Bash`（`python3 -c`・一覧に無いコマンド）と、正本の `CLAUDE.md` が求める操作は入らない（拒まれればその段で止まる）。
   **作った settings の規則を Claude Code が実際にどう照合するか**も試さない（点検と同じ近似で作っている）。
+- **読むだけの操作が作業ディレクトリの外に何も作らないこと**——`mkdir -p`・`mktemp` は作業ディレクトリの外にも作れる（既にあるファイルは書き換えない）。シェルのリダイレクト（`cat … > <ファイル>`）は規則の照合の側の扱いで、ここは見ない。
+  読むだけの操作がほかに書き込みの口を持たないことは、手元（macOS）の git 2.56・gh の `--help` と、ほかのコマンドの `--help`・man を読んで確かめただけである（#1954）。
 - **点検の一覧の網羅**——正本リポジトリの `CLAUDE.md` が求める操作（別のブランチの規則・タグなど）は `--command` で渡さない限り見えない。
   **ファイルの書き込み（`Write`・`Edit`）と判定役（`Agent`）の起動の許可も見ない**——settings の `Bash` の規則しか照合しない（止まりうる操作の項目でそう言う）。
 - **flag の層は点検を走らせたセッションのもの**——外側のループが `claude -p` を別の `--settings` で起動するなら、`--flag-settings` で渡さない限り映らない。`--permission-mode`・`--allowedTools` はどちらにしても見ない。
@@ -205,10 +210,10 @@ SCREEN_SPEC_SCRIPTS = ("check-screens.py", "build-mock.py")
 CHECKER_KEYS = ("TLC の呼び方:", "Alloy の呼び方:")
 # `settings` が allow に置く、Bash でない道具と読むだけの操作（#1944）。点検は Bash の規則しか照合しないので、ここは点検に出ない。
 # `Write`・`Edit` は置かない——`defaultMode` の `acceptEdits` が作業ディレクトリの中の編集を通し、外（`~/.zshrc` など）は通さない。
-# 書き込める形を持つもの（`sed`。`-i`・`w`）も置かない
+# 書き込める形を持つもの（`sed` の `-i`・`w`、`git diff`・`git log`・`git show` の `--output=<ファイル>`——#1954）も置かない
 TOOL_RULES = ("Read", "Glob", "Grep", "Agent")
 READ_ONLY_OPS = ("ls", "cat", "head", "tail", "wc", "grep", "diff", "test", "mkdir -p", "mktemp",
-                 "git status", "git diff", "git log", "git show", "git branch --list", "gh pr view", "gh pr list", "gh issue view")
+                 "git status", "git branch --list", "gh pr view", "gh pr list", "gh issue view")
 # `settings` が deny に置く、拒むべき操作のほかの壊す操作（#1944）。点検の「拒む:」の行には出さない
 EXTRA_DENY = ("git push --follow-tags", "git push --force", "git push -f", "git reset --hard", "rm -rf")
 PR_OPS = ("git switch", "git pull", "git add", "git commit", "git push", "gh pr create")

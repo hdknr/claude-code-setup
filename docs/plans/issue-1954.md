@@ -1,0 +1,104 @@
+# Issue #1954: spec-loop: autopilot の settings が許す git diff/log/show は --output で外に書ける
+
+- cruise の周（親 #1957）。**不在の周**——出所: `/dev-loop:cruise 1957 --absent` の起動（2026-12-14T01:20Z）。台帳の確かめた線:
+  - 直す線 = 既定
+  - 仕様の穴 = 推奨で決めて起票
+  - 実機確認 = 止まる
+  - マージ = 関門を通ればマージ（配布を見せて確かめた。マージは親がする）
+  - 周の途中の課題 = 外に出す
+  - マージ前の判断 = 推奨で決めて起票（古い値）
+- 直す線: **既定**（出所: cruise の確かめた線）。
+- 版の上げ方: このリポジトリは PR ごとに版を上げる。**spec-loop を patch で上げる**（作る settings の allow から書き込める形を持つ操作を外す不具合の修正。線・引数・出力の形は変えない）。
+  marketplace・plugin.json・spec-loop の全 `SKILL.md`（8 本）の 2 行。始めは 0.171.0 → 0.171.1。マージ直前に main が進んでいたら、CLAUDE.md の「並行する周は、同じ版に上げて衝突する」の手順で main の先端の版から patch で上げ直す。
+
+## 設計
+
+- `autopilot-check.py` の `READ_ONLY_OPS` から `git diff`・`git log`・`git show` を外す（Issue の候補 1）。置き換えは置かない——autopilot が回す spec-review・feasibility・autopilot の `SKILL.md` と判定役の定義は、この 3 つを打つ操作として名指さない（`grep` で確かめた）。
+  判定役が証拠のために打つなら、ほかの一覧に無い `Bash` と同じく拒まれてその段で止まる（docstring の「守らない」の「`settings` の allow が足りること」のまま）。
+- `--output` を deny に足す形（Issue の候補 2）は採らない——deny は前方一致なので `Bash(git diff --output*)` は `git diff HEAD --output=<ファイル>` に当たらない（一時リポジトリでこの形も外のファイルを書き換えた。テストが `rule_matches` で当たらないことを見る）。
+- docstring（外側のループに渡す settings の節・「守る」・「守らない」）とコメントを揃える（Issue の候補 3）: 書き込める形を持つもの（`sed` の `-i`・`w`、`git diff`・`git log`・`git show` の `--output`）は置かない。
+  「守る」に 1 行足し、変異（3 つを戻す）を 1 つ足す（行と変異は 1 対 1）。
+
+## 変更範囲
+
+触る:
+
+- `plugins/spec-loop/scripts/autopilot-check.py` — `READ_ONLY_OPS`・その上のコメント・docstring（外側のループに渡す settings・守る・守らない）
+- `plugins/spec-loop/skills/*/SKILL.md` — 版の 2 行
+- `plugins/spec-loop/.claude-plugin/plugin.json` — 版
+- `.claude-plugin/marketplace.json` — 版
+- `scripts/test-autopilot-check.py` — 作った settings の allow に `--output` の形が当たらないこと・前提の陽性対照・deny が前方一致で別の形に当たらないこと・変異
+- `docs/plans/issue-1954.md` — この計画
+
+触らない:
+
+- `plugins/spec-loop/scripts/autopilot-start.py`・`autopilot-loop.py`——`settings` の出力をそのまま使うので変わらない
+- `READ_ONLY_OPS` のほかの操作（`mkdir -p`・`mktemp` は外にも作れるが、既にあるファイルを書き換えない。Issue の範囲の外——PR コメントの残課題に書く）
+- `CLAUDE.md`・公開ページ（`docs/plugins/spec-loop-autopilot.md`）——作る中身は docstring を正とすると指しているだけで、読むだけの操作を列挙していない
+
+依存の追加・更新: なし
+仕様の振る舞い: 該当なし（このリポジトリに spec-loop の正本は無い）
+
+周の大きさ: 「settings の allow に置く読むだけの操作」を述べる箇所は 3 つ（`READ_ONLY_OPS` の値・その上のコメント・docstring の「外側のループに渡す settings」の節）。テストの期待は `mod.READ_ONLY_OPS` を読む（写していない）。
+分けない理由: 値は 1 箇所で、ほかはそれを述べる文。Issue の 3 つの候補は同じ不変条件の実装・文面・歯止めで、分けると歯止めの無い修正か、赤のままの歯止めになる。
+
+## デプロイ経路
+
+プラグインの配布（マーケットプレイスの版）。
+
+## 受入基準
+
+経路（入口）——(a) 起動口（`autopilot-start.py`）が `settings <版>` で作る settings を外側のループの `claude -p` に渡す（線の 24 通り・画面の表の有無・検査器の呼び方の有無）、(b) 利用者が `settings <版>` を直に打って中身を見る、
+(c) 作った settings を `check --flag-settings` に当てる、(d) 周の中の体（spec-review・feasibility・判定役）が `Bash` で `git diff`・`git log`・`git show` を `--output` つきで（オプションを前に置いた形も）打つ。
+
+| # | 不変条件 | 経路 | 守り方・確かめ方 |
+| --- | --- | --- | --- |
+| 1 | 作る settings の allow のどの規則も、`git diff --output=<f>`・`git log --output=<f>`・`git show --output=<f>` と、オプションを前に置いた形（`git diff HEAD --output=<f>` など）に当たらない——線の 24 通り・検査器の呼び方あり・画面の表のある正本のどれでも | (a)(b)(d) | テスト（本体の `rule_matches` で作った allow を照らす） |
+| 2 | 1 の前提が本物である（陽性対照）——一時リポジトリで `git diff`・`git log`・`git show` に `--output=<外のファイル>` を付けると、既にある外のファイルが書き換わる。直す前の allow（`Bash(git diff:*)` など）は 1 の形に当たる | (d) | テスト（一時リポジトリで git を走らせる・`rule_matches`） |
+| 3 | `--output` を deny に足す形では足りない根拠——`Bash(git diff --output*)` は `git diff HEAD --output=<f>` に当たらない | (d) | テスト（`rule_matches`） |
+| 4 | 後退しない——作った settings は今までどおり `check --flag-settings` で 0（24 通り）、allow は Bash でない道具・ops の行の全部・読むだけの操作の順、deny は変わらない | (a)(c) | 既存のテスト |
+| 5 | 文面（docstring の 3 か所とコメント）が実装と同じことを言う——書き込める形を持つもの（`sed` の `-i`・`w`、`git diff`・`git log`・`git show` の `--output`）を置かないこと、deny に足さない理由 | — | 読み比べ |
+| 6 | 本体の「守る」の行と変異が 1 対 1 で、3 つを戻す変異が殺せる | — | テスト |
+| 7 | 版の 3 種類が揃う | — | `check-plugin-versions.py` |
+
+組み合わせ（必須要件の掛け算）: 受入基準 × 2 つの関門 × 2 パス = 4 つの受け渡し（2 パス目が「該当なし」なら 2 つ）。
+
+この環境で証明できないもの（未証明）: **本物の Claude Code が、作った settings の下で `git diff --output=…` を拒むか**——`claude` を起こさない（課金）。許可の照合は本体の写しの `rule_matches`（近似。dev-loop の `check-unattended-env.py` の「守らない」）までで確かめる。
+allow に無い操作を自動モードの分類器が通すかは settings に現れない（`check` が毎回「止まりうる操作」に出す）。
+
+生成物: なし（`skill-metrics.py` の対象は dev-loop の `SKILL.md` で触らない。図・書き出しは触らない）。
+
+プロパティテスト: なし（入力の空間が広い不変条件が無い——一覧に 3 つの名前が無いことと、決まった形の照合）
+
+差分テスト: なし（受入基準に「振る舞いを変えない」が無い——allow を狭めることが目的。4 の後退しないことは既存のテストで見る）
+
+## 既知の限界・決着済みの論点
+
+| 論点 | 決着 | 理由 |
+| --- | --- | --- |
+| `--output` を deny に足す（Issue の候補 2） | 採らなかった | deny は前方一致で、オプションを前に置いた形に当たらない（受入基準 3） |
+| 書き込みの口を持たない形に置き換える（Issue の候補 1 の後半） | 置き換えない | autopilot が回す本文と判定役の定義は 3 つを打つ操作として名指さない。git の差分・履歴を読む `--output` の無い形は無い |
+| `mkdir -p`・`mktemp` も作業ディレクトリの外に作れる | この周では外さない | 既にあるファイルを書き換えない（#1952 の理由——外のファイルを上書きさせない——に当たらない）。Issue の範囲の外。PR コメントの残課題 |
+| シェルのリダイレクト（`cat x > ~/.zshrc`）・`--ext-diff`・textconv | 範囲の外 | リダイレクトの扱いは Claude Code の照合の側で、点検の近似（`rule_matches`）は見ない。3 つは外すので `--ext-diff` も残らない |
+| 許可の照合は近似（前方一致の写し） | 前から | dev-loop の `check-unattended-env.py` の「守らない」を正とする |
+
+## 関門の採否
+
+（関門に渡した後に足す）
+
+## 未解決の判断
+
+- なし
+
+## 経験の還元
+
+- この周の起票: 0 件（起票の候補なし。cruise の周の起票は親がする）
+
+## 関門の進捗（再開点）
+
+- 周の在り処: ブランチ `issue/1954-autopilot-settings-git-output`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1954`・起点 `origin/main`（`refs/remotes/origin/HEAD`）・base `8ef9cb608285416c6d4e04f1ca77adf3c3021be7`
+- 割り目（手順 4 の完了時）: 割らない（cruise の周）
+- 交絡を潰した手順: 前提（`--output` が外のファイルを書き換える）は一時リポジトリで実際に走らせ、`PRE` を置いた既存のファイルが diff・commit の文に変わることを見た（陽性対照。テストにも入れた）。
+  `--output` の形に当たる allow が 0 件であることは、直す前の allow（`Bash(git diff:*)` など）が同じ形の全部に当たること（陽性対照）と並べて見る。
+- テストの 1 回目（run-serial 越し）: 赤 1 件——受入基準 3 の確かめを `Bash(git diff --output:*)` で書いたが、`:*` は前方一致の後に空白を求める（`rule_matches`）ので `git diff --output=…` にも当たらず、陽性対照の側が偽だった。
+  テストの誤り（本体ではない）。deny の例を空白を求めない `Bash(git diff --output*)` に直した（docstring・計画も）。ほかは全部緑（変異 34 件を全部殺し、「守る」34 行と 1 対 1）。
