@@ -44,6 +44,10 @@ r"""spec-loop の autopilot（#789）の入口（#849）が使う判定——台
 - **git と PR**——`commit` の値で `COMMIT_OPS` から（`しない` なら無し）
 - **検査器の呼び方**（#1944）——正本（`check`・`settings` は `--project`、`ops` はメインの作業ツリー）の `CLAUDE.md` に `TLC の呼び方:`・`Alloy の呼び方:` の行が 1 行ずつあれば、その文字列
   （判定役と spec-review はその文字列で検査器を起こす）。読み方は `check-tlc.py` の `scan_declarations`。読めない・2 行以上・空なら足さない
+- **連携の照合先の `git -C`**（#1947）——正本の `CLAUDE.md` の `連携の照合先: <連携先の名前> <手元のパス>` の行ごとに、spec-review が clone の最後のコミットの日付を取る
+  `git -C <ディレクトリ> rev-parse --show-toplevel` と `git -C <ディレクトリ> log -1 --format=%cd --date=short --`（`LINK_GIT_OPS`。形は spec-loop の `references/tree.md` の「連携の契約」の照合先の置き方の 2・3）。
+  ディレクトリは、名前の後ろの空白で区切った後ろの部分のうち在るパスになる最も長いもの（相対パスは正本の根から）で、ファイルならその親。在るパスにならない行は足さない（spec-review はその照合先を読めないものに数え、`git -C` を打たない）。
+  `log` の形は `--` までを持つので、作る settings の allow に置いても `--output=<ファイル>` を差し込めない（`--` の後ろはパスとして読まれる。#1954）
 - `--command` で渡したもの（繰り返し可）
 
 `check` は、これらに加えて **screen-spec の項目**（#1097）を 1 つ足す——画面の表が無ければ人が見る（点検しない）、
@@ -53,6 +57,12 @@ r"""spec-loop の autopilot（#789）の入口（#849）が使う判定——台
 `check` は、これらに加えて **TLC の前提**（#912）を 1 項目として点検する——`check-tlc.py` を読み込み、`--project` の `CLAUDE.md` の宣言で決める
 （宣言の書き方と確かめ方は `check-tlc.py` の docstring を正とする）。外す宣言（`業務フローの形式検査: しない`）が無く、呼び方が無いか通らなければ要対処、
 通れば良い、外す宣言が有れば確かめずに人が見る項目にする。
+
+**前方一致の allow**（#1947）——`Bash(<文字列>:*)`・`Bash(<文字列> *)` は文字列の直後に空白か終わりを求める（下の「写し」の `rule_matches`。公式の permissions の「Wildcard patterns」が
+`:*` を ` *` と同じとし、` *` の空白を規則の一部とする）。だから `Bash(python3 <spec-loop の根>/scripts/:*)` は `python3 <spec-loop の根>/scripts/<名前>` に当たらず、空白を置かない `Bash(python3 <spec-loop の根>/scripts/*)` は当たる。
+`check` は、allow に無いと出たスクリプトの許可の行（`python3 …`）に、文字列はそのコマンドの頭なのに空白を求めるので当たらない allow があり、その文字列が `/` で終わる（ディレクトリの規則）なら、そう書き足し、当たる形（`Bash(<文字列>*)`）を → の行に出す。
+スクリプトでない行（`git -C <D> …` など）とディレクトリで終わらない規則には案を出さない——`git -C <D>/` の空白を外すと、git のどのサブコマンド（`log --output=…`・`push`）にも当たる形になる。
+案の形が拒むべき操作（scaffold など）にも当たるときだけ、その操作を名指して deny を置くよう添える（deny は allow より強い）。
 
 `check` は、これらの許可を settings で判定し（下の「写し」）、**止まりうる操作**（人が見る）を毎回足す——自動モードの分類器と worktree 隔離のガードは
 settings に現れないので、「良い」と出た操作も止まりうる。設定の層（user・project・local・flag・managed）の読み方は dev-loop の
@@ -81,7 +91,7 @@ deny を足した正本では止まる。手当ては tree.md の同じ節が書
 ## 外側のループに渡す settings（`settings`。#1944）
 
 `settings` は、外側のループ（`autopilot-loop.py`）が起こす `claude -p` に `--settings` で渡す settings（JSON）を標準出力に出す。**写さずに、`ops` と同じ一覧から作る**——
-allow は周で使う操作（上の「点検する操作」。`ops` の行の全部）を `Bash(<操作>:*)` にしたものと `TOOL_RULES`（`Read`・`Glob`・`Grep`・`Agent`）と
+allow は周で使う操作（上の「点検する操作」。`ops` の行の全部——連携の照合先の `git -C` を含む）を `Bash(<操作>:*)` にしたものと `TOOL_RULES`（`Read`・`Glob`・`Grep`・`Agent`）と
 `READ_ONLY_OPS`（読むだけの操作）、deny は拒むべき操作（下の「拒むべき操作」の一覧と scaffold）と `EXTRA_DENY`（`git push --force` などの壊す操作）、`defaultMode` は `acceptEdits`
 （仕様・Q&A 表の書き込みは `acceptEdits` が作業ディレクトリの中だけ通す——`Write`・`Edit` を allow に置かない）。
 **読むだけの操作に、既にある外のファイルを書き換えられる形を持つものは置かない**——`sed`（`-i`・`w`）と、`--output=<ファイル>` で書き換えられる `git diff`・`git log`・`git show`（#1954）。
@@ -128,6 +138,10 @@ spec-loop だけを入れた利用者に dev-loop が在るとは限らず、プ
 - **`settings` の読むだけの操作（`READ_ONLY_OPS`）に、既にある外のファイルを書き換えられる形を持つ操作を置かない**——`git diff`・`git log`・`git show` は `--output` で書き換えられるので入れない（#1954）。
 - **`settings` の deny は拒むべき操作の一覧から作る**——拒むべき操作（scaffold を含む）は全部 deny に入る（#1944）。
 - **正本の `CLAUDE.md` に検査器の呼び方があれば、`ops`・`check`・`settings` の一覧に入れる**（#1944）。
+- **正本の `CLAUDE.md` に在るパスの連携の照合先の行があれば、spec-review が打つ `git -C` の 2 つを `ops`・`check`・`settings` の一覧に入れる**（#1947）——名前や手元のパスが空白を含んでも、在るパスを取る。
+- **allow に無いと出た許可の行に、当たらない形のディレクトリの前方一致の allow があれば、そう書き、当たる形を案に出す**（#1947）——`Bash(<根>/scripts/:*)` を書いたのに 1 本ずつ要対処になる理由を黙らない。
+  スクリプトでない行とディレクトリで終わらない規則には案を出さず、拒むべき操作の deny を勧めるのは案の形がそれに当たるときだけ。
+- **止まりうる操作に、点検していない照合先の `git -C` を出す**（#1947）——spec-review の手順 3 の 1 の照合先（正本の `CLAUDE.md` の自由な書き方の行）は行の形が決まっていないので点検しない。
 - **線がそろっていなければ権限を点検しない**——`check` は 3 で終え、許可の項目を出さない（そろっていない線から操作を決めない）。
 - **spec-loop のスクリプトを線に依らず点検する**——`commit = しない` でも、各起動が呼ぶスクリプトの許可は見る。
 - **`commit = マージまで` で `gh pr merge` を点検から落とさない**——#790 で拒まれたのはマージである。
@@ -164,6 +178,10 @@ spec-loop だけを入れた利用者に dev-loop が在るとは限らず、プ
 - **周で使う操作（`ops` の行）が外のファイルを書き換えられないこと**——allow に入る `git pull`・`git push` は `--upload-pack`・`--receive-pack` で任意のコマンドを走らせられ、検査器の呼び方も出力先を引数で受けうる。
   外したのは読むだけの操作の `--output` の形だけである（#1954）。
 - **ほかの層の allow**——外側のループは作った settings を `--settings` で足すだけなので、利用者・正本の層の allow（`Bash(git diff:*)` など）はそのまま効き、`check --flag-settings` もそれを出さない（#1954）。
+- **連携の照合先の `git -C` の文字列が spec-review の打つ形と同じこと**——spec-review が手元のパスを別の書き方（末尾の `/`・シンボリックリンクを解いたパス・`~`・空白を含むパスの別の引用符）にして打てば当たらず、その段で止まる。
+  空白などシェルが区切る・解釈する ASCII の文字を含むディレクトリだけ `shlex.quote` の形（単引用符）で一覧に入れる（日本語・全角の空白などの文字は囲まない——`SHELL_SPECIAL`）。`$HOME` などの変数は展開しない（`~` は展開する）。
+  手順 3 の 1 の照合先（自由な書き方の行）の `git -C` は点検しない（止まりうる操作に出すだけ）。
+- **前方一致の判定が本物の Claude Code と同じこと**——公式の文書の読み方（`:*` は ` *` と同じ）に合わせた近似で、パスで終わる規則を本物で照合して確かめてはいない。途中に置いた `*`（`Bash(python3 * scripts/x.py)`）は近似が表さない。
 - **点検の一覧の網羅**——正本リポジトリの `CLAUDE.md` が求める操作（別のブランチの規則・タグなど）は `--command` で渡さない限り見えない。
   **ファイルの書き込み（`Write`・`Edit`）と判定役（`Agent`）の起動の許可も見ない**——settings の `Bash` の規則しか照合しない（止まりうる操作の項目でそう言う）。
 - **flag の層は点検を走らせたセッションのもの**——外側のループが `claude -p` を別の `--settings` で起動するなら、`--flag-settings` で渡さない限り映らない。`--permission-mode`・`--allowedTools` はどちらにしても見ない。
@@ -182,6 +200,7 @@ import importlib.util
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -211,6 +230,12 @@ FEASIBILITY_SCRIPTS = ("check-feasibility-csv.py", "schedule-to-gantt.py", "chec
 SCREEN_SPEC_SCRIPTS = ("check-screens.py", "build-mock.py")
 # 正本の `CLAUDE.md` の検査器の呼び方（#1944）。行があれば周で使う操作に足す——判定役と spec-review がその文字列で検査器を起こす
 CHECKER_KEYS = ("TLC の呼び方:", "Alloy の呼び方:")
+# 正本の `CLAUDE.md` の連携の照合先の行（#1947）。spec-review が clone の最後のコミットの日付を取る `git -C` の 2 つを、照合先ごとに周で使う操作に足す。
+# 形は references/tree.md の「連携の契約」の照合先の置き方の 2・3（ここは写し——呼び方の文字列を変えたら両方を直す。テストが突き合わせる）
+LINK_KEY = "連携の照合先:"
+LINK_GIT_OPS = ("rev-parse --show-toplevel", "log -1 --format=%cd --date=short --")
+# ASCII だけ（`\s` は全角の空白にも当たる）。`~`・`#` は語の頭でだけ特別なので入れない——一覧のディレクトリは絶対パスで、頭は `/`
+SHELL_SPECIAL = re.compile(r"[ \t\n\r\v\f'\"\\$`;&|<>()*?\[\]{}!]")
 # `settings` が allow に置く、Bash でない道具と読むだけの操作（#1944）。点検は Bash の規則しか照合しないので、ここは点検に出ない。
 # `Write`・`Edit` は置かない——`defaultMode` の `acceptEdits` が作業ディレクトリの中の編集を通し、外（`~/.zshrc` など）は通さない。
 # 書き込める形を持つもの（`sed` の `-i`・`w`、`git diff`・`git log`・`git show` の `--output=<ファイル>`——#1954）も置かない
@@ -562,10 +587,76 @@ def checker_operations(project):
     return [found[key][0] for key in CHECKER_KEYS if len(found[key]) == 1 and found[key][0]]
 
 
+def link_directories(project):
+    """正本の `CLAUDE.md` の `連携の照合先:` の行から、`git -C` に渡すディレクトリ（行の順・重ねない。#1947）。
+    行の値は `<連携先の名前> <手元のパス>` で、どちらも空白を含みうるので、名前の後ろの空白で区切った後ろの部分のうち在るパスになる最も長いものを取る。
+    相対パスは正本の根（絶対パスにしたもの）から読み、`~` は展開する。ディレクトリならそれ、ファイルならその親（references/tree.md の「連携の契約」の 1・2）。在るパスにならない行は足さない
+    ——spec-review はその照合先を読めないものに数え、`git -C` を打たない。"""
+    project = Path(project).absolute()
+    try:
+        text = (Path(project) / "CLAUDE.md").read_text(encoding="utf-8").removeprefix("\ufeff")
+    except (OSError, ValueError):
+        return []
+    dirs = []
+    for value in tlc_module().scan_declarations(text, (LINK_KEY,))[LINK_KEY]:
+        rests = [m.end() for m in re.finditer(r"\s+", value)]
+        for start in rests:
+            path = Path(os.path.normpath(project / os.path.expanduser(value[start:].strip())))
+            if path.exists():
+                d = str(path if path.is_dir() else path.parent)
+                if d not in dirs:
+                    dirs.append(d)
+                break
+    return dirs
+
+
+def shell_word(path):
+    """シェルが区切る・解釈する ASCII の文字を含むときだけ `shlex.quote` で囲む（#1947）——日本語などの文字は囲まない
+    （`shlex.quote` は ASCII でない文字も囲み、spec-review が tree.md の形のまま打つ素の文字列に当たらなくなる）。"""
+    return shlex.quote(path) if SHELL_SPECIAL.search(path) else path
+
+
+def link_operations(project):
+    """連携の照合先ごとに spec-review が打つ `git -C <ディレクトリ> …` の 2 つ（#1947）。"""
+    return [f"git -C {shell_word(d)} {op}" for d in link_directories(project) for op in LINK_GIT_OPS]
+
+
 def cycle_operations(values, project, root=HERE, screen_spec=None):
-    """`ops` が出し、`check` が点検し、`settings` が allow に置く一覧——線から決まる操作と、正本の検査器の呼び方（#1944）。"""
+    """`ops` が出し、`check` が点検し、`settings` が allow に置く一覧——線から決まる操作と、正本の検査器の呼び方（#1944）と、
+    連携の照合先の `git -C`（#1947）。"""
     ops = operations(values, root, screen_spec)
-    return ops + [c for c in checker_operations(project) if c not in ops]
+    for c in checker_operations(project) + link_operations(project):
+        if c not in ops:
+            ops.append(c)
+    return ops
+
+
+def prefix_hints(stack, items):
+    """allow に無いと出た許可の行に、当たらない形の前方一致の allow があれば、そう書き足す（#1947）。
+    `Bash(<文字列>:*)`・`Bash(<文字列> *)` は文字列の直後に空白か終わりを求める（`rule_matches`・公式の permissions の「Wildcard patterns」）ので、
+    `Bash(python3 <根>/scripts/:*)` は `python3 <根>/scripts/<名前>` に当たらない。空白を置かない `Bash(<文字列>*)` なら当たる。"""
+    allow = collect_rules(stack, "allow", managed_rules_only(stack))
+    out = []
+    for status, label, detail, fix in items:
+        # 案を出すのはスクリプトの行（`python3 …`）だけ——`git -C <D>/` のような規則の空白を外すと、git のどのサブコマンドにも当たる形を勧めてしまう
+        if status == ACTION and label.startswith("許可: `python3 ") and detail.startswith("allow に無い"):
+            call = label[len("許可: `"):-1] + " <引数>"
+            near = []
+            for rule in allow:
+                m = re.fullmatch(r"Bash\((.*)(?::\*| \*)\)", rule)
+                # 規則もディレクトリ（`/` で終わる文字列）のものだけ
+                if m and m.group(1).endswith("/") and call.startswith(m.group(1)) and not rule_matches(rule, call):
+                    near.append((rule, m.group(1)))
+            if near:
+                detail += "。" + "、".join(f"`{r}` は当たらない形" for r, _ in near) + \
+                          "——`:*`・` *` は前の文字列の直後に空白を求める（公式の permissions の「Wildcard patterns」）"
+                shapes = list(dict.fromkeys(f"Bash({p}*)" for _, p in near))
+                hit = [c for c in refused_operations() if any(rule_matches(r, c + " <引数>") for r in shapes)]
+                fix = "、".join(f'"{r}"' for r in shapes) + " と書けば当たる（`*` の前に空白を置かない）。" + \
+                      ("その形は " + "、".join(f"`{c}`" for c in hit) + " にも当たるので、拒むべき操作の deny を置く（下の `拒む:` の行）。" if hit else "") + \
+                      " ／ " + fix
+        out.append((status, label, detail, fix))
+    return out
 
 
 def build_settings(values, project, root=HERE, screen_spec=None):
@@ -625,6 +716,9 @@ def stoppable_item(commands):
     return (HUMAN, "止まりうる操作",
             "自動モードの分類器と worktree 隔離のガードは settings に現れない——上で「良い」と出た操作も止まりうる。"
             "Bash 以外（仕様・Q&A 表の書き込みの Write・Edit と判定役の Agent）の許可は照合していない。"
+            "spec-review の手順 3 の 1 の照合先（正本の CLAUDE.md の自由な書き方の行）に打つ `git -C <照合先> rev-parse --show-toplevel`・"
+            "`git -C <照合先> log -1 --format=%cd --date=short -- <パス>` は点検していない"
+            + ("（連携の照合先の行のものだけを点検した）。" if any(c.startswith("git -C ") for c in commands) else "（在るパスの連携の照合先の行が無い）。") +
             "flag の層はこの点検を走らせたセッションのもので、外側のループが別の --settings・--permission-mode で起動するなら映らない: "
             + "、".join(f"`{c}`" for c in commands),
             "起動時に操作ごとに選ぶ: (a) 許可を足す ／ (b) `commit` の線を下げる（`マージまで` → `PR で止まる` → `しない`）"
@@ -697,7 +791,7 @@ def cmd_check(args, values, project, state):
     commands = ops + [c for c in (args.command or []) if c not in ops]
     items = [(UNKNOWN, f"設定（{name}）", f"{path} を読めなかった: {data.reason}", "")
              for name, path, data in stack if isinstance(data, Unreadable)]
-    items += check_permissions(stack, commands)
+    items += prefix_hints(stack, check_permissions(stack, commands))
     items += check_refused(stack, refused_operations())
     items.append(screen_spec_item(state))
     items.append(tlc_item(project))

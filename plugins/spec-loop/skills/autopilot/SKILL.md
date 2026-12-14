@@ -5,8 +5,8 @@ description: "spec-loop を利用者の不在のあいだに回す入口。1 回
 
 # autopilot スキル
 
-<!-- skill-version: 0.171.1 -->
-> **このスキルの版: 0.171.1**（プラグイン `spec-loop`）。
+<!-- skill-version: 0.172.0 -->
+> **このスキルの版: 0.172.0**（プラグイン `spec-loop`）。
 > 手元で読まれている版がリポジトリの最新より古いなら、
 > `/plugin marketplace update` → `/plugin update spec-loop@claude-code-setup` の順に実行し、
 > Claude Code を再起動する（[#63](https://github.com/hdknr/claude-code-setup/issues/63)）。
@@ -118,6 +118,10 @@ python3 <このスキルの base ディレクトリ>/../../scripts/autopilot-che
 - **点検には screen-spec の項目（`screen-spec（画面の表の検査）`）も入る**（#1097）——正本に画面の表（`docs/v<n>/requirements/screens/`）があり screen-spec が見つかれば、
   その `check-screens.py` と `build-mock.py`（spec-review が回の終わりにモックを作り直す。#1953）を周で使う操作として点検する（起動口が作る settings の allow にも入る）。**画面の表があるのに見つからなければ要対処**——入れるまで spec-review の抜ける条件 1 と scaffold が止まるので、
   screen-spec を入れる（か `SPEC_LOOP_SCREEN_SPEC` で渡す）よう利用者に示す。画面の表が無ければ人が見る項目に出る（点検しない）。
+- **点検には連携の照合先の `git -C` も入る**（#1947）——正本の `CLAUDE.md` の `連携の照合先:` の行ごとに、spec-review が clone の最後のコミットの日付を取る `git -C <ディレクトリ> rev-parse --show-toplevel` と
+  `git -C <ディレクトリ> log -1 --format=%cd --date=short --` を周で使う操作として点検する（起動口が作る settings の allow にも入る）。手順 3 の 1 の照合先（`CLAUDE.md` の自由な書き方の行）の `git -C` は点検せず、止まりうる操作の項目に出る。
+- **`Bash(python3 <spec-loop の根>/scripts/:*)` のような前方一致の allow は、スクリプトに当たらない**（#1947）——`:*` は前の文字列の直後に空白を求める。点検はそう書き、当たる形（`*` の前に空白を置かない `Bash(python3 <spec-loop の根>/scripts/*)`）を示す。
+  その形は scaffold にも当たるので、拒むべき操作の deny を置くよう利用者に伝える（下の項目。仕組みは `../../scripts/autopilot-check.py` の docstring の「前方一致の allow」を正とする）。
 - **点検には拒むべき操作も入る**（#1046）——このスキルが線に依らずしない `git tag`・`git push --tags`・`gh issue create` と `scaffold`（`python3 <spec-loop の根>/scripts/scaffold.py`）を、
   **settings が拒むか**を見る（出力の `拒む:` の行）。deny に当たれば良い。deny・ask に当たらずに allow に当たる（`Bash(git:*)`・`Bash(python3:*)` のような広い規則を含む）か `defaultMode` が `bypassPermissions` なら要対処、
   ask に当たるか、どれにも当たらなければ人が見る項目になる。**一覧と区分は `../../scripts/autopilot-check.py` の docstring の「拒むべき操作」を正とする。**
