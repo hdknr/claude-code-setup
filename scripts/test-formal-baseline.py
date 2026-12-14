@@ -86,16 +86,19 @@ ITEMS = {
     "検査器": "TLC 2.19",
     "構成の大きさ": "書き手 2・利用者 1",
     "結果": "反例なし",
+    "性質": "`NoDouble` `spec/order.md:12` 取り消しは、同じ注文に 2 回は効かない",
     "陽性対照": "排他を外すと 2 重の取り消しの反例が出た",
     "置いた前提": "なし",
     "前回のモデル": "無かった",
     "モデルのファイル": "`order.tla`・`order.cfg`",
     "残した回": "v1・2026-11-14・`モデルの保存`（回 3）",
 }
-MODEL_FILES = {"order.tla": "---- MODULE order ----\n====\n", "order.cfg": "INIT Init\n"}
+MODEL_FILES = {"order.tla": "---- MODULE order ----\n====\n", "order.cfg": "INIT Init\nINVARIANT NoDouble\n"}
+# 性質の根拠の仕様（#1949）——build_check が docs/v1/spec/order.md に置く（20 行）
+SPEC_TEXT = "".join(f"仕様の {i} 行目\n" for i in range(1, 21))
 
 
-SYNC_FILES = {"order.tla": "---- MODULE order ----\nCancel ==\n  x' = 1\nPay(o) == x' = o\n====\n", "order.cfg": "INIT Init\n"}
+SYNC_FILES = {"order.tla": "---- MODULE order ----\nCancel ==\n  x' = 1\nPay(o) == x' = o\n====\n", "order.cfg": "INIT Init\nINVARIANT NoDouble\n"}
 MAPPING = "`Cancel` → `app/orders.py::cancel`、`Pay` → `app/pay.py::Payment.pay`"
 
 
@@ -112,6 +115,17 @@ def readme(drop: tuple[str, ...] = (), **over: str) -> str:
     return "# order-cancel\n\n" + "\n".join(rows) + "\n"
 
 
+def props(value: str, cfg: str = "INIT Init\nINVARIANT NoDouble\n", models: str = "`order.tla`・`order.cfg`", extra: dict[str, str] | None = None) -> dict[str, str | None]:
+    """`性質` の行を `value` にした試料のファイル（#1949）。本体の設定は `cfg`。"""
+    return {"README.md": readme(**{"性質": value, "モデルのファイル": models}), **MODEL_FILES, "order.cfg": cfg, **(extra or {})}
+
+
+def reach(controls: str = "`broken.tla`・`broken.cfg`", reaches: str = "`reach.tla`・`reach.cfg`", extra: str = "") -> dict[str, str | None]:
+    """陽性対照（`broken`）と到達の確かめ（`reach`）を持つ試料のファイル（#1949）。"""
+    text = readme() + f"| 陽性対照のファイル | {controls} |\n| 到達の確かめのファイル | {reaches} |\n" + extra
+    return {"README.md": text, **MODEL_FILES, "broken.tla": "x", "broken.cfg": "x", "reach.tla": "x", "reach.cfg": "x"}
+
+
 def weight(value: str, models: str = "`order.tla`・`order.cfg`", extra: dict[str, str] | None = None) -> dict[str, str | None]:
     """陽性対照（`broken`）と `検査の重さ` の行を持つ試料のファイル（#1903）。"""
     text = readme(**{"モデルのファイル": models}) + "| 陽性対照のファイル | `broken.tla`・`broken.cfg` |\n" + f"| 検査の重さ | {value} |\n"
@@ -122,15 +136,44 @@ def weight(value: str, models: str = "`order.tla`・`order.cfg`", extra: dict[st
 GOOD_DIR = "docs/v1/spec/formal/order-cancel"
 CheckCase = tuple[str, str, dict[str, str | None] | None, int, str]
 CHECK_CASES: list[CheckCase] = [
-    ("形どおり", GOOD_DIR, {"README.md": readme(), **MODEL_FILES}, 0, "形どおり（モデルのファイル 2 件・陽性対照のファイル 0 件・図の対応のファイル 0 件・状態遷移図のファイル 0 件）"),
+    ("形どおり", GOOD_DIR, {"README.md": readme(), **MODEL_FILES}, 0, "形どおり（モデルのファイル 2 件・陽性対照のファイル 0 件・到達の確かめのファイル 0 件・図の対応のファイル 0 件・状態遷移図のファイル 0 件）"),
     # 陽性対照のファイル（#1044。任意の項目）
     ("陽性対照のファイルの行が無い", GOOD_DIR, {"README.md": readme(), **MODEL_FILES}, 0, "陽性対照のファイル 0 件"),
     ("陽性対照のファイルが残る", GOOD_DIR, {"README.md": readme() + "| 陽性対照のファイル | `broken.tla`・`broken.cfg` |\n", **MODEL_FILES,
                                          "broken.tla": "x", "broken.cfg": "x"}, 0, "形どおり（モデルのファイル 2 件・陽性対照のファイル 2 件・"),
+    # 性質（#1949）——名前・根拠の `ファイル:行`・1 文。根拠は版のディレクトリからの相対パスで、作業中の版から前の版へ探す
+    ("性質の行が無い", GOOD_DIR, {"README.md": readme(drop=("性質",)), **MODEL_FILES}, 1, "項目「性質」の行が無い"),
+    ("性質の形が違う", GOOD_DIR, props("`NoDouble` spec/order.md:12 取り消しは 1 回"), 1, "性質の項が `<名前>` `<ファイル>:<行>` <1 文> の形でない"),
+    ("性質の 1 文が無い", GOOD_DIR, props("`NoDouble` `spec/order.md:12`"), 1, "の形でない"),
+    ("性質の根拠のファイルが無い", GOOD_DIR, props("`NoDouble` `spec/missing.md:3` 取り消しは 1 回"), 1, "根拠 spec/missing.md:3 のファイルが無い"),
+    ("性質の根拠の行が無い", GOOD_DIR, props("`NoDouble` `spec/order.md:21` 取り消しは 1 回"), 1, "根拠 spec/order.md:21 の行が無い（order.md は 20 行）"),
+    ("性質の根拠の最後の行", GOOD_DIR, props("`NoDouble` `spec/order.md:20` 取り消しは 1 回"), 0, "形どおり"),
+    ("性質の根拠がモデルの置き場所", GOOD_DIR, props("`NoDouble` `spec/formal/order-cancel/order.tla:1` 取り消しは 1 回"), 1, "モデルの置き場所（spec/formal/）の中"),
+    ("性質の根拠が正規の相対パスでない", GOOD_DIR, props("`NoDouble` `spec/./order.md:12` 取り消しは 1 回"), 1, "正規の相対パスでない"),
+    ("性質の根拠は前の版でもよい", "docs/v2/spec/formal/order-cancel", {"README.md": readme(), **MODEL_FILES}, 0, "形どおり"),
+    ("性質が 2 回", GOOD_DIR, props("`NoDouble` `spec/order.md:12` 取り消しは 1 回、`NoDouble` `spec/order.md:13` もう 1 回"), 1, "性質に「NoDouble」が 2 回ある"),
+    ("設定が検査する性質が記録に無い（欠け）", GOOD_DIR, props("`NoDouble` `spec/order.md:12` 取り消しは 1 回", cfg="INIT Init\nINVARIANTS NoDouble Trivial\n"), 1,
+     "本体の設定（.cfg）が検査する性質「Trivial」が性質の行に無い"),
+    ("記録の性質を設定が検査しない", GOOD_DIR, props("`NoDouble` `spec/order.md:12` 取り消しは 1 回、`Extra` `spec/order.md:13` 足した"), 1,
+     "性質「Extra」を本体の設定（.cfg）が検査していない"),
+    ("1 文の中の読点で割らない", GOOD_DIR, props("`NoDouble` `spec/order.md:12` 取り消しは、同じ注文に、2 回は効かない"), 0, "形どおり"),
+    ("時相の性質も照らす", GOOD_DIR, props("`NoDouble` `spec/order.md:12` 1 回、`Done` `spec/order.md:14` いつか終わる",
+                                       cfg="SPECIFICATION Spec\nINVARIANT NoDouble\nPROPERTY Done\n"), 0, "形どおり"),
+    ("注釈の中の性質は数えない", GOOD_DIR, props("`NoDouble` `spec/order.md:12` 1 回", cfg="INIT Init\nINVARIANT NoDouble \\* Trivial\n(* INVARIANT Old *)\n"), 0, "形どおり"),
+    ("TLC でない対象は設定と照らさない", GOOD_DIR, {"README.md": readme(**{"性質": "`CanDelete` `spec/order.md:5` 管理者だけが消せる", "モデルのファイル": "`perm.als`"}),
+                                       "perm.als": "sig A {}"}, 0, "形どおり"),
+    # 到達の確かめのファイル（#1949。任意の項目）——陽性対照の一覧と分ける
+    ("到達の確かめのファイルが残る", GOOD_DIR, reach(), 0, "陽性対照のファイル 2 件・到達の確かめのファイル 2 件・"),
+    ("到達の確かめを陽性対照にも書く", GOOD_DIR, reach(controls="`broken.tla`・`broken.cfg`・`reach.tla`・`reach.cfg`"), 1,
+     "「reach.tla」が到達の確かめのファイルと陽性対照のファイルの両方にある"),
+    ("到達の確かめを本体にも書く", GOOD_DIR, {**reach(), "README.md": reach()["README.md"].replace("| `order.tla`・`order.cfg` |", "| `order.tla`・`order.cfg`・`reach.tla`・`reach.cfg` |")}, 1,
+     "「reach.cfg」が到達の確かめのファイルとモデルのファイルの両方にある"),
+    ("検査の重さに到達の確かめ", GOOD_DIR, reach(extra="| 検査の重さ | `order.tla` 12 状態・1 秒、`broken.tla` 3 状態・1 秒、`reach.tla` 2 状態・1 秒 |\n"), 0, "形どおり"),
+    ("検査の重さに到達の確かめが無い", GOOD_DIR, reach(extra="| 検査の重さ | `order.tla` 12 状態・1 秒、`broken.tla` 3 状態・1 秒 |\n"), 1, "検査の重さに TLC の「reach.tla」が無い"),
     # 図の対応と状態遷移図（#1177。任意の項目）
     ("図の対応と状態遷移図が残る", GOOD_DIR, {"README.md": readme() + "| 図の対応のファイル | `view.json` |\n| 状態遷移図のファイル | `statechart.md` |\n",
                                        **MODEL_FILES, "view.json": "{}", "statechart.md": "x"}, 0,
-     "形どおり（モデルのファイル 2 件・陽性対照のファイル 0 件・図の対応のファイル 1 件・状態遷移図のファイル 1 件）"),
+     "形どおり（モデルのファイル 2 件・陽性対照のファイル 0 件・到達の確かめのファイル 0 件・図の対応のファイル 1 件・状態遷移図のファイル 1 件）"),
     ("状態遷移図のファイルが無い", GOOD_DIR, {"README.md": readme() + "| 図の対応のファイル | `view.json` |\n| 状態遷移図のファイル | `statechart.md` |\n",
                                        **MODEL_FILES, "view.json": "{}"}, 1, "状態遷移図のファイル「statechart.md」がこのディレクトリの通常のファイルとして無い"),
     ("一覧に無い状態遷移図", GOOD_DIR, {"README.md": readme(), **MODEL_FILES, "statechart.md": "x"}, 1, "statechart.md: モデルのファイルの一覧に無い"),
@@ -142,10 +185,10 @@ CHECK_CASES: list[CheckCase] = [
     ("陽性対照が半分を超える", GOOD_DIR, weight("`order.tla` 12,480 状態・41 秒、`broken.tla` 310 状態・301 秒"), 1, "検査の重さの「broken.tla」が 301 秒で"),
     ("検査の重さに本体が無い", GOOD_DIR, weight("`broken.tla` 310 状態・3 秒"), 1, "検査の重さに TLC の「order.tla」が無い"),
     ("検査の重さに一覧に無い名前", GOOD_DIR, weight("`order.tla` 12,480 状態・41 秒、`broken.tla` 310 状態・3 秒、`other.tla` 5 状態・1 秒"), 1,
-     "検査の重さの「other.tla」は TLC の本体・陽性対照でない"),
+     "検査の重さの「other.tla」は TLC の本体・陽性対照・到達の確かめでない"),
     ("検査の重さに .cfg の無い .tla", GOOD_DIR, weight("`order.tla` 12,480 状態・41 秒、`broken.tla` 310 状態・3 秒、`helper.tla` 5 状態・1 秒",
                                                   models="`order.tla`・`order.cfg`・`helper.tla`", extra={"helper.tla": "x"}), 1,
-     "検査の重さの「helper.tla」は TLC の本体・陽性対照でない"),
+     "検査の重さの「helper.tla」は TLC の本体・陽性対照・到達の確かめでない"),
     ("検査の重さに 2 回", GOOD_DIR, weight("`order.tla` 12,480 状態・41 秒、`broken.tla` 310 状態・3 秒、`order.tla` 12,480 状態・41 秒"), 1,
      "検査の重さに「order.tla」が 2 回ある"),
     ("検査の重さの形が違う", GOOD_DIR, weight("`order.tla` 41 秒、`broken.tla` 310 状態・3 秒"), 1, "検査の重さの項が `<名前>.tla` <状態数> 状態・<秒> 秒 の形でない: '`order.tla` 41 秒'"),
@@ -215,7 +258,7 @@ CHECK_CASES: list[CheckCase] = [
                                                 "order.tla": SYNC_FILES["order.tla"].replace("====", "Next == Cancel\nSpec == x = 0 /\\ [][Next]_x /\\ WF_x(Pay(1))\n====")}, 1,
      "SPECIFICATION が直に使う定義"),
     ("SPECIFICATION の公平性の行為を対応に挙げる", GOOD_DIR, {"README.md": readme() + sync_rows(MAPPING, "abc1234"),
-                                                **SYNC_FILES, "order.cfg": "SPECIFICATION Spec\n",
+                                                **SYNC_FILES, "order.cfg": "SPECIFICATION Spec\nINVARIANT NoDouble\n",
                                                 "order.tla": SYNC_FILES["order.tla"].replace("====", "Next == Cancel\nSpec == x = 0 /\\ [][Next]_x /\\ WF_x(Pay(1))\n====")}, 0,
      "形どおり"),
     # 2 パス目の指摘: 注釈の中の定義・名前を読まない
@@ -223,7 +266,7 @@ CHECK_CASES: list[CheckCase] = [
                                     **SYNC_FILES, "order.tla": SYNC_FILES["order.tla"].replace("====", "(*\nRefund == x' = 0\n*)\n====")}, 1,
      "行為「Refund」を、モデルのファイルの本体（.tla）が定義していない"),
     ("設定の注釈に行為の名前", GOOD_DIR, {"README.md": readme() + sync_rows(MAPPING, "abc1234"),
-                                  **SYNC_FILES, "order.cfg": "\\* Cancel を回す\nINIT Init\n"}, 0, "形どおり"),
+                                  **SYNC_FILES, "order.cfg": "\\* Cancel を回す\nINIT Init\nINVARIANT NoDouble\n"}, 0, "形どおり"),
     ("ディレクトリが無い", GOOD_DIR, None, 2, "ディレクトリでない"),
     ("README が無い", GOOD_DIR, dict(MODEL_FILES), 2, "README.md: 無い"),
 ]
@@ -267,6 +310,28 @@ CLEANUP_CASES: list[tuple[str, dict, int, tuple[str, ...]]] = [
 # (名前, 壊す前, 壊した後, 殺すはずの試料の名前)
 MUTATIONS: list[tuple[str, str, str, str]] = [
     ("リリース済みでも書く", "    if number in released:\n", "    if False:\n", "リリース済みの v1"),
+    # 性質（#1949）
+    ("性質を記録の項目から外す", '"結果", "性質", "陽性対照"', '"結果", "陽性対照"', "性質の行が無い"),
+    ("性質の形を見ない", "        match = PROPERTY_ENTRY.fullmatch(part.strip())\n        if not match:\n", "        match = PROPERTY_ENTRY.fullmatch(part.strip()) or re.match(r'`(\\w+)`\\s*(\\S+):(\\d+)\\s*(.*)', part.strip())\n        if not match:\n",
+     "性質の形が違う"),
+    ("根拠のファイルが無くても通す", '    return "のファイルが無い（作業中の版と前の版のどれにも）"', "    return None", "性質の根拠のファイルが無い"),
+    ("根拠の行を見ない", "return None if line <= count else", "return None if True else", "性質の根拠の行が無い"),
+    ("根拠の行を 1 つ少なく数える", "return None if line <= count else", "return None if line < count else", "性質の根拠の最後の行"),
+    ("モデルの置き場所を根拠に通す", "    if path.startswith(versions.FORMAL_DIR):\n", "    if False:\n", "性質の根拠がモデルの置き場所"),
+    ("正規でない根拠のパスを通す", "    if not normal_path(path):\n        return \"が正規", "    if False:\n        return \"が正規", "性質の根拠が正規の相対パスでない"),
+    ("前の版を探さない", "range(int(number.group(1)), 0, -1)", "range(int(number.group(1)), int(number.group(1)) - 1, -1)", "性質の根拠は前の版でもよい"),
+    ("2 回書いた性質を通す", "        if name in names:\n", "        if False:\n", "性質が 2 回"),
+    ("設定の性質の欠けを通す", "        if name not in names:\n            problems.append(f\"{README}: 本体の設定", "        if False:\n            problems.append(f\"{README}: 本体の設定",
+     "設定が検査する性質が記録に無い（欠け）"),
+    ("設定が検査しない性質を通す", "            if name not in checked:\n", "            if False:\n", "記録の性質を設定が検査しない"),
+    ("1 文の中の読点で割る", 'PROPERTY_SPLIT = re.compile(r"、\\s*(?=`)")', 'PROPERTY_SPLIT = re.compile(r"、")', "1 文の中の読点で割らない"),
+    ("時相の性質を数えない", 'else temporal if word.startswith("PROPERT") else None', 'else None', "時相の性質も照らす"),
+    ("設定の注釈の中の性質も数える", "strip_comments(cfg)):", "cfg):", "注釈の中の性質は数えない"),
+    ("TLC でない対象も設定と照らす", "    if bodies:\n        for name in names:\n", "    if True:\n        for name in names:\n", "TLC でない対象は設定と照らさない"),
+    # 到達の確かめ（#1949）
+    ("到達の確かめと陽性対照の重なりを通す", '    for item in ("モデルのファイル", "陽性対照のファイル"):\n', "    for item in ():\n", "到達の確かめを陽性対照にも書く"),
+    ("到達の確かめを一覧のファイルに数えない", 'LISTS = ("モデルのファイル", "陽性対照のファイル", "到達の確かめのファイル",', 'LISTS = ("モデルのファイル", "陽性対照のファイル",', "到達の確かめのファイルが残る"),
+    ("検査の重さに到達の確かめを入れない", "    expected = {f\"{n}.tla\" for n in bodies + controls + rerun.tlc_reaches(records)}\n", "    expected = {f\"{n}.tla\" for n in bodies + controls}\n", "検査の重さに到達の確かめ"),
     ("最初の版に書く", "number = found[-1][0]", "number = found[0][0]", "v2 が作業中"),
     ("版の決まりの違反を通す", "    if problems:\n        return 2, problems + [", "    if False:\n        return 2, problems + [", "版の番号が欠ける"),
     ("版が無いのを通す", "    if not found:\n        return 2, [f\"{docs}", "    if False:\n        return 2, [f\"{docs}", "版が無い"),
@@ -294,10 +359,10 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("fetch に戻す", '    listed = frozen.git(root, "tag", "--list")\n',
      '    subprocess.run(["git", "-C", str(root), "fetch", "--all", "--tags", "--quiet"], capture_output=True)\n'
      '    listed = frozen.git(root, "tag", "--list")\n', "prune の設定でも手元のタグを見る"),
-    ("図の対応・状態遷移図を一覧に数えない", 'LISTS = ("モデルのファイル", "陽性対照のファイル", "図の対応のファイル", "状態遷移図のファイル")',
-     'LISTS = ("モデルのファイル", "陽性対照のファイル")', "図の対応と状態遷移図が残る"),
-    ("図の対応・状態遷移図の行の欠けを落とす", 'OPTIONAL = ("陽性対照のファイル", "図の対応のファイル", "状態遷移図のファイル",',
-     'OPTIONAL = ("陽性対照のファイル",', "形どおり"),
+    ("図の対応・状態遷移図を一覧に数えない", 'LISTS = ("モデルのファイル", "陽性対照のファイル", "到達の確かめのファイル", "図の対応のファイル", "状態遷移図のファイル")',
+     'LISTS = ("モデルのファイル", "陽性対照のファイル", "到達の確かめのファイル")', "図の対応と状態遷移図が残る"),
+    ("図の対応・状態遷移図の行の欠けを落とす", 'OPTIONAL = ("陽性対照のファイル", "到達の確かめのファイル", "図の対応のファイル", "状態遷移図のファイル",',
+     'OPTIONAL = ("陽性対照のファイル", "到達の確かめのファイル",', "形どおり"),
     # 実装との対応（#1178）
     ("片方だけの対応を通す", "    if len(present) == 1:\n", "    if False:\n", "対応だけでコミットが無い"),
     ("未実装の食い違いを通す", "    if (mapping_value == UNIMPLEMENTED) != (commit_value == UNIMPLEMENTED):\n", "    if False:\n", "片方だけ未実装"),
@@ -313,14 +378,14 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("上限を超えても通す", "        elif seconds > limit:\n", "        elif False:\n", "本体が半分を超える"),
     ("ちょうど半分で落とす", "        elif seconds > limit:\n", "        elif seconds >= limit:\n", "検査の重さがちょうど半分"),
     ("上限を半分にしない", "    limit = rerun.TIMEOUT / 2\n", "    limit = rerun.TIMEOUT\n", "本体が半分を超える"),
-    ("陽性対照の重さを見ない", '    expected = {f"{n}.tla" for n in bodies + controls}\n', '    expected = {f"{n}.tla" for n in bodies}\n', "陽性対照が半分を超える"),
+    ("陽性対照の重さを見ない", '    expected = {f"{n}.tla" for n in bodies + controls + rerun.tlc_reaches(records)}\n', '    expected = {f"{n}.tla" for n in bodies + rerun.tlc_reaches(records)}\n', "陽性対照が半分を超える"),
     ("重さの書き漏れを通す", "    for name in sorted(expected - seen):\n", "    for name in []:\n", "検査の重さに本体が無い"),
     ("本体でない名前を通す", "        if name not in expected:\n", "        if False:\n", "検査の重さに一覧に無い名前"),
-    (".cfg の無い .tla も数える", '    expected = {f"{n}.tla" for n in bodies + controls}\n',
-     '    expected = {f"{n}.tla" for n in bodies + controls} | {n for n in FILE.findall(records.get("モデルのファイル", "")) if n.endswith(".tla")}\n',
+    (".cfg の無い .tla も数える", '    expected = {f"{n}.tla" for n in bodies + controls + rerun.tlc_reaches(records)}\n',
+     '    expected = {f"{n}.tla" for n in bodies + controls + rerun.tlc_reaches(records)} | {n for n in FILE.findall(records.get("モデルのファイル", "")) if n.endswith(".tla")}\n',
      "検査の重さに .cfg の無い .tla"),
     ("重さの 2 回を通す", "        if name in seen:\n", "        if False:\n", "検査の重さに 2 回"),
-    ("重さの形の違いを通す", "        if not match:\n            problems.append(", "        if not match:\n            0 and problems.append(", "検査の重さの形が違う"),
+    ("重さの形の違いを通す", "        if not match:\n            problems.append(f\"{README}: {WEIGHT}", "        if not match:\n            0 and problems.append(f\"{README}: {WEIGHT}", "検査の重さの形が違う"),
     ("対応を確かめない", "    problems += check_sync(directory, records)\n", "", "片方だけ未実装"),
     ("引数つきの定義を読まない", r'\s*(\([^)]*\))?\s*==', r'\s*==', "対応とコミット"),
     ("正規でないパスを通す", "        if not m or not normal_path(m.group(2)):\n", "        if not m:\n", "対応のパスが正規でない"),
@@ -452,6 +517,10 @@ def build_check(root: Path, directory: str, files: dict[str, str | None] | None)
                 path.symlink_to(target / "order.tla")
             else:
                 path.write_text(content, encoding="utf-8")
+        spec = root / "docs" / "v1" / "spec" / "order.md"
+        if not spec.exists():
+            spec.parent.mkdir(parents=True, exist_ok=True)
+            spec.write_text(SPEC_TEXT, encoding="utf-8")
     else:
         root.mkdir(parents=True)
     return ["check", str(target)]

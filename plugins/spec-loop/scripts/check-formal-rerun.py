@@ -22,9 +22,14 @@ usage:
 
 ## 何を走らせるか
 
-- **本体**: 記録の `モデルのファイル` の一覧の `.tla` のうち、同じ名前の `.cfg` も一覧にあるもの（1 つ以上）。陽性対照の一覧にもある名前は本体に数えない。
-- **陽性対照**: 記録の `陽性対照のファイル` の一覧の同じ形のもの（1 つ以上）——わざと壊したモデルと到達の確かめ（反例が出ることを確かめたもの）。
-- 両方の一覧のファイルを一時ディレクトリに写し、呼び方の後ろに `<名前>.tla` を足して、そのディレクトリで `sh` に渡す（`check-tlc.py` と同じ）。
+- **本体**: 記録の `モデルのファイル` の一覧の `.tla` のうち、同じ名前の `.cfg` も一覧にあるもの（1 つ以上）。陽性対照・到達の確かめの一覧にもある名前は本体に数えない。
+- **陽性対照**: 記録の `陽性対照のファイル` の一覧の同じ形のもの（1 つ以上）——本体の性質を 1 つずつわざと壊したモデル。
+- **到達の確かめ**（任意。#1949）: 記録の `到達の確かめのファイル` の一覧の同じ形のもの——正常な状態に届くことを確かめたモデル。反例が出ることを見るが、**性質の陽性対照には数えない**。
+  陽性対照の一覧と同じ名前があれば判定できなかった。
+- **本体の性質**（#1949）: 本体の `.cfg` が（注釈の外で）`INVARIANT`・`INVARIANTS`・`PROPERTY`・`PROPERTIES` に挙げる名前（読み方は同梱の `formal-baseline.py` の `checked_properties`）。
+  **性質ごとに、その性質の名前で違反を出す陽性対照が要る**——不変条件・行為の性質は `Invariant <名前> is violated`・`Action property <名前> is violated`、時相の性質は v1.8.0 の `Temporal property <名前> was violated`。
+  名前を出さない TLC 2.19 の `Temporal properties were violated` は、陽性対照の `.cfg` の時相の性質がちょうど 1 つのときだけ、その性質の違反と読む。行き止まり（`Deadlock reached`）はどの性質の違反でもない。
+- 全部の一覧のファイルを一時ディレクトリに写し、呼び方の後ろに `<名前>.tla` を足して、そのディレクトリで `sh` に渡す（`check-tlc.py` と同じ）。
   **本体・陽性対照の 1 回ごとに、一覧のファイルを別の空の一時ディレクトリへ写して走らせる**（#1346）——TLC は作業ディレクトリに `states/<yy-MM-dd-HH-mm-ss>`（秒の単位の名前）を作り、
   時相の性質の違反・構文の誤りで終わった回はそれを残す（TLC 2.19 で確かめた。不変条件の違反・行き止まり・通った回は消した）。同じディレクトリで続けて走らせると、次の回が同じ秒に起動したとき
   `util.FileUtil.makeMetaDir` で検査の前に落ち（`… but that directory already exists.`）、陽性対照なら「空振りの疑い」と読み違える。
@@ -61,9 +66,9 @@ usage:
 
 | 判定 | 条件 |
 | --- | --- |
-| `満たす` | 本体がどれも終了コード 0 で `No error has been found` を出し、陽性対照がどれも違反の印（下）を出した |
+| `満たす` | 本体がどれも終了コード 0 で `No error has been found` を出し、陽性対照がどれも本体の性質のどれかの違反を名前で出し（#1949）、本体の性質がどれもいずれかの陽性対照に破られ、到達の確かめがどれも違反の印（下）を出した |
 | `反例あり` | 本体のどれかが違反の印を出した |
-| `判定できなかった` | 上のどれでもない——**陽性対照が違反の印を出さない（空振り）**・**本体が通ったが、制約（`CONSTRAINT`）で刈ったまま時相の性質を検査した（TLC 2.19 の警告 `Declaring state or action constraints during liveness checking is dangerous` が出た。#1339。
+| `判定できなかった` | 上のどれでもない——**陽性対照が違反の印を出さない（空振り）**・**陽性対照の無い本体の性質がある・本体の性質のどれの違反でもない陽性対照がある（行き止まりだけ・本体に無い性質の違反）・本体の設定が性質を 1 つも検査しない・到達の確かめが違反を出さない・同じ名前が陽性対照と到達の確かめの両方にある**（#1949）・**本体が通ったが、制約（`CONSTRAINT`）で刈ったまま時相の性質を検査した（TLC 2.19 の警告 `Declaring state or action constraints during liveness checking is dangerous` が出た。#1339。
 警告を出さない v1.8.0 では、時相の性質を検査した行 `Implied-temporal checking--satisfiability problem has` が出て、`.cfg` が `CONSTRAINT`・`ACTION_CONSTRAINT`（複数形も。コメントの中は数えない）を宣言した。#1892）**・本体が通らず違反の印も出さない（構文の誤り・時間切れ）・TLC のモデルが一覧に無い・`陽性対照のファイル` が無いか TLC のモデルを含まない・一覧のファイルが無い・記録が読めない・呼び方の行が無い |
 
 **違反の印**: `is violated`（不変条件。`check-tlc.py` の陽性対照と同じ）・`were violated`・`was violated`（時相の性質。`check-tlc.py` の `TEMPORAL_MARKS`——
@@ -122,6 +127,11 @@ Claude Code の Bash の前景は、`timeout` を渡さなければ既定の 120
 | 本体で反例が出たら 1 | 判定役が「反例なし」と書き写したモデルを通す |
 | 本体が通らず違反も出さない（構文の誤り・時間切れ）なら 4 | 走っていないモデルを反例なしと読む |
 | `陽性対照のファイル` が無い対象は 4 | 空振りでないことを確かめないまま 0 にする |
+| 本体の性質ごとに、その性質の名前で違反を出す陽性対照が無ければ 4（#1949） | 自明な不変条件（`TRUE`）を足した本体を、ほかの性質の陽性対照か到達の確かめ 1 つで通す |
+| 陽性対照は、本体の性質の名前の違反を出したものだけをその性質に数える——反例を出しても本体の性質のどれでもなければ（行き止まり・本体に無い性質）4（#1949） | 到達の確かめ・行き止まりを陽性対照の一覧に入れて空振りでない根拠にする |
+| 到達の確かめ（`到達の確かめのファイル`）を走らせ、違反を出さなければ 4、出しても性質の陽性対照に数えない。陽性対照の一覧と重なれば 4（#1949） | 届かない到達の確かめを通す・到達の確かめで性質の陽性対照を埋める |
+| 本体の設定が性質（`INVARIANT`・`PROPERTY`）を 1 つも検査しなければ 4（#1949） | 何も検査しない本体を「反例なし」と読む |
+| 名前を出さない時相の性質の違反（TLC 2.19）は、陽性対照の設定の時相の性質が 1 つのときだけその性質に数える（#1949） | 2 つの時相の性質を挙げた陽性対照 1 つで、片方しか破れていないのに両方を埋める |
 | 制約で刈ったまま時相の性質を検査した本体の「反例なし」は 4（#1339。警告を出さない v1.8.0 では出力の行と `.cfg` から読む——#1892） | `CONSTRAINT` で刈った先の時相の性質の違反を隠したまま 0 にする |
 | 呼び方の行が無ければ 4 | `PATH` の `tlc` で走らせる（探し方を `check-tlc.py` に揃える） |
 | 一時ディレクトリで走らせる | 正本に `states/` と出力が残り、`formal-baseline.py check` が落ちる |
@@ -154,7 +164,8 @@ Claude Code の Bash の前景は、`timeout` を渡さなければ既定の 120
 | 守らないもの | なぜ |
 | --- | --- |
 | **TLC でないモデル**（Alloy・総当たり・Z3） | Issue の範囲の外（`check-tlc.py` の呼び方で走らせ直す）。渡されたら `判定できなかった`——spec-review は TLC の対象だけを渡し、ほかは判定役の判定を使う |
-| **モデルが仕様を正しく写しているか・陽性対照が意味のある壊し方か** | 判定役の仕事（記録の `陽性対照` に書く）。機械が見るのは、壊した形で反例が出ることだけ |
+| **モデルが仕様を正しく写しているか・陽性対照が意味のある壊し方か** | 判定役の仕事（記録の `陽性対照` に書く。性質と仕様の対応は spec-review の手順 3 の「性質の対応」）。機械が見るのは、性質ごとに、壊した形でその性質の名前の違反が出ることまで——**陽性対照が性質の定義そのものを書き換えた（`Inv == FALSE`）か、本体と同じ `.cfg` か、はここでは見ない**（定数を変えて破る壊し方もあるので、設定の一致は求めない。#1949） |
+| **行為の性質の違反の行の形**（`Action property <名前> is violated`。#1949） | 不変条件と時相の性質の行は本物の TLC で取った形（#912・#1892）だが、行為の性質の行は TLC のメッセージの形から書いただけで、本物の TLC で走らせていない。形が違えば、その性質は「陽性対照が無い」（4）になる——緑にはならない |
 | **TLC の版による出力の違い** | 判定の文字列は TLC 2.19 で確かめた——`is violated`・`No error has been found` は `check-tlc.py`（#912）、`Temporal properties were violated.`・`Deadlock reached.` はこの周（#1044）に、本体が通り陽性対照が反例を出す形と、本体が行き止まりで反例を出す形を走らせた。**正式版の v1.8.0（`-h` の版 2026.12.06.053005）でも確かめた**（#1892。この機械・小さいモデルで、本体が通る・反例・行き止まり・時相の性質の違反（性質 1 つと 2 つ）・刈った時相の性質の検査の形を TLC 2.19 と並べて走らせ、判定が揃った）。ほかの版は確かめていない。回帰テストは偽の TLC で当てる |
 | **状態数の行の形の違い** | `distinct states found` の形は TLC 2.19 で確かめた（#1339。手元で英語・ドイツ語・フランス語のロケールで走らせた）。v1.8.0 でも同じ形だった（#1892。同じ 3 つのロケールで、時間切れの前の進み具合の行の区切りも同じ）。ほかの版・ほかの区切りで形が違えば「読めなかった」になるだけで、判定は変わらない |
 | **呼び方の安全** | 正本の `CLAUDE.md` の文字列をそのまま `sh` で走らせる（`check-tlc.py` と同じ） |
@@ -199,6 +210,11 @@ tlc_cache = _load("tlc_cache", "tlc-cache.py")
 
 MODEL_ITEM = "モデルのファイル"
 CONTROL_ITEM = "陽性対照のファイル"
+REACH_ITEM = baseline.REACH  # 到達の確かめ（#1949）——反例が出ることを確かめるが、性質の陽性対照に数えない
+# 違反した性質の名前を出す行（#1949）——不変条件・行為の性質（TLC 2.19 と v1.8.0 の `Invariant <名前> is violated.`）と、v1.8.0 の時相の性質 1 つの違反
+NAMED_VIOLATION = re.compile(r"(?:Invariant|Action property) ([A-Za-z_][A-Za-z0-9_]*) is violated|Temporal property ([A-Za-z_][A-Za-z0-9_]*) was violated")
+# TLC 2.19 の時相の性質の違反の行（名前を出さない）——陽性対照の設定の時相の性質が 1 つだけのときに、その性質の違反と読む
+UNNAMED_TEMPORAL = "Temporal properties were violated"
 VIOLATED = (tlc.BROKEN_MARK, *tlc.TEMPORAL_MARKS, "Deadlock reached")
 # 状態・行為の制約（`CONSTRAINT`・`ACTION_CONSTRAINT`）と時相の性質を一緒に検査したときに TLC 2.19 が出す警告（#1339 で本物の TLC で確かめた。
 # 正式版の v1.8.0 は出さない——`pruned` が `.cfg` からも読む。#1892）。
@@ -385,8 +401,27 @@ def tlc_bodies(records: dict[str, str]) -> tuple[list[str], list[str]]:
     """(本体の TLC のモデル, 陽性対照の TLC のモデル)——同じ名前の .tla と .cfg の名前。dev-loop の `formal-sync.py drift` も読む（#1897。写さない）。"""
     models = baseline.FILE.findall(records.get(MODEL_ITEM, ""))
     broken = entries(baseline.FILE.findall(records.get(CONTROL_ITEM, "")))
-    # 陽性対照の一覧にもある名前は本体として走らせない（両方の一覧に書いた記録で、陽性対照を本体の反例と読まない）
-    return [n for n in entries(models) if n not in broken], broken
+    reaches = tlc_reaches(records)
+    # 陽性対照・到達の確かめの一覧にもある名前は本体として走らせない（両方の一覧に書いた記録で、陽性対照を本体の反例と読まない）
+    return [n for n in entries(models) if n not in broken and n not in reaches], broken
+
+
+def tlc_reaches(records: dict[str, str]) -> list[str]:
+    """到達の確かめの TLC のモデル（#1949）——記録の `到達の確かめのファイル` の、同じ名前の .tla と .cfg の名前。"""
+    return entries(baseline.FILE.findall(records.get(REACH_ITEM, "")))
+
+
+def broken_properties(out: str, cfg: str) -> set[str]:
+    """陽性対照の出力が違反を言った性質の名前（#1949）。
+
+    名前を出す行（`NAMED_VIOLATION`）はその名前。TLC 2.19 の時相の性質の違反の行（`UNNAMED_TEMPORAL`）は名前を出さないので、
+    陽性対照の設定（.cfg）の時相の性質（`PROPERTY`）がちょうど 1 つのときだけ、その性質の違反と読む。行き止まりはどの性質の違反でもない。"""
+    names = {a or b for a, b in NAMED_VIOLATION.findall(out)}
+    if UNNAMED_TEMPORAL in out:
+        temporal = baseline.checked_properties(cfg)[1]
+        if len(temporal) == 1:
+            names.add(temporal[0])
+    return names
 
 
 def rerun(call: str | None, directory: Path, timeout: int, cache: bool = False, jobs: int = 1) -> tuple[str, list[str]]:
@@ -401,13 +436,17 @@ def rerun(call: str | None, directory: Path, timeout: int, cache: bool = False, 
     if problems:
         return UNKNOWN, problems
     bodies, broken = tlc_bodies(records)
+    reaches = tlc_reaches(records)
     if not bodies:
         return UNKNOWN, [f"{directory}: {MODEL_ITEM}に TLC のモデル（同じ名前の .tla と .cfg）が無い——TLC でない対象は走らせ直さない"]
     if not broken:
         return UNKNOWN, [f"{directory}: {CONTROL_ITEM}に TLC のモデル（同じ名前の .tla と .cfg）が無い——空振りでないことを確かめられない"]
+    if set(broken) & set(reaches):
+        return UNKNOWN, [f"{directory}: {', '.join(sorted(set(broken) & set(reaches)))} が{CONTROL_ITEM}と{REACH_ITEM}の両方にある——到達の確かめを陽性対照に数えない（#1949）"]
     if call is None:
         return UNKNOWN, [f"{directory}: TLC の呼び方が無い（正本の CLAUDE.md の `{tlc.CALL_KEY}` の行。`command -v` では探さない）"]
-    names = list(dict.fromkeys(baseline.FILE.findall(records.get(MODEL_ITEM, "")) + baseline.FILE.findall(records.get(CONTROL_ITEM, ""))))
+    names = list(dict.fromkeys(baseline.FILE.findall(records.get(MODEL_ITEM, "")) + baseline.FILE.findall(records.get(CONTROL_ITEM, ""))
+                               + baseline.FILE.findall(records.get(REACH_ITEM, ""))))
     for name in names:
         source = directory / name
         if "/" in name or name in (baseline.README, ".", "..") or source.is_symlink() or not source.is_file():
@@ -444,14 +483,52 @@ def rerun(call: str | None, directory: Path, timeout: int, cache: bool = False, 
                     verdict = UNKNOWN
             else:
                 lines.append(f"{directory}: 本体 {name}.tla: 反例なし{weight}")
-        for name, (rc, out, weight) in zip(broken, run_all(runs, fresh, broken, timeout, group, cache, jobs)):
-            if violated(out):
-                lines.append(f"{directory}: 陽性対照 {name}.tla: 反例が出た（空振りでない）{weight}")
-            else:
+        # 本体の設定が検査する性質（#1949）——性質ごとに、その性質の違反を出す陽性対照が要る
+        properties: list[str] = []
+        for name in bodies:
+            invariants, temporal = baseline.checked_properties(read_cfg(directory, name))
+            properties += [p for p in invariants + temporal if p not in properties]
+        covered: set[str] = set()
+        results = run_all(runs, fresh, broken + reaches, timeout, group, cache, jobs)
+        for name, (rc, out, weight) in zip(broken, results):
+            hit = sorted(broken_properties(out, read_cfg(directory, name)) & set(properties))
+            if not violated(out):
                 lines.append(f"{directory}: 陽性対照 {name}.tla で反例が出ない（終了コード {rc}。空振りの疑い）{weight}: {tlc.tail(out)}")
                 if verdict == PASS:
                     verdict = UNKNOWN
+            elif not hit:
+                lines.append(f"{directory}: 陽性対照 {name}.tla は反例を出したが、本体の性質のどれの違反でもない（行き止まり・本体に無い性質の違反。"
+                             f"到達の確かめなら{REACH_ITEM}に書く）{weight}: {tlc.tail(out)}")
+                if verdict == PASS:
+                    verdict = UNKNOWN
+            else:
+                covered |= set(hit)
+                lines.append(f"{directory}: 陽性対照 {name}.tla: 反例が出た（空振りでない。破った性質: {'・'.join(hit)}）{weight}")
+        for name, (rc, out, weight) in zip(reaches, results[len(broken):]):
+            if violated(out):
+                lines.append(f"{directory}: 到達の確かめ {name}.tla: 反例が出た（届いた。性質の陽性対照には数えない）{weight}")
+            else:
+                lines.append(f"{directory}: 到達の確かめ {name}.tla で反例が出ない（終了コード {rc}。届かない——空振りの疑いがある）{weight}: {tlc.tail(out)}")
+                if verdict == PASS:
+                    verdict = UNKNOWN
+        if not properties:
+            lines.append(f"{directory}: 本体の設定（.cfg）が性質（INVARIANT・PROPERTY）を 1 つも検査しない——性質ごとに空振りでないことを確かめられない")
+            if verdict == PASS:
+                verdict = UNKNOWN
+        for prop in properties:
+            if prop not in covered:
+                lines.append(f"{directory}: 性質 {prop} を破る陽性対照が無い（その性質の名前で違反を出す陽性対照が要る——到達の確かめは数えない）")
+                if verdict == PASS:
+                    verdict = UNKNOWN
     return verdict, lines
+
+
+def read_cfg(directory: Path, name: str) -> str:
+    """`<name>.cfg` の中身（読めなければ空——一覧のファイルは走らせる前に在ることを確かめている）。"""
+    try:
+        return (directory / f"{name}.cfg").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
 
 
 def stopped(stop) -> int:

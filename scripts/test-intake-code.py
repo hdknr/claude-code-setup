@@ -865,10 +865,14 @@ def case_formal_end_to_end(e, fx):
         return f"出所のコミットが {m.group(1)}（期待 {head}）"
     model = repo / "docs" / "v1" / "spec" / "formal" / "discount"
     records = {"対象": "`requirements/rules.md:1` の割引の計算（取り込みの " + rows_[-1]["No"] + "）", "検査器": "TLC 2.19", "構成の大きさ": "会員 1",
-               "結果": "反例なし", "陽性対照": "Safe を x <= 0 にすると反例", "置いた前提": "なし", "前回のモデル": "無かった",
+               "結果": "反例なし", "性質": "`Safe` `requirements/rules.md:1` 割引は 1 回までしか効かない",  # 性質と根拠の行（#1949）
+               "陽性対照": "Safe を x <= 0 にすると反例", "置いた前提": "なし", "前回のモデル": "無かった",
                "モデルのファイル": "`Discount.tla`・`Discount.cfg`", "実装の対応": f"`Apply` → `{f.group(1)}`", "対応を確かめたコミット": m.group(1),
                "残した回": "v1・2026-12-10・`モデルの保存`（回 1）"}
     write(model / "README.md", "# discount\n\n| 項目 | 記録 |\n| --- | --- |\n" + "".join(f"| {k} | {v} |\n" for k, v in records.items()))
+    rules = repo / "docs" / "v1" / "requirements" / "rules.md"
+    if not rules.exists():
+        write(rules, "# 割引\n\n割引は 1 回までしか効かない。\n")
     write(model / "Discount.tla", MODEL_TLA)
     write(model / "Discount.cfg", MODEL_CFG)
     proc = subprocess.run([sys.executable, "-I", str(e.scripts / "formal-baseline.py"), "check", str(model)], capture_output=True, text=True, env=e.env, cwd=repo)

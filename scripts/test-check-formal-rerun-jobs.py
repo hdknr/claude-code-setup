@@ -10,7 +10,7 @@
 
 見るもの:
 
-1. **`--jobs N` の判定・終了コード・行の並びが、`--jobs` なし・`--jobs 1` と同じ**（Issue の受入基準 4）——本体の通る・反例・通らない、陽性対照の反例（3 つの印）・空振り・構文の誤り・時間切れ、
+1. **`--jobs N` の判定・終了コード・行の並びが、`--jobs` なし・`--jobs 1` と同じ**（Issue の受入基準 4）——本体の通る・反例・通らない、陽性対照の反例（不変条件と時相の性質の印。行き止まりは性質の陽性対照に数えない——#1949——ので、通らない回にだけ置く）・空振り・構文の誤り・時間切れ、
    対象 2 つ、`--cache`、**最初の陽性対照がいちばん遅く、終わる順が一覧の順と逆になる試料**。比べる前に行の秒（`・<秒> 秒）`）だけを直す。
 2. **陽性対照が実際に並列に走り、同時に高々 N 本**——偽の TLC の起動と終わりの時刻の区間で見る。**陽性対照**: `--jobs` なし・`--jobs 1` では区間が重ならない。
 3. **本体は直列のまま**——本体 2 つの区間が重ならず、陽性対照より前に終わる。
@@ -204,18 +204,20 @@ def kill_all(world: World) -> None:
 
 
 # --- 1. 並びと判定が直列と同じ ---
-SLOW_FIRST = target(controls=("VIOLATE DELAY:1.2", "TEMPORAL DELAY:0.6", "DEADLOCK"))
+# 本体の性質は不変条件 Inv と時相の性質 P（#1949）——VIOLATE が Inv を、TEMPORAL（陽性対照の設定の時相の性質が P だけ）が P を破る。行き止まりは性質の陽性対照に数えない
+CFG2 = base.CFG + "PROPERTY P\n"
+SLOW_FIRST = target(cfg=CFG2, controls=("VIOLATE DELAY:1.2", "TEMPORAL DELAY:0.6", "TEMPORAL"))  # 1 本目と 3 本目は破る性質が違う——終わった順に並べると行の中身が入れ替わる
 EQUIV = {
-    "通る・3 つの印": ({T1: target(controls=("VIOLATE", "TEMPORAL", "DEADLOCK"))}, [], 0),
-    "空振り・構文の誤りが混ざる": ({T1: target(controls=("VIOLATE", "SILENT", "PARSE", "VIOLATE"))}, [], 4),
+    "通る・2 つの印": ({T1: target(cfg=CFG2, controls=("VIOLATE", "TEMPORAL", "VIOLATE"))}, [], 0),
+    "空振り・構文の誤りが混ざる": ({T1: target(cfg=CFG2, controls=("VIOLATE", "SILENT", "PARSE", "VIOLATE"))}, [], 4),
     "本体の反例": ({T1: target(body="VIOLATE", controls=("VIOLATE", "DEADLOCK"))}, [], 1),
     "本体が通らない": ({T1: target(body="PARSE", controls=("VIOLATE", "SILENT"))}, [], 4),
     "終わる順が逆": ({T1: SLOW_FIRST}, [], 0),
-    "時間切れ": ({T1: target(controls=("VIOLATE", "SLEEP", "DEADLOCK"))}, ["--timeout", "1"], 4),
-    "対象 2 つ": ({T1: target(controls=("VIOLATE", "SILENT")), T2: target(controls=("DEADLOCK", "TEMPORAL", "VIOLATE"))}, [], 4),
-    "キャッシュ": ({T1: target(controls=("VIOLATE DELAY:0.4", "TEMPORAL"))}, ["--cache"], 0),
+    "時間切れ": ({T1: target(cfg=CFG2, controls=("VIOLATE", "SLEEP", "DEADLOCK"))}, ["--timeout", "1"], 4),
+    "対象 2 つ": ({T1: target(cfg=CFG2, controls=("VIOLATE", "SILENT")), T2: target(cfg=CFG2, controls=("DEADLOCK", "TEMPORAL", "VIOLATE"))}, [], 4),
+    "キャッシュ": ({T1: target(cfg=CFG2, controls=("VIOLATE DELAY:0.4", "TEMPORAL"))}, ["--cache"], 0),
     # 名前が重なる一覧（1 パス目 F6）——`--cache` の 2 本目が 1 本目の記録に当たるかが終わる順で変わらない（直列で回す）
-    "名前が重なる（キャッシュ）": ({T1: target(controls=("VIOLATE DELAY:0.4", "TEMPORAL"),
+    "名前が重なる（キャッシュ）": ({T1: target(cfg=CFG2, controls=("VIOLATE DELAY:0.4", "TEMPORAL"),
                                          control_list="`Broken0.tla`・`Broken0.cfg`・`Broken1.tla`・`Broken1.cfg`・`Broken0.tla`・`Broken0.cfg`")},
                                 ["--cache"], 0),
 }
