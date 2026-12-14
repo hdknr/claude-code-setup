@@ -718,7 +718,7 @@ def stoppable_item(commands):
             "Bash 以外（仕様・Q&A 表の書き込みの Write・Edit と判定役の Agent）の許可は照合していない。"
             "spec-review の手順 3 の 1 の照合先（正本の CLAUDE.md の自由な書き方の行）に打つ `git -C <照合先> rev-parse --show-toplevel`・"
             "`git -C <照合先> log -1 --format=%cd --date=short -- <パス>` は点検していない"
-            + ("（連携の照合先の行のものだけを点検した）。" if any(c.startswith("git -C ") for c in commands) else "（連携の照合先の行も無い）。") +
+            + ("（連携の照合先の行のものだけを点検した）。" if any(c.startswith("git -C ") for c in commands) else "（在るパスの連携の照合先の行が無い）。") +
             "flag の層はこの点検を走らせたセッションのもので、外側のループが別の --settings・--permission-mode で起動するなら映らない: "
             + "、".join(f"`{c}`" for c in commands),
             "起動時に操作ごとに選ぶ: (a) 許可を足す ／ (b) `commit` の線を下げる（`マージまで` → `PR で止まる` → `しない`）"

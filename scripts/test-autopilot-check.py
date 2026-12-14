@@ -458,7 +458,7 @@ def scenario(mod, lg, base: Path, tag: str) -> dict:
                                  for i, l in enumerate(lines) if l.startswith("[") and ("許可: `git push`" in l or "許可: `gh pr merge`" in l)])
     settings.write_text("{}", encoding="utf-8")
     rc, out, _ = call(["check", "3", "--flag-settings", str(flag), "--managed-settings", str(managed)])
-    o["止まりうる操作が照合先の行の無いことを言う"] = any(l.startswith("[人が見る] 止まりうる操作:") and "（連携の照合先の行も無い）" in l for l in out.splitlines())
+    o["止まりうる操作が照合先の行の無いことを言う"] = any(l.startswith("[人が見る] 止まりうる操作:") and "（在るパスの連携の照合先の行が無い）" in l for l in out.splitlines())
     o["止まりうる操作が照合先の git -C を言う"] = any(l.startswith("[人が見る] 止まりうる操作:") and "手順 3 の 1 の照合先" in l for l in out.splitlines())
 
     before = snapshot(ledger)
