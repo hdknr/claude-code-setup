@@ -87,7 +87,19 @@
 
 ## 関門の採否
 
-（関門を回したら書く）
+### 1 パス目（Verifier: 反証 0 件・弱い点 2 件／/code-review: 指摘 7 件。どちらも a9d63dc9 に当てた）
+
+| 出所 | 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
+| --- | --- | --- | --- | --- |
+| /code-review 1-1・Verifier 1 弱い点 1 | 「このセッションの flag の層を読まない」を判別する試料が無い。変異（`if False:`）は flag の層を消すだけで、祖先の `--settings` を読む形でない | 示せる（関門が `find_flag_settings` を読む変異体を作り、出力がバイトで同じだった） | 4・7 | 直す（変異をセッションの flag を読む形にし、試料の間だけ `find_flag_settings` を deny と auto の偽の settings を返す形に差し替える。正しい本体は 0 のまま） |
+| /code-review 1-2 | 変異「merge に台帳を求める」は AttributeError で殺されているだけ。台帳の線から settings を作る回帰が残る（試料が全部 `マージまで` の台帳） | 示せる（テストのソース） | 4・7 | 直す（台帳の commit が `PR で止まる` の試料で 0。変異は台帳を読む形と、`マージまで` でない値で作る形の 2 つ。「守る」を 2 行に分けた） |
+| /code-review 1-3・Verifier 1 弱い点 2 | SKILL.md・公開ページが「auto の層では拒まれ・通った」と事実として書く。Issue の観測は対話の auto mode で、1 回の報告 | 示せる（Issue の本文と文面） | 8（未証明の主張を断定） | 直す（「報告された」「確かめていない」に弱める） |
+| /code-review 1-4 | 上書きの項目の「許可の行のとおりに決まる」が断定 | 示せる（文面） | 8 | 直す（「見込み」と報告の出所） |
+| /code-review 1-5 | SKILL.md の点検のコードブロックが素の `check` だけで、`--flag-settings` で見る手順と食い違う | 示せる（SKILL.md の 113〜123 行） | 8 | 直す（作った settings を `--flag-settings` で点検する 2 行を足し、素の `check` はこのセッションの層だと書く） |
+| /code-review 1-6 | `effective_mode` が null の `defaultMode` を飛ばし、`perm_value` と効く層が食い違う（上書きを言わない） | 示せる（関門の試料） | 3 | 直す（鍵の有無で層を決める。null の試料を足した） |
+| /code-review 1-7 | `--flag-settings ""` で flag の層が黙って消える（`check` も同じ形で既存） | 示せる | 無し | 残課題（記録だけ: 受入基準を破らず、この周が持ち込んだ形でもない——`check` が前から同じ） |
+
+- check-all.py の 1 回目（a9d63dc9）は、1 パス目の指摘対応で作業ツリーを書き換えたので途中で止めた（結果は使わない。最終の木で回し直す）。
 
 ## 未解決の判断
 
@@ -97,3 +109,8 @@
 
 - 周の在り処: ブランチ `issue/1946-autopilot-merge-outlook`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1946`・起点 `origin/main`（`refs/remotes/origin/HEAD`）・base `0125aa9015f4e19a8007840e3951b51f9bed8507`
 - 割り目（手順 4 の完了時）: 割らない（cruise の周）
+- 1 パス目の指摘対応の起点（先に当てた関門に渡した時点の HEAD）: a9d63dc900b7bcab08861d13809f0874bf71f697
+- Verifier 1（dev-loop:dev-loop-verifier・sonnet）: 報告 /private/tmp/claude-503/s/195511273293/scratchpad/gate-1946-verifier-1-20261214T133938Z.md（回収前）
+- /code-review 1（high）: 報告 /private/tmp/claude-503/s/195511273293/scratchpad/gate-1946-code-review-1-20261214T133938Z.md（回収前）
+- check-all.py の 1 回目（run-serial 越し・a9d63dc9）: 出力 /private/tmp/claude-503/s/195511273293/scratchpad/checkall-1946-1.txt（走行中）
+- 交絡を潰した手順: 実験なし（本物の Claude Code を起こさない。判定は settings の照合の近似で、試料ごとに陽性対照——auto で 1・acceptEdits の上書きで 0——を並べる）

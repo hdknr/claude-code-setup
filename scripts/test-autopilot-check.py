@@ -122,11 +122,16 @@ MUTATIONS = {
     "defaultMode が auto でもマージの項目で勧めないと言わない": [
         ("    if mode == AUTO_MODE:\n        return (HUMAN, MERGE_LABEL,", "    if False:\n        return (HUMAN, MERGE_LABEL,")],
     "下の層の auto の上書きを言わない": [
-        ("    autos = [name for name, _path, data in stack[:max(top, 0)] if mode_of(data) == AUTO_MODE]\n", "    autos = []\n")],
-    "merge に台帳を求める": [('    if args.cmd == "merge":\n', '    if args.cmd == "merge" and False:\n')],
-    "merge がこのセッションの flag を起動口の settings の代わりに読む": [
-        ("    if flag_path is None:\n        made = build_settings(MERGE_LINES, project)",
-         "    if False:\n        made = build_settings(MERGE_LINES, project)")],
+        ("    autos = [name for name, _path, data in stack[:max(top, 0)] if perms_of(data).get(\"defaultMode\") == AUTO_MODE]\n", "    autos = []\n")],
+    "merge に台帳を求める": [('    if args.cmd == "merge":\n',
+                           '    if args.cmd == "merge":\n        try:\n            read_lines(lg, 3, cwd)\n'
+                           '        except (lg.Unknown, LinesError):\n            return EXIT_UNKNOWN\n')],
+    "merge が台帳の線（マージまで でない値）から settings を作る": [
+        ("        made = build_settings(MERGE_LINES, project)", '        made = build_settings(MERGE_LINES | {"commit": "PR で止まる"}, project)')],
+    "merge がこのセッションの flag の層を読む": [
+        ("    stack = layers(project, flag_path, managed, Path.home(), None, None)\n    if flag_path is None:\n",
+         "    stack = layers(project, flag_path or find_flag_settings()[0], managed, Path.home(), None, None)\n"
+         "    if flag_path is None and find_flag_settings()[0] is None:\n")],
     "merge が auto でも通る見込みと言う": [("    if mode == AUTO_MODE:\n        reasons.append(", "    if False:\n        reasons.append(")],
     "merge が読めない層でも通る見込みと言う": [("    if any(status == UNKNOWN for status, *_ in items):\n", "    if False:\n")],
     "連携の照合先の git -C を一覧に入れない": [("    for c in checker_operations(project) + link_operations(project):\n",
@@ -357,6 +362,9 @@ def scenario(mod, lg, base: Path, tag: str) -> dict:
     mo["check: project の auto"] = check_text(safe | {"defaultMode": "auto"})
     mo["check: project の acceptEdits"] = check_text(safe | {"defaultMode": "acceptEdits"})
     hand = base / tag / "hand.json"
+    # この確認のセッションの flag の層（祖先の --settings）の代わり——gh pr merge を deny し auto にした settings。merge は読まない（#1946 の 4）
+    session = base / tag / "session.json"
+    session.write_text(json.dumps({"permissions": {"defaultMode": "auto", "deny": ["Bash(gh pr merge:*)"]}}), encoding="utf-8")
 
     def merge_with(perms, hand_perms=None, managed_perms=None, broken_local=False):
         settings.write_text(json.dumps({"permissions": perms}), encoding="utf-8")
@@ -372,11 +380,19 @@ def scenario(mod, lg, base: Path, tag: str) -> dict:
             hand.write_text(json.dumps({"permissions": hand_perms}), encoding="utf-8")
             argv += ["--flag-settings", str(hand)]
         before = (snapshot(ledger), snapshot(settings), snapshot(hand))
-        rc, out, _ = call(argv)
+        saved = mod.find_flag_settings
+        mod.find_flag_settings = lambda pid=None: (str(session), None)
+        try:
+            rc, out, _ = call(argv)
+        finally:
+            mod.find_flag_settings = saved
         if managed.exists():
             managed.unlink()
         return rc, merge_lines(out), (snapshot(ledger), snapshot(settings), snapshot(hand)) == before
     mo["merge: 空"] = merge_with({})
+    write_lines(GOOD_LINES | {"commit": "PR で止まる"})
+    mo["merge: 台帳の commit が PR で止まる"] = merge_with({})
+    write_lines(GOOD_LINES)
     mo["merge: project の auto（起動口の settings が上書き）"] = merge_with({"defaultMode": "auto"})
     mo["merge: project の deny"] = merge_with({"deny": ["Bash(gh pr merge:*)"]})
     mo["merge: project の ask"] = merge_with({"ask": ["Bash(gh pr merge:*)"]})
@@ -384,6 +400,8 @@ def scenario(mod, lg, base: Path, tag: str) -> dict:
     mo["merge: 手書きの flag の allow と project の auto（Issue の 1）"] = merge_with({"defaultMode": "auto"}, hand_perms={"allow": ["Bash(gh pr merge:*)"]})
     mo["merge: 手書きの flag の allow と acceptEdits・project の auto"] = merge_with(
         {"defaultMode": "auto"}, hand_perms={"allow": ["Bash(gh pr merge:*)"], "defaultMode": "acceptEdits"})
+    mo["merge: 手書きの flag の null・project の auto"] = merge_with(
+        {"defaultMode": "auto"}, hand_perms={"allow": ["Bash(gh pr merge:*)"], "defaultMode": None})
     mo["merge: managed の auto"] = merge_with({}, managed_perms={"defaultMode": "auto"})
     mo["merge: 読めない層"] = merge_with({}, broken_local=True)
     mo["merge: 読めない層と deny"] = merge_with({"deny": ["Bash(gh pr merge:*)"]}, broken_local=True)
@@ -715,6 +733,11 @@ def main() -> int:
         rc, v, lines, _ = verdict("空")
         check("merge: 空の層では起動口の settings の allow で通る見込み（0）、分類器と --permission-mode を見ないと言う（受入基準 5）",
               rc == 0 and v.startswith("見込み: 通る") and "--permission-mode" in v and "[良い] 許可: `gh pr merge`: allow に当たる（Bash(gh pr merge:*)）" in lines)
+        rc, v, lines, _ = verdict("台帳の commit が PR で止まる")
+        check("merge: 台帳の commit が PR で止まる でも、起動口が マージまで で作る settings で見て通る見込み（0。受入基準 4。/code-review 1-2）",
+              rc == 0 and v.startswith("見込み: 通る"))
+        check("merge: このセッションの flag の層（gh pr merge の deny と auto）を読まない——空の層で 0（受入基準 4。/code-review 1-1）",
+              mo["merge: 空"][0] == 0 and not any("session.json" in l for l in mo["merge: 空"][1]))
         rc, v, lines, _ = verdict("project の auto（起動口の settings が上書き）")
         check("merge: project の auto を起動口の settings の acceptEdits が上書きすると通る見込み（0）で、上書きを言う（受入基準 4）",
               rc == 0 and v.startswith("見込み: 通る")
@@ -728,6 +751,9 @@ def main() -> int:
               rc == 1 and "defaultMode が auto（project）" in v and "[良い] 許可: `gh pr merge`: allow に当たる（Bash(gh pr merge:*)）" in lines)
         rc, v, lines, _ = verdict("手書きの flag の allow と acceptEdits・project の auto")
         check("merge: 手書きの flag の acceptEdits が project の auto を上書きすれば通る見込み（0。陽性対照）", rc == 0 and v.startswith("見込み: 通る"))
+        rc, v, lines, _ = verdict("手書きの flag の null・project の auto")
+        check("merge: flag の層の defaultMode が null でも、効く層は flag（perm_value と同じ）で、project の auto の上書きを言う（/code-review 1-6）",
+              rc == 0 and any("project の層の defaultMode auto を、flag の層の null で上書きしている" in l for l in lines))
         rc, v, lines, _ = verdict("managed の auto")
         check("merge: managed の auto は起動口の settings でも上書きされず通らない見込み（1。受入基準 5）", rc == 1 and "defaultMode が auto（managed）" in v)
         rc, v, lines, _ = verdict("読めない層")

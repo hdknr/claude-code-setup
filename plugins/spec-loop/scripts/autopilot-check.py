@@ -160,7 +160,8 @@ spec-loop だけを入れた利用者に dev-loop が在るとは限らず、プ
 - **`check` は `commit = マージまで` で、効く `defaultMode` が `auto` なら人が見るで `マージまで` を勧めないと言う**（#1946）——allow に当たっても分類器で拒まれうる。
 - **`check`・`merge` は、下の層の `auto` を上の層で上書きしているなら、そう言う**（#1946）——外側のループの settings の `acceptEdits` などで回ることを黙らない。
 - **`merge` は台帳と線が無くても打てる**（#1946）——起動時の確認が `commit` を訊く前に打つ。
-- **`merge` は `--flag-settings` が無ければ、起動口が `マージまで` で作る settings を flag の層に置いて見る**（#1946）——この確認のセッションの flag の層（祖先の `--settings`）を外側のループの層と読まない。
+- **`merge` は `--flag-settings` が無ければ、起動口が `マージまで` で作る settings を flag の層に置いて見る**（#1946）——台帳の線（まだ書いていない・ほかの値かもしれない）からは作らない。
+- **`merge` は、この確認のセッションの flag の層（祖先の `--settings`）を読まない**（#1946）——外側のループの層と読まない（Issue の 4）。
 - **`merge` は、効く `defaultMode` が `auto` なら、許可の行が良くても通らない見込み（1）にする**（#1946）——Issue の 1 の形。
 - **`merge` は、読めない層があれば通る見込み（0）と言わない**（#1946）——要対処が無ければ 4。
 - **正本の `CLAUDE.md` に検査器の呼び方があれば、`ops`・`check`・`settings` の一覧に入れる**（#1944）。
@@ -767,13 +768,13 @@ def effective_mode(stack):
     """効く `defaultMode` と層（写しの `perm_value`）と、それより下の層で `auto` を置いた層の名前（#1946）。"""
     mode, layer = perm_value(stack, "defaultMode")
 
-    def mode_of(data):
+    def perms_of(data):
         perms = data.get("permissions") if isinstance(data, dict) else None
-        return perms.get("defaultMode") if isinstance(perms, dict) else None
-    # 効く層の位置（`perm_value` と同じ探し方——上から、読めない層か defaultMode を置いた層）。managed.d は同じ名前が並ぶので位置で数える
+        return perms if isinstance(perms, dict) else {}
+    # 効く層の位置（`perm_value` と同じ探し方——上から、読めない層か defaultMode の鍵を置いた層。値が null でも止まる）。managed.d は同じ名前が並ぶので位置で数える
     top = next((i for i in range(len(stack) - 1, -1, -1)
-                if isinstance(stack[i][2], Unreadable) or mode_of(stack[i][2]) is not None), -1)
-    autos = [name for name, _path, data in stack[:max(top, 0)] if mode_of(data) == AUTO_MODE]
+                if isinstance(stack[i][2], Unreadable) or "defaultMode" in perms_of(stack[i][2])), -1)
+    autos = [name for name, _path, data in stack[:max(top, 0)] if perms_of(data).get("defaultMode") == AUTO_MODE]
     return mode, layer, autos
 
 
@@ -785,14 +786,14 @@ def merge_mode_item(stack):
     if mode == AUTO_MODE:
         return (HUMAN, MERGE_LABEL,
                 f"defaultMode が auto（{layer}）——`gh pr merge` は allow に当たっても自動モードの分類器で拒まれうる"
-                "（#1946 で観測。分類器は settings に現れない）。`マージまで` を勧めない",
+                "（#1946 で、対話の auto mode で allow があってもマージが拒まれたと報告された。分類器は settings に現れない）。`マージまで` を勧めない",
                 "外側のループに渡す settings で defaultMode を auto でない値（起動口が作る settings は acceptEdits）に上書きするか、"
                 "`commit` の線を `PR で止まる` に下げる")
     shown = f"{mode}（{layer}）" if mode is not None else "未設定"
     if autos:
         return (HUMAN, MERGE_LABEL,
-                f"{'・'.join(autos)} の層の defaultMode auto を、{layer} の層の {mode} で上書きしている——"
-                "この settings で回せば、`gh pr merge` は上の許可の行のとおりに決まる（#1946 で acceptEdits の上書きでマージが通ったのを観測）。"
+                f"{'・'.join(autos)} の層の defaultMode auto を、{layer} の層の {mode if mode is not None else 'null'} で上書きしている——"
+                "この settings で回せば、`gh pr merge` は上の許可の行のとおりに決まる見込み（#1946 で、acceptEdits の settings で回した外側のループのマージが 1 回通ったと報告された）。"
                 "起動の --permission-mode は見ない", "")
     return (GOOD, MERGE_LABEL, f"defaultMode は auto でない: {shown}——起動の --permission-mode は見ない", "")
 

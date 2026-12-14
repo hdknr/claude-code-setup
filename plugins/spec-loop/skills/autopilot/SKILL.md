@@ -83,7 +83,7 @@ python3 <このスキルの base ディレクトリ>/../../scripts/autopilot-led
 **`上限` の N・`commit` の値は、利用者が決める**——推奨として示すのは `止まる`・`PR で止まる`（止まる側）でよいが、選ぶのは利用者である。
 
 **問いを出す前に、`マージまで` のマージが外側のループで通る見込みを読む**（[#1946](https://github.com/hdknr/claude-code-setup/issues/1946)）——`gh pr merge` が通るかは、どの層の設定で回るかで変わる
-（自動モード（`defaultMode` が `auto`）の層では allow があっても分類器に拒まれ、外側のループの settings の `acceptEdits` では通った）:
+（#1946 では、対話の auto mode のセッションで allow があってもマージが拒まれ、`acceptEdits` の settings で回した外側のループでは 1 回通ったと報告された——分類器が実際にどう拒むかは確かめていない）:
 
 ```bash
 python3 <このスキルの base ディレクトリ>/../../scripts/autopilot-check.py merge                                  # 起動口（下の 5）で回すとき
@@ -112,8 +112,12 @@ python3 <このスキルの base ディレクトリ>/../../scripts/autopilot-che
 **線を書いたら、周で使う操作の許可を点検する**（[#790](https://github.com/hdknr/claude-code-setup/issues/790) では、マージが自動モードの権限の判定で拒まれて止まり、起動前にそれを知る手段が無かった）:
 
 ```bash
-python3 <このスキルの base ディレクトリ>/../../scripts/autopilot-check.py check <版>
+python3 <このスキルの base ディレクトリ>/../../scripts/autopilot-check.py check <版>                                  # この確認のセッションの層で見る
+python3 <このスキルの base ディレクトリ>/../../scripts/autopilot-check.py settings <版> > <scratchpad のファイル>           # 外側のループの settings を作り
+python3 <このスキルの base ディレクトリ>/../../scripts/autopilot-check.py check <版> --flag-settings <そのファイル>          # 外側のループの層で見る
 ```
+
+**外側のループの見込みは、`--flag-settings` で作った settings を渡した点検で読む**（下の 1 つ目の項目）——素の `check` はこの確認のセッションの flag の層を見るだけである。
 
 点検する操作は線から決まる——spec-loop のスクリプト（線に依らず）、`commit` が `PR で止まる` なら `git switch`・`git pull`・`git add`・`git commit`・`git push`・`gh pr create`、
 `マージまで` なら `gh pr merge` も。正本の `CLAUDE.md` が周の中で求める操作（タグ以外の書き込み・デプロイの口など）があれば `--command '<コマンド>'` で足す。
