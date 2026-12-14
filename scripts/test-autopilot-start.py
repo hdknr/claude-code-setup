@@ -268,7 +268,10 @@ def scenario(base: Path, body: str) -> dict:
     o["読めないファイル"] = start(w, "--install-launcher", str(bindir))[0]
     launcher.chmod(0o644)
     o["読めないファイルは変わらない"] = launcher.read_text(encoding="utf-8")
-    launcher.chmod(0o000)  # 書けも読めもしない
+    # 書けも読めもしない。網羅のための試料で、読めないファイルを置いた起動口と見なす変異を見分けるのは上の 200 の試料だけ（000 では書き込みが拒まれる）。
+    # 上の試料の結果に引きずられないよう、中身を書き直してから権限を落とす
+    launcher.write_text("#!/bin/bash\necho 利用者の\n", encoding="utf-8")
+    launcher.chmod(0o000)
     o["書けも読めもしないファイル"] = start(w, "--install-launcher", str(bindir))[0]
     launcher.chmod(0o644)
     o["書けも読めもしないファイルは変わらない"] = launcher.read_text(encoding="utf-8")
