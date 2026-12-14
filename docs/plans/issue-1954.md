@@ -94,6 +94,17 @@ allow に無い操作を自動モードの分類器が通すかは settings に�
 | /code-review 4 | docstring の「読むだけの操作に、ファイルに書き込める形を持つものは置かない」は `mktemp`・`mkdir -p`（外に作れる）と食い違う | 示せる（`mktemp /path/foo.XXXX` が外に作る。「守らない」の行とも本文で食い違う） | 5 | 直す（「既にある外のファイルを書き換えられる形」に揃える） |
 | Verifier 1 | （反証 0 件。テスト全体は回さず、本体の関数を直に当てた。報告のファイルには要約だけが書かれ、全文は引き渡しで届いた） | — | — | — |
 
+### 2 パス目（Verifier: 反証 1 件／/code-review: 指摘 3 件。どちらも 25a3eeac に当てた）
+
+| 出所 | 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
+| --- | --- | --- | --- | --- |
+| Verifier 2 | 計画の「autopilot が回す本文は 3 つを名指さない」は references まで見ていない——`references/spec-exit.md` の見落としの表（#1890）の「最初にあった回」を `git log --until` で引く手順がある | 示せない（その手順は「人が決める」もので、autopilot の周がそこを通るかは示されていない） | 無し | 残課題 |
+| /code-review 2-1 | deny を退けた理由「deny は前方一致」は本物の Claude Code では誤り——公式の文書では `*` を途中に置ける（`Bash(git diff *--output*)`）。flag の層の deny はほかの層の allow にも勝つ | 示せない（本物の Claude Code では走らせていない。根拠は文書を読んだ結果。受入基準 3 は近似の `rule_matches` についての主張） | 無し | 残課題（PR コメントで人に渡す。理由を「近似が表せず、本物での照合を確かめていない」に弱めるか、途中のワイルドカードの deny を足すかを推奨つきで書く） |
+| /code-review 2-2 | 「守らない」の ops の行の書き込みの口に `schedule-to-gantt.py <out>`・`formal-statechart.py --out` が抜けている | 示せない（文は例を挙げる形で、全部とは言っていない） | 無し | 残課題 |
+| /code-review 2-3 | spec-review が読む tree.md の `git -C <D> log`・`git checkout HEAD -- …` も allow に無い | 示せない（前から——`Bash(git log:*)` は `git -C` の形に当たらない） | 無し | 残課題 |
+
+2 パス目で直した行は 0 件——狭いパス: 該当なし。
+
 ## 未解決の判断
 
 - なし
@@ -101,6 +112,17 @@ allow に無い操作を自動モードの分類器が通すかは settings に�
 ## 経験の還元
 
 - この周の起票: 0 件（起票の候補なし。cruise の周の起票は親がする）
+
+- 効いた行: R-04（/code-review 1-1: 「守る」の行の主張を git pull --upload-pack で当てて偽と示した）
+- 効いた行: なし（/code-review 1-2: 決着の理由の不足。項の番号は該当なし）
+- 効いた行: R-01（/code-review 1-3: 変異が新しい観測を判別していない）
+- 効いた行: R-02（/code-review 1-4: 文面と mktemp の食い違い）
+- 効いた行: V-03（Verifier 2: references が git log を打たせる）
+- 効いた行: R-02（/code-review 2-1: deny の理由が本物の照合と食い違う）
+- 効いた行: R-02（/code-review 2-2: 守らないの例の抜け）
+- 効いた行: R-02（/code-review 2-3: tree.md の git -C の手順）
+- 切り分けの層: 戻す先なし（Issue 1 件で閉じた欠落）
+- 焼き戻す学び: なし（「守る」の行は主張の範囲を実装の範囲に合わせて書く——今回の関門が拾った型だが、既存の規範「実行されない主張は関門に当てさせる」で捕まった）
 
 ## 関門の進捗（再開点）
 
@@ -112,5 +134,28 @@ allow に無い操作を自動モードの分類器が通すかは settings に�
 - Verifier 1: 報告 /private/tmp/claude-503/s/195511273293/scratchpad/gate-1954-verifier-1-20261214T085553Z.md（要約のみ。全文は引き渡し）・反証 0 件
 - /code-review 1: 報告 /private/tmp/claude-503/s/195511273293/scratchpad/gate-1954-code-review-1-20261214T085553Z.md・指摘 4 件（直す 2 件）
 - 割り目（2 パス目の前）: 割らない（cruise の周）。残っているのは手順 5 の当て直し（Verifier 2）と /code-review 2 の両方
+- 2 パス目の起点（1 パス目の指摘対応の後の HEAD）: 25a3eeac6a23dc16536cb5e59695d0b7947964d3
+- Verifier 2: 報告 /private/tmp/claude-503/s/195511273293/scratchpad/gate-1954-verifier-2-20261214T090443Z.md・反証 1 件（直す 0 件）
+- /code-review 2: 報告 /private/tmp/claude-503/s/195511273293/scratchpad/gate-1954-code-review-2-20261214T090443Z.md・指摘 3 件（直す 0 件）
+- 狭いパス: 該当なし（2 パス目で直した行 0 件）
 - テストの 1 回目（run-serial 越し）: 赤 1 件——受入基準 3 の確かめを `Bash(git diff --output:*)` で書いたが、`:*` は前方一致の後に空白を求める（`rule_matches`）ので `git diff --output=…` にも当たらず、陽性対照の側が偽だった。
   テストの誤り（本体ではない）。deny の例を空白を求めない `Bash(git diff --output*)` に直した（docstring・計画も）。ほかは全部緑（変異 34 件を全部殺し、「守る」34 行と 1 対 1）。
+
+## 関門の記録
+
+```dev-loop-gates
+周の base: 8ef9cb608285416c6d4e04f1ca77adf3c3021be7
+関門: Verifier 1 0a1ce963 反証=0
+関門: /code-review 1 0a1ce963 指摘=4
+関門: Verifier 2 25a3eeac 反証=1
+関門: /code-review 2 25a3eeac 指摘=3
+関門: 狭いパス 該当なし
+受入基準: 1 満たす
+受入基準: 2 満たす
+受入基準: 3 満たす
+受入基準: 4 満たす
+受入基準: 5 満たす
+受入基準: 6 満たす
+受入基準: 7 満たす
+マージの反映: ドキュメントとプラグインの配布
+```
