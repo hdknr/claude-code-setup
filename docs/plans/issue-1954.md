@@ -138,6 +138,9 @@ allow に無い操作を自動モードの分類器が通すかは settings に�
 - Verifier 2: 報告 /private/tmp/claude-503/s/195511273293/scratchpad/gate-1954-verifier-2-20261214T090443Z.md・反証 1 件（直す 0 件）
 - /code-review 2: 報告 /private/tmp/claude-503/s/195511273293/scratchpad/gate-1954-code-review-2-20261214T090443Z.md・指摘 3 件（直す 0 件）
 - 狭いパス: 該当なし（2 パス目で直した行 0 件）
+- 歯止め: `check-all.py`（run-serial 越し）を 7fa01c06 で回して緑——135 本中 83 本を回し失敗 0（52 本は CACHED。`test-autopilot-check.py` は 1198 秒で OK）。1 回目の `check-all.py`（0a1ce963 から始め、途中で docstring の直しをコミットした）も失敗 0 だったが、`test-autopilot-check.py` は入力が変わったので記録されず、2 回目を最終の木で回し直した
+- 外部レビュー: 該当なし（`.claude/dev-loop.md` に `外部レビュー:` の宣言が無い。`external-reviews.py` が 3）
+- PR: #1968。PR 側の CI は全部 pass（deploy は skipping）
 - テストの 1 回目（run-serial 越し）: 赤 1 件——受入基準 3 の確かめを `Bash(git diff --output:*)` で書いたが、`:*` は前方一致の後に空白を求める（`rule_matches`）ので `git diff --output=…` にも当たらず、陽性対照の側が偽だった。
   テストの誤り（本体ではない）。deny の例を空白を求めない `Bash(git diff --output*)` に直した（docstring・計画も）。ほかは全部緑（変異 34 件を全部殺し、「守る」34 行と 1 対 1）。
 
