@@ -54,6 +54,10 @@ COPIED = ("Unreadable", "read_json", "run", "is_claude", "nearest_claude", "find
 COPIED_CONSTANTS = ("MANAGED_DEFAULTS", "MANAGED_LAYERS", "GOOD", "ACTION", "UNKNOWN", "HUMAN")
 
 failures: list[str] = []
+# 外のファイルに書き込める読む操作の形（#1954）。オプションを前に置いた形も並べる——deny の前方一致では当たらない形
+OUTPUT_TARGET = "/home/someone/.zshrc"
+OUTPUT_FORMS = tuple(f"git {sub} --output={OUTPUT_TARGET}" for sub in ("diff", "log", "show")) + (
+    f"git diff HEAD --output={OUTPUT_TARGET}", f"git log -p --output={OUTPUT_TARGET}", f"git show HEAD --output={OUTPUT_TARGET}")
 
 # 本体の docstring の「守る」の各行に 1 つずつ。(探す文字列, 置き換え) の組
 MUTATIONS = {
@@ -104,6 +108,7 @@ MUTATIONS = {
     "本文と判定役の定義が名指すスクリプトを一覧から落とす": [('"tlc-cache.py", "tlc-trace.py", "decision-table.py",\n', '"tlc-cache.py", "tlc-trace.py",\n')],
     "settings を ops と違う一覧から作る": [("    for command in cycle_operations(values, project, root, screen_spec) + list(READ_ONLY_OPS):",
                                          "    for command in cycle_operations(values, project, root, screen_spec)[1:] + list(READ_ONLY_OPS):")],
+    "settings の allow に外のファイルに書き込める操作を置く": [('"git status", "git branch --list",', '"git status", "git diff", "git log", "git show", "git branch --list",')],
     "settings の deny から拒むべき操作を落とす": [("    deny = [f\"Bash({command}:*)\" for command in refused_operations(root) + list(EXTRA_DENY)]",
                                          "    deny = [f\"Bash({command}:*)\" for command in refused_operations(root)[1:] + list(EXTRA_DENY)]")],
     "検査器の呼び方を一覧に入れない": [("    return [found[key][0] for key in CHECKER_KEYS if len(found[key]) == 1 and found[key][0]]", "    return []")],
@@ -352,10 +357,13 @@ def scenario(mod, lg, base: Path, tag: str) -> dict:
             rc = mod.main(["settings", "3"], cwd=str(root))
         return rc, out.getvalue(), ""
 
+    made_allows = []  # 作った settings の allow の全部（#1954——外のファイルに書き込める形に当たる規則が無いかを見る）
+
     def settings_check(extra_md=None):
         rc, out, _ = raw_settings()
         if rc != 0:
             return rc, []
+        made_allows.append(json.loads(out)["permissions"]["allow"])
         made = base / tag / "made.json"
         made.write_text(out, encoding="utf-8")
         rc, out, _ = call(["check", "3", "--flag-settings", str(made), "--managed-settings", str(managed)])
@@ -378,6 +386,10 @@ def scenario(mod, lg, base: Path, tag: str) -> dict:
     listing = sorted(p.name for p in (base / tag).rglob("*"))
     call(["settings", "3"])
     o["settings: 書かない"] = snapshot(ledger) == before and sorted(p.name for p in (base / tag).rglob("*")) == listing
+    made_allows.append(o["画面: ある・見つかる・settings の allow"])
+    o["settings: 作った allow の数"] = len(made_allows)
+    o["settings: --output の形に当たる allow"] = sorted({(form, rule) for allow in made_allows for rule in allow
+                                                      for form in OUTPUT_FORMS if mod.rule_matches(rule, form)})
 
     # 壊れた台帳
     ledger.write_text("{壊れた", encoding="utf-8")
@@ -544,6 +556,30 @@ def main() -> int:
         check("settings: allow は Bash でない道具・周で使う操作（ops の行の全部）・読むだけの操作の順",
               made["allow"] == list(mod.TOOL_RULES) + [f"Bash({c}:*)" for c in sr + fe + pr + ["gh pr merge"] + list(mod.READ_ONLY_OPS)]
               and made["defaultMode"] == "acceptEdits")
+        check("settings: 外のファイルに書き込める形（git diff・log・show の --output。オプションを前に置いた形も）に当たる allow が無い"
+              f"——作った allow {o['settings: 作った allow の数']} 本（線の 24 通り・検査器の呼び方あり・画面の表あり）（#1954）",
+              o["settings: 作った allow の数"] == 26 and o["settings: --output の形に当たる allow"] == [])
+        check("陽性対照: 直す前の allow（Bash(git diff:*)・log・show）は --output の形の全部に当たる（#1954）",
+              all(any(mod.rule_matches(f"Bash(git {sub}:*)", form) for sub in ("diff", "log", "show")) for form in OUTPUT_FORMS))
+        check("--output を deny に足す形では足りない: Bash(git diff --output*) は前に置いた形 git diff HEAD --output=… に当たらない"
+              "（素の形には当たる——陽性対照）（#1954）",
+              mod.rule_matches("Bash(git diff --output*)", OUTPUT_FORMS[0])
+              and not mod.rule_matches("Bash(git diff --output*)", OUTPUT_FORMS[3]))
+        repo, outside = tmp / "output-repo", tmp / "outside"
+        build_repo(repo)
+        (repo / "f").write_text("a\n", encoding="utf-8")
+        git(repo, "add", "f")
+        git(repo, "commit", "-q", "-m", "f")
+        (repo / "f").write_text("a\nb\n", encoding="utf-8")
+        outside.mkdir()
+        wrote = {}
+        for args in (["diff"], ["diff", "HEAD"], ["log"], ["show", "HEAD"]):
+            target = outside / ("-".join(args) + ".txt")
+            target.write_text("PRE\n", encoding="utf-8")
+            subprocess.run(["git", *args, f"--output={target}"], cwd=repo, capture_output=True, text=True, check=False)
+            wrote[" ".join(args)] = target.read_text(encoding="utf-8")
+        check("前提の陽性対照: 一時リポジトリで git diff・git diff HEAD・git log・git show HEAD に --output=<外のファイル> を付けると、既にある外のファイルが書き換わる（#1954）",
+              all(text != "PRE\n" and text.startswith(("diff --git", "commit ")) for text in wrote.values()))
         allow, (rc, items) = o["settings: 検査器の呼び方あり"]
         check("settings: 正本の CLAUDE.md の TLC・Alloy の呼び方を allow に足し、check も 0",
               any(r.endswith("fake-tlc:*)") for r in allow) and "Bash(java -jar alloy.jar exec:*)" in allow and rc == 0
