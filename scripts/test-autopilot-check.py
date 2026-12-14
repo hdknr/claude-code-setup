@@ -355,7 +355,9 @@ def scenario(mod, lg, base: Path, tag: str) -> dict:
     def merge_lines(text):
         # 一時ディレクトリのパスを観測に入れない（正しい本体と変異で場所が違い、どの変異でも差が出てしまう。/code-review 2-1）
         text = text.replace(str(base / tag), "<base>")
-        return [l for l in text.splitlines() if l.startswith(("見込み:", "起動時の確認の問い", "[")) and ("gh pr merge" in l or "マージ" in l or "見込み" in l or "設定（" in l)]
+        # 項目の行と、その後ろの手当ての行（`→`）も残す——手当ての文を表明で見る（Verifier 2 の弱い点）
+        return [l for l in text.splitlines() if (l.startswith(("見込み:", "起動時の確認の問い", "[")) or l.lstrip().startswith("→"))
+                and ("gh pr merge" in l or "マージ" in l or "見込み" in l or "設定（" in l or l.lstrip().startswith("→"))]
 
     def check_text(perms):
         check_with(perms)
