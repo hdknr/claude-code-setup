@@ -323,7 +323,7 @@ def check_init_mkdocs(tmp: Path, scripts: Path, env: dict[str, str]) -> None:
     plain.mkdir()
     (plain / "CLAUDE.md").write_text("spec-loop の置き場所: .\n", encoding="utf-8")
     code, out = run(([sys.executable, "-B", str(scripts / "init-mkdocs.py"), str(plain)], plain), env)
-    check("行の無い正本の mkdocs.yml が雛形と同じバイトでない",
+    check("正本のディレクトリの行が無く置き場所が直下の正本の mkdocs.yml が雛形と同じバイトでない",
           code == 0 and (plain / "mkdocs.yml").read_bytes() == (template / "mkdocs.yml").read_bytes()
           and all((plain / "docs" / page).read_bytes() == (template / "docs" / page).read_bytes() for page in pages), out[-300:])
 

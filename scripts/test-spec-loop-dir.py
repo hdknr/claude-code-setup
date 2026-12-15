@@ -122,6 +122,15 @@ SAMPLES: list[tuple[str, object, list[str], str]] = [
     ("旧と既定の両方に記録があれば行の . でも拒否", "spec-loop の置き場所: .\n", ["spec-review/", f"{DEFAULT}/mock-review/"], "拒否"),
     ("新の置き場所にだけ記録があれば読む", LINE, [f"{PLACE}/scaffold/"], PLACE),
     ("既定の置き場所にだけ記録があれば既定", None, [f"{DEFAULT}/scaffold/"], DEFAULT),
+    # 関門 1 パス目の指摘（#1945）: 行のある正本で記録が行の指さない側にだけ在れば止める・登録だけ在る直下・綴りの違う名前・既定の置き場所の symlink
+    ("行の値なのに記録は直下にだけ在れば拒否", LINE, ["mock-review/"], "拒否"),
+    ("行の . なのに記録は既定の置き場所にだけ在れば拒否", "spec-loop の置き場所: .\n", [f"{DEFAULT}/mock-review/"], "拒否"),
+    ("行の . で記録が直下にだけ在れば直下", "spec-loop の置き場所: .\n", ["reviews/"], "."),
+    ("登録だけ在る直下は直下", None, ["hooks/spec_loop_plugins/"], "."),
+    ("ほかの道具の hooks/ では直下に倒さない", None, ["hooks/other.py"], DEFAULT),
+    ("綴りの違う名前では直下に倒さない", None, ["Reviews/", "Scaffold/"], DEFAULT),
+    ("既定の置き場所が symlink なら拒否", None, [f"{DEFAULT}->/tmp"], "拒否"),
+    ("正本のディレクトリが symlink なら既定も拒否", None, ["docs->/tmp"], "拒否"),
 ]
 
 
@@ -443,6 +452,15 @@ def check_init_mkdocs(tmp: Path, env: dict[str, str], scripts: Path) -> None:
     code, out = run([str(scripts / "init-mkdocs.py"), str(exists), "--hook", str(hook)], exists, env)
     check("在る mkdocs.yml を書き換えた", (exists / "mkdocs.yml").read_text(encoding="utf-8") == "site_name: 既存\n"
           and (exists / DEFAULT / "hooks" / "spec_loop_plugins" / "x_pages.py").is_file(), out[-300:])
+    # 関門 1 パス目の指摘（#1945）: フックを置き場所へ移したのに mkdocs.yml が直下の hooks/ を指したままなら言う（名前だけで照らさない）
+    stale = tmp / "mk-stale"
+    write(stale / "mkdocs.yml", "site_name: 古い\nhooks:\n  - hooks/spec_loop_pages.py\n")
+    write(stale / DEFAULT / "hooks" / "spec_loop_pages.py", (SPEC_LOOP / "templates" / "mkdocs" / "hooks" / "spec_loop_pages.py").read_text(encoding="utf-8"))
+    code, out = run([str(scripts / "init-mkdocs.py"), str(stale), "--hook", str(hook)], stale, env)
+    check("直下の hooks/ を指したままの mkdocs.yml を言わない", code == 0 and "指していない" in out and f"{DEFAULT}/hooks/spec_loop_pages.py" in out, out[-300:])
+    write(stale / "mkdocs.yml", f"site_name: 新しい\nhooks:\n  - {DEFAULT}/hooks/spec_loop_pages.py\n")
+    code, out = run([str(scripts / "init-mkdocs.py"), str(stale), "--hook", str(hook)], stale, env)
+    check("置き場所のフックを指す mkdocs.yml を言った（陽性対照）", code == 0 and "指していない" not in out, out[-300:])
 
 
 # ---- 7. 正本のディレクトリの下の置き場所が混ざらない

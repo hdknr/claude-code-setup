@@ -49,7 +49,7 @@ Issue の指紋を当てる場所も決めずに済む——**仕組みとして
 
 ### 既存の正本を移す
 
-直下に旧の置き場所のフォルダを持つ正本を `docs/_spec-loop/` へ移すときは、**1 つのコミットで全部を移す**（旧と新の両方に記録が在ると、どのスクリプトも止まる）:
+直下に旧の置き場所のフォルダを持つ正本を `docs/_spec-loop/` へ移すときは、**1 つのコミットで全部を移す**（旧と新の両方に記録が在ると、どのスクリプトも止まる。行を書いたのに記録が直下にだけ残っているときも止まる）:
 
 1. **フォルダを移す**: `git mv scaffold spec-review reviews mock-review docs/_spec-loop/`（在るものだけ）と `git mv hooks docs/_spec-loop/hooks`
    （`hooks/` に spec-loop のフック（`spec_loop_pages.py`・`spec_loop_plugins/`）のほかのファイルが在れば、spec-loop のものだけを移す）。

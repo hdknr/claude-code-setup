@@ -21,7 +21,7 @@
   `[A-Za-z0-9_]` の `.py` だけを受ける（spec-loop のフックが読み込む名前）。決まりは `references/tree.md` の「ドキュメントのツール」。
 - **正本のディレクトリの名前を変えた正本では**（正本の `CLAUDE.md` の `正本のディレクトリ: <名前>` の行。#1620。`references/versions.md` の「正本のディレクトリ」）、
   雛形の `docs/` の下のファイルを `<名前>/` の下に写し、`mkdocs.yml` の `docs_dir: docs` の行を `docs_dir: <名前>` にして写す（ほかの行は変えない）。
-  行の無い正本の出力は変えない。名前を決められなければ（行が 2 本以上・形が違う・`CLAUDE.md` が読めない）2 で、何も写さない。
+  正本のディレクトリの行の無い正本では `docs_dir` の行を変えない（置き場所の `hooks:`・`exclude_docs` は下の項）。名前を決められなければ（行が 2 本以上・形が違う・`CLAUDE.md` が読めない）2 で、何も写さない。
 - **spec-loop の置き場所（正本の `CLAUDE.md` の `spec-loop の置き場所: <値>` の行と、旧の置き場所の印。#1945。`references/versions.md` の「spec-loop の置き場所」）が直下でなければ**、
   雛形の `hooks/` の下のファイルと登録（`--hook`）を置き場所の下に写し、`mkdocs.yml` の `hooks:` の行を置き場所の下のフックにし、置き場所が正本のディレクトリの下なら
   `exclude_docs` に置き場所（正本のディレクトリからの `/<パス>/`）を足して写す（ほかの行は変えない。`mkdocs.yml` が在れば書き換えない）。直下の形の出力は変えない。
@@ -213,7 +213,7 @@ def port_problems(root: Path, spot: str = ".") -> list[str]:
                 config = path.read_text(encoding="utf-8")
             except (OSError, UnicodeDecodeError):
                 config = ""
-            if Path(HOOK).name not in config:
+            if hook_rel not in config:  # 置き場所の下のパスごと照らす（古い直下の hooks/ を指す設定を見逃さない）
                 out.append(f"{name} の hooks が {hook_rel} を指していない——登録したフックは呼ばれない")
             break
     return out

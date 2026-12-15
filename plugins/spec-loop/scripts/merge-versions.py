@@ -260,19 +260,32 @@ def canon_dir(repo: Path) -> str:
 SPEC_LOOP_DIR_KEY = "spec-loop の置き場所:"
 SPEC_LOOP_DIR_ROOT = "."
 SPEC_LOOP_DIR_DEFAULT = "_spec-loop"
-# 置き場所の下に置くもの（直下に在れば旧の置き場所の印になる）。`hooks/` はフォルダごとではなく spec-loop のフックのファイルで見る（ほかの道具の `hooks/` で直下に倒さない）
-SPEC_LOOP_ENTRIES = ("spec-review", "reviews", "mock-review", "scaffold", "hooks/spec_loop_pages.py")
+# 置き場所の下に置くもの（直下に在れば旧の置き場所の印になる）。`hooks/` はフォルダごとではなく spec-loop のフックのファイルと登録（`--hook`）で見る（ほかの道具の `hooks/` で直下に倒さない）。
+# 名前は書いた綴りのまま照合する（大文字小文字を区別しない FS で `Reviews/` を印にしない）
+SPEC_LOOP_ENTRIES = ("spec-review", "reviews", "mock-review", "scaffold", "hooks/spec_loop_pages.py", "hooks/spec_loop_plugins")
 SPEC_LOOP_PART = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*")
 
 
 class SpecLoopDirError(CanonDirError):
     """spec-loop の置き場所を決められない（行が 2 本以上・値の形が違う・正本のディレクトリの外・版のディレクトリの中・symlink を経る・
-    旧（直下）と新（置き場所）の両方に記録がある・`CLAUDE.md` が読めない）。黙って直下を読まない。`CanonDirError` の子なので、正本のディレクトリの名前と同じ口で止まる。"""
+    旧（直下）と新（置き場所）の両方に記録がある・行のある正本で記録が行の指さない側にだけある・既定の置き場所が symlink を経る・`CLAUDE.md` が読めない）。黙って直下を読まない。`CanonDirError` の子なので、正本のディレクトリの名前と同じ口で止まる。"""
 
 
 def spec_loop_entries(base: Path) -> list[str]:
-    """`base` の下に在る `SPEC_LOOP_ENTRIES`（壊れたリンクも在るとみなす）。"""
-    return [name for name in SPEC_LOOP_ENTRIES if (base / name).exists() or (base / name).is_symlink()]
+    """`base` の下に在る `SPEC_LOOP_ENTRIES`（壊れたリンクも在るとみなす。名前は書いた綴りのまま——ディレクトリの一覧で照合する）。"""
+    found = []
+    for name in SPEC_LOOP_ENTRIES:
+        current = Path(base)
+        for part in name.split("/"):
+            try:
+                if part not in os.listdir(current):
+                    break
+            except OSError:
+                break
+            current = current / part
+        else:
+            found.append(name)
+    return found
 
 
 def spec_loop_place(repo: Path, canon: str, value: str) -> str:
@@ -311,14 +324,30 @@ def spec_loop_dir(repo: Path) -> str:
         raise SpecLoopDirError(f"{repo / CANON_DIR_FILE}: `{SPEC_LOOP_DIR_KEY}` の行が {len(values)} 本ある——1 本だけ書く（references/versions.md の「spec-loop の置き場所」）")
     if values:
         place = spec_loop_place(repo, canon, values[0])
+    elif legacy:
+        place = SPEC_LOOP_DIR_ROOT
     else:
-        place = SPEC_LOOP_DIR_ROOT if legacy else default
-    # 旧（直下）と新（置き場所。直下を読むときは既定の置き場所）の両方に記録があれば止める——どちらを読むか黙って選ばない
-    other = default if place == SPEC_LOOP_DIR_ROOT else place
-    newer = [] if other == SPEC_LOOP_DIR_ROOT else spec_loop_entries(repo / other)
+        # 行で書いた値と同じく、既定の置き場所も symlink を経れば止める（リンクの先は根の外を指しうる）
+        current = repo
+        for part in default.split("/"):
+            current = current / part
+            if current.is_symlink():
+                raise SpecLoopDirError(f"{repo}: 既定の spec-loop の置き場所 `{default}` はシンボリックリンク（{current}）を経る——リンクの先は根の外を指しうる。"
+                                       f"実体のディレクトリにするか、`{SPEC_LOOP_DIR_KEY}` の行で置き場所を書く（references/versions.md の「spec-loop の置き場所」）")
+        place = default
+    # 反対側（直下を読むなら既定の置き場所、置き場所を読むなら直下）に記録があれば止める——どちらを読むか黙って選ばない。
+    # 行の無い正本では両方に在るときだけ（片側にだけ在れば、在る側が選ばれている）、行のある正本では行の指さない側にだけ在るときも止める
+    move = "（references/versions.md の「spec-loop の置き場所」と references/monorepo.md の「既存の正本を移す」）"
+    side = default if place == SPEC_LOOP_DIR_ROOT else place
+    newer = spec_loop_entries(repo / side)
     if legacy and newer:
-        raise SpecLoopDirError(f"{repo}: spec-loop の記録が直下（{'・'.join(legacy)}）と `{other}/`（{'・'.join(newer)}）の両方に在る——どちらを読むか決められない。"
-                               "片方へ移す（references/versions.md の「spec-loop の置き場所」と references/monorepo.md の「既存の正本を移す」）")
+        raise SpecLoopDirError(f"{repo}: spec-loop の記録が直下（{'・'.join(legacy)}）と `{side}/`（{'・'.join(newer)}）の両方に在る——どちらを読むか決められない。"
+                               f"片方へ移す{move}")
+    opposite = newer if place == SPEC_LOOP_DIR_ROOT else legacy
+    if opposite and values:
+        found = f"`{side}/`" if place == SPEC_LOOP_DIR_ROOT else "直下"
+        raise SpecLoopDirError(f"{repo / CANON_DIR_FILE}: `{SPEC_LOOP_DIR_KEY} {values[0]}` の行は置き場所を `{place}` にするのに、spec-loop の記録は"
+                               f"{found}（{'・'.join(opposite)}）にだけ在る——黙って空の側を読まない。記録を移し終えてから行を書くか、行を直す{move}")
     return place
 
 

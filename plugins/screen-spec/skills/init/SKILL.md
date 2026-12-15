@@ -82,7 +82,7 @@ python3 <このスキルの base ディレクトリ>/../../scripts/check-screens
 
 ### 5. MkDocs のフックを登録する（正本が spec-loop の MkDocs の雛形を使うときだけ）
 
-正本の根（`docs` の親）に `hooks/spec_loop_pages.py` が在るなら、表を仕様書の節に出し版ごとのモックをサイトに置くフックを登録する（`mkdocs.yml` は書き換えない）:
+spec-loop の置き場所（新しい正本の既定は `docs/_spec-loop/`。`python3 <spec-loop の scripts>/merge-versions.py --spec-loop-dir <正本の根>` が出す——直下なら `.`。spec-loop は `../../references/spec-loop.md` の「spec-loop の見つけ方」で見つける）の下に `hooks/spec_loop_pages.py` が在るなら、表を仕様書の節に出し版ごとのモックをサイトに置くフックを登録する（`mkdocs.yml` は書き換えない）:
 
 ```bash
 python3 <このスキルの base ディレクトリ>/../../scripts/write-screens.py mkdocs <docs>
@@ -90,7 +90,7 @@ python3 <このスキルの base ディレクトリ>/../../scripts/write-screens
 
 書くのは spec-loop の `init-mkdocs.py --hook` で、在れば変えない。**出力に `注意:` の行があれば**（フックが登録の口を持たない前の版の写し・`mkdocs.yml` がフックを指していない）、
 利用者に見せる——取り込む手順は spec-loop の `references/tree.md` の「ドキュメントのツール」。決まり（このプラグインの見つけ方・正本の CI でビルドするとき）は `../../references/mkdocs.md` を正とする。
-`hooks/spec_loop_pages.py` が無ければ飛ばす（MkDocs を使うかは spec-loop の側で決める）。
+置き場所の下に `hooks/spec_loop_pages.py` が無ければ飛ばす（MkDocs を使うかは spec-loop の側で決める。正本の根の直下だけを見て飛ばさない）。
 
 ### 6. 終える
 

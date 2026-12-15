@@ -214,7 +214,7 @@ def canon_dir(repo: Path) -> str:
 SPEC_LOOP_DIR_KEY = "spec-loop の置き場所:"
 SPEC_LOOP_DIR_ROOT = "."
 SPEC_LOOP_DIR_DEFAULT = "_spec-loop"
-SPEC_LOOP_ENTRIES = ("spec-review", "reviews", "mock-review", "scaffold", "hooks/spec_loop_pages.py")
+SPEC_LOOP_ENTRIES = ("spec-review", "reviews", "mock-review", "scaffold", "hooks/spec_loop_pages.py", "hooks/spec_loop_plugins")
 SPEC_LOOP_PART = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*")
 SPEC_LOOP_VERSION_LIKE = re.compile(r"v[0-9]")
 
@@ -259,7 +259,19 @@ def line_values(repo: Path, key: str, what: str, error=None) -> list[str]:
 
 
 def spec_loop_entries(base: Path) -> list[str]:
-    return [name for name in SPEC_LOOP_ENTRIES if (base / name).exists() or (base / name).is_symlink()]
+    found = []
+    for name in SPEC_LOOP_ENTRIES:
+        current = Path(base)
+        for part in name.split("/"):
+            try:
+                if part not in os.listdir(current):
+                    break
+            except OSError:
+                break
+            current = current / part
+        else:
+            found.append(name)
+    return found
 
 
 def spec_loop_dir(repo: Path) -> str:
@@ -273,8 +285,15 @@ def spec_loop_dir(repo: Path) -> str:
     legacy = spec_loop_entries(repo)
     if len(values) >= 2:
         raise SpecLoopDirError(f"{path}: `{SPEC_LOOP_DIR_KEY}` の行が {len(values)} 本ある——1 本だけ書く{where}")
-    if not values:
-        place = SPEC_LOOP_DIR_ROOT if legacy else default
+    if not values and legacy:
+        place = SPEC_LOOP_DIR_ROOT
+    elif not values:
+        current = repo
+        for part in default.split("/"):
+            current = current / part
+            if current.is_symlink():
+                raise SpecLoopDirError(f"{repo}: 既定の spec-loop の置き場所 `{default}` はシンボリックリンク（{current}）を経る{where}")
+        place = default
     elif values[0] == SPEC_LOOP_DIR_ROOT:
         place = SPEC_LOOP_DIR_ROOT
     else:
@@ -294,10 +313,13 @@ def spec_loop_dir(repo: Path) -> str:
             if current.is_symlink():
                 raise SpecLoopDirError(f"{path}: `{SPEC_LOOP_DIR_KEY} {value}` はシンボリックリンク（{current}）を経る{where}")
         place = "/".join(parts)
-    other = default if place == SPEC_LOOP_DIR_ROOT else place
-    newer = [] if other == SPEC_LOOP_DIR_ROOT else spec_loop_entries(repo / other)
+    side = default if place == SPEC_LOOP_DIR_ROOT else place
+    newer = spec_loop_entries(repo / side)
     if legacy and newer:
-        raise SpecLoopDirError(f"{repo}: spec-loop の記録が直下（{'・'.join(legacy)}）と `{other}/`（{'・'.join(newer)}）の両方に在る——どちらを読むか決められない{where}")
+        raise SpecLoopDirError(f"{repo}: spec-loop の記録が直下（{'・'.join(legacy)}）と `{side}/`（{'・'.join(newer)}）の両方に在る——どちらを読むか決められない{where}")
+    opposite = newer if place == SPEC_LOOP_DIR_ROOT else legacy
+    if opposite and values:
+        raise SpecLoopDirError(f"{path}: `{SPEC_LOOP_DIR_KEY} {values[0]}` の行は置き場所を `{place}` にするのに、spec-loop の記録は反対側（{'・'.join(opposite)}）にだけ在る{where}")
     return place
 
 
