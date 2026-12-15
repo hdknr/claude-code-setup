@@ -715,11 +715,20 @@ def env_formal(ir: dict) -> None:
     f1(ir)["formal"] = ["stock-reserve"]
 
 
+def env_target_line(name: str) -> str:
+    """対象ごとの見出し行（本体の `env_section` が対象の名前と記録のパスを添える行。`references/handoff-issue.md` の「対象ごとに、対象の名前と記録のパスを添える」）。"""
+    return f"形式検査の対象 `{name}`（`build/merged/spec/formal/{name}/README.md` の `環境の仮定`）:"
+
+
+# 小見出しの下に書くこと（`references/handoff-issue.md` の「環境の仮定」の 2 つ目の箇条——これも受入基準・未証明・BLOCKED）
+ENV_INTRO_NEEDLES = ("**これも受入基準である**", "「未証明」として", "手段が無いだけなら BLOCKED として報告する")
+
+
 def env_copied(repo: Path) -> str | None:
     found = bodies(repo)
     body = found["F-001"]
-    want = [ENV_HEADING, "- `原子性`: 在庫の確認と引き当ては 1 つのトランザクションで起きる", "- `並行の数`: 同じ品目を触る書き手は 2 まで",
-            "（機能が指す形式検査の対象の記録の `環境の仮定` を、そのまま写した。）"]
+    want = [ENV_HEADING, env_target_line("stock-reserve"), "- `原子性`: 在庫の確認と引き当ては 1 つのトランザクションで起きる",
+            "- `並行の数`: 同じ品目を触る書き手は 2 まで", "（機能が指す形式検査の対象の記録の `環境の仮定` を、そのまま写した。）", *ENV_INTRO_NEEDLES]
     for needle in want:
         if needle not in body:
             return f"F-001 の本文に {needle!r} が無い"
@@ -729,6 +738,40 @@ def env_copied(repo: Path) -> str | None:
         return "本文の節が 7 つでない"
     if "stock-reserve" in found["F-002"] or ENV_HEADING in found["F-002"]:
         return "formal を持たない F-002 の本文に小見出しがある"
+    # 機能の指紋は `formal` を含む機能のオブジェクトから作り、dev-loop の写しと一致する（狭いパス R3）
+    merge_with_script(repo)
+    return fingerprint_matches(repo, body, "F-001", "build/merged")
+
+
+ENV_OTHER = "stock-empty"
+ENV_OTHER_FILE = str(V1 / "spec" / "formal" / ENV_OTHER / "README.md")
+
+
+def env_two_targets(ir: dict) -> None:
+    """F-001 が仮定の無い対象（`なし`）を先に、仮定のある対象を後に指す（2 パス目 F3）。"""
+    f1(ir)["formal"] = [ENV_OTHER, "stock-reserve"]
+
+
+def env_two_copied(repo: Path) -> str | None:
+    """仮定の無い対象が先にあっても、後ろの対象の仮定を写す。仮定の無い対象の見出し行は書かない。"""
+    body = bodies(repo)["F-001"]
+    for needle in (env_target_line("stock-reserve"), "- `原子性`: 在庫の確認と引き当ては 1 つのトランザクションで起きる"):
+        if needle not in body:
+            return f"後ろの対象の {needle!r} が無い（仮定の無い対象で止まった）"
+    return f"仮定の無い対象 {ENV_OTHER} の見出し行がある" if env_target_line(ENV_OTHER) in body else None
+
+
+def env_trace_and_feature(ir: dict) -> None:
+    """F-003 の機能の `formal` とトレースのケースの `formal` が同じ対象を指す（2 パス目 F4）。"""
+    ir["features"][2]["formal"] = ["stock-reserve"]
+
+
+def env_once(repo: Path) -> str | None:
+    """機能とトレースで同じ対象を指しても、対象の見出しと仮定は 1 度だけ写す（`spec-ir.md` の「二重に書かない」）。"""
+    body = bodies(repo)["F-003"]
+    for needle in (env_target_line("stock-reserve"), "- `原子性`: 在庫の確認と引き当ては 1 つのトランザクションで起きる"):
+        if body.count(needle) != 1:
+            return f"F-003 の本文の {needle!r} が {body.count(needle)} 回（1 回のはず）"
     return None
 
 
@@ -740,12 +783,34 @@ def env_absent(repo: Path) -> str | None:
 
 
 def env_same_bytes(repo: Path) -> str | None:
-    """`formal` を書いた仮定の無い対象（`なし`）の本文は小見出しを持たず、`formal` を書かない本文と、機能の指紋の行だけが違う。"""
+    """`formal` を書いた仮定の無い対象（`なし`）の本文は小見出しを持たず、`formal` を書かない本文と、機能の指紋の行だけが違う。
+
+    同じ正本で F-001 の `formal` を外して生成し直し、本文を行ごとに比べる（狭いパス R1——小見出しが無いことだけでは、ほかの行が増えても通る）。"""
     problem = env_absent(repo)
     if problem:
         return problem
-    body = bodies(repo)["F-001"]
-    return None if body.count("機能の指紋") >= 1 and "環境の仮定" not in body else "F-001 の本文が想定と違う"
+    with_formal = bodies(repo)
+    merge_with_script(repo)
+    problem = fingerprint_matches(repo, with_formal["F-001"], "F-001", "build/merged")
+    if problem:
+        return problem
+    ir_path = repo / IR_FILE
+    ir = json.loads(ir_path.read_text(encoding="utf-8"))
+    for feature in ir["features"]:
+        feature.pop("formal", None)
+    ir_path.write_text(json.dumps(ir, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    without = default_bodies(repo)
+    if sorted(bodies(repo)) != sorted(with_formal):
+        return f"formal を外した生成の本文の並びが違う: {sorted(bodies(repo))}"
+    for fid, body in with_formal.items():
+        old, new = without[f"{fid}.md"].splitlines(), body.splitlines()
+        if len(old) != len(new):
+            return f"{fid}: formal を外した本文と行の数が違う（{len(old)} と {len(new)}）"
+        differ = [new[i] for i in range(len(new)) if old[i] != new[i]]
+        expect = 1 if fid == "F-001" else 0
+        if len(differ) != expect or any("機能の指紋" not in line for line in differ):
+            return f"{fid}: formal を外した本文と、機能の指紋の行のほかも違う: {differ}"
+    return None
 
 
 def env_copied_v2(repo: Path) -> str | None:
@@ -3579,6 +3644,10 @@ CASES: list[Case] = [
     Case("環境の仮定: なし の対象は小見出しを書かない", 0, "作った", ir=edit(env_formal), extra=env_files("なし"), post=env_same_bytes),
     Case("環境の仮定: formal を書かない機能は書かない", 0, "作った", extra=env_files(ENV_VALUE), post=env_absent),
     Case("環境の仮定: トレースのケースの対象も数える", 0, "作った", ir=traced(), extra=env_files(ENV_VALUE), post=env_trace_target),
+    Case("環境の仮定: 仮定の無い対象が先にあっても後ろの対象を写す", 0, "作った", ir=edit(env_two_targets),
+         extra={**env_files(ENV_VALUE), ENV_OTHER_FILE: ENV_RECORD.replace("stock-reserve", ENV_OTHER).format("なし")}, post=env_two_copied),
+    Case("環境の仮定: 機能とトレースで同じ対象を指しても 1 度だけ写す", 0, "作った", ir=traced(env_trace_and_feature), extra=env_files(ENV_VALUE),
+         post=env_once),
     Case("環境の仮定: formal の記録が無い", 1, "F-001.formal: spec/formal/stock-reserve/README.md が無い", ir=edit(env_formal),
          pre=plant_old_issues, post=nothing_written),
     Case("環境の仮定: formal の名前の形", 1, "F-001.formal: 形式検査の対象の名前の形に反する",
@@ -5657,6 +5726,22 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
      "環境の仮定: 機能が指す対象の記録から本文に写す"),
     ("環境の仮定を指していない機能にも書く", "    for name in formal_targets(feature):\n        found = loaded.formal_env.get(name)", "    for name in loaded.formal_env:\n        found = loaded.formal_env.get(name)",
      "環境の仮定: トレースのケースの対象も数える"),
+    # 狭いパス R1〜R3 と 2 パス目 F3〜F5 の変異（#1951 の当て直し）
+    ("機能の指紋から formal を外す", "    return sha256(json.dumps(feature, ensure_ascii=False",
+     "    feature = {k: v for k, v in feature.items() if k != FORMAL_KEY}\n    return sha256(json.dumps(feature, ensure_ascii=False",
+     "環境の仮定: 機能が指す対象の記録から本文に写す"),
+    ("仮定の無い formal の機能に余分な行を書く", '    lines += ["", SECTIONS[2], ""]\n    if change.kind == REMOVE:',
+     '    if change.kind != REMOVE and formal_targets(feature) and not env_section(feature, loaded):\n        lines += ["", "- 形式検査の対象: " + ",".join(formal_targets(feature))]\n    lines += ["", SECTIONS[2], ""]\n    if change.kind == REMOVE:',
+     "環境の仮定: なし の対象は小見出しを書かない"),
+    ("環境の仮定の対象ごとの見出し行を落とす", "        lines += [f\"形式検査の対象 `{name}`", "        lines = lines + [] if True else [f\"形式検査の対象 `{name}`",
+     "環境の仮定: 機能が指す対象の記録から本文に写す"),
+    ("仮定の無い対象で後ろの対象を見ない", "        if not found:\n            continue\n        lines += [f\"形式検査の対象", "        if not found:\n            break\n        lines += [f\"形式検査の対象",
+     "環境の仮定: 仮定の無い対象が先にあっても後ろの対象を写す"),
+    ("トレースの対象の重複を落とさない", "        if isinstance(name, str) and FORMAL_NAME.fullmatch(name) and name not in names:\n            names.append(name)\n    return names",
+     "        if isinstance(name, str) and FORMAL_NAME.fullmatch(name):\n            names.append(name)\n    return names",
+     "環境の仮定: 機能とトレースで同じ対象を指しても 1 度だけ写す"),
+    ("環境の仮定の前置きから BLOCKED を落とす", "、手段が無いだけなら BLOCKED として報告する。\")", "。\")",
+     "環境の仮定: 機能が指す対象の記録から本文に写す"),
     ("撤去の本文にも環境の仮定を書く", "    if change.kind != REMOVE and env_section(feature, loaded):", "    if env_section(feature, loaded):",
      "環境の仮定: 消した機能の本文には小見出しを付けない"),
     ("環境の仮定の読み込みを落とす", "            if found:\n                loaded.formal_env[name] = found", "            if False:\n                loaded.formal_env[name] = found",
