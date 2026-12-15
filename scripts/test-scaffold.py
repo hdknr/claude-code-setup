@@ -28,7 +28,7 @@
    中間表現の最上位の `excluded` に理由つきで挙げた番号は止めずに `外した x 件` に数え、空の配列は `外した 0 件`。形（配列・キー・1 行・重複。前の版の中間表現でも）・仕様に無い番号・
    Red テストか受入基準にもある番号なら作らない。`excluded` の中身を変えても `scaffold/` と Issue の本文は 1 バイトも変わらない）・
    **Issue に効かない暫定の行**（#1984。`--provisional` で、中間表現の最上位の `provisional_unaffecting` に挙げた `暫定反映` の行は、どこからも指されなくても止めずに
-   `Issue に効かない暫定の行 N 件` と名指しし（陽性対照: 挙げなければ 1）、挙げていない指されない行が混ざれば 1。旗なしでは挙げても止まる。形・表に無い・`暫定反映` でない・機能が指す行なら 1。
+   `Issue に効かない暫定の行 N 件` と名指しし（陽性対照: 挙げなければ 1）、挙げていない指されない行が混ざれば 1。旗なしでは挙げても止まる。形（`--check`・`--upto`・前の版のキーでも）・表に無い・`暫定反映` でない・機能が指す行なら 1（中身は旗なしでも見る）。
    挙げた行とキーを消して作り直しても `scaffold/` と Issue の本文は 1 バイトも変わらない。v2 は前の版が挙げた行を崩れに数えない（陽性対照: 挙げなければ崩れ））・
    **性能の要求**（#852。中間表現の `nfr` が指す `shared/nfr.csv` の行の数字が性能予算に写り、性能テスト `scaffold/perf/perf_<機能>.py` が作られ、
    本文がその sha256 と回し方を持つ。性能テストは実装が無ければ「未実装」で失敗し、上限を超える遅い実装で失敗し、速い実装で緑（陽性対照）。
@@ -4397,6 +4397,12 @@ CASES: list[Case] = [
          args=("--provisional",), qa=HEADER + QA_PROVISIONAL + QA_DONE2, ir=unaffecting_listed("Q-001")),
     Case("Issue に効かない暫定の行: 空の配列はキーが無いのと同じ", 0, "作った", args=("--provisional",),
          ir=unaffecting_listed(value=[]), absent="Issue に効かない暫定の行 "),
+    # 1 パス目の /code-review の指摘: --check と --upto の形の違反
+    Case("Issue に効かない暫定の行: --check でも形に反すれば止める", 1, "provisional_unaffecting: Issue に効かないと決めた 暫定反映 の行の配列でない",
+         args=("--check", "--provisional"), qa=HEADER + QA_DONE + QA_DONE2 + QA_PROVISIONAL_PURPOSE, ir=unaffecting_listed(value="Q-005")),
+    Case("Issue に効かない暫定の行: --upto でも形に反すれば止める", 1, "provisional_unaffecting: Issue に効かないと決めた 暫定反映 の行の配列でない",
+         args=("--dry-run", "--upto", "1", "--provisional"), qa=HEADER + QA_DONE + QA_DONE2 + QA_PROVISIONAL_PURPOSE,
+         ir=unaffecting_listed(value="Q-005")),
     Case("内部の Q&A を指す", 0, ir=edit(cite_internal), spec={"order.md": SPEC, "qa-dev.csv": HEADER + QA_INTERNAL_DONE},
          post=internal_in_issue),
     Case("内部の Q&A が反映済みでない（関門が止める）", 1, "qa-dev.csv: D-001: 状態が 確認中", ir=edit(cite_internal),
@@ -4956,6 +4962,14 @@ CASES: list[Case] = [
     Case("後の版で確かめた行を前の版のキーから引き継ぐと止める", 1, "provisional_unaffecting[0].qa: Q-005 は状態が 反映済み",
          args=("--provisional",), qa=HEADER + QA_DONE + QA_DONE2 + QA_PROVISIONAL_PURPOSE, ir=unaffecting_listed("Q-005"),
          extra=v2([V2_CHANGED], qa=HEADER + QA_PROVISIONAL_PURPOSE.replace("暫定反映", "反映済み"))),
+    # 1 パス目の /code-review の指摘: 中身の照合は旗に依らない・前の版のキーの読めない要素は挙げたに数えず崩れ（1。2 で落ちない）
+    Case("旗なしでも前の版のキーから引き継いだ確かめた行で止める", 1, "provisional_unaffecting[0].qa: Q-005 は状態が 反映済み",
+         qa=HEADER + QA_DONE + QA_DONE2 + QA_PROVISIONAL_PURPOSE, ir=unaffecting_listed("Q-005"),
+         extra=v2([V2_CHANGED], qa=HEADER + QA_PROVISIONAL_PURPOSE.replace("暫定反映", "反映済み"))),
+    Case("前の版のキーが形に反すれば止める", 1, "v1 の時点の Q-005: 状態が 暫定反映", args=("--provisional",),
+         qa=HEADER + QA_DONE + QA_DONE2 + QA_PROVISIONAL_PURPOSE, ir=unaffecting_listed(value=["Q-005"]),
+         extra=v2([V2_CHANGED], qa=HEADER + QA_PROVISIONAL_PURPOSE.replace("暫定反映", "反映済み"),
+                  top={"provisional_unaffecting": []})),
     # 1 パス目の指摘: 撤去の本文には仮回答の印を付けない
     Case("--provisional の撤去の本文に印を付けない", 0, args=("--provisional",), qa=HEADER + QA_PROVISIONAL + QA_DONE2,
          ir=edit(lambda ir: ir["features"][1].__setitem__("qa", ["Q-001"])),
@@ -5736,6 +5750,8 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
      "Issue に効かない暫定の行: 機能が指す行を挙げる"),
     ("前の版が挙げた暫定の行を崩れに数える", " | unaffecting_loosely(rendered.get(IR_PATH))) if provisional", ") if provisional",
      "--provisional で前の版が挙げた暫定の行を確定する"),
+    ("前の版のキーの要素の形を見ずに読む", "for item in listed if isinstance(item, dict) and isinstance(item.get(\"qa\"), str)",
+     "for item in listed if isinstance(item.get(\"qa\"), str)", "前の版のキーが形に反すれば止める"),
     ("前の版を旗で作ったときの案内を出さない", "            if not loaded.provisional and not unsettled_qa(rendered, provisional=True):",
      "            if False:", "前の版を --provisional で作ったときの案内"),
     ("前の版の暫定の行が残れば必ず旗の案内を出す", "            if not loaded.provisional and not unsettled_qa(rendered, provisional=True):",

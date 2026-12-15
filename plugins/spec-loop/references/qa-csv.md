@@ -212,7 +212,7 @@ python3 <spec-loop の base ディレクトリ>/scripts/check-qa-csv.py docs/v<n
 | 仕様レビューを抜ける条件 1（`check-spec-exit.py`） | 反映した行に数え、件数を出す（止めない） | `spec-exit.md` |
 | サインオフの照合（`check-signoff.py`） | 要求確定のタグの時点に残れば 3 で止める | `signoff-tags.md` |
 | 提案書（`build-proposal.py`） | 照合の 3 で作らない。書いた提案書の「利用者にまだ確かめていない決定」の節は 0 件になる | `signoff-tags.md` |
-| scaffold（`scaffold.py`） | 1 つでも残れば止める（中間表現が指すかどうかに依らない）。**利用者が仮回答のまま渡すと決めたときだけ `--provisional` で通し**、依存する Issue と受入基準に仮回答の印を付ける（どこからも指されない行が残れば止める。#875。どの機能の振る舞いにも効かないと利用者と決めて中間表現の `provisional_unaffecting` に挙げた行は止めない。#1984） | `spec-ir.md`・`versions.md`・`handoff-issue.md` の「仮回答の印」 |
+| scaffold（`scaffold.py`） | 1 つでも残れば止める（中間表現が指すかどうかに依らない）。**利用者が仮回答のまま渡すと決めたときだけ `--provisional` で通し**、依存する Issue と受入基準に仮回答の印を付ける（どこからも指されない行が残れば止める。#875。どの機能の振る舞いにも効かないと利用者と決めて中間表現の `provisional_unaffecting` に挙げた行は止めない——`反映先` から推して挙げない。#1984） | `spec-ir.md`・`versions.md`・`handoff-issue.md` の「仮回答の印」 |
 | MkDocs の Q&A 表のページ（雛形のフック） | 件数を `暫定反映` として分けて出す | `tree.md` の「ドキュメントのツール」 |
 
 ## 本文での番号
