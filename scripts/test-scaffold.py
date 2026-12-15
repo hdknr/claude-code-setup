@@ -740,8 +740,12 @@ def env_absent(repo: Path) -> str | None:
 
 
 def env_same_bytes(repo: Path) -> str | None:
-    """`formal` を書いても、仮定の無い対象（行が無い・`なし`）の本文は、`formal` を書かない前と同じバイト。"""
-    return env_absent(repo)
+    """`formal` を書いた仮定の無い対象（`なし`）の本文は小見出しを持たず、`formal` を書かない本文と、機能の指紋の行だけが違う。"""
+    problem = env_absent(repo)
+    if problem:
+        return problem
+    body = bodies(repo)["F-001"]
+    return None if body.count("機能の指紋") >= 1 and "環境の仮定" not in body else "F-001 の本文が想定と違う"
 
 
 def env_copied_v2(repo: Path) -> str | None:
@@ -749,6 +753,13 @@ def env_copied_v2(repo: Path) -> str | None:
     if list(found) != ["F-001"]:
         return f"本文を作るのは formal を足した機能だけのはず: {list(found)}"
     return None if "- `原子性`:" in found["F-001"] and ENV_HEADING in found["F-001"] else "v2 の本文に環境の仮定が無い"
+
+
+def env_not_in_removal(repo: Path) -> str | None:
+    found = bodies(repo)
+    if list(found) != ["F-002"]:
+        return f"本文を作るのは消した機能だけのはず: {list(found)}"
+    return "撤去の本文に環境の仮定の小見出しがある" if ENV_HEADING in found["F-002"] else None
 
 
 def env_trace_target(repo: Path) -> str | None:
@@ -3564,8 +3575,8 @@ CASES: list[Case] = [
          extra=v2_trace(lambda f: f["cases"][0]["input"].update(qty=-1)), post=trace_v2("F-003-C2", "回帰")),
     # 環境の仮定（#1951）
     Case("環境の仮定: 機能が指す対象の記録から本文に写す", 0, "作った", ir=edit(env_formal), extra=env_files(ENV_VALUE), post=env_copied),
-    Case("環境の仮定: 行が無い対象は何も書かない（前と同じ本文）", 0, "作った", ir=edit(env_formal), extra=env_files(None), post=env_absent),
-    Case("環境の仮定: なし の対象は何も書かない", 0, "作った", ir=edit(env_formal), extra=env_files("なし"), post=env_same_bytes),
+    Case("環境の仮定: 行が無い対象は小見出しを書かない", 0, "作った", ir=edit(env_formal), extra=env_files(None), post=env_absent),
+    Case("環境の仮定: なし の対象は小見出しを書かない", 0, "作った", ir=edit(env_formal), extra=env_files("なし"), post=env_same_bytes),
     Case("環境の仮定: formal を書かない機能は書かない", 0, "作った", extra=env_files(ENV_VALUE), post=env_absent),
     Case("環境の仮定: トレースのケースの対象も数える", 0, "作った", ir=traced(), extra=env_files(ENV_VALUE), post=env_trace_target),
     Case("環境の仮定: formal の記録が無い", 1, "F-001.formal: spec/formal/stock-reserve/README.md が無い", ir=edit(env_formal),
@@ -3576,6 +3587,10 @@ CASES: list[Case] = [
          ir=edit(lambda ir: f1(ir).update(formal=[]))),
     Case("環境の仮定: formal の重複", 1, "F-001.formal: 重複している", extra=env_files(None),
          ir=edit(lambda ir: f1(ir).update(formal=["stock-reserve", "stock-reserve"]))),
+    Case("環境の仮定: 同じ項目が 2 行ある記録", 1, "の「環境の仮定」が `なし` か",
+         ir=edit(env_formal), extra={ENV_FILE: ENV_RECORD.format(ENV_VALUE) + "| 環境の仮定 | なし |\n"}),
+    Case("環境の仮定: 消した機能の本文には小見出しを付けない", 0, "作った", extra={**env_files(ENV_VALUE), **v2([], removed="機能,F-002,取り消しはやめる\n")},
+         ir=edit(lambda ir: [f.update(formal=["stock-reserve"]) for f in ir["features"][:2]]), post=env_not_in_removal),
     Case("環境の仮定: 種類の外の仮定", 1, "の「環境の仮定」が `なし` か", ir=edit(env_formal), extra=env_files("`速度` 速い")),
     Case("環境の仮定: v2 で仮定を持つ対象を指す機能を足したら本文にも写る", 0, "作った",
          extra={**env_files(ENV_VALUE), **v2([{**copy.deepcopy(IR["features"][0]), "formal": ["stock-reserve"]}])}, post=env_copied_v2),
@@ -5642,6 +5657,8 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
      "環境の仮定: 機能が指す対象の記録から本文に写す"),
     ("環境の仮定を指していない機能にも書く", "    for name in formal_targets(feature):\n        found = loaded.formal_env.get(name)", "    for name in loaded.formal_env:\n        found = loaded.formal_env.get(name)",
      "環境の仮定: トレースのケースの対象も数える"),
+    ("撤去の本文にも環境の仮定を書く", "    if change.kind != REMOVE and env_section(feature, loaded):", "    if env_section(feature, loaded):",
+     "環境の仮定: 消した機能の本文には小見出しを付けない"),
     ("環境の仮定の読み込みを落とす", "            if found:\n                loaded.formal_env[name] = found", "            if False:\n                loaded.formal_env[name] = found",
      "環境の仮定: 機能が指す対象の記録から本文に写す"),
     ("トレースの対象を数えない", "        name = trace.get(\"formal\") if isinstance(trace, dict) else None\n        if isinstance(name, str) and FORMAL_NAME.fullmatch(name) and name not in names:",

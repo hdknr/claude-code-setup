@@ -55,7 +55,7 @@ Red テスト = ケースの `ref` が番号と一致するもの、受入基準
 （決まりの正は `references/spec-ir.md` の「Red テストにしない受入基準」と `references/handoff-issue.md` の「Red テストにしない受入基準」）。
 **環境の仮定（`formal`。#1951）**: 機能が形式検査のモデルの前提に寄りかかるなら、中間表現の機能の `formal` に対象の名前（`spec/formal/<対象>/`）の配列を書く（トレースのケースの `formal` が指す対象も同じに数える）。
 本文の `## 受入基準` の中の `### 環境の仮定（形式検査が前提にしたこと）` に、対象の記録（`README.md`）の `環境の仮定`（実装が守らなければ「反例なし」が崩れる前提——原子性・並行の数・失敗のしかた・順序）を**そのまま**写す。
-**`formal` の名前の形・記録が無い・記録の `環境の仮定` の形が違うなら 1**。どの対象がその機能に効くかは書き起こす側の判断で、機械は記録の在ることと形だけを見る。**`formal` を書かない・記録に行が無い・`なし` の機能の本文・`scaffold/` は 1 バイトも変わらない**
+**`formal` の名前の形・記録が無い・記録の `環境の仮定` の形が違うなら 1**。どの対象がその機能に効くかは書き起こす側の判断で、機械は記録の在ることと形だけを見る。**`formal` を書かない機能の本文・`scaffold/` は 1 バイトも変わらない（書いて仮定の無い対象だけを指すなら小見出しが出ないだけで、機能の指紋の行は違う）**
 （決まりの正は `references/spec-ir.md` の「形式検査の対象」と `references/handoff-issue.md` の「環境の仮定」）。
 **どちらにも無いケースが 1 件でもあれば、作業中の版の全体を見るどのモード（書く生成・`--dry-run`・`--check`・`--red-check`）も 1 で止まる**（#1562）——
 内訳と名指しを出し、書く生成は何も作らず前の Issue の本文を消す。`--check` は `scaffold/` が新しくても止まる（仕様が中間表現より先に進んだことを CI で赤にする）。
@@ -1495,8 +1495,10 @@ def env_assumptions(data: bytes) -> list[tuple[str, str]] | None:
     """形式検査の記録（`README.md`）のバイトから `環境の仮定` の (種類, 実装が守ること) の並びを読む（#1951）。行が無い・`なし` は空の並び、形が違えば None。
     読み方は `formal-baseline.py` の `parse_records`・`parse_assumptions`（写さない）。"""
     try:
-        records, _ = baseline.parse_records(data.decode("utf-8-sig"), FORMAL_RECORD)
+        records, dup = baseline.parse_records(data.decode("utf-8-sig"), FORMAL_RECORD)
     except UnicodeDecodeError:
+        return None
+    if any(baseline.ENV in line for line in dup):  # 同じ項目が 2 行ある記録は、どちらを写すかが決まらない
         return None
     value = records.get(baseline.ENV)
     return [] if value is None else baseline.parse_assumptions(value)
