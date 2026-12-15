@@ -123,7 +123,7 @@ screen-spec の `build-mock.py`（未コミットの変更の注記）、dev-loo
 | 13 | 版を 3 箇所で揃えて上げる（spec-loop・dev-loop・screen-spec） | `check-plugin-versions.py`・`check-version-bump.py` | — | `check-all.py`・PR 側の CI |
 
 この環境では証明できないもの: 本物の `mkdocs build` で置き場所のフックが読まれ `exclude_docs` が効くこと（CI に MkDocs が無い——`test-init-mkdocs.py` と同じく書いた `mkdocs.yml` の中身までを見る）。
-手元に MkDocs があれば回して PR に貼る。BLOCKED: なし。
+手元に MkDocs があれば回して PR に貼る。**手元で回した（2026-12-15・`f888d398` の init-mkdocs・このリポジトリの uv の MkDocs）**: 空の正本に `init-mkdocs.py` で写し、`docs/_spec-loop/spec-review/` に目印のファイルを置いて `mkdocs build` が通り、目印はサイトに出ない。陽性対照: `exclude_docs` の `/_spec-loop/` の行を消すと目印がサイト（`_spec-loop/spec-review/notes.html`・検索の索引）に出る。フックの行を在りもしないパスにすると設定の誤りで止まる（＝置き場所のフックを読んでいる）。BLOCKED: なし。
 生成物: 設計ドキュメント §8.2 の生成ブロック（dev-loop の `SKILL.md` の版の 2 行が変わる——`skill-metrics.py` で書き直し、`--check` で鮮度を見る）。図の書き出しは触らない。
 
 プロパティテスト: あり
@@ -166,7 +166,8 @@ screen-spec の `build-mock.py`（未コミットの変更の注記）、dev-loo
 - 2 パス目: 済（終点 `b9ba8d35`。Verifier 反証 1・/code-review 指摘 9。採否は「既知の限界・決着済みの論点」の表）
 - 2 パス目の指摘対応の起点: `b9ba8d35`・終点: `f888d398`
 - 狭いパス: 済（`git diff b9ba8d35 f888d398`。反証 2——どちらもテストの抜け（R1: 直下の `scaffold/tests` の枝・R2: 古い spec-loop の登録の止め）。本体の誤りは無し。差分テスト（新 = `f888d398`）違い 0・陽性対照 8。`/private/tmp/claude-503/s/846355983185/scratchpad/gate-1945-narrow-1-20261215T103615Z.md`）。指摘は PR に 1 件ずつ書き、マージ前の判断（推奨で決めて起票・古い値）で扱う
-- マージ前の判断: R1・R2 とも「直してからマージする」で直した（起点 `6927a36d`）。当て直しの検証を 1 回: 起動
+- マージ前の判断: R1・R2 とも「直してからマージする」で直した（起点 `6927a36d`）。当て直しの検証を 1 回: 済（`6927a36d..1a32f69f`・反証 0。`/private/tmp/claude-503/s/846355983185/scratchpad/gate-1945-narrow-2-20261215T105213Z.md`）
+- 周の関門は全部済。残りは PR 側の CI と親のマージ（割らない（cruise の周））
 - 実装の続き（2026-12-15）: 前の子の作業ツリーで `check-all.py` が 9 本落ちていた——直して緑（46/136 回し・90 本 CACHED・失敗 0）にしてから `f231af40` にコミットした
 - 交絡を潰した手順: 旧と新を同じ一時ディレクトリ・同じ `HOME`・`GIT_CONFIG_GLOBAL`・同じ試料の作り方で回し、違うのはプラグインの写しの出どころだけ。版の文字列の違いは版を上げたことによるので正規化した（正規化の前は `refs/mock/index.html` の生成器の版の 2 行だけが違った）
 
@@ -209,7 +210,29 @@ screen-spec の `build-mock.py`（未コミットの変更の注記）、dev-loo
 
 ## 関門の記録
 
-（関門に渡したら書く）
+```dev-loop-gates
+周の base: f48967834cb30ec66a090ca7b50ce6ab68ce0534
+関門: Verifier 1 f231af40 反証=0
+関門: /code-review 1 f231af40 指摘=11
+関門: Verifier 2 b9ba8d35 反証=1
+関門: /code-review 2 b9ba8d35 指摘=9
+関門: 狭いパス b9ba8d35 f888d398 反証=2
+関門: 当て直し 6927a36d 1a32f69f 反証=0
+受入基準: 1 満たす
+受入基準: 2 満たす
+受入基準: 3 満たす
+受入基準: 4 満たす
+受入基準: 5 満たす
+受入基準: 6 満たす
+受入基準: 7 満たす
+受入基準: 8 満たす
+受入基準: 9 満たす
+受入基準: 10 満たす
+受入基準: 11 満たす
+受入基準: 12 満たす
+受入基準: 13 満たす
+マージの反映: ドキュメントとプラグインの配布
+```
 
 ## 手順 8 の記録
 
