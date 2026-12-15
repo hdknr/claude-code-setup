@@ -61,6 +61,7 @@ dev-loop は spec-loop を相対パスで指せないので `check-spec-writebac
 - `plugins/spec-loop/skills/*/SKILL.md` — 置き場所の 1 文・版の 2 行
 - `plugins/spec-loop/.claude-plugin/plugin.json`
 - `plugins/screen-spec/scripts/build-mock.py` — 置き場所の下を `docs` の変更に数えない
+- `plugins/screen-spec/scripts/write-screens.py` — 置き場所を読めない古い spec-loop にはフックを登録しない（関門 2 パス目の CR2-8 で範囲を広げた。受入基準は不変条件 3 の経路に足す——`check_old_spec_loop` が見る）
 - `plugins/screen-spec/references/` — フックの置き場所の 1 文（`mkdocs.md`・`spec-loop.md` の下限）
 - `plugins/screen-spec/templates/mkdocs/screen_spec_pages.py` — 説明の 1 文
 - `plugins/screen-spec/skills/*/SKILL.md` — 版の 2 行
