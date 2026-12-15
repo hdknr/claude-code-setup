@@ -16,7 +16,7 @@
 1. **Formal Checker の報告と記録で、環境の仮定を `置いた前提` と分ける**——報告に列 `環境の仮定`（`formal-checker.md`）、記録の任意の項目 `環境の仮定`（`tree.md`・`formal-baseline.py` の `ITEMS`・`parse_assumptions`）。
    種類は `原子性`・`並行の数`・`失敗のしかた`・`順序` の 4 つ。`formal-tlc.md` の「行為をまとめたら原子的なこと」は `原子性` に書く。spec-review の記録の書き方に足す。
 2. **`scaffold.py` が環境の仮定を Issue の本文に写す**——機能の任意のキー `formal`（対象の名前の配列。トレースのケースの `formal` も数える）が指す対象の記録から、
-   `## 受入基準` の中の小見出し `### 環境の仮定（形式検査が前提にしたこと）` に写す。仮定の無い中間表現・モデルの生成物は前と同じバイト。
+   `## 受入基準` の中の小見出し `### 環境の仮定（形式検査が前提にしたこと）` に写す。`formal` を書かない中間表現の生成物は前と同じバイト（書いて仮定の無い対象だけを指す機能は、小見出しが出ず、機能の指紋の行だけが違う）。
 3. **dev-loop の `spec-gap.md` に環境の仮定の節（受入基準として扱う・証明できなければ未証明か BLOCKED）を足し、`test-scaffold.py` が小見出しの写しを突き合わせる。**
 
 ## 仕様の穴（不在の線 `仕様の穴 = 推奨で決めて起票` で、推奨により決めた）
@@ -31,23 +31,32 @@
 触る:
 
 - `plugins/spec-loop/agents/formal-checker.md` — 報告の列 `環境の仮定`（目安 8,000 字以内）
-- `plugins/spec-loop/references/formal-tlc.md`・`plugins/spec-loop/references/formal-calls.md` — 原子性の書き先・前回の仮定の確かめ直し
+- `plugins/spec-loop/references/formal-tlc.md` — 原子性の書き先
+- `plugins/spec-loop/references/formal-calls.md` — 前回の仮定の確かめ直し
 - `plugins/spec-loop/references/tree.md` — 記録の項目 `環境の仮定` と節「環境の仮定」
-- `plugins/spec-loop/references/spec-ir.md`・`plugins/spec-loop/references/handoff-issue.md` — `formal` のキーと小見出し
-- `plugins/spec-loop/skills/spec-review/SKILL.md` — 記録に写す行
+- `plugins/spec-loop/references/spec-ir.md` — `formal` のキー
+- `plugins/spec-loop/references/handoff-issue.md` — 小見出し
+- `plugins/spec-loop/skills/spec-review/SKILL.md` — 記録に写す行・委譲の引用文
+- `plugins/spec-loop/skills/scaffold/SKILL.md` — 機能の `formal` を書く指示（と版の 2 行）
 - `plugins/spec-loop/scripts/formal-baseline.py` — `環境の仮定` の形（`parse_assumptions`・`parse_records`）
 - `plugins/spec-loop/scripts/scaffold.py` — `formal` のキー・検査・本文の小見出し
 - `plugins/dev-loop/skills/dev-loop/references/spec-gap.md` — 「環境の仮定」の節
-- `scripts/test-formal-baseline.py`・`scripts/test-scaffold.py` — 試料・陽性対照・変異・写しの突き合わせ
+- `scripts/test-formal-baseline.py` — 試料・変異
+- `scripts/test-scaffold.py` — 試料・陽性対照・変異・写しの突き合わせ
 - `CLAUDE.md` — formal-baseline・scaffold の行
-- `plugins/spec-loop/.claude-plugin/plugin.json`・`plugins/dev-loop/.claude-plugin/plugin.json`・`.claude-plugin/marketplace.json`・両プラグインの全 `SKILL.md` — 版
+- `docs/plugins/spec-loop.md` — 公開ページの記録の項目と引き継ぎの文
+- `plugins/spec-loop/.claude-plugin/plugin.json` — 版
+- `plugins/dev-loop/.claude-plugin/plugin.json` — 版
+- `.claude-plugin/marketplace.json` — 版
+- `plugins/spec-loop/skills/*/SKILL.md` — 版の 2 行
+- `plugins/dev-loop/skills/*/SKILL.md` — 版の 2 行
 - `docs/plugins/dev-loop-design.md` — `skill-metrics.py` の生成ブロック（版の行を動かす）
 - `docs/plans/issue-1951.md` — この計画
 
 触らない:
 
 - `plugins/spec-loop/scripts/check-formal-rerun.py`・`formal-statechart.py`・`intake-code.py`——記録の読み方は `formal-baseline.py` を読み込むだけで、任意の項目を足しても動きは変わらない
-- dev-loop の `SKILL.md` の本文・scaffold の `SKILL.md` の本文——節を足さず（小見出し）、版の 2 行だけ
+- dev-loop の `SKILL.md` の本文——節を足さず（小見出し）、版の 2 行だけ
 - `SECTIONS`（本文の節は 7 つのまま）
 
 依存の追加・更新: なし
@@ -68,7 +77,7 @@
 | --- | --- | --- | --- |
 | 1 | Formal Checker の報告と記録で、環境の仮定が `置いた前提` と区別できる（別の列・別の項目。種類の語彙つき） | (a)(b) | `formal-checker.md`・`tree.md`・`formal-baseline.py` の `ITEMS`（`test-formal-baseline.py` が `tree.md` の表と突き合わせる）。形の違反・行が無い・`なし` の試料 |
 | 2 | `scaffold.py` は機能が指す対象の記録の `環境の仮定` を受入基準の中の小見出しに写す。トレースのケースの対象も数える。指していない機能には写さない | (c) | `test-scaffold.py` の試料（陽性対照: 仮定あり→小見出しが出る。陰性: `formal` なし・行なし・`なし`） |
-| 3 | 仮定の無い中間表現・モデル（`formal` を書かない・記録に行が無い・`なし`）の生成物は前と同じバイト | (c) | `test-scaffold.py`（既存の試料が全部通る・`環境の仮定: …は何も書かない` の試料） |
+| 3 | `formal` を書かない中間表現の生成物は前と同じバイト。`formal` を書いて仮定の無い対象（行が無い・`なし`）だけを指す機能は、小見出しを持たず、機能の指紋の行だけが違う | (c) | `test-scaffold.py`（既存の試料が全部通る・小見出しを書かない試料） |
 | 4 | `formal` の形（名前の形・空・重複・記録が無い）と記録の `環境の仮定` の形の違反は 1 で止まり、何も書かない | (c) | `test-scaffold.py` の試料と変異 |
 | 5 | v2 以降: `formal` を足した機能は変更（modify）として本文に仮定が写る | (c) | `test-scaffold.py` の v2 の試料 |
 | 6 | dev-loop の `spec-gap.md` に環境の仮定の節があり、確かめる手段の決め方・証明できないものの扱い（未証明・BLOCKED）・弱めて書き換えないことを言う | (d) | 読み比べ |

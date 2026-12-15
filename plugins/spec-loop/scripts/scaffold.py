@@ -3376,7 +3376,7 @@ def issue_body(change: Change, loaded: Loaded, contract: dict[str, str], before:
         # Red テストにしない受入基準（#1301）——`acceptance` を書いた機能だけ。書かなければ #1301 の前と同じバイト
         lines += ["", ACCEPTANCE_HEADING, ""] + acceptance_section(feature, loaded)
     if change.kind != REMOVE and env_section(feature, loaded):
-        # 環境の仮定（#1951）——機能が指す形式検査の対象の記録に `環境の仮定` があるときだけ。無ければ #1951 の前と同じバイト
+        # 環境の仮定（#1951）——機能が指す形式検査の対象の記録に `環境の仮定` があるときだけ。`formal` を書かなければ #1951 の前と同じバイト
         lines += ["", ENV_HEADING, ""] + env_section(feature, loaded)
     lines += ["", SECTIONS[2], ""]
     if change.kind == REMOVE:

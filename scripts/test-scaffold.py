@@ -5668,6 +5668,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("formal の空の配列を許す", "    if not isinstance(listed, list) or len(listed) == 0:", "    if not isinstance(listed, list):", "環境の仮定: formal が空の配列"),
     ("formal の重複を許す", "    if len([n for n in listed if isinstance(n, str)]) != len(set(n for n in listed if isinstance(n, str))):", "    if False:",
      "環境の仮定: formal の重複"),
+    ("記録の環境の仮定の 2 行を通す", "    if any(baseline.ENV in line for line in dup):", "    if False:", "環境の仮定: 同じ項目が 2 行ある記録"),
     ("記録の環境の仮定の形を見ない", "        if path.is_file() and env_assumptions(path.read_bytes()) is None:", "        if False:", "環境の仮定: 種類の外の仮定"),
     ("formal を決まりに無いキーとして拒む", "{CALLED_BY, OUT_OF_SCOPE, NFR, BRANCHES_KEY, REFS, ACCEPTANCE, TABLES, FORMAL_KEY})",
      "{CALLED_BY, OUT_OF_SCOPE, NFR, BRANCHES_KEY, REFS, ACCEPTANCE, TABLES})", "環境の仮定: 機能が指す対象の記録から本文に写す"),
