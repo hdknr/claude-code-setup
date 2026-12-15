@@ -7,6 +7,7 @@ usage:
     python3 judge-runs.py check <spec-review のディレクトリ>
     python3 judge-runs.py summary <spec-review のディレクトリ>
     python3 judge-runs.py blind <正本の根> <版> <回> <本番の報告> <影の報告> <書き出すディレクトリ>
+    python3 judge-runs.py wait [--seconds <秒>] <報告のファイル> …
 
 決まりの原本は `references/spec-exit.md` の「判定役の記録の表」「対の実行」「見落としを結ぶ」。ここに置くのはその写しで、テストが突き合わせる。
 
@@ -22,6 +23,10 @@ usage:
   見落としの表の行は、`回`（欠陥が最初にあった回）から、見つかる前の同じ版の実行の行の全部に広げ（`参照` が同じ版の回なら、その回の前まで。ほかは `見つけた日付` 以前の日付の回）、
   各回の 1 回目のレビューの本番の行のモデルの `見落とし` に数える（判定役が `-` なら 3 体ぜんぶ）。対の実行の回なら、Domain Checker の本番と影の両方のモデルの「両方が見落とした」にも数える。
 - `blind`——本番の振り分けを commit した後に、本番と影の報告を `A.md`・`B.md` に写す（モデル名を伏せ字にする）。**commit の前なら写さない。**
+- `wait`——背景で同時に起こした判定役の報告のファイルを待つ（#1980）。判定役は報告をファイルに書き、最後の空でない行を終わりの印 `__SPEC_REVIEW_REPORT_DONE__` にする。
+  **全部のファイルの最後の空でない行が印になったら直ちに 0**、区切りの時間（既定 100 秒。Bash の前景の既定の上限 120 秒に収める）が過ぎても印の無いファイルがあれば、その名前を出して 3。
+  親は 0 になるまで前景で繰り返す——`claude -p` は親のターンが閉じると背景のサブエージェントを止めるので、前景で待ち続けて生かす（手元の `claude -p` で確かめた。spec-review の `SKILL.md` の「判定役を同時に起こす」）。
+  **どの体が終わったか・落ちたかは見ない**——印の無いまま体が終わった（通知が来た）ら、親が起こし直す。
 
 守ること:
 
@@ -45,6 +50,7 @@ usage:
 | 本番の振り分けの commit（HEAD の記録の表にその回の実行の行・`spec-review/` に commit していない変更が無い。BOM の付いた表も読む）より前は写さない | `blind` |
 | 写した報告からモデル名の語と、記録の表のその回のモデル名（4 文字以上）を伏せる | `blind` |
 | 書き出す先に既にファイルがあれば写さない | `blind` |
+| 全部のファイルの最後の空でない行が終わりの印なら区切りの中でも直ちに 0、区切りが過ぎて印の無いファイルがあれば名前を出して 3。印が途中の行にあるだけ・印の後ろに行がある・ファイルが無いは印の無い側（#1980） | `wait` |
 
 守らないもの:
 
@@ -62,7 +68,9 @@ usage:
 - 「両方が見落とした」の影が、その欠陥を本当に挙げなかったこと——影の報告は振り分けに使わず結ぶ側も開かないので、影が挙げて本番が採用しなかった欠陥も数える（対の実行の表の指摘とは結ばない）。採点していない対の実行の回も数える（同じ表のトークンは採点した回だけ）。
 - `仕様の穴` の参照の起票元が `開発` であること（Q&A の番号の形だけを見る）。見落としの表の行の余ったセル（引用符の無いカンマ）——`read_table` はほかの表と同じく捨てる。
 
-終了コード: 0 済んだ（`plan` は対の実行でなくても 0）／1 形の違反（`check`）・commit の前（`blind`）／2 読めない・引数の誤り・書き出す先が空でない。
+- 判定役の体がまだ生きていること・報告の中身が揃っていること（`wait` は印だけを見る）。
+
+終了コード: 0 済んだ（`plan` は対の実行でなくても 0）／1 形の違反（`check`）・commit の前（`blind`）／2 読めない・引数の誤り・書き出す先が空でない／3 まだ印の無い報告がある（`wait`）。
 """
 from __future__ import annotations
 
@@ -73,6 +81,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -117,6 +126,9 @@ REF_RUN = re.compile(r"^v([0-9]+):([0-9]+)$")
 REF_ISSUE = re.compile(r"^(?:#[0-9]+|https?://\S+)$")
 USAGE = __doc__.split("決まりの原本", 1)[0].strip()
 NO_RECORD = "（記録なし）"
+REPORT_DONE = "__SPEC_REVIEW_REPORT_DONE__"  # 判定役の報告のファイルの終わりの印（#1980。spec-review の SKILL.md と突き合わせる）
+WAIT_SLICE = 100  # Bash の前景の既定の上限（120 秒）に収める
+WAIT_POLL = 2.0
 
 
 class Bad(Exception):
@@ -580,7 +592,43 @@ def cmd_blind(argv: list[str]) -> int:
     return 0
 
 
-COMMANDS = {"plan": cmd_plan, "usage": cmd_usage, "check": cmd_check, "summary": cmd_summary, "blind": cmd_blind}
+def finished(path: Path) -> bool:
+    """報告のファイルの最後の空でない行が終わりの印か（#1980）。無い・読めないは False。"""
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    return bool(lines) and lines[-1] == REPORT_DONE
+
+
+def cmd_wait(argv: list[str]) -> int:
+    seconds = WAIT_SLICE
+    if argv[:1] == ["--seconds"]:
+        if len(argv) < 2 or not argv[1].isdigit() or not 1 <= int(argv[1]) <= 600:
+            print("--seconds は 1〜600 の整数", file=sys.stderr)
+            return 2
+        seconds, argv = int(argv[1]), argv[2:]
+    if not argv or any(a.startswith("-") for a in argv):
+        print(USAGE, file=sys.stderr)
+        return 2
+    paths = [Path(a) for a in argv]
+    end = time.monotonic() + seconds
+    while True:
+        left = [p for p in paths if not finished(p)]
+        if not left or time.monotonic() >= end:
+            break
+        time.sleep(min(WAIT_POLL, max(0.0, end - time.monotonic())))
+    if not left:
+        print(f"待ち: {len(paths)} 本とも終わりの印がある")
+        return 0
+    for p in left:
+        print(f"まだ: {p}（{'無い' if not p.exists() else '終わりの印が無い'}）")
+    print(f"待ち: {seconds} 秒のあいだに {len(left)}/{len(paths)} 本の印が無い——同じコマンドを繰り返す")
+    return 3
+
+
+COMMANDS = {"plan": cmd_plan, "usage": cmd_usage, "check": cmd_check, "summary": cmd_summary, "blind": cmd_blind, "wait": cmd_wait}
 
 
 def main(argv: list[str]) -> int:

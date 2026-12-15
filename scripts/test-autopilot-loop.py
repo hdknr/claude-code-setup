@@ -69,6 +69,7 @@ n = sum(1 for _ in open(log)) if os.path.exists(log) else 0
 with open(log, "a") as f:
     f.write(json.dumps({"argv": sys.argv[1:], "cwd": os.getcwd(),
                         "bg": os.environ.get("CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"),
+                        "tlc": os.environ.get("SPEC_LOOP_TLC_CACHE_DEFAULT"),
                         "token": os.environ.get("CLAUDE_CODE_OAUTH_TOKEN"),
                         "stdin": sys.stdin.read() if sys.stdin else None}) + "\n")
 if n >= 60:  # 暴走の歯止め——正しい本体はどの試料でも 20 回を超えない。上限を外した変異で試料が終わらないのを、台帳を止めて終わらせる（観測は 3 になって違う）
@@ -176,6 +177,8 @@ MUTATIONS = {
     "済んだときは通知しない": [("    notify(line)\n", "    if code != EXIT_DONE:\n        notify(line)\n")],
     "cwd をメインの作業ツリーにしない": [("cwd=main_tree, stdin", "cwd=None, stdin")],
     "上限 0 を置かない": [('    env[BG_CEILING] = "0"\n', "    pass\n")],
+    "TLC のキャッシュの既定を置かない": [('    env.setdefault(TLC_CACHE_DEFAULT, "1")', "    pass")],
+    "TLC のキャッシュの利用者の値を上書きする": [('    env.setdefault(TLC_CACHE_DEFAULT, "1")', '    env[TLC_CACHE_DEFAULT] = "1"')],
     "追記を渡さない": [('           "--append-system-prompt", APPEND, *window_flag(args.window), *args.extra]', "           *window_flag(args.window), *args.extra]")],
     "stream-json で起こさない": [('"--output-format", "stream-json", "--verbose",\n', "\n")],
     "--claude の先頭の語だけ使う": [('    cmd = [*args.claude_cmd, "-p"', '    cmd = [args.claude_cmd[0], "-p"')],
@@ -284,11 +287,18 @@ def check(name: str, cond: bool) -> None:
         failures.append(name)
 
 
+def load_tlc_cache_env() -> str:
+    """同梱の tlc-cache.py の `DEFAULT_ENV`（#1980。名前を突き合わせる）。"""
+    text = (SCRIPT.parent / "tlc-cache.py").read_text(encoding="utf-8")
+    found = re.search(r'^DEFAULT_ENV = "([^"]+)"', text, re.M)
+    return found.group(1) if found else ""
+
+
 def isolate_env(home: Path) -> None:
     """`GIT_*`・先に使われる認証を外し、`HOME` と git の設定を差し替え、偽物を `PATH` の先頭に置く。"""
     for key in [k for k in os.environ if k.startswith("GIT_")]:
         del os.environ[key]
-    for key in ("CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY"):
+    for key in ("CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS", "SPEC_LOOP_TLC_CACHE_DEFAULT", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY"):
         os.environ.pop(key, None)
     home.mkdir()
     (home / "gitconfig").write_text("[user]\n\temail = t@example.invalid\n\tname = t\n", encoding="utf-8")
@@ -402,6 +412,7 @@ def scenario(mod, tmp: Path, tag: str) -> dict:
     o["A1 引数"] = [r["argv"] for r in rec]
     o["A1 cwd"] = [os.path.relpath(r["cwd"], root) for r in rec]
     o["A1 上限"] = [r["bg"] for r in rec]
+    o["A1 TLC のキャッシュ"] = [r["tlc"] for r in rec]
     o["A1 標準入力"] = [r["stdin"] for r in rec]
     o["A1 出力の置き場"] = sorted(p.suffix for p in (root / ".claude" / "plans" / "spec-autopilot-v1-loop").iterdir())
 
@@ -411,8 +422,11 @@ def scenario(mod, tmp: Path, tag: str) -> dict:
     path2 = root / ".claude" / "plans" / "spec-autopilot-v2.json"
     snap = path2.read_bytes()
     time.sleep(1.1)  # updated は秒の粒度——同じ秒に書くと陽性対照が成り立たない
+    os.environ["SPEC_LOOP_TLC_CACHE_DEFAULT"] = "0"  # 利用者が外した値は残す（#1980）
     go("A2 時刻だけ", 2, [])
+    del os.environ["SPEC_LOOP_TLC_CACHE_DEFAULT"]
     o["A2 ファイルは変わった"] = path2.read_bytes() != snap
+    o["A2 TLC のキャッシュ"] = [r["tlc"] for r in records(home, 2)]
 
     # A3: 前進なしと前進が交互 → 続けてではないので止まらず、済む（0）
     make(3)
@@ -785,6 +799,10 @@ def main(shard: tuple[int, int] = (1, 1)) -> int:
         check("A1 worktree のサブディレクトリから呼んでも cwd はメインの作業ツリー", a("A1 cwd") == [".", ".", "."])
         check("A1 利用者の上限 600000 を 0 で上書きする", a("A1 上限") == ["0", "0", "0"])
         check("A1 標準入力は閉じている（空）", a("A1 標準入力") == ["", "", ""])
+        check("A1 環境に無ければ SPEC_LOOP_TLC_CACHE_DEFAULT=1 を置く（#1980）", a("A1 TLC のキャッシュ") == ["1", "1", "1"])
+        check("A2 利用者の SPEC_LOOP_TLC_CACHE_DEFAULT=0 は上書きしない（#1980）", a("A2 TLC のキャッシュ") == ["0", "0"])
+        check("TLC のキャッシュの環境変数の名前が tlc-cache.py の DEFAULT_ENV と同じ（#1980）",
+              mod.TLC_CACHE_DEFAULT == load_tlc_cache_env())
         check("A1 出力は台帳の隣に起動ごとに残る（.out・.err が 3 つずつ）", a("A1 出力の置き場") == [".err"] * 3 + [".out"] * 3)
         check("A2 時刻だけ書き換える claude は前進なしで、2 回で 6", res("A2 時刻だけ") == 6 and a("A2 時刻だけ")[1:] == (2, 1))
         check("A2 台帳のファイルは変わっていた（陽性対照）", a("A2 ファイルは変わった"))

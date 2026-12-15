@@ -2,7 +2,7 @@
 r"""保存した TLC のモデル（`spec/formal/<対象>/`）を TLC で展開し、利用者の言葉の状態遷移図（Mermaid）にする（#1177）。
 
 usage:
-    python3 formal-statechart.py <正本リポジトリの根> <spec/formal/<対象> のディレクトリ> [--out <ファイル>] [--controls] [--max-edges <本数>] [--timeout <秒>] [--cache]
+    python3 formal-statechart.py <正本リポジトリの根> <spec/formal/<対象> のディレクトリ> [--out <ファイル>] [--controls] [--max-edges <本数>] [--timeout <秒>] [--cache | --no-cache]
 
 **図は描かずに、モデルからレンダリングする。** 状態と遷移は TLC が展開した状態グラフ（`-dump dot,actionlabels`）だけから取り、
 ラベルは対象のディレクトリの対応のファイル（記録の `図の対応のファイル`。下の「対応」）の言葉だけを使う——**変数名・行為の名前・TLC の状態の式は図に出さない。**
@@ -28,6 +28,9 @@ Formal Checker が組んだモデルは `spec/formal/<対象>/` に残るが、�
   `-continue` は不変条件の違反の後も展開を続けさせる（違反した状態ごとに反例を出し、状態グラフを最後まで書く）。
 - **`--cache` を付けたときだけ**、モデルごとに同梱の `tlc-cache.py` の `run` で走らせる（#1881）——入力の指紋が前の回と同じなら TLC を起こさず、記録した出力と状態グラフ（`.dot`）を返す。
   モデルごとの標準エラーの行の終わりにキャッシュの注記を足す。図は同じ。付けなければ前と同じ（記録も読みもしない）。指紋と置き場所は `tlc-cache.py` の docstring を正とする。
+  **環境変数 `SPEC_LOOP_TLC_CACHE_DEFAULT` が `1` なら付けたのと同じにし、`--no-cache` で外す**（#1980。両方のオプションは 2）。
+  **キャッシュを使う回は、時間切れを覚える**（#1980。`tlc-cache.py` の「時間切れを覚える」）——同じ入力で前の回が同じ `--timeout` 以下で時間切れなら、TLC を起こさずに 4（走りきらなかった）を返し、
+  そう言う。モデル・呼び方・TLC のファイルが変わるか `--timeout` を延ばせば試す。
 - **状態グラフのファイルは使い終わったら消す**（#1594。数 GB になり、一時ディレクトリに溜まってディスクを使い切った）——モデルごとに、TLC が走り終えたら
   `<名前>.dump_liveness.dot`（cfg に `PROPERTY`／`PROPERTIES` があると TLC が書く活性の挙動グラフ。図は読まない）を、状態グラフは読み込んだ直後に消す。
   溜まる量は 1 モデル分（TLC が走っている間に書くもの）までになる。**cfg から `PROPERTY` は外さない**——外すと時相の性質の反例（1）と陽性対照の違反（4）の判定が、検査と別のモデルで決まる。
@@ -89,6 +92,7 @@ JSON のオブジェクト。Formal Checker が報告に書き（`references/for
 | TLC が走りきらない（反例の印と別の `Error: ` の行がある）・状態グラフが無いなら 4 | 走っていないモデル・途中で止まったモデルの図を出す |
 | 待ちの状態が残ったグラフには「全体ではない」と書く | 途中で止まった展開を全体と読ませる |
 | `--cache` のときだけ `tlc-cache.py` で走らせ、モデルごとの行にキャッシュの注記を付ける。付けなければ記録も読みもしない（#1881） | 変わっていないモデルの状態グラフを毎回取り直す・キャッシュから描いた図を走らせて描いた図と見分けられない |
+| キャッシュを使う回は、前の回に同じ入力で時間切れなら TLC を起こさず 4 を返し、そう言う。環境変数 `SPEC_LOOP_TLC_CACHE_DEFAULT=1` は `--cache` と同じで、`--no-cache` はそれに依らず使わない（#1980） | 600 秒で描けないモデルを毎回試して 10 分ずつ失う・時間切れを覚えたことを言わずに図を作れなかったと言う |
 | 一時ディレクトリで走らせ、描けたときだけ `--out` の 1 ファイルを書く | 正本に `states/` や状態グラフが残る・描けなかったのに古い図が新しく見える |
 | モデルごとに、状態グラフを読んだら消し、`_liveness.dot` は TLC が走り終えたら消す（#1594） | 全部のモデルの状態グラフが 1 回の実行の中で溜まり、ディスクを使い切る |
 | SIGTERM・SIGINT・SIGHUP で、TLC のプロセスグループを止め、一時ディレクトリを消して 128+信号で終わる | 止められた実行が一時ディレクトリと java を残す |
@@ -591,14 +595,15 @@ def draw(call: str, directory: Path, max_edges: int, timeout: int, controls: boo
             command = f"{tlc.for_trace(call)} -continue -dump dot,actionlabels {shlex.quote(dot_name)}"
             group = lambda proc: (Path(tmp) / TLC_GROUP).write_text(str(proc.pid), encoding="utf-8")  # noqa: E731
             if cache:  # 入力が前の回と同じなら記録した出力と状態グラフを返す（#1881）
-                rc, out, cached = tlc_cache.run(command, tmp, name, timeout, started=group)
+                rc, out, cached = tlc_cache.run(command, tmp, name, timeout, started=group, remember_timeout=True)
             else:
                 rc, out = tlc.run_model(command, tmp, name, timeout, started=group)
                 cached = None
             dot_path = Path(tmp) / dot_name
             (Path(tmp) / f"{name}.dump_liveness.dot").unlink(missing_ok=True)  # 活性の挙動グラフ——図は読まない（#1594）
             if rc is None or not (tlc.GOOD_MARK in out or rerun.violated(out)) or not dot_path.is_file():
-                raise Stop(EXIT_UNKNOWN, f"{directory}: {name}.tla を TLC が走りきらなかった（終了コード {rc}）: {tlc.tail(out)}")
+                why = f"。{cached}" if rc is None and cached else ""  # 時間切れを覚えた・前の回の時間切れで試さなかった（#1980）
+                raise Stop(EXIT_UNKNOWN, f"{directory}: {name}.tla を TLC が走りきらなかった（終了コード {rc}{why}）: {tlc.tail(out)}")
             odd = [line for line in out.splitlines()
                    if line.startswith("Error: ") and not any(mark in line for mark in TRACE_START) and not line.startswith(BEHAVIOR)]
             if odd:  # 反例の後に評価の誤りで止まった形——状態グラフが途中で切れている
@@ -624,6 +629,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--max-edges", default=str(MAX_EDGES), help=f"これを超えたら反例までの経路だけを描く（既定 {MAX_EDGES}）")
     parser.add_argument("--timeout", default=str(TIMEOUT), help=f"1 回の検査の上限の秒（既定 {TIMEOUT}）")
     parser.add_argument("--cache", action="store_true", help="入力の指紋が前の回と同じなら TLC を起こさず記録した出力と状態グラフを返す（#1881。同梱の tlc-cache.py）")
+    parser.add_argument("--no-cache", action="store_true", help=f"環境変数 {tlc_cache.DEFAULT_ENV} に依らずキャッシュを使わない（#1980）")
     try:
         args = parser.parse_args(argv)
     except SystemExit as exc:
@@ -635,6 +641,10 @@ def main(argv: list[str]) -> int:
     if args.out is not None and not args.out.parent.is_dir():
         print(f"--out の親のディレクトリが無い: {args.out.parent}", file=sys.stderr)
         return EXIT_USAGE
+    if args.cache and args.no_cache:
+        print("--cache と --no-cache は一緒に付けない", file=sys.stderr)
+        return EXIT_USAGE
+    args.cache = tlc_cache.wanted(args.cache, args.no_cache)  # 環境変数の既定（#1980）
     for sig in SIGNALS:
         if signal.getsignal(sig) is not signal.SIG_IGN:  # 親が無視にしたもの（`nohup` の SIGHUP・`&` の SIGINT）は無視のまま
             signal.signal(sig, on_signal)

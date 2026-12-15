@@ -1396,8 +1396,10 @@ jobs:
             if ls "$d"*.tla > /dev/null 2>&1; then targets="$targets $d"; fi
           done
           if [ -z "$targets" ]; then echo "TLC のモデルが無い——走らせ直すものが無い"; exit 0; fi
-          python3 .spec-loop/plugins/spec-loop/scripts/check-formal-rerun.py . $targets
+          python3 .spec-loop/plugins/spec-loop/scripts/check-formal-rerun.py --no-cache . $targets
 ```
+
+**`--no-cache` を付ける**（#1980）——環境変数 `SPEC_LOOP_TLC_CACHE_DEFAULT=1`（autopilot の外側のループが置く）が CI の環境に紛れても、CI は記録を読まずに TLC で走らせる。
 
 **確かめた範囲**: 最後のステップの `run:` の中身を、このリポジトリの `scripts/test-check-formal-rerun.py` が雛形から抜き出して、偽の TLC で走らせている——
 空振りのモデル・本体で反例の出るモデルで非 0、通るモデルで 0、TLC でない対象だけなら 0。**雛形の YAML そのもの（`actions/setup-java`・jar の取得・`$GITHUB_ENV`）は GitHub Actions の上で走らせていない。**
