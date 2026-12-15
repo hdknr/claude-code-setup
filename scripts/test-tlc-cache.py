@@ -462,7 +462,12 @@ def remember_problems(base: Path, scripts: Path) -> None:
     before = report.read_bytes() if report.exists() else None  # 壊した本体（`--report` を見ない）は書かない——落とさずに NG にする
     again = subprocess.run([sys.executable, "-I", str(scripts / TARGET), str(w.work), "Order", "--call", str(w.fake), "--report", str(report)],
                            capture_output=True, text=True, env=w.env(), timeout=120)
-    check("--report は既にあるファイルに書かずに 2", before is not None and again.returncode == 2 and report.read_bytes() == before and w.calls() == 1, again.stderr)
+    asides = list(report.parent.glob(report.name + ".stale-*"))
+    check("--report は既にあるファイルに書かずに 2", before is not None and again.returncode == 2 and w.calls() == 1
+          and len(asides) == 1 and asides[0].read_bytes() == before, again.stderr)
+    stale = subprocess.run([sys.executable, "-I", str(scripts / "check-formal-rerun.py"), "--wait", str(report)],
+                           capture_output=True, text=True, env=w.env(), timeout=200)
+    check("前の回の報告を脇へ移し、同じ名前の --wait は前の印で 0 を返さない（6）", stale.returncode == 6, stale.stdout + stale.stderr)
 
     w = World(base / "envdefault", scripts)
     fixture = load(REAL_REPO / "scripts" / "test-check-formal-rerun.py", "test_rerun_env")
@@ -527,6 +532,7 @@ MUTANTS = [
     ("覚えた秒を見ない", " or timeout > seconds:", ":", "秒を延ばせば試す"),
     ("remember_timeout の無い回も覚えた時間切れを返す", "    if remember_timeout:\n        before = timed_out_before", "    if True:\n        before = timed_out_before", "remember_timeout の無い回は覚えた時間切れでも試す"),
     ("--no-cache を見ない", "            if args.no_cache:", "            if False:", "--no-cache は記録も読みもしない"),
+    ("既にある報告を脇へ移さない", "        aside = rerun.set_aside(args.report)\n", "        aside = None\n", "前の回の報告を脇へ移し、同じ名前の --wait は前の印で 0 を返さない（6）"),
     ("--report を見ない", "    if args.report is None:\n        return checked(args)", "    if True:\n        return checked(args)", "--report は印を書く"),
     ("環境変数を見ない", '    return cache or os.environ.get(DEFAULT_ENV) == "1"', "    return cache", "環境変数で check-formal-rerun の既定がキャッシュになる"),
     ("--no-cache が環境変数に勝たない", "    if no_cache:\n        return False\n", "    if False:\n        return False\n", "--no-cache は環境変数に勝つ"),

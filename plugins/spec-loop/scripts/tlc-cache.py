@@ -15,7 +15,7 @@ dev-loop の `formal-sync.py`・正本の CI の雛形（`--no-cache` を付け�
 
 - **`--no-cache`**（CLI。#1980）——記録も読みもせずに走らせる（反例を取り直す回など）。最後の行は `__TLC_CACHE__ キャッシュを使わない（--no-cache）`。
 - **`--report <ファイル>`**（CLI。#1980）——出力を報告のファイルに書き、1 行目に `__FORMAL_RERUN_PID__ <pid>`、最後に `__FORMAL_RERUN_DONE__ exit=<終了コード>` を書く
-  （`check-formal-rerun.py --report` と同じ印。`check-formal-rerun.py --wait <ファイル>` で待てる）。**既にあるファイルには書かずに 2**。
+  （`check-formal-rerun.py --report` と同じ印。`check-formal-rerun.py --wait <ファイル>` で待てる）。**既にあるファイルには書かずに 2**——前の回の報告（終わった・止まった）なら `check-formal-rerun.py --report` と同じく別の名前へ移し、同じ名前の `--wait` が前の印で 0 を返さないようにする。
   判定役が TLC を背景で走らせる回の、`;`・`>>` を並べたシェルの 1 行の代わりに、素の 1 行で起こすため（非対話の許可に当たる形。`references/formal-tlc.md` の「長く走る検査を待つ」）。
 
 ## 時間切れを覚える（`remember_timeout`。#1980）
@@ -75,7 +75,7 @@ TLC がほかに書くもの（`<名前>.dump_liveness.dot`・`states/`）は記
 | `remember_timeout` の回だけ時間切れの指紋と秒を覚え、同じ指紋で秒が覚えた秒以下なら TLC を起こさず時間切れ（`None`）を返してそう言う。秒を延ばす・入力が変わると試す（#1980） | 600 秒で描けない状態遷移図を毎回試す・延ばしても試さない・判定の回が判定できなかった回を走らせ直さない |
 | 時間切れでない走りきらなかった回（起動できない・信号）は覚えない | 一過性の失敗で、図をずっと試さない |
 | 環境変数 `SPEC_LOOP_TLC_CACHE_DEFAULT=1` を `wanted` が既定の使うに読み、`--no-cache` はそれに依らず使わない（#1980） | autopilot で付け忘れた走らせ直しを毎回 TLC で走らせる・外したい回に外せない |
-| CLI の `--report` は既にあるファイルに書かず、1 行目に PID の行・最後に終わりの印（終了コード）を書く（#1980） | 前の回の印で待ちが 0 を返す・`--wait` が読めない形 |
+| CLI の `--report` は既にあるファイルに書かず（前の回の報告は脇へ移す）、1 行目に PID の行・最後に終わりの印（終了コード）を書く（#1980） | 前の回の印で待ちが 0 を返す・`--wait` が読めない形 |
 
 守らない:
 
@@ -460,7 +460,10 @@ def reported(args: argparse.Namespace) -> int:
     try:
         fd = rerun.open_report(args.report)
     except FileExistsError:
-        print(f"報告のファイルが既にある——書かない（起こすたびに新しい名前にする）: {args.report}", file=sys.stderr)
+        # 前の回の印を同じ名前の --wait が読んで 0 を返さないよう、check-formal-rerun.py の --report と同じく脇へ移す（#1980 の 2 パス目）
+        aside = rerun.set_aside(args.report)
+        moved = f"前の回の報告は {aside} へ移した——同じ名前の --wait は 6（起動していない）になる" if aside else "前の回の報告ではないか、まだ走っているので動かしていない"
+        print(f"報告のファイルが既にある——書かない（{moved}。起こすたびに新しい名前にする）: {args.report}", file=sys.stderr)
         return EXIT_USAGE
     except OSError as e:
         print(f"報告のファイルを作れない: {args.report}（{e}）", file=sys.stderr)
