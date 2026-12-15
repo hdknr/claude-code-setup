@@ -286,12 +286,14 @@ def git(cwd: Path, *args: str) -> str | None:
 
 def spec_loop_exclude(docs: Path, versions) -> list[str] | None:
     """`docs` の下の spec-loop の置き場所（記録と道具。表ではない。#1945）を `git status` から外すパス。置き場所が `docs` の下に無ければ []。
-    決められなければ None。置き場所を読む口（`merge-versions.py` の `spec_loop_dir`）の無い古い spec-loop では []（前と同じ）。"""
+    決められなければ理由を標準エラーに警告して None。置き場所を読む口（`merge-versions.py` の `spec_loop_dir`）の無い古い spec-loop では []（前と同じ）。"""
     if versions is None or not hasattr(versions, "spec_loop_dir"):
         return []
     try:
         inside = versions.spec_loop_in_canon(versions.spec_loop_dir(docs.parent), docs.name)
-    except versions.CanonDirError:
+    except versions.CanonDirError as e:
+        # 置き場所を決められない理由（`spec-loop の置き場所:` の行など）を言う——モックは作り、注記は「確かめられない」にする
+        print(f"警告: spec-loop の置き場所を決められない——{e}", file=sys.stderr)
         return None
     return [] if inside is None else [f":(exclude){inside}"]
 

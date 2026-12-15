@@ -383,8 +383,9 @@ def init_dry_run(plugin: Path, work: Path) -> bool:
 
 def init_not_dir(plugin: Path, work: Path) -> bool:
     work.mkdir(parents=True)
-    code, _ = run_init(plugin, work / "missing")
-    return code == 2
+    code, out = run_init(plugin, work / "missing")
+    # 本体自身が根を確かめる（置き場所の読み方も在りもしない根で止まるので、終了コードだけでは本体の確かめを見分けられない——#1945）
+    return code == 2 and f"{work / 'missing'}: ディレクトリでない" in out.splitlines()
 
 
 # ---- フックの試料 ----

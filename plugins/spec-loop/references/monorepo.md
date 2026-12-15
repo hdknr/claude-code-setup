@@ -51,7 +51,7 @@ Issue の指紋を当てる場所も決めずに済む——**仕組みとして
 
 直下に旧の置き場所のフォルダを持つ正本を `docs/_spec-loop/` へ移すときは、**1 つのコミットで全部を移す**（旧と新の両方に記録が在ると、どのスクリプトも止まる。行を書いたのに記録が直下にだけ残っているときも止まる）:
 
-1. **フォルダを移す**: `git mv scaffold spec-review reviews mock-review docs/_spec-loop/`（在るものだけ）と `git mv hooks docs/_spec-loop/hooks`
+1. **フォルダを移す**: `mkdir -p docs/_spec-loop` の後に `git mv scaffold spec-review reviews mock-review docs/_spec-loop/`（在るものだけ）と `git mv hooks docs/_spec-loop/hooks`
    （`hooks/` に spec-loop のフック（`spec_loop_pages.py`・`spec_loop_plugins/`）のほかのファイルが在れば、spec-loop のものだけを移す）。
 2. **`CLAUDE.md` に行を書く**: `spec-loop の置き場所: docs/_spec-loop`（書かなくても、直下に旧のフォルダが無くなれば既定で同じ場所を読む——書いておくと、
    移し忘れて直下に残ったフォルダで止まる理由が読める）。

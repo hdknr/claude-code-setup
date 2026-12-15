@@ -112,7 +112,7 @@ screen-spec の `build-mock.py`（未コミットの変更の注記）、dev-loo
 | 3 | 行の `.` で直下に置ける | 同上 | 行が勝つ | 同上 |
 | 4 | 行がある正本で、対象のフォルダを全部、設定した置き場所で読み書きし、直下に作らない——直下に置いた形と行を付けた形の双子の正本で、各入口の結果がパスを読み替えれば同じ（陽性対照: 行を外すと違う結果になる） | 同上 | 同上 | 同上 |
 | 5 | 版のディレクトリの中（`docs/v1/x`）・根の外（`..`・絶対パス）・正本のディレクトリの外（`other/x`）・正本のディレクトリそのもの・形の違う名前・symlink を経る値・行が 2 本以上・UTF-8 で読めず行がありうる `CLAUDE.md` で、どの入口も黙って直下を読まず判定していない側で止まり、`spec-loop の置き場所:` の行を名指す | 同上 | `SpecLoopDirError` | 同上 |
-| 6 | 旧（直下）と新（置き場所）の両方に記録があると止まる（行が無いときは既定の置き場所、行が `.` のときも既定の置き場所——H1）。行のある正本で記録が行の指さない側にだけ在るときも止まる（関門 1 パス目の指摘で足した——下の採否の表） | 同上 | 同上 | 同上 |
+| 6 | 旧（直下）と新（置き場所）の両方に記録があると止まる（行が無いときは既定の置き場所、行が `.` のときも既定の置き場所——H1）。行のある正本で記録が行の指さない側（直下と既定の置き場所のうち行の値でないもの）にだけ在るときも止まる。行のある正本の直下は記録の形で読む（関門 1・2 パス目の指摘で足した——下の採否の表） | 同上 | 同上 | 同上 |
 | 7 | `init-mkdocs.py` が雛形の `hooks:` と `exclude_docs` を置き場所に合わせて書き、フックを置き場所の下に置く（`mkdocs.yml` が既にあれば書き換えない。直下の形では今と同じバイト） | `init-mkdocs.py`（雛形・`--hook`） | 写すときに置き換える | `test-spec-loop-dir.py`・`test-init-mkdocs.py` |
 | 8 | `scaffold/` を置き場所に作ったとき、Issue の本文のパス・`green-list.py`・`scaffold.py --check`・dev-loop（spec-gap の比べ方・readiness）が同じ置き場所を指す——直下の `scaffold/` の形と双子で、生成した Red テストが同じ結果になる | scaffold・green-list・readiness・`check-spec-writeback.py --spec-loop-dir` | 同上 | `test-spec-loop-dir.py` |
 | 9 | dev-loop の置き場所の読み方の写しが spec-loop の原本と同じ試料で同じ結果（置き場所か拒否）を返す（写しを崩す陽性対照つき） | 写し | 突き合わせ | `test-spec-loop-dir.py` |
@@ -141,12 +141,12 @@ screen-spec の `build-mock.py`（未コミットの変更の注記）、dev-loo
 | 項目 | 書くもの |
 | --- | --- |
 | 旧 | 周の base `f48967834cb30ec66a090ca7b50ce6ab68ce0534`（`git archive` でリポジトリの外に取り出す） |
-| 新 | `f231af40`（実装のコミット。`git archive` でリポジトリの外に取り出す。前の子は未コミットの作業ツリーで回していた——2026-12-15 の子がコミットの後に回し直した） |
+| 新 | `b9ba8d35`（1 パス目の指摘を直したコミット。最初は `f231af40`（実装のコミット）で回した。`git archive` でリポジトリの外に取り出す。前の子は未コミットの作業ツリーで回していた——2026-12-15 の子がコミットの後に回し直した） |
 | 入力の出どころ | `scripts/test-scaffold-screens.py` の `base()`（画面の表つきの v1 の正本）に、直下の `spec-review/v1.csv`（抜けた）を置いた正本を 2 形——(a) 直下に `hooks/spec_loop_pages.py` だけ在る（旧の印）・(b) 行 `spec-loop の置き場所: .`——で作る。直下の形だけを入力にする（行の無い・旧のフォルダの無い正本は Issue が振る舞いを変える範囲なので入れない） |
 | 比べる出力 | 形ごとに 16 件（計 32 件）——`scaffold.py` の書く生成・`--check`・`--red-check` の終了コードと出力、`scaffold/` の全ファイルの中身、`build/scaffold/issues/` の全ファイル、`green-list.py record`・`check`、`review-meeting.py notes`、`mock-review.py start`（と記録が直下に在るか）・`status`、`judge-runs.py blind`、`init-mkdocs.py` の出力と書いた全ファイル、`render-diagrams.py --check`、`check-spec-writeback.py HEAD~1`、直下以外に `scaffold/` を作らないか |
 | 正規化した項目 | 一時ディレクトリのパス（`<根>`・`<plugins>`）・コミットの SHA（7〜40 桁の 16 進）・生成した時点の HEAD の日時（ISO 8601）・モックの sha256（64 桁）・生成器の版の文字列（`screen-spec <版>`・`spec-loop <版>`——版を上げたので必ず違う） |
 | 回した場所 | リポジトリの外（scratchpad） |
-| 結果 | 比べた出力 32 件・違い 0 件。陽性対照: 新側の `scaffold.py` の `OUT_NAME` を `scaffold2` に変えると違い 8 件（2 形のそれぞれで、書く生成・`--check`・`scaffold/` の中身・Issue の本文）。新 = `f231af40` で回し直しても同じ（2026-12-15）。スクリプトと結果は scratchpad の `diff1945b/`（`difftest.py`・`result.txt`・`result-mut.txt`） |
+| 結果 | 比べた出力 32 件・違い 0 件。陽性対照: 新側の `scaffold.py` の `OUT_NAME` を `scaffold2` に変えると違い 8 件（2 形のそれぞれで、書く生成・`--check`・`scaffold/` の中身・Issue の本文）。新 = `f231af40`・`b9ba8d35` で回し直しても同じ（2026-12-15）。2 つ目の陽性対照: 新側の雛形の `mkdocs.yml` に 1 行足すと違い 2 件（2 形の `init-mkdocs`——書いたファイルも比べている。`difftest-mk.py`・`result-mut-mk.txt`）。スクリプトと結果は scratchpad の `diff1945b/`（`difftest.py`・`result.txt`・`result-mut.txt`） |
 
 ### 承認済みの変更の一覧
 
@@ -160,8 +160,9 @@ screen-spec の `build-mock.py`（未コミットの変更の注記）、dev-loo
 
 - 割り目（手順 4・手順 6）: 割らない（cruise の周）
 - 1 パス目の指摘対応の起点: `f231af40`（1 パス目の関門に渡した時点の HEAD。実装のコミット）
-- Verifier 1 パス目: 起動（報告のファイル `/private/tmp/claude-503/s/846355983185/scratchpad/gate-1945-verifier-1-*.md`）
-- /code-review 1 パス目: 起動（報告のファイル `/private/tmp/claude-503/s/846355983185/scratchpad/gate-1945-code-review-1-*.md`）
+- Verifier 1 パス目: 済（反証 0・観察 2。`/private/tmp/claude-503/s/846355983185/scratchpad/gate-1945-verifier-1-20261215T075912Z.md`）
+- /code-review 1 パス目: 済（指摘 11。`/private/tmp/claude-503/s/846355983185/scratchpad/gate-1945-code-review-1-20261215T080200Z.md`）。採否は「既知の限界・決着済みの論点」の表——10 件直し 1 件退けた。直しは `b9ba8d35`
+- 2 パス目: 起動（終点 `b9ba8d35`）
 - 実装の続き（2026-12-15）: 前の子の作業ツリーで `check-all.py` が 9 本落ちていた——直して緑（46/136 回し・90 本 CACHED・失敗 0）にしてから `f231af40` にコミットした
 - 交絡を潰した手順: 旧と新を同じ一時ディレクトリ・同じ `HOME`・`GIT_CONFIG_GLOBAL`・同じ試料の作り方で回し、違うのはプラグインの写しの出どころだけ。版の文字列の違いは版を上げたことによるので正規化した（正規化の前は `refs/mock/index.html` の生成器の版の 2 行だけが違った）
 
@@ -188,6 +189,17 @@ screen-spec の `build-mock.py`（未コミットの変更の注記）、dev-loo
 | CR1-10 別のリポジトリの形で、名前を変えた正本の置き場所の行を製品のリポジトリに書くと止まる | 示せる（関門の試料） | 8 | 直した: `tree.md` に `正本のディレクトリ:` の行も同じ値で書くと書いた（文面） |
 | CR1-11 screen-spec の init のスキルが根の直下の `hooks/spec_loop_pages.py` だけを見て、新しい正本でフックの登録を飛ばす（重要） | 示せる（新しい正本ではフックが `docs/_spec-loop/hooks/` にある） | 7・8 の趣旨（入口が置き場所を指す） | 直した: 置き場所（`--spec-loop-dir`）の下を見るよう `SKILL.md` を直した |
 | V1 観察 2: 差分テストの 16 件に `reviews/` の `rows`・mock-review の `add`・`finish` が無い | — | — | 記録だけ: それらは双子の正本（`test-spec-loop-dir.py`）と既存の回帰テストで見ている |
+| V2-1・CR2-1 行の値が既定でも `.` でもないと、既定の置き場所にだけ在る記録を見ずに空の側を読む（重要。2 つの関門が同じ穴） | 示せる（行 `docs/sl`・`docs/_spec-loop/mock-review/` だけ → `docs/sl`） | 6 | 直した: 反対側を「直下と既定の置き場所のうち行の値でないもの」の両方にした（原本と写し・試料・`versions.md`） |
+| CR2-2 根の直下に実装の `reviews/`・`scaffold/` があると、行を書いても「直下にだけ在る」で止まり行が勝たない（重要） | 示せる（関門の試料） | 3・4 | 直した: 行のある正本の直下は、中身が spec-loop の記録の形か（`SPEC_LOOP_RECORDS`）で読む。行の無い正本は名前のまま（不変条件 1）。試料 5 件 |
+| CR2-3 前から持つ `mkdocs.yml` の正本で、新しい既定の置き場所の記録が公開サイトに載る（重要・情報の公開） | 示せる（`exclude_docs` の無い設定） | 7・11 の趣旨 | 直した: `init-mkdocs.py` が在る設定の `exclude_docs` に置き場所が無ければ `注意:` を出す（行ごとに照らす）・`versions.md` に手で足すと書いた。在る設定は書き換えない（今までの決まり）。試料と陽性対照 |
+| CR2-4 `monorepo.md` の移す手順の `git mv` が、`docs/_spec-loop/` が無いと失敗する | 示せる（関門が一時リポジトリで rc=128） | 10 | 直した: 先に `mkdir -p` |
+| CR2-5 dev-loop の `spec-gap.md` の sha256 の段に、本文の `scaffold/…` を置き場所に読み替えると書いていない | 文面 | 8 | 直した |
+| CR2-6 `build-mock.py` が置き場所を決められないとき理由を言わない | 示せる | 5 | 直した: 標準エラーに `警告:` で理由（`spec-loop の置き場所:` の行を含む）を出す。モックは作る（前と同じ）。テストは足していない（狭いパスで見る） |
+| CR2-7 `port_problems` の照合が部分文字列で、直下の形で置き場所のフックを指す設定を通す | 示せる | 7 の周辺 | 直した: `mkdocs.yml` の項目の行と等しいかで照らす（`points_at`）。試料 |
+| CR2-8 screen-spec が古い spec-loop（0.175.0 以前）と組むと、フックを直下に登録して後で「両方に在る」になる | 示せる（関門の筋書き） | 7 の周辺 | 直した（別の手当て）: `write-screens.py mkdocs` が、見つけた spec-loop が `spec_loop_dir` を持たなければ登録せずに 2。`SPEC_LOOP_MIN` を上げるのは、検査（`check-screens.py`）まで古い spec-loop で止めることになり広すぎるので採らなかった |
+| CR2-9 `--spec-loop-dir` に在りもしない根を渡すと既定を出して 0 | 示せる | 5 の趣旨 | 直した: 根がディレクトリでなければ止める（原本と写し・試料） |
+| `check-all.py` の 4 回目で `test-check-formal-rerun-jobs.py` が「SIGINT で 20 秒で終わらない」で落ちた | 単独で回し直して緑（検査 10・変異 17） | — | 記録: この周は形式検査のスクリプトに触れていない。重い検査が並んだときの時間の境の揺れと読む。5 回目の `check-all.py` は全部緑 |
+| 関門の手順の逸脱: 2 パス目の `/code-review` が走っている間に、Verifier 2 パス目の反証を受けて作業ツリーを直し始めた | — | — | 記録: `/code-review` は 2 回目の見直しの試しを証拠に使わず、最後の指摘はコミット済みの `b9ba8d35` を読んで立てたと報告した。2 パス目の指摘は全部 `b9ba8d35` に対するものとして扱い、直しは狭いパスに当てる |
 
 ## 関門の記録
 

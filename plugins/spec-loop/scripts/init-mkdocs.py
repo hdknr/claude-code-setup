@@ -6,6 +6,7 @@
 根を省くと今のディレクトリ。どこに何を置くかの決まりは `references/tree.md` の「ドキュメントのツール」を正とする。
 
 - **`mkdocs.yml` か `mkdocs.yaml` が既にあれば、何も写さない**（プロジェクトの設定が先にある。MkDocs はどちらも読む）。
+  ただし `--hook` を渡したときは、spec-loop の置き場所が正本のディレクトリの下なのに、その設定の `exclude_docs` に置き場所が無ければ `注意:` の行で言う（記録がサイトに載る。#1945。`--hook` の無い回の出力は変えない）。
 - `mkdocs.yml` は最後に写す——途中で書けずに止まっても、直して再実行すれば残りが写る。
 - 無ければ、雛形のファイルのうち**行き先に無いものだけ**を写す。**在るファイルは 1 バイトも変えない**——
   `pyproject.toml`・`.gitignore` が在れば触らず、足りない依存・無視する行を出力で示す（足すかどうかは人が決める）。
@@ -213,10 +214,39 @@ def port_problems(root: Path, spot: str = ".") -> list[str]:
                 config = path.read_text(encoding="utf-8")
             except (OSError, UnicodeDecodeError):
                 config = ""
-            if hook_rel not in config:  # 置き場所の下のパスごと照らす（古い直下の hooks/ を指す設定を見逃さない）
+            if not points_at(config, hook_rel):  # 置き場所の下のパスごと、項目の行と等しいかで照らす（部分文字列で当てない）
                 out.append(f"{name} の hooks が {hook_rel} を指していない——登録したフックは呼ばれない")
             break
     return out
+
+
+def points_at(config: str, rel: str) -> bool:
+    """`mkdocs.yml` の項目の行（`- <パス>`。引用符と先頭の `./` は外す）に `rel` そのものが在るか。"""
+    for line in config.splitlines():
+        item = line.strip()
+        if item.startswith("-"):
+            value = item[1:].strip().strip("'\"")
+            if value.startswith("./"):
+                value = value[2:]
+            if value == rel:
+                return True
+    return False
+
+
+def unexcluded(root: Path, name: str, docs: str, spot: str) -> str | None:
+    """在る `mkdocs.yml` で、正本のディレクトリの下の置き場所が `exclude_docs` に無ければ注意の文（#1945。記録がサイトに載る）。直下の形・読めない設定では None。"""
+    if spot == "." or not spot.startswith(docs + "/"):
+        return None
+    try:
+        config = (root / name).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    inside = spot[len(docs) + 1:]
+    # exclude_docs は gitignore の形の行の並び——行そのものが置き場所を指すかで見る（フックの行のパスに含まれる文字列で当てない）
+    if "exclude_docs" in config and any(line.strip() in (f"/{inside}/", f"/{inside}", f"{inside}/") for line in config.splitlines()):
+        return None
+    return (f"注意: {name} の exclude_docs に /{inside}/ が無い——spec-loop の記録とフック（{spot}/ の下）がサイトに載る。"
+            f"exclude_docs に `/{inside}/` の行を足す（{name} は書き換えない。spec-loop の references/versions.md の「spec-loop の置き場所」）")
 
 
 def register(root: Path, hooks: list[tuple[Path, bytes]], dry_run: bool, spot: str = ".") -> int:
@@ -295,6 +325,10 @@ def main(argv: list[str] | None = None) -> int:
 
     for name in CONFIG_NAMES:
         if os.path.lexists(root / name):
+            # 登録の無い根の出力は変えない（下の項）——--hook を渡したときだけ言う
+            warning = unexcluded(root, name, docs, spot) if hooks else None
+            if warning:
+                print(warning)
             if not hooks:
                 print(f"{root / name} が既にある。何も写さない（プロジェクトの設定に従う）")
                 return register(root, [], args.dry_run, spot)

@@ -118,14 +118,20 @@ SAMPLES: list[tuple[str, object, list[str], str]] = [
     ("symlink を経る値は拒否", LINE, ["docs/spec-loop-records->/tmp"], "拒否"),
     ("UTF-8 で読めず行があれば拒否", b"# Caf\xe9\n" + LINE.encode("utf-8"), [], "拒否"),
     ("旧と新の両方に記録があれば拒否（行なし）", None, ["scaffold/", f"{DEFAULT}/spec-review/"], "拒否"),
-    ("旧と新の両方に記録があれば拒否（行あり）", LINE, ["scaffold/", f"{PLACE}/reviews/"], "拒否"),
+    ("旧と新の両方に記録があれば拒否（行あり）", LINE, ["scaffold/openapi.json", f"{PLACE}/reviews/"], "拒否"),
     ("旧と既定の両方に記録があれば行の . でも拒否", "spec-loop の置き場所: .\n", ["spec-review/", f"{DEFAULT}/mock-review/"], "拒否"),
     ("新の置き場所にだけ記録があれば読む", LINE, [f"{PLACE}/scaffold/"], PLACE),
     ("既定の置き場所にだけ記録があれば既定", None, [f"{DEFAULT}/scaffold/"], DEFAULT),
     # 関門 1 パス目の指摘（#1945）: 行のある正本で記録が行の指さない側にだけ在れば止める・登録だけ在る直下・綴りの違う名前・既定の置き場所の symlink
-    ("行の値なのに記録は直下にだけ在れば拒否", LINE, ["mock-review/"], "拒否"),
+    ("行の値なのに記録は直下にだけ在れば拒否", LINE, ["mock-review/v1.csv"], "拒否"),
+    # 関門 2 パス目の指摘（#1945）: 行の値が既定でなく、記録が既定の置き場所にだけ在れば止める・行のある正本の直下は記録の形で読む
+    ("行の値なのに記録は既定の置き場所にだけ在れば拒否", LINE, [f"{DEFAULT}/spec-review/"], "拒否"),
+    ("行のある正本で直下の同じ名前の別のフォルダでは止めない", LINE, ["reviews/app.py", "scaffold/README.md", "spec-review/notes.txt"], PLACE),
+    ("行のある正本で直下の記録の形なら止める（spec-review）", LINE, ["spec-review/v2-findings.csv"], "拒否"),
+    ("行のある正本で直下の記録の形なら止める（reviews）", LINE, ["reviews/2026-01-02/"], "拒否"),
+    ("行のある正本で直下の登録は名前だけで止める", LINE, ["hooks/spec_loop_plugins/"], "拒否"),
     ("行の . なのに記録は既定の置き場所にだけ在れば拒否", "spec-loop の置き場所: .\n", [f"{DEFAULT}/mock-review/"], "拒否"),
-    ("行の . で記録が直下にだけ在れば直下", "spec-loop の置き場所: .\n", ["reviews/"], "."),
+    ("行の . で記録が直下にだけ在れば直下", "spec-loop の置き場所: .\n", ["reviews/2026-01-02/"], "."),
     ("登録だけ在る直下は直下", None, ["hooks/spec_loop_plugins/"], "."),
     ("ほかの道具の hooks/ では直下に倒さない", None, ["hooks/other.py"], DEFAULT),
     ("綴りの違う名前では直下に倒さない", None, ["Reviews/", "Scaffold/"], DEFAULT),
@@ -166,6 +172,12 @@ def check_reading(tmp: Path, original, copy, label: str = "") -> list[str]:
             check(f"読み方が期待どおりでない: {name}", got == want, f"{got!r} ≠ {want!r}")
         if outcome(copy, root) != got:
             differ.append(name)
+    # 関門 2 パス目の指摘（#1945）: 在りもしない根で既定を出さない
+    missing = tmp / f"read{label}-missing"
+    if not label:
+        check("在りもしない根で置き場所を出した", outcome(original, missing) == "拒否", outcome(original, missing))
+    if outcome(copy, missing) != outcome(original, missing):
+        differ.append("在りもしない根")
     return differ
 
 
@@ -461,6 +473,16 @@ def check_init_mkdocs(tmp: Path, env: dict[str, str], scripts: Path) -> None:
     write(stale / "mkdocs.yml", f"site_name: 新しい\nhooks:\n  - {DEFAULT}/hooks/spec_loop_pages.py\n")
     code, out = run([str(scripts / "init-mkdocs.py"), str(stale), "--hook", str(hook)], stale, env)
     check("置き場所のフックを指す mkdocs.yml を言った（陽性対照）", code == 0 and "指していない" not in out, out[-300:])
+    # 関門 2 パス目の指摘（#1945）: 在る mkdocs.yml の exclude_docs に置き場所が無ければ言う・フックの項目は部分文字列で当てない
+    check("在る mkdocs.yml の exclude_docs に置き場所が無いのを言わない", "exclude_docs に /_spec-loop/ が無い" in out, out[-300:])
+    write(stale / "mkdocs.yml", f"site_name: 新しい\nhooks:\n  - {DEFAULT}/hooks/spec_loop_pages.py\nexclude_docs: |\n  /_spec-loop/\n")
+    code, out = run([str(scripts / "init-mkdocs.py"), str(stale), "--hook", str(hook)], stale, env)
+    check("exclude_docs に置き場所の在る mkdocs.yml で言った（陽性対照）", code == 0 and "exclude_docs" not in out and "注意:" not in out, out[-300:])
+    rooted = tmp / "mk-rooted"
+    write(rooted / "hooks" / "spec_loop_pages.py", (SPEC_LOOP / "templates" / "mkdocs" / "hooks" / "spec_loop_pages.py").read_text(encoding="utf-8"))
+    write(rooted / "mkdocs.yml", f"site_name: 先に直した\nhooks:\n  - {DEFAULT}/hooks/spec_loop_pages.py\n")
+    code, out = run([str(scripts / "init-mkdocs.py"), str(rooted), "--hook", str(hook)], rooted, env)
+    check("直下の形で、置き場所のフックを指す mkdocs.yml を部分文字列で通した", code == 0 and "指していない" in out, out[-300:])
 
 
 # ---- 7. 正本のディレクトリの下の置き場所が混ざらない

@@ -216,6 +216,12 @@ SPEC_LOOP_DIR_ROOT = "."
 SPEC_LOOP_DIR_DEFAULT = "_spec-loop"
 SPEC_LOOP_ENTRIES = ("spec-review", "reviews", "mock-review", "scaffold", "hooks/spec_loop_pages.py", "hooks/spec_loop_plugins")
 SPEC_LOOP_PART = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*")
+SPEC_LOOP_RECORDS = {
+    "spec-review": re.compile(r"v[0-9]+(-[a-z]+)?\.csv"),
+    "reviews": re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}"),
+    "mock-review": re.compile(r"v[0-9]+\.csv"),
+    "scaffold": re.compile(r"openapi\.json|types\.py|tests"),
+}
 SPEC_LOOP_VERSION_LIKE = re.compile(r"v[0-9]")
 
 
@@ -274,9 +280,23 @@ def spec_loop_entries(base: Path) -> list[str]:
     return found
 
 
+def spec_loop_records(base: Path) -> list[str]:
+    found = []
+    for name in spec_loop_entries(base):
+        pattern = SPEC_LOOP_RECORDS.get(name)
+        try:
+            if pattern is None or any(pattern.fullmatch(child) for child in os.listdir(Path(base) / name)):
+                found.append(name)
+        except OSError:
+            continue
+    return found
+
+
 def spec_loop_dir(repo: Path) -> str:
     """リポジトリの根 `repo` からの、spec-loop の置き場所の相対パス（直下なら `.`）。決められなければ `SpecLoopDirError`（か `CanonDirError`）。"""
     repo = Path(repo)
+    if not repo.is_dir():
+        raise SpecLoopDirError(f"{repo}: ディレクトリでない——spec-loop の置き場所を決められない")
     canon = canon_dir(repo)
     default = f"{canon}/{SPEC_LOOP_DIR_DEFAULT}"
     path = repo / CANON_DIR_FILE
@@ -313,13 +333,19 @@ def spec_loop_dir(repo: Path) -> str:
             if current.is_symlink():
                 raise SpecLoopDirError(f"{path}: `{SPEC_LOOP_DIR_KEY} {value}` はシンボリックリンク（{current}）を経る{where}")
         place = "/".join(parts)
-    side = default if place == SPEC_LOOP_DIR_ROOT else place
-    newer = spec_loop_entries(repo / side)
-    if legacy and newer:
-        raise SpecLoopDirError(f"{repo}: spec-loop の記録が直下（{'・'.join(legacy)}）と `{side}/`（{'・'.join(newer)}）の両方に在る——どちらを読むか決められない{where}")
-    opposite = newer if place == SPEC_LOOP_DIR_ROOT else legacy
+    rootside = spec_loop_records(repo) if values else legacy
+    label = {SPEC_LOOP_DIR_ROOT: "直下"}
+    chosen = rootside if place == SPEC_LOOP_DIR_ROOT else spec_loop_entries(repo / place)
+    opposite = []
+    for side in (SPEC_LOOP_DIR_ROOT, default):
+        if side != place:
+            found = rootside if side == SPEC_LOOP_DIR_ROOT else spec_loop_entries(repo / side)
+            if found:
+                opposite.append(f"{label.get(side, f'`{side}/`')}（{'・'.join(found)}）")
+    if opposite and chosen:
+        raise SpecLoopDirError(f"{repo}: spec-loop の記録が{label.get(place, f'`{place}/`')}（{'・'.join(chosen)}）と{'・'.join(opposite)}の両方に在る——どちらを読むか決められない{where}")
     if opposite and values:
-        raise SpecLoopDirError(f"{path}: `{SPEC_LOOP_DIR_KEY} {values[0]}` の行は置き場所を `{place}` にするのに、spec-loop の記録は反対側（{'・'.join(opposite)}）にだけ在る{where}")
+        raise SpecLoopDirError(f"{path}: `{SPEC_LOOP_DIR_KEY} {values[0]}` の行は置き場所を `{place}` にするのに、spec-loop の記録は{'・'.join(opposite)}にだけ在る{where}")
     return place
 
 
