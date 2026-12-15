@@ -103,7 +103,7 @@
 
 - 周の在り処: ブランチ `issue/1984-scaffold-provisional-unaffecting`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1984`・起点 `origin/main`（`refs/remotes/origin/HEAD`）・base `f48967834cb30ec66a090ca7b50ce6ab68ce0534`
 - 手順 4: 完了（`test-scaffold.py` 試料 795 件・変異 631 件で緑。`check-all.py` は 2 本落ち——`test-check-qa-csv.py` の呼ぶ数の期待値（直した。試料 73・変異 94 で緑）と、この計画の件数の行（下に足した。数はマージ前に確かめる））
-- 割り目（手順 4 の終わり）: 訊く前
+- 割り目（手順 4 の終わり）: 訊いた——「ここで割る」（2026-12-15）。再開は手順 5 の 1 パス目の関門（Verifier・`/code-review`）から。実装の終点 75b46a56
 
 ```dev-loop-gates
 周の base: f48967834cb30ec66a090ca7b50ce6ab68ce0534
