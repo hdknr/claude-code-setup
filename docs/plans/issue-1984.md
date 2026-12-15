@@ -155,6 +155,9 @@ Verifier（当て直し）: 反証 0 件（`test-scaffold.py` 試料 799・変�
   Verifier（当て直し）の報告: `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup--claude-worktrees-issue-1984/fb431611-ec04-40db-ab1a-9cb8590de5c8/scratchpad/gate-1984-verifier-2-20261215T120228Z.md`。
   `/code-review` の報告: `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup--claude-worktrees-issue-1984/fb431611-ec04-40db-ab1a-9cb8590de5c8/scratchpad/gate-1984-code-review-2-20261215T120228Z.md`。結果: Verifier 反証 0 件・`/code-review` 指摘 4 件（全部 nit・全部残課題。「2 パス目の指摘と採否」）
 - 2 パス目の指摘対応: 直した行 0 件——狭いパス: 該当なし
+- main の取り込み（5f7e4949。#1945 が spec-loop を 0.176.0 にしていたので 0.177.0 に上げ直した——2828df69）。`check-all.py` 136/136 本・失敗 0。PR の前の検査 4 本も通った。
+- PR #1990（2026-12-15）。PR 側の CI は 23 本 pass（deploy は skip）。外部レビュー: 宣言なし（該当なし）。`check-gates.py` は通った。
+- マージの前の確認（起票とマージの承認）: 訊いた——答えなし（300 秒。2026-12-15）。**マージしていない。承認待ちで止めた**。再開するときは起票の件数とマージの承認を訊き直す
 
 ```dev-loop-gates
 周の base: f48967834cb30ec66a090ca7b50ce6ab68ce0534
