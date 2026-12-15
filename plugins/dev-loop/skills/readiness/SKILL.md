@@ -13,8 +13,8 @@ description: >
 
 # readiness スキル
 
-<!-- skill-version: 2.35.0 -->
-> **このスキルの版: 2.35.0**（プラグイン `dev-loop`）。
+<!-- skill-version: 2.36.0 -->
+> **このスキルの版: 2.36.0**（プラグイン `dev-loop`）。
 > 手元で読まれている版がリポジトリの最新より古いなら、
 > `/plugin marketplace update` → `/plugin update dev-loop@claude-code-setup` の順に実行し、
 > Claude Code を再起動する（[#63](https://github.com/hdknr/claude-code-setup/issues/63)）。
@@ -60,7 +60,7 @@ python3 <このスキルの base ディレクトリ>/scripts/readiness.py report
 
 ### 2. 全部のテストをローカルで回す
 
-**対象リポジトリの `CLAUDE.md` の手順で、全部のテストを回す**——Red テスト（`scaffold/tests/`）・単体・画面ごとの e2e・受け入れテストのシナリオ。
+**対象リポジトリの `CLAUDE.md` の手順で、全部のテストを回す**——Red テスト（`scaffold/tests/`。`scaffold/` は製品のリポジトリの spec-loop の置き場所の下——`../dev-loop/scripts/check-spec-writeback.py --spec-loop-dir` が出す。#1945）・単体・画面ごとの e2e・受け入れテストのシナリオ。
 **組ごとに出力をファイルに落とし、集計行だけ読む**（dev-loop の `../dev-loop/SKILL.md` 手順 5 の「道具の生出力を、親の文脈に積まない」。失敗した組は失敗した分を読む）。
 **回した組を、判断のファイルの `suites` に書く**——名前・回したコマンド・その組のテストのパス・`pass` か `fail`。
 **回していない組を書かない**——書いていない組のテストは、Red テストなら「結果が無い」、引用でしかつながらないなら「テストが無い」と数えられ、穴になる（それで正しい。どちらも理由では残せない）。

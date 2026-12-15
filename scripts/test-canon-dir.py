@@ -310,7 +310,8 @@ def check_init_mkdocs(tmp: Path, scripts: Path, env: dict[str, str]) -> None:
     template = SPEC_LOOP / "templates" / "mkdocs"
     named = tmp / "mk-named"
     named.mkdir()
-    (named / "CLAUDE.md").write_text(LINE, encoding="utf-8")
+    # spec-loop の置き場所は直下にする（#1945。置き場所の写し方は test-spec-loop-dir.py が見る——ここは正本のディレクトリの名前だけを見る）
+    (named / "CLAUDE.md").write_text(LINE + "spec-loop の置き場所: .\n", encoding="utf-8")
     code, out = run(([sys.executable, "-B", str(scripts / "init-mkdocs.py"), str(named)], named), env)
     config = (named / "mkdocs.yml").read_text(encoding="utf-8") if (named / "mkdocs.yml").is_file() else ""
     want = (template / "mkdocs.yml").read_text(encoding="utf-8").replace("docs_dir: docs\n", f"docs_dir: {NAME}\n", 1)
@@ -320,8 +321,9 @@ def check_init_mkdocs(tmp: Path, scripts: Path, env: dict[str, str]) -> None:
           all((named / NAME / page).is_file() for page in pages) and not (named / "docs").exists(), out[-300:])
     plain = tmp / "mk-plain"
     plain.mkdir()
+    (plain / "CLAUDE.md").write_text("spec-loop の置き場所: .\n", encoding="utf-8")
     code, out = run(([sys.executable, "-B", str(scripts / "init-mkdocs.py"), str(plain)], plain), env)
-    check("行の無い正本の mkdocs.yml が雛形と同じバイトでない",
+    check("正本のディレクトリの行が無く置き場所が直下の正本の mkdocs.yml が雛形と同じバイトでない",
           code == 0 and (plain / "mkdocs.yml").read_bytes() == (template / "mkdocs.yml").read_bytes()
           and all((plain / "docs" / page).read_bytes() == (template / "docs" / page).read_bytes() for page in pages), out[-300:])
 

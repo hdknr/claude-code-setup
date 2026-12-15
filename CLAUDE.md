@@ -269,7 +269,7 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
     - `scripts/merge-versions.py` - バージョンアップの版（`docs/v<n>/`。v2 以降は差分だけ）を重ねて、ある版の時点の全体を作る
       （#261。決まりは `references/versions.md`。**印 `.merged-versions` の無い出力先は消さない**。
       **正本のディレクトリの名前（既定 `docs`。正本の `CLAUDE.md` の `正本のディレクトリ: <名前>`）を読む `canon_dir` もここに 1 つだけ置き、正本のディレクトリを自分で決めるスクリプトはそれを読む**——#1620。
-      dev-loop の `check-spec-writeback.py` だけが写しを持ち、`scripts/test-canon-dir.py` が突き合わせる。**行の単位で重ねる表は画面の表とデザインの表（`requirements/design/data/` の 5 つ。#1617）で、連鎖は親の種類ごと（`ROW_PARENTS`）。`ROW_TABLES` は画面の表だけのまま（古い screen-spec の生成器が全部を画面の表として回す）で、全部は `ALL_ROW_TABLES`**。
+      dev-loop の `check-spec-writeback.py` だけが写しを持ち、`scripts/test-canon-dir.py` が突き合わせる。**spec-loop の記録と道具のフォルダ（`spec-review/`・`reviews/`・`mock-review/`・`scaffold/`・`hooks/`）の置き場所を読む `spec_loop_dir`（正本の `CLAUDE.md` の `spec-loop の置き場所: <値>`。行が無ければ直下に旧のフォルダが在れば直下、無ければ `<正本のディレクトリ>/_spec-loop`。`--spec-loop-dir <根>` で出す）もここに 1 つだけ置き、置き場所を自分で決めるスクリプトはそれを読む**——#1945。dev-loop の `check-spec-writeback.py` だけが写しを持ち（`--spec-loop-dir`）、`scripts/test-spec-loop-dir.py` が突き合わせる。**行の単位で重ねる表は画面の表とデザインの表（`requirements/design/data/` の 5 つ。#1617）で、連鎖は親の種類ごと（`ROW_PARENTS`）。`ROW_TABLES` は画面の表だけのまま（古い screen-spec の生成器が全部を画面の表として回す）で、全部は `ALL_ROW_TABLES`**。
       `scaffold.py` と `check-signoff.py` もここの関数で重ね・版を見つける——写しを作らない。
       テストは `scripts/test-merge-versions.py`）
     - `scripts/diff-versions.py` - ある版が前の版から何を足し・変え・消したかを、**前の版の時点の全体との比較**で出す
@@ -688,6 +688,7 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
   - `test-canon-dir.py` - 正本のディレクトリの名前（#1620）の回帰テスト。**原本（spec-loop の `merge-versions.py` の `canon_dir`）と dev-loop の写しを同じ試料で突き合わせ**（写しを崩す陽性対照つき）、
     同じ中身を `docs/`（行なし）と `design-system/`（行あり）に置いた双子の正本で、正本のディレクトリを自分で決める入口の全部（spec-loop の 12・dev-loop の 2）が同じ結果を返すことを見る。
     **陽性対照: 行を外した `design-system/` の正本ではどの入口も違う結果になる**。一時ディレクトリの git リポジトリで、`HOME`・`GIT_CONFIG_GLOBAL` を差し替える
+  - `test-spec-loop-dir.py` - spec-loop の置き場所（#1945）の回帰テスト。**原本（spec-loop の `merge-versions.py` の `spec_loop_dir`）と dev-loop の写しを同じ試料で突き合わせ**（写しの版の判定を崩す陽性対照つき）、値の性質（標準ライブラリの `random`。seed は出力に出す。原本の版の判定を外す陽性対照つき）と、直下に置いた正本と行で置き場所を決めた正本・既定の置き場所の正本の双子で、置き場所を自分で決める入口（scaffold・green-list・review-meeting・mock-review・judge-runs blind・`--spec-loop-dir`）が置き場所を読み替えれば同じ結果を返すこと（**陽性対照: 行を外した正本では scaffold が違う結果になる**）、拒否が入口まで届くこと、`init-mkdocs.py` の写し方、置き場所の下を `render-diagrams.py`・screen-spec の `build-mock.py` が数えないこと（置き場所の外は数える陽性対照つき）、readiness が製品のリポジトリの置き場所を読むことを見る。一時ディレクトリの git リポジトリで、`HOME`・`GIT_CONFIG_GLOBAL` を差し替える
   - `test-screen-gate.py` - spec-loop の画面の表の関門（#1097）と、それを条件 1 に入れる `check-spec-exit.py` の回帰テスト（変異テストを含む）。
     **本体は `plugins/spec-loop/scripts/` にある**。**一時ディレクトリに本物の spec-loop の写しを置き、隣に本物の screen-spec の写しを置く・置かない・偽物を名指す**で当て、
     正本の試料は `test-check-screens.py` の `base()` を読み込む。**陽性対照: 同じ「未定」の正本で、画面の関門を当てない条件 1 は 0**。プラグインのキャッシュの形は一時の `CLAUDE_CONFIG_DIR` に作る——利用者の `~/.claude` は読まない

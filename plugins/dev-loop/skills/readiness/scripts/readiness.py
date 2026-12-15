@@ -14,7 +14,7 @@ usage: python3 readiness.py scan   --spec-loop <dir> --judgments <判断のフ�
   Q&A 表の列と状態・Red テストのファイル名は spec-loop のものを読み込む——写さない**（`formal-sync.py` と同じ形）。
 - `--canon`: spec-loop の正本の根（既定は `--repo`）。正本のディレクトリ（既定 `docs`。正本の `CLAUDE.md` の `正本のディレクトリ:` の行）の版を
   **メモリ上で**重ね合わせた全体を見る。
-- `--repo`: 製品のリポジトリの根（既定は cwd）。判断のファイルの `suites` の `paths` と、Red テスト（`scaffold/tests/`）はここから読む。
+- `--repo`: 製品のリポジトリの根（既定は cwd）。判断のファイルの `suites` の `paths` と、Red テスト（`scaffold/tests/`。`scaffold/` は製品のリポジトリの spec-loop の置き場所の下——spec-loop の `merge-versions.py` の `spec_loop_dir` で読む。#1945）はここから読む。
 - `--issues`: `gh issue list --state open --json number,title,body --limit 1000` の出力（JSON の配列）。**`gh` は呼ばない。**
   本文の先頭が `<!-- spec-loop-handoff: v` の開いた Issue（まだ実装を終えていない機能）を穴に数える。
 
@@ -164,9 +164,9 @@ def load_spec_loop(directory: Path):
         spec.loader.exec_module(module)
     except Exception as exc:  # 読み込めない spec-loop は判定しない
         raise Unjudged(f"{script}: 読み込めない（{type(exc).__name__}: {exc}）")
-    needs = {"scaffold.py": (module, ("set_root", "spec_case_rows", "test_file", "versions", "qa", "IR_PATH", "EXCLUDED", "QA_PATH", "OUT_DIR", "HANDOFF_MARKER")),
+    needs = {"scaffold.py": (module, ("set_root", "spec_case_rows", "test_file", "versions", "qa", "IR_PATH", "EXCLUDED", "QA_PATH", "OUT_DIR", "OUT_NAME", "HANDOFF_MARKER")),
              "check-qa-csv.py": (getattr(module, "qa", None), ("INTERNAL_NUMBER", "is_internal_number", "is_provisional", "DONE")),
-             "merge-versions.py": (getattr(module, "versions", None), ("INTERNAL_QA_PATH", "SCREENS_DATA", "merge", "find_versions", "is_formal", "Unreadable"))}
+             "merge-versions.py": (getattr(module, "versions", None), ("INTERNAL_QA_PATH", "SCREENS_DATA", "merge", "find_versions", "is_formal", "Unreadable", "spec_loop_dir", "spec_loop_join", "CanonDirError"))}
     for where, (mod, names) in needs.items():
         for name in names:
             if mod is None or not hasattr(mod, name):
@@ -190,11 +190,17 @@ def id_pattern(ident: str) -> re.Pattern[str]:
     return re.compile(r"(?<![A-Za-z0-9_-])" + re.escape(ident) + r"(?![A-Za-z0-9_]|-[A-Za-z0-9])")
 
 
-def merged(scaffold, canon: Path) -> dict[str, bytes]:
+def merged(scaffold, canon: Path, repo: Path | None = None) -> dict[str, bytes]:
     try:
         scaffold.set_root(canon)
     except scaffold.Unjudged as exc:
         raise Unjudged(str(exc)) from None
+    if repo is not None and repo.resolve() != canon.resolve():
+        # Red テスト（`scaffold/`）は製品のリポジトリの spec-loop の置き場所の下にある（#1945。正本と同じリポジトリなら set_root が決めた置き場所）
+        try:
+            scaffold.OUT_DIR = scaffold.versions.spec_loop_join(scaffold.versions.spec_loop_dir(repo), scaffold.OUT_NAME)
+        except scaffold.versions.CanonDirError as exc:
+            raise Unjudged(f"{exc}。判定していない") from None
     docs = canon / scaffold.DOCS
     if not docs.is_dir():
         raise Unjudged(f"{docs}: 正本のディレクトリが無い（--canon は spec-loop の正本の根）")
@@ -226,7 +232,7 @@ class Facts:
 
     def __init__(self, scaffold, canon: Path, repo: Path, suites: list[dict]):
         self.repo = repo
-        rendered = merged(scaffold, canon)
+        rendered = merged(scaffold, canon, repo)
         qa = scaffold.qa
         self.internal = re.compile(r"(?<![A-Za-z0-9_])(?:" + qa.INTERNAL_NUMBER.pattern + r")(?![A-Za-z0-9_])")
         spec_texts = []

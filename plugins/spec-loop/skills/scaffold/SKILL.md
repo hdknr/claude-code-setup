@@ -32,6 +32,7 @@ description: "確定した仕様を dev-loop の入力（Issue）に変える引
 - `../../references/monorepo.md` — 実装を同じリポジトリのサブディレクトリに置くとき（モノレポ）の置き場所・Red テストの走らせ方・`CLAUDE.md` に書く項目
 
 **本文とコマンドの行の `docs` は正本のディレクトリである**——正本の `CLAUDE.md` に `正本のディレクトリ: <名前>` の行があれば、その名前に読み替える（#1620。決まりは `../../references/versions.md` の「正本のディレクトリ」）。
+**本文とコマンドの行の `spec-review/`・`reviews/`・`mock-review/`・`scaffold/`・`hooks/` は spec-loop の置き場所の下にある**——新しく始める正本の既定は `docs/_spec-loop/` の下で、置き場所は `python3 <このスキルの base ディレクトリ>/../../scripts/merge-versions.py --spec-loop-dir <正本の根>` が出す（直下なら `.`。#1945。決まりは `../../references/versions.md` の「spec-loop の置き場所」）。
 
 ## 守ること
 

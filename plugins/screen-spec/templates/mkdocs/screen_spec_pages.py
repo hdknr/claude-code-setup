@@ -1,6 +1,6 @@
 """screen-spec の MkDocs のフック（正本に登録する薄いフック。screen-spec の雛形）。
 
-spec-loop の MkDocs のフックの登録の口（`hooks/spec_loop_plugins/`）に置く——`write-screens.py mkdocs` が spec-loop の `init-mkdocs.py --hook` で写す。
+spec-loop の MkDocs のフックの登録の口（`hooks/spec_loop_plugins/`。spec-loop の置き場所の下。#1945）に置く——`write-screens.py mkdocs` が spec-loop の `init-mkdocs.py --hook` で写す。
 **`mkdocs.yml` を書き換えない。** ここがするのは、screen-spec のプラグインを探して、その本体（`scripts/mkdocs-pages.py`）にイベントを渡すことだけである
 ——表の出し方とモックの作り方は screen-spec の更新で届く（このファイルを写し直さない）。決まりは screen-spec の `references/mkdocs.md`。
 

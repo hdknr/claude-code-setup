@@ -8,7 +8,7 @@ usage: python3 green-list.py record [--repo <リポジトリ>] [--list <一覧>]
 決まり（いつ・誰が・どこで回すか、性能テストの扱い、別リポジトリの形、GitHub Actions の雛形）の原本は
 `references/tree.md` の「Red テストを CI で走らせ続ける」（このプラグインの中にある）。
 
-- **走らせるのは `<リポジトリ>/scaffold/tests` の、生成の印を持つ Red テストだけ**（`scaffold.py` の `GENERATED`）。
+- **走らせるのは `<リポジトリ>/scaffold/tests`（`scaffold/` は spec-loop の置き場所の下——`references/versions.md` の「spec-loop の置き場所」。#1945）の、生成の印を持つ Red テストだけ**（`scaffold.py` の `GENERATED`）。
   走らせ方は `scaffold.py --red-check` と同じ（`scaffold.py` の `run_tests`。リポジトリの根で、このスクリプトを走らせた Python で、
   `-B` で `__pycache__` を書かずに。環境（`PYTHONPATH` など）は引き継ぐ）。**性能テスト（`scaffold/perf/`）は見ない。**
 - **一覧**（既定 `<リポジトリ>/scaffold-green.txt`。`scaffold/` の外——`scaffold/` は生成物で、`scaffold.py --check` の範囲）は、
@@ -156,7 +156,11 @@ def read_list(path: Path) -> dict[str, str] | None:
 
 def observe(repo: Path) -> tuple[dict[str, str], dict]:
     """(指紋, 結果)。結果は `scaffold.py` の `run_tests` のもの（pass・fail・missing・error・skip）。"""
-    tests = repo / scaffold.OUT_DIR / "tests"
+    try:
+        place = scaffold.versions.spec_loop_dir(repo)  # spec-loop の置き場所（#1945。`merge-versions.py`——写さない）
+    except scaffold.versions.CanonDirError as exc:
+        raise Unjudged(str(exc)) from None
+    tests = repo / scaffold.versions.spec_loop_join(place, scaffold.OUT_NAME) / "tests"
     if not tests.is_dir():
         raise Unjudged(f"{tests}: Red テストの置き場所が無い")
     prints = fingerprints(tests)

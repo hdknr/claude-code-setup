@@ -23,7 +23,7 @@ usage:
 **守ること**:
 
 - `notes` も `rows` も `groups` も、Q&A 表の `回答`・`状態`・`反映先` を書き換えない——`notes` は何も書かず、`rows` は行を足すだけ（既にある行のバイトを変えない）
-- 会の記録は `<正本の根>/reviews/<YYYY-MM-DD>/notes.csv` だけを読む——ディレクトリが `reviews/` の下の日付の名前でなければ 2
+- 会の記録は `<正本の根>/<spec-loop の置き場所>/reviews/<YYYY-MM-DD>/notes.csv` だけを読む（置き場所は `merge-versions.py` の `spec_loop_dir`。直下なら `<正本の根>/reviews/…`。#1945）——ディレクトリが置き場所の `reviews/` の下の日付の名前でなければ 2。置き場所を決められなければ 2
 - 会の記録の見出しは `NOTE_COLUMNS` と同じ文字列・同じ順。`種類` は `指摘`・`回答`。`メモ` は空にしない。**指摘の `No` は空**（番号は req-loop が振る——ループの外で振らない）。
   **回答の `No` は共有の層の番号で、重ね合わせた全体の共有の表に在る行**、`発言者` は空にしない（誰が答えたか）。`対象` は改行を含まない。反すれば 1
 - `rows` の行は必ず `回答 = 未回答`・`反映先 = —`・`状態 = 確認中`——振り分けのファイルに回答・状態・反映先の鍵があれば 1 で、何も書かない
@@ -151,14 +151,20 @@ def csv_rows(data: bytes) -> list[dict[str, str]]:
 
 
 def meeting_dir(root: Path, directory: Path) -> str:
-    """会のディレクトリが `<正本の根>/reviews/<YYYY-MM-DD>` なら日付を返す。"""
+    """会のディレクトリが `<正本の根>/<spec-loop の置き場所>/reviews/<YYYY-MM-DD>` なら日付を返す（置き場所は #1945。直下なら `<正本の根>/reviews/…`）。"""
     try:
-        relative = directory.resolve().relative_to(root.resolve())
+        place = mv.spec_loop_dir(root)
+    except mv.CanonDirError as e:
+        raise Stop(str(e)) from None
+    base = root if place == mv.SPEC_LOOP_DIR_ROOT else root / place
+    shown = mv.spec_loop_join(place, REVIEWS)
+    try:
+        relative = directory.resolve().relative_to(base.resolve())
     except ValueError:
-        raise Stop(f"{directory}: 正本の中の {REVIEWS}/<日付>/ でない") from None
+        raise Stop(f"{directory}: 正本の中の {shown}/<日付>/ でない") from None
     parts = relative.parts
     if len(parts) != 2 or parts[0] != REVIEWS or not DATE.fullmatch(parts[1]):
-        raise Stop(f"{directory}: 会のディレクトリは {REVIEWS}/<YYYY-MM-DD>/（正本の根の直下）")
+        raise Stop(f"{directory}: 会のディレクトリは {shown}/<YYYY-MM-DD>/（" + ("正本の根の直下" if place == mv.SPEC_LOOP_DIR_ROOT else "spec-loop の置き場所の下") + "）")
     return parts[1]
 
 
