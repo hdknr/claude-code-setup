@@ -63,7 +63,7 @@ def write(path: Path, text: str | bytes) -> None:
 
 class Env:
     def __init__(self, work: Path, scripts: Path):
-        self.work, self.scripts, self.n = work, scripts, 0
+        self.work, self.scripts, self.n, self.canons = work, scripts, 0, {}
         home = work / "home"
         home.mkdir(exist_ok=True)
         self.env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") and k not in ("SPEC_LOOP_SCREEN_SPEC", "CLAUDE_CONFIG_DIR")}
@@ -83,6 +83,7 @@ class Env:
     def repo(self, canon: str = "docs", screens: bool = False) -> Path:
         self.n += 1
         root = self.work / f"canon-{self.n}"
+        self.canons[root] = canon
         write(root / f"{canon}/v1/shared/qa.csv", "\n".join([HEADER, qa_row("Q-R-001", "一覧の列は？")]) + "\n")
         write(root / f"{canon}/v2/shared/qa.csv", "\n".join([HEADER, qa_row("Q-R-002", "失敗の出し方は？")]) + "\n")
         write(root / f"{canon}/v2/spec/a.md", SPEC_V2)
@@ -96,7 +97,8 @@ class Env:
         return root
 
     def record(self, root: Path, version: int = 2) -> Path:
-        return root / "mock-review" / f"v{version}.csv"
+        # 試料の正本は直下に旧の置き場所のフォルダを持たないので、記録は spec-loop の置き場所の既定（<正本のディレクトリ>/_spec-loop）の下（#1945）
+        return root / self.canons.get(root, "docs") / "_spec-loop" / "mock-review" / f"v{version}.csv"
 
 
 def tree_files(root: Path) -> dict[str, bytes]:
@@ -524,7 +526,7 @@ def constants_problems(e: Env, text: str) -> list[str]:
     table = tree_table(text)
     ticks = lambda values: "・".join(f"`{v}`" for v in values)  # noqa: E731
     want = {
-        "置き場所": f"`{module.RECORD_DIR}/{module.RECORD_NAME.replace('{n}', '<n>')}`（正本の根の直下。`n` は作業中の版）",
+        "置き場所": f"`{module.RECORD_DIR}/{module.RECORD_NAME.replace('{n}', '<n>')}`（spec-loop の置き場所の下——`versions.md` の「spec-loop の置き場所」。`n` は作業中の版）",
         "記録の列": ticks(module.COLUMNS),
         "記録の種類": ticks(module.KINDS),
         "振り分け": ticks(module.TRIAGES),
@@ -614,7 +616,7 @@ MUTATIONS = [
     ("勧めない行を出さない", '        lines.append("確かめを終えるまで、仕様レビュー（spec-review）と scaffold は勧めない——終えるときは finish")\n', "", "flow"),
     # changes
     ("開始より前の変更も出す", '"--no-renames", start,', '"--no-renames", start + "~1",', "changes"),
-    ("正本のディレクトリの外も出す", '    path = canon.name + "/"', '    path = "."', "changes"),
+    ("正本のディレクトリの外も出す", "    path = canon.pathspec()", '    path = ["."]', "changes"),
     ("正本のディレクトリの名前を読まない", "            self.name = mv.canon_dir(root)", '            self.name = "docs"', "canon_dir"),
     ("追跡していないファイルを出さない", '        lines += [f"A\\t{p}（追跡していない）" for p in others.splitlines() if p.strip()]', "        lines += []", "changes"),
     ("変えたテストケースを出さない", "    changed = [n for n in after if n in before and after[n][1] != before[n][1]]", "    changed = []", "changes"),

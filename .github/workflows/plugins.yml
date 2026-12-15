@@ -751,6 +751,10 @@ jobs:
       - name: 正本のディレクトリの名前を変えた正本のテスト（#1620）
         run: python3 scripts/test-canon-dir.py
 
+      # 本体は plugins/spec-loop/scripts/merge-versions.py の spec_loop_dir と、dev-loop の check-spec-writeback.py の写し（置き場所を読む入口を双子の正本で回す）。
+      - name: spec-loop の置き場所のテスト（#1945）
+        run: python3 scripts/test-spec-loop-dir.py
+
   # spec-loop の autopilot の外側のループのテスト（1 本で重い）。変異の観測を --shard K/4 で 4 つのジョブに分ける（#1475）——
   # 試料の組・陽性対照・変異以外の検査はどのシャードでも回す。4 本で K=1..4 を覆うことは test-check-all.py が見る（matrix にしない——run: の行に名前を残す）
   spec-loop-autopilot-loop-1:

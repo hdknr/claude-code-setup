@@ -2,6 +2,7 @@
 """版ごとのディレクトリ（`docs/v1/`・`docs/v2/`…）を重ね合わせて、ある版の時点の全体を作る。
 
 usage: python3 merge-versions.py <docs ディレクトリ> <出力先ディレクトリ> [--upto <n>]
+       python3 merge-versions.py --spec-loop-dir <正本の根>   # spec-loop の置き場所（直下なら `.`）を出す（#1945）
 
 **決まりの正は `references/versions.md` である**（このプラグインの中にある）。
 下の定数（版の名前・重ねる置き場所・`removed.csv` の列と種類・ファイルとしては消せないもの・行の単位で重ねる表・出力先の印）はその写しで、
@@ -192,21 +193,23 @@ class CanonDirError(Exception):
 CANON_DIR_OTHER_ENCODINGS = ("utf-8", "cp932", "euc_jp", "utf-16-le", "utf-16-be")
 
 
-def key_bytes_present(data: bytes) -> bool:
-    """`data` のどこかに、鍵の語（`正本のディレクトリ`）をどれかの符号化にしたバイト列があるか。"""
-    word = CANON_DIR_KEY[:-1]
+def key_bytes_present(data: bytes, key: str = CANON_DIR_KEY) -> bool:
+    """`data` のどこかに、鍵の語（`key` のコロンの前。既定は `正本のディレクトリ`）をどれかの符号化にしたバイト列があるか。"""
+    word = key[:-1]
     return any(word.encode(encoding) in data for encoding in CANON_DIR_OTHER_ENCODINGS)
 
 
-def canon_dir(repo: Path) -> str:
-    """正本リポジトリの根 `repo` の、正本のディレクトリ（版 `v<n>` を置く、リポジトリの根の直下のディレクトリ）の名前。`CLAUDE.md` が無いか行が無ければ `docs`。決められなければ `CanonDirError`。"""
+def line_values(repo: Path, key: str, what: str, error=None) -> list[str]:
+    """正本の `CLAUDE.md` の、コードフェンスの外の行頭の `key`（コロンは全角も）の値の一覧。`CLAUDE.md` が無い・ディレクトリなら空。
+    読めない・UTF-8 で読めないのに行がありうるなら `error`（既定 `CanonDirError`）——`what` は決められないものの名前（`canon_dir`・`spec_loop_dir` が共有する）。"""
+    error = error or CanonDirError
     path = Path(repo) / CANON_DIR_FILE
     try:
         data = path.read_bytes()
     except (FileNotFoundError, IsADirectoryError):
-        return CANON_DIR_DEFAULT
+        return []
     except OSError as e:
-        raise CanonDirError(f"{path}: 読めない（{e.strerror}）——正本のディレクトリの名前（`{CANON_DIR_KEY}` の行）を決められない") from None
+        raise error(f"{path}: 読めない（{e.strerror}）——{what}（`{key}` の行）を決められない") from None
     # UTF-8 で読めない `CLAUDE.md` は、行があるときだけ止める——行が無ければ既定（spec-loop を使わないリポジトリの `CLAUDE.md` で止めない。#1620 の /code-review 1 パス目）
     try:
         text, undecodable = data.decode("utf-8-sig"), False
@@ -224,13 +227,20 @@ def canon_dir(repo: Path) -> str:
             if m and m.group(1)[0] == fence[0] and len(m.group(1)) >= fence[1] and not m.group(2).strip():
                 fence = None
             continue
-        for key in (CANON_DIR_KEY, CANON_DIR_KEY[:-1] + "："):
-            if line.startswith(key):
-                values.append(line[len(key):].strip())
+        for k in (key, key[:-1] + "："):
+            if line.startswith(k):
+                values.append(line[len(k):].strip())
                 break
-    if undecodable and (values or key_bytes_present(data)):
-        # UTF-8 で読めず、鍵がありうる（UTF-8 の行か、どれかの符号化の鍵の語のバイト列）——黙って `docs` を読まない（#1620 の 2 パス目）
-        raise CanonDirError(f"{path}: UTF-8 として読めない（`{CANON_DIR_KEY}` の行がありうる）——正本のディレクトリの名前を決められない。UTF-8 で書き直す")
+    if undecodable and (values or key_bytes_present(data, key)):
+        # UTF-8 で読めず、鍵がありうる（UTF-8 の行か、どれかの符号化の鍵の語のバイト列）——黙って既定を読まない（#1620 の 2 パス目）
+        raise error(f"{path}: UTF-8 として読めない（`{key}` の行がありうる）——{what}を決められない。UTF-8 で書き直す")
+    return values
+
+
+def canon_dir(repo: Path) -> str:
+    """正本リポジトリの根 `repo` の、正本のディレクトリ（版 `v<n>` を置く、リポジトリの根の直下のディレクトリ）の名前。`CLAUDE.md` が無いか行が無ければ `docs`。決められなければ `CanonDirError`。"""
+    path = Path(repo) / CANON_DIR_FILE
+    values = line_values(repo, CANON_DIR_KEY, "正本のディレクトリの名前")
     if not values:
         return CANON_DIR_DEFAULT
     if len(values) > 1:
@@ -240,6 +250,146 @@ def canon_dir(repo: Path) -> str:
         raise CanonDirError(f"{path}: `{CANON_DIR_KEY} {name}` は正本のディレクトリの名前にならない——リポジトリの根の直下の 1 つのディレクトリの名前"
                         "（英数字で始まり、英数字・`.`・`_`・`-` だけ）を書く（references/versions.md の「正本のディレクトリ」）")
     return name
+
+
+# spec-loop の置き場所（#1945。決まりの原本は `references/versions.md` の「spec-loop の置き場所」）——spec-loop が正本の根に置く記録と道具のフォルダ
+# （`SPEC_LOOP_ENTRIES`）を置くディレクトリ。正本の `CLAUDE.md` のコードフェンスの外の行 `spec-loop の置き場所: <値>`（コロンは全角も）で決め、
+# 行が無ければ、根の直下に旧の置き場所のフォルダが 1 つでも在れば直下（`.`）、1 つも無ければ `<正本のディレクトリ>/_spec-loop`。
+# 置き場所を自分で決めるスクリプトは `spec_loop_dir` で読む——写さない（dev-loop の `check-spec-writeback.py` だけが写しを持ち、
+# このリポジトリの `scripts/test-spec-loop-dir.py` が同じ試料で突き合わせる）
+SPEC_LOOP_DIR_KEY = "spec-loop の置き場所:"
+SPEC_LOOP_DIR_ROOT = "."
+SPEC_LOOP_DIR_DEFAULT = "_spec-loop"
+# 置き場所の下に置くもの（直下に在れば旧の置き場所の印になる）。`hooks/` はフォルダごとではなく spec-loop のフックのファイルと登録（`--hook`）で見る（ほかの道具の `hooks/` で直下に倒さない）。
+# 名前は書いた綴りのまま照合する（大文字小文字を区別しない FS で `Reviews/` を印にしない）
+SPEC_LOOP_ENTRIES = ("spec-review", "reviews", "mock-review", "scaffold", "hooks/spec_loop_pages.py", "hooks/spec_loop_plugins")
+SPEC_LOOP_PART = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*")
+# 行のある正本で直下を「記録が在る」と読む形（名前だけでは決めない——実装の `reviews/`・`scaffold/` のような同じ名前の別のフォルダで、行を効かなくしない）。
+# `hooks/` の 2 つは spec-loop の名前なので名前だけで読む
+SPEC_LOOP_RECORDS = {
+    "spec-review": re.compile(r"v[0-9]+(-[a-z]+)?\.csv"),
+    "reviews": re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}"),
+    "mock-review": re.compile(r"v[0-9]+\.csv"),
+    "scaffold": re.compile(r"openapi\.json|types\.py|tests"),
+}
+
+
+class SpecLoopDirError(CanonDirError):
+    """spec-loop の置き場所を決められない（行が 2 本以上・値の形が違う・正本のディレクトリの外・版のディレクトリの中・symlink を経る・
+    旧（直下）と新（置き場所）の両方に記録がある・行のある正本で記録が行の指さない側にだけある・既定の置き場所が symlink を経る・`CLAUDE.md` が読めない）。黙って直下を読まない。`CanonDirError` の子なので、正本のディレクトリの名前と同じ口で止まる。"""
+
+
+def spec_loop_entries(base: Path) -> list[str]:
+    """`base` の下に在る `SPEC_LOOP_ENTRIES`（壊れたリンクも在るとみなす。名前は書いた綴りのまま——ディレクトリの一覧で照合する）。"""
+    found = []
+    for name in SPEC_LOOP_ENTRIES:
+        current = Path(base)
+        for part in name.split("/"):
+            try:
+                if part not in os.listdir(current):
+                    break
+            except OSError:
+                break
+            current = current / part
+        else:
+            found.append(name)
+    return found
+
+
+def spec_loop_records(base: Path) -> list[str]:
+    """`spec_loop_entries` のうち、中身が spec-loop の記録の形のもの（`SPEC_LOOP_RECORDS`。`hooks/` の 2 つは名前だけ）。"""
+    found = []
+    for name in spec_loop_entries(base):
+        pattern = SPEC_LOOP_RECORDS.get(name)
+        try:
+            if pattern is None or any(pattern.fullmatch(child) for child in os.listdir(Path(base) / name)):
+                found.append(name)
+        except OSError:
+            continue
+    return found
+
+
+def spec_loop_place(repo: Path, canon: str, value: str) -> str:
+    """行の値を置き場所に読む。通るのは `.` か、`<正本のディレクトリ>/<名前>[/<名前>…]`（版のディレクトリの外・symlink を経ない）だけ。"""
+    path = Path(repo) / CANON_DIR_FILE
+    where = "（references/versions.md の「spec-loop の置き場所」）"
+    if value == SPEC_LOOP_DIR_ROOT:
+        return SPEC_LOOP_DIR_ROOT
+    parts = value[:-1].split("/") if value.endswith("/") and len(value) > 1 else value.split("/")
+    if "\\" in value or value.startswith("/") or not all(SPEC_LOOP_PART.fullmatch(part) for part in parts):
+        raise SpecLoopDirError(f"{path}: `{SPEC_LOOP_DIR_KEY} {value}` は置き場所にならない——`.` か、正本のディレクトリの下の相対パス"
+                               f"（`/` で区切り、各部分は英数字か `_` で始まり英数字・`.`・`_`・`-` だけ。`..`・絶対パスは書けない）を書く{where}")
+    if parts[0] != canon:
+        raise SpecLoopDirError(f"{path}: `{SPEC_LOOP_DIR_KEY} {value}` は正本のディレクトリ（`{canon}/`）の下でない——`{canon}/<名前>` の形で書く"
+                               f"（直下に置くなら `.`）{where}")
+    if len(parts) < 2:
+        raise SpecLoopDirError(f"{path}: `{SPEC_LOOP_DIR_KEY} {value}` は正本のディレクトリそのもの——その下のフォルダ（`{canon}/{SPEC_LOOP_DIR_DEFAULT}` など）を書く{where}")
+    if VERSION_LIKE.match(parts[1].lower()):
+        raise SpecLoopDirError(f"{path}: `{SPEC_LOOP_DIR_KEY} {value}` は版のディレクトリ（`{canon}/{parts[1]}/`）の中——版の重ね合わせと差分に混ざる。版の外に置く{where}")
+    current = Path(repo)
+    for part in parts:
+        current = current / part
+        if current.is_symlink():
+            raise SpecLoopDirError(f"{path}: `{SPEC_LOOP_DIR_KEY} {value}` はシンボリックリンク（{current}）を経る——リンクの先は根の外を指しうる。実体のディレクトリを書く{where}")
+    return "/".join(parts)
+
+
+def spec_loop_dir(repo: Path) -> str:
+    """正本リポジトリの根 `repo` からの、spec-loop の置き場所の相対パス（直下なら `.`）。決められなければ `SpecLoopDirError`（正本のディレクトリの名前を決められなければ `CanonDirError`）。"""
+    repo = Path(repo)
+    if not repo.is_dir():
+        raise SpecLoopDirError(f"{repo}: ディレクトリでない——spec-loop の置き場所を決められない（根を打ち間違えていないか）")
+    canon = canon_dir(repo)
+    default = f"{canon}/{SPEC_LOOP_DIR_DEFAULT}"
+    values = line_values(repo, SPEC_LOOP_DIR_KEY, "spec-loop の置き場所", SpecLoopDirError)
+    legacy = spec_loop_entries(repo)
+    if len(values) > 1:
+        raise SpecLoopDirError(f"{repo / CANON_DIR_FILE}: `{SPEC_LOOP_DIR_KEY}` の行が {len(values)} 本ある——1 本だけ書く（references/versions.md の「spec-loop の置き場所」）")
+    if values:
+        place = spec_loop_place(repo, canon, values[0])
+    elif legacy:
+        place = SPEC_LOOP_DIR_ROOT
+    else:
+        # 行で書いた値と同じく、既定の置き場所も symlink を経れば止める（リンクの先は根の外を指しうる）
+        current = repo
+        for part in default.split("/"):
+            current = current / part
+            if current.is_symlink():
+                raise SpecLoopDirError(f"{repo}: 既定の spec-loop の置き場所 `{default}` はシンボリックリンク（{current}）を経る——リンクの先は根の外を指しうる。"
+                                       f"実体のディレクトリにするか、`{SPEC_LOOP_DIR_KEY}` の行で置き場所を書く（references/versions.md の「spec-loop の置き場所」）")
+        place = default
+    # 反対側（置き場所でない直下と既定の置き場所）に記録があれば止める——どちらを読むか黙って選ばない。
+    # 行の無い正本では両方に在るときだけ（片側にだけ在れば、在る側が選ばれている）、行のある正本では行の指さない側にだけ在るときも止める。
+    # 行のある正本の直下は記録の形で読む（`SPEC_LOOP_RECORDS`。実装の同じ名前のフォルダで行を効かなくしない）
+    move = "（references/versions.md の「spec-loop の置き場所」と references/monorepo.md の「既存の正本を移す」）"
+    rootside = spec_loop_records(repo) if values else legacy
+    label = {SPEC_LOOP_DIR_ROOT: "直下"}
+    chosen = rootside if place == SPEC_LOOP_DIR_ROOT else spec_loop_entries(repo / place)
+    opposite = []
+    for side in (SPEC_LOOP_DIR_ROOT, default):
+        if side != place:
+            found = rootside if side == SPEC_LOOP_DIR_ROOT else spec_loop_entries(repo / side)
+            if found:
+                opposite.append(f"{label.get(side, f'`{side}/`')}（{'・'.join(found)}）")
+    if opposite and chosen:
+        raise SpecLoopDirError(f"{repo}: spec-loop の記録が{label.get(place, f'`{place}/`')}（{'・'.join(chosen)}）と{'・'.join(opposite)}の両方に在る——どちらを読むか決められない。"
+                               f"片方へ移す{move}")
+    if opposite and values:
+        raise SpecLoopDirError(f"{repo / CANON_DIR_FILE}: `{SPEC_LOOP_DIR_KEY} {values[0]}` の行は置き場所を `{place}` にするのに、spec-loop の記録は"
+                               f"{'・'.join(opposite)}にだけ在る——黙って空の側を読まない。記録を移し終えてから行を書くか、行を直す{move}")
+    return place
+
+
+def spec_loop_join(place: str, name: str) -> str:
+    """置き場所 `place` の下の `name` の、正本の根からの相対パス（直下なら `name` のまま——直下の形の出力を 1 バイトも変えない）。"""
+    return name if place == SPEC_LOOP_DIR_ROOT else f"{place}/{name}"
+
+
+def spec_loop_in_canon(place: str, canon: str) -> str | None:
+    """置き場所が正本のディレクトリの下なら、正本のディレクトリからの相対パス（`_spec-loop` など）。直下なら None。"""
+    if place == SPEC_LOOP_DIR_ROOT or not place.startswith(canon + "/"):
+        return None
+    return place[len(canon) + 1:]
 
 
 def read_text(path: Path) -> str:
@@ -885,6 +1035,17 @@ def merge(docs: Path, upto: int | None = None) -> tuple[list[str], list[tuple[in
 def main(argv: list[str]) -> int:
     upto = None
     args = list(argv)
+    if args and args[0] == "--spec-loop-dir":
+        # spec-loop の置き場所を出すだけ（#1945）。スキルがコマンドの行の `spec-review/` などを読み替えるのに使う
+        if len(args) != 2:
+            print("usage: python3 merge-versions.py --spec-loop-dir <正本の根>", file=sys.stderr)
+            return 2
+        try:
+            print(spec_loop_dir(Path(args[1])))
+        except CanonDirError as e:
+            print(f"{e}。判定していない", file=sys.stderr)
+            return 2
+        return 0
     if "--upto" in args:
         at = args.index("--upto")
         if at + 1 >= len(args) or not re.fullmatch(r"[1-9][0-9]*", args[at + 1]):

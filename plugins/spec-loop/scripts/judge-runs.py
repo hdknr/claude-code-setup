@@ -52,7 +52,7 @@ usage:
 | 見落としは元の回から見つかる前の同じ版の実行の行に広げ、見つけた回とその後・実行でない行・別の版の回には数えない | `summary` |
 | 見落としのモデルは 1 回目のレビューの本番の行から引き、判定役 `-` は 3 体ぜんぶ・名指しはその判定役だけに数える | `summary` |
 | 対の実行の回の見落としは、Domain Checker の本番と影の両方に数える（判定役が `domain-checker` か `-` のときだけ） | `summary` |
-| 本番の振り分けの commit（HEAD の記録の表にその回の実行の行・`spec-review/` に commit していない変更が無い。BOM の付いた表も読む）より前は写さない | `blind` |
+| 本番の振り分けの commit（HEAD の記録の表にその回の実行の行・`spec-review/`（spec-loop の置き場所の下。#1945）に commit していない変更が無い。BOM の付いた表も読む）より前は写さない | `blind` |
 | 写した報告からモデル名の語と、記録の表のその回のモデル名（4 文字以上）を伏せる | `blind` |
 | 書き出す先に既にファイルがあれば写さない | `blind` |
 | 全部のファイルの最後の空でない行が終わりの印なら区切りの中でも直ちに 0、区切りが過ぎて印の無いファイルがあれば名前を出して 3。印が途中の行にあるだけ・印の後ろに行がある・ファイルが無いは印の無い側（#1980） | `wait` |
@@ -104,6 +104,7 @@ def _load(name: str, filename: str):
 
 findings = _load("check_findings_csv", "check-findings-csv.py")
 qa = _load("check_qa_csv", "check-qa-csv.py")
+mv = _load("merge_versions", "merge-versions.py")
 
 JUDGES_COLUMNS = ["回", "日付", "レビュー", "判定役", "役", "印", "モデル", "トークン", "出力トークン", "秒"]
 PAIRED_COLUMNS = ["回", "判定役", "出した報告", "採点", "指摘"]
@@ -113,6 +114,8 @@ REPORTED = ("A", "B", "A・B")
 SCORES = ("正しい", "誤り", "確かめられない")
 INTERVAL = 5
 SHADOW_JUDGE = "domain-checker"
+# 仕様レビューの記録のフォルダの名前（spec-loop の置き場所の下。#1945——`blind` は `merge-versions.py` の `spec_loop_dir` で正本の根からのパスにする）
+REVIEW_NAME = "spec-review"
 TIERS = ("fable", "opus", "sonnet")
 WRITERS = TIERS + ("haiku",)
 ADOPTED_EXCLUDE = "退ける"
@@ -564,7 +567,12 @@ def cmd_blind(argv: list[str]) -> int:
         return 2
     root, version, run = Path(argv[0]), argv[1], argv[2]
     main_report, shadow_report, out = Path(argv[3]), Path(argv[4]), Path(argv[5])
-    runs_rel = f"spec-review/v{version}.csv"
+    try:
+        review_dir = mv.spec_loop_join(mv.spec_loop_dir(root), REVIEW_NAME)  # spec-loop の置き場所（#1945）
+    except mv.CanonDirError as e:
+        print(f"{e}。判定していない", file=sys.stderr)
+        return 2
+    runs_rel = f"{review_dir}/v{version}.csv"
     shown = git(root, "show", f"HEAD:{runs_rel}")
     if shown.returncode != 0:
         print(f"commit の前なので写さない: HEAD に {runs_rel} が無い", file=sys.stderr)
@@ -573,12 +581,12 @@ def cmd_blind(argv: list[str]) -> int:
     if not any((r.get("回") or "").strip() == run and (r.get("結果") or "").strip() in findings.RUN_RESULTS for r in reader):
         print(f"commit の前なので写さない: HEAD の {runs_rel} に回 {run} の実行の行が無い", file=sys.stderr)
         return 1
-    status = git(root, "status", "--porcelain", "--", "spec-review")
+    status = git(root, "status", "--porcelain", "--", review_dir)
     if status.returncode != 0 or status.stdout.strip():
-        print("commit の前なので写さない: spec-review/ に commit していない変更がある", file=sys.stderr)
+        print(f"commit の前なので写さない: {review_dir}/ に commit していない変更がある", file=sys.stderr)
         return 1
     try:
-        _, rows = read_table(root / "spec-review" / f"v{version}-judges.csv", "判定役の記録の表")
+        _, rows = read_table(root / review_dir / f"v{version}-judges.csv", "判定役の記録の表")
     except findings.Unreadable as e:
         print(f"読めない: {e}", file=sys.stderr)
         return 2

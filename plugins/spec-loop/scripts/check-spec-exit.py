@@ -735,12 +735,16 @@ def diagram_gate(spec_dir: Path, docs: Path | None) -> tuple[int, list[str]]:
             return 2, [f"{spec_dir.parent}: 図のソース（.drawio・.bpmn）があるのに --docs が無い——図の書き出しの鮮度を判定していない"
                        "（--docs <docs ディレクトリ> を渡す。render-diagrams.py --check）"]
         return 0, []
-    sources = render.find_sources(docs)
+    try:
+        skip = render.spec_loop_skip(docs)  # spec-loop の置き場所の下は図のソースでない（#1945）
+    except ValueError as e:
+        return 2, [f"{e}。図の書き出しの鮮度を判定していない"]
+    sources = render.find_sources(docs, skip)
     clashes = render.clashing(sources)
     if clashes:
         return 2, [f"図の書き出し: 同じ書き出しになるソースがある: {'・'.join(render.rel(source, docs.parent) for source in group)}"
                    for group in clashes] + ["図の書き出しの鮮度を判定していない（どちらかの名前を変える。render-diagrams.py）"]
-    return (1 if (stale := render.stale(docs, docs.parent, sources)) else 0), [
+    return (1 if (stale := render.stale(docs, docs.parent, sources, skip)) else 0), [
         f"図の書き出し: {line}——図を書き出し直す（render-diagrams.py）" for line in stale]
 
 

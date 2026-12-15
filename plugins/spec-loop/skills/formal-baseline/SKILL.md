@@ -27,6 +27,7 @@ spec-review は、レビューで Formal Checker を呼ぶたびにモデルを�
 **判定役への渡し方とモデルの残し方は、spec-review の `SKILL.md`（`../spec-review/SKILL.md`）の手順 3 を正とする**——このスキルは写しを持たず、そこを指す。
 
 **本文とコマンドの行の `docs` は正本のディレクトリである**——正本の `CLAUDE.md` に `正本のディレクトリ: <名前>` の行があれば、その名前に読み替える（#1620。決まりは `../../references/versions.md` の「正本のディレクトリ」）。
+**本文とコマンドの行の `spec-review/`・`reviews/`・`mock-review/`・`scaffold/`・`hooks/` は spec-loop の置き場所の下にある**——新しく始める正本の既定は `docs/_spec-loop/` の下で、置き場所は `python3 <このスキルの base ディレクトリ>/../../scripts/merge-versions.py --spec-loop-dir <正本の根>` が出す（直下なら `.`。#1945。決まりは `../../references/versions.md` の「spec-loop の置き場所」）。
 
 ## 守ること
 

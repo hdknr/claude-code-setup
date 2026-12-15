@@ -6633,7 +6633,7 @@ def main() -> int:
               "最適化は、計測で予算を超えたと示せたときだけ" in nfr_ref
               and "最適化は、計測で予算を超えたと示せたときだけ" in NO_BUDGET)
         for rel in (constant(source, "IR_PATH"), constant(source, "QA_PATH"), constant(source, "ISSUES_DIR"),
-                    constant(source, "NFR_PATH"), f"{constant(source, 'OUT_DIR')}/openapi.json",
+                    constant(source, "NFR_PATH"), f"{constant(source, 'OUT_NAME')}/openapi.json",
                     f"{constant(source, 'PERF_DIR')}/perf_<機能>.py"):
             check(f"置き場所 {rel} が references/tree.md に無い", rel is not None and rel.rsplit("/", 1)[-1] in tree)
         # 2 つのプラグインの境界の写し

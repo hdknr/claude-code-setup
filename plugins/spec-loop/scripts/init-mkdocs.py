@@ -6,6 +6,7 @@
 根を省くと今のディレクトリ。どこに何を置くかの決まりは `references/tree.md` の「ドキュメントのツール」を正とする。
 
 - **`mkdocs.yml` か `mkdocs.yaml` が既にあれば、何も写さない**（プロジェクトの設定が先にある。MkDocs はどちらも読む）。
+  ただし `--hook` を渡したときは、spec-loop の置き場所が正本のディレクトリの下なのに、その設定の `exclude_docs` に置き場所が無ければ `注意:` の行で言う（記録がサイトに載る。#1945。`--hook` の無い回の出力は変えない）。
 - `mkdocs.yml` は最後に写す——途中で書けずに止まっても、直して再実行すれば残りが写る。
 - 無ければ、雛形のファイルのうち**行き先に無いものだけ**を写す。**在るファイルは 1 バイトも変えない**——
   `pyproject.toml`・`.gitignore` が在れば触らず、足りない依存・無視する行を出力で示す（足すかどうかは人が決める）。
@@ -21,7 +22,11 @@
   `[A-Za-z0-9_]` の `.py` だけを受ける（spec-loop のフックが読み込む名前）。決まりは `references/tree.md` の「ドキュメントのツール」。
 - **正本のディレクトリの名前を変えた正本では**（正本の `CLAUDE.md` の `正本のディレクトリ: <名前>` の行。#1620。`references/versions.md` の「正本のディレクトリ」）、
   雛形の `docs/` の下のファイルを `<名前>/` の下に写し、`mkdocs.yml` の `docs_dir: docs` の行を `docs_dir: <名前>` にして写す（ほかの行は変えない）。
-  行の無い正本の出力は変えない。名前を決められなければ（行が 2 本以上・形が違う・`CLAUDE.md` が読めない）2 で、何も写さない。
+  正本のディレクトリの行の無い正本では `docs_dir` の行を変えない（置き場所の `hooks:`・`exclude_docs` は下の項）。名前を決められなければ（行が 2 本以上・形が違う・`CLAUDE.md` が読めない）2 で、何も写さない。
+- **spec-loop の置き場所（正本の `CLAUDE.md` の `spec-loop の置き場所: <値>` の行と、旧の置き場所の印。#1945。`references/versions.md` の「spec-loop の置き場所」）が直下でなければ**、
+  雛形の `hooks/` の下のファイルと登録（`--hook`）を置き場所の下に写し、`mkdocs.yml` の `hooks:` の行を置き場所の下のフックにし、置き場所が正本のディレクトリの下なら
+  `exclude_docs` に置き場所（正本のディレクトリからの `/<パス>/`）を足して写す（ほかの行は変えない。`mkdocs.yml` が在れば書き換えない）。直下の形の出力は変えない。
+  置き場所を決められなければ 2 で、何も写さない。
 - **登録が在る根では**（`--hook` を渡したときと、`hooks/spec_loop_plugins/` に登録が在るとき）、フックが登録の口を持たない（前の版の写し）・
   `mkdocs.yml` がフックを指していないなら、登録したフックが呼ばれないことを言う（直さない）。**登録の無い根の出力は変えない。**
 
@@ -57,16 +62,19 @@ NO_LINK = {errno.EPERM, errno.ENOTSUP, errno.EOPNOTSUPP, errno.EXDEV, errno.EMLI
 # ほかのプラグインのフックを登録する口（#1098）。ディレクトリの名前は雛形のフックの PLUGINS_DIR の写し（テストが突き合わせる）
 HOOK = "hooks/spec_loop_pages.py"
 PLUGINS_DIR = "hooks/spec_loop_plugins"
+# 雛形の `mkdocs.yml` のフックの行と、版の外の入力を外す `exclude_docs` の最後の行（#1945。spec-loop の置き場所に合わせて、この 2 つだけを直して写す）
+HOOK_LINE = b"  - hooks/spec_loop_pages.py\n"
+EXCLUDE_LAST = b"  /screen-spec/renderers/\n"
 HOOK_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]*\.py")
 TREE = "spec-loop の references/tree.md の「Q&A 表を移す」の手順 4"
 UMASK = os.umask(0)
 os.umask(UMASK)
 
 
-def template_files(docs: str = DOCS) -> list[tuple[Path, str]]:
+def template_files(docs: str = DOCS, spot: str = ".") -> list[tuple[Path, str]]:
     """(雛形のファイル, 根からの行き先) を名前の順に。ただし `mkdocs.yml` は最後に
     （途中で失敗したとき、「設定が在るので何も写さない」で再実行が止まらないように）。`docs` は正本のディレクトリの名前（#1620）で、
-    雛形の `docs/` の下のファイルはその下に写す。"""
+    雛形の `docs/` の下のファイルはその下に写す。`spot` は spec-loop の置き場所（#1945）で、雛形の `hooks/` の下のファイルはその下に写す。"""
     files = []
     for path in sorted(TEMPLATE.rglob("*")):
         if path.is_dir() or "__pycache__" in path.parts:
@@ -75,26 +83,49 @@ def template_files(docs: str = DOCS) -> list[tuple[Path, str]]:
         rel = RENAMES.get(rel, rel)
         if rel.startswith(DOCS + "/"):
             rel = docs + rel[len(DOCS):]
+        elif rel.startswith("hooks/"):
+            rel = at(spot, rel)
         files.append((path, rel))
     return sorted(files, key=lambda item: item[1] == CONFIG)
 
 
-def canon_dir(root: Path) -> str:
-    """正本のディレクトリの名前（同じ場所の `merge-versions.py` の `canon_dir` を読む——写さない。#1620）。決められなければ ValueError（理由つき）。"""
+def _versions():
     spec = importlib.util.spec_from_file_location("merge_versions", Path(__file__).resolve().parent / "merge-versions.py")
     versions = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(versions)
+    return versions
+
+
+def canon_dir(root: Path) -> str:
+    """正本のディレクトリの名前（同じ場所の `merge-versions.py` の `canon_dir` を読む——写さない。#1620）。決められなければ ValueError（理由つき）。"""
+    return canon_and_place(root)[0]
+
+
+def canon_and_place(root: Path) -> tuple[str, str]:
+    """(正本のディレクトリの名前, spec-loop の置き場所)（`merge-versions.py` の `canon_dir`・`spec_loop_dir` を読む——写さない。#1620・#1945）。
+    決められなければ ValueError（理由つき）。"""
+    versions = _versions()
     try:
-        return versions.canon_dir(root)
+        return versions.canon_dir(root), versions.spec_loop_dir(root)
     except versions.CanonDirError as e:
         raise ValueError(str(e)) from None
 
 
-def template_bytes(source: Path, rel: str, docs: str) -> bytes:
-    """写す中身。`mkdocs.yml` だけ、正本のディレクトリの名前が既定でなければ `docs_dir` の行を直す。"""
+def at(spot: str, rel: str) -> str:
+    """spec-loop の置き場所 `spot` の下の `rel`（直下なら `rel` のまま）。`merge-versions.py` の `spec_loop_join` と同じ。"""
+    return rel if spot == "." else f"{spot}/{rel}"
+
+
+def template_bytes(source: Path, rel: str, docs: str, spot: str = ".") -> bytes:
+    """写す中身。`mkdocs.yml` だけ、正本のディレクトリの名前が既定でなければ `docs_dir` の行を直し、
+    spec-loop の置き場所が直下でなければフックの行を置き場所の下に直し、置き場所が正本のディレクトリの下なら `exclude_docs` に置き場所を足す（#1945）。"""
     data = source.read_bytes()
     if rel == CONFIG and docs != DOCS:
         data = data.replace(DOCS_DIR_LINE, f"docs_dir: {docs}\n".encode("utf-8"), 1)
+    if rel == CONFIG and spot != ".":
+        data = data.replace(HOOK_LINE, f"  - {at(spot, HOOK)}\n".encode("utf-8"), 1)
+        if spot.startswith(docs + "/"):
+            data = data.replace(EXCLUDE_LAST, EXCLUDE_LAST + f"  /{spot[len(docs) + 1:]}/\n".encode("utf-8"), 1)
     return data
 
 
@@ -156,25 +187,26 @@ def place_directly(dest: Path, data: bytes) -> bool:
     return True
 
 
-def registered(root: Path) -> list[str]:
-    """`hooks/spec_loop_plugins/` に登録してあるフックの名前（spec-loop のフックが読み込む形のものだけ）。"""
+def registered(root: Path, spot: str = ".") -> list[str]:
+    """`hooks/spec_loop_plugins/`（spec-loop の置き場所の下）に登録してあるフックの名前（spec-loop のフックが読み込む形のものだけ）。"""
     try:
-        names = os.listdir(root / PLUGINS_DIR)
+        names = os.listdir(root / at(spot, PLUGINS_DIR))
     except OSError:
         return []
     return sorted(name for name in names if HOOK_NAME.fullmatch(name))
 
 
-def port_problems(root: Path) -> list[str]:
+def port_problems(root: Path, spot: str = ".") -> list[str]:
     """登録したフックが呼ばれない形——フックが無い・口を持たない（前の版の写し）・`mkdocs.yml` がフックを指していない。"""
     out = []
+    hook_rel = at(spot, HOOK)
     try:
-        hook = (root / HOOK).read_text(encoding="utf-8")
+        hook = (root / hook_rel).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
-        out.append(f"{HOOK} が読めない——登録したフックは呼ばれない")
+        out.append(f"{hook_rel} が読めない——登録したフックは呼ばれない")
         hook = None
     if hook is not None and Path(PLUGINS_DIR).name not in hook:
-        out.append(f"{HOOK} が登録の口を持たない（前の版の写し）——登録したフックは呼ばれない。取り込む手順は {TREE}")
+        out.append(f"{hook_rel} が登録の口を持たない（前の版の写し）——登録したフックは呼ばれない。取り込む手順は {TREE}")
     for name in CONFIG_NAMES:
         path = root / name
         if os.path.lexists(path):
@@ -182,16 +214,45 @@ def port_problems(root: Path) -> list[str]:
                 config = path.read_text(encoding="utf-8")
             except (OSError, UnicodeDecodeError):
                 config = ""
-            if Path(HOOK).name not in config:
-                out.append(f"{name} の hooks が {HOOK} を指していない——登録したフックは呼ばれない")
+            if not points_at(config, hook_rel):  # 置き場所の下のパスごと、項目の行と等しいかで照らす（部分文字列で当てない）
+                out.append(f"{name} の hooks が {hook_rel} を指していない——登録したフックは呼ばれない")
             break
     return out
 
 
-def register(root: Path, hooks: list[tuple[Path, bytes]], dry_run: bool) -> int:
-    """`hooks` を `hooks/spec_loop_plugins/` に写す（在れば変えない）。登録が在れば、呼ばれない形かを言う。"""
+def points_at(config: str, rel: str) -> bool:
+    """`mkdocs.yml` の項目の行（`- <パス>`。引用符と先頭の `./` は外す）に `rel` そのものが在るか。"""
+    for line in config.splitlines():
+        item = line.strip()
+        if item.startswith("-"):
+            value = item[1:].strip().strip("'\"")
+            if value.startswith("./"):
+                value = value[2:]
+            if value == rel:
+                return True
+    return False
+
+
+def unexcluded(root: Path, name: str, docs: str, spot: str) -> str | None:
+    """在る `mkdocs.yml` で、正本のディレクトリの下の置き場所が `exclude_docs` に無ければ注意の文（#1945。記録がサイトに載る）。直下の形・読めない設定では None。"""
+    if spot == "." or not spot.startswith(docs + "/"):
+        return None
+    try:
+        config = (root / name).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    inside = spot[len(docs) + 1:]
+    # exclude_docs は gitignore の形の行の並び——行そのものが置き場所を指すかで見る（フックの行のパスに含まれる文字列で当てない）
+    if "exclude_docs" in config and any(line.strip() in (f"/{inside}/", f"/{inside}", f"{inside}/") for line in config.splitlines()):
+        return None
+    return (f"注意: {name} の exclude_docs に /{inside}/ が無い——spec-loop の記録とフック（{spot}/ の下）がサイトに載る。"
+            f"exclude_docs に `/{inside}/` の行を足す（{name} は書き換えない。spec-loop の references/versions.md の「spec-loop の置き場所」）")
+
+
+def register(root: Path, hooks: list[tuple[Path, bytes]], dry_run: bool, spot: str = ".") -> int:
+    """`hooks` を `hooks/spec_loop_plugins/`（spec-loop の置き場所の下）に写す（在れば変えない）。登録が在れば、呼ばれない形かを言う。"""
     for source, data in hooks:
-        rel = f"{PLUGINS_DIR}/{source.name}"
+        rel = f"{at(spot, PLUGINS_DIR)}/{source.name}"
         dest = root / rel
         if os.path.lexists(root / rel):  # リンク（壊れていても）も在るとみなす
             print(f"既に登録してあるので触らない: {rel}")
@@ -214,8 +275,8 @@ def register(root: Path, hooks: list[tuple[Path, bytes]], dry_run: bool) -> int:
             print(f"{dest}: 書けない（{e.strerror}）", file=sys.stderr)
             return 2
         print(f"登録した: {rel}")
-    if registered(root) or (hooks and not dry_run):
-        for message in port_problems(root):
+    if registered(root, spot) or (hooks and not dry_run):
+        for message in port_problems(root, spot):
             print(f"注意: {message}")
     return 0
 
@@ -249,12 +310,12 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{source}: フックのファイルが読めない（{e.strerror}）。何も写さない", file=sys.stderr)
             return 2
     try:
-        docs = canon_dir(root)
+        docs, spot = canon_and_place(root)
     except ValueError as e:
         print(f"{e}。何も写さない", file=sys.stderr)
         return 2
     try:
-        files = template_files(docs)
+        files = template_files(docs, spot)
     except OSError as e:
         print(f"{TEMPLATE}: 雛形が読めない（{e.strerror}）", file=sys.stderr)
         return 2
@@ -264,11 +325,15 @@ def main(argv: list[str] | None = None) -> int:
 
     for name in CONFIG_NAMES:
         if os.path.lexists(root / name):
+            # 登録の無い根の出力は変えない（下の項）——--hook を渡したときだけ言う
+            warning = unexcluded(root, name, docs, spot) if hooks else None
+            if warning:
+                print(warning)
             if not hooks:
                 print(f"{root / name} が既にある。何も写さない（プロジェクトの設定に従う）")
-                return register(root, [], args.dry_run)
+                return register(root, [], args.dry_run, spot)
             print(f"{root / name} が既にある。雛形は写さない（プロジェクトの設定に従う）")
-            return register(root, hooks, args.dry_run)
+            return register(root, hooks, args.dry_run, spot)
 
     verb = "写す（--dry-run なので書かない）" if args.dry_run else "写した"
     wrote: list[str] = []
@@ -280,7 +345,7 @@ def main(argv: list[str] | None = None) -> int:
             continue
         if not args.dry_run:
             try:
-                data = template_bytes(source, rel, docs)
+                data = template_bytes(source, rel, docs, spot)
                 # 親の名前がファイル・壊れたリンクなら mkdir は FileExistsError を出す——下の「既にある」と混ぜない
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 if not place(dest, data):
@@ -305,7 +370,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"  pyproject.toml に無い依存（足すなら手で。mkdocs は 2 未満に）: {' '.join(names)}")
     if not wrote:
         print("写すものは無かった")
-    return register(root, hooks, args.dry_run)
+    return register(root, hooks, args.dry_run, spot)
 
 
 if __name__ == "__main__":
