@@ -142,7 +142,7 @@ MUTATIONS = {
     "ロックが取れなくても起こす": [("    except BlockingIOError:\n        os.close(fd)\n        return None\n", "    except BlockingIOError:\n        return fd\n")],
     "子にロックを持たせない": [("pass_fds=(lock,), ", "")],
     "終わりを記録しない": [('    write_record(project, version, {"pid": os.getpid(), "started": started, "exit": code, "ended": now()})\n', "")],
-    "--tick が stopped で外さない": [('        if tick:\n            remove_timer(project, version, "台帳が stopped")\n', "        if tick:\n")],
+    "--tick が stopped で外さない": [('        if tick:\n            dry_or_remove(project, version, "台帳が stopped", dry)\n', "        if tick:\n")],
     "--tick が自分で止まったループを起こす": [("    if code == INTERRUPTED or code < 0:\n", "    if True:\n")],
     "--tick が --restart-on-cost なしで 11 を起こす": [("    if code == COST_LIMIT and restart_on_cost:\n", "    if code == COST_LIMIT:\n")],
     "--tick が切り離さない": [("    if tick:\n        return detach(command, project, version, lock)\n", "")],
@@ -488,6 +488,8 @@ def timer_scenario(w, o):
     o["保険: 状態"] = rc, before == after, "次の --tick: 外側のループを起こす" in out, [e["argv"][0] for e in log(w)]
     # --tick は stopped・done で外す
     ledger(w, "set", "2", "status=stopped", "reason=判断が要る", "next=答える")
+    o["保険: stopped の --tick --dry-run は外さない"] = start(w, "2", "--tick", "--dry-run")[0], len(ours()), timer_field(), \
+        [e["argv"][0] for e in log(w) if e["who"] == "launchctl"]
     o["保険: stopped の --tick で外す"] = start(w, "2", "--tick")[0], len(ours()), [e["argv"][0] for e in log(w) if e["who"] == "launchctl"], \
         timer_field(), other.read_bytes()
     o["保険: stopped では張らない"] = start(w, "2", "--timer-install")[0], len(ours()), log(w)
@@ -573,6 +575,7 @@ def check_timer(o):
           o["保険: stopped の --tick で外す"] == (0, 0, ["print", "bootout"], ("外した", False, True), b"other"))
     check("保険: --resume で戻すと、外れた保険の張り直し方を出し、自分では張らない",
           o["保険: --resume は張り直し方を出す"] == (0, True, 0))
+    check("保険: --tick --dry-run は stopped でも保険を外さず、台帳も書かない", o["保険: stopped の --tick --dry-run は外さない"] == (0, 1, ("張った", True, False), []))
     check("保険: stopped の台帳には張らない（3）", o["保険: stopped では張らない"] == (3, 0, []))
     check("保険: done の --tick でも外す", o["保険: done の --tick で外す"] == (0, 0, ("外した", False, True)))
     check("保険: bootout が失敗したら 4 で、plist を残し、台帳に外したと書かない",

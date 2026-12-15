@@ -96,7 +96,7 @@ spec-loop-autopilot <版> --account <名前> --dry-run            # 起こすコ
 - **作る settings は台帳の隣の `.claude/plans/spec-autopilot-v<版>-settings.json` で、起動のたびに上書きします。** 足したい許可は正本の `.claude/settings.local.json` に足してください（点検もその層を読みます）。
   作る中身（allow・deny）は `autopilot-check.py` の docstring の「外側のループに渡す settings」を正とします。
 - **起動口が何をして何をしないか・終了コードは `autopilot-start.py` の docstring を正とします。** 起動口を使わずに `autopilot-loop.py` を直に起こすこともできます（`--claude` と `-- --settings <ファイル>` を自分で渡す）。
-- **同じリポジトリと版のループは 1 本までです**（[#1948](https://github.com/hdknr/claude-code-setup/issues/1948)）——起動口はロックを持ってループを子として走らせ、動いていれば 2 本目を起こしません（終了コード 7）。
+- **起動口から起こしたループは、同じリポジトリと版で 1 本までです**（[#1948](https://github.com/hdknr/claude-code-setup/issues/1948)）——起動口はロックを持ってループを子として走らせ、動いていれば 2 本目を起こしません（終了コード 7）。`autopilot-loop.py` を直に起こしたループはロックを持たないので数えません。
   ループの終わり（終了コード）は台帳の隣の `.claude/plans/spec-autopilot-v<版>-run.json` に残ります。
 
 **再開の保険**（[#1948](https://github.com/hdknr/claude-code-setup/issues/1948)）——外側のループは起こした端末・セッションを閉じる、Mac を再起動する、のどれかで一緒に終わり、無人のあいだは誰も起こし直しません。

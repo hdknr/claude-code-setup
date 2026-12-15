@@ -44,7 +44,7 @@ r"""spec-loop の autopilot の外側のループ（`autopilot-loop.py`。#850�
 **7 で子を起こす直前に、終わりの記録 `.claude/plans/spec-autopilot-v<版>-run.json` を `{"pid": <起動口>, "started": <UTC>, "exit": null, "ended": ""}` で書き、
 ループが終わったら `exit` に終了コード（シグナルで殺されたら負）と `ended` を書く**——終わりの無い記録は「落ちた（起動口ごと殺された・Mac の再起動）」である。
 子はプロセスグループを分けて起こし（`preexec_fn=os.setpgrp`——Python 3.10 でも動く形）、起動口が受けた SIGINT・SIGTERM・SIGHUP を受けるたびに子に渡す（起動時に無視させられていたものは除く）。
-子を起こせなければ（例外の種類に依らず）記録の終わりに 4 を書いて 4 で止まる——終わりの無い記録を残さない（`--tick` が落ちたと読んで同じ失敗を繰り返さない）。
+子を起こせなければ（`OSError`・`ValueError`・`TypeError`・`SubprocessError`）記録の終わりに 4 を書いて 4 で止まる——終わりの無い記録を残さない（`--tick` が落ちたと読んで同じ失敗を繰り返さない）。
 
 ## 再開の保険（#1948）
 
@@ -129,7 +129,7 @@ cwd は正本のメインの作業ツリー、出力は台帳の隣の `spec-aut
 - **`done` の台帳では何もしない**（0。settings も書かない）。
 - **`--claude`・`--settings` を渡させない——ループに渡す引数では `--claude` の略した書き方（`--clau` など）も**（2）——この起動口の決めるものを黙って上書きさせない。
 - **Claude Code が読み込む spec-loop の外の起動口では起こさない**（4）——settings のパスが外れて周の途中で拒まれる。
-- **`--dry-run` は台帳を書かず、外側のループを起こさない。**
+- **`--dry-run` は台帳を書かず、外側のループを起こさない**——`--tick --dry-run` は done・stopped でも保険を外さない。
 - **`--install-launcher` は、置いた起動口でないファイル・シンボリックリンク・ディレクトリを上書きしない**（2）。
 - **`--install-launcher` は、読めないファイルを置いた起動口と見なさない**——上書きしない（2）。
 - **置いた起動口は版を含まない**——呼ぶたびに `autopilot-start.py` を探す。
@@ -418,15 +418,16 @@ def start(version, account, flags, loop_args, extra, cwd, managed=None):
     tick = "--tick" in flags
     code, out, err = run([sys.executable, str(LEDGER), "status", version], project)
     stopped = False
+    dry = "--dry-run" in flags
     if code == 5:
         if tick:
-            remove_timer(project, version, "台帳が done", own_job=True)
+            dry_or_remove(project, version, "台帳が done", dry)
         say(f"台帳は done——何もしない（{out.strip()}）")
         return EXIT_OK
     if code == 3:
         say(out.strip())
         if tick:
-            remove_timer(project, version, "台帳が stopped", own_job=True)
+            dry_or_remove(project, version, "台帳が stopped", dry)
             say("台帳は stopped——起こさない（--tick）。--resume で戻した後は保険を張り直す")
             return EXIT_OK
         if "--resume" not in flags:
@@ -721,6 +722,14 @@ def set_timer_record(project, version, text):
     if code != 0:
         say(f"台帳の timer に書けなかった（{code}）: {(err or out).strip()}", err=True)
     return code == 0
+
+
+def dry_or_remove(project, version, reason, dry):
+    """--tick が done・stopped を見たとき保険を外す。--dry-run なら外さず台帳も書かずに、外すと言うだけ。"""
+    if dry:
+        say(f"--dry-run: 保険を外す（{reason}）——外していない・台帳も書いていない")
+        return
+    remove_timer(project, version, reason, own_job=True)
 
 
 def removed_text(version, reason):
