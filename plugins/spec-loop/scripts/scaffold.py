@@ -53,6 +53,10 @@ usage: python3 scaffold.py [--repo <正本リポジトリ>] [--check [--upto <n>
 Red テスト = ケースの `ref` が番号と一致するもの、受入基準 = `acceptance` の行の先頭のセルの番号（Red テストと重なれば Red テストに数える）。**どちらにも無いケースは番号と `ファイル:行` を全部名指しする**
 （0 件なら `0 件`）。`acceptance` を書かない中間表現の本文・`scaffold/` は 1 バイトも変わらない
 （決まりの正は `references/spec-ir.md` の「Red テストにしない受入基準」と `references/handoff-issue.md` の「Red テストにしない受入基準」）。
+**環境の仮定（`formal`。#1951）**: 機能が形式検査のモデルの前提に寄りかかるなら、中間表現の機能の `formal` に対象の名前（`spec/formal/<対象>/`）の配列を書く（トレースのケースの `formal` が指す対象も同じに数える）。
+本文の `## 受入基準` の中の `### 環境の仮定（形式検査が前提にしたこと）` に、対象の記録（`README.md`）の `環境の仮定`（実装が守らなければ「反例なし」が崩れる前提——原子性・並行の数・失敗のしかた・順序）を**そのまま**写す。
+**`formal` の名前の形・記録が無い・記録の `環境の仮定` の形が違うなら 1**。どの対象がその機能に効くかは書き起こす側の判断で、機械は記録の在ることと形だけを見る。**`formal` を書かない機能の本文・`scaffold/` は 1 バイトも変わらない（書いて仮定の無い対象だけを指すなら小見出しが出ないだけで、機能の指紋の行は違う）**
+（決まりの正は `references/spec-ir.md` の「形式検査の対象」と `references/handoff-issue.md` の「環境の仮定」）。
 **どちらにも無いケースが 1 件でもあれば、作業中の版の全体を見るどのモード（書く生成・`--dry-run`・`--check`・`--red-check`）も 1 で止まる**（#1562）——
 内訳と名指しを出し、書く生成は何も作らず前の Issue の本文を消す。`--check` は `scaffold/` が新しくても止まる（仕様が中間表現より先に進んだことを CI で赤にする）。
 **`--upto` で作業中の版（いま在る最も新しい版）より前の時点を見るときは止めない**（前の版は凍結していれば直せず、#1562 より前の中間表現は下の `excluded` を知らない。
@@ -399,6 +403,14 @@ OUT_OF_SCOPE = "out_of_scope"
 ACCEPTANCE = "acceptance"
 # 本文の `## 受入基準` の中の小見出し（`acceptance` を持つ機能だけ。`references/handoff-issue.md` の「Red テストにしない受入基準」の写し）
 ACCEPTANCE_HEADING = "### Red テストにしない受入基準"
+# 機能が対応する形式検査の対象の名前の配列（任意。`references/spec-ir.md` の「形式検査の対象」。#1951）——機能のオブジェクトに置く。トレースのケースの `formal` も同じ対象を指す
+FORMAL_KEY = "formal"
+# 本文の `## 受入基準` の中の小見出し（機能が指す対象の記録に `環境の仮定` があるときだけ。`references/handoff-issue.md` の「環境の仮定」の写し）
+ENV_HEADING = "### 環境の仮定（形式検査が前提にしたこと）"
+ENV_INTRO = ("下に挙げた仮定は、形式検査のモデルが前提にした、**実装が守るべき環境**である。**これも受入基準である**——実装が守らなければ、形式検査の「反例なし」は成り立たない"
+             "（Red テストは仕様の振る舞いを確かめるが、この仮定は確かめない）。実装して自分で確かめる。確かめる手段が無いなら、dev-loop の縮退の線のとおり、"
+             "この環境では原理的に証明できないもの（実際の同時実行・障害）は「未証明」として、手段が無いだけなら BLOCKED として報告する。")
+ENV_COPIED = "（機能が指す形式検査の対象の記録の `環境の仮定` を、そのまま写した。）"
 # Red テストにも受入基準にもしないと決めた仕様のケース（任意。中間表現の最上位。`[{"ref": <番号>, "reason": <1 行>}]`。
 # `references/spec-ir.md` の「決めて外すケース」。#1562）——挙げた番号だけを内訳の「外した」に数え、取りこぼしに数えない
 EXCLUDED = "excluded"
@@ -530,6 +542,7 @@ SCOPE_PATH = proposal.SCOPE_PATH
 diffs = _load("diff_versions", "diff-versions.py")
 # リリースのタグの命名は `check-frozen.py` のもの（`releases`。写さない）
 frozen = _load("check_frozen", "check-frozen.py")
+baseline = _load("formal_baseline", "formal-baseline.py")
 # システム設計書の成果物の表の検査と機能一覧の読み方は `check-design-csv.py` のもの（写さない——#957）
 design = _load("check_design_csv", "check-design-csv.py")
 # 画面の関門は `check-spec-exit.py` が読み込んだ `screen-gate.py` のもの（写さない——#1097）
@@ -949,7 +962,7 @@ def check_ir(ir, whole: Path, answered: dict[str, dict[str, str]], path_rules: b
         where = f"features[{index}]"
         before = len(problems)
         found = keys_problem(where, feature, {"id", "title", "source", "qa", "operation", "cases"},
-                             {CALLED_BY, OUT_OF_SCOPE, NFR, BRANCHES_KEY, REFS, ACCEPTANCE, TABLES})
+                             {CALLED_BY, OUT_OF_SCOPE, NFR, BRANCHES_KEY, REFS, ACCEPTANCE, TABLES, FORMAL_KEY})
         if found:
             problems += found
             if not isinstance(feature, dict):
@@ -977,6 +990,9 @@ def check_ir(ir, whole: Path, answered: dict[str, dict[str, str]], path_rules: b
             problems += check_acceptance(f"{where}.{ACCEPTANCE}", feature[ACCEPTANCE], feature.get("source"), whole)
         if NFR in feature:
             problems += check_nfr(f"{where}.{NFR}", feature[NFR], whole)
+        if FORMAL_KEY in feature:
+            problems += check_formal_targets(f"{where}.{FORMAL_KEY}", feature[FORMAL_KEY], whole)
+        problems += check_env_records(where, formal_targets(feature), whole)
         if BRANCHES_KEY in feature:
             problems += check_branches(f"{where}.{BRANCHES_KEY}", feature, whole)
 
@@ -1442,6 +1458,63 @@ def check_excluded(listed) -> list[str]:
     return problems
 
 
+def formal_targets(feature: dict) -> list[str]:
+    """機能が対応する形式検査の対象の名前（#1951）——機能の `formal` の並び、続けてトレースのケースの `formal`（ケースの並び）。重複は 1 度。
+    検査の前にも呼ぶので、形の違うものは飛ばす（形の誤りは `check_formal_targets`・`check_trace` が言う）。"""
+    names: list[str] = []
+    listed = feature.get(FORMAL_KEY)
+    for name in listed if isinstance(listed, list) else []:
+        if isinstance(name, str) and FORMAL_NAME.fullmatch(name) and name not in names:
+            names.append(name)
+    cases = feature.get("cases")
+    for case in cases if isinstance(cases, list) else []:
+        trace = case.get("trace") if isinstance(case, dict) else None
+        name = trace.get("formal") if isinstance(trace, dict) else None
+        if isinstance(name, str) and FORMAL_NAME.fullmatch(name) and name not in names:
+            names.append(name)
+    return names
+
+
+def check_formal_targets(where: str, listed, whole: Path) -> list[str]:
+    """機能の `formal`（#1951。`references/spec-ir.md` の「形式検査の対象」）——対象の名前の 1 つ以上の配列で、重ね合わせた全体の
+    `spec/formal/<対象>/README.md` が在る。どの性質・仮定が機能に効くかは書き起こす側の判断で、機械は在ることだけを見る。"""
+    if not isinstance(listed, list) or len(listed) == 0:
+        return [f"{where}: 形式検査の対象の名前の 1 つ以上の配列でない"]
+    problems = []
+    for name in listed:
+        if not isinstance(name, str) or not FORMAL_NAME.fullmatch(name):
+            problems.append(f"{where}: 形式検査の対象の名前の形に反する（英小文字・数字・ハイフン）: {name!r}")
+        elif not (whole / versions.FORMAL_DIR / name / FORMAL_RECORD).is_file():
+            problems.append(f"{where}: {versions.FORMAL_DIR}{name}/{FORMAL_RECORD} が無い（機能が対応する形式検査のモデルの記録を指す）")
+    if len([n for n in listed if isinstance(n, str)]) != len(set(n for n in listed if isinstance(n, str))):
+        problems.append(f"{where}: 重複している")
+    return problems
+
+
+def env_assumptions(data: bytes) -> list[tuple[str, str]] | None:
+    """形式検査の記録（`README.md`）のバイトから `環境の仮定` の (種類, 実装が守ること) の並びを読む（#1951）。行が無い・`なし` は空の並び、形が違えば None。
+    読み方は `formal-baseline.py` の `parse_records`・`parse_assumptions`（写さない）。"""
+    try:
+        records, dup = baseline.parse_records(data.decode("utf-8-sig"), FORMAL_RECORD)
+    except UnicodeDecodeError:
+        return None
+    if any(baseline.ENV in line for line in dup):  # 同じ項目が 2 行ある記録は、どちらを写すかが決まらない
+        return None
+    value = records.get(baseline.ENV)
+    return [] if value is None else baseline.parse_assumptions(value)
+
+
+def check_env_records(where: str, names: list[str], whole: Path) -> list[str]:
+    """機能が指す対象の記録の `環境の仮定` が形どおりか（#1951）。記録が無いことは指す側の検査が言う。形が違えば、Issue に写せないので 1 で止める。"""
+    problems = []
+    for name in names:
+        path = whole / versions.FORMAL_DIR / name / FORMAL_RECORD
+        if path.is_file() and env_assumptions(path.read_bytes()) is None:
+            problems.append(f"{where}: {versions.FORMAL_DIR}{name}/{FORMAL_RECORD} の「{baseline.ENV}」が `なし` か `<種類>` <1 文> の並びでない"
+                            f"（種類は {'・'.join(baseline.ENV_KINDS)}。`references/tree.md` の「環境の仮定」）")
+    return problems
+
+
 def check_acceptance(where: str, listed, sources, whole: Path) -> list[str]:
     """機能の `acceptance`（#1301。`references/spec-ir.md` の「Red テストにしない受入基準」）。
 
@@ -1677,6 +1750,8 @@ class Loaded:
         self.spec_texts: dict[str, bytes] = {}
         self.coverage: list[str] = []
         self.uncovered: list[str] = []  # 内訳が止める理由（#1562）——作業中の版の全体を見るときだけ `run` が止める
+        # 機能が指す形式検査の対象の環境の仮定（#1951）——対象の名前 → [(種類, 実装が守ること)]。仮定の無い対象は載せない
+        self.formal_env: dict[str, list[tuple[str, str]]] = {}
         self.refs: dict[str, bytes] = {}  # 機能の `refs` が指すファイル（全体の根からのパス → バイト。#951）と、画面の表から引いたファイル（#1099）
         # 画面の表から引いた参考資料（#1099）——機能の id → [(画面ID, 画面名, [全体の根からのパス])]（画面の表の並び）。機能のオブジェクトには入れない
         self.screens: dict[str, list[tuple[str, str, list[str]]]] = {}
@@ -1781,6 +1856,12 @@ def load(repo: Path, upto: int | None = None, provisional: bool = False) -> tupl
     loaded.notes = notes
     loaded.spec_texts = spec_texts(rendered, ir)
     loaded.coverage, loaded.uncovered = coverage_lines(rendered, ir)
+    # 検査（`check_env_records`）を通った後なので、指した記録は読める
+    for feature in features_of(ir):
+        for name in formal_targets(feature):
+            found = env_assumptions(rendered.get(f"{versions.FORMAL_DIR}{name}/{FORMAL_RECORD}", b""))
+            if found:
+                loaded.formal_env[name] = found
     loaded.infra = settled
     # 検査（`check_refs`）を通った後なので、指したパスは重ね合わせた全体に在る
     loaded.refs = {rel: rendered[rel] for feature in features_of(ir) for rel in feature.get(REFS, [])}
@@ -3294,6 +3375,9 @@ def issue_body(change: Change, loaded: Loaded, contract: dict[str, str], before:
     if change.kind != REMOVE and feature.get(ACCEPTANCE):
         # Red テストにしない受入基準（#1301）——`acceptance` を書いた機能だけ。書かなければ #1301 の前と同じバイト
         lines += ["", ACCEPTANCE_HEADING, ""] + acceptance_section(feature, loaded)
+    if change.kind != REMOVE and env_section(feature, loaded):
+        # 環境の仮定（#1951）——機能が指す形式検査の対象の記録に `環境の仮定` があるときだけ。`formal` を書かなければ #1951 の前と同じバイト
+        lines += ["", ENV_HEADING, ""] + env_section(feature, loaded)
     lines += ["", SECTIONS[2], ""]
     if change.kind == REMOVE:
         lines += [
@@ -3385,6 +3469,19 @@ def acceptance_section(feature: dict, loaded: Loaded) -> list[str]:
         lines.append(text)
         previous = header
     return lines + ["", "（中間表現の機能の `acceptance` が挙げた行を、機能の `source` の仕様の原文から、原文のまま写した。）"]
+
+
+def env_section(feature: dict, loaded: Loaded) -> list[str]:
+    """`## 受入基準` の中の `### 環境の仮定（形式検査が前提にしたこと）` の中身（#1951。`references/handoff-issue.md` の「環境の仮定」）。
+    機能が指す形式検査の対象（`formal_targets`）の記録の `環境の仮定` を、対象ごとに、記録の並びのまま写す。仮定を持つ対象が 1 つも無ければ空の並び（小見出しを書かない）。"""
+    lines: list[str] = []
+    for name in formal_targets(feature):
+        found = loaded.formal_env.get(name)
+        if not found:
+            continue
+        lines += [f"形式検査の対象 `{name}`（`{merged(f'{versions.FORMAL_DIR}{name}/{FORMAL_RECORD}')}` の `{baseline.ENV}`）:", ""]
+        lines += [f"- `{kind}`: {cell(text)}" for kind, text in found] + [""]
+    return [ENV_INTRO, ""] + lines + [ENV_COPIED] if lines else []
 
 
 def spec_case_rows(rendered: dict[str, bytes]) -> list[tuple[str, int, str, str]]:

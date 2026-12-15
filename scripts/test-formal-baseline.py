@@ -112,6 +112,8 @@ def readme(drop: tuple[str, ...] = (), **over: str) -> str:
         if item in drop:
             continue
         rows.append(f"| {item} | {over.get(item, value)} |")
+    if "環境の仮定" in over:  # 任意の項目（#1951）——ITEMS の試料には置かず、書くときだけ足す
+        rows.append(f"| 環境の仮定 | {over['環境の仮定']} |")
     return "# order-cancel\n\n" + "\n".join(rows) + "\n"
 
 
@@ -141,6 +143,15 @@ CHECK_CASES: list[CheckCase] = [
     ("陽性対照のファイルの行が無い", GOOD_DIR, {"README.md": readme(), **MODEL_FILES}, 0, "陽性対照のファイル 0 件"),
     ("陽性対照のファイルが残る", GOOD_DIR, {"README.md": readme() + "| 陽性対照のファイル | `broken.tla`・`broken.cfg` |\n", **MODEL_FILES,
                                          "broken.tla": "x", "broken.cfg": "x"}, 0, "形どおり（モデルのファイル 2 件・陽性対照のファイル 2 件・"),
+    # 環境の仮定（#1951）——任意。行があれば `なし` か `<種類>` <1 文> の並び
+    ("環境の仮定の行が無い", GOOD_DIR, {"README.md": readme(), **MODEL_FILES}, 0, "形どおり"),
+    ("環境の仮定が なし", GOOD_DIR, {"README.md": readme(**{"環境の仮定": "なし"}), **MODEL_FILES}, 0, "形どおり"),
+    ("環境の仮定が 4 種類", GOOD_DIR, {"README.md": readme(**{"環境の仮定": "`原子性` 確認と引き当ては 1 つのトランザクション、`並行の数` 書き手は 2 まで、`失敗のしかた` 途中で落ちない、`順序` 届いた順に処理する"}), **MODEL_FILES}, 0, "形どおり"),
+    ("環境の仮定の 1 文の中の読点", GOOD_DIR, {"README.md": readme(**{"環境の仮定": "`原子性` 確認、引き当て、確定は 1 つのトランザクション"}), **MODEL_FILES}, 0, "形どおり"),
+    ("環境の仮定の種類が外", GOOD_DIR, {"README.md": readme(**{"環境の仮定": "`速度` 速い"}), **MODEL_FILES}, 1, "環境の仮定が `なし` か"),
+    ("環境の仮定の文が無い", GOOD_DIR, {"README.md": readme(**{"環境の仮定": "`原子性`"}), **MODEL_FILES}, 1, "環境の仮定が `なし` か"),
+    ("環境の仮定を地の文で書く", GOOD_DIR, {"README.md": readme(**{"環境の仮定": "原子的であること"}), **MODEL_FILES}, 1, "環境の仮定が `なし` か"),
+    ("環境の仮定の同じ項が 2 回", GOOD_DIR, {"README.md": readme(**{"環境の仮定": "`原子性` 同じ、`原子性` 同じ"}), **MODEL_FILES}, 1, "環境の仮定が `なし` か"),
     # 性質（#1949）——名前・根拠の `ファイル:行`・1 文。根拠は版のディレクトリからの相対パスで、作業中の版から前の版へ探す
     ("性質の行が無い", GOOD_DIR, {"README.md": readme(drop=("性質",)), **MODEL_FILES}, 1, "項目「性質」の行が無い"),
     ("性質の形が違う", GOOD_DIR, props("`NoDouble` spec/order.md:12 取り消しは 1 回"), 1, "性質の項が `<名前>` `<ファイル>:<行>` <1 文> の形でない"),
@@ -309,6 +320,10 @@ CLEANUP_CASES: list[tuple[str, dict, int, tuple[str, ...]]] = [
 
 # (名前, 壊す前, 壊した後, 殺すはずの試料の名前)
 MUTATIONS: list[tuple[str, str, str, str]] = [
+    ("環境の仮定の形を見ない", "    problems += check_assumptions(records)\n", "", "環境の仮定の種類が外"),
+    ("環境の仮定の種類を問わない", 'ENV_ENTRY = re.compile(r"`(" + "|".join(ENV_KINDS) + r")`', 'ENV_ENTRY = re.compile(r"`([^`]+)`', "環境の仮定の種類が外"),
+    ("環境の仮定の同じ項を通す", "        if entry in entries:\n            return None\n", "", "環境の仮定の同じ項が 2 回"),
+    ("環境の仮定の読点で割る", 'ENV_SPLIT = re.compile(r"、\\s*(?=`(?:" + "|".join(ENV_KINDS) + r")`)")', 'ENV_SPLIT = re.compile(r"、")', "環境の仮定の 1 文の中の読点"),
     ("リリース済みでも書く", "    if number in released:\n", "    if False:\n", "リリース済みの v1"),
     # 性質（#1949）
     ("性質を記録の項目から外す", '"結果", "性質", "陽性対照"', '"結果", "陽性対照"', "性質の行が無い"),
@@ -361,8 +376,8 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
      '    listed = frozen.git(root, "tag", "--list")\n', "prune の設定でも手元のタグを見る"),
     ("図の対応・状態遷移図を一覧に数えない", 'LISTS = ("モデルのファイル", "陽性対照のファイル", "到達の確かめのファイル", "図の対応のファイル", "状態遷移図のファイル")',
      'LISTS = ("モデルのファイル", "陽性対照のファイル", "到達の確かめのファイル")', "図の対応と状態遷移図が残る"),
-    ("図の対応・状態遷移図の行の欠けを落とす", 'OPTIONAL = ("陽性対照のファイル", "到達の確かめのファイル", "図の対応のファイル", "状態遷移図のファイル",',
-     'OPTIONAL = ("陽性対照のファイル", "到達の確かめのファイル",', "形どおり"),
+    ("図の対応・状態遷移図の行の欠けを落とす", 'OPTIONAL = ("環境の仮定", "陽性対照のファイル", "到達の確かめのファイル", "図の対応のファイル", "状態遷移図のファイル",',
+     'OPTIONAL = ("環境の仮定", "陽性対照のファイル", "到達の確かめのファイル",', "形どおり"),
     # 実装との対応（#1178）
     ("片方だけの対応を通す", "    if len(present) == 1:\n", "    if False:\n", "対応だけでコミットが無い"),
     ("未実装の食い違いを通す", "    if (mapping_value == UNIMPLEMENTED) != (commit_value == UNIMPLEMENTED):\n", "    if False:\n", "片方だけ未実装"),

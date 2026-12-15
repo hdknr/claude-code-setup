@@ -33,6 +33,9 @@ usage:
   根拠の `<ファイル>` は版のディレクトリ（`docs/v<n>/`）からの正規の相対パスで、`spec/formal/` の外。作業中の版から前の版へ順に探し、最初に見つかったファイルに `<行>` が在ること
   （`<対象>` が `v<n>` の下に無ければ、`spec/` の親から探す）。**TLC の本体（`check-formal-rerun.py` の `tlc_bodies`）があれば、本体の `.cfg` が（注釈の外で）`INVARIANT`・`INVARIANTS`・`PROPERTY`・`PROPERTIES` に挙げる名前と、`性質` の名前が同じ集まりであること**——
   設定にあって記録に無い（欠け）・記録にあって設定に無い、のどちらも違反。TLC でない対象は形と根拠だけを見る。**行が無いのは違反**（前から残したモデルの移行は `references/tree.md` の「性質と性質ごとの陽性対照」）。
+- **`環境の仮定`（任意。#1951）**: 行があれば `なし`（仮定が無い）か、`` `<種類>` <実装が守ること 1 文> `` を `、`（直後が種類のバッククォートのものだけ——1 文の中の `、` では割らない）で区切った並び。種類は
+  `原子性`・`並行の数`・`失敗のしかた`・`順序` の 4 つで、同じ項（種類と文）を 2 回書かない。`置いた前提`（仕様に無いことを補った点）とは別の項目で、実装が守らなければ「反例なし」が崩れる前提だけを書く。
+  行が無くても違反にしない——前から残したモデルは持たない（scaffold は行が無い対象を Issue に写さない）。
 - **`陽性対照のファイル`（任意。#1044）**: 行があれば `モデルのファイル` と同じ形で見る。**行が無くても違反にしない**——前から残したモデルは持たない
   （`check-formal-rerun.py` は、行が無い対象を「判定できなかった」にする）。
 - **`到達の確かめのファイル`（任意。#1949）**: 同じく、行があれば同じ形で見て、行が無くても違反にしない。**`モデルのファイル`・`陽性対照のファイル` と同じ名前を書けば違反**——到達の確かめを性質の陽性対照に数えない。
@@ -86,6 +89,7 @@ usage:
 | `結果`・`前回のモデル` は値そのものか、値に `（…）` の要約を 1 つだけ続けた形（閉じた後ろに何も無い）だけを通す | `反例なしかは判定できなかった`・`反例なし（N=3）かは判定できなかった` のような、走らせていないモデルが残る |
 | `検査の重さ` の行があれば、秒が `check-formal-rerun.py` の `TIMEOUT` の半分を超える本体・陽性対照を名指して違反にし、ちょうど半分は通す（#1903） | 走らせ直すたびに時間切れ（判定できなかった）になるモデルが基準として残る |
 | `検査の重さ` の行があれば、TLC の本体・陽性対照・到達の確かめ（#1949）の書き漏れ・一覧に無い名前・2 回書いた名前・形の違う項を違反にする（行が無いのは通す。#1903） | 軽い本体だけを書いて重い本体を見逃す・別の対象の重さを写す |
+| `環境の仮定` の行があれば `なし` か `<種類>` <1 文> の並びだけを通す——種類の外・文の欠け・同じ項の 2 回は違反にし、行が無いのは通す（#1951） | 実装が守る環境の仮定が形のばらばらな文で残り scaffold が Issue に写せない・前から残したモデルが違反になる |
 | 置き場所と名前の形を見る | 次の回が同じ名前で探せない |
 | `実装の対応`・`対応を確かめたコミット` の片方だけ・`未実装` の食い違い・対応の形の違い・本体が定義しない行為・SHA でないコミットを違反にする（2 行とも無いのは通す。#1178） | dev-loop の周が触れたファイルからモデルを引けない・確かめていないのにコミットだけ進んだ形が残る |
 | `SPECIFICATION` が公平性の外で直に使う定義（`Init`・`Next`）を行為として挙げたら違反にする（#1178 の 2 パス目） | `SPECIFICATION Spec` 形の設定で `Next`・`Init` を対応に挙げて書き直し、検査を弱める |
@@ -104,6 +108,7 @@ usage:
 | **記録の値が正しいか**（陽性対照が本当に反例を出したか・前提が全部か） | 文面の真偽は機械で決まらない |
 | **`性質` の 1 文と性質の定義が、根拠の行と同じことを言うか・性質が弱すぎないか**（#1949） | 文面の意味は機械で決まらない。spec-review の手順 3 の「性質の対応」で判定役（Red Team）が確かめる |
 | **根拠のファイルが `removed.csv` で消されたか・根拠の行が版の重ね合わせで別の行に動いたか**（#1949） | 行の数と在ることだけを見る。版を重ねた中身は `merge-versions.py` が持ち、ここでは作業中の版から前の版へ最初に見つかったファイルを読む |
+| **`環境の仮定` が全部書かれているか・種類が合っているか・実装が本当に守っているか**（#1951） | 文面の真偽は機械で決まらない。書くのは判定役で、実装が守るかは dev-loop の周が受入基準として確かめる（`spec-gap.md` の「環境の仮定」） |
 | **`実装の対応` のファイル・関数が在るか、`対応を確かめたコミット` が在るか・本当に確かめたか** | 正本と実装のリポジトリが別のことがあり、このディレクトリからは決まらない（dev-loop の `formal-sync.py` が実装のリポジトリで読む） |
 | **`検査の重さ` の値が本当か・走らせ直す機械で収まるか**（#1903） | 値は判定役の機械で測ったもので、文面の真偽は機械で決まらない。半分の余裕で受ける（`references/formal-tlc.md` の「走らせ直しの上限に収める」） |
 | **既定でない `--timeout` で走らせ直す運用**（#1903） | 比べるのは既定の上限だけ。上限を変える運用は呼ぶ側が決める |
@@ -142,12 +147,13 @@ versions = _load("merge_versions", "merge-versions.py")
 frozen = _load("check_frozen", "check-frozen.py")
 
 # ---- `references/tree.md` の「形式検査のモデル」の写し（`README.md` の記録の項目）
-ITEMS = ("対象", "検査器", "構成の大きさ", "結果", "性質", "陽性対照", "置いた前提", "前回のモデル", "モデルのファイル", "陽性対照のファイル", "到達の確かめのファイル", "図の対応のファイル", "状態遷移図のファイル", "検査の重さ", "実装の対応", "対応を確かめたコミット", "残した回")
+ITEMS = ("対象", "検査器", "構成の大きさ", "結果", "性質", "陽性対照", "置いた前提", "環境の仮定", "前回のモデル", "モデルのファイル", "陽性対照のファイル", "到達の確かめのファイル", "図の対応のファイル", "状態遷移図のファイル", "検査の重さ", "実装の対応", "対応を確かめたコミット", "残した回")
 # 行が無くてもよい項目（#1044。前から残したモデルは持たない——`check-formal-rerun.py` は無ければ判定できなかったにする。
 # 図の対応と状態遷移図（#1177）も前から残したモデルは持たない——`formal-statechart.py` は対応が無ければ描かない）
 # 検査の重さ（#1903）も前から残したモデルは持たない——行が無ければ上限と比べない
 # 到達の確かめのファイル（#1949）は到達の確かめを持たない対象には無い——`性質` は無いと違反（前から残したモデルの移行は `references/tree.md` の「性質と性質ごとの陽性対照」）
-OPTIONAL = ("陽性対照のファイル", "到達の確かめのファイル", "図の対応のファイル", "状態遷移図のファイル", "検査の重さ", "実装の対応", "対応を確かめたコミット")
+# 環境の仮定（#1951）も前から残したモデルは持たない——行が無ければ scaffold は Issue に写さない
+OPTIONAL = ("環境の仮定", "陽性対照のファイル", "到達の確かめのファイル", "図の対応のファイル", "状態遷移図のファイル", "検査の重さ", "実装の対応", "対応を確かめたコミット")
 # 実装との対応（#1178）——2 行はそろって在るか、そろって無い。実装の前は両方 `未実装`
 SYNC = ("実装の対応", "対応を確かめたコミット")
 UNIMPLEMENTED = "未実装"
@@ -171,6 +177,15 @@ PROPERTY_SPLIT = re.compile(r"、\s*(?=`)")
 # TLC の設定（.cfg）の語——性質を名指す節（INVARIANT・PROPERTY と複数形）は、次の語までの名前を集める
 CFG_KEYWORDS = ("CONSTANT", "CONSTANTS", "INIT", "NEXT", "SPECIFICATION", "INVARIANT", "INVARIANTS", "PROPERTY", "PROPERTIES", "CONSTRAINT", "CONSTRAINTS",
                 "ACTION_CONSTRAINT", "ACTION_CONSTRAINTS", "SYMMETRY", "VIEW", "CHECK_DEADLOCK", "POSTCONDITION", "ALIAS")
+# 環境の仮定（#1951）——形式検査が前提にした、実装が守るべき環境の仮定。`` `<種類>` <実装が守ること 1 文> `` を `、` で区切って並べる
+# （区切りは `、` の直後が種類のバッククォートの所だけ——1 文の中の `、` で割らない）。仮定が無いなら `なし`。
+# **`置いた前提`（仕様に無いことを形式化のために補った点）とは別の項目**——実装が守らなければ「反例なし」が崩れる前提だけをここに書く。
+# `scripts/scaffold.py` は機能が指す対象のこの行を Issue の本文に写し、dev-loop の `spec-gap.md` は受入基準として扱う（読み方は `parse_assumptions`——scaffold も読み込む）
+ENV = "環境の仮定"
+ENV_KINDS = ("原子性", "並行の数", "失敗のしかた", "順序")
+ENV_NONE = "なし"
+ENV_ENTRY = re.compile(r"`(" + "|".join(ENV_KINDS) + r")`\s*([^`\s][^`]*)")
+ENV_SPLIT = re.compile(r"、\s*(?=`(?:" + "|".join(ENV_KINDS) + r")`)")
 WEIGHT_ENTRY = re.compile(r"`([^`]+)`\s*([0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)\s*状態・([0-9]+(?:\.[0-9]+)?)\s*秒")
 
 
@@ -269,6 +284,11 @@ def read_records(readme: Path) -> tuple[dict[str, str], list[str]]:
         raise Unjudged(f"{readme}: 無い")
     except (OSError, UnicodeDecodeError) as e:
         raise Unjudged(f"{readme}: 読めない（{e}）")
+    return parse_records(text, readme)
+
+
+def parse_records(text: str, readme: Path | str) -> tuple[dict[str, str], list[str]]:
+    """`README.md` の本文から記録の項目を読む（`read_records` の本体。scaffold も本文のバイトからこれで読む——写さない。#1951）。"""
     records: dict[str, str] = {}
     problems: list[str] = []
     for line in text.splitlines():
@@ -336,6 +356,7 @@ def check(directory: Path) -> tuple[int, list[str]]:
     problems += check_sync(directory, records)
     problems += check_weight(records)
     problems += check_properties(directory, records)
+    problems += check_assumptions(records)
     if problems:
         return 1, problems
     return 0, [f"{directory}: 形どおり（{'・'.join(counts)}）"]
@@ -456,6 +477,34 @@ def check_properties(directory: Path, records: dict[str, str]) -> list[str]:
             if name not in checked:
                 problems.append(f"{README}: {PROPERTY}「{name}」を本体の設定（.cfg）が検査していない（INVARIANT・PROPERTY に無い）")
     return problems
+
+
+def parse_assumptions(value: str) -> list[tuple[str, str]] | None:
+    """`環境の仮定`（#1951）の値を (種類, 実装が守ること) の並びにする。`なし` は空の並び。形が違えば None。
+
+    形: `` `<種類>` <1 文> `` を `、`（直後が種類のバッククォートのものだけ）で区切って並べる。種類は `ENV_KINDS` の 4 つ。同じ項（種類と文）を 2 回書けば None。
+    scaffold（機能が指す対象の仮定を Issue の本文に写す）もこの関数で読む（写さない）。"""
+    value = value.strip()
+    if value == ENV_NONE:
+        return []
+    entries: list[tuple[str, str]] = []
+    for part in ENV_SPLIT.split(value):
+        match = ENV_ENTRY.fullmatch(part.strip())
+        if not match:
+            return None
+        entry = (match.group(1), match.group(2).strip())
+        if entry in entries:
+            return None
+        entries.append(entry)
+    return entries or None
+
+
+def check_assumptions(records: dict[str, str]) -> list[str]:
+    """`環境の仮定`（#1951）の形。行が無い・空なら何も言わない（無いのは前から残したモデル、空は `check` が言う）。"""
+    value = records.get(ENV, "")
+    if value and parse_assumptions(value) is None:
+        return [f"{README}: {ENV}が `なし` か、`<種類>` <1 文> を `、` で区切った並びでない（種類は {'・'.join(ENV_KINDS)}。1 文にバッククォートを書かない。同じ項を 2 回書かない）: {value!r}"]
+    return []
 
 
 def parse_mapping(value: str) -> list[tuple[str, str, str]] | None:
