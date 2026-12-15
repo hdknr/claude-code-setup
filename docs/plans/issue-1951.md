@@ -109,11 +109,50 @@
 
 ## 関門の採否
 
-（関門の後に書く）
+### 1 パス目（Verifier: 反証 6 件／/code-review: 指摘 8 件。どちらも a63cda4c に当てた）
+
+| 出所 | 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
+| --- | --- | --- | --- | --- |
+| Verifier 1 F1 | formal ありで仮定の無い対象は「前と同じバイト」ではない（機能の指紋の行が違う）。テストも判別しない | 示せる（生成物の指紋の行の差） | 3 | 直す（文書・名前・試料の文言を「小見出しを書かない」に） |
+| Verifier 1 F2・/code-review 1-3 | tree.md が「1 文にバッククォートを書かない」を言わない（`ENV_ENTRY` は拒む） | 示せる（バッククォートつきの文で None） | 1・2 | 直す（tree.md に足す） |
+| Verifier 1 F3 | 足した守り 4 つが変異で殺せない | 示せる（変異が生き残った） | 8 | 一部直す（撤去の変異・2 行の記録の試料を足した）。残りは残課題 |
+| Verifier 1 F4 | `\|` の二重エスケープ | 示せる（文面） | 無し | 残課題 |
+| Verifier 1 F5・/code-review 1-4 | 記録に 2 行あると scaffold が黙って 1 行目を写す | 示せる | 4 | 直す（2 行は 1 で止める） |
+| Verifier 1 F6 | 差分テストが無いのに受入基準 3 が「振る舞いを変えない」 | 示せない（本体は同じバイトを自分で確かめた） | 無し | 採らない（受入基準 3 の文言を直した） |
+| /code-review 1-1 | scaffold の SKILL.md が機能の `formal` を書けと言わない | 示せる（文面） | 2 | 直す（SKILL.md に足す） |
+| /code-review 1-2 | spec-review の委譲の引用文が「置いた前提」だけ | 示せる（文面） | 1 | 直す |
+| /code-review 1-5 | 変異・REMOVE・bundle・check・重複・非 UTF-8 の試料が足りない | 一部示せる | 8 | 一部直す（REMOVE）。残りは残課題 |
+| /code-review 1-6 | TLC の対象で `環境の仮定` を必須にしない | 示せない（運用の判断。`tree.md` は書くと言う） | 無し | 残課題 |
+| /code-review 1-7 | formal-checker.md の字数合わせで無関係な行を削った | 示せる（文面） | 9 | 残課題（圧縮の指し先は 2 パス目で見たが残った） |
+| /code-review 1-8 | CLAUDE.md の挿入位置 | 示せる | 無し | 直す |
+
+### 2 パス目（Verifier: 反証 7 件／/code-review: 指摘 6 件。どちらも 5130694f に当てた）
+
+| 出所 | 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
+| --- | --- | --- | --- | --- |
+| Verifier 2 F0 | 計画の「触る」が 1 行に `・` で並び、check-plan-scope.py が赤（15 ファイル） | 示せる（exit 1） | 無し（CI） | 直す（1 行 1 パスに） |
+| Verifier 2 F1・F2・/code-review 2-1 | tree.md・scaffold のコメント・計画に「前と同じバイト」の言い切りが残る | 示せる | 3 | 直す |
+| /code-review 2-4 | 公開ページと tree.md の check の一覧が環境の仮定に追随していない | 示せる（文面） | 1 | 直す |
+| Verifier 2 F7 | scaffold/SKILL.md の指示が spec-ir.md の「二重に書かない」と矛盾・計画の触らない側を越えた | 示せる（文面） | 3 | 直す（重ねてよいと書く・計画を直す） |
+| Verifier 2 F6・/code-review 2-2 | 2 行の記録の検査に登録した変異が無い | 示せる | 8 | 直す（変異を登録） |
+| Verifier 2 F3・F4・F5・/code-review 2-2 | 対象が複数・同じ対象を 2 か所から指す・前置きの文の突き合わせの試料が無い | 示せる（自作の試料で赤） | 8 | 残課題 |
+| /code-review 2-3 | 指紋に入るのは `formal` の名前だけで、仮定だけが変わった版は変更に数えない | 示せる（既知の限界。計画に決着済み） | 無し | 残課題（既知の限界の表） |
+| /code-review 2-5 | 重複行の判定が問題文に項目名が含まれることに依る・`env_section` を 2 回呼ぶ | 示せない | 無し | 残課題 |
+| Verifier 2 F8・/code-review 2-6 | formal-checker.md の字数合わせの削り | 示せる（文面） | 9 | 残課題 |
+
+### 狭いパス（2 パス目の指摘対応 5130694f..f14118e4 に Verifier を 1 回。反証 3 件。直さず残課題）
+
+| 出所 | 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
+| --- | --- | --- | --- | --- |
+| 狭いパス R1 | `env_same_bytes` が「指紋の行だけが違う」を判別しない（足した行の変異が素通り） | 示せる（変異が生き残った） | 3・8 | 残課題 |
+| 狭いパス R2 | 対象ごとの見出し行を落とす変異が素通り | 示せる | 8 | 残課題 |
+| 狭いパス R3 | 指紋の式から `formal` を外す変異が環境の仮定の試料で素通り（スイート全体では未確認） | 示せる | 8 | 残課題 |
+
+実装の誤りは見つからなかった（反証はどれもテストの判別力）。
 
 ## 未解決の判断
 
-（無し）
+（無し。残課題は採否の表の「残課題」——人間レビューに渡す）
 
 ## 経験の還元
 
@@ -124,3 +163,33 @@
 - 周の在り処: ブランチ `issue/1951-formal-env-assumptions`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1951`・起点 `origin/main`（`refs/remotes/origin/HEAD`）・base `4cb9818e9e4316937ab561fed6f0f60ba2f1884a`
 - 割り目（手順 4 の完了時）: 割らない（cruise の周）
 - 手順 4 の完了: 実装・テスト（test-formal-baseline 127 件・104 変異、test-scaffold 772 件・610 変異、test-agent-prose）が緑
+- 1 パス目: Verifier 1（opus）報告 /private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/f6cde95d-8b4d-494a-adec-f74c2cf649d0/scratchpad/gate-1951-verifier-1-20261215T015445Z.md・/code-review 1（high）報告 …/gate-1951-code-review-1-20261215T015445Z.md（どちらも a63cda4c）。1 パス目の指摘対応のコミット: 5130694f
+- 割り目（2 パス目の前）: 割らない（cruise の周）
+- 2 パス目: Verifier 2（opus）報告 …/gate-1951-verifier-2-20261215T021557Z.md・/code-review 2 報告 …/gate-1951-code-review-2-20261215T021557Z.md（どちらも 5130694f）
+- 狭いパスの起点（2 パス目の指摘対応を始める直前の HEAD）: 5130694f73f251201936a5723846f03ffbe17d5f
+- 狭いパスの終点（2 パス目の指摘対応の最後のコミット）: f14118e4722109c6f440db01dc752c78b9ca5fc1
+- 狭いパス（opus）: 報告 …/gate-1951-narrow-1-20261215T022500Z.md——反証 3 件。直さず残課題
+- check-all.py: 最終コミットで run-serial 越しに回す（出力 …/checkall-1951-final.txt）
+- 交絡を潰した手順: 実験なし（本物の LLM・TLC・GitHub を起こさない。判定は一時ディレクトリの試料と、各試料の陽性対照）
+
+## 関門の記録
+
+```dev-loop-gates
+周の base: 4cb9818e9e4316937ab561fed6f0f60ba2f1884a
+関門: Verifier 1 a63cda4c45a9d7ba3e6a12904ba2a8d80cf26ebc 反証=6
+関門: /code-review 1 a63cda4c45a9d7ba3e6a12904ba2a8d80cf26ebc 指摘=8
+関門: Verifier 2 5130694f73f251201936a5723846f03ffbe17d5f 反証=7
+関門: /code-review 2 5130694f73f251201936a5723846f03ffbe17d5f 指摘=6
+関門: 狭いパス 5130694f73f251201936a5723846f03ffbe17d5f f14118e4722109c6f440db01dc752c78b9ca5fc1 反証=3
+受入基準: 1 満たす
+受入基準: 2 満たす
+受入基準: 3 満たす
+受入基準: 4 満たす
+受入基準: 5 満たす
+受入基準: 6 満たす
+受入基準: 7 満たす
+受入基準: 8 未証明
+受入基準: 9 満たす
+受入基準: 10 満たす
+マージの反映: ドキュメントとプラグインの配布
+```
