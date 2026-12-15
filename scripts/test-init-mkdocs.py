@@ -86,6 +86,8 @@ REAL_REPO = Path(__file__).resolve().parent.parent
 PLUGIN = REAL_REPO / "plugins" / "spec-loop"
 INIT = Path("scripts") / "init-mkdocs.py"
 HOOK = Path("templates") / "mkdocs" / "hooks" / "spec_loop_pages.py"
+# 空の根（直下に旧の置き場所のフォルダが無い）の spec-loop の置き場所の既定（#1945。`merge-versions.py` の `spec_loop_dir`）
+SPOT = "docs/_spec-loop"
 REFERENCE = PLUGIN / "references" / "tree.md"
 
 HEADER = "No,起票元,質問,選択肢,推奨,推奨の理由,回答,反映先,状態,費用への影響\n"
@@ -193,13 +195,21 @@ def modes_follow_umask(root: Path) -> bool:
     return bool(files) and all(path.stat().st_mode & 0o777 == 0o666 & ~umask for path in files)
 
 
-def template_map(plugin: Path) -> dict[str, bytes]:
+def template_map(plugin: Path, spot: str = SPOT) -> dict[str, bytes]:
+    """空の根に写る中身。空の根の spec-loop の置き場所は既定の `docs/_spec-loop`（#1945）——雛形の `hooks/` はその下に写り、
+    `mkdocs.yml` はフックの行が置き場所の下を指し、`exclude_docs` に置き場所の行が足される（テストの側で別に組む）。`spot` が `.` なら雛形のまま。"""
     base = plugin / "templates" / "mkdocs"
     out = {}
     for path in base.rglob("*"):
         if path.is_file() and "__pycache__" not in path.parts:
             rel = path.relative_to(base).as_posix()
-            out[".gitignore" if rel == "gitignore" else rel] = path.read_bytes()
+            data = path.read_bytes()
+            if spot != "." and rel.startswith("hooks/"):
+                rel = f"{spot}/{rel}"
+            if spot != "." and rel == "mkdocs.yml":
+                data = data.replace(b"  - hooks/spec_loop_pages.py\n", f"  - {spot}/hooks/spec_loop_pages.py\n".encode())
+                data = data.replace(b"  /screen-spec/renderers/\n", b"  /screen-spec/renderers/\n  /" + spot.split("/", 1)[1].encode() + b"/\n")
+            out[".gitignore" if rel == "gitignore" else rel] = data
     return out
 
 
@@ -244,14 +254,15 @@ def init_config_last(plugin: Path, work: Path) -> bool:
 
 
 def init_parent_is_file(plugin: Path, work: Path) -> bool:
+    # 空の根の spec-loop の置き場所は既定の docs/_spec-loop（#1945）——フックはその下の hooks/ に写す
     root = work / "repo"
-    write(root, {"hooks": "ファイル\n"})
+    write(root, {f"{SPOT}/hooks": "ファイル\n"})
     code, out = run_init(plugin, root)
-    stopped = code == 2 and not (root / "mkdocs.yml").exists() and (root / "hooks").read_text(encoding="utf-8") == "ファイル\n"
-    (root / "hooks").unlink()
+    stopped = code == 2 and not (root / "mkdocs.yml").exists() and (root / SPOT / "hooks").read_text(encoding="utf-8") == "ファイル\n"
+    (root / SPOT / "hooks").unlink()
     code2, _ = run_init(plugin, root)
     return (stopped and "既にあるので触らない: hooks" not in out
-            and code2 == 0 and (root / "mkdocs.yml").is_file() and (root / "hooks" / "spec_loop_pages.py").is_file())
+            and code2 == 0 and (root / "mkdocs.yml").is_file() and (root / SPOT / "hooks" / "spec_loop_pages.py").is_file())
 
 
 def init_cut_off(plugin: Path, work: Path) -> bool:
@@ -348,7 +359,7 @@ def init_keeps_existing(plugin: Path, work: Path) -> bool:
     code, out = run_init(plugin, root)
     after = snapshot(root)
     kept = all(after[k] == v for k, v in before.items())
-    wrote = {"mkdocs.yml", "docs/qa.md", "hooks/spec_loop_pages.py"} <= set(after)
+    wrote = {"mkdocs.yml", "docs/qa.md", f"{SPOT}/hooks/spec_loop_pages.py"} <= set(after)
     return (code == 0 and kept and wrote and "既にあるので触らない: pyproject.toml" in out
             and "mkdocs mkdocs-material" in out and "build/ .venv/ __pycache__/" in out
             and "site/" not in out.split(".gitignore に無い行", 1)[-1].split("\n", 1)[0])
@@ -1091,7 +1102,7 @@ def review_from_template(plugin: Path, work: Path) -> bool:
         return False
     write(root / "docs", {"v1/requirements/roles.csv": "ロール,操作\n担当,登録\n"})
     hook = copy_plugin(work / "copied-hook")
-    shutil.copyfile(root / "hooks" / "spec_loop_pages.py", hook / HOOK)  # 写した正本のフックで描く
+    shutil.copyfile(root / SPOT / "hooks" / "spec_loop_pages.py", hook / HOOK)  # 写した正本のフックで描く（置き場所は既定の docs/_spec-loop。#1945）
     out, warnings = render(hook, root / "docs", page.read_text(encoding="utf-8"), src="review.md")
     toc = [line for line in out.splitlines() if line[:1].isdigit() and ". [" in line]
     titles = [line.split(". [", 1)[1].split("](", 1)[0] for line in toc]
@@ -1212,9 +1223,11 @@ def init_review_page(plugin: Path, work: Path) -> bool:
 
 PLUGIN_HOOK = "spec_loop_plugins"
 REGISTERED = "hooks/spec_loop_plugins/"
+# 空の根では spec-loop の置き場所の既定の下（#1945）。直下に spec-loop のフックが在る根（旧の置き場所）は REGISTERED のまま
+NEW_REGISTERED = f"{SPOT}/{REGISTERED}"
 # 登録の口を使わない空の根で、今（#1098 の前）の init-mkdocs.py が出す行（受入基準 4。写すファイルの一覧が変われば変わる）
 EXPECTED_EMPTY = ["写した: docs/decision-table.md", "写した: docs/glossary.md", "写した: docs/index.md", "写した: docs/infra.md", "写した: docs/mocks.md",
-                  "写した: docs/qa.md", "写した: docs/review.md", "写した: .gitignore", "写した: hooks/spec_loop_pages.py", "写した: pyproject.toml", "写した: mkdocs.yml"]
+                  "写した: docs/qa.md", "写した: docs/review.md", "写した: .gitignore", f"写した: {SPOT}/hooks/spec_loop_pages.py", "写した: pyproject.toml", "写した: mkdocs.yml"]
 
 
 def hook_file(work: Path, name: str, body: str) -> Path:
@@ -1242,7 +1255,7 @@ def init_unregistered_output(plugin: Path, work: Path) -> bool:
     return (code == code2 == code3 == 0 and lines_of(out, empty) == EXPECTED_EMPTY
             and lines_of(out2, config) == ["ROOT/mkdocs.yml が既にある。何も写さない（プロジェクトの設定に従う）"]
             and lines_of(out3, dry) == [line.replace("写した: ", "写す（--dry-run なので書かない）: ") for line in EXPECTED_EMPTY]
-            and sorted(snapshot(empty)) == sorted(set(snapshot(empty)) - {REGISTERED.rstrip("/")}) and not (empty / REGISTERED).exists())
+            and sorted(snapshot(empty)) == sorted(set(snapshot(empty)) - {NEW_REGISTERED.rstrip("/")}) and not (empty / NEW_REGISTERED).exists())
 
 
 def init_hook_register(plugin: Path, work: Path) -> bool:
@@ -1251,8 +1264,8 @@ def init_hook_register(plugin: Path, work: Path) -> bool:
     root.mkdir(parents=True)
     hook = hook_file(work, "screen_spec_pages.py", "X = 1\n")
     code, out = run_init(plugin, root, "--hook", str(hook))
-    return (code == 0 and (root / REGISTERED / hook.name).read_bytes() == hook.read_bytes() and (root / "mkdocs.yml").is_file()
-            and f"登録した: {REGISTERED}{hook.name}" in out and "注意:" not in out)
+    return (code == 0 and (root / NEW_REGISTERED / hook.name).read_bytes() == hook.read_bytes() and (root / "mkdocs.yml").is_file()
+            and f"登録した: {NEW_REGISTERED}{hook.name}" in out and "注意:" not in out)
 
 
 def init_hook_config_exists(plugin: Path, work: Path) -> bool:
@@ -1277,7 +1290,7 @@ def init_hook_rerun_keeps(plugin: Path, work: Path) -> bool:
     root.mkdir(parents=True)
     hook = hook_file(work, "screen_spec_pages.py", "X = 1\n")
     code, _ = run_init(plugin, root, "--hook", str(hook))
-    registered = root / REGISTERED / hook.name
+    registered = root / NEW_REGISTERED / hook.name
     kept = registered.read_bytes()
     config = (root / "mkdocs.yml").read_bytes()
     results = [code == 0]
@@ -1527,17 +1540,17 @@ MUTATIONS: list[tuple] = [
     ("登録で在るファイルを上書きする", INIT, [("        if os.path.lexists(root / rel):  # リンク（壊れていても）も在るとみなす\n", "        if False:\n"),
                                            ("os.link(tmp, dest)", '__import__("shutil").copyfile(tmp, dest)')],
      "登録した後に回し直しても登録は消えない"),
-    ("設定が在れば登録しない", INIT, "            return register(root, hooks, args.dry_run)\n", "            return 0\n",
+    ("設定が在れば登録しない", INIT, "            return register(root, hooks, args.dry_run, spot)\n", "            return 0\n",
      "設定が在る根でも --hook で登録だけする"),
     ("登録の無い根でも前と違う行を出す", INIT, '                print(f"{root / name} が既にある。何も写さない（プロジェクトの設定に従う）")',
      '                print(f"{root / name} が既にある。雛形は写さない（プロジェクトの設定に従う）")', "登録の口を使わない根の出力は今と同じ"),
-    ("口を持たないフックを言わない", INIT, "        for message in port_problems(root):", "        for message in []:",
+    ("口を持たないフックを言わない", INIT, "        for message in port_problems(root, spot):", "        for message in []:",
      "登録が在るのにフックが口を持たなければ言う"),
     ("登録の名前を見ない", INIT, "        if not HOOK_NAME.fullmatch(source.name):", "        if False:",
      "受けない名前・読めないフックは 2 で何も写さない"),
     ("同じ名前の 2 つを止めない", INIT, "        if any(source.name == other.name for other, _ in hooks):", "        if False:",
      "受けない名前・読めないフックは 2 で何も写さない"),
-    ("登録の後は雛形を写さない", INIT, '    if not wrote:\n        print("写すものは無かった")\n    return register(root, hooks, args.dry_run)',
+    ("登録の後は雛形を写さない", INIT, '    if not wrote:\n        print("写すものは無かった")\n    return register(root, hooks, args.dry_run, spot)',
      '    if not wrote:\n        print("写すものは無かった")\n    return 0', "--hook で雛形を写してから登録する"),
     ("返した値を次へ渡さない", HOOK, "        if first and result is not None:\n            item = result\n", "        if first and result is not None:\n            pass\n",
      "登録したフックに名前の順にイベントを渡す"),

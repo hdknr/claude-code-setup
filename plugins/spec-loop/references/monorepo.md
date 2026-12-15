@@ -14,12 +14,14 @@ Issue の指紋を当てる場所も決めずに済む——**仕組みとして
 <リポジトリの根>/
 ├── docs/                    # MkDocs の docs_dir（tree.md のとおり）
 │   ├── v<n>/                # 仕様の版（shared/・requirements/・spec/……）
+│   ├── _spec-loop/          # spec-loop の置き場所（版の外。#1945。下の「spec-loop の置き場所」）
+│   │   ├── scaffold/        # scaffold の生成物（commit する。Red テストは scaffold/tests/）
+│   │   ├── spec-review/     # 仕様レビューの記録（reviews/・mock-review/ も同じ下）
+│   │   └── hooks/           # MkDocs のフック（init-mkdocs.py が写す）
 │   ├── dev/                 # 開発用の文書（ADR・手順書）。版の外（下の「開発用の文書」）
 │   └── index.md・qa.md……    # 表示用のページ（版の外）
-├── scaffold/                # scaffold の生成物（commit する。Red テストは scaffold/tests/）
-├── spec-review/             # 仕様レビューの記録
 ├── build/                   # spec-loop の生成物（commit しない。下の「build/ を分けない」）
-├── mkdocs.yml・hooks/       # ドキュメントのツール（init-mkdocs.py が写す）
+├── mkdocs.yml               # ドキュメントのツール（init-mkdocs.py が写す）
 ├── pyproject.toml           # MkDocs の依存だけ（package = false。下の「pyproject.toml と .gitignore」）
 ├── .gitignore               # build/・site/・.venv/・__pycache__/
 ├── CLAUDE.md                # 置き場所の表と、spec-loop・dev-loop の両方が読む項目
@@ -30,10 +32,38 @@ Issue の指紋を当てる場所も決めずに済む——**仕組みとして
 ```
 
 - **実装は直下に置かず、サブディレクトリ（`backend/`・`frontend/` など）に置く。** 直下には `init-mkdocs.py` が
-  `pyproject.toml`・`.gitignore`・`mkdocs.yml`・`hooks/`・`docs/` を写す（`tree.md` の「ドキュメントのツール」）。
+  `pyproject.toml`・`.gitignore`・`mkdocs.yml`・`docs/` を写す（`tree.md` の「ドキュメントのツール」。フックは spec-loop の置き場所の下）。
   実装を直下に置くと、`pyproject.toml` を共有するかどうかを最初に決めることになる。
-- **名前は例である。** `backend/`・`frontend/` でなくてよいが、**spec-loop が直下で使う名前**（`docs/`・`scaffold/`・
-  `spec-review/`・`build/`・`site/`・`hooks/`）は実装に使わない。
+- **名前は例である。** `backend/`・`frontend/` でなくてよいが、**spec-loop が直下で使う名前**（`docs/`・`build/`・`site/`、
+  直下に置く形（下の「spec-loop の置き場所」）なら `scaffold/`・`spec-review/`・`reviews/`・`mock-review/`・`hooks/` も）は実装に使わない。
+
+## spec-loop の置き場所
+
+**spec-loop の記録と道具のフォルダ（`scaffold/`・`spec-review/`・`reviews/`・`mock-review/`・`hooks/`）は、新しく始める正本では `docs/_spec-loop/` の下に置く**
+——根の直下が実装（`backend/`・`frontend/`）と spec-loop のフォルダで混ざらない。決まりの原本は `versions.md` の「spec-loop の置き場所」で、要点は:
+
+- 直下に旧の置き場所のフォルダが在る正本は、何も書かなければ今までどおり直下で動く（フォルダごとに混ざらない）。
+- 置き場所は正本の `CLAUDE.md` の `spec-loop の置き場所: <値>` の行で決められる（`.` で直下）。値は正本のディレクトリの下で版の外。
+- この文書の `scaffold/`・`spec-review/` のパスとコマンドは、置き場所の下に読み替える（`docs/_spec-loop/scaffold/tests` など）。
+  scaffold が作る Issue の本文のパスとコマンドは、生成した時点の置き場所で書かれる。
+
+### 既存の正本を移す
+
+直下に旧の置き場所のフォルダを持つ正本を `docs/_spec-loop/` へ移すときは、**1 つのコミットで全部を移す**（旧と新の両方に記録が在ると、どのスクリプトも止まる）:
+
+1. **フォルダを移す**: `git mv scaffold spec-review reviews mock-review docs/_spec-loop/`（在るものだけ）と `git mv hooks docs/_spec-loop/hooks`
+   （`hooks/` に spec-loop のフック（`spec_loop_pages.py`・`spec_loop_plugins/`）のほかのファイルが在れば、spec-loop のものだけを移す）。
+2. **`CLAUDE.md` に行を書く**: `spec-loop の置き場所: docs/_spec-loop`（書かなくても、直下に旧のフォルダが無くなれば既定で同じ場所を読む——書いておくと、
+   移し忘れて直下に残ったフォルダで止まる理由が読める）。
+3. **`mkdocs.yml` を直す**（`init-mkdocs.py` は在る `mkdocs.yml` を書き換えない）: `hooks:` の行を `- docs/_spec-loop/hooks/spec_loop_pages.py` にし、
+   `exclude_docs` に `/_spec-loop/` の行を足す（足さないと記録とフックの `.py` がサイトに載る）。
+4. **実装の CI と手順を直す**: `scaffold/tests` を `docs/_spec-loop/scaffold/tests` に（Red テストを走らせるコマンド・`paths` の絞り込み・
+   直下の `CLAUDE.md` の「Red テストの走らせ方」）。`green-list.py` と `scaffold.py --check`・`--red-check` は置き場所を自分で読む。
+   `scaffold-green.txt` は根の直下のまま（`tree.md` の「Red テストを CI で走らせ続ける」）。
+5. **確かめる**: `python3 <spec-loop の base>/scripts/merge-versions.py --spec-loop-dir .` が `docs/_spec-loop` を出し、`scaffold.py --repo . --check` と
+   `green-list.py check --repo .` が移す前と同じ結果になる。**登録済みの Issue の本文のパス（`scaffold/tests/…`）は書き換えない**——読むときに置き場所の下に読み替える
+   （dev-loop は `spec-gap.md` の比べ方で読み替える）。
+
 
 ## build/ を分けない
 
@@ -102,7 +132,7 @@ Red テスト（`scaffold/tests/test_<機能>.py`）は**リポジトリの根�
 2. **`PYTHONPATH` で読み込む**:
 
    ```bash
-   PYTHONPATH=backend python3 -m unittest discover -s scaffold/tests
+   PYTHONPATH=backend python3 -m unittest discover -s docs/_spec-loop/scaffold/tests   # 直下に置く形なら -s scaffold/tests
    PYTHONPATH=backend python3 <spec-loop の base ディレクトリ>/scripts/scaffold.py --repo . --red-check
    ```
 
@@ -170,7 +200,7 @@ Red テスト（`scaffold/tests/test_<機能>.py`）は**リポジトリの根�
 ## spec-loop（scaffold）
 
 - 実装のモジュール名（`impl_module`）: `app.spec_impl`（`backend/` から見た名前。モジュールは `backend/app/spec_impl.py` に置く——根に作らない）
-- Red テストの走らせ方: 根で `PYTHONPATH=backend python3 -m unittest discover -s scaffold/tests`
+- Red テストの走らせ方: 根で `PYTHONPATH=backend python3 -m unittest discover -s docs/_spec-loop/scaffold/tests`（spec-loop の置き場所の下。直下に置く形なら `-s scaffold/tests`）
   （Issue の本文の `unittest` のコマンド——回し方・回帰・性能テスト——にも、どれも `PYTHONPATH=backend` を付けて走らせる。
   先に `PYTHONPATH=backend python3 -c "import app.spec_impl"` で置き場所を確かめ、実装を置いたあとは失敗が全部「未実装」でないかを見る）
 - 正本と開発のリポジトリ: 同じリポジトリ
@@ -210,13 +240,13 @@ spec-loop・dev-loop のどちらも頼る項目（Red テストの走らせ方�
 
 ## CI のパスの分け方
 
-仕様の変更と実装の変更で、走らせる検査を分けてよい。**`scaffold/` の変更は両方に入れる**——Red テストは実装に当てる契約なので、
+仕様の変更と実装の変更で、走らせる検査を分けてよい。**`scaffold/`（spec-loop の置き場所の下。`docs/_spec-loop/scaffold/` の変更は `docs/**` に入る）の変更は両方に入れる**——Red テストは実装に当てる契約なので、
 仕様が変わって `scaffold/` が作り直されたら実装のテストも回す。GitHub Actions の例:
 
 ```yaml
 on:
   pull_request:
-    paths: ["docs/**", "scaffold/**", "spec-review/**", "mkdocs.yml", "hooks/**"]
+    paths: ["docs/**", "mkdocs.yml"]   # 直下に置く形なら "scaffold/**"・"spec-review/**"・"hooks/**" も
 # 仕様の検査（例）:
 #   python3 <spec-loop の base ディレクトリ>/scripts/check-qa-csv.py docs/v<n>/shared/qa.csv
 #   python3 <spec-loop の base ディレクトリ>/scripts/scaffold.py --repo . --check

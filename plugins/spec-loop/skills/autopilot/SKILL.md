@@ -5,8 +5,8 @@ description: "spec-loop を利用者の不在のあいだに回す入口。1 回
 
 # autopilot スキル
 
-<!-- skill-version: 0.175.0 -->
-> **このスキルの版: 0.175.0**（プラグイン `spec-loop`）。
+<!-- skill-version: 0.176.0 -->
+> **このスキルの版: 0.176.0**（プラグイン `spec-loop`）。
 > 手元で読まれている版がリポジトリの最新より古いなら、
 > `/plugin marketplace update` → `/plugin update spec-loop@claude-code-setup` の順に実行し、
 > Claude Code を再起動する（[#63](https://github.com/hdknr/claude-code-setup/issues/63)）。
@@ -29,6 +29,7 @@ spec-loop の要求側のループを、**利用者が居ないあいだに 1 �
 **下のコードブロックの `<このスキルの base ディレクトリ>/../../scripts/…` は、どのファイルかを示す書き方である**——打つときは `ops` の出力の行と同じ文字列（`../..` を畳み、symlink も解いた絶対パス）に置き換える。spec-review・feasibility の本文のスクリプトの呼び出しも同じ形に置き換えて打つ。
 
 **本文とコマンドの行の `docs` は正本のディレクトリである**——正本の `CLAUDE.md` に `正本のディレクトリ: <名前>` の行があれば、その名前に読み替える（#1620。決まりは `../../references/versions.md` の「正本のディレクトリ」）。
+**本文とコマンドの行の `spec-review/`・`reviews/`・`mock-review/`・`scaffold/`・`hooks/` は spec-loop の置き場所の下にある**——新しく始める正本の既定は `docs/_spec-loop/` の下で、置き場所は `python3 <このスキルの base ディレクトリ>/../../scripts/merge-versions.py --spec-loop-dir <正本の根>` が出す（直下なら `.`。#1945。決まりは `../../references/versions.md` の「spec-loop の置き場所」）。
 
 ## 守ること
 

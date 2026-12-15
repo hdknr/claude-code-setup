@@ -55,6 +55,7 @@ dev-loop は spec-loop を相対パスで指せないので `check-spec-writebac
 - `plugins/spec-loop/scripts/mock-review.py`
 - `plugins/spec-loop/scripts/init-mkdocs.py` — フックの置き場所・`mkdocs.yml` の `hooks:` と `exclude_docs`
 - `plugins/spec-loop/scripts/render-diagrams.py` — 置き場所の下をたどらない
+- `plugins/spec-loop/scripts/check-spec-exit.py` — `--docs` の図の鮮度（`render-diagrams.py` を読み込む）に置き場所の除外を渡す
 - `plugins/spec-loop/templates/mkdocs/` — 雛形の `mkdocs.yml` の注釈（必要なら）
 - `plugins/spec-loop/references/` — 置き場所の節（`versions.md`）・`tree.md`・`monorepo.md`・`spec-exit.md`
 - `plugins/spec-loop/skills/*/SKILL.md` — 置き場所の 1 文・版の 2 行
@@ -140,12 +141,12 @@ screen-spec の `build-mock.py`（未コミットの変更の注記）、dev-loo
 | 項目 | 書くもの |
 | --- | --- |
 | 旧 | 周の base `f48967834cb30ec66a090ca7b50ce6ab68ce0534`（`git archive` でリポジトリの外に取り出す） |
-| 新 | （回したら書く） |
-| 入力の出どころ | （回したら書く。直下の形——旧の置き場所のフォルダが在る正本——だけを入力にする。行の無い・旧のフォルダの無い正本は Issue が振る舞いを変える範囲なので入れない） |
-| 比べる出力 | （回したら書く） |
-| 正規化した項目 | （回したら書く） |
+| 新 | この周の作業ツリー（`issue/1945-spec-loop-dir`。版を上げた後の未コミットの形） |
+| 入力の出どころ | `scripts/test-scaffold-screens.py` の `base()`（画面の表つきの v1 の正本）に、直下の `spec-review/v1.csv`（抜けた）を置いた正本を 2 形——(a) 直下に `hooks/spec_loop_pages.py` だけ在る（旧の印）・(b) 行 `spec-loop の置き場所: .`——で作る。直下の形だけを入力にする（行の無い・旧のフォルダの無い正本は Issue が振る舞いを変える範囲なので入れない） |
+| 比べる出力 | 形ごとに 16 件（計 32 件）——`scaffold.py` の書く生成・`--check`・`--red-check` の終了コードと出力、`scaffold/` の全ファイルの中身、`build/scaffold/issues/` の全ファイル、`green-list.py record`・`check`、`review-meeting.py notes`、`mock-review.py start`（と記録が直下に在るか）・`status`、`judge-runs.py blind`、`init-mkdocs.py` の出力と書いた全ファイル、`render-diagrams.py --check`、`check-spec-writeback.py HEAD~1`、直下以外に `scaffold/` を作らないか |
+| 正規化した項目 | 一時ディレクトリのパス（`<根>`・`<plugins>`）・コミットの SHA（7〜40 桁の 16 進）・生成した時点の HEAD の日時（ISO 8601）・モックの sha256（64 桁）・生成器の版の文字列（`screen-spec <版>`・`spec-loop <版>`——版を上げたので必ず違う） |
 | 回した場所 | リポジトリの外（scratchpad） |
-| 結果 | （回したら書く） |
+| 結果 | 比べた出力 32 件・違い 0 件。陽性対照: 新側の `scaffold.py` の `OUT_NAME` を `scaffold2` に変えると違い 8 件（2 形のそれぞれで、書く生成・`--check`・`scaffold/` の中身・Issue の本文）。スクリプトと結果は scratchpad の `diff1945/`（`difftest.py`・`result.txt`・`result-mut.txt`） |
 
 ### 承認済みの変更の一覧
 
@@ -160,11 +161,19 @@ screen-spec の `build-mock.py`（未コミットの変更の注記）、dev-loo
 - 割り目（手順 4・手順 6）: 割らない（cruise の周）
 - Verifier 1 パス目: 未
 - /code-review 1 パス目: 未
-- 交絡を潰した手順: （差分テストを回したら書く）
+- 交絡を潰した手順: 旧と新を同じ一時ディレクトリ・同じ `HOME`・`GIT_CONFIG_GLOBAL`・同じ試料の作り方で回し、違うのはプラグインの写しの出どころだけ。版の文字列の違いは版を上げたことによるので正規化した（正規化の前は `refs/mock/index.html` の生成器の版の 2 行だけが違った）
 
 ## 既知の限界・決着済みの論点
 
-（関門の指摘の採否を書く）
+| 論点 | 決着 | 理由 |
+| --- | --- | --- |
+| 穴の記録 H1: 行が `.` で、既定の新しい置き場所（`docs/_spec-loop/`）にも記録があるとき | 採った: (a) 止める（`SpecLoopDirError`） | 不在の線 `仕様の穴 = 推奨で決めて起票` で推奨により決めた（上の「推奨で決めた仕様の穴」）。確認の Issue を立てる。受入基準は足さない（不変条件 6 はこの値を書いた行のまま） |
+| 実装の続き（2026-12-15 の子）: 前の子の実装で `check-all.py` が 9 本落ちていた | 直した: 試料のフックの場所を置き場所から引く（`test-screen-spec-pages.py` の `hooks_dir`。`test-build-mock-*` はそれを読む）・`test-scaffold.py` の置き場所の照合を `OUT_NAME` に・`references/tree.md` の「レビュー会の記録」の表の置き場所のセルからバッククォートの `versions.md` を外す（本体の定数との突き合わせ）・計画に件数の行 | 新しい既定（旧の置き場所の無い正本は `docs/_spec-loop/` の下）に試料が追いついていなかった。どれもテストと文書の追従で、本体の振る舞いは変えていない |
+
+関門の指摘の採否（1 件 1 行）:
+
+| 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
+| --- | --- | --- | --- |
 
 ## 関門の記録
 
@@ -172,4 +181,4 @@ screen-spec の `build-mock.py`（未コミットの変更の注記）、dev-loo
 
 ## 手順 8 の記録
 
-（PR の前に書く）
+- この周の起票: 1 件（仕様の穴 H1 の確認の Issue——不在の線 `仕様の穴 = 推奨で決めて起票` で立てる）

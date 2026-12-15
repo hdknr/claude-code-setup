@@ -14,7 +14,7 @@ usage:
 起票元の詳細）はそこに書いた決まりの写しで、写しがずれていないかは、このプラグインを置いているリポジトリ（hdknr/claude-code-setup）のテスト
 test-mock-review.py が突き合わせる。
 
-記録は正本の根の直下の `mock-review/v<n>.csv`（`n` は作業中の版——正本のディレクトリの版で番号が最大のもの。ただし前の版の記録に確かめ中のものがあれば、
+記録は spec-loop の置き場所（`references/versions.md` の「spec-loop の置き場所」。#1945。直下の形なら正本の根の直下）の `mock-review/v<n>.csv`（`n` は作業中の版——正本のディレクトリの版で番号が最大のもの。ただし前の版の記録に確かめ中のものがあれば、
 終えるまでそちらを使う）。口:
 
 - **`start`**——確かめを始める。`開始` の行（日付と、いまの `HEAD` のコミット）を足す。記録が無い（空のファイルも）なら見出しから作る。
@@ -34,10 +34,10 @@ test-mock-review.py が突き合わせる。
 - `開始`・`終了` の行は `対象`・`指摘`・`振り分け` を空にし、`記録` はこの正本の git に在るコミットの 40 桁の SHA。反すれば 1
 - 順の決まり——`指摘` と `終了` は確かめ中にだけ、`開始` は確かめ中でないときだけ置ける。反すれば 1
 - `start`・`add`・`finish` は、足した後の記録全体を検査に当て、通らなければ書かない（1）。確かめ中に `start`、確かめ中でないときの `add`・`finish` は 1 で書かない
-- `start`・`finish` は正本のディレクトリに commit していない変更（追跡していないファイルを含む）があれば 1 で書かない
+- `start`・`finish` は正本のディレクトリに commit していない変更（追跡していないファイルを含む）があれば 1 で書かない（spec-loop の置き場所が正本のディレクトリの下なら、その下の変更は数えない——#1945）
 - 前の版の記録に確かめ中のものがあれば、作業中の版が進んでもそれを読み書きする。確かめ中の記録が 2 つ以上なら 1。前の版の記録は見出しと確かめ中か（開始・終了の並び）だけを見て、使う記録だけを全部検査する（前の版の記録の見出しが違えば 1）。空白と改行だけの記録のファイルは無いのと同じで、見出しから書く
 - `status` は確かめ中なら 3、そうでなければ 0（記録が無いときも 0）。確かめ中の出力は、仕様レビューと scaffold を勧めない行を含む
-- `changes` と `finish` が出すのは、最後の `開始` のコミットからの正本のディレクトリの下の変更だけ（開始より前の変更・正本のディレクトリの外は出さない）。確かめ中は commit していない変更と追跡していないファイルも出す
+- `changes` と `finish` が出すのは、最後の `開始` のコミットからの正本のディレクトリの下の変更だけ（開始より前の変更・正本のディレクトリの外は出さない。spec-loop の置き場所が正本のディレクトリの下なら、その下も出さない——#1945）。確かめ中は commit していない変更と追跡していないファイルも出す
 - `mock` は、画面の表が無ければ screen-spec を探さずに 3、見つからなければ 4、見つかれば `build-mock.py <docs> --spec-loop <このプラグインの根>`（確かめ中なら `--since <開始のコミット>`）の終了コードをそのまま返す
 - 書くのは記録のファイルだけで、`start`・`add`・`finish` のときだけ（`status`・`check`・`changes`・`mock` は正本を書かない。`__pycache__` も書かない）。既にある記録の BOM と改行（CRLF か LF）を保って行を足す
 
@@ -142,8 +142,10 @@ class Canon:
         self.root = root
         try:
             self.name = mv.canon_dir(root)
+            self.place = mv.spec_loop_dir(root)  # spec-loop の置き場所（#1945）
         except mv.CanonDirError as e:
             raise Stop(str(e)) from None
+        self.record_dir = mv.spec_loop_join(self.place, RECORD_DIR)
         self.docs = root / self.name
         if not self.docs.is_dir():
             raise Stop(f"{self.docs}: 正本の {self.name}/ が無い")
@@ -156,16 +158,23 @@ class Canon:
         self.version = max(n for n, _ in versions)
         self.canon = canon
         self.record_version = self.version
-        self.record = root / RECORD_DIR / RECORD_NAME.format(n=self.version)
+        self.record = root / self.record_dir / RECORD_NAME.format(n=self.version)
         rows = list(csv.DictReader(io.StringIO(canon.get(QA_PATH, b"").decode("utf-8-sig"), newline="")))
         self.shared = {(r.get("No") or "").strip() for r in rows}
 
     def rel(self) -> str:
-        return f"{RECORD_DIR}/{RECORD_NAME.format(n=self.record_version)}"
+        return f"{self.record_dir}/{RECORD_NAME.format(n=self.record_version)}"
 
     def use(self, version: int) -> None:
         self.record_version = version
-        self.record = self.root / RECORD_DIR / RECORD_NAME.format(n=version)
+        self.record = self.root / self.record_dir / RECORD_NAME.format(n=version)
+
+    def pathspec(self) -> list[str]:
+        """正本のディレクトリの下の変更を見るパス。spec-loop の置き場所が正本のディレクトリの下なら、その下（記録と道具）を外す（#1945）。"""
+        spec = [self.name + "/"]
+        if mv.spec_loop_in_canon(self.place, self.name) is not None:
+            spec.append(f":(exclude){self.place}")
+        return spec
 
 
 def read_record(canon: Canon) -> tuple[bytes | None, list[str] | None, list[dict[str, str]]]:
@@ -293,7 +302,7 @@ def load(canon: Canon) -> tuple[bytes | None, list[dict[str, str]], dict | None]
         if is_open:
             opened.append(version)
     if len(opened) > 1:
-        raise Violation([f"確かめ中の記録が 2 つ以上ある: " + "・".join(f"{RECORD_DIR}/{RECORD_NAME.format(n=v)}" for v in opened)])
+        raise Violation([f"確かめ中の記録が 2 つ以上ある: " + "・".join(f"{canon.record_dir}/{RECORD_NAME.format(n=v)}" for v in opened)])
     canon.use(opened[0] if opened else canon.version)
     data, header, rows = read_record(canon)
     problems, state = validate(canon, header, rows)
@@ -414,11 +423,11 @@ def merged_spec(canon: Canon, sha: str | None) -> dict[str, str]:
 def changes(canon: Canon, state: dict) -> list[str]:
     start = state["start"]["記録"].strip()
     end = None if state["open"] else state["end"]["記録"].strip()
-    path = canon.name + "/"
-    status = git_text(canon.root, "diff", "--relative", "--name-status", "--no-renames", start, *([end] if end else []), "--", path)
+    path = canon.pathspec()
+    status = git_text(canon.root, "diff", "--relative", "--name-status", "--no-renames", start, *([end] if end else []), "--", *path)
     lines = [line for line in status.splitlines() if line.strip()]
     if end is None:
-        others = git_text(canon.root, "ls-files", "--others", "--exclude-standard", "--", path)
+        others = git_text(canon.root, "ls-files", "--others", "--exclude-standard", "--", *path)
         lines += [f"A\t{p}（追跡していない）" for p in others.splitlines() if p.strip()]
     # 重ね合わせた全体どうしで比べる（確かめ中に作業中の版が進んでも、後の版が同じパスで置き換えても・消しても数える）
     before = spec_cases(merged_spec(canon, start))
@@ -444,7 +453,7 @@ def changes(canon: Canon, state: dict) -> list[str]:
 # ---------------------------------------------------------------- 口
 
 def uncommitted(canon: Canon) -> list[str]:
-    status = git_text(canon.root, "status", "--porcelain", "--untracked-files=all", "--", canon.name + "/")
+    status = git_text(canon.root, "status", "--porcelain", "--untracked-files=all", "--", *canon.pathspec())
     return [f"  {line}" for line in status.splitlines() if line.strip()]
 
 

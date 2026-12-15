@@ -484,7 +484,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("--issues が無ければ空とみなす", "    data = read_json(path, \"Issue の一覧", "    data = [] if not path.is_file() else read_json(path, \"Issue の一覧", "判定しない: --issues が無い"),
     ("無いパスの組を通す", "            elif not target.exists():\n", "            elif False:\n", "判定しない: 無いパスの組"),
     ("spec-loop に __pycache__ を書く", "    sys.dont_write_bytecode = True  # spec-loop のディレクトリに __pycache__ を書かない\n", "", "完了: 開いた穴が無い（陽性対照）"),
-    ("正本に書く（読むだけの陽性対照）", "        rendered = merged(scaffold, canon)\n", "        rendered = merged(scaffold, canon)\n        (canon / 'written.out').write_text('x')\n", "完了: 開いた穴が無い（陽性対照）"),
+    ("正本に書く（読むだけの陽性対照）", "        rendered = merged(scaffold, canon, repo)\n", "        rendered = merged(scaffold, canon, repo)\n        (canon / 'written.out').write_text('x')\n", "完了: 開いた穴が無い（陽性対照）"),
     ("scan が振る舞いの候補を全部穴に出す", "    holes, _ = holes_of(facts, [], {}, None, None, None)\n",
      "    holes, _ = holes_of(facts, [], {n: {\"class\": BEHAVIOR} for n in facts.unreferenced}, None, None, None)\n", "scan: 振り分ける決定と穴の候補を出す"),
     ("--canon を見ない", "    canon = (args.canon or args.repo).resolve()\n", "    canon = args.repo.resolve()\n", "正本を別に渡す（--canon）"),

@@ -2,6 +2,10 @@
 """spec-loop の正本があるリポジトリで、仕様にある振る舞いを変える周が、申告と正本への戻しを残しているかを見る（#1001）。
 
     python3 <このスキルの base ディレクトリ>/scripts/check-spec-writeback.py <base> [--plan <計画ファイル>]
+    python3 <このスキルの base ディレクトリ>/scripts/check-spec-writeback.py --spec-loop-dir [<リポジトリの根>]
+
+2 つ目の形は **spec-loop の置き場所**（`scaffold/`・`spec-review/` などを置くディレクトリ。直下なら `.`。#1945）を出すだけ——`references/spec-gap.md` の比べ方のコマンドが読む。
+読み方は spec-loop の `scripts/merge-versions.py` の `spec_loop_dir` の写しの `spec_loop_dir`（決まりの原本は spec-loop の `references/versions.md` の「spec-loop の置き場所」）。決められなければ 2。
 
 **周が PR を作る前に、worktree を cwd にして素の 1 行で呼ぶ**（`SKILL.md` 手順 6。終了コードで分岐する）。
 `<base>` は周の base（計画ファイルの「周の在り処」の SHA）。**main を取り込んだ後は、`SKILL.md` 手順 4 の式を当て直した SHA を渡す**
@@ -205,6 +209,98 @@ def canon_dir(repo: Path) -> str:
     return name
 
 
+# spec-loop の置き場所（#1945）——spec-loop の `scripts/merge-versions.py` の `spec_loop_dir` の写し（同じ理由で写す。`scripts/test-spec-loop-dir.py` が
+# 同じ試料で原本と突き合わせる）。`spec-gap.md` の比べ方のコマンドが `--spec-loop-dir` で読み、`scaffold/` などの置き場所を決める
+SPEC_LOOP_DIR_KEY = "spec-loop の置き場所:"
+SPEC_LOOP_DIR_ROOT = "."
+SPEC_LOOP_DIR_DEFAULT = "_spec-loop"
+SPEC_LOOP_ENTRIES = ("spec-review", "reviews", "mock-review", "scaffold", "hooks/spec_loop_pages.py")
+SPEC_LOOP_PART = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*")
+SPEC_LOOP_VERSION_LIKE = re.compile(r"v[0-9]")
+
+
+class SpecLoopDirError(CanonDirError):
+    """spec-loop の置き場所を決められない。黙って直下を読まない。"""
+
+
+def line_values(repo: Path, key: str, what: str, error=None) -> list[str]:
+    """`CLAUDE.md` のコードフェンスの外の行頭の `key`（コロンは全角も）の値の一覧（原本の `line_values` の写し）。"""
+    error = error or CanonDirError
+    path = Path(repo) / CANON_DIR_FILE
+    try:
+        data = path.read_bytes()
+    except (FileNotFoundError, IsADirectoryError):
+        return []
+    except OSError as e:
+        raise error(f"{path}: 読めない（{e.strerror}）——{what}（`{key}` の行）を決められない") from None
+    try:
+        text, undecodable = data.decode("utf-8-sig"), False
+    except UnicodeDecodeError:
+        text, undecodable = data.decode("utf-8-sig", errors="replace"), True
+    values = []
+    fence = None
+    for line in text.splitlines():
+        m = CANON_DIR_FENCE.fullmatch(line)
+        if fence is None:
+            if m and not (m.group(1)[0] == "`" and "`" in m.group(2)):
+                fence = (m.group(1)[0], len(m.group(1)))
+                continue
+        else:
+            if m and m.group(1)[0] == fence[0] and len(m.group(1)) >= fence[1] and not m.group(2).strip():
+                fence = None
+            continue
+        for k in (key, key[:-1] + "："):
+            if line.startswith(k):
+                values.append(line[len(k):].strip())
+                break
+    if undecodable and (values or any(key[:-1].encode(enc) in data for enc in CANON_DIR_OTHER_ENCODINGS)):
+        raise error(f"{path}: UTF-8 として読めない（`{key}` の行がありうる）——{what}を決められない。UTF-8 で書き直す")
+    return values
+
+
+def spec_loop_entries(base: Path) -> list[str]:
+    return [name for name in SPEC_LOOP_ENTRIES if (base / name).exists() or (base / name).is_symlink()]
+
+
+def spec_loop_dir(repo: Path) -> str:
+    """リポジトリの根 `repo` からの、spec-loop の置き場所の相対パス（直下なら `.`）。決められなければ `SpecLoopDirError`（か `CanonDirError`）。"""
+    repo = Path(repo)
+    canon = canon_dir(repo)
+    default = f"{canon}/{SPEC_LOOP_DIR_DEFAULT}"
+    path = repo / CANON_DIR_FILE
+    where = "（spec-loop の references/versions.md の「spec-loop の置き場所」）"
+    values = line_values(repo, SPEC_LOOP_DIR_KEY, "spec-loop の置き場所", SpecLoopDirError)
+    legacy = spec_loop_entries(repo)
+    if len(values) >= 2:
+        raise SpecLoopDirError(f"{path}: `{SPEC_LOOP_DIR_KEY}` の行が {len(values)} 本ある——1 本だけ書く{where}")
+    if not values:
+        place = SPEC_LOOP_DIR_ROOT if legacy else default
+    elif values[0] == SPEC_LOOP_DIR_ROOT:
+        place = SPEC_LOOP_DIR_ROOT
+    else:
+        value = values[0]
+        parts = value[:-1].split("/") if value.endswith("/") and len(value) > 1 else value.split("/")
+        if "\\" in value or value.startswith("/") or not all(SPEC_LOOP_PART.fullmatch(part) for part in parts):
+            raise SpecLoopDirError(f"{path}: `{SPEC_LOOP_DIR_KEY} {value}` は置き場所にならない{where}")
+        if parts[0] != canon:
+            raise SpecLoopDirError(f"{path}: `{SPEC_LOOP_DIR_KEY} {value}` は正本のディレクトリ（`{canon}/`）の下でない{where}")
+        if len(parts) < 2:
+            raise SpecLoopDirError(f"{path}: `{SPEC_LOOP_DIR_KEY} {value}` は正本のディレクトリそのもの{where}")
+        if SPEC_LOOP_VERSION_LIKE.match(parts[1].lower()):
+            raise SpecLoopDirError(f"{path}: `{SPEC_LOOP_DIR_KEY} {value}` は版のディレクトリの中{where}")
+        current = repo
+        for part in parts:
+            current = current / part
+            if current.is_symlink():
+                raise SpecLoopDirError(f"{path}: `{SPEC_LOOP_DIR_KEY} {value}` はシンボリックリンク（{current}）を経る{where}")
+        place = "/".join(parts)
+    other = default if place == SPEC_LOOP_DIR_ROOT else place
+    newer = [] if other == SPEC_LOOP_DIR_ROOT else spec_loop_entries(repo / other)
+    if legacy and newer:
+        raise SpecLoopDirError(f"{repo}: spec-loop の記録が直下（{'・'.join(legacy)}）と `{other}/`（{'・'.join(newer)}）の両方に在る——どちらを読むか決められない{where}")
+    return place
+
+
 def working_version(root: Path) -> int | None:
     """同じリポジトリの正本の作業中の版（番号が最大のもの）。正本でなければ None。正本のディレクトリの名前を決められなければ `CanonDirError`。"""
     docs = root / canon_dir(root)
@@ -374,6 +470,26 @@ def find_plan(root: Path, explicit: str | None) -> Path | None:
 
 
 def main(argv=None) -> int:
+    args = list(sys.argv[1:] if argv is None else argv)
+    if args[:1] == ["--spec-loop-dir"]:
+        # spec-loop の置き場所を出すだけ（#1945。`spec-gap.md` の比べ方のコマンドが読む）。根を省くと git の作業ツリーの根
+        if len(args) > 2:
+            print("usage: check-spec-writeback.py --spec-loop-dir [<リポジトリの根>]", file=sys.stderr)
+            return 2
+        if len(args) == 2:
+            where = Path(args[1])
+        else:
+            rc, top = git("rev-parse", "--show-toplevel")
+            if rc != 0:
+                print("git の作業ツリーの根を決められない——判定していない", file=sys.stderr)
+                return 2
+            where = Path(top.strip())
+        try:
+            print(spec_loop_dir(where))
+        except CanonDirError as e:
+            print(f"{e}——判定していない", file=sys.stderr)
+            return 2
+        return 0
     ap = argparse.ArgumentParser(description="仕様にある振る舞いを変える周が、申告と正本への戻しを残しているか（#1001）")
     ap.add_argument("base", help="周の base（SHA か参照）")
     ap.add_argument("--plan", help="計画ファイル（既定: ブランチ名 issue/<n>-… から引く）")

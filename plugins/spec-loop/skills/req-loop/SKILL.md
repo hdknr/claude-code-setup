@@ -5,8 +5,8 @@ description: "要求確定のループを 1 周（= レビュー会 1 回分）�
 
 # req-loop スキル
 
-<!-- skill-version: 0.175.0 -->
-> **このスキルの版: 0.175.0**（プラグイン `spec-loop`）。
+<!-- skill-version: 0.176.0 -->
+> **このスキルの版: 0.176.0**（プラグイン `spec-loop`）。
 > 手元で読まれている版がリポジトリの最新より古いなら、
 > `/plugin marketplace update` → `/plugin update spec-loop@claude-code-setup` の順に実行し、
 > Claude Code を再起動する（[#63](https://github.com/hdknr/claude-code-setup/issues/63)）。
@@ -40,6 +40,7 @@ description: "要求確定のループを 1 周（= レビュー会 1 回分）�
 会の記録（`reviews/<日付>/`）が無く、画面の表も無ければ読まなくてよい。見た目の指摘の線は `../../references/spec-scope.md` の「見た目」。
 
 **本文とコマンドの行の `docs` は正本のディレクトリである**——正本の `CLAUDE.md` に `正本のディレクトリ: <名前>` の行があれば、その名前に読み替える（#1620。決まりは `../../references/versions.md` の「正本のディレクトリ」）。
+**本文とコマンドの行の `spec-review/`・`reviews/`・`mock-review/`・`scaffold/`・`hooks/` は spec-loop の置き場所の下にある**——新しく始める正本の既定は `docs/_spec-loop/` の下で、置き場所は `python3 <このスキルの base ディレクトリ>/../../scripts/merge-versions.py --spec-loop-dir <正本の根>` が出す（直下なら `.`。#1945。決まりは `../../references/versions.md` の「spec-loop の置き場所」）。
 
 **起票する前に `../../references/qa-csv.md` を読む。** 書式の誤りは下の検査が落とすが、
 「何を書く列か」は読まなければ分からない。

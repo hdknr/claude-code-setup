@@ -319,7 +319,9 @@ PREVIOUS_DIR = "build/merged-v{}"
 QA_PATH = "shared/qa.csv"
 SPEC_DIR = "spec"
 IR_PATH = "spec/spec_ir.json"
-OUT_DIR = "scaffold"
+OUT_NAME = "scaffold"
+# 正本の根からの相対パス（spec-loop の置き場所の下。#1945——`set_root` が直す。直下の形なら `scaffold` のまま）
+OUT_DIR = OUT_NAME
 ISSUES_DIR = "build/scaffold/issues"
 
 # `references/spec-ir.md` の写し
@@ -447,14 +449,17 @@ DESIGN_PATH_IN_DOCS = DOCS + "/" + DESIGN_PATH
 
 
 def set_root(repo: Path) -> None:
-    """正本のディレクトリの名前を読み、`DOCS`・`DESIGN_PATH_IN_DOCS` を直す（`merge-versions.py` の `canon_dir`——写さない）。決められなければ Unjudged
-    （黙って `docs` を読まない）。"""
-    global DOCS, DESIGN_PATH_IN_DOCS
+    """正本のディレクトリの名前と spec-loop の置き場所を読み、`DOCS`・`DESIGN_PATH_IN_DOCS`・`OUT_DIR`・`REVIEW_DIR` を直す
+    （`merge-versions.py` の `canon_dir`・`spec_loop_dir`——写さない。#1620・#1945）。決められなければ Unjudged（黙って `docs`・直下を読まない）。"""
+    global DOCS, DESIGN_PATH_IN_DOCS, OUT_DIR, REVIEW_DIR
     try:
         DOCS = versions.canon_dir(repo)
+        place = versions.spec_loop_dir(repo)
     except versions.CanonDirError as exc:
         raise Unjudged(f"{exc}。判定していない") from None
     DESIGN_PATH_IN_DOCS = DOCS + "/" + DESIGN_PATH
+    OUT_DIR = versions.spec_loop_join(place, OUT_NAME)
+    REVIEW_DIR = versions.spec_loop_join(place, REVIEW_NAME)
 DESIGN_COLUMNS = ("対象", "参照", "メモ")
 DESIGN_WHOLE = "全体"
 DESIGN_MARK = "**デザインの正本**"
@@ -553,7 +558,9 @@ infra = _load("check_infra_csv", "check-infra-csv.py")
 profiles = _load("profile_gate", "profile-gate.py")
 # 仕様レビューの記録の表の読み方は `check-review-record.py` のもの（写さない——#1044）
 review = _load("check_review_record", "check-review-record.py")
-REVIEW_DIR = "spec-review"
+REVIEW_NAME = "spec-review"
+# 正本の根からの相対パス（spec-loop の置き場所の下。#1945——`set_root` が直す）
+REVIEW_DIR = REVIEW_NAME
 # 決定表の入力の分け方・組み合わせ・抜けと矛盾は `decision-table.py` のもの（写さない——Formal Checker の総当たりと同じ決まり。#1898）
 dtable = _load("decision_table", "decision-table.py")
 

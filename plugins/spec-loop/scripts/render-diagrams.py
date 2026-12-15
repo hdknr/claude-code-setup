@@ -132,10 +132,30 @@ def not_svg(data: bytes) -> str | None:
     return None
 
 
-def find_sources(docs: Path) -> list[Path]:
-    """`docs/` の下の `.drawio`・`.bpmn` をパスの順に。symlink のディレクトリは辿らない。"""
+def walk(docs: Path, skip: Path | None):
+    """`os.walk(docs)`。`skip`（spec-loop の置き場所が正本のディレクトリの下にあるときのそのディレクトリ。#1945）の下には入らない。"""
+    for dirpath, dirnames, filenames in os.walk(docs):
+        if skip is not None:
+            dirnames[:] = [name for name in dirnames if Path(dirpath) / name != skip]
+        yield dirpath, dirnames, filenames
+
+
+def spec_loop_skip(docs: Path) -> Path | None:
+    """正本のディレクトリ `docs` の下に spec-loop の置き場所（記録と道具。図のソースではない）があればそのパス（#1945。`merge-versions.py` の
+    `spec_loop_dir` を読む——写さない）。決められなければ ValueError（理由つき）。"""
+    versions = _versions()
+    try:
+        place = versions.spec_loop_dir(docs.parent)
+    except versions.CanonDirError as e:
+        raise ValueError(str(e)) from None
+    inside = versions.spec_loop_in_canon(place, docs.name)
+    return None if inside is None else docs / inside
+
+
+def find_sources(docs: Path, skip: Path | None = None) -> list[Path]:
+    """`docs/` の下の `.drawio`・`.bpmn` をパスの順に。symlink のディレクトリは辿らない。`skip` の下は見ない（#1945）。"""
     found: list[Path] = []
-    for dirpath, _dirnames, filenames in os.walk(docs):
+    for dirpath, _dirnames, filenames in walk(docs, skip):
         for name in filenames:
             if name.lower().endswith(SUFFIXES):
                 found.append(Path(dirpath) / name)
@@ -146,9 +166,9 @@ def is_bpmn(source: Path) -> bool:
     return source.suffix.lower() == ".bpmn"
 
 
-def find_svgs(docs: Path) -> list[Path]:
+def find_svgs(docs: Path, skip: Path | None = None) -> list[Path]:
     found: list[Path] = []
-    for dirpath, _dirnames, filenames in os.walk(docs):
+    for dirpath, _dirnames, filenames in walk(docs, skip):
         for name in filenames:
             if name.lower().endswith(".svg"):
                 found.append(Path(dirpath) / name)
@@ -303,7 +323,7 @@ def export_one(source: Path, command: list[str], timeout: float, root: Path) -> 
             print(f"{rel(tmp, root)}: 一時ファイルを消せない（{e.strerror}）", file=sys.stderr)
 
 
-def stale(docs: Path, root: Path, sources: list[Path]) -> list[str]:
+def stale(docs: Path, root: Path, sources: list[Path], skip: Path | None = None) -> list[str]:
     """`--check` の判定（書き出しが無い・印が無い・古い・ソースが無い）を、名指しする行の並びで返す。何も書かず、描画系を起動しない。
     spec-loop の抜ける条件 1（`check-spec-exit.py`。#1794）もこの関数を読む——写さない。"""
     problems: list[str] = []
@@ -328,7 +348,7 @@ def stale(docs: Path, root: Path, sources: list[Path]) -> list[str]:
             problems.append(f"{rel(out, root)}: 古い（ソース {rel(source, root)} を直したあと書き出していない）")
     # 大文字小文字だけ違う名前も、ソースの書き出しとして数える（区別しないファイルシステムでは同じファイル）
     exported = {str(output_of(source)).lower() for source in sources}
-    for svg in find_svgs(docs):
+    for svg in find_svgs(docs, skip):
         if str(svg).lower() in exported:
             continue
         try:
@@ -340,8 +360,8 @@ def stale(docs: Path, root: Path, sources: list[Path]) -> list[str]:
     return problems
 
 
-def check(docs: Path, root: Path, sources: list[Path]) -> int:
-    problems = stale(docs, root, sources)
+def check(docs: Path, root: Path, sources: list[Path], skip: Path | None = None) -> int:
+    problems = stale(docs, root, sources, skip)
     for line in problems:
         print(line, file=sys.stderr)
     if problems:
@@ -368,11 +388,16 @@ def stop_on_signal(signum: int, _frame: object) -> None:
     raise SystemExit(128 + signum)
 
 
-def canon_dir(root: Path) -> str:
-    """正本のディレクトリの名前（同じ場所の `merge-versions.py` の `canon_dir` を読む——写さない）。決められなければ ValueError（理由つき）。"""
+def _versions():
     spec = importlib.util.spec_from_file_location("merge_versions", Path(__file__).resolve().parent / "merge-versions.py")
     versions = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(versions)
+    return versions
+
+
+def canon_dir(root: Path) -> str:
+    """正本のディレクトリの名前（同じ場所の `merge-versions.py` の `canon_dir` を読む——写さない）。決められなければ ValueError（理由つき）。"""
+    versions = _versions()
     try:
         return versions.canon_dir(root)
     except versions.CanonDirError as e:
@@ -395,7 +420,12 @@ def main(argv: list[str]) -> int:
     if not docs.is_dir():
         print(f"{docs}: {name}/ が無い。正本リポジトリの根を渡す", file=sys.stderr)
         return 2
-    sources = find_sources(docs)
+    try:
+        skip = spec_loop_skip(docs)  # spec-loop の置き場所の下は図のソースでない（#1945）
+    except ValueError as e:
+        print(f"{e}。書き出していない", file=sys.stderr)
+        return 2
+    sources = find_sources(docs, skip)
 
     # **同じ書き出しになりうる drawio と BPMN の組は、どちらのモードでも先に止める**——片方の書き出しが、もう片方の書き出しを黙って上書きする。
     # 同じディレクトリ（パスはそのまま比べる）で、拡張子の前の名前を**大文字小文字を区別せずに**比べる——区別しないファイルシステム
@@ -410,7 +440,7 @@ def main(argv: list[str]) -> int:
         return 2
 
     if args.check:
-        return check(docs, root, sources)
+        return check(docs, root, sources, skip)
 
     # **`DRAWIO_TIMEOUT` は今までどおり常に確かめ、`BPMN_TIMEOUT` は `.bpmn` があるときだけ確かめる**——drawio だけのリポジトリは
     # `BPMN_TIMEOUT` に左右されない
