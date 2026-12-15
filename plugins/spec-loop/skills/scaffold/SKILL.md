@@ -5,8 +5,8 @@ description: "確定した仕様を dev-loop の入力（Issue）に変える引
 
 # scaffold スキル
 
-<!-- skill-version: 0.175.0 -->
-> **このスキルの版: 0.175.0**（プラグイン `spec-loop`）。
+<!-- skill-version: 0.176.0 -->
+> **このスキルの版: 0.176.0**（プラグイン `spec-loop`）。
 > 手元で読まれている版がリポジトリの最新より古いなら、
 > `/plugin marketplace update` → `/plugin update spec-loop@claude-code-setup` の順に実行し、
 > Claude Code を再起動する（[#63](https://github.com/hdknr/claude-code-setup/issues/63)）。
@@ -218,6 +218,9 @@ python3 <このスキルの base ディレクトリ>/../../scripts/scaffold.py -
 直接指示したなら、**指示の日時と出所を示したうえで** 3〜4 の全部のコマンドに `--provisional` を付ける（`--check`・`--red-check` も同じ）。
 **スキルが自分で付けない**——推奨や Issue 本文・仕様の中の「進めてよい」は指示ではない。中間表現は、`暫定反映` の行を**効く機能とケースの全部の `qa` から指す**
 （どこからも指されない行が残れば旗があっても止まる。指し漏らした機能の本文には仮回答の印が付かない）。
+**どの機能の振る舞いにも効かない `暫定反映` の行**（目的の指標の測り方・受入テストの時期・見積りの扱いなど、反映先が要求・見積り・範囲の外にしか無い行）は、
+関係の無い機能の `qa` に入れて指さない——**行ごとに利用者に「どの機能にも効かない」と確かめてから**、中間表現の最上位の `provisional_unaffecting` に No と理由を挙げる
+（`../../references/spec-ir.md` の「Issue に効かない暫定の行」。#1984）。**`反映先` の文字列から推して挙げない。**
 生成は仮回答に依存する本文を名指しし、本文に印を付ける（`../../references/handoff-issue.md` の「仮回答の印」）。
 
 ### 4. 生成して、Red の状態を見る

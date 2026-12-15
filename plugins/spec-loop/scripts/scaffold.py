@@ -139,7 +139,10 @@ Red テストは `self.dynamic(…)` で、`setup` → 本体 → `after` の順
 **利用者が仮回答のまま開発へ渡すと決めたときだけ**、`--provisional` を付けて通す——中間表現の `qa`（機能・ケース）が `暫定反映` の行を
 指してよくなり、依存する本文の `## 仕様` に `- 仮回答: ` の行（依存する暫定の No）を、受入基準の表の Q&A の列で暫定の No に `（暫定）` を付ける
 （依存しない本文は変わらない）。**どの機能・ケースの `qa` からも指されない `暫定反映` の行が残れば、旗があっても止める（1）**——
-その仮回答がどの Issue に効くかを本文に書けない。前の版の時点の判定でも、前の版の中間表現が指す `暫定反映` を崩れに数えない（前の版は同じ旗で作れる状態にある（実際に作ったかは見ない——旗の無い周でも、前の版を作ったかは見ていない））。
+その仮回答がどの Issue に効くかを本文に書けない。**例外は、どの機能の振る舞いにも効かないと利用者と決めて中間表現の最上位の
+`provisional_unaffecting` に理由と挙げた行だけ**（#1984）——止めずに出力で `Issue に効かない暫定の行` と名指しし、どの本文にも印を付けない。
+挙げた No が表に無い・`暫定反映` でない・機能やケースの `qa` が指すなら、作業中の版で止める（1）。
+前の版の時点の判定でも、前の版の中間表現が指すか `provisional_unaffecting` に挙げた `暫定反映` を崩れに数えない（前の版は同じ旗で作れる状態にある（実際に作ったかは見ない——旗の無い周でも、前の版を作ったかは見ていない））。
 旗は全部のモード（`--check`・`--dry-run`・`--red-check`）で受け付ける。作り直す範囲は、登録した本文から同梱の `rebuild-scope.py` で引く
 （決まりの正は `references/handoff-issue.md` の「仮回答の印」）。
 
@@ -262,8 +265,9 @@ profile を使っているとは何か・platform-spec の見つけ方・終了�
 
 | 守らないもの | なぜ |
 | --- | --- |
-| **中間表現が仕様と意味で一致するか** | 書き起こしは判断（`scaffold` の仕事）。出所（`source` の実在・Q&A が `反映済み`・ケースの `ref` の番号が原文に在ること。#465）までを見る。`暫定反映` の行が表に残れば、指していなくても止める（`--provisional` のときは、どこからも指されない行だけ止める） |
+| **中間表現が仕様と意味で一致するか** | 書き起こしは判断（`scaffold` の仕事）。出所（`source` の実在・Q&A が `反映済み`・ケースの `ref` の番号が原文に在ること。#465）までを見る。`暫定反映` の行が表に残れば、指していなくても止める（`--provisional` のときは、どこからも指されず `provisional_unaffecting` にも挙げていない行だけ止める） |
 | **`--provisional` で、暫定の行に依存する機能・ケースを中間表現が漏れなく指しているか** | 指しているかは書き起こしの判断。機械が止めるのは、どこからも指されない暫定の行だけ。指し漏らした機能の本文には印が付かない |
+| **`provisional_unaffecting` に挙げた行が、本当にどの機能の振る舞いにも効かないか**（#1984） | 効くかは書き起こしと利用者の判断。機械が見るのは形・表に在ること・`暫定反映` であること・機能やケースの `qa` が指していないことだけ。`反映先` の文字列は読まない（自由文で、パスとは限らない） |
 | **登録済みの本文の仮回答の印が、いまの Q&A 表の状態と同じか** | 本文は生成した時点の写し。利用者が確かめた後も印は残る——いまの状態の正は Q&A 表（dev-loop の `spec-gap.md`） |
 | **Red テストが仕様のケースを漏れなく持つか** | 中間表現に書いたケースだけが生成される。漏れは書き起こしの側で見る |
 | **Python 以外の言語の型・テスト** | OpenAPI から対象リポジトリの道具で作る |
@@ -415,6 +419,10 @@ ENV_COPIED = "（機能が指す形式検査の対象の記録の `環境の仮�
 # `references/spec-ir.md` の「決めて外すケース」。#1562）——挙げた番号だけを内訳の「外した」に数え、取りこぼしに数えない
 EXCLUDED = "excluded"
 EXCLUDED_KEYS = {"ref", "reason"}
+# Issue に効かないと利用者と決めた `暫定反映` の Q&A の行（任意。中間表現の最上位。`[{"qa": <No>, "reason": <1 行>}]`。
+# `references/spec-ir.md` の「Issue に効かない暫定の行」。#1984）——`--provisional` で、挙げた行だけを「どこからも指されない」に数えない
+UNAFFECTING = "provisional_unaffecting"
+UNAFFECTING_KEYS = {"qa", "reason"}
 # 取りこぼしで止まるときの最後の行（#1562）
 UNCOVERED_STOP = "仕様のテストケースが中間表現に揃っていない。生成しない（`references/spec-ir.md` の「Red テストにしない受入基準」）"
 # 機能に効く性能の要求の行の `No` の配列（任意。`references/spec-ir.md` の「性能の要求」。#852）
@@ -935,7 +943,7 @@ def check_ir(ir, whole: Path, answered: dict[str, dict[str, str]], path_rules: b
     problems = surrogates(ir)
     if problems:
         return problems + ["孤立したサロゲートを含む中間表現は、ほかの規則を見ない"]
-    problems = keys_problem("spec_ir.json", ir, {"spec_ir_version", "title", "features"}, {"impl_module", EXCLUDED})
+    problems = keys_problem("spec_ir.json", ir, {"spec_ir_version", "title", "features"}, {"impl_module", EXCLUDED, UNAFFECTING})
     if problems and not isinstance(ir, dict):
         return problems
     # `1.0 == True == 1` なので、値ではなく型ごと見る
@@ -947,6 +955,8 @@ def check_ir(ir, whole: Path, answered: dict[str, dict[str, str]], path_rules: b
         problems.append("spec_ir.json: title が空か、1 行でない")
     if EXCLUDED in ir:
         problems += check_excluded(ir[EXCLUDED])
+    if UNAFFECTING in ir:
+        problems += check_unaffecting(ir[UNAFFECTING])
     features = ir.get("features")
     if not isinstance(features, list) or not features:
         problems.append("spec_ir.json: features が 1 つ以上の配列でない")
@@ -1455,6 +1465,57 @@ def check_excluded(listed) -> list[str]:
             seen.add(number)
         if not one_line(item["reason"]):
             problems.append(f"{at}.reason: 外す理由が空か、1 行でない（Red テストにも受入基準にもしないと決めた理由を 1 行で書く）")
+    return problems
+
+
+def check_unaffecting(listed) -> list[str]:
+    """中間表現の最上位の `provisional_unaffecting`（#1984。`references/spec-ir.md` の「Issue に効かない暫定の行」）の形——配列で、要素は `qa`（Q&A の No）と
+    `reason`（Issue に効かない理由）だけを持つオブジェクト、どちらも空でない 1 行、`qa` は Q&A の No の形（共有の `Q-`・内部の `D-`）で重複させない。
+    **空の配列は許す**——`excluded` と同じく、v2 以降の版は前の版のキーを置き換えるだけなので、無くすには `[]` を書く。
+    **No が表に在るか・`暫定反映` か・機能やケースが指していないかは、ここでは見ない**——作業中の版の関門（`unaffecting_problems`）が見る（凍結した前の版は直せない）。"""
+    where = f"spec_ir.json.{UNAFFECTING}"
+    if not isinstance(listed, list):
+        return [f"{where}: Issue に効かないと決めた {qa.PROVISIONAL} の行の配列でない"]
+    problems, seen = [], set()
+    for i, item in enumerate(listed):
+        at = f"{where}[{i}]"
+        found = keys_problem(at, item, UNAFFECTING_KEYS)
+        if found:
+            problems += found
+            continue
+        no = item["qa"]
+        if not isinstance(no, str) or not (qa.is_internal_number(no) or qa.NUMBER.fullmatch(no)):
+            problems.append(f"{at}.qa: Q&A の No の形に反する（{no!r}）")
+        else:
+            if no in seen:
+                problems.append(f"{at}.qa: {no} を 2 度挙げた")
+            seen.add(no)
+        if not one_line(item["reason"]):
+            problems.append(f"{at}.reason: Issue に効かない理由が空か、1 行でない（どの機能の振る舞いにも効かないと決めた理由を 1 行で書く）")
+    return problems
+
+
+def unaffecting(ir: dict) -> set[str]:
+    """中間表現の `provisional_unaffecting` が挙げた No（形を検査した後に呼ぶ。キーが無ければ空）。"""
+    return {item["qa"] for item in ir.get(UNAFFECTING, [])}
+
+
+def unaffecting_problems(ir: dict, answered: dict[str, dict[str, str]]) -> list[str]:
+    """作業中の版の関門で、`provisional_unaffecting` が挙げた No を Q&A 表と中間表現に照らす（#1984）——表に在り、状態が `暫定反映` で、
+    機能・ケース・決定表の `qa` のどれも指していないこと。形の検査（`check_ir`）を通った後に呼ぶ。"""
+    where = f"spec_ir.json.{UNAFFECTING}"
+    cited = cited_qa(ir)
+    problems = []
+    for i, item in enumerate(ir.get(UNAFFECTING, [])):
+        at, no = f"{where}[{i}].qa", item["qa"]
+        if no not in answered:
+            problems.append(f"{at}: {no} は Q&A 表に無い（表から消したなら、挙げた行も消す）")
+        elif not qa.is_provisional(answered[no]):
+            problems.append(f"{at}: {no} は状態が {answered[no]['状態'].strip()}（{qa.PROVISIONAL} でない）"
+                            "——利用者が確かめた行は挙げた行から消す")
+        elif no in cited:
+            problems.append(f"{at}: {no} を機能・ケースの qa が指している——Issue に効くなら挙げた行から消し、"
+                            "効かないなら指している qa から外す（どちらかを利用者に確かめる）")
     return problems
 
 
@@ -2057,7 +2118,7 @@ def read_whole(rendered: dict[str, bytes], gate: bool, provisional: bool = False
     前の版の中間表現からは OpenAPI を作らない（ケースの比較・前の版の Red テスト・Issue の本文の前の版を指す行にしか使わない）。
 
     **`provisional`（`--provisional`。#875）なら、`暫定反映` の行が残っても止めず、中間表現から指してよい**——
-    ただし `gate` のとき、**どの機能・ケースの `qa` からも指されない `暫定反映` の行が残れば止める**（1）。
+    ただし `gate` のとき、**どの機能・ケースの `qa` からも指されない `暫定反映` の行が残れば止める**（1）——`provisional_unaffecting` に挙げた行は除く（#1984）。
     指していなければ、その仮回答がどの Issue に効くかを本文に書けない（止めていた理由そのもの。#325）。
     """
     with tempfile.TemporaryDirectory() as tmp:
@@ -2107,6 +2168,9 @@ def read_whole(rendered: dict[str, bytes], gate: bool, provisional: bool = False
                     f"{merged(QA_PATH)} に {qa.PROVISIONAL} の行が {len(held)} 件残る。"
                     "利用者に確かめてもらうまで生成しない（/spec-loop:req-loop）"], None, {}
         problems = check_ir(ir, whole, answered, path_rules=gate, provisional=provisional)
+        if gate and not problems:
+            # Issue に効かないと決めた暫定の行（#1984）——作業中の版の関門で、表と中間表現に照らす
+            problems = unaffecting_problems(ir, answered)
         if gate and design_gate and not problems:
             mismatched = listed_problems(ir, design.listed_features(whole), design.wont_features(whole))
             if mismatched:
@@ -2114,13 +2178,15 @@ def read_whole(rendered: dict[str, bytes], gate: bool, provisional: bool = False
                                         "「機能一覧と中間表現の照合」）。生成しない"], None, {}
         if gate and provisional and not problems:
             cited = cited_qa(ir)
-            uncited = [no for no in held if no not in cited]
+            # `provisional_unaffecting` に挙げた行（#1984）は、効く Issue が無いと利用者と決めた行——指されなくても止めない
+            uncited = [no for no in held if no not in cited and no not in unaffecting(ir)]
             if uncited:
                 return 1, shown([f"{no}: 状態が {qa.PROVISIONAL}（利用者の確認待ち）なのに、中間表現のどの機能・ケースの qa からも"
                                  "指していない" for no in uncited]) + [
                     f"--provisional でも、指していない {qa.PROVISIONAL} の行が {len(uncited)} 件残る——その仮回答がどの Issue に"
                     "効くかを本文に書けない。効く機能・ケースの qa から指すか、利用者に確かめてもらう（/spec-loop:req-loop）。"
-                    "生成しない"], None, {}
+                    f"どの機能の振る舞いにも効かない行なら、利用者に確かめて中間表現の {UNAFFECTING} に理由と一緒に挙げる"
+                    "（references/spec-ir.md の「Issue に効かない暫定の行」）。生成しない"], None, {}
     if problems:
         return 1, problems + [f"中間表現が決まりに反する（{len(problems)} 件）。生成しない"], None, {}
     return 0, [], ir, answered
@@ -2973,8 +3039,9 @@ BROKEN_REMEDY = "references/versions.md の「前の版の時点が崩れてい�
 def unsettled_qa(rendered: dict[str, bytes], provisional: bool = False) -> list[tuple[str, str]]:
     """重ねた全体の Q&A（共有・内部）のうち、状態が `反映済み` でない行の (No, 状態)。
     `provisional`（`--provisional`。#875）なら、**その版の中間表現が指す** `暫定反映` の行は数えない——前の版は同じ旗で作れる状態にある（実際に作ったかは見ない——旗の無い周でも、前の版を作ったかは見ていない）。
-    **指されない `暫定反映` の行は数える**——旗があってもその版は作れていない（`read_whole` が止める。1 パス目の指摘）。"""
-    cited = cited_loosely(rendered.get(IR_PATH)) if provisional else set()
+    **指されない `暫定反映` の行は数える**——旗があってもその版は作れていない（`read_whole` が止める。1 パス目の指摘）。
+    **その版の中間表現の `provisional_unaffecting` が挙げた `暫定反映` の行も、指す行と同じく数えない**（#1984）——旗があればその版は作れる。"""
+    cited = (cited_loosely(rendered.get(IR_PATH)) | unaffecting_loosely(rendered.get(IR_PATH))) if provisional else set()
     found = []
     for path in (QA_PATH, INTERNAL_QA_PATH):
         if path in rendered:
@@ -2982,6 +3049,16 @@ def unsettled_qa(rendered: dict[str, bytes], provisional: bool = False) -> list[
             found += [(no, row["状態"].strip()) for no, row in rows.items()
                       if row["状態"].strip() != qa.DONE and not (provisional and qa.is_provisional(row) and no in cited)]
     return found
+
+
+def unaffecting_loosely(raw: bytes | None) -> set[str]:
+    """前の版の中間表現の `provisional_unaffecting` が挙げた No（#1984。検査の前に読むので、形が崩れていれば読めた分だけ。読めなければ空）。"""
+    try:
+        ir = json.loads(raw.decode("utf-8")) if raw is not None else {}
+    except (UnicodeDecodeError, ValueError, RecursionError):
+        return set()
+    listed = ir.get(UNAFFECTING) if isinstance(ir, dict) else None
+    return {item["qa"] for item in listed if isinstance(item, dict) and isinstance(item.get("qa"), str)} if isinstance(listed, list) else set()
 
 
 def cited_loosely(raw: bytes | None) -> set[str]:
@@ -3114,7 +3191,7 @@ def classify(loaded: Loaded) -> tuple[int, list[str], list[Change], Before]:
                        f"——{BROKEN_REMEDY}")
             if not loaded.provisional and not unsettled_qa(rendered, provisional=True):
                 # 残るのが前の版の中間表現が指す暫定の行だけ——前の版を `--provisional` で作ったなら旗で通る（#875 の 2 パス目）
-                out.append(f"残るのは v{number - 1} の中間表現が指す {qa.PROVISIONAL} の行だけ——v{number - 1} を --provisional で"
+                out.append(f"残るのは v{number - 1} の中間表現が指すか {UNAFFECTING} に挙げた {qa.PROVISIONAL} の行だけ——v{number - 1} を --provisional で"
                            "作ったなら、利用者のその指示のもとで --provisional を付けて作る（付けるのは利用者の指示があるときだけ）")
             out.append(f"前の版（v{number - 1}）の時点が崩れているので、機能を追加・変更・削除に分けない。生成しない")
             return 1, out, [], Before()
@@ -4562,6 +4639,11 @@ def run(repo: Path, args, writing: bool) -> int:
         print(f"仮回答（{qa.PROVISIONAL}）に依存する本文 {len(marked)} 件（{'・'.join(marked)}）——本文の `## 仕様` の"
               f" `{PROVISIONAL_LINE.strip()}` の行と、受入基準の表の `{PROVISIONAL_CELL}` で印を付けた。"
               "利用者が確かめたら rebuild-scope.py で作り直す範囲を引く")
+    unaffected = sorted((no for no in unaffecting(loaded.ir) if no in loaded.answered and qa.is_provisional(loaded.answered[no])), key=qa.number_order)
+    if unaffected:
+        # 止めない（#1984）——Issue に効かないと決めた暫定の行を名指しする（どの本文にも印を付けていない）
+        print(f"Issue に効かない暫定の行 {len(unaffected)} 件（{'・'.join(unaffected)}）——中間表現の {UNAFFECTING} に挙げた"
+              f"（理由は中間表現）。どの本文にも仮回答の印を付けていない")
     if unrecorded:
         # 止めない（#874）——本文の `## 仕様` に「記録していない」と書き、ここでも知らせる
         print(f"基準コミットを{BASE_UNRECORDED}（{unrecorded}）——本文の `## 仕様` にそう書く")
