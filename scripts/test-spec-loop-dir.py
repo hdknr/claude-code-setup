@@ -314,7 +314,8 @@ def normalized(out: str, root: Path, place: str | None) -> str:
     out = out.replace(str(root.resolve()), "<根>").replace(str(root), "<根>")
     if place is not None:
         out = out.replace(place + "/", "")
-    out = re.sub(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}", "<日時>", out)  # 生成した時点の HEAD の日時（双子で違う）
+    # 生成した時点の HEAD の日時（双子で違う）。UTC で作ったコミットは git が `Z` で出す（CI の Linux。#1945）
+    out = re.sub(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})", "<日時>", out)
     out = re.sub(r"\b[0-9a-f]{64}\b", "<sha256>", out)  # 生成したモックの sha256（モックは表の出どころのコミットを持つ）
     return re.sub(r"\b[0-9a-f]{7,40}\b", "<sha>", out)
 
