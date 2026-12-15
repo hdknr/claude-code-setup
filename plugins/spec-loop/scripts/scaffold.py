@@ -192,7 +192,7 @@ profile を使っているとは何か・platform-spec の見つけ方・終了�
 
 **生成の前に、自分で関門を通す**——`check-spec-exit.py` の条件 1（仕様に反映した状態でない Q&A・未決定の印が 0 件）を呼び、
 通らなければ 1 バイトも書かない。**条件 2〜5 は判定し直さない**——代わりに、**書く生成と `--dry-run`（`--upto` なし）では、作業中の版の
-仕様レビューの記録（正本の根の `spec-review/v<n>.csv`）の最後の実行の行（`結果` が `抜けた`／`抜けていない`）が `抜けた` であることを読む**（#1044。
+仕様レビューの記録（spec-loop の置き場所の `spec-review/v<n>.csv`。`references/versions.md` の「spec-loop の置き場所」）の最後の実行の行（`結果` が `抜けた`／`抜けていない`）が `抜けた` であることを読む**（#1044。
 読み方は同梱の `check-review-record.py` の `last_run`）。**記録が無い・実行の行が無い・最後の実行の行が `抜けていない` なら 1 で何も作らない**
 （書く生成なら前の本文を消す）。読めない記録は 2。`--check`・`--red-check` は本文を作らない（別リポジトリの CI が `--check` を当てる。`references/tree.md`）ので、
 `--upto` は前の版の時点を見るので、記録を読まない。
@@ -319,7 +319,9 @@ PREVIOUS_DIR = "build/merged-v{}"
 QA_PATH = "shared/qa.csv"
 SPEC_DIR = "spec"
 IR_PATH = "spec/spec_ir.json"
-OUT_DIR = "scaffold"
+OUT_NAME = "scaffold"
+# 正本の根からの相対パス（spec-loop の置き場所の下。#1945——`set_root` が直す。直下の形なら `scaffold` のまま）
+OUT_DIR = OUT_NAME
 ISSUES_DIR = "build/scaffold/issues"
 
 # `references/spec-ir.md` の写し
@@ -447,14 +449,17 @@ DESIGN_PATH_IN_DOCS = DOCS + "/" + DESIGN_PATH
 
 
 def set_root(repo: Path) -> None:
-    """正本のディレクトリの名前を読み、`DOCS`・`DESIGN_PATH_IN_DOCS` を直す（`merge-versions.py` の `canon_dir`——写さない）。決められなければ Unjudged
-    （黙って `docs` を読まない）。"""
-    global DOCS, DESIGN_PATH_IN_DOCS
+    """正本のディレクトリの名前と spec-loop の置き場所を読み、`DOCS`・`DESIGN_PATH_IN_DOCS`・`OUT_DIR`・`REVIEW_DIR` を直す
+    （`merge-versions.py` の `canon_dir`・`spec_loop_dir`——写さない。#1620・#1945）。決められなければ Unjudged（黙って `docs`・直下を読まない）。"""
+    global DOCS, DESIGN_PATH_IN_DOCS, OUT_DIR, REVIEW_DIR
     try:
         DOCS = versions.canon_dir(repo)
+        place = versions.spec_loop_dir(repo)
     except versions.CanonDirError as exc:
         raise Unjudged(f"{exc}。判定していない") from None
     DESIGN_PATH_IN_DOCS = DOCS + "/" + DESIGN_PATH
+    OUT_DIR = versions.spec_loop_join(place, OUT_NAME)
+    REVIEW_DIR = versions.spec_loop_join(place, REVIEW_NAME)
 DESIGN_COLUMNS = ("対象", "参照", "メモ")
 DESIGN_WHOLE = "全体"
 DESIGN_MARK = "**デザインの正本**"
@@ -553,7 +558,9 @@ infra = _load("check_infra_csv", "check-infra-csv.py")
 profiles = _load("profile_gate", "profile-gate.py")
 # 仕様レビューの記録の表の読み方は `check-review-record.py` のもの（写さない——#1044）
 review = _load("check_review_record", "check-review-record.py")
-REVIEW_DIR = "spec-review"
+REVIEW_NAME = "spec-review"
+# 正本の根からの相対パス（spec-loop の置き場所の下。#1945——`set_root` が直す）
+REVIEW_DIR = REVIEW_NAME
 # 決定表の入力の分け方・組み合わせ・抜けと矛盾は `decision-table.py` のもの（写さない——Formal Checker の総当たりと同じ決まり。#1898）
 dtable = _load("decision_table", "decision-table.py")
 

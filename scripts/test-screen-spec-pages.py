@@ -216,8 +216,14 @@ def mkdocs_env(env: dict[str, str]):
                 sys.modules[name] = module
 
 
+def hooks_dir(root: Path) -> Path:
+    """正本のフックのディレクトリ——spec-loop の置き場所の下（#1945）。旧の置き場所の印の無い試料は `docs/_spec-loop/hooks`、印のある試料は直下の `hooks`。"""
+    legacy = root / "hooks" / "spec_loop_pages.py"
+    return legacy.parent if legacy.exists() else root / "docs" / "_spec-loop" / "hooks"
+
+
 def load_project_hook(root: Path):
-    spec = importlib.util.spec_from_file_location(f"project_spec_loop_{abs(hash(str(root)))}", root / "hooks" / "spec_loop_pages.py")
+    spec = importlib.util.spec_from_file_location(f"project_spec_loop_{abs(hash(str(root)))}", hooks_dir(root) / "spec_loop_pages.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -258,7 +264,7 @@ def spec_pages(root: Path) -> dict[str, str]:
 def registered_kept(plugin: Path, work: Path) -> bool:
     """`write-screens.py mkdocs` で登録した案件で、`init-mkdocs.py` を回し直しても登録は消えず、mkdocs.yml を書き換えない（受入基準 1）。"""
     root, screen, spec_loop, env = project(work, plugin)
-    reg = root / "hooks" / "spec_loop_plugins" / "screen_spec_pages.py"
+    reg = hooks_dir(root) / "spec_loop_plugins" / "screen_spec_pages.py"
     first = reg.read_bytes() if reg.is_file() else None
     config = (root / "mkdocs.yml").read_bytes()
     results = [first == (screen / SHIM).read_bytes()]
@@ -510,7 +516,9 @@ def write_screens_codes(plugin: Path, work: Path) -> bool:
     root = work / "repo"
     write_files(root, base_files())
     env = clean_env(work)
-    (root / "hooks").write_text("ファイル\n", encoding="utf-8")  # hooks がファイルなら init-mkdocs.py は書けずに 2
+    hooks = root / "docs" / "_spec-loop" / "hooks"  # spec-loop の置き場所の下（旧の置き場所の印の無い正本。#1945）
+    hooks.parent.mkdir(parents=True, exist_ok=True)
+    hooks.write_text("ファイル\n", encoding="utf-8")  # hooks がファイルなら init-mkdocs.py は書けずに 2
     code, out = run(screen / WRITE, "mkdocs", str(root / "docs"), env=env)
     shutil.rmtree(spec_loop)
     code2, _ = run(screen / WRITE, "mkdocs", str(root / "docs"), env=env)

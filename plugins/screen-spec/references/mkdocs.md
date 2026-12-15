@@ -15,7 +15,7 @@
 ## 登録
 
 **`mkdocs.yml` を書き換えない。** spec-loop の MkDocs の雛形（spec-loop の `init-mkdocs.py`）が置くフックには、ほかのプラグインのフックを登録する口
-（正本の `hooks/spec_loop_plugins/`）がある。このプラグインのフックをそこへ登録する:
+（正本の `hooks/spec_loop_plugins/`。spec-loop の置き場所の下——新しく始める正本の既定は `docs/_spec-loop/hooks/spec_loop_plugins/`。spec-loop の `references/versions.md` の「spec-loop の置き場所」。#1945）がある。このプラグインのフックをそこへ登録する:
 
 ```text
 python3 scripts/write-screens.py mkdocs <docs ディレクトリ> [--spec-loop <spec-loop のプラグインの根>]

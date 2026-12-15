@@ -75,6 +75,8 @@ mkdocs.yml                   # MkDocs の設定（同上）
 hooks/spec_loop_pages.py     # 表示用ページを CSV から作るフック（同上）
 ```
 
+**`scaffold/`・`spec-review/`・`reviews/`・`mock-review/`・`hooks/` は spec-loop の置き場所の下に置く**（`versions.md` の「spec-loop の置き場所」。#1945）——上の木は直下に置く形で書いてあり、新しく始める正本の既定では `docs/_spec-loop/` の下になる（`docs/_spec-loop/scaffold/` など。版の外）。この文書のそれらのパスは置き場所の下に読み替える。
+
 以下、`shared/`・`spec/` などは**版のディレクトリの中**（`docs/v<n>/shared/`）を指す。
 
 ## 置き方の決まり
@@ -839,7 +841,7 @@ Red テストにならず、`置いた前提` に紛れると誰も実装の側�
 
 | 決まり | 値 |
 | --- | --- |
-| 置き場所 | `reviews/<YYYY-MM-DD>/`（正本の根の直下。日付は会の日） |
+| 置き場所 | `reviews/<YYYY-MM-DD>/`（spec-loop の置き場所の下——versions.md の「spec-loop の置き場所」。日付は会の日） |
 | 会で見せたモック | `mock.html` |
 | 会の記録 | `notes.csv` |
 | 振り分けのファイル | `triage.json` |
@@ -885,7 +887,7 @@ Red テストにならず、`置いた前提` に紛れると誰も実装の側�
 
 | 決まり | 値 |
 | --- | --- |
-| 置き場所 | `mock-review/v<n>.csv`（正本の根の直下。`n` は作業中の版） |
+| 置き場所 | `mock-review/v<n>.csv`（spec-loop の置き場所の下——`versions.md` の「spec-loop の置き場所」。`n` は作業中の版） |
 | 記録の列 | `種類`・`日付`・`対象`・`指摘`・`振り分け`・`記録` |
 | 記録の種類 | `開始`・`指摘`・`終了` |
 | 振り分け | `モックだけ直す`・`起票`・`見た目` |
@@ -1290,6 +1292,12 @@ dev-loop は本文の指紋と sha256 を手元の中間表現と Red テスト�
       `scaffold.py --repo <正本> --check`（正本の `scaffold/` が正本の仕様から見て新しい）と
       `diff -r -x __pycache__ <正本>/scaffold scaffold`（写しが正本の `scaffold/` と同じ）を当てる——写しを手で直した・正本を作り直したのに写していない、が非 0 で出る。
       **比べる相手の時点を名指しする**のは、dev-loop が Issue の指すファイルを比べるとき（`spec-gap.md` の「写し方と確かめ方」）と同じである。
+- **`scaffold/` は spec-loop の置き場所の下にある**（`versions.md` の「spec-loop の置き場所」。#1945。新しい正本の既定は `docs/_spec-loop/scaffold/`）。
+  `green-list.py`・`scaffold.py --check` は置き場所を自分で読む。**別のリポジトリの形では、写しは製品のリポジトリの置き場所の下に、正本と同じ相対パスで置く**——Issue の本文のパスとコマンドは正本の置き場所で書かれるので、
+  同じパスでないと本文のコマンドが当たらない。製品のリポジトリの置き場所は製品のリポジトリの `CLAUDE.md` の同じ行と旧の置き場所の印で決まる（`scaffold/` が根の直下に在れば直下）
+  ——正本と違うなら製品のリポジトリの `CLAUDE.md` に正本と同じ値の行を書く（正本が正本のディレクトリの名前を変えているなら、`正本のディレクトリ: <名前>` の行も同じ値で書く——
+  行の値は正本のディレクトリの下でないと止まる）。`diff -r` の両側のパスも置き場所の下にする（下の雛形。直下なら `scaffold` のまま。
+  置き場所は `merge-versions.py --spec-loop-dir <根>` が出す）。`scaffold-green.txt`・`scaffold-source.txt` は根の直下のまま。
 - **CI でプラグインのスクリプトをどこから取るかは、製品のリポジトリの `CLAUDE.md` に書く**（下の雛形は、このリポジトリを版を固定して取る形の例）。
 
 GitHub Actions の雛形（正本と開発のリポジトリが別の形。同じリポジトリなら、正本を取る 2 つのステップを外し、`--repo .canonical` を `--repo .` にして `diff` の行を外す）:
@@ -1330,6 +1338,7 @@ jobs:
       - name: 正本の scaffold/ が正本の仕様から見て新しい
         run: python3 .spec-loop/plugins/spec-loop/scripts/scaffold.py --repo .canonical --check
       - name: 写した scaffold/ が正本のものと同じ
+        # 置き場所が直下でなければ .canonical/<置き場所>/scaffold <置き場所>/scaffold（例: .canonical/docs/_spec-loop/scaffold docs/_spec-loop/scaffold）
         run: diff -r -x __pycache__ .canonical/scaffold scaffold
       - name: 実装済みのケースが緑のまま
         run: python3 .spec-loop/plugins/spec-loop/scripts/green-list.py check --repo .
@@ -1417,6 +1426,7 @@ python3 <spec-loop の base ディレクトリ>/scripts/init-mkdocs.py [<正本�
 - 写すもの: `mkdocs.yml`（Material・`use_directory_urls: false`・nav は書かず自動）・`pyproject.toml`（uv。
   **MkDocs は 2 未満に固定**——2.0 は非互換の変更が予告されている）・`.gitignore`（`build/`・`site/`・`.venv/`・`__pycache__/`）・
   `hooks/spec_loop_pages.py`・`docs/index.md`・`docs/qa.md`・`docs/decision-table.md`・`docs/infra.md`・`docs/glossary.md`・`docs/mocks.md`・`docs/review.md`。閲覧は `uv run mkdocs serve`。
+  **フック（`hooks/spec_loop_pages.py` と登録の `hooks/spec_loop_plugins/`）は spec-loop の置き場所の下に写し**（#1945。新しい正本の既定は `docs/_spec-loop/hooks/`）、`mkdocs.yml` の `hooks:` の行をそのパスにし、置き場所が正本のディレクトリの下なら `exclude_docs` に置き場所の行（`/_spec-loop/`）を足して写す——記録とフックをサイトに載せない。直下に置く形では今までと同じバイトを写す。`mkdocs.yml` が在れば書き換えない（移すときに直す手順は `monorepo.md` の「既存の正本を移す」）。
   **実装を同じリポジトリに置くなら、`pyproject.toml` は雛形のまま（MkDocs の依存だけ）にして実装は自分の `pyproject.toml` を
   サブディレクトリに持つ**——uv の workspace に足す形は `monorepo.md` の「pyproject.toml と .gitignore」を正とする。
 - **CSV は Markdown に写さない。** 表示用のページに印（`<!-- spec-loop: qa -->`）を書き、フックが CSV から描く。

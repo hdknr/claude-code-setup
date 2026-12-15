@@ -47,6 +47,7 @@ spec-loop の決まりは spec-loop のスクリプトを読み込む——版�
 - Q&A 表を読むだけで書かない——Q&A の番号を振らない（番号は spec-loop の req-loop・spec-review が振る）
 - 書くのは作業中の版（いちばん大きい `v<n>`）の `requirements/screens/` の中だけ。版が 1 つも無ければ何も書かない（3。版を作るのは spec-loop）
 - `mkdocs` は自分では書かない——spec-loop の `init-mkdocs.py --hook` に渡す（`mkdocs.yml` を書き換えない・在るファイルを変えないのは向こうの決まり）
+  見つけた spec-loop が置き場所（`merge-versions.py` の `spec_loop_dir`。#1945）を読めない古い版なら、渡さずに 2
 - `init` は、重ねた全体か作業中の版に、3 つの表・`settings.csv`・`common.md`・`templates/spec.md` のどれかが在れば何も書かない（3）
 - `add` は、どの版の画面・項目・遷移の表の鍵（重ねる前の生の行。`removed.csv` で消した鍵も含む）とも重ならない番号を採る（接頭辞は `settings.csv`。最大の番号の次）
 - 接頭辞は、採る画面ID が spec-loop の成果物の表の番号・Q&A の番号の形・未決定の印に読まれないものだけを受ける（読まれると足した直後の検査が違反か未決定になる）
@@ -591,6 +592,16 @@ def parse(args: list[str], allowed: set[str]) -> tuple[list[str], dict[str, str]
 def mkdocs(spec_loop: Path, docs_dir: Path) -> int:
     """フックを spec-loop の `init-mkdocs.py --hook` で登録する。出力はそのまま出す。"""
     root = docs_dir.resolve().parent
+    # spec-loop の置き場所（#1945）を読めない古い spec-loop では登録しない——古い init-mkdocs は根の直下に登録し、
+    # 後で spec-loop を上げたときに直下と置き場所の両方に記録が在る正本になる
+    try:
+        knows_place = "def spec_loop_dir(" in (spec_loop / "scripts" / "merge-versions.py").read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        knows_place = False
+    if not knows_place:
+        print(f"{spec_loop}: この spec-loop は置き場所（merge-versions.py の spec_loop_dir。spec-loop 0.176.0 から）を読めない——登録していない。"
+              "spec-loop を更新してから回し直す（`claude plugin update spec-loop@claude-code-setup`）", file=sys.stderr)
+        return 2
     proc = subprocess.run([sys.executable, "-I", str(spec_loop / INIT_MKDOCS), str(root), "--hook", str(MKDOCS_HOOK)],
                           capture_output=True, text=True, check=False)
     sys.stdout.write(proc.stdout)

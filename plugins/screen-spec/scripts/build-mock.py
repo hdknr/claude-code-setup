@@ -284,14 +284,29 @@ def git(cwd: Path, *args: str) -> str | None:
     return None if out is None else out.decode("utf-8", "replace").strip()
 
 
-def source_of_tables(docs: Path) -> str:
+def spec_loop_exclude(docs: Path, versions) -> list[str] | None:
+    """`docs` の下の spec-loop の置き場所（記録と道具。表ではない。#1945）を `git status` から外すパス。置き場所が `docs` の下に無ければ []。
+    決められなければ理由を標準エラーに警告して None。置き場所を読む口（`merge-versions.py` の `spec_loop_dir`）の無い古い spec-loop では []（前と同じ）。"""
+    if versions is None or not hasattr(versions, "spec_loop_dir"):
+        return []
+    try:
+        inside = versions.spec_loop_in_canon(versions.spec_loop_dir(docs.parent), docs.name)
+    except versions.CanonDirError as e:
+        # 置き場所を決められない理由（`spec-loop の置き場所:` の行など）を言う——モックは作り、注記は「確かめられない」にする
+        print(f"警告: spec-loop の置き場所を決められない——{e}", file=sys.stderr)
+        return None
+    return [] if inside is None else [f":(exclude){inside}"]
+
+
+def source_of_tables(docs: Path, versions=None) -> str:
     if git(docs, "rev-parse", "--is-inside-work-tree") != "true":
         return "git の外（コミットを決められない）"
     head = git(docs, "rev-parse", "HEAD")
     if not head:
         return "コミットが無い（git のリポジトリだがコミットを決められない）"
     tags = [t for t in (git(docs, "tag", "--points-at", "HEAD") or "").splitlines() if t]
-    dirty = git(docs, "status", "--porcelain", "--untracked-files=all", "--", ".")
+    exclude = spec_loop_exclude(docs, versions)
+    dirty = None if exclude is None else git(docs, "status", "--porcelain", "--untracked-files=all", "--", ".", *exclude)
     out = f"コミット {head}"
     if tags:
         out += f"（タグ: {', '.join(sorted(tags))}）"
@@ -991,7 +1006,7 @@ def build(docs: Path, upto: int | None, spec_loop: Path, spec_loop_version: str,
     warnings = renderer_warnings + sample_warnings + warnings
     provenance = {
         "版": f"v{number}",
-        "表の出どころ": source_of_tables(docs),
+        "表の出どころ": source_of_tables(docs, checker.versions),
         "生成器": generator_version(),
         "描き方のファイル": source_of_renderers(renderer_dir, used),
         "spec-loop": spec_loop_version,
