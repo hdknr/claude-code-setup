@@ -130,6 +130,9 @@ SAMPLES: list[tuple[str, object, list[str], str]] = [
     ("行のある正本で直下の記録の形なら止める（spec-review）", LINE, ["spec-review/v2-findings.csv"], "拒否"),
     ("行のある正本で直下の記録の形なら止める（reviews）", LINE, ["reviews/2026-01-02/"], "拒否"),
     ("行のある正本で直下の登録は名前だけで止める", LINE, ["hooks/spec_loop_plugins/"], "拒否"),
+    # 狭いパスの指摘（#1945 の R1）: scaffold の記録の形の枝を 1 つずつ踏む（原本と写しの食い違いも突き合わせが拾う）
+    ("行のある正本で直下の記録の形なら止める（scaffold/tests）", LINE, ["scaffold/tests/t.py"], "拒否"),
+    ("行のある正本で直下の記録の形なら止める（scaffold/types.py）", LINE, ["scaffold/types.py"], "拒否"),
     ("行の . なのに記録は既定の置き場所にだけ在れば拒否", "spec-loop の置き場所: .\n", [f"{DEFAULT}/mock-review/"], "拒否"),
     ("行の . で記録が直下にだけ在れば直下", "spec-loop の置き場所: .\n", ["reviews/2026-01-02/"], "."),
     ("登録だけ在る直下は直下", None, ["hooks/spec_loop_plugins/"], "."),
@@ -519,6 +522,26 @@ def check_not_mixed(tmp: Path, env: dict[str, str], scripts: Path, screen_script
     check("陽性対照: build-mock が版の下の未コミットの変更を数えない", "docs に未コミットの変更あり" in dirty, dirty)
 
 
+def check_old_spec_loop(tmp: Path, env: dict[str, str], spec_loop: Path, screen_scripts: Path) -> None:
+    """狭いパスの指摘（#1945 の R2）: 置き場所を読めない古い spec-loop では、screen-spec がフックを登録せずに 2 で止まる。"""
+    old = tmp / "old-spec-loop"
+    shutil.copytree(spec_loop, old, ignore=shutil.ignore_patterns("__pycache__"))
+    versions = old / "scripts" / "merge-versions.py"
+    body = versions.read_text(encoding="utf-8")
+    assert body.count("def spec_loop_dir(") == 1
+    # 関数は残したまま名前の目印だけを消す（古い版の代わり。ほかのスクリプトの読み込みは壊さない）
+    versions.write_text(body.replace("def spec_loop_dir(", "def _spec_loop_dir_old(") + "\nspec_loop_dir = _spec_loop_dir_old\n", encoding="utf-8")
+    for name, plugin, expected in (("old", old, 2), ("new", spec_loop, 0)):
+        root = tmp / f"register-{name}"
+        write(root / "docs" / "v1" / "shared" / "x.md", "# x\n")
+        code, out = run([str(screen_scripts / "write-screens.py"), "mkdocs", str(root / "docs"), "--spec-loop", str(plugin)], root, env)
+        made = sorted(str(path.relative_to(root)) for path in root.rglob("*") if path.is_file() and "docs/v1" not in str(path.relative_to(root)))
+        if expected == 2:
+            check("古い spec-loop でも screen-spec がフックを登録した", code == 2 and "登録していない" in out and made == [], f"{code} {made} {out[-300:]!r}")
+        else:
+            check("陽性対照: 今の spec-loop で screen-spec がフックを登録しない", code == 0 and any("screen_spec_pages.py" in m for m in made), f"{code} {made} {out[-300:]!r}")
+
+
 # ---- 8. readiness
 
 def check_readiness(tmp: Path, env: dict[str, str], spec_loop: Path, dev: Path) -> None:
@@ -582,6 +605,7 @@ def main() -> int:
         check_refusals(tmp_path, env, scripts, dev)
         check_init_mkdocs(tmp_path, env, scripts)
         check_not_mixed(tmp_path, env, scripts, screen_scripts, spec_loop)
+        check_old_spec_loop(tmp_path, env, spec_loop, screen_scripts)
         check_readiness(tmp_path, env, spec_loop, dev)
 
     if failures:
