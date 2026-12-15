@@ -54,6 +54,7 @@ r"""spec-loop の autopilot（#789）の台帳を、ファイルに持って読�
 | `held` | 狭いパスの前に控えた本文を指すパス（同上） |
 | `updated` | 最後に書いた時刻（UTC）。**`progress` には出さない** |
 | `lines` | 起動時に利用者が確かめた線（無くてもよい）。**項目と値の一覧は持たない**——中身は入口のスキル（#849）で決める |
+| `timer` | 再開の保険（OS のジョブ。#1948）を張った・外した記録の文字列（無くてもよい）。書くのは起動口（`autopilot-start.py` の `--timer-install`・`--timer-remove`・`--tick`）で、中身の形は持たない |
 
 **`status` の整合**（`set` でも、手で直した台帳でも）:
 
@@ -61,7 +62,8 @@ r"""spec-loop の autopilot（#789）の台帳を、ファイルに持って読�
 - `stopped` は `reason` と `next` を持つ（空白だけは空と読む）——止まった理由と利用者に頼むことの無い停止を書かない。
 - `running` と `done` は `reason` と `next` を空にする——再開した台帳に古い理由が残らない。**消すのは呼ぶ側**（`set status=running reason= next=`）。
 
-**`set` に渡せる鍵**: `phase` `cycle` `stage` `commit` `status` `reason` `next` `triage` `held`。`version`・`format`・`updated` は書けない。
+**`set` に渡せる鍵**: `phase` `cycle` `stage` `commit` `status` `reason` `next` `triage` `held` `timer`。`version`・`format`・`updated` は書けない。
+**`timer` だけは無い台帳も読める**（#1948 より前の台帳）——`init` は書かず、`set timer=…` で足す。
 **`lines` は置き換え**で、渡さなかった項目は消える（渡さずに呼べば値は空になる）。出所（`--source`）が要る。
 
 ## 終了コード
@@ -79,7 +81,7 @@ r"""spec-loop の autopilot（#789）の台帳を、ファイルに持って読�
 ### `progress` が出すもの
 
 **外側のループが「1 回の起動で台帳が進んだか」を比べるための要約である**——1 行で `phase=<…> cycle=<…> stage=<…> commit=<…>`（空は `-`）。
-**出すのは `PROGRESS_KEYS` の欄だけ**で、`updated`・`status`・`reason`・`next`・`triage`・`held`・`lines` は出さない——エージェントが「確かめたが変わらず」と
+**出すのは `PROGRESS_KEYS` の欄だけ**で、`updated`・`status`・`reason`・`next`・`triage`・`held`・`lines`・`timer` は出さない——エージェントが「確かめたが変わらず」と
 時刻や理由を書き直すだけの起動でも `set` は `updated` を書き換えるので、ファイルのまま比べると前進に見える（#790）。台帳は変えない。
 
 ## 何を守り、何を守らないか
@@ -106,7 +108,7 @@ r"""spec-loop の autopilot（#789）の台帳を、ファイルに持って読�
 - **ファイルの上で中身の崩れた台帳（一覧に無い値・`status` の整合を崩す組み合わせ）は 4 で、「拒んだ」（3）とは言わない**——`status` が 3 と答えると
   崩れた台帳を「止まった」と読む。
 - **`status` は `status` の欄だけで終了コードを決める**——`running` は 0、`stopped` は 3、`done` は 5。`phase` を見ない（#790 は `phase` を見て止まった台帳を見落とした）。
-- **`progress` は `PROGRESS_KEYS` だけを出す**——`updated`・`status`・`reason`・`next`・`triage`・`held`・`lines` の書き換えでは変わらない。
+- **`progress` は `PROGRESS_KEYS` だけを出す**——`updated`・`status`・`reason`・`next`・`triage`・`held`・`lines`・`timer` の書き換えでは変わらない。
 - **`progress` は `phase`・`cycle`・`stage`・`commit` のどれかが変われば変わる**——段だけ・コミットだけ進んだ起動も前進と読める。
 - **書けなかったときに、表に無い終了コードで終えない**——書けない・`.claude/plans` がファイル・UTF-8 で書けない文字（対になっていないサロゲート）なら 4。
 
@@ -117,6 +119,7 @@ r"""spec-loop の autopilot（#789）の台帳を、ファイルに持って読�
 - **段の遷移の順序と、`phase` と `stage` の組み合わせ**——やり直しで逆行が正当に起きる。段の名前は spec-review の周のもので、feasibility で何を書くかは入口が決める。
 - **`stopped` の台帳への書き込み**——拒まない（利用者が再開するとき `status=running` に書く道を残す）。「`stopped` なら書き換えない」は入口の決まりである。
 - **`triage`・`held` が指すファイルが在るか、`commit` が実在するか**——書いてある値を出すだけで、ファイルも git も見ない。
+- **`timer` の記録が OS のジョブの実物と合っているか**——文字列を残すだけ（在るかは起動口の `--timer-status`）。
 - **複数のプロセスからの同時書き込み**——`os.replace` なので半端なファイルは残らないが、後勝ちで片方の更新が消えうる。
 - **`--separate-git-dir` の先が `.git` という名前のリポジトリ**——`ledger.py` と同じく、worktree の中からその親をメインの作業ツリーと読む。
 """
@@ -135,9 +138,11 @@ PHASES = ("spec-review", "feasibility", "done")
 STAGES = ("planner", "round1", "fix1", "round2", "narrow", "judge", "commit")
 STATUSES = ("running", "stopped", "done")
 # `set` に渡せる鍵
-KEYS = ("phase", "cycle", "stage", "commit", "status", "reason", "next", "triage", "held")
+KEYS = ("phase", "cycle", "stage", "commit", "status", "reason", "next", "triage", "held", "timer")
 TEXT_KEYS = ("phase", "stage", "commit", "status", "reason", "next", "triage", "held")
-FIELDS = {"format", "version", "updated", *KEYS}
+# 無くてもよい欄（`timer` は #1948 より前の台帳に無い）
+OPTIONAL = {"lines", "timer"}
+FIELDS = {"format", "version", "updated", *KEYS} - OPTIONAL
 # 外側のループが前進を比べる欄（#790）。`updated`・`status`・`reason`・`next` などは入れない
 PROGRESS_KEYS = ("phase", "cycle", "stage", "commit")
 COMMIT_RE = re.compile(r"[0-9a-f]{7,40}")
@@ -282,7 +287,8 @@ def load(path, version):
     except (OSError, UnicodeDecodeError, ValueError, RecursionError) as exc:
         raise Unknown(f"台帳を読めない: {path}: {exc}") from exc
     # `format` は int の 1 だけ——`true == 1`・`1.0 == 1` が通るので型も見る
-    if (not isinstance(data, dict) or not FIELDS <= set(data) <= FIELDS | {"lines"}
+    if (not isinstance(data, dict) or not FIELDS <= set(data) <= FIELDS | OPTIONAL
+            or not isinstance(data.get("timer", ""), str)
             or type(data["format"]) is not int or data["format"] != FORMAT
             or type(data["version"]) is not int or data["version"] != version
             or not isinstance(data["cycle"], int) or isinstance(data["cycle"], bool)
@@ -391,6 +397,7 @@ def cmd_show(path, version):
     print(f"進捗: phase={data['phase']} 周={data['cycle']} 段={data['stage'] or '-'} commit={data['commit'] or '-'}")
     print(f"振り分けの表: {data['triage'] or '-'}")
     print(f"控えた本文: {data['held'] or '-'}")
+    print(f"再開の保険: {data.get('timer') or '-'}")
     if "lines" in data:
         values = data["lines"]["values"]
         print("確かめた線: " + ("、".join(f"{k} = {v}" for k, v in values.items()) or "（項目なし）")

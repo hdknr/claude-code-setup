@@ -3,6 +3,10 @@ r"""spec-loop の autopilot の外側のループ（`autopilot-loop.py`。#850�
 
     python3 <spec-loop の根>/scripts/autopilot-start.py <版> [--account <名前>] [--no-long-token] [--resume] [--dry-run] \
         [--managed-settings <path>] [<autopilot-loop.py に渡す引数> …] [-- <claude に足す引数> …]
+    python3 <…>/autopilot-start.py <版> --timer-install [--interval <分>] [--restart-on-cost] [--account <名前>] [--no-long-token] \
+        [<autopilot-loop.py に渡す引数> …] [-- <claude に足す引数> …]                  # 再開の保険を OS に張る（#1948）
+    python3 <…>/autopilot-start.py <版> --timer-remove|--timer-status                # 保険を外す・状態を見る
+    python3 <…>/autopilot-start.py <版> --tick [--restart-on-cost] [--account <名前>] …  # 保険（OS のジョブ）が打つ形
     python3 <…>/autopilot-start.py [--account <名前>] --store-token|--status|--check   # 長期トークンの起動口に渡す
     python3 <…>/autopilot-start.py --install-launcher [置く場所]                         # 版を含まない起動口 spec-loop-autopilot を置く
 
@@ -28,8 +32,54 @@ r"""spec-loop の autopilot の外側のループ（`autopilot-loop.py`。#850�
 5. 長期トークンの起動口（dev-loop の `launch-with-long-token.sh`。下の「見つけ方」）を探し、`[--account <名前>] --check` を当てる。見つからない・0 でなければ 6。
    `--no-long-token` なら探さずに素の `claude` を使う（対話ログインのトークンは 8 時間で切れる——#584）。
 6. `--resume` で台帳が `stopped` だったなら、ここで `autopilot-ledger.py set <版> status=running reason= next=` を打つ（**点検が通った後だけ**）。
-7. メインの作業ツリーを cwd にして、`autopilot-loop.py <版> --claude "bash <起動口> [--account <名前>]" [<渡す引数> …] -- --settings <作った settings> [<claude に足す引数> …]` に置き換わる（exec）。
+7. メインの作業ツリーを cwd にして、`autopilot-loop.py <版> --claude "bash <起動口> [--account <名前>]" [<渡す引数> …] -- --settings <作った settings> [<claude に足す引数> …]` を
+   **子として起こし、終わるまで待つ**（#1948。前は exec で置き換わっていた）。起動口の終了コードはループの終了コード（シグナルで殺されたら 128 + その番号）。
    `--dry-run` なら 6・7 をせずに、起こすコマンドを 1 行出して 0。
+
+### ループを 1 本に保つ（#1948）
+
+**1 の後、settings を作る前に、台帳の隣のロックのファイル `.claude/plans/spec-autopilot-v<版>-run.lock` を `flock`（排他・待たない）で取る。**
+取れなければ、同じリポジトリと版のループが動いている——**2 本目を起こさず、settings も書き換えずに 7 で止まる**（`--tick` なら 0）。
+取ったロックはループが終わるまで持つ——起動口と、子のループ（ファイル記述子を渡す）の両方が持つので、起動口だけが殺されてもループが生きていれば取れない。
+**7 で子を起こす直前に、終わりの記録 `.claude/plans/spec-autopilot-v<版>-run.json` を `{"pid": <起動口>, "started": <UTC>, "exit": null, "ended": ""}` で書き、
+ループが終わったら `exit` に終了コード（シグナルで殺されたら負）と `ended` を書く**——終わりの無い記録は「落ちた（起動口ごと殺された・Mac の再起動）」である。
+子はプロセスグループを分けて起こし（`preexec_fn=os.setpgrp`——Python 3.10 でも動く形）、起動口が受けた SIGINT・SIGTERM・SIGHUP を受けるたびに子に渡す（起動時に無視させられていたものは除く）。
+子を起こせなければ（`OSError`・`ValueError`・`TypeError`・`SubprocessError`）記録の終わりに 4 を書いて 4 で止まる——終わりの無い記録を残さない（`--tick` が落ちたと読んで同じ失敗を繰り返さない）。
+
+## 再開の保険（#1948）
+
+外側のループが落ちる（起こした端末・セッションを閉じた・Mac を再起動した）と、無人のあいだ誰も起こし直さない。**保険は OS のジョブで、間隔ごとに起動口を `--tick` で打つ。**
+セッションの中のタイマー（`CronCreate`）ではない——外側のループはセッションの外で動くので、セッションの中のタイマーでは落ちたループから戻せない。
+
+### `<版> --tick`（OS のジョブが打つ）
+
+1. 台帳が `done`・`stopped` なら、**保険を外し**（下の `--timer-remove` と同じ。台帳の `timer` に外したことを書く）、起こさずに 0。外した記録には張り直し方を書く。`--resume` で戻しても張り直さない——台帳の `timer` が「外した」なら、`--resume` は張り直し方を出す。台帳が無い・読めなければ 3・4（外さない）。
+2. ロックが取れなければ（ループが動いている）、何もせずに 0。
+3. **前のループの終わり（`-run.json`）を見て、ループが自分で止まっていないときだけ先へ進む**——記録が無い・終わりが無い（落ちた）・130（中断）・負（シグナルで殺された）なら進む。
+   **11（費用の上限）は `--restart-on-cost` があるときだけ進む**（起こし直すと費用の合計は 0 から数える——上限はループ 1 本ごとになる）。
+   ほか（0・3・4・6〜10・12、`--restart-on-cost` の無い 11）なら、理由を出して起こさずに 0——空回り・起動の上限・`claude` の失敗・週の上限・費用を取れないの歯止めを、起こし直して外さない。
+   利用者が手で起こし直せば、新しい記録で保険がまた効く。
+4. 「1 回の起動」の 2〜6 と同じ（線・settings・点検・長期トークン。止まれば同じ終了コード）。
+5. **端末から切り離して（fork して新しいセッションで）7 を行い、自分はすぐ 0 で終わる**——OS のジョブがループの終わりまで残らない（launchd のジョブを外すときにループを道連れにしない）。
+   `--dry-run` なら切り離さずに、起こすコマンドを出して 0。
+
+### `<版> --timer-install [--interval <分>] [--restart-on-cost]`
+
+台帳が `running` で、置いた起動口（`--install-launcher`。`PATH` の `spec-loop-autopilot` か `~/.local/bin/spec-loop-autopilot`）があるときだけ張る——無ければ 3。
+ジョブが打つのは `bash <置いた起動口> <版> --tick [--restart-on-cost] [--no-long-token] [--account <名前>] [<ループの引数> …] [-- <claude の引数> …]`（張るときに渡したものをそのまま）で、
+cwd は正本のメインの作業ツリー、出力は台帳の隣の `spec-autopilot-v<版>-timer.log` に足していく。間隔は既定 30 分（5〜59 分）。
+ジョブの名前は `io.github.hdknr.spec-loop-autopilot.<メインの作業ツリーのパスの SHA-256 の先頭 12 桁>.v<版>`（リポジトリと版ごとに 1 つ）。
+
+- **macOS**: `~/Library/LaunchAgents/<名前>.plist`（`StartInterval`・`WorkingDirectory`・`AbandonProcessGroup`・ログ・張ったときの `PATH` と `CLAUDE_CONFIG_DIR`）を置いて `launchctl bootstrap gui/<uid> <plist>`。
+- **Linux**: crontab に `*/<分> * * * * cd <作業ツリー> && PATH=<張ったときの PATH> <ジョブのコマンド> >> <ログ> 2>&1 # <名前>` の 1 行（印は行末の `# <名前>`）。
+- **張り直しは置き換え**——同じ名前のものがあれば外してから張る（2 本にしない）。張ったら台帳の `timer` に「張った時刻・種類と名前・間隔・外し方」を書く。
+- OS は `sys.platform`（環境変数 `SPEC_LOOP_TIMER_PLATFORM` に `darwin`・`linux` を置けばそれ。テストの口）で決め、ほかは 4。`launchctl`・`crontab` は `PATH` から呼ぶ。
+
+### `<版> --timer-remove`・`<版> --timer-status`
+
+`--timer-remove` はこのリポジトリと版の名前のものだけを外し（`launchctl bootout` して plist を消す・crontab の印の行を消す。ほかの行と plist は残す）、外したら台帳の `timer` に書く。張っていなければそう言って 0。
+**`bootout` が失敗した・plist を消せないなら、外したと書かずに 4**（`--tick` が自分のジョブを外すときだけは、plist を消して台帳に書いてから `bootout` し、その結果を見ない——自分が止められても外れている）。
+`--timer-status` は張ったか（plist と `launchctl print`・crontab の行）・台帳の `timer`・ループが動いているか（ロック）・前のループの終わり・次の `--tick` がすることを出す。**何も書かない**。張っていれば 0、無ければ 3。
 
 `--managed-settings <path>` は 4 の点検に渡す（既定は `autopilot-check.py` の既定の場所。テストが実機の managed の層を読まないための口でもある）。
 `autopilot-loop.py` の引数（`--max-total-usd` など）はそのまま渡す。**`--claude` と `--settings` は渡せない**（この起動口が決める。2）——
@@ -57,12 +107,13 @@ r"""spec-loop の autopilot の外側のループ（`autopilot-loop.py`。#850�
 
 | コード | 意味 |
 | --- | --- |
-| 0 | 台帳が `done`・`--dry-run` で起こせる形がそろった・`--install-launcher` で置いた。起こしたら `autopilot-loop.py`（か起動口）の終了コードになる（exec） |
-| 2 | 引数が違う（版の形・`--account` の名前・渡せない引数）・`--install-launcher` で置けない |
-| 3 | 利用者の操作が要る——台帳が無い・線がそろっていない・`stopped` で `--resume` が無い |
-| 4 | 判定できなかった——git の外・台帳が読めない・settings を作れない・書けない・点検が判定できない |
+| 0 | 台帳が `done`・`--dry-run` で起こせる形がそろった・`--install-launcher` で置いた・保険を張った・外した・`--timer-status` で張ってある・`--tick` で何もしなかった・切り離して起こした。起こしたら `autopilot-loop.py` の終了コード（シグナルで殺されたら 128 + 番号）。長期トークンの起動口のモードはその終了コード（exec） |
+| 2 | 引数が違う（版の形・`--account` の名前・渡せない引数・組み合わせられない引数・`--interval` の範囲）・`--install-launcher` で置けない |
+| 3 | 利用者の操作が要る——台帳が無い・線がそろっていない・`stopped` で `--resume` が無い・保険を張るのに台帳が `running` でない・置いた起動口が無い・`--timer-status` で張っていない |
+| 4 | 判定できなかった——git の外・台帳が読めない・settings を作れない・書けない・点検が判定できない・ロックを取れない・保険を張れない OS・`launchctl`・`crontab` が失敗した |
 | 5 | 点検に要対処がある（作った settings でも）——外側のループを起こしていない |
 | 6 | 長期トークンの起動口が見つからない・その `--check` が 0 でない |
+| 7 | 同じリポジトリと版のループが動いている（ロックが取れない）——2 本目を起こしていない・settings も書いていない |
 
 ## 何を守り、何を守らないか
 
@@ -78,11 +129,24 @@ r"""spec-loop の autopilot の外側のループ（`autopilot-loop.py`。#850�
 - **`done` の台帳では何もしない**（0。settings も書かない）。
 - **`--claude`・`--settings` を渡させない——ループに渡す引数では `--claude` の略した書き方（`--clau` など）も**（2）——この起動口の決めるものを黙って上書きさせない。
 - **Claude Code が読み込む spec-loop の外の起動口では起こさない**（4）——settings のパスが外れて周の途中で拒まれる。
-- **`--dry-run` は台帳を書かず、外側のループを起こさない。**
+- **`--dry-run` は台帳を書かず、外側のループを起こさない**——`--tick --dry-run` は done・stopped でも保険を外さない。
 - **`--install-launcher` は、置いた起動口でないファイル・シンボリックリンク・ディレクトリを上書きしない**（2）。
 - **`--install-launcher` は、読めないファイルを置いた起動口と見なさない**——上書きしない（2）。
 - **置いた起動口は版を含まない**——呼ぶたびに `autopilot-start.py` を探す。
 - **置いた起動口は、読み込まれる版の記録（`installPath`）が 1 つに決まればそれを、キャッシュの最大の版より先に使う。**
+- **同じリポジトリと版のループが動いていれば（ロックが取れなければ）、2 本目を起こさず settings も書き換えない**（7。`--tick` は 0）。
+- **ループは子として走らせ、子にもロックを持たせる**——起動口だけが殺されても、ループが生きていればロックは取れない。
+- **起こす直前に終わりを空にした記録を書き、ループが終わったら終了コードを書く**——落ちたら終わりの無い記録が残る。
+- **`--tick` は台帳が `done`・`stopped` なら起こさずに保険を外す。**
+- **`--tick` は、前のループが自分で止まった（記録の終わりが 0・3・4・6〜10・12）なら起こさない**——起こすのは終わりが無い・130・負のときだけ。
+- **`--tick` は、前のループが費用の上限（11）で止まったら、`--restart-on-cost` があるときだけ起こす。**
+- **`--tick` は起こすループを端末から切り離し（新しいセッション）、終わりを待たずに返る。**
+- **`--timer-install` は台帳が `running` で、置いた起動口があるときだけ張る**（3）——ジョブは版を含まない起動口を打つ。
+- **`--timer-install` の張り直しは置き換えで、同じリポジトリと版のジョブを 2 つにしない。**
+- **`--timer-install`・`--timer-remove` は台帳の `timer` に張った・外したことを書く**——張ったときは種類と名前・間隔・外し方も、外したときは張り直し方も。
+- **`--timer-remove` はこのリポジトリと版のジョブだけを外す**——ほかの crontab の行・ほかの plist を残す。
+- **`--timer-remove` は外せなかったら（`launchctl bootout` の失敗・plist を消せない）、外したと書かずに 4**——外れていないジョブを外したと言わない。
+- **`--timer-status` は何も書かない。**
 
 守らない:
 
@@ -94,12 +158,27 @@ r"""spec-loop の autopilot の外側のループ（`autopilot-loop.py`。#850�
 - **判定役が中で走らせる任意の `Bash`**——settings に入らない（`autopilot-check.py` の docstring の「守らない」）。
 - **起こした後のこと**——外側のループの決まり（`autopilot-loop.py` の docstring）。
 - **置いた起動口の PATH**——置く場所が PATH に無ければ、その旨を出すだけ。
+- **本物の launchd・cron がジョブを間隔ごとに起こすこと**（ログインしていないとき・スリープのあいだ・スリープ明けの追いつき方・`launchctl bootstrap` の形・自分のジョブを `bootout` したときの止まり方）——
+  テストは偽の `launchctl`・`crontab` で、渡す引数と置くファイルだけを見る。**OS のジョブの環境で長期トークンの起動口がキーチェーンを読めること**も確かめていない。
+- **起動口を通さずに起こしたループ**（`autopilot-loop.py` を直に起こす）——ロックも終わりの記録も持たないので、`--tick` はそれを動いていると見ずに 2 本目を起こしうる。
+- **起動口だけが殺され、ループが生き残って終わったときの終わり**——記録の終わりは空のまま残るので、次の `--tick` は台帳が `running` なら落ちたと読んで起こし直す（ループが自分で止まっていても）。
+- **利用者が意図して止めたループと、落ちたループの区別**——どちらも終わりが 130（中断）なので、保険を張ったまま Ctrl-C で止めると次の発火で起こし直す。止めるなら先に `--timer-remove`。
+- **子を起こしてからシグナルの中継を置くまでのあいだに届いたシグナル**——起動口だけが終わり、ループは別のプロセスグループで残りうる（記録の終わりは空のまま）。
+- **起こし直したループの費用の合計**——ループ 1 本ごとに 0 から数える。`--max-total-usd` は保険で起こし直すたびに新しい上限になる。
+- **保険を張った後に線・設定・プラグインが変わること**——`--tick` は起こすたびに「1 回の起動」の 2〜5 を当て直すが、張ったときの引数（ループの引数・`--account`）は張り直すまで変わらない。
+- **台帳の `timer` への同時の書き込み**——台帳と同じく後勝ち（`autopilot-ledger.py` の docstring）。記録は利用者の操作の跡で、ジョブの実物ではない——在るかは `--timer-status` で見る。
 """
 
+import datetime
+import fcntl
+import hashlib
 import json
 import os
+import plistlib
 import re
 import shlex
+import shutil
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -114,7 +193,12 @@ LONG_TOKEN_ENV = "SPEC_LOOP_LONG_TOKEN_LAUNCHER"
 LONG_TOKEN_REL = Path("skills") / "dev-loop" / "scripts" / "launch-with-long-token.sh"
 ACCOUNT_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 TOKEN_MODES = ("--store-token", "--status", "--check")
-OWN_FLAGS = ("--no-long-token", "--resume", "--dry-run")
+TIMER_MODES = ("--timer-install", "--timer-remove", "--timer-status")
+OWN_FLAGS = ("--no-long-token", "--resume", "--dry-run", "--tick", "--restart-on-cost", *TIMER_MODES)
+TIMER_LABEL = "io.github.hdknr.spec-loop-autopilot"  # OS のジョブの名前の頭（#1948）
+TIMER_PLATFORM_ENV = "SPEC_LOOP_TIMER_PLATFORM"  # darwin・linux（テストの口）。無ければ sys.platform
+INTERVAL_DEFAULT = 30  # 分。cruise の再開タイマーと同じ既定
+INTERVAL_MIN, INTERVAL_MAX = 5, 59  # cron の */N の 1 行で書ける範囲
 INSTALLED_KEY = "spec-loop@claude-code-setup"  # installed_plugins.json のプラグインの鍵（#1944。読み込まれる版の記録）
 
 EXIT_OK = 0
@@ -123,6 +207,9 @@ EXIT_USER = 3
 EXIT_UNKNOWN = 4
 EXIT_ACTION = 5
 EXIT_TOKEN = 6
+EXIT_RUNNING = 7
+COST_LIMIT = 11  # autopilot-loop.py の費用の上限の終了コード
+INTERRUPTED = 130  # autopilot-loop.py の中断の終了コード
 
 LAUNCHER_BODY = """#!/bin/bash
 {mark}（書き直すなら --install-launcher を打ち直す）
@@ -194,7 +281,7 @@ def token_missing_message():
 
 
 def parse(argv):
-    """(モード, 版 or None, account, 自分のフラグの集合, ループの引数, claude に足す引数, 置く場所)。"""
+    """(モード, 版 or None, account, 自分のフラグの集合, ループの引数, claude に足す引数, 置く場所 or managed, 間隔)。"""
     if "--" in argv:
         cut = argv.index("--")
         argv, extra = argv[:cut], argv[cut + 1:]
@@ -202,6 +289,7 @@ def parse(argv):
         extra = []
     account = None
     managed = None
+    interval = None
     rest = []
     i = 0
     while i < len(argv):
@@ -220,20 +308,29 @@ def parse(argv):
             managed = argv[i + 1]
             i += 2
             continue
+        if arg == "--interval":
+            if i + 1 >= len(argv) or interval is not None or not re.fullmatch(r"[1-9][0-9]?", argv[i + 1]) \
+                    or not INTERVAL_MIN <= int(argv[i + 1]) <= INTERVAL_MAX:
+                raise Stop(EXIT_USAGE, f"--interval の後ろに分を 1 つ置く（{INTERVAL_MIN}〜{INTERVAL_MAX}）")
+            interval = int(argv[i + 1])
+            i += 2
+            continue
         if arg.startswith("--account="):
             raise Stop(EXIT_USAGE, "--account <名前> の形で渡す（= でつながない）")
         rest.append(arg)
         i += 1
     if managed is not None and rest and rest[0] in ("--install-launcher",) + TOKEN_MODES:
         raise Stop(EXIT_USAGE, f"--managed-settings は {rest[0]} と一緒に渡さない")
+    if interval is not None and "--timer-install" not in rest:
+        raise Stop(EXIT_USAGE, "--interval は --timer-install と一緒にだけ渡す")
     if rest and rest[0] == "--install-launcher":
         if account is not None or extra or len(rest) > 2:
             raise Stop(EXIT_USAGE, "--install-launcher の後ろは置く場所 1 つだけ（--account は実行するときに渡す）")
-        return "install", None, None, set(), [], [], (rest[1] if len(rest) == 2 else None)
+        return "install", None, None, set(), [], [], (rest[1] if len(rest) == 2 else None), None
     if rest and rest[0] in TOKEN_MODES:
         if len(rest) > 1 or extra:
             raise Stop(EXIT_USAGE, f"{rest[0]} の後ろに引数を置かない（--account <名前> は置ける）")
-        return rest[0], None, account, set(), [], [], None
+        return rest[0], None, account, set(), [], [], None, None
     if not rest:
         raise Stop(EXIT_USAGE, f"使い方: {LAUNCHER_NAME} <版> [--account <名前>] [--resume] [--dry-run] ／ "
                                f"{LAUNCHER_NAME} [--account <名前>] --store-token|--status|--check ／ --install-launcher [置く場所]")
@@ -245,7 +342,24 @@ def parse(argv):
     for arg in loop_args + extra:
         if forbidden(arg, abbrev=arg in loop_args):
             raise Stop(EXIT_USAGE, f"{arg.split('=')[0]} は渡せない——この起動口が決める（`--claude` は略した書き方も）")
-    return "run", version, account, flags, loop_args, extra, managed
+    check_combination(flags, account, loop_args, extra, managed)
+    return "run", version, account, flags, loop_args, extra, managed, interval
+
+
+def check_combination(flags, account, loop_args, extra, managed):
+    """保険（#1948）の引数の組み合わせ。合わなければ Stop(2)。"""
+    timers = [f for f in TIMER_MODES if f in flags]
+    if len(timers) > 1:
+        raise Stop(EXIT_USAGE, f"{' と '.join(timers)} は一緒に渡さない")
+    if timers and timers[0] != "--timer-install":
+        if flags - {timers[0]} or account is not None or loop_args or extra or managed is not None:
+            raise Stop(EXIT_USAGE, f"{timers[0]} の後ろに引数を置かない（<版> {timers[0]} の形）")
+    if "--timer-install" in flags and flags & {"--resume", "--dry-run", "--tick"}:
+        raise Stop(EXIT_USAGE, "--timer-install は --resume・--dry-run・--tick と一緒に渡さない")
+    if "--tick" in flags and "--resume" in flags:
+        raise Stop(EXIT_USAGE, "--tick は --resume と一緒に渡さない——stopped は利用者が --resume で戻す")
+    if "--restart-on-cost" in flags and not flags & {"--tick", "--timer-install"}:
+        raise Stop(EXIT_USAGE, "--restart-on-cost は --timer-install（と、それが張る --tick）と一緒にだけ渡す")
 
 
 def forbidden(arg, abbrev):
@@ -301,13 +415,21 @@ def main_worktree(cwd):
 def start(version, account, flags, loop_args, extra, cwd, managed=None):
     check_installed()
     project = main_worktree(cwd)
+    tick = "--tick" in flags
     code, out, err = run([sys.executable, str(LEDGER), "status", version], project)
     stopped = False
+    dry = "--dry-run" in flags
     if code == 5:
+        if tick:
+            dry_or_remove(project, version, "台帳が done", dry)
         say(f"台帳は done——何もしない（{out.strip()}）")
         return EXIT_OK
     if code == 3:
         say(out.strip())
+        if tick:
+            dry_or_remove(project, version, "台帳が stopped", dry)
+            say("台帳は stopped——起こさない（--tick）。--resume で戻した後は保険を張り直す")
+            return EXIT_OK
         if "--resume" not in flags:
             say(f"台帳は stopped——上の「頼むこと」を済ませたら `{LAUNCHER_NAME} {version} --resume` で戻して起こす"
                 "（戻すのは点検が通った後）", err=True)
@@ -321,6 +443,17 @@ def start(version, account, flags, loop_args, extra, cwd, managed=None):
         raise Stop(EXIT_UNKNOWN, f"台帳を読めない: {(err or out).strip()}")
     elif code != 0:
         raise Stop(EXIT_UNKNOWN, f"台帳の status が 0・3・5 でない（{code}）: {(err or out).strip()}")
+
+    lock = take_lock(project, version)
+    if lock is None:
+        say(f"同じリポジトリと版のループが動いている（{lock_path(project, version)} を持っている）——2 本目を起こさない（settings も書き換えない）",
+            err=not tick)
+        return EXIT_OK if tick else EXIT_RUNNING
+    if tick:
+        refusal = tick_refusal(read_record(project, version), "--restart-on-cost" in flags)
+        if refusal:
+            say(f"起こさない（--tick）: {refusal}")
+            return EXIT_OK
 
     code, out, err = run([sys.executable, str(CHECK), "lines", version], project)
     if code == 3:
@@ -377,10 +510,385 @@ def start(version, account, flags, loop_args, extra, cwd, managed=None):
         if code != 0:
             raise Stop(EXIT_UNKNOWN, f"台帳を running に戻せない（{code}）: {(err or out).strip()}")
         say("台帳を running に戻した（--resume）")
+        resume_timer_hint(project, version)
     say(f"外側のループを起こす: {shlex.join(command)}")
+    if tick:
+        return detach(command, project, version, lock)
+    return run_loop(command, project, version, lock)
+
+
+def resume_timer_hint(project, version):
+    """--resume で戻したとき、台帳の timer が「外した」なら張り直し方を出す（保険は自分では張り直さない）。"""
+    try:
+        record = json.loads((project / ".claude" / "plans" / f"spec-autopilot-v{version}.json").read_text(encoding="utf-8")).get("timer", "")
+    except (OSError, ValueError, AttributeError):
+        return
+    if isinstance(record, str) and record.startswith("外した"):
+        say(f"再開の保険は外れている（{record}）——張り直すなら別の端末で `{LAUNCHER_NAME} {version} --timer-install …`", err=True)
+
+
+def now():
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def lock_path(project, version):
+    return project / ".claude" / "plans" / f"spec-autopilot-v{version}-run.lock"
+
+
+def record_path(project, version):
+    return project / ".claude" / "plans" / f"spec-autopilot-v{version}-run.json"
+
+
+def take_lock(project, version):
+    """ロックのファイルを flock（排他・待たない）で取り、記述子を返す。動いているループが持っていれば None。"""
+    path = lock_path(project, version)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o644)
+    except OSError as exc:
+        raise Stop(EXIT_UNKNOWN, f"ロックのファイルを開けない: {path}: {exc}") from exc
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        os.close(fd)
+        return None
+    except OSError as exc:
+        os.close(fd)
+        raise Stop(EXIT_UNKNOWN, f"ロックを取れない: {path}: {exc}") from exc
+    return fd
+
+
+def lock_held(project, version):
+    """ループが動いているか（ロックを取れないか）。取れたらすぐ放す——--timer-status のため。
+    ロックのファイルが無ければ動いていない（作らない——--timer-status は何も書かない）。"""
+    if not lock_path(project, version).exists():
+        return False
+    fd = take_lock(project, version)
+    if fd is None:
+        return True
+    os.close(fd)
+    return False
+
+
+def read_record(project, version):
+    """前のループの終わりの記録（無い・読めなければ None）。"""
+    try:
+        data = json.loads(record_path(project, version).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def write_record(project, version, data):
+    path = record_path(project, version)
+    tmp = path.with_name(path.name + ".tmp")
+    try:
+        tmp.write_text(json.dumps(data, ensure_ascii=False) + "\n", encoding="utf-8")
+        os.replace(tmp, path)
+    except OSError as exc:
+        raise Stop(EXIT_UNKNOWN, f"ループの終わりの記録を書けない: {path}: {exc}") from exc
+
+
+def tick_refusal(record, restart_on_cost):
+    """--tick が起こさない理由（起こすなら空）。起こすのは、ループが自分で止まっていないときだけ。"""
+    if record is None or "exit" not in record or record["exit"] is None:
+        return ""  # 記録が無い・終わりが無い（落ちた）
+    code = record["exit"]
+    if not isinstance(code, int) or isinstance(code, bool):
+        return f"前のループの終わりの記録が読めない（exit={code!r}）"
+    if code == INTERRUPTED or code < 0:
+        return ""  # 中断・シグナルで殺された
+    if code == COST_LIMIT and restart_on_cost:
+        return ""
+    hint = "（--restart-on-cost で張れば起こし直す）" if code == COST_LIMIT else ""
+    return (f"前のループが {code} で止まった（{record.get('ended') or '時刻なし'}）{hint}——ループが自分で止まったので起こし直さない。"
+            f"理由を片づけたら手で起こす（{LAUNCHER_NAME} <版> …）")
+
+
+def run_loop(command, project, version, lock):
+    """ループを子として走らせ、終わるまでロックを持ち、終わりを記録して、その終了コードを返す。"""
     os.chdir(project)
-    os.execv(sys.executable, command)
-    return EXIT_UNKNOWN  # 届かない
+    started = now()
+    write_record(project, version, {"pid": os.getpid(), "started": started, "exit": None, "ended": ""})
+    try:
+        child = subprocess.Popen(command, cwd=project, pass_fds=(lock,), preexec_fn=os.setpgrp)
+    except (OSError, ValueError, TypeError, subprocess.SubprocessError) as exc:
+        write_record(project, version, {"pid": os.getpid(), "started": started, "exit": EXIT_UNKNOWN, "ended": now()})
+        raise Stop(EXIT_UNKNOWN, f"外側のループを起こせない: {exc}") from exc
+
+    def forward(signum, _frame):
+        try:
+            child.send_signal(signum)
+        except OSError:
+            pass
+
+    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        if signal.getsignal(sig) is not signal.SIG_IGN:
+            signal.signal(sig, forward)
+    code = child.wait()
+    write_record(project, version, {"pid": os.getpid(), "started": started, "exit": code, "ended": now()})
+    say(f"外側のループが終わった（{code}）")
+    return code if code >= 0 else 128 - code
+
+
+def detach(command, project, version, lock):
+    """--tick: 端末から切り離して（fork して新しいセッションで）ループを起こし、自分はすぐ返る。"""
+    # 返る前に終わりの空の記録を置く（切り離した子が書く前に返っても、次の --tick が終わった記録と読まない）
+    write_record(project, version, {"pid": os.getpid(), "started": now(), "exit": None, "ended": ""})
+    sys.stdout.flush()
+    sys.stderr.flush()
+    pid = os.fork()
+    if pid:
+        os.close(lock)
+        say(f"外側のループを切り離して起こした（起動口の pid {pid}）")
+        return EXIT_OK
+    code = EXIT_UNKNOWN
+    try:
+        os.setsid()
+        devnull = os.open(os.devnull, os.O_RDONLY)
+        os.dup2(devnull, 0)
+        code = run_loop(command, project, version, lock)
+    except Stop as exc:
+        say(f"{LAUNCHER_NAME}: {exc}", err=True)
+        code = exc.code
+    except BaseException as exc:  # 子のプロセスから main() に戻らない
+        say(f"{LAUNCHER_NAME}: 切り離した起動口で予期しない例外: {exc!r}", err=True)
+    finally:
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os._exit(code)
+
+
+def timer_label(project, version):
+    key = hashlib.sha256(str(project).encode("utf-8")).hexdigest()[:12]
+    return f"{TIMER_LABEL}.{key}.v{version}"
+
+
+def timer_kind():
+    """保険を張る OS のジョブの種類——`launchd`（macOS）か `cron`（Linux）。ほかは Stop(4)。"""
+    name = os.environ.get(TIMER_PLATFORM_ENV) or sys.platform
+    if name.startswith("darwin"):
+        return "launchd"
+    if name.startswith("linux"):
+        return "cron"
+    raise Stop(EXIT_UNKNOWN, f"保険を張れる OS ではない（{name}）——macOS（launchd）と Linux（cron）だけ")
+
+
+def plist_path(label):
+    return Path.home() / "Library" / "LaunchAgents" / f"{label}.plist"
+
+
+def launchd_domain():
+    return f"gui/{os.getuid()}"
+
+
+def read_crontab(project):
+    """今の crontab の行（無ければ []）。"""
+    try:
+        code, out, err = run(["crontab", "-l"], project)
+    except OSError as exc:
+        raise Stop(EXIT_UNKNOWN, f"crontab を起こせない: {exc}") from exc
+    if code != 0:
+        if "no crontab" in err.lower():
+            return []
+        raise Stop(EXIT_UNKNOWN, f"crontab -l が {code}: {err.strip()}")
+    return out.splitlines()
+
+
+def write_crontab(project, lines):
+    try:
+        proc = subprocess.run(["crontab", "-"], cwd=project, input="".join(f"{l}\n" for l in lines),
+                              capture_output=True, text=True, check=False)
+    except OSError as exc:
+        raise Stop(EXIT_UNKNOWN, f"crontab を起こせない: {exc}") from exc
+    if proc.returncode != 0:
+        raise Stop(EXIT_UNKNOWN, f"crontab - が {proc.returncode}: {proc.stderr.strip()}")
+
+
+def is_our_cron_line(line, label):
+    return line.rstrip().endswith(f"# {label}")
+
+
+def launchd_loaded(project, label):
+    try:
+        code, _out, _err = run(["launchctl", "print", f"{launchd_domain()}/{label}"], project)
+    except OSError as exc:
+        raise Stop(EXIT_UNKNOWN, f"launchctl を起こせない: {exc}") from exc
+    return code == 0
+
+
+def set_timer_record(project, version, text):
+    code, out, err = run([sys.executable, str(LEDGER), "set", version, f"timer={text}"], project)
+    if code != 0:
+        say(f"台帳の timer に書けなかった（{code}）: {(err or out).strip()}", err=True)
+    return code == 0
+
+
+def dry_or_remove(project, version, reason, dry):
+    """--tick が done・stopped を見たとき保険を外す。--dry-run なら外さず台帳も書かずに、外すと言うだけ。"""
+    if dry:
+        say(f"--dry-run: 保険を外す（{reason}）——外していない・台帳も書いていない")
+        return
+    remove_timer(project, version, reason, own_job=True)
+
+
+def removed_text(version, reason):
+    """外したときの台帳の timer の文字列——張り直し方を含める。"""
+    return f"外した {now()}（{reason}）・張り直すなら: {LAUNCHER_NAME} {version} --timer-install …（正本の中で。張るときの引数を渡し直す）"
+
+
+def remove_timer(project, version, reason, own_job=False):
+    """このリポジトリと版の保険を外す（無ければ何もしない）。外したら台帳の timer に書き、外したかを返す。
+    `--tick` が自分のジョブを外すとき（own_job）は、plist を消して台帳に書いてから bootout する（bootout で止められても外れている）。
+    そのほかは先に bootout して終了コードを見る——失敗なら外したと書かずに Stop(4)。plist を消せなくても 4。"""
+    label = timer_label(project, version)
+    kind = timer_kind()
+    if kind == "launchd":
+        plist = plist_path(label)
+        existed = plist.exists()
+        loaded = launchd_loaded(project, label)
+        if loaded and not own_job:
+            code, out, err = run(["launchctl", "bootout", f"{launchd_domain()}/{label}"], project)
+            if code != 0:
+                raise Stop(EXIT_UNKNOWN, f"launchctl bootout が {code}: {(err or out).strip()}——保険は外れていない（台帳にも書かない）")
+        if existed:
+            try:
+                plist.unlink()
+            except OSError as exc:
+                raise Stop(EXIT_UNKNOWN, f"plist を消せない: {plist}: {exc}") from exc
+        if existed or loaded:
+            set_timer_record(project, version, removed_text(version, reason))
+            say(f"再開の保険を外した: launchd {label}（{reason}）")
+        if loaded and own_job:
+            run(["launchctl", "bootout", f"{launchd_domain()}/{label}"], project)
+        return existed or loaded
+    lines = read_crontab(project)
+    kept = [line for line in lines if not is_our_cron_line(line, label)]
+    if kept == lines:
+        return False
+    write_crontab(project, kept)
+    set_timer_record(project, version, removed_text(version, reason))
+    say(f"再開の保険を外した: cron {label}（{reason}）")
+    return True
+
+
+def placed_launcher():
+    """置いた起動口（PATH の spec-loop-autopilot か ~/.local/bin の）。置いた起動口でなければ None。"""
+    for candidate in (shutil.which(LAUNCHER_NAME), Path.home() / ".local" / "bin" / LAUNCHER_NAME):
+        if candidate and Path(candidate).is_file() and placed_by_us(Path(candidate)):
+            return Path(candidate).resolve()
+    return None
+
+
+def timer_install(version, account, flags, loop_args, extra, cwd, interval, managed=None):
+    check_installed()
+    project = main_worktree(cwd)
+    kind = timer_kind()
+    code, out, err = run([sys.executable, str(LEDGER), "status", version], project)
+    if code != 0:
+        say((out or err).strip(), err=True)
+        say(f"保険を張るのは台帳が running のときだけ——台帳が無ければ対話で `/spec-loop:autopilot {version}`、stopped なら `--resume` の後に張る", err=True)
+        ledger = project / ".claude" / "plans" / f"spec-autopilot-v{version}.json"
+        return EXIT_UNKNOWN if code not in (3, 5) and ledger.exists() else EXIT_USER
+    launcher = placed_launcher()
+    if launcher is None:
+        say(f"置いた起動口 {LAUNCHER_NAME} が無い——先に `python3 {Path(__file__).resolve()} --install-launcher` で置く"
+            "（ジョブは版を含まない起動口を打つ。プラグインを更新しても張り直さない）", err=True)
+        return EXIT_USER
+    command = ["/bin/bash", str(launcher), version, "--tick"]
+    command += [f for f in ("--restart-on-cost", "--no-long-token") if f in flags]
+    command += (["--account", account] if account else []) + (["--managed-settings", managed] if managed else [])
+    command += loop_args + (["--", *extra] if extra else [])
+    label = timer_label(project, version)
+    log = project / ".claude" / "plans" / f"spec-autopilot-v{version}-timer.log"
+    remove_timer(project, version, "張り直す")
+    if kind == "launchd":
+        plist = plist_path(label)
+        env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin")}
+        if os.environ.get("CLAUDE_CONFIG_DIR"):
+            env["CLAUDE_CONFIG_DIR"] = os.environ["CLAUDE_CONFIG_DIR"]
+        body = {"Label": label, "ProgramArguments": command, "WorkingDirectory": str(project),
+                "StartInterval": interval * 60, "RunAtLoad": False, "AbandonProcessGroup": True,
+                "StandardOutPath": str(log), "StandardErrorPath": str(log), "EnvironmentVariables": env}
+        try:
+            plist.parent.mkdir(parents=True, exist_ok=True)
+            plist.write_bytes(plistlib.dumps(body))
+        except OSError as exc:
+            raise Stop(EXIT_UNKNOWN, f"plist を置けない: {plist}: {exc}") from exc
+        try:
+            code, out, err = run(["launchctl", "bootstrap", launchd_domain(), str(plist)], project)
+        except OSError as exc:
+            plist.unlink(missing_ok=True)
+            raise Stop(EXIT_UNKNOWN, f"launchctl を起こせない: {exc}") from exc
+        if code != 0:
+            plist.unlink(missing_ok=True)
+            raise Stop(EXIT_UNKNOWN, f"launchctl bootstrap が {code}: {(err or out).strip()}（plist は消した）")
+        where = f"launchd {label}（{plist}）"
+    else:
+        line = (f"*/{interval} * * * * cd {shlex.quote(str(project))} && PATH={shlex.quote(os.environ.get('PATH', '/usr/bin:/bin'))} "
+                f"{shlex.join(command)} >> {shlex.quote(str(log))} 2>&1 # {label}")
+        write_crontab(project, read_crontab(project) + [line])
+        where = f"cron {label}"
+    removal = f"{LAUNCHER_NAME} {version} --timer-remove（正本の中で）"
+    set_timer_record(project, version, f"張った {now()}・{where}・{interval} 分おき"
+                     + ("・費用の上限（11）でも起こし直す" if "--restart-on-cost" in flags else "") + f"・外し方: {removal}")
+    say(f"再開の保険を張った: {where}・{interval} 分おき")
+    say(f"  打つもの: {shlex.join(command)}（cwd: {project}・出力: {log}）")
+    say(f"  外し方: {removal}・状態: {LAUNCHER_NAME} {version} --timer-status")
+    say("  起こすのは台帳が running で、ループが動いておらず、前のループが自分で止まっていない（終わりが無い・中断・シグナル）ときだけ"
+        + ("（費用の上限でも起こす）" if "--restart-on-cost" in flags else "") + "。done・stopped を見たら外す")
+    return EXIT_OK
+
+
+def timer_remove(version, cwd):
+    check_installed()
+    project = main_worktree(cwd)
+    if not remove_timer(project, version, "利用者が --timer-remove"):
+        say(f"再開の保険は張っていない（{timer_kind()} {timer_label(project, version)}）")
+    return EXIT_OK
+
+
+def timer_status(version, cwd):
+    check_installed()
+    project = main_worktree(cwd)
+    label = timer_label(project, version)
+    kind = timer_kind()
+    if kind == "launchd":
+        plist = plist_path(label)
+        loaded = launchd_loaded(project, label)
+        installed = plist.exists() or loaded
+        try:
+            restart_on_cost = "--restart-on-cost" in plistlib.loads(plist.read_bytes()).get("ProgramArguments", [])
+        except (OSError, ValueError, plistlib.InvalidFileException, AttributeError):
+            restart_on_cost = False
+        say(f"保険: launchd {label}——plist {'在る' if plist.exists() else '無い'}・launchctl {'読み込み済み' if loaded else '読み込まれていない'}")
+    else:
+        found = [line for line in read_crontab(project) if is_our_cron_line(line, label)]
+        installed = bool(found)
+        restart_on_cost = bool(found) and " --restart-on-cost " in f" {found[0]} "
+        say(f"保険: cron {label}——" + (found[0] if found else "crontab に無い"))
+    code, out, err = run([sys.executable, str(LEDGER), "show", version], project)
+    record_line = next((line for line in out.splitlines() if line.startswith("再開の保険:")), "")
+    say(record_line or f"台帳: {(err or out).strip() or '読めない'}")
+    code, out, err = run([sys.executable, str(LEDGER), "status", version], project)
+    say(f"台帳の状態: {(out or err).strip()}")
+    running = lock_held(project, version)
+    say(f"ループ: {'動いている（ロックを持っている）' if running else '動いていない'}")
+    record = read_record(project, version)
+    say(f"前のループ: {json.dumps(record, ensure_ascii=False) if record else '記録なし'}")
+    if not installed:
+        nxt = "張っていない"
+    elif code in (3, 5):
+        nxt = "保険を外す（台帳が stopped・done）"
+    elif code != 0:
+        nxt = "台帳を読めないので何もしない"
+    elif running:
+        nxt = "何もしない（ループが動いている）"
+    else:
+        refusal = tick_refusal(record, restart_on_cost)
+        nxt = f"起こさない——{refusal}" if refusal else "外側のループを起こす（点検と長期トークンの --check が通れば）"
+    say(f"次の --tick: {nxt}")
+    return EXIT_OK if installed else EXIT_USER
 
 
 def token_mode(mode, account, cwd):
@@ -423,11 +931,18 @@ def install(place):
 def main(argv=None, cwd=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     try:
-        mode, version, account, flags, loop_args, extra, place = parse(argv)
+        mode, version, account, flags, loop_args, extra, place, interval = parse(argv)
         if mode == "install":
             return install(place)
         if mode in TOKEN_MODES:
             return token_mode(mode, account, cwd)
+        if "--timer-install" in flags:
+            return timer_install(version, account, flags, loop_args, extra, cwd or os.getcwd(),
+                                 interval or INTERVAL_DEFAULT, managed=place)
+        if "--timer-remove" in flags:
+            return timer_remove(version, cwd or os.getcwd())
+        if "--timer-status" in flags:
+            return timer_status(version, cwd or os.getcwd())
         return start(version, account, flags, loop_args, extra, cwd or os.getcwd(), managed=place)
     except Stop as exc:
         say(f"{LAUNCHER_NAME}: {exc}", err=True)

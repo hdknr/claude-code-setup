@@ -64,7 +64,7 @@ MUTATIONS = {
         ('raise Unknown(f"台帳を読めない: {path}: {exc}") from exc',
          'return {"format": 1, "version": version, "phase": "spec-review", "cycle": 1, "stage": "", "commit": "", '
          '"status": "running", "reason": "", "next": "", "triage": "", "held": "", "updated": ""}')],
-    "知らない欄を通す": [('not FIELDS <= set(data) <= FIELDS | {"lines"}', "not FIELDS <= set(data)")],
+    "知らない欄を通す": [('not FIELDS <= set(data) <= FIELDS | OPTIONAL', "not FIELDS <= set(data)")],
     "崩れた台帳を拒んだ（3）と言う": [('raise Unknown(f"台帳の中身が崩れている: {path}: {exc}") from exc', "raise")],
     "status を phase で決める": [("    return STATUS_CODES[status]\n", '    return EXIT_DONE if data["phase"] == "done" else EXIT_OK\n')],
     "progress に updated を混ぜる": [('PROGRESS_KEYS = ("phase", "cycle", "stage", "commit")',
@@ -189,6 +189,7 @@ def scenario(mod, base: Path, tag: str) -> dict:
                  ["set", "3", "status=running", "reason=", "next="],
                  ["set", "3", "triage=.claude/plans/triage.csv", "held=.claude/plans/held.md"],
                  ["lines", "3", "上限で続ける周=5", "--source", "利用者（起動時）"],
+                 ["set", "3", "timer=張った 2026-12-14T00:00:00Z・launchd x・30 分おき"],  # 再開の保険の記録（#1948）
                  ["set", "3", "stage=planner"]):
         b = snapshot(ledger)
         r = rc(argv)
@@ -220,6 +221,7 @@ def scenario(mod, base: Path, tag: str) -> dict:
     o["status running"] = rc(["status", "3"])
     o["status done"] = (rc(["set", "3", "phase=done", "status=done"]), rc(["status", "3"]))
     o["show"] = run(mod, ["show", "3"], root)[0]
+    o["show の再開の保険"] = "再開の保険: 張った 2026-12-14T00:00:00Z・launchd x・30 分おき" in run(mod, ["show", "3"], root)[1]
 
     # 手で直した台帳: 形の違い・崩れ・壊れた JSON・無い台帳
     # 手で直す元は、本体が書いた台帳ではなく固定の正しい台帳（変異が台帳を崩しても、試料が崩れない）。陽性対照として、そのまま読めば 5
@@ -235,7 +237,8 @@ def scenario(mod, base: Path, tag: str) -> dict:
                    lambda d: d.update(phase="spec-review", status="stopped", reason="", next=""),
                    lambda d: d.update(phase="spec-review", status="running", stage="round9"),
                    lambda d: d.update(phase="spec-review", status="running", cycle=0),
-                   lambda d: d.update(phase="spec-review", status="done")):
+                   lambda d: d.update(phase="spec-review", status="done"),
+                   lambda d: d.update(timer=1)):  # timer（#1948）は文字列だけ
         d = json.loads(json.dumps(good))
         change(d)
         ledger.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
@@ -303,7 +306,7 @@ def main() -> int:
         check("理由か頼むことの無い stopped（空白だけを含む）は 3", o["stopped の理由"] == [(3, True)] * 4)
         check("running で理由を書くのは 3", o["running の古い理由"] == (3, True))
         check("progress は理由・時刻・状態・指す先・線・同じ値の書き直しでは変わらない（台帳のファイルは変わった——陽性対照）",
-              o["progress は変わらない"] == [(0, True, True)] * 6)
+              o["progress は変わらない"] == [(0, True, True)] * 7)
         check("progress は段・周・コミット・phase が変われば変わる", o["progress は変わる"] == [(0, True)] * 4)
         check("progress の行", o["progress の行"] == "phase=feasibility cycle=2 stage=- commit=abcdef1\n")
         check("線の出所が空・空白だけなら 3", o["線"] == [(3, True)] * 2)
@@ -316,9 +319,10 @@ def main() -> int:
         check("stopped の台帳を running に戻せる", o["stopped にも書ける"] == 0 and o["status running"] == 0)
         check("done は 5", o["status done"] == (0, 5) and o["show"] == 0)
         check("書いた台帳の欄は docstring の形", o["書いた台帳の欄"] == sorted(
-            ["format", "version", "phase", "cycle", "stage", "commit", "status", "reason", "next", "triage", "held", "updated", "lines"]))
+            ["format", "version", "phase", "cycle", "stage", "commit", "status", "reason", "next", "triage", "held", "updated", "lines", "timer"]))
         check("固定の正しい台帳は読める（陽性対照）", o["固定の正しい台帳"] == 5)
-        check("手で直した台帳（形の違い 7・崩れ 4）は status も progress も 4", o["手で直した台帳"] == [(4, 4)] * 11)
+        check("手で直した台帳（形の違い 8・崩れ 4）は status も progress も 4", o["手で直した台帳"] == [(4, 4)] * 12)
+        check("timer の欄は show に出る（#1948）", o["show の再開の保険"])
         check("壊れた JSON は 4（running と読まない）", o["壊れた JSON"] == (4, 4, 4))
         check("桁の多すぎる整数・深すぎる入れ子・サロゲートの台帳は status・progress・show とも 4（例外の 1 で終えない）",
               all(o["読めない台帳: " + n] == (4, 4, 4) for n in ("桁の多すぎる整数", "深すぎる入れ子", "サロゲート", "サロゲート（running）")))
