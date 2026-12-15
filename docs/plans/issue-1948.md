@@ -125,13 +125,29 @@
 | Verifier 1 反証 1 | 利用者が意図して Ctrl-C で止めたループも、保険が次の発火で起こし直す——文面の限界に無い | 示せる（関門が SIGINT を送り、記録に 130 が残った） | 12 | 直す（SKILL.md・公開ページ・docstring の「守らない」に「止めるなら先に `--timer-remove`」） |
 | Verifier 1 反証 4 | 「守る」の行と変異が数で 1 対 1 でも、行の前半（空の記録・running のときだけ張る）に専用の変異が無い | 示せない（当てていない） | 無し | 残課題 |
 
+### 2 パス目（Verifier: 反証 3 件／/code-review: 指摘 9 件。どちらも 90c50694 に当てた）
+
+| 出所 | 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
+| --- | --- | --- | --- | --- |
+| /code-review 2-1・Verifier 2 反証 1 | 変異「--tick が stopped で外さない」の当て先が 1-8 の直しの後の本体に無い | 示せる（check-all の 2 回目で FAIL。当て先を直せば殺せる——Verifier が確かめた） | 11 | 直す（当て先を `own_job=True` を含む形に） |
+| /code-review 2-2 | `--tick --dry-run` が台帳の done・stopped で本物の保険を外し、台帳に書く | 示せる（`--dry-run` の確認より前に `remove_timer` が走る） | 10（`--dry-run` は台帳を書かない） | 直す（`--dry-run` なら外さずに「外す」と出すだけ。試料と表明を足す） |
+| /code-review 2-3 | 計画ファイルに件数の行が無く check-plan-counts.py が赤 | 示せる（check-all の 2 回目で FAIL） | 無し（周の記録） | 直す（件数の行を書く——関門の対象外の記録の直し） |
+| /code-review 2-4 | `launchctl print` の失敗を「読み込まれていない」と読み、bootout を飛ばして外したと書く | 示せない（本物の launchctl で print が失敗する形を確かめていない） | 無し | 残課題 |
+| /code-review 2-5 | 手で打ったループが端末のバックグラウンドのグループで走る（Ctrl-Z・`stty tostop`） | 示せない（本物の端末で確かめていない） | 無し | 残課題 |
+| /code-review 2-6 | docstring の「例外の種類に依らず 4 を書く」が実装（4 種類の例外）と合わない | 示せる（文面と実装） | 12 | 直す（文面を受ける例外に合わせる） |
+| /code-review 2-7 | `--timer-status` の排他のロックの試しが、同時の起動を 7 にしうる | 示せない（競合） | 無し | 残課題 |
+| /code-review 2-8 | テストの `PATH` から起動口を持つディレクトリを丸ごと外すと、同じ場所の python3・git も外れうる | 示せない（確かめていない） | 無し | 残課題 |
+| /code-review 2-9 | 公開ページの「ループは 1 本まで」が、直に起こしたループを含むと読める | 示せる（同じページが直に起こす形を案内する） | 12 | 直す（「起動口から起こしたループは」に絞る） |
+| Verifier 2 反証 2 | 1-1 の直しの「起こせなければ記録に 4」を当てる試料・変異が無い（例外を OSError に戻す変異が生き残る） | 示せる（変異が生き残った） | 無し（受入基準 11 は「守る」の行の変異。この主張は「守る」の行でない） | 残課題 |
+| Verifier 2 反証 3 | `--tick` が自分のジョブを外すときの順序（own_job）を当てる試料が無い（外す変異が生き残る） | 示せる（変異が生き残った）。実機の bootout の振る舞いは示せない | 無し | 残課題 |
+
 ## 未解決の判断
 
 （無し）
 
 ## 経験の還元
 
-（周の終わりに書く）
+- この周の起票: 1 件（仕様の穴 1 の確認の Issue——不在の線 `仕様の穴 = 推奨で決めて起票`）
 
 ## 関門の進捗（再開点）
 
@@ -142,6 +158,19 @@
 - /code-review 1（high）: 報告 /private/tmp/claude-503/s/195511273293/scratchpad/gate-1948-code-review-1-20261214T153717Z.md
 - check-all.py の 1 回目（run-serial 越し・5003d809）: 出力 /private/tmp/claude-503/s/195511273293/scratchpad/checkall-1948-1.txt
 - 交絡を潰した手順: 実験なし（本物の launchd・cron・claude を起こさない。判定は偽の launchctl・crontab・ループの試料で、各試料に陽性対照——ロックを放せば起こせる・--restart-on-cost で 11 が進む・ほかの版の印の行が残る——を並べる）
+- Verifier 1: 反証 4 件（回収済み）・/code-review 1: 指摘 9 件（回収済み）。check-all.py の 1 回目は指摘対応で木を変えるので途中で止めた（結果は使わない）
+- 1 パス目の指摘対応のコミット: 90c50694（2 パス目はここに当てる）。陽性対照: python3.10 で 5003d809 の起動口は `TypeError: … 'process_group'` の 1、90c50694 は子として起こして 9 を記録
+- 割り目（2 パス目の前）: 割らない（cruise の周）。残っているのは手順 5 の当て直し（Verifier 2）と /code-review 2 の両方
+- Verifier 2（sonnet）: 報告 /private/tmp/claude-503/s/195511273293/scratchpad/gate-1948-verifier-2-20261214T160105Z.md
+  - 欠票: 体が 401（OAuth の期限切れ）で止まり報告が届かなかった（coordinator の知らせ）。新しいパスで起こし直した: /private/tmp/claude-503/s/195511273293/scratchpad/gate-1948-verifier-2-20261215T000636Z.md
+- /code-review 2（high）: 報告 /private/tmp/claude-503/s/195511273293/scratchpad/gate-1948-code-review-2-20261214T160105Z.md
+- check-all.py の 2 回目（run-serial 越し・90c50694）: 出力 /private/tmp/claude-503/s/195511273293/scratchpad/checkall-1948-2.txt——exit 1。落ちたのは check-plan-counts.py（件数の行が無い）と test-autopilot-start.py（変異「--tick が stopped で外さない」の当て先が無い——/code-review 2-1 と同じ）。ほかの 27 件の変異は殺せた
+- /code-review 2: 指摘 9 件（回収済み）
+- Verifier 2（起こし直し）: 反証 3 件（回収済み）
+- 狭いパスの起点（2 パス目の指摘対応を始める直前の HEAD）: 90c50694cecc85d2775506b20ec403b9de89c9a9
+- 狭いパスの終点（2 パス目の指摘対応の最後のコミット）: 3c4c1a95cb08a1e60416badbec387a890680d9c4
+- 狭いパス（sonnet）: 報告 /private/tmp/claude-503/s/195511273293/scratchpad/gate-1948-narrow-1-20261215T001607Z.md
+- check-all.py の 3 回目（run-serial 越し・3c4c1a95）: 出力 /private/tmp/claude-503/s/195511273293/scratchpad/checkall-1948-3.txt
 
 ## 関門の記録
 
