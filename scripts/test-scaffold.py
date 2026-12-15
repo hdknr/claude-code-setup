@@ -697,6 +697,69 @@ def acceptance_unnumbered(repo: Path) -> str | None:
     return None if section and f"{ACC_INTRO}\n\n{ACC_FREE}\n\n{ACC_COPIED}" in section else f"番号の無い行が写っていない: {section}"
 
 
+# ---- 環境の仮定（#1951）。機能が指す形式検査の対象の記録の `環境の仮定` を、Issue の本文の受入基準の中の小見出しに写す
+ENV_HEADING = "### 環境の仮定（形式検査が前提にしたこと）"
+ENV_RECORD = "# stock-reserve\n\n結果: 反例あり（売り越し）\n\n| 項目 | 内容 |\n| --- | --- |\n| 置いた前提 | 在庫は 1 種類 |\n| 環境の仮定 | {} |\n"
+ENV_VALUE = "`原子性` 在庫の確認と引き当ては 1 つのトランザクションで起きる、`並行の数` 同じ品目を触る書き手は 2 まで"
+ENV_FILE = str(V1 / "spec" / "formal" / "stock-reserve" / "README.md")
+
+
+def env_files(value: str | None) -> dict[str, str]:
+    """記録に `環境の仮定` の行を置く（None なら行ごと置かない）。"""
+    text = ENV_RECORD.format(value) if value is not None else ENV_RECORD.split("| 環境の仮定")[0]
+    return {ENV_FILE: text}
+
+
+def env_formal(ir: dict) -> None:
+    """F-001 が `stock-reserve` の記録を指す。"""
+    f1(ir)["formal"] = ["stock-reserve"]
+
+
+def env_copied(repo: Path) -> str | None:
+    found = bodies(repo)
+    body = found["F-001"]
+    want = [ENV_HEADING, "- `原子性`: 在庫の確認と引き当ては 1 つのトランザクションで起きる", "- `並行の数`: 同じ品目を触る書き手は 2 まで",
+            "（機能が指す形式検査の対象の記録の `環境の仮定` を、そのまま写した。）"]
+    for needle in want:
+        if needle not in body:
+            return f"F-001 の本文に {needle!r} が無い"
+    if not (body.index("| `F-001-C2` |") < body.index(ENV_HEADING) < body.index("\n## Red テスト\n")):
+        return "小見出しが受入基準の中（Red テストの前）に無い"
+    if sum(1 for line in body.splitlines() if line.startswith("## ")) != 7:
+        return "本文の節が 7 つでない"
+    if "stock-reserve" in found["F-002"] or ENV_HEADING in found["F-002"]:
+        return "formal を持たない F-002 の本文に小見出しがある"
+    return None
+
+
+def env_absent(repo: Path) -> str | None:
+    for fid, body in bodies(repo).items():
+        if ENV_HEADING in body or "環境の仮定" in body:
+            return f"環境の仮定を持たない {fid} の本文に小見出しがある"
+    return None
+
+
+def env_same_bytes(repo: Path) -> str | None:
+    """`formal` を書いても、仮定の無い対象（行が無い・`なし`）の本文は、`formal` を書かない前と同じバイト。"""
+    return env_absent(repo)
+
+
+def env_copied_v2(repo: Path) -> str | None:
+    found = bodies(repo)
+    if list(found) != ["F-001"]:
+        return f"本文を作るのは formal を足した機能だけのはず: {list(found)}"
+    return None if "- `原子性`:" in found["F-001"] and ENV_HEADING in found["F-001"] else "v2 の本文に環境の仮定が無い"
+
+
+def env_trace_target(repo: Path) -> str | None:
+    """トレースのケースの `formal` が指す対象も、機能の対象に数える。"""
+    found = bodies(repo)
+    if ENV_HEADING in found["F-001"]:
+        return "指していない F-001 の本文に小見出しがある"
+    body = found["F-003"]
+    return None if ENV_HEADING in body and "- `原子性`:" in body else "F-003 の本文にトレースの対象の環境の仮定が無い"
+
+
 # ---- 参考資料（#951）。重ね合わせた全体の requirements/ の図・モックを、中間表現の refs で機能に結びつける
 REF_FLOW = "requirements/flows/受注.svg"
 REF_MOCK = "requirements/mocks/注文.html"
@@ -3499,6 +3562,23 @@ CASES: list[Case] = [
          generate_first=True, pre=plant_reordered_v2, post=reordered_kept),
     Case("トレース: v2 でほかのケースだけ変えたら回帰", 0, "作った", ir=traced(),
          extra=v2_trace(lambda f: f["cases"][0]["input"].update(qty=-1)), post=trace_v2("F-003-C2", "回帰")),
+    # 環境の仮定（#1951）
+    Case("環境の仮定: 機能が指す対象の記録から本文に写す", 0, "作った", ir=edit(env_formal), extra=env_files(ENV_VALUE), post=env_copied),
+    Case("環境の仮定: 行が無い対象は何も書かない（前と同じ本文）", 0, "作った", ir=edit(env_formal), extra=env_files(None), post=env_absent),
+    Case("環境の仮定: なし の対象は何も書かない", 0, "作った", ir=edit(env_formal), extra=env_files("なし"), post=env_same_bytes),
+    Case("環境の仮定: formal を書かない機能は書かない", 0, "作った", extra=env_files(ENV_VALUE), post=env_absent),
+    Case("環境の仮定: トレースのケースの対象も数える", 0, "作った", ir=traced(), extra=env_files(ENV_VALUE), post=env_trace_target),
+    Case("環境の仮定: formal の記録が無い", 1, "F-001.formal: spec/formal/stock-reserve/README.md が無い", ir=edit(env_formal),
+         pre=plant_old_issues, post=nothing_written),
+    Case("環境の仮定: formal の名前の形", 1, "F-001.formal: 形式検査の対象の名前の形に反する",
+         ir=edit(lambda ir: f1(ir).update(formal=["Stock_Reserve"]))),
+    Case("環境の仮定: formal が空の配列", 1, "F-001.formal: 形式検査の対象の名前の 1 つ以上の配列でない",
+         ir=edit(lambda ir: f1(ir).update(formal=[]))),
+    Case("環境の仮定: formal の重複", 1, "F-001.formal: 重複している", extra=env_files(None),
+         ir=edit(lambda ir: f1(ir).update(formal=["stock-reserve", "stock-reserve"]))),
+    Case("環境の仮定: 種類の外の仮定", 1, "の「環境の仮定」が `なし` か", ir=edit(env_formal), extra=env_files("`速度` 速い")),
+    Case("環境の仮定: v2 で仮定を持つ対象を指す機能を足したら本文にも写る", 0, "作った",
+         extra={**env_files(ENV_VALUE), **v2([{**copy.deepcopy(IR["features"][0]), "formal": ["stock-reserve"]}])}, post=env_copied_v2),
     Case("トレース: 形式検査の記録が無い", 1, "F-003-C2.trace.formal: spec/formal/stock-reserve/README.md が無い", ir=traced(),
          pre=plant_old_issues, post=nothing_written),
     Case("トレース: 形式検査の対象の名前の形", 1, "F-003-C2.trace.formal: 形式検査の対象の名前の形に反する",
@@ -5444,7 +5524,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("仮回答の本文を出力で名指ししない", "    if marked:\n", "    if False:\n", "--provisional で暫定反映を指す"),
     ("性能予算に数字を写さない", "    if not rows:\n        return [NO_PERFORMANCE_BUDGET]", "    if True:\n        return [NO_PERFORMANCE_BUDGET]",
      "性能の要求: 行があれば性能テストと予算"),
-    ("nfr を決まりに無いキーとして拒む", "{CALLED_BY, OUT_OF_SCOPE, NFR, BRANCHES_KEY, REFS, ACCEPTANCE, TABLES})", "{CALLED_BY, OUT_OF_SCOPE, BRANCHES_KEY, REFS, ACCEPTANCE, TABLES})",
+    ("nfr を決まりに無いキーとして拒む", "{CALLED_BY, OUT_OF_SCOPE, NFR, BRANCHES_KEY, REFS, ACCEPTANCE, TABLES, FORMAL_KEY})", "{CALLED_BY, OUT_OF_SCOPE, BRANCHES_KEY, REFS, ACCEPTANCE, TABLES, FORMAL_KEY})",
      "性能の要求: 行があれば性能テストと予算"),
     ("性能テストを作らない", "        if rows:\n            contract[f\"{PERF_DIR}/", "        if False:\n            contract[f\"{PERF_DIR}/",
      "性能の要求: 行があれば性能テストと予算"),
@@ -5512,7 +5592,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
      "作らないもの: 範囲の外の行と次の版の候補を写す"),
     ("表でない行を空の行で区切らない", "            if index and (header is None or header != group[index - 1][1]):",
      "            if index and header is not None and header != group[index - 1][1]:", "作らないもの: 範囲の外の行と次の版の候補を写す"),
-    ("out_of_scope を決まりに無いキーとして拒む", "{CALLED_BY, OUT_OF_SCOPE, NFR, BRANCHES_KEY, REFS, ACCEPTANCE, TABLES})", "{CALLED_BY, NFR, BRANCHES_KEY, REFS, ACCEPTANCE, TABLES})",
+    ("out_of_scope を決まりに無いキーとして拒む", "{CALLED_BY, OUT_OF_SCOPE, NFR, BRANCHES_KEY, REFS, ACCEPTANCE, TABLES, FORMAL_KEY})", "{CALLED_BY, NFR, BRANCHES_KEY, REFS, ACCEPTANCE, TABLES, FORMAL_KEY})",
      "作らないもの: 範囲の外の行と次の版の候補を写す"),
     ("out_of_scope の検査を呼ばない", "        if OUT_OF_SCOPE in feature:\n            problems += check_out_of_scope",
      "        if False:\n            problems += check_out_of_scope", "作らないもの: 節に無い行"),
@@ -5538,7 +5618,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
      "作らないもの: 複数行"),
     ("out_of_scope の前後の空白を許す", " or row != row.strip() for row in picked", " for row in picked", "作らないもの: 前後に空白"),
     # #1301: Red テストにしない受入基準
-    ("acceptance を決まりに無いキーとして拒む", "{CALLED_BY, OUT_OF_SCOPE, NFR, BRANCHES_KEY, REFS, ACCEPTANCE, TABLES})", "{CALLED_BY, OUT_OF_SCOPE, NFR, BRANCHES_KEY, REFS, TABLES})",
+    ("acceptance を決まりに無いキーとして拒む", "{CALLED_BY, OUT_OF_SCOPE, NFR, BRANCHES_KEY, REFS, ACCEPTANCE, TABLES, FORMAL_KEY})", "{CALLED_BY, OUT_OF_SCOPE, NFR, BRANCHES_KEY, REFS, TABLES, FORMAL_KEY})",
      "受入基準: 行を原文のまま本文に写す"),
     ("acceptance の検査を呼ばない", "        if ACCEPTANCE in feature:\n            problems += check_acceptance(", "        if False:\n            problems += check_acceptance(",
      "受入基準: 仕様に無い行"),
@@ -5557,6 +5637,23 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("acceptance を機能の source の外の仕様の行でも許す", "    lines = source_lines(sources, whole, rows_only=True)\n    if lines is None:\n        return []  # source が配列でない",
      "    lines = source_lines([f\"{SPEC_DIR}/{path.name}\" for path in (whole / SPEC_DIR).glob(\"*.md\")], whole)\n    if lines is None:\n        return []  # source が配列でない",
      "受入基準: 別の機能の仕様の行"),
+    # #1951: 環境の仮定
+    ("環境の仮定の小見出しを書かない", '        lines += ["", ENV_HEADING, ""] + env_section(feature, loaded)', "        pass",
+     "環境の仮定: 機能が指す対象の記録から本文に写す"),
+    ("環境の仮定を指していない機能にも書く", "    for name in formal_targets(feature):\n        found = loaded.formal_env.get(name)", "    for name in loaded.formal_env:\n        found = loaded.formal_env.get(name)",
+     "環境の仮定: トレースのケースの対象も数える"),
+    ("環境の仮定の読み込みを落とす", "            if found:\n                loaded.formal_env[name] = found", "            if False:\n                loaded.formal_env[name] = found",
+     "環境の仮定: 機能が指す対象の記録から本文に写す"),
+    ("トレースの対象を数えない", "        name = trace.get(\"formal\") if isinstance(trace, dict) else None\n        if isinstance(name, str) and FORMAL_NAME.fullmatch(name) and name not in names:",
+     "        name = None\n        if isinstance(name, str) and FORMAL_NAME.fullmatch(name) and name not in names:", "環境の仮定: トレースのケースの対象も数える"),
+    ("formal の記録の在ることを見ない", "        elif not (whole / versions.FORMAL_DIR / name / FORMAL_RECORD).is_file():\n            problems.append(f\"{where}: {versions.FORMAL_DIR}{name}",
+     "        elif False:\n            problems.append(f\"{where}: {versions.FORMAL_DIR}{name}", "環境の仮定: formal の記録が無い"),
+    ("formal の空の配列を許す", "    if not isinstance(listed, list) or len(listed) == 0:", "    if not isinstance(listed, list):", "環境の仮定: formal が空の配列"),
+    ("formal の重複を許す", "    if len([n for n in listed if isinstance(n, str)]) != len(set(n for n in listed if isinstance(n, str))):", "    if False:",
+     "環境の仮定: formal の重複"),
+    ("記録の環境の仮定の形を見ない", "        if path.is_file() and env_assumptions(path.read_bytes()) is None:", "        if False:", "環境の仮定: 種類の外の仮定"),
+    ("formal を決まりに無いキーとして拒む", "{CALLED_BY, OUT_OF_SCOPE, NFR, BRANCHES_KEY, REFS, ACCEPTANCE, TABLES, FORMAL_KEY})",
+     "{CALLED_BY, OUT_OF_SCOPE, NFR, BRANCHES_KEY, REFS, ACCEPTANCE, TABLES})", "環境の仮定: 機能が指す対象の記録から本文に写す"),
     ("acceptance の小見出しを書かない", '        lines += ["", ACCEPTANCE_HEADING, ""] + acceptance_section(feature, loaded)', "        pass",
      "受入基準: 行を原文のまま本文に写す"),
     ("撤去の本文にも acceptance の小見出しを付ける", "    if change.kind != REMOVE and feature.get(ACCEPTANCE):", "    if feature.get(ACCEPTANCE):",
@@ -5653,7 +5750,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
      "課題一覧（案）: 未決定事項と受入基準の雛形と作らないもの"),
     ("案が無いことを書かない", "    if not entries:\n", "    if False:\n", "課題一覧（案）: v2 で機能を消すだけなら案は無い"),
     ("案の件数を出さない", "（案 {len(entries)} 件", "（案 {len(changes)} 件", "課題一覧（案）: 呼ばれる関数には案を作らない"),
-    ("branches を決まりに無いキーとして拒む", "{CALLED_BY, OUT_OF_SCOPE, NFR, BRANCHES_KEY, REFS, ACCEPTANCE, TABLES})", "{CALLED_BY, OUT_OF_SCOPE, NFR, REFS, ACCEPTANCE, TABLES})",
+    ("branches を決まりに無いキーとして拒む", "{CALLED_BY, OUT_OF_SCOPE, NFR, BRANCHES_KEY, REFS, ACCEPTANCE, TABLES, FORMAL_KEY})", "{CALLED_BY, OUT_OF_SCOPE, NFR, REFS, ACCEPTANCE, TABLES, FORMAL_KEY})",
      "課題一覧（案）: 未決定事項と受入基準の雛形と作らないもの"),
     ("branches の検査を呼ばない", "        if BRANCHES_KEY in feature:\n            problems += check_branches",
      "        if False:\n            problems += check_branches", "呼ぶ側の分岐: 原文に無い行"),
@@ -6066,7 +6163,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ('食い違いの比べで整数の値の数を整数にしない', '    if isinstance(value, float) and value.is_integer():\n        return int(value)\n    return value\n', '    return value\n', '決定表: 整数の値の数の違いは止めない'),
     ('食い違いの比べで配列の要素へ再帰しない', '        items = [loose(item, field.get("items")) for item in value]\n', '        items = list(value)\n',
      '決定表: 順を問う配列の中の順を問わない配列の並びの違いは止めない'),
-    ('tables を機能のキーに許さない', '{CALLED_BY, OUT_OF_SCOPE, NFR, BRANCHES_KEY, REFS, ACCEPTANCE, TABLES})', '{CALLED_BY, OUT_OF_SCOPE, NFR, BRANCHES_KEY, REFS, ACCEPTANCE})', '決定表: 正しい実装は緑'),
+    ('tables を機能のキーに許さない', '{CALLED_BY, OUT_OF_SCOPE, NFR, BRANCHES_KEY, REFS, ACCEPTANCE, TABLES, FORMAL_KEY})', '{CALLED_BY, OUT_OF_SCOPE, NFR, BRANCHES_KEY, REFS, ACCEPTANCE, FORMAL_KEY})', '決定表: 正しい実装は緑'),
 ]
 
 failures: list[str] = []
@@ -6433,6 +6530,13 @@ def main() -> int:
         gap_sections = table_cells(gap, "## spec-loop から来た Issue を読む")
         check("dev-loop の references/spec-gap.md の節の表が handoff-issue.md と違う", gap_sections == sections,
               f"{gap_sections} vs {sections}")
+        # 環境の仮定（#1951）の小見出しと、dev-loop が読む節の名前の写し
+        env_heading = constant(source, "ENV_HEADING")
+        for label, doc in (("handoff-issue.md", handoff), ("dev-loop の references/spec-gap.md", gap)):
+            check(f"{label} に環境の仮定の小見出し {env_heading!r} が無い", isinstance(env_heading, str) and f"`{env_heading}`" in doc,
+                  f"{env_heading!r}")
+        check("環境の仮定の小見出しを言い換えても照合が不一致にならない",
+              isinstance(env_heading, str) and f"`{env_heading}`" not in gap.replace("形式検査が前提にしたこと", "形式検査の前提"))
         # 実装の状態についての前提（#294）——3 つの文書が定数の文言をそのまま持つ
         scaffold_skill = SCAFFOLD_SKILL.read_text(encoding="utf-8")
         for const in ("PREMISE", "KEPT_GREEN"):
