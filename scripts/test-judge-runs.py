@@ -138,6 +138,10 @@ CASES: dict[str, dict] = {
     "usage: 応答の無い記録は 2": dict(files={"a.jsonl": entry("s1", "<synthetic>", 1, 1, "2026-12-10T00:00:00Z")}, argv=["usage", "a.jsonl"], code=2, has=["読めない"]),
     "usage: JSON でない行は 2": dict(files={"a.jsonl": "{x\n"}, argv=["usage", "a.jsonl"], code=2, has=["JSON でない"]),
     "usage: 無いファイルは 2": dict(files={}, argv=["usage", "a.jsonl"], code=2, has=["読めない"]),
+    "usage: 2 つの jsonl を 1 行に足す（#1980）": dict(
+        files={"a.jsonl": JSONL, "b.jsonl": entry("b1", "claude-opus-1", 1, 2, "2026-12-10T01:00:00Z") + entry("b2", "claude-fable-1", 1, 1, "2026-12-10T01:00:05Z")},
+        argv=["usage", "a.jsonl", "b.jsonl"], code=0,
+        has=["モデル: claude-fable-1・claude-opus-1\n", "トークン: 1130", "出力トークン: 10", "秒: 105"]),
     "check: 形の通る表は 0（陽性対照）": dict(files={**BASE, "spec-review/v1-paired.csv": PAIRED}, argv=["check", "spec-review"], code=0, has=["OK"]),
     "check: 回が実行の行に無い": dict(files={"spec-review/v1.csv": runs(4), "spec-review/v1-judges.csv": J_HEAD + j(5, "red-team", "本番", "-", "m")},
                                 argv=["check", "spec-review"], code=1, has=["実行の行に無い"]),
@@ -253,6 +257,11 @@ CASES: dict[str, dict] = {
                                               has=["まだ: b.md（終わりの印が無い）", "まだ: c.md（無い）", "2/3 本"], hasnt=["まだ: a.md"]),
     "wait: 途中の行の印は数えない": dict(files={"a.md": "__SPEC_REVIEW_REPORT_DONE__\n続き\n"}, argv=["wait", "--seconds", "1", "a.md"], code=3, has=["まだ: a.md"]),
     "wait: 秒の誤りは 2": dict(files={"a.md": "__SPEC_REVIEW_REPORT_DONE__\n"}, argv=["wait", "--seconds", "0", "a.md"], code=2, has=["--seconds"]),
+    "report: 本文の後に終わりの印を書く（#1980）": dict(files={"out/.keep": ""}, argv=["report", "out/r.md"], stdin="本文 $X `y`; z\n\n", code=0,
+                                                 has=["書いた"], out={"r.md": ["本文 $X `y`; z\n__SPEC_REVIEW_REPORT_DONE__\n"]}),
+    "report: 既にあるファイルには書かない": dict(files={"out/r.md": "前の試み\n"}, argv=["report", "out/r.md"], stdin="本文\n", code=2,
+                                           has=["既にある"], out={"r.md": ["前の試み"]}),
+    "report: 空の本文は書かない": dict(files={"out/.keep": ""}, argv=["report", "out/r.md"], stdin="\n  \n", code=2, has=["空"], absent=["out/r.md"]),
 }
 
 # (名前, 壊す前, 壊した後, 殺す試料)
@@ -338,6 +347,11 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("見落としの指摘の空を見ない", '        if not r["指摘"]:\n', "        if False:\n", "check: 見落としの指摘が空"),
     ("途中の行の印も数える", "    return bool(lines) and lines[-1] == REPORT_DONE", "    return REPORT_DONE in lines", "wait: 途中の行の印は数えない"),
     ("全部に印があっても区切りの終わりまで待つ", "        if not left or time.monotonic() >= end:", "        if time.monotonic() >= end:", "wait: 全部に印があれば区切りを待たずに 0"),
+    ("jsonl を 1 つしか読まない", "parts = [usage_of(Path(a)) for a in argv]", "parts = [usage_of(Path(argv[0]))]", "usage: 2 つの jsonl を 1 行に足す（#1980）"),
+    ("足すときにモデルを重ねる", "            if m not in models:", "            if True:", "usage: 2 つの jsonl を 1 行に足す（#1980）"),
+    ("報告に終わりの印を書かない", 'f.write(f"{body}\\n{REPORT_DONE}\\n")', 'f.write(f"{body}\\n")', "report: 本文の後に終わりの印を書く（#1980）"),
+    ("既にある報告を上書きする", 'path.open("x", encoding="utf-8")', 'path.open("w", encoding="utf-8")', "report: 既にあるファイルには書かない"),
+    ("空の本文も書く", "    if not body:", "    if False:", "report: 空の本文は書かない"),
     ("印の無いファイルを名指さない", '        print(f"まだ: {p}', '        pass  # print(f"まだ: {p}', "wait: 印の無い・無いファイルを名指して 3"),
 ]
 
@@ -374,7 +388,8 @@ def run_one(script: Path, work: Path, case: dict, env: dict) -> tuple[int, str, 
     write(work, case.get("after", {}))
     argv = case["argv"]
     began = time.monotonic()
-    proc = subprocess.run([sys.executable, "-I", str(script), *argv], capture_output=True, text=True, cwd=work, env=env)
+    proc = subprocess.run([sys.executable, "-I", str(script), *argv], capture_output=True, text=True, cwd=work, env=env,
+                          input=case.get("stdin", ""))
     elapsed = time.monotonic() - began
     outs = {}
     for name in case.get("out", {}):
@@ -521,7 +536,7 @@ def main() -> int:
         check("spec-exit.md から人が決める部分を消すと落ちる（陽性対照）", reference_problems(source, spec_exit.replace("人が決める", ""), skill) != [])
         mark = re.search(r'^REPORT_DONE = "([^"]+)"', source, re.M)
         check("SKILL.md が判定役の報告の終わりの印と `judge-runs.py wait` を書く（#1980）",
-              mark is not None and mark.group(1) in skill and "judge-runs.py wait" in skill)
+              mark is not None and mark.group(1) in skill and "judge-runs.py wait" in skill and "judge-runs.py report" in skill)
         print("  OK")
 
         print("変異テスト")

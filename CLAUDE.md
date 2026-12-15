@@ -159,7 +159,7 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
       表は `check-findings-csv.py` の検査に当ててから数える（読み込む——写さない）。印の決まりと使い方の原本は `references/spec-exit.md` の「機能ごとに数える」と `references/spec-scope.md`、守る／守らないは docstring を正とする。テストは `scripts/test-findings-by-feature.py`）
     - `scripts/judge-runs.py` - 仕様レビューの**判定役の起動ごとのモデル名と費用（`spec-review/v<n>-judges.csv`）と、ときどきの対の実行（`v<n>-paired.csv`）**（#1889）。`plan` は回の番号（全部の版の実行の行 + 1）が 5 の倍数の回に 1 回目のレビューの Domain Checker へ影を足すかと、本番・影のモデル（書き手と違う 2 つのティアを交互に）と印 `A`・`B` を決め、
       `usage` は子の jsonl から応答のモデル名・トークン（`message.id` ごとに 1 度・`<synthetic>` を除く）・出力トークン・秒を出し、`check` は 2 つの表の形を、`summary` はモデル × 判定役ごとの件数と費用を**文面を出さずに**数え、
-      `blind` は**本番の振り分けの commit の後でだけ**本番と影の報告をモデル名を伏せた `A.md`・`B.md` に写す。**`wait` は背景で同時に起こした判定役の報告のファイルの終わりの印を前景で区切って待つ**（#1980。`claude -p` で背景の判定役を走りきらせるため）。指摘の表の列と検査は `check-findings-csv.py` を読み込む——写さない（表の列は変えない）。
+      `blind` は**本番の振り分けの commit の後でだけ**本番と影の報告をモデル名を伏せた `A.md`・`B.md` に写す。**`wait` は背景で同時に起こした判定役の報告のファイルの終わりの印を前景で区切って待ち、`report` は判定役が標準入力から報告を書く口（終わりの印を足し、既にあるファイルには書かない）、`usage` は 2 つ以上の jsonl を 1 行に足す（Red Team の「性質の対応だけ」の呼び出し）**（#1980。`claude -p` で背景の判定役を走りきらせるため）。指摘の表の列と検査は `check-findings-csv.py` を読み込む——写さない（表の列は変えない）。
       **後で見つかった欠陥は見落としの表（`spec-review/v<n>-missed.csv`。#1890）に 1 件 1 行で、人が決める最初にあった回と受け持ちの判定役だけを書き（モデルの列を置かない）、`summary` が同じ版の見つかる前の実行の行に広げて 1 回目の本番のモデルの `見落とし`（対の実行の回は本番と影の「両方が見落とした」）に数える**。Q&A の番号の形は `check-qa-csv.py` を読み込む。
       決まりの原本は `references/spec-exit.md` の「判定役の記録の表」、守る／守らないは docstring を正とする。テストは `scripts/test-judge-runs.py`）
     - `scripts/check-formal-rerun.py` - **保存した TLC のモデル（`spec/formal/<対象>/`）の本体と陽性対照（記録の `陽性対照のファイル`）を、正本の `CLAUDE.md` の呼び方で一時ディレクトリに写して走らせ直し、条件 4 を判定し直す**

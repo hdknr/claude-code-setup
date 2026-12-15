@@ -3,11 +3,12 @@
 
 usage:
     python3 judge-runs.py plan <spec-review のディレクトリ> --writer <fable|opus|sonnet|haiku>
-    python3 judge-runs.py usage <子の jsonl>
+    python3 judge-runs.py usage <子の jsonl> …
     python3 judge-runs.py check <spec-review のディレクトリ>
     python3 judge-runs.py summary <spec-review のディレクトリ>
     python3 judge-runs.py blind <正本の根> <版> <回> <本番の報告> <影の報告> <書き出すディレクトリ>
     python3 judge-runs.py wait [--seconds <秒>] <報告のファイル> …
+    python3 judge-runs.py report <報告のファイル>   # 標準入力の本文を書く
 
 決まりの原本は `references/spec-exit.md` の「判定役の記録の表」「対の実行」「見落としを結ぶ」。ここに置くのはその写しで、テストが突き合わせる。
 
@@ -17,6 +18,7 @@ usage:
   書き手が 3 つの外（`haiku`）なら、`fable`・`opus` を使う。
 - `usage`——子の jsonl（判定役のサブエージェントの記録）から、応答の記録に残ったモデル名・トークンの合計（`message.id` ごとに 1 度だけ、
   `input_tokens`＋`cache_creation_input_tokens`＋`cache_read_input_tokens`＋`output_tokens`）・出力トークン・秒（最初と最後の記録の時刻の差）を出す。モデル `<synthetic>` の行は数えない。
+  **jsonl を 2 つ以上渡すと、1 つの行に足し合わせる**（トークン・出力トークン・秒は和、モデルは現れた順に重ねずに並べる）——Red Team の主の呼び出しと「性質の対応だけ」の呼び出しを、記録の表の 1 行にする（#1980）。
 - `check`——`v<n>-judges.csv`（判定役の記録の表）と `v<n>-paired.csv`（対の実行の突き合わせの表）と `v<n>-missed.csv`（見落としの表。#1890）の形を見る。
 - `summary`——検査に通った表から、モデル × 判定役ごとに、起動の数・採用（`確かめた` で `退ける` でない）・`判断が要る`・`結果が割れる`・`退ける`・トークンの合計と 1 起動あたりを出し、
   対の実行の突き合わせを印からモデルに戻して数える。**数とモデル・判定役の名前だけを出し、指摘の文面は出さない。**
@@ -27,6 +29,8 @@ usage:
   **全部のファイルの最後の空でない行が印になったら直ちに 0**、区切りの時間（既定 100 秒。Bash の前景の既定の上限 120 秒に収める）が過ぎても印の無いファイルがあれば、その名前を出して 3。
   親は 0 になるまで前景で繰り返す——`claude -p` は親のターンが閉じると背景のサブエージェントを止めるので、前景で待ち続けて生かす（手元の `claude -p` で確かめた。spec-review の `SKILL.md` の「判定役を同時に起こす」）。
   **どの体が終わったか・落ちたかは見ない**——印の無いまま体が終わった（通知が来た）ら、親が起こし直す。
+- `report`——判定役が報告を書く口（#1980）。標準入力の本文をファイルに書き、最後の行を終わりの印にする。判定役は `report <ファイル> <<'EOF'` の 1 つのコマンドで書く
+  （リダイレクト `>` も `;`・`&&` も要らない——非対話の許可に当たる形）。**既にあるファイルには書かない（2）**——前の試みの印で待ちが抜けないよう、親は在らない名前を渡す。本文が空なら書かずに 2。
 
 守ること:
 
@@ -36,6 +40,7 @@ usage:
 | 対の実行は番号が 5 の倍数の回だけで、影は Domain Checker だけ | `plan` |
 | 本番と影は書き手と違うティアで、対の実行ごとに入れ替わる | `plan` |
 | トークンは `message.id` ごとに 1 度だけ（出力の最も大きい行を）数え、`<synthetic>` を除く | `usage` |
+| 2 つ以上の jsonl はトークン・出力トークン・秒を足し、モデルを重ねずに並べる（#1980） | `usage` |
 | 判定役の記録の表の `回` は記録の表の実行の行を指し、日付が同じ | `check` |
 | 影の行は同じ回・同じ判定役の本番の行と組で、印もモデルも違う。印のある本番の行には影の行がある | `check` |
 | 対の実行の表の回は影の行のある回で、出した報告の印はその回の印だけ | `check` |
@@ -51,6 +56,7 @@ usage:
 | 写した報告からモデル名の語と、記録の表のその回のモデル名（4 文字以上）を伏せる | `blind` |
 | 書き出す先に既にファイルがあれば写さない | `blind` |
 | 全部のファイルの最後の空でない行が終わりの印なら区切りの中でも直ちに 0、区切りが過ぎて印の無いファイルがあれば名前を出して 3。印が途中の行にあるだけ・印の後ろに行がある・ファイルが無いは印の無い側（#1980） | `wait` |
+| 標準入力の本文の後に終わりの印の行を書き、既にあるファイル・空の本文には書かない（2）（#1980） | `report` |
 
 守らないもの:
 
@@ -250,14 +256,22 @@ def usage_of(path: Path) -> dict:
 
 
 def cmd_usage(argv: list[str]) -> int:
-    if len(argv) != 1:
+    if not argv:
         print(USAGE, file=sys.stderr)
         return 2
     try:
-        u = usage_of(Path(argv[0]))
+        parts = [usage_of(Path(a)) for a in argv]
     except (OSError, UnicodeDecodeError, Bad) as e:
         print(f"読めない: {e}", file=sys.stderr)
         return 2
+    # 2 つ以上の呼び出し（Red Team の主と「性質の対応だけ」）を記録の表の 1 行に足し合わせる（#1980）
+    models: list[str] = []
+    for p in parts:
+        for m in p["model"].split("・"):
+            if m not in models:
+                models.append(m)
+    u = {"model": "・".join(models), "tokens": sum(p["tokens"] for p in parts),
+         "output": sum(p["output"] for p in parts), "seconds": sum(p["seconds"] for p in parts)}
     print(f"モデル: {u['model']}")
     print(f"トークン: {u['tokens']}")
     print(f"出力トークン: {u['output']}")
@@ -628,7 +642,30 @@ def cmd_wait(argv: list[str]) -> int:
     return 3
 
 
-COMMANDS = {"plan": cmd_plan, "usage": cmd_usage, "check": cmd_check, "summary": cmd_summary, "blind": cmd_blind, "wait": cmd_wait}
+def cmd_report(argv: list[str]) -> int:
+    if len(argv) != 1 or argv[0].startswith("-"):
+        print(USAGE, file=sys.stderr)
+        return 2
+    path = Path(argv[0])
+    body = sys.stdin.read().rstrip()
+    if not body:
+        print("本文が空——書かない", file=sys.stderr)
+        return 2
+    try:
+        with path.open("x", encoding="utf-8") as f:  # 既にあるファイルには書かない（前の試みの印で待ちが抜けないように）
+            f.write(f"{body}\n{REPORT_DONE}\n")
+    except FileExistsError:
+        print(f"既にある——書かない: {path}（親に在らない名前をもらう）", file=sys.stderr)
+        return 2
+    except OSError as e:
+        print(f"書けない: {e}", file=sys.stderr)
+        return 2
+    print(f"書いた: {path}")
+    return 0
+
+
+COMMANDS = {"plan": cmd_plan, "usage": cmd_usage, "check": cmd_check, "summary": cmd_summary, "blind": cmd_blind, "wait": cmd_wait,
+            "report": cmd_report}
 
 
 def main(argv: list[str]) -> int:
