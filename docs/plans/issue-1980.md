@@ -122,6 +122,14 @@ BLOCKED: 受入基準の外——Issue の完了条件「実案件で 1 周の�
 - 手順 4: 実装を終えた（`check-all.py` 135 本、落ちたのは件数の行だけ——足して直した）
 - 割り目（手順 4 の後）: AskUserQuestion で訊いたが答えが無かった（300 秒）——このまま続けた
 - 交絡を潰した手順: 上の「実験」（陽性対照つき）
+- 1 パス目: Verifier（sonnet）反証 2 件・報告 `/private/tmp/claude-503/s/188660483182/scratchpad/gate-1980-verifier-1-20261215T082339Z.md`（ファイルは書かれず hand-back で届いた）／`/code-review` 指摘 7 件・報告 `/private/tmp/claude-503/s/188660483182/scratchpad/gate-1980-code-review-1-20261215T082339Z.md`。終点 03218ddf。指摘対応の起点 03218ddf、直しは b1575b21（採否は下の表）
+- 2 パス目の前の割り目: AskUserQuestion で訊いたが答えが無かった（300 秒）——このまま続けた
+
+```dev-loop-gates
+周の base: f48967834cb30ec66a090ca7b50ce6ab68ce0534
+関門: Verifier 1 03218ddf 反証=2
+関門: /code-review 1 03218ddf 指摘=7
+```
 
 ## 起票
 
