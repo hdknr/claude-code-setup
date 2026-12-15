@@ -118,6 +118,23 @@ Verifier: 反証 0 件。`/code-review`: 7 件（全部 nit）。
 - 効いた行: なし
 
 
+### 2 パス目の指摘と採否（直す線: 既定）
+
+Verifier（当て直し）: 反証 0 件（`test-scaffold.py` 試料 799・変異 632 で緑。前の版の中間表現の形の違反を `--upto` を含む自前の試料で当てて 1）。`/code-review` 2 パス目: 4 件（全部 nit）。
+
+| # | 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
+| --- | --- | --- | --- | --- |
+| D1 | 試料「--upto でも形に反すれば止める」は v1 だけの正本で、`--upto 1` が作業中の版を指す——経路 (e) を通っていない | 示せる（試料の正本に版が 1 つだけ。読んだ結果） | 無し——(e) の挙動は Verifier 2 パス目が v2 のある正本の前の版の形の違反で 1 を確かめた（5 を満たす） | 残課題（試料の名前と経路のずれ） |
+| D2 | `versions.md` の「凍結していなければ v<n-1> を直して作る」手順が、前の版のキーから確かめた行を消すことを言わない | 示せない（走らせていない） | 無し | 残課題 |
+| D3 | 挙げた行を確かめた後に `rebuild-scope.py` で引くと「根拠にした Issue が無い」で 1 になる | 示せない（走らせていない） | 無し（範囲の外。`rebuild-scope.py` は触らない） | 残課題 |
+| D4 | scaffold の `SKILL.md` の報告の節が、`Issue に効かない暫定の行` を利用者に示すことを言わない | 示せない | 無し | 残課題 |
+
+- 効いた行: R-01
+- 効いた行: R-02
+- 効いた行: R-02
+- 効いた行: R-02
+
+
 ## 未解決の判断
 
 - なし
@@ -136,12 +153,28 @@ Verifier: 反証 0 件。`/code-review`: 7 件（全部 nit）。
 - 割り目（2 パス目の前）: 訊いた——答えなし（300 秒。2026-12-15）。このまま続けた
 - 2 パス目（起動 2026-12-15T12:02Z。関門に渡した HEAD は e32f2af3 の上の計画ファイルだけのコミット）:
   Verifier（当て直し）の報告: `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup--claude-worktrees-issue-1984/fb431611-ec04-40db-ab1a-9cb8590de5c8/scratchpad/gate-1984-verifier-2-20261215T120228Z.md`。
-  `/code-review` の報告: `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup--claude-worktrees-issue-1984/fb431611-ec04-40db-ab1a-9cb8590de5c8/scratchpad/gate-1984-code-review-2-20261215T120228Z.md`。結果: 待ち
+  `/code-review` の報告: `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup--claude-worktrees-issue-1984/fb431611-ec04-40db-ab1a-9cb8590de5c8/scratchpad/gate-1984-code-review-2-20261215T120228Z.md`。結果: Verifier 反証 0 件・`/code-review` 指摘 4 件（全部 nit・全部残課題。「2 パス目の指摘と採否」）
+- 2 パス目の指摘対応: 直した行 0 件——狭いパス: 該当なし
 
 ```dev-loop-gates
 周の base: f48967834cb30ec66a090ca7b50ce6ab68ce0534
 関門: Verifier 1 71e29c00 反証=0
 関門: /code-review 1 71e29c00 指摘=7
+関門: Verifier 2 acb67743 反証=0
+関門: /code-review 2 acb67743 指摘=4
+関門: 狭いパス 該当なし
+受入基準: 1 満たす
+受入基準: 2 満たす
+受入基準: 3 満たす
+受入基準: 4 満たす
+受入基準: 5 満たす
+受入基準: 6 満たす
+受入基準: 7 満たす
+受入基準: 8 満たす
+受入基準: 9 満たす
+受入基準: 10 満たす
+受入基準: 11 満たす
+マージの反映: ドキュメントとプラグインの配布
 ```
 
 - この周の起票: 0 件（マージの前に確かめ直す）
