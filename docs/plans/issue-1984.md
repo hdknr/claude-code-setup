@@ -129,10 +129,19 @@ Verifier: 反証 0 件。`/code-review`: 7 件（全部 nit）。
 - 割り目（手順 4 の終わり）: 訊いた——「ここで割る」（2026-12-15）。再開は手順 5 の 1 パス目の関門（Verifier・`/code-review`）から。実装の終点 75b46a56
 - 1 パス目（起動 2026-12-15T11:00Z）: 指摘対応の起点 71e29c00（関門に渡した HEAD。実装はコミット済み・作業ツリーは clean）。
   Verifier（dev-loop:dev-loop-verifier・sonnet）の報告: `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup--claude-worktrees-issue-1984/fb431611-ec04-40db-ab1a-9cb8590de5c8/scratchpad/gate-1984-verifier-1-20261215T110035Z.md`。
-  `/code-review` の報告: `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup--claude-worktrees-issue-1984/fb431611-ec04-40db-ab1a-9cb8590de5c8/scratchpad/gate-1984-code-review-1-20261215T110035Z.md`。結果: 待ち
+  `/code-review` の報告: `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup--claude-worktrees-issue-1984/fb431611-ec04-40db-ab1a-9cb8590de5c8/scratchpad/gate-1984-code-review-1-20261215T110035Z.md`。結果: Verifier 反証 0 件・`/code-review` 指摘 7 件（全部 nit。採否は「1 パス目の指摘と採否」——直す 3 件（C1・C5・C6）・残課題 4 件）
+
+- 1 パス目の指摘対応: e32f2af3（起点 71e29c00 からの成果物の差分は 0 行でない——`scaffold.py` の docstring・文書 5 つ・`test-scaffold.py`）。`check-all.py` 失敗 0（87/135 本・CACHED 48）。
+  残るのは **手順 5 の当て直し（Verifier 2 パス目）** と **`/code-review` 2 パス目** の両方。
+- 割り目（2 パス目の前）: 訊いた——答えなし（300 秒。2026-12-15）。このまま続けた
+- 2 パス目（起動 2026-12-15T12:02Z。関門に渡した HEAD は e32f2af3 の上の計画ファイルだけのコミット）:
+  Verifier（当て直し）の報告: `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup--claude-worktrees-issue-1984/fb431611-ec04-40db-ab1a-9cb8590de5c8/scratchpad/gate-1984-verifier-2-20261215T120228Z.md`。
+  `/code-review` の報告: `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup--claude-worktrees-issue-1984/fb431611-ec04-40db-ab1a-9cb8590de5c8/scratchpad/gate-1984-code-review-2-20261215T120228Z.md`。結果: 待ち
 
 ```dev-loop-gates
 周の base: f48967834cb30ec66a090ca7b50ce6ab68ce0534
+関門: Verifier 1 71e29c00 反証=0
+関門: /code-review 1 71e29c00 指摘=7
 ```
 
 - この周の起票: 0 件（マージの前に確かめ直す）
