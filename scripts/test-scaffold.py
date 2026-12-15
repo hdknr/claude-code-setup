@@ -761,6 +761,29 @@ def env_two_copied(repo: Path) -> str | None:
     return f"仮定の無い対象 {ENV_OTHER} の見出し行がある" if env_target_line(ENV_OTHER) in body else None
 
 
+ENV_THIRD = "stock-ship"
+ENV_THIRD_FILE = str(V1 / "spec" / "formal" / ENV_THIRD / "README.md")
+# 2 つ目の対象の仮定は、種類の名前の逆順に並べる（記録の並びのまま写すことを、並べ替えの変異と区別するため）
+ENV_THIRD_VALUE = "`並行の数` 出荷を確定する書き手は 1 つ、`原子性` 在庫の減算と出荷の記録は 1 つのトランザクションで起きる"
+
+
+def env_both_targets(ir: dict) -> None:
+    """F-001 が、どちらも仮定を持つ 2 つの対象を指す（当て直し N1）。"""
+    f1(ir)["formal"] = ["stock-reserve", ENV_THIRD]
+
+
+def env_both_copied(repo: Path) -> str | None:
+    """2 つの対象の見出し行と仮定を、指した順・記録の並びのまま、どちらも写す。"""
+    body = bodies(repo)["F-001"]
+    order = [env_target_line("stock-reserve"), "- `原子性`: 在庫の確認と引き当ては 1 つのトランザクションで起きる", "- `並行の数`: 同じ品目を触る書き手は 2 まで",
+             env_target_line(ENV_THIRD), "- `並行の数`: 出荷を確定する書き手は 1 つ", "- `原子性`: 在庫の減算と出荷の記録は 1 つのトランザクションで起きる"]
+    for needle in order:
+        if body.count(needle) != 1:
+            return f"F-001 の本文の {needle!r} が {body.count(needle)} 回（1 回のはず）"
+    places = [body.index(needle) for needle in order]
+    return None if places == sorted(places) else f"対象か仮定の並びが記録と違う: {places}"
+
+
 def env_trace_and_feature(ir: dict) -> None:
     """F-003 の機能の `formal` とトレースのケースの `formal` が同じ対象を指す（2 パス目 F4）。"""
     ir["features"][2]["formal"] = ["stock-reserve"]
@@ -3646,6 +3669,8 @@ CASES: list[Case] = [
     Case("環境の仮定: トレースのケースの対象も数える", 0, "作った", ir=traced(), extra=env_files(ENV_VALUE), post=env_trace_target),
     Case("環境の仮定: 仮定の無い対象が先にあっても後ろの対象を写す", 0, "作った", ir=edit(env_two_targets),
          extra={**env_files(ENV_VALUE), ENV_OTHER_FILE: ENV_RECORD.replace("stock-reserve", ENV_OTHER).format("なし")}, post=env_two_copied),
+    Case("環境の仮定: 仮定を持つ対象が 2 つなら両方を記録の並びのまま写す", 0, "作った", ir=edit(env_both_targets),
+         extra={**env_files(ENV_VALUE), ENV_THIRD_FILE: ENV_RECORD.replace("stock-reserve", ENV_THIRD).format(ENV_THIRD_VALUE)}, post=env_both_copied),
     Case("環境の仮定: 機能とトレースで同じ対象を指しても 1 度だけ写す", 0, "作った", ir=traced(env_trace_and_feature), extra=env_files(ENV_VALUE),
          post=env_once),
     Case("環境の仮定: formal の記録が無い", 1, "F-001.formal: spec/formal/stock-reserve/README.md が無い", ir=edit(env_formal),
@@ -5740,6 +5765,11 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("トレースの対象の重複を落とさない", "        if isinstance(name, str) and FORMAL_NAME.fullmatch(name) and name not in names:\n            names.append(name)\n    return names",
      "        if isinstance(name, str) and FORMAL_NAME.fullmatch(name):\n            names.append(name)\n    return names",
      "環境の仮定: 機能とトレースで同じ対象を指しても 1 度だけ写す"),
+    ("仮定を持つ最初の対象だけを写す", '        lines += [f"- `{kind}`: {cell(text)}" for kind, text in found] + [""]\n',
+     '        lines += [f"- `{kind}`: {cell(text)}" for kind, text in found] + [""]\n        break\n',
+     "環境の仮定: 仮定を持つ対象が 2 つなら両方を記録の並びのまま写す"),
+    ("仮定を記録の並びのまま写さない", "for kind, text in found] + [\"\"]", "for kind, text in sorted(found, reverse=True)] + [\"\"]",
+     "環境の仮定: 仮定を持つ対象が 2 つなら両方を記録の並びのまま写す"),
     ("環境の仮定の前置きから BLOCKED を落とす", "、手段が無いだけなら BLOCKED として報告する。\")", "。\")",
      "環境の仮定: 機能が指す対象の記録から本文に写す"),
     ("撤去の本文にも環境の仮定を書く", "    if change.kind != REMOVE and env_section(feature, loaded):", "    if env_section(feature, loaded):",
