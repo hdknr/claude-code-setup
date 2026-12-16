@@ -419,6 +419,7 @@ if [ "$1" = "--switch" ]; then
         fi
     done
     echo "アカウントを替えて cruise（#${parent}）を起こし直す——キーチェーンの項目: $SERVICE（手順: $SWITCH_PAGE）"
+    PAGE="$SWITCH_PAGE"  # 止まったときの「手順:」も切り替えの手順を指す
     case "$0" in
     */*) here="${0%/*}" ;;
     *) here="." ;;

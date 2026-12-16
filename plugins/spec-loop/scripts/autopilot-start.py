@@ -93,7 +93,9 @@ https://hdknr.github.io/claude-code-setup/usage/switch-account/ を正とする*
 
 - **ループが動いていれば（ロックが取れなければ）、記録の pid（起動口）を名指して 7——止めない**（止めるかは利用者が決める。SIGTERM を起動口に送ればループにも渡る）。
 - 台帳が `stopped` でも `--resume` は要らない——**点検と長期トークンの `--check` が通った後に** running に戻す（`--resume` と同じ）。`--check` が 0 でなければ 6 で、保険にも台帳にも触れない。
-- **再開の保険が張られていれば、外して、`--account` だけ替えて張り直す**——間隔・`--restart-on-cost`・ループの引数・`--managed-settings` は張ってあったジョブのコマンドのまま。
+- **再開の保険が張られていれば、外して、`--account` だけ替えて張り直す**——間隔・`--restart-on-cost`・ループの引数・`--managed-settings` は張ってあったジョブのコマンドのまま
+  （前の保険の `--no-long-token` は外す——張り直したジョブは長期トークンで起こす）。**いま起こすループには、今回渡した引数だけが渡る**（保険の引数は引き継がない——
+  ふだんの起動と同じ。`--max-total-usd` などは打つたびに渡す）。
   張られていなければ張らない。張り直せなければ（置いた起動口が無いなど）その終了コードで止まり、保険は外れたまま、ループは起こさない——前のアカウントのジョブを残さない。
 - `--dry-run` は保険を張り直さず、台帳も書かず、張り直すことだけを言う。
 - `--tick`・`--resume`・`--restart-on-cost`・`--no-long-token`・`--timer-*` とは一緒に渡さない（2）。
@@ -163,6 +165,7 @@ https://hdknr.github.io/claude-code-setup/usage/switch-account/ を正とする*
 - **`--switch` はループが動いていれば止めずに 7 で止まり、記録の起動口の pid を名指す。**
 - **`--switch` は `stopped` の台帳を、点検と `--check` が通った後に running に戻す**——`--resume` は要らない。
 - **`--switch` は張ってある保険を、`--account` だけ替えて張り直す**——間隔・`--restart-on-cost`・ループの引数は前のまま。
+- **`--switch` が張り直す保険は長期トークンで起こす**——前の保険の `--no-long-token` を外す。
 - **`--switch` は保険が張られていなければ張らない。**
 - **`--switch` は `--check` が 0 でなければ、保険にも台帳にも触れない**（6）。
 - **`--switch --dry-run` は保険を張り直さず、台帳を書かない。**
@@ -846,6 +849,7 @@ def timer_command(project, version):
 
 def rearm(old, version, account, cwd):
     """--switch: 外した保険を、--account だけ替えて張り直す（間隔・--restart-on-cost・ループの引数は前のまま）。
+    前の保険の --no-long-token は外す——--switch は長期トークンのアカウントに替える操作で、残すと張り直したジョブが --account を使わない。
     張り直せなければ Stop——保険は外れたままで、ループは起こさない（前のアカウントのジョブを残さない）。"""
     command, minutes = old
     args = ["--timer-install" if a == "--tick" else a for a in command[2:]]
@@ -854,6 +858,7 @@ def rearm(old, version, account, cwd):
     except Stop as exc:
         raise Stop(EXIT_UNKNOWN, f"張ってあった保険の引数を読めない（{exc}）——保険は外れたまま。張り直すなら --timer-install を打つ") from exc
     minutes = min(max(minutes, INTERVAL_MIN), INTERVAL_MAX)
+    flags = set(flags) - {"--no-long-token"}
     code = timer_install(version, account, flags, loop_args, extra, cwd, minutes, managed=managed)
     if code != EXIT_OK:
         raise Stop(code, "保険を新しいアカウントで張り直せなかった——保険は外れたまま。ループは起こしていない（張り直すなら --timer-install を打つ）")

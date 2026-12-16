@@ -9,7 +9,8 @@ https://hdknr.github.io/claude-code-setup/usage/switch-account/ を正とする�
 ## 見るもの
 
 1. **同じ親の cruise がほかで動いているか**——`ps -A -o pid=,ppid=,command=` の行のうち、
-   `/dev-loop:cruise <親>`（番号の後ろが数字でない）か `outer-loop.py <親>` を含むもの。**自分と祖先（この検査を呼んだ起動口）は数えない。**
+   `/dev-loop:cruise <親>`（番号の後ろが数字でない）を含むものと、`outer-loop.py` の後ろの語に `<親>` があるもの（オプションを番号の前に置いた
+   `outer-loop.py --max-launches 30 <親>` も）。**自分と祖先（この検査を呼んだ起動口）は数えない。**
    1 つでもあれば名指して 7——**止めない**（止めるかは利用者が名指しを見て決める。#1982 の仕様の穴 1）。
 2. **進行中の行の worktree に残った背景の検査**——台帳（`../dev-loop/scripts/ledger.py path issue-<親>`）の `state` が `impl`・`gate`・`pr` の行の `worktree` について、
    `ps` の行にそのパスを含むもの（1 に当たったものと自分・祖先は除く）と、run-serial の枠の記録（共通ディレクトリの `dev-loop-serial/slot-<k>.lock`）のうち、
@@ -30,7 +31,7 @@ https://hdknr.github.io/claude-code-setup/usage/switch-account/ を正とする�
 
 守る:
 
-- **同じ親の cruise が `ps` に見えれば 7**——別の番号（`/dev-loop:cruise 19921` に対する `1992`）は数えない。
+- **同じ親の cruise が `ps` に見えれば 7**——別の番号（`/dev-loop:cruise 19921` に対する `1992`）は数えない。外側のループはオプションを番号の前に置いても数える。
 - **自分と祖先の行は数えない**——起動口そのものを「ほかの cruise」と読まない。
 - **残った背景の検査は名指すだけで、終了コードに数えない。**
 - **`ps` が使えなければ 4**——見えないことを「動いていない」と読まない。
@@ -40,6 +41,7 @@ https://hdknr.github.io/claude-code-setup/usage/switch-account/ を正とする�
 
 - **`ps` の行に親の番号が出ない cruise**——対話の `claude` を起こしてから `/dev-loop:cruise <親>` を打ったセッションは見えない（原本に「前のセッションを閉じてから打つ」と書く）。
 - **ほかの利用者・ほかのリポジトリの同じ番号の cruise**——`ps` の行だけで見るので、同じ番号なら数える（7 で止まる側に倒れる）。
+  `outer-loop.py` のオプションの値が親の番号と同じ語（`--max-launches 1992`）も数える（同じく止まる側）。
 - **worktree のパスを含まない背景の検査**——相対パスで走り、run-serial を通らない検査は見えない。
 - **名指した後の状態**——検査が終わる・新しく起きることは見ない。
 """
@@ -94,7 +96,9 @@ def lineage(rows, start):
 
 
 def same_parent(parent):
-    return re.compile(r"(?:/dev-loop:cruise|outer-loop\.py)\s+" + re.escape(parent) + r"(?![0-9])")
+    p = re.escape(parent)
+    # outer-loop.py は argparse なので、オプションを親の番号の前に置ける——後ろの語のどれかが番号なら数える（止まる側に倒れる）
+    return re.compile(r"/dev-loop:cruise\s+" + p + r"(?![0-9])|outer-loop\.py(?:\s+\S+)*?\s+" + p + r"(?=\s|$)")
 
 
 def ledger_worktrees(parent):
@@ -191,7 +195,7 @@ def main(argv):
     if why:
         say(f"- 残った背景の検査は見ていない——{why}")
     leftovers = []
-    seen = set(mine) | {pid for pid, _ in running}
+    seen = set(mine)  # 同じ親の cruise があれば上で 7 に終わっている
     child = re.compile(r"--name\s+cruise-issue-" + re.escape(parent) + r"-[0-9]+")
     for pid, _ppid, cmd in rows:
         if pid in seen:

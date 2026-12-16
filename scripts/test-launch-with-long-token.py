@@ -65,11 +65,14 @@ esac
 exit 1
 """
 
-# 偽の ps（#1982）。ps.txt の行を出す（SELF は呼んだプロセス＝switch-check.py の pid に置き換える）。FAKE_PS_RC があればその終了コード
+# 偽の ps（#1982）。ps.txt の行を出す（SELF は呼んだプロセス＝switch-check.py の pid に、PARENT はその親＝起動口の pid に置き換える——
+# 祖先は本物の /bin/ps で引く）。FAKE_PS_RC があればその終了コード
 FAKE_PS = r"""#!/bin/sh
 printf '%s\n' "$*" >> "$FAKE_DIR/ps.log"
 if [ -n "$FAKE_PS_RC" ]; then exit "$FAKE_PS_RC"; fi
-if [ -f "$FAKE_DIR/ps.txt" ]; then sed "s/SELF/$PPID/" "$FAKE_DIR/ps.txt"; fi
+pp=$(/bin/ps -o ppid= -p "$PPID")
+pp=${pp##* }
+if [ -f "$FAKE_DIR/ps.txt" ]; then sed "s/SELF/$PPID/; s/PARENT/$pp/g" "$FAKE_DIR/ps.txt"; fi
 exit 0
 """
 
@@ -559,8 +562,10 @@ def suite(script: Path) -> list[str]:
         for name, lines, expect in (
                 ("ほかの claude", "123 1 claude /dev-loop:cruise 1992 --absent\n", 7),
                 ("外側のループ", "124 1 python3 /x/outer-loop.py 1992 --absent\n", 7),
+                ("外側のループ（オプションが番号の前）", "127 1 python3 /x/outer-loop.py --max-launches 30 1992 --absent\n", 7),
                 ("別の番号（後ろに数字）", "125 1 claude /dev-loop:cruise 19921\n126 1 python3 /x/outer-loop.py 19920\n", 0),
-                ("自分", "SELF 1 python3 switch-check.py /dev-loop:cruise 1992\n", 0)):
+                ("自分", "SELF 1 python3 switch-check.py /dev-loop:cruise 1992\n", 0),
+                ("祖先（起動口）", "SELF PARENT python3 switch-check.py 1992\nPARENT 1 bash -c claude /dev-loop:cruise 1992\n", 0)):
             (e.base / "ps.txt").write_text(lines, encoding="utf-8")
             (e.base / "security.log").write_text("", encoding="utf-8")
             (e.base / "claude.log").unlink(missing_ok=True)
@@ -592,6 +597,7 @@ def suite(script: Path) -> list[str]:
                   code == 6 and e.log("claude.log") == "" and "add-generic-password" not in e.log("security.log") and not leaks(out))
         code, out = e.run_tty(script, "--account", "work", "--switch", "1992", FAKE_SEC="missing")
         check("--switch: 項目が無ければ --store-token を案内する", code == 6 and "--account work --store-token" in out)
+        check("--switch: 止まった理由の「手順:」は切り替えの手順のページを指す", "\n  手順: https://hdknr.github.io/claude-code-setup/usage/switch-account/" in out)
     tmp, e = scenario(uname="Linux")
     with tmp:
         code, out = e.run(script, "--switch", "1992")
@@ -613,12 +619,14 @@ def suite(script: Path) -> list[str]:
         (slots / "slot-0.lock").write_text(json.dumps({"pid": os.getpid(), "cwd": str(wt / "sub"), "command": "python3 scripts/check-all.py",
                                                          "started": "2026-12-16T00:00:00+0000"}), encoding="utf-8")
         (e.base / "ps.txt").write_text(f"555 1 bash -c cd {wt} && sleep 9\n556 1 claude -p x --name cruise-issue-1992-3\n"
-                                       f"557 1 python3 {done_wt}/x.py\n558 1 python3 {wt}0/x.py\n", encoding="utf-8")
+                                       f"557 1 python3 {done_wt}/x.py\n558 1 python3 {wt}0/x.py\n"
+                                       f"SELF PARENT python3 switch-check.py 1992\nPARENT 1 bash -c cd {wt} && dev-loop-cruise --switch 1992\n", encoding="utf-8")
         code, out = e.run(script, "--switch", "1992")
         check("--switch: 進行中の行の worktree を含む ps の行と子の周を名指す",
               "pid 555・#1 の worktree" in out and "pid 556・子の周" in out)
         check("--switch: run-serial の枠の記録（場所が worktree の下）を名指す", f"pid {os.getpid()}・#1 の worktree（run-serial の枠）" in out)
         check("--switch: 済んだ行の worktree・パスの続きが違うもの（wt-10）は名指さない", "557" not in out and "558" not in out)
+        check("--switch: 自分と祖先（起動口）の行は、worktree のパスを含んでも名指さない", "dev-loop-cruise --switch" not in out and "switch-check.py" not in out)
         check("--switch: 残った背景の検査は止めずに起こす", code == 7 and "arg=[/dev-loop:cruise 1992]" in e.log("claude.log"))
 
     # プラグインの SessionStart のフック（--session-start-hook）
@@ -846,6 +854,7 @@ MUTATIONS = {
     "--switch が親の番号を見ない": ('    if ! [[ "$1" =~ ^[1-9][0-9]*$ ]]; then\n        echo "launch-with-long-token: --switch', '    if false; then\n        echo "launch-with-long-token: --switch'),
     "--switch が --absent を落とす": ('exec claude "/dev-loop:cruise ${parent}${absent}"', 'exec claude "/dev-loop:cruise ${parent}"'),
     "--switch が 4 のほかの終了コードで止まる": ('        exit 4\n    fi\n    if [ "$(uname -s)"', '        exit 2\n    fi\n    if [ "$(uname -s)"'),
+    "--switch の止まる理由が切り替えの手順を指さない": ('    PAGE="$SWITCH_PAGE"', '    :'),
     "起動口が --switch を渡さない": ('--store-token | --status | --check | --switch)\n    exec', '--store-token | --status | --check)\n    exec'),
     "--check が前の形を止まる理由に数える": ('置き直す: bash $0 --install-launcher"\n    elif', '置き直す: bash $0 --install-launcher"\n        reason 2\n    elif'),
 }
@@ -853,9 +862,12 @@ LOCALE_MUTATIONS = {k for k in MUTATIONS if k.endswith("を UTF-8 で壊す")}
 
 # switch-check.py（#1982）の「守る」の各行に 1 つ以上
 CHECK_MUTATIONS = {
-    "別の番号（後ろに数字）も数える": ('+ r"(?![0-9])")', '+ r"")'),
-    "外側のループを見ない": ('(?:/dev-loop:cruise|outer-loop\\.py)', '(?:/dev-loop:cruise)'),
+    "別の番号（後ろに数字）も数える": ('r"/dev-loop:cruise\\s+" + p + r"(?![0-9])', 'r"/dev-loop:cruise\\s+" + p + r"'),
+    "外側のループを見ない": ('|outer-loop\\.py(?:', '|outer-loop\\.pyX(?:'),
+    "外側のループで番号の前のオプションを見ない": ('outer-loop\\.py(?:\\s+\\S+)*?\\s+', 'outer-loop\\.py\\s+'),
     "自分と祖先も数える": ("if pid not in mine and pattern.search(cmd)", "if pattern.search(cmd)"),
+    "祖先を数える": ("mine = lineage(rows, os.getpid())", "mine = {os.getpid()}"),
+    "自分と祖先を残った背景の検査に名指す": ("    seen = set(mine)  #", "    seen = set()  #"),
     "残った背景の検査で止まる": ('        say("  名指すだけで止めない', '        return EXIT_RUNNING\n        say("  名指すだけで止めない'),
     "ps が使えなくても進む": ("        return EXIT_UNKNOWN\n    mine", "        rows = []\n    mine"),
     "枠の記録を見ない": ("        for info in slot_holders():", "        for info in []:"),

@@ -167,6 +167,7 @@ MUTATIONS = {
                                       "    if tick:\n        refusal = tick_refusal(")],
     "--switch --dry-run が張り直す": [("        return EXIT_OK\n    if old is not None:\n        remove_timer",
                                 "        if old is None:\n            return EXIT_OK\n    if old is not None:\n        remove_timer")],
+    "--switch が前の保険の --no-long-token を残す": [('    flags = set(flags) - {"--no-long-token"}\n', '')],
     "--switch が張り直せなくても起こす": [('    if code != EXIT_OK:\n        raise Stop(code, "保険を新しいアカウントで', '    if False:\n        raise Stop(code, "保険を新しいアカウントで')],
 }
 
@@ -591,6 +592,12 @@ def switch_scenario(w, o):
         [e["who"] for e in log(w)]
     rc = start(w, "2", "--account", "new", "--switch", "--max-total-usd", "7")[0]
     o["切り替え: 張り直す（launchd）"] = rc, before, args(), ledger(w, "status", "2"), summary(log(w)), other.read_bytes()
+    # 前の保険が --no-long-token で張られていても、張り直した保険は長期トークン（--account）で起こす
+    start(w, "2", "--timer-install", "--interval", "10", "--no-long-token")
+    log(w)
+    start(w, "2", "--account", "new", "--switch")
+    log(w)
+    o["切り替え: --no-long-token の保険"] = args()
     # 動いているループ: 止めずに 7 で、記録の pid を名指す
     rec = plans / "spec-autopilot-v2-run.json"
     rec.write_text(json.dumps({"pid": 424242, "started": "x", "exit": None, "ended": ""}), encoding="utf-8")
@@ -598,7 +605,7 @@ def switch_scenario(w, o):
     fcntl.flock(fd, fcntl.LOCK_EX)
     rc, out, err = start(w, "2", "--account", "new2", "--switch")
     os.close(fd)
-    o["切り替え: 動いている"] = rc, "424242" in err and "止めない" in err, args() == o["切り替え: 張り直す（launchd）"][2], log(w)
+    o["切り替え: 動いている"] = rc, "424242" in err and "止めない" in err, args() == o["切り替え: --no-long-token の保険"], log(w)
     # 張り直せない（置いた起動口が無い）: 保険は外れたまま、ループは起こさない
     placed = w["base"] / "home" / ".local" / "bin" / "spec-loop-autopilot"
     hidden = placed.with_name("hidden")
@@ -640,6 +647,8 @@ def check_switch(o):
     check("--switch: stopped の台帳を running に戻して、新しいアカウントで起こす（ループには今回の引数）",
           status == 0 and ("loop", ["2", "--claude", f"{token} --account new"]) in entries
           and entries.index(("launchctl", ["bootout"])) < entries.index(("launchctl", ["bootstrap"])) and other == b"other")
+    check("--switch: 前の保険の --no-long-token を外し、--account で張り直す",
+          o["切り替え: --no-long-token の保険"] == (["2", "--tick", "--account", "new", *managed], 600))
     check("--switch: ループが動いていれば止めずに 7 で、起動口の pid を名指し、保険も触らない",
           o["切り替え: 動いている"] == (7, True, True, []))
     check("--switch: 張り直せなければ（置いた起動口が無い）3 で、保険は外れたまま、ループを起こさない",
