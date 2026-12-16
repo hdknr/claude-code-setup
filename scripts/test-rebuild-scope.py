@@ -203,7 +203,7 @@ CASES = [
     Case("引けるものと引けないもの", ("Q-001", "#22"), 1, ("作り直す範囲 2 件", "確認の Issue でない")),
     # #1991: Issue に効かないと決めた暫定の行（provisional_unaffecting）の No——本文に無いので 1、挙げた行なら作り直す Issue は無いと添える
     Case("Issue に効かない暫定の行の No", ("Q-003",), 1,
-         ("Q-003: 根拠にした spec-loop の Issue が無い", "中間表現の provisional_unaffecting に挙げた行なら", "作り直す Issue は無い——中間表現で確かめる"),
+         ("Q-003: 根拠にした spec-loop の Issue が無い", "中間表現の provisional_unaffecting に挙げた行なら", "作り直す Issue は無い——挙げていた時点の中間表現", "入力の取り方（--limit・--state all）か No の打ち間違い"),
          ("作り直す範囲",), bundle="unaffecting"),
     Case("Issue に効かない暫定の行の No（陽性対照: 機能が指す No は引ける）", ("Q-001",), 0,
          ("Q-001（仮回答——本文に印がある）: 作り直す範囲 2 件",), ("provisional_unaffecting",), bundle="unaffecting"),

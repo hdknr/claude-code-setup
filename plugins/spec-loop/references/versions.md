@@ -305,11 +305,12 @@ python3 <spec-loop の base ディレクトリ>/scripts/diff-versions.py docs --
    形に合わずに止まる。`spec-ir.md` の移行の 1 と同じ形）。
 2. **`v<n-1>` の Q&A を確定する**——`/spec-loop:req-loop` で利用者に確かめ、`docs/v<n-1>/` の Q&A 表と仕様を直す
    （`反映済み` にする）。**確かめた行を `v<n-1>` の中間表現の `provisional_unaffecting` に挙げていたら、そこから外す**（#1991）——
-   外さないと 3 が `provisional_unaffecting[…].qa: <No> は状態が 反映済み` で止まる（外し方は `spec-ir.md` の「Issue に効かない暫定の行」）。
+   外さないと 3 が `spec_ir.json.provisional_unaffecting[<i>].qa: <No> は状態が 反映済み（暫定反映 でない）——…` で止まる（外し方は `spec-ir.md` の「Issue に効かない暫定の行」）。
 3. **`v<n-1>` で `scaffold` を作り、登録する**（`scaffold.py`。登録の前に利用者に確かめる——scaffold `SKILL.md`）。
    `--check` が 0 になる。
 4. **`docs/v<n>/` を戻す。** `--check --upto <n-1>` が 0 になり、`v<n>` を作れる。`v<n>` で同じ Q&A を置き換えていたなら、
    `v<n-1>` で確定した回答と食い違わないかを見る。
+   **`v<n>` の中間表現が `provisional_unaffecting` を書き直して、2 で確かめた行を挙げたままなら、そこからも外す**（#1991。外さないと `v<n>` の生成が 3 と同じ形で止まる）。
 
 **凍結していれば（`release-v<n-1>`。下の「凍結」）、直さない。** `scaffold.py` は止めずに、**`v<n-1>` の時点を信じず、
 `v<n>` の機能を全部追加として**本文を作る（そう出力する。#357）——変わらない機能の Issue も渡るので、`v<n-1>` から

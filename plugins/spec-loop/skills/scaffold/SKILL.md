@@ -356,7 +356,7 @@ dev-loop の点検が日時での近似に落ちる。生成の出力が「基�
   `--draft <No か #番号>` なら、作り直しの元の印を先頭の行に付けた作り直しの Issue の本文の下書きを出す（印の形は `../../references/handoff-issue.md` の「作り直しの元の印」。使い方は `rebuild-scope.py` の docstring を正とする）
 - **中間表現の `provisional_unaffecting` に挙げた行があれば**（生成の出力の `Issue に効かない暫定の行 N 件（No・No）`。#1991）、その No と理由（中間表現の `reason`）を示し、
   **確かめていない仮回答のまま、どの Issue の本文にも載らずに開発へ渡った**ことを伝える——利用者が後で確かめて回答が変わっても作り直す Issue は無く、
-  `rebuild-scope.py` はこの No を引けない（本文に無いので 1 になり、出力が中間表現で確かめるよう添える）。確かめたら中間表現の `provisional_unaffecting` から外す
+  `rebuild-scope.py` はこの No を、この回に作った本文からは引けない（本文に無いので 1 になる）——後で確かめるときのために、挙げた No と理由をこの報告で残す。確かめたら中間表現の `provisional_unaffecting` から外す
   （`../../references/spec-ir.md` の「Issue に効かない暫定の行」）
 - 次にすること: **Issue ごとに `/dev-loop:dev-loop <issue-number>`**。開発中に仕様の穴が見つかれば、
   dev-loop は Q&A 表に起票元 `開発` で差し戻す——その回答は `/spec-loop:req-loop` から受け直し、

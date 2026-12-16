@@ -82,8 +82,20 @@ Issue の「直す方向の案（決めていない）」の D3 は、2 つの�
 - 周の在り処: ブランチ `issue/1991-provisional-unaffecting-followups`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1991`・
   起点 `a0d9337e`・base `a0d9337e53d531f1fc2c1ca089f0cfe004bfb2c7`（`origin/main`。`prepare-worktree.sh` の出力）。
 - 割り目（手順 4）: 割らない（cruise の周）。
-- 関門: まだ。
-- 反証と差し戻し: まだ。
+- 関門: 1 パス目を起こした（終点 `67447e21`）——Verifier の報告 `/private/tmp/claude-503/s/036555170790/scratchpad/gate-1991-verifier-1-20261216T025327Z.md`・`/code-review` の報告 `/private/tmp/claude-503/s/036555170790/scratchpad/gate-1991-code-review-1-20261216T025327Z.md`。
+- 1 パス目の結果: Verifier（sonnet）反証 0 件（受入基準 1〜5 一致、4 は実走で確認。6 の `check-all.py` は頼んでいない）・`/code-review`（high）指摘 6 件（推奨 2・軽微 4）。
+- 反証と差し戻し（1 パス目の採否の表）:
+
+| # | 出所 | 指摘 | 採否 | 理由・直し |
+| --- | --- | --- | --- | --- |
+| R1 | /code-review 1 | 案内の「中間表現で確かめる」は、確かめた後には中間表現から行が消えていて使えない（案 A を退けた理由と同じ） | 採る | 「挙げていた時点の中間表現（scaffold の報告・作った時点の正本のコミット）で確かめる」に直し、scaffold の報告は挙げた No と理由を残すためと書く |
+| R2 | /code-review 1 | 案内が本文に無い No の全部に出て、取りこぼし・打ち間違いのときに作り直しを見落とさせる向きに働く | 採る | 「挙げていなければ、入力の取り方（`--limit`・`--state all`）か No の打ち間違いを確かめる」を並べる。試料の期待にも足す |
+| R3 | /code-review 1 | 「挙げた行はどの本文にも現れない」は版をまたぐと偽（前の版で機能が指していれば古い本文が残る） | 採る | docstring・`spec-ir.md` を「挙げた版で作った本文には現れない」にし、前の版の本文が残れば範囲として出すと書く。scaffold の `SKILL.md`・公開ページは「この回（そのとき）作った本文からは引けない」に |
+| R4 | /code-review 1 | `versions.md` の止まり方の引用が抜き書きで grep に当たらない | 採る | 実際の出力の形（`spec_ir.json.provisional_unaffecting[<i>].qa: <No> は状態が 反映済み（暫定反映 でない）——…`）にする |
+| R5 | /code-review 1 | `versions.md` の 4 で `v<n>` の中間表現が同じキーを書き直して挙げたままなら `v<n>` が止まる | 採る | 4 に「そこからも外す」を足す |
+| R6 | /code-review 1 | 試料作りの素の `assert` | 退ける | 同じファイルのほかの試料作りと同じ既存の形で、この周で入った不整合ではない |
+
+- 効いた行: R-02（R1〜R4。/code-review 1 パス目）
 - 交絡を潰した手順: まだ。
 
 ```dev-loop-gates
