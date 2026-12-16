@@ -7,6 +7,8 @@
 **本物の TLC は走らせない**——偽の TLC（モデルのファイルの中の印 `FAKE:<形>` を読んで TLC 2.19 の出力の行の形を出し、起動と終わりの時刻を記録のファイルに 1 行ずつ書く）を
 絶対パスで呼び方に書く。試料の正本の組み方（`target`）は `test-check-formal-rerun.py` を読み込む——写さない。
 **`TMPDIR`・`SPEC_LOOP_TLC_CACHE`・`HOME` は試料ごとの一時ディレクトリ**——利用者の `$TMPDIR`・`~/.cache` を触らない。
+**試料（本体）は信号の扱いを既定から始める**（`from_defaults`。#2001）——走らせる側が無視にした信号（`( … ) &` の背景のジョブの SIGINT・`nohup` の SIGHUP）は子に受け継がれ、
+本体はそれを無視のまま走る（#1600 の決まり）ので、受け継がせると信号の検査が走らせ方で落ちる。
 
 見るもの:
 
@@ -15,6 +17,7 @@
 2. **陽性対照が実際に並列に走り、同時に高々 N 本**——偽の TLC の起動と終わりの時刻の区間で見る。**陽性対照**: `--jobs` なし・`--jobs 1` では区間が重ならない。
 3. **本体は直列のまま**——本体 2 つの区間が重ならず、陽性対照より前に終わる。
 4. **信号（SIGTERM・SIGINT・SIGHUP）で、並列に走っている偽の TLC を全部止め、一時ディレクトリを残さず、128+信号で終わる**。`--report` の回は印もその値。
+   **テストを走らせる側が SIGINT・SIGHUP を無視にしていても同じ**（「信号（走らせる側が無視）」。#2001）——テストの側で無視にしてから当てる。
 5. **1 本が想定外の例外を上げたら、走っている回と、止めると決めた後に起きた回を止めてから 2 で終わる**（眠る偽の TLC を待たない）。
 6. **SIGKILL の後、記録に複数のプロセスグループが残り、回収はどれか 1 つでも走っていれば消さず、全部止めれば消す**（最後に記録したグループを先に止める）。
 7. **`running_group` の読み方**——前の版の改行の無い 1 つ・複数の行・居ない行の後の居る行・どれも居ない・読めない行が 1 つ混ざる・空・0。
@@ -101,6 +104,16 @@ def check(name: str, cond: bool, detail: str = "") -> None:
         raise Failed(f"{name}{(': ' + detail) if detail else ''}")
 
 
+SIGNALS = (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)
+
+
+def from_defaults() -> None:
+    """試料を起こす `preexec_fn`——信号の扱いを既定に戻す（#2001）。走らせる側が無視にした信号は exec を越えて受け継がれ、
+    本体は無視のまま走る（#1600）ので、戻さないと SIGINT・SIGHUP の検査が走らせ方（`( … ) &`・`nohup`）で落ちる。"""
+    for sig in SIGNALS:
+        signal.signal(sig, signal.SIG_DFL)
+
+
 class World:
     """試料 1 つぶんの一時ディレクトリ（正本・偽の TLC・TMPDIR・記録）。`scripts` はプラグインの `scripts/` の写し。"""
 
@@ -135,7 +148,8 @@ class World:
 
     def run(self, paths: list[str], extra: list[str], timeout: int = 60) -> tuple[int, str]:
         self.log.unlink(missing_ok=True)
-        proc = subprocess.run(self.argv(paths, extra), capture_output=True, text=True, cwd=self.root, env=self.env(), timeout=timeout)
+        proc = subprocess.run(self.argv(paths, extra), capture_output=True, text=True, cwd=self.root, env=self.env(), timeout=timeout,
+                              preexec_fn=from_defaults)
         return proc.returncode, proc.stdout + proc.stderr
 
     def intervals(self) -> dict[str, tuple[float, float]]:
@@ -299,7 +313,7 @@ def signals(scripts: Path, work: Path, sigs=(signal.SIGTERM, signal.SIGINT, sign
     for sig in sigs:
         world = World(work / f"sig-{sig.name}", scripts)
         proc = subprocess.Popen(world.argv(world.place({T1: SLEEPY3}), ["--jobs", "3"]), cwd=world.root, env=world.env(),
-                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, preexec_fn=from_defaults)
         try:
             check(f"信号 {sig.name}: 3 本が並列に起きた", wait_for(lambda: len(world.pids()) == 3), str(world.pids()))
             pids = world.pids()
@@ -320,11 +334,27 @@ def signals(scripts: Path, work: Path, sigs=(signal.SIGTERM, signal.SIGINT, sign
             kill_all(world)
 
 
+def inherited(scripts: Path, work: Path) -> None:
+    """テストを走らせる側が SIGINT・SIGHUP を無視にしていても（`( … ) &`・`nohup`）、信号の検査が同じに通る（#2001）。
+    テストの側で無視にしてから `signals` を当てる——試料の起こし方が扱いを既定に戻さなければ、ここで 20 秒の期限に落ちる。"""
+    saved = {sig: signal.getsignal(sig) for sig in (signal.SIGINT, signal.SIGHUP)}
+    try:
+        for sig in saved:
+            signal.signal(sig, signal.SIG_IGN)
+        try:
+            signals(scripts, work, sigs=tuple(saved))
+        except Failed as e:
+            raise Failed(f"走らせる側が無視: {e}") from None
+    finally:
+        for sig, old in saved.items():
+            signal.signal(sig, signal.SIG_DFL if old is None else old)
+
+
 def report_signal(scripts: Path, work: Path) -> None:
     world = World(work / "report", scripts)
     report = world.root / "report.txt"
     proc = subprocess.Popen(world.argv(world.place({T1: SLEEPY3}), ["--jobs", "3", "--report", str(report)]), cwd=world.root,
-                            env=world.env(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                            env=world.env(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, preexec_fn=from_defaults)
     try:
         check("報告: 3 本が並列に起きた", wait_for(lambda: len(world.pids()) == 3), str(world.pids()))
         pids = world.pids()
@@ -380,7 +410,7 @@ def raising_once(scripts: Path, work: Path, report: bool) -> None:
     try:
         proc = subprocess.run([sys.executable, "-I", str(wrapper), str(scripts), str(world.root / "pids"), str(world.root / "repo"), *paths,
                                "--jobs", "3", *(["--report", str(world.root / "report.txt")] if report else [])],
-                              capture_output=True, text=True, cwd=world.root, env=world.env(), timeout=30)
+                              capture_output=True, text=True, cwd=world.root, env=world.env(), timeout=30, preexec_fn=from_defaults)
     except subprocess.TimeoutExpired:
         kill_all(world)
         raise Failed("例外: 30 秒で終わらない（走っている TLC か、後から起きた TLC を待っている）")
@@ -465,7 +495,7 @@ def midway(scripts: Path, work: Path, only: str | None = None) -> None:
         paths = world.place({T1: target(controls=controls)})
         proc = subprocess.Popen([sys.executable, "-I", str(wrapper), str(scripts), str(world.root / "pids"), mode, str(calls),
                                  str(world.root / "repo"), *paths, "--jobs", "3"], cwd=world.root, env=world.env(),
-                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, preexec_fn=from_defaults)
         try:
             if mode == "reaped":  # 起こし終えて眠ってから、外から SIGTERM
                 check("途中の信号（reaped）: 2 本が眠った", wait_for(lambda: len(world.pids()) == 2), str(world.pids()))
@@ -500,7 +530,7 @@ def midway(scripts: Path, work: Path, only: str | None = None) -> None:
 def killed(scripts: Path, work: Path) -> None:
     world = World(work / "killed", scripts)
     proc = subprocess.Popen(world.argv(world.place({T1: target(controls=("SLEEPY", "SLEEPY"))}), ["--jobs", "2"]), cwd=world.root,
-                            env=world.env(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                            env=world.env(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, preexec_fn=from_defaults)
     try:
         check("回収: 2 本が並列に起きた", wait_for(lambda: len(world.pids()) == 2), str(world.pids()))
         proc.kill()
@@ -585,6 +615,7 @@ CHECKS = {
     "並び": equivalence,
     "並列": concurrency,
     "信号": signals,
+    "信号（走らせる側が無視）": inherited,
     "報告": report_signal,
     "報告の並び": report_equivalence,
     "例外": raising,
