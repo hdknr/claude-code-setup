@@ -96,6 +96,21 @@ Issue は「正本の外に置く」か「正本の中に置くなら片付け�
 - 2 パス目: Verifier（報告 `/private/tmp/claude-503/s/036555170790/scratchpad/gate-1981-verifier-2-20261216T024858Z.md`。260 行を読んだ）は反証 0・終点 `23f7e896`。
   `/code-review`（high。報告 `/private/tmp/claude-503/s/036555170790/scratchpad/gate-1981-code-review-2-20261216T024858Z.md`）は指摘 6・終点 `23f7e896`
 - 狭いパスの起点（2 パス目の指摘対応を始める直前の HEAD）: `23f7e896f83772b6a1576f98d11e83c0b6be78a5`
+- 狭いパスの終点（2 パス目の指摘対応の最後のコミット）: `e9b0f1a086af3f375891ef4f1d58abf6d5023acc`
+
+### 2 パス目の採否
+
+| # | 関門 | 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | /code-review | 追跡された `build/formal-t` を大文字違いの `build/formal-T` で渡すと消す（git の pathspec が大文字小文字を区別する） | 示せる——著者が scratchpad で `cleanup <根>/build/formal-T` を走らせ、`消した:` で 0、`git status` に ` D build/formal-t/x` | 3 | 直す（`git ls-files` を `:(icase)` で引く。試料「大文字違いの追跡されたもの」と変異） |
+| 2 | /code-review | 根の `build/` が読めるのに辿れない（`r--`）と、`--build` が `無かった:` で 0 を返し `formal-*` を残す | 示せる——著者が `chmod 644 build` の正本で `cleanup --build` を走らせ、`無かった:` で 0、`build/formal-c1r1` が残った | 1 | 直す（種類を見られない子を候補にし、`消せなかった（辿れない）` で 1。試料「build を辿れない」と変異） |
+| 3 | /code-review | formal-baseline は `check` が 0 にならない・報告が来ない回に `--build` を走らせない | 示せる（`formal-baseline/SKILL.md` の片付けの段の条件。証明手段が読解の受入基準） | 9 | 直す（手順 5「止まる」の前に素の 1 行で掃くと書いた） |
+| 4 | /code-review | 手順 6 の掃きは `$TMPDIR` の分を拾わない・「4 を 0 にする前に消さない」と食い違う | 示せない（走らせていない。手順 6 は手順 3・4 の後の段） | 無し | 残課題 |
+| 5 | /code-review | 同じディレクトリを相対パスと掃きの両方から受けると 2 度判定し、消えたのに 1 を返す | 示せない（著者は走らせていない） | 無し | 残課題 |
+| 6 | /code-review | Formal Checker の置き場所の見出し「正本の外に」と箇条（書けないときは正本の `build/`）が食い違う | 示せる（`agents/formal-checker.md` の見出しと 2 行下の箇条。証明手段が読解の受入基準） | 10 | 直す（見出しから「正本の外」を外し、既定の箇条に書いた。定義は 7,998 字） |
+
+- 効いた行: R-02
+- 効いた行: R-04
 
 ### 1 パス目の採否
 
