@@ -18,6 +18,10 @@
 5. **`cleanup`**（#1601）: 一時ディレクトリ（試料ごとに `TMPDIR` を差し替える）の下のディレクトリは消して 0（陽性対照）。**一時ディレクトリの外・そのもの・途中の symlink で外を指す先・
    相対パス・symlink・ファイル・リポジトリを含むもの・リポジトリの中（サブディレクトリから呼んでも根で決める）・`HOME` を含むもの・`HOME` の中**は消さずに名指しして 1、
    消さないパスが混ざってもほかは消す、消し切れない（書けない親）・在るのに辿れない（親が読めない）は名指しして 1、無いパス（途中が通常のファイルのパスを含む）は 0、パスを渡さなければ 2。**試料ごとに、走らせた後にどのパスが残ったかも突き合わせる**。
+   **正本の根の `build/formal-*`（#1981）**: `--build` で掃いて・明示のパスで渡して消える（陽性対照）。`build/` のほかの名前・`build/formal`・ファイル・入れ子の `build/`・
+   追跡されたファイルを含むもの・symlink・symlink の `build/`（明示のパスも）・git でない根は消さずに名指しして 1、`build/` が無ければ 0、サブディレクトリから呼んでも根の `build/` を掃く。
+   `build/` の中を読めなくても、渡した一時ディレクトリの下のパスは消して 1。`build/` を辿れなければ子を `消せなかった:` で名指しして 1（「無かった」と言わない）。
+   大文字小文字だけ違う綴りで渡された追跡されたディレクトリも消さない。
 6. **想定外の例外は 2 で、トレースバックの 1 にしない。`-OO`（docstring が無い）で引数なしに呼んでも 2**（#286 と同じ形）。
 7. **リポジトリの外で単体で動く**——プラグインの `scripts/` を一時ディレクトリに写し、`python3 -I` で走らせる（全部の試料がこの形で走る）。
 
@@ -316,6 +320,46 @@ CLEANUP_CASES: list[tuple[str, dict, int, tuple[str, ...]]] = [
      ("消せなかった: {K}/tmp/p/m（", "[在る] tmp/p/m")),
     ("ファイルの下のパス", {"files": ["tmp/file"], "args": ["{K}/tmp/file/m"], "watch": ["tmp/file"]}, 0, ("無かった: {K}/tmp/file/m", "[在る] tmp/file")),
     ("パスが無い", {"args": [], "watch": []}, 2, ("the following arguments are required",)),
+    # 正本の根の build/formal-*（#1981）。repo/ が根で、既定の cwd
+    ("build を掃く", {"files": ["repo/build/formal-c1r1/states/x.st", "repo/build/formal-a-xyz/m.tla", "repo/build/spec-review/r1.md",
+                              "repo/build/formal/keep", "repo/build/merged/a", "repo/build/formal-log.txt"], "args": ["--build"],
+                    "watch": ["repo/build/formal-c1r1", "repo/build/formal-a-xyz", "repo/build/spec-review", "repo/build/formal", "repo/build/merged",
+                              "repo/build/formal-log.txt"]}, 0,
+     ("消した: {K}/repo/build/formal-a-xyz", "消した: {K}/repo/build/formal-c1r1",
+      "[在る] repo/build/spec-review,repo/build/formal,repo/build/merged,repo/build/formal-log.txt")),
+    ("build の明示のパス", {"files": ["repo/build/formal-m/x"], "args": ["{K}/repo/build/formal-m"], "watch": ["repo/build/formal-m"]}, 0,
+     ("消した: {K}/repo/build/formal-m", "[在る] なし")),
+    ("build のほかの名前を明示", {"files": ["repo/build/spec-review/r.md"], "args": ["{K}/repo/build/spec-review"], "watch": ["repo/build/spec-review"]}, 1,
+     ("消さなかった: {K}/repo/build/spec-review（一時ディレクトリ（", "[在る] repo/build/spec-review")),
+    ("build のファイル", {"files": ["repo/build/formal-file"], "args": ["{K}/repo/build/formal-file"], "watch": ["repo/build/formal-file"]}, 1,
+     ("消さなかった: {K}/repo/build/formal-file（ディレクトリでない）", "[在る] repo/build/formal-file")),
+    ("build の追跡されたもの", {"files": ["repo/build/formal-t/x", "repo/build/formal-u/y"], "tracked": ["build/formal-t/x"], "args": ["--build"],
+                             "watch": ["repo/build/formal-t", "repo/build/formal-u"]}, 1,
+     ("消さなかった: {K}/repo/build/formal-t（追跡されたファイルを含む）", "消した: {K}/repo/build/formal-u", "[在る] repo/build/formal-t")),
+    ("build の symlink", {"make": ["out/o", "repo/build"], "links": [("repo/build/formal-l", "out/o")], "args": ["--build"], "watch": ["out/o", "repo/build/formal-l"]}, 1,
+     ("消さなかった: {K}/repo/build/formal-l（symlink である）", "[在る] out/o,repo/build/formal-l")),
+    ("build が symlink", {"make": ["out/b/formal-z"], "links": [("repo/build", "out/b")], "args": ["--build"], "watch": ["out/b/formal-z"]}, 1,
+     ("消さなかった: {K}/repo/build（symlink である——掃かない）", "[在る] out/b/formal-z")),
+    ("symlink の build の明示のパス", {"make": ["out/b/formal-z"], "links": [("repo/build", "out/b")], "args": ["{K}/repo/build/formal-z"], "watch": ["out/b/formal-z"]}, 1,
+     ("消さなかった: {K}/repo/build/formal-z（一時ディレクトリ（", "[在る] out/b/formal-z")),
+    ("build が無い", {"args": ["--build"], "watch": []}, 0, ("無かった: {K}/repo/build/formal-*",)),
+    ("サブディレクトリから呼んでも根の build を掃く", {"files": ["repo/a/build/formal-x/f", "repo/build/formal-y/f"], "cwd": "repo/a", "args": ["--build"],
+                                       "watch": ["repo/a/build/formal-x", "repo/build/formal-y"]}, 0,
+     ("消した: {K}/repo/build/formal-y", "[在る] repo/a/build/formal-x")),
+    ("入れ子の build の明示", {"files": ["repo/a/build/formal-x/f"], "args": ["{K}/repo/a/build/formal-x"], "watch": ["repo/a/build/formal-x"]}, 1,
+     ("消さなかった: {K}/repo/a/build/formal-x（一時ディレクトリ（", "[在る] repo/a/build/formal-x")),
+    ("build を読めなくても渡したパスは消す", {"files": ["repo/build/formal-z/f", "tmp/formal-m/states/x.st"], "locked": "repo/build", "locked_mode": 0o000,
+                                  "args": ["--build", "{K}/tmp/formal-m"], "watch": ["tmp/formal-m", "repo/build/formal-z"]}, 1,
+     ("消せなかった: {K}/repo/build（中を読めない——PermissionError）", "消した: {K}/tmp/formal-m", "[在る] repo/build/formal-z")),
+    # 大文字小文字を区別しない FS（macOS）では formal-T は formal-t そのもの、区別する FS では別のディレクトリ——どちらでも追跡を見て断る
+    ("大文字違いの追跡されたもの", {"files": ["repo/build/formal-t/x", "repo/build/formal-T/y"], "tracked": ["build/formal-t/x"],
+                                "args": ["{K}/repo/build/formal-T"], "watch": ["repo/build/formal-t/x"]}, 1,
+     ("消さなかった: {K}/repo/build/formal-T（追跡されたファイルを含む）", "[在る] repo/build/formal-t/x")),
+    ("build を辿れない", {"files": ["repo/build/formal-c/f"], "locked": "repo/build", "locked_mode": 0o644, "args": ["--build"],
+                        "watch": ["repo/build/formal-c"]}, 1,
+     ("消せなかった: {K}/repo/build/formal-c（辿れない: ", "[在る] repo/build/formal-c")),
+    ("git でない根", {"files": ["out/build/formal-q/f"], "cwd": "out", "args": ["--build"], "watch": ["out/build/formal-q"]}, 1,
+     ("消さなかった: {K}/out/build/formal-q（git で追跡を確かめられない）", "[在る] out/build/formal-q")),
 ]
 
 # (名前, 壊す前, 壊した後, 殺すはずの試料の名前)
@@ -426,8 +470,9 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("一時ディレクトリそのものを消す", "    if temp not in real.parents:\n", "    if temp not in real.parents and real != temp:\n", "一時ディレクトリそのもの"),
     ("実体のパスで判定しない", "    real = Path(os.path.realpath(path))\n", "    real = Path(os.path.abspath(path))\n", "途中の symlink で外を指す"),
     ("相対パスを通す", "        if not path.is_absolute():\n", "        if False:\n", "相対パス"),
-    ("symlink を辿る", "    if path.is_symlink():\n", "    if False:\n", "symlink"),
-    ("ファイルを通す", "    if not path.is_dir():\n", "    if False:\n", "ファイル"),
+    ("symlink を辿る", '    if path.is_symlink():\n        return "symlink である"\n    if not path.is_dir():\n        return "ディレクトリでない"\n    real =',
+     '    if not path.is_dir():\n        return "ディレクトリでない"\n    real =', "symlink"),
+    ("ファイルを通す", '        return "ディレクトリでない"\n    real =', '        pass\n    real =', "ファイル"),
     ("リポジトリを含むものを消す", "_contains(real, repo_real) or _contains(repo_real, real)", "_contains(repo_real, real)", "リポジトリを含む"),
     ("リポジトリの中を消す", "_contains(real, repo_real) or _contains(repo_real, real)", "_contains(real, repo_real)", "リポジトリの中"),
     ("リポジトリの根を見ない", "        root = top.stdout.strip() if top.returncode == 0 and top.stdout.strip() else str(repo)\n",
@@ -438,6 +483,27 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("無いパスで止まる", '            lines.append(f"無かった: {raw}")\n', '            code = 1\n            lines.append(f"無かった: {raw}")\n', "無いパス"),
     ("辿れないのを無かったにする", "                absent = _absent(path)\n            except OSError as e:", "                absent = not os.path.lexists(path)\n            except OSError as e:", "辿れない"),
     ("ファイルの下のパスを辿れないにする", "    except (FileNotFoundError, NotADirectoryError):\n        return True", "    except FileNotFoundError:\n        return True", "ファイルの下のパス"),
+    # build/formal-*（#1981）
+    ("build を掃かない", "    if sweep:\n", "    if False:\n", "build を掃く"),
+    ("掃くとき名前を問わない", "    if not child.name.startswith(BUILD_PREFIX):\n        return False\n", "", "build を掃く"),
+    ("辿れない子を候補にしない", "    except OSError:  # 辿れない", "    except OSError:\n        return False  # 辿れない", "build を辿れない"),
+    ("追跡を綴りのまま引く", '"ls-files", "--", f":(icase){rel}")', '"ls-files", "--", rel)', "大文字違いの追跡されたもの"),
+    ("build の明示のパスを受けない", "            if build_target(path, build_real):\n", "            if False:\n", "build の明示のパス"),
+    ("明示のパスの名前を問わない", "    return (build_real is not None and path.name.startswith(BUILD_PREFIX)\n",
+     "    return (build_real is not None\n", "build のほかの名前を明示"),
+    ("build のファイルを通す", '        return "ディレクトリでない"\n    try:\n', '        pass\n    try:\n', "build のファイル"),
+    ("追跡を見ない", '    if tracked.stdout.strip():\n        return "追跡されたファイルを含む"\n', "", "build の追跡されたもの"),
+    ("git で確かめられなくても消す", '    if tracked.returncode != 0:\n        return "git で追跡を確かめられない"\n', "", "git でない根"),
+    ("build の symlink を辿る", '    if path.is_symlink():\n        return "symlink である"\n    if not path.is_dir():\n        return "ディレクトリでない"\n    try:',
+     '    if not path.is_dir():\n        return "ディレクトリでない"\n    try:', "build の symlink"),
+    ("symlink の build を掃く", "        if build.is_symlink():\n            code = 1\n", "        if False:\n            code = 1\n", "build が symlink"),
+    ("symlink の build を実体と読む", "    if not build.is_symlink() and build.is_dir():\n", "    if build.is_dir():\n", "symlink の build の明示のパス"),
+    ("build が無いのを 1 にする", '            lines.append(f"無かった: {build}/{BUILD_PREFIX}*")\n        else:\n',
+     '            code = 1\n            lines.append(f"無かった: {build}/{BUILD_PREFIX}*")\n        else:\n', "build が無い"),
+    ("cwd の build を掃く", "    build = Path(os.path.abspath(root)) / BUILD_DIR\n", '    build = Path(os.path.abspath(".")) / BUILD_DIR\n',
+     "サブディレクトリから呼んでも根の build を掃く"),
+    ("build を読めないと止まる", "            except OSError as e:\n", "            except FileNotFoundError as e:\n", "build を読めなくても渡したパスは消す"),
+    ("パスも --build も無くても通す", "        if not args.paths and not args.build:\n", "        if False:\n", "パスが無い"),
     ("消さないパスで打ち切る", '            lines.append(f"消さなかった: {raw}（{reason}）")\n            continue\n',
      '            lines.append(f"消さなかった: {raw}（{reason}）")\n            break\n', "混ざる"),
 ]
@@ -554,6 +620,8 @@ def build_cleanup(root: Path, spec: dict, env: dict[str, str]) -> tuple[list[str
         (root / name).write_text("x", encoding="utf-8")
     for link, dest in spec.get("links", []):
         (root / link).symlink_to(root / dest)
+    if spec.get("tracked"):
+        run_git(root / "repo", env, "add", "-f", *spec["tracked"])
     if "git" in spec:
         (root / spec["git"]).mkdir(parents=True, exist_ok=True)
         run_git(root / spec["git"], env, "init", "-q")

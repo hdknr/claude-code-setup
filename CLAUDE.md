@@ -69,6 +69,8 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
       - `skills/cruise/scripts/run-serial.py` - cruise の周の**重い検査・アプリの起動を、同じリポジトリでは順番待ちにして走らせる**（#493。
         本数は `.claude/dev-loop.md` の `並行の検査:`、無ければ 1。どのコマンドを通すか・単独で回す周・版とマージの順（#531）は `references/parallel.md`、
         守る／守らないは docstring を正とする。テストは `scripts/test-run-serial.py`）
+      - `skills/cruise/scripts/switch-check.py` - **アカウントの切り替え（`launch-with-long-token.sh --switch <親> [--absent]`。#1982）の前に、同じ親の cruise が `ps` に見えれば名指して 7、進行中の行の worktree に残った背景の検査（`ps` の行・run-serial の枠・子の周）を名指すだけで 0**——**何も止めず、何も書かない**。
+        手順の原本は公開ページ `docs/usage/switch-account.md`（cruise の `SKILL.md`・`usage-limit.md`・autopilot の案内はそこを指す）、守る／守らないは docstring を正とする。テストは `scripts/test-launch-with-long-token.py`（偽の `ps`））
       - `skills/cruise/scripts/cleanup-cycle.py` - cruise の周のマージの後に、**その PR から決まる worktree とローカルブランチだけを片付ける**（#823）。
         **未コミットの変更がある木は消さずに名指しし**（親が台帳の `note` に `片付けで残した:` で残す）、**リモートのブランチ・PR には触らない**（`remotes` で数えるだけ）。
         守る／守らないは docstring を正とする。テストは `scripts/test-cleanup-cycle.py`）
@@ -295,13 +297,13 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
       **入口がしない操作（`git tag`・`git push --tags`・`gh issue create`・`scaffold.py`）を settings が拒むか（deny か）も点検し、deny・ask に当たらずに allow に当たれば要対処にする**（#1046）。
       **設定の層と許可の判定は dev-loop の `check-unattended-env.py` の写し**で、テストが突き合わせる。**`settings` は点検と同じ一覧（`ops`）から外側のループの `claude -p` に渡す settings（allow と deny）を作り、正本の `CLAUDE.md` の検査器の呼び方（`TLC の呼び方:`・`Alloy の呼び方:`）も周で使う操作に入れる**（#1944）。守る／守らないは docstring を正とする。テストは `scripts/test-autopilot-check.py`——**spec-review・feasibility・autopilot の本文と判定役の定義が名指すスクリプト（ほかのプラグインのものも——screen-spec の `check-screens.py`・`build-mock.py`。#1953）が点検の一覧にあることと、線の 24 通りで作った settings が点検で 0 になることも見る**）
     - `scripts/autopilot-start.py` - autopilot の**外側のループの起動口**（#1944。版を含まない `spec-loop-autopilot` を `--install-launcher` で置ける）。台帳と線を見て、起動のたびに settings を作り直して `check --flag-settings` で点検し（要対処なら起こさない）、
-      **長期トークンは dev-loop の `launch-with-long-token.sh` を写さずにキャッシュのいちばん新しい版から使い**（無ければ `--no-long-token` のほかは止まる）、その `--check` が通ったときだけ `autopilot-loop.py` を起こす。`stopped` は `--resume` で、点検の後だけ戻す。
+      **長期トークンは dev-loop の `launch-with-long-token.sh` を写さずにキャッシュのいちばん新しい版から使い**（無ければ `--no-long-token` のほかは止まる）、その `--check` が通ったときだけ `autopilot-loop.py` を起こす。`stopped` は `--resume` で、点検の後だけ戻す。**`--switch`（#1982）は別のアカウントに替えて起こし直す——ループが動いていれば止めずに 7、張ってある保険は `--account` だけ替えて張り直し、`stopped` は点検の後に戻す**（手順の原本は `docs/usage/switch-account.md`）。
       **ループはロック（台帳の隣の `-run.lock`）を持った子として走らせ、同じリポジトリと版で 2 本目を起こさず、終わりを `-run.json` に残す。再開の保険（OS のジョブ。macOS は launchd・Linux は cron）を `--timer-install`・`--timer-remove`・`--timer-status` で張り・外し・見て、ジョブが打つ `--tick` は台帳が `running` で前のループが自分で止まっていない（落ちた・中断・シグナル。11 は `--restart-on-cost` のとき）ときだけ切り離して起こし、`done`・`stopped` では保険を外す**（#1948。台帳の `timer` に張った・外したことを書く）。守る／守らないは docstring を正とする。テストは `scripts/test-autopilot-start.py`）
     - `skills/formal-baseline/` - **レビューをせずに、今の仕様から形式検査のモデルを組んで `spec/formal/<対象>/` に基準として残す**入口（#1031。`/spec-loop:formal-baseline`）。
       Formal Checker だけを別ティアで呼び、渡し方と残し方は spec-review の手順 3 を指す（写さない）。**作業中の版がリリース済みなら書かず、反例が出たらモデルを残して振り分けずに止まる**。
       記録の表に `モデルの保存` の行（実行の行ではない）を足す。素のスキルとして張れないのは同上
     - `scripts/formal-baseline.py` - 形式検査のモデルを**書いてよい版を決め**（`target`。作業中の版がリリース済みなら 3）、**残したモデルの形を確かめる**（`check`。記録の項目・値と、
-      **一覧に無いファイル（検査器の作業ファイル・出力・前の残り）**を見る。spec-review の「モデルを残す」も呼ぶ）、**写し終えた Formal Checker の `$TMPDIR` のモデルのディレクトリを消す**（`cleanup`。**報告のパスを信じず、一時ディレクトリの実体の下のディレクトリだけを消し、外・symlink・リポジトリや `HOME` を含むものは消さずに名指しする**——#1601）（#1031。版の見つけ方は `merge-versions.py`、凍結は `check-frozen.py` を読み込む——写さない。
+      **一覧に無いファイル（検査器の作業ファイル・出力・前の残り）**を見る。spec-review の「モデルを残す」も呼ぶ）、**写し終えた Formal Checker の `$TMPDIR` のモデルのディレクトリを消す**（`cleanup`。**報告のパスを信じず、一時ディレクトリの実体の下のディレクトリだけを消し、外・symlink・リポジトリや `HOME` を含むものは消さずに名指しする**——#1601。**ただし正本の根の `build/` の直下の `formal-` で始まるディレクトリ（判定役が `$TMPDIR` に書けないときの置き場所）は、追跡されたファイルを含まなければ消し、`--build` でそれを全部掃く**——#1981）（#1031。版の見つけ方は `merge-versions.py`、凍結は `check-frozen.py` を読み込む——写さない。
       記録の項目は `references/tree.md` の写しで、テストが突き合わせる。**記録の `実装の対応`・`対応を確かめたコミット`（任意の 2 行。#1178）の形も見る——dev-loop の `formal-sync.py` は `parse_mapping` を読み込む**。**記録の `環境の仮定`（任意。`` `<種類>` <1 文> `` の並びか `なし`。#1951）の形も見る**。**記録の `性質`（名前・仕様の `ファイル:行`・1 文。#1949）の形と根拠の行と、TLC の本体の `.cfg` が検査する性質と同じ名前であること、`到達の確かめのファイル` をほかの一覧と重ねないことも見る**（移行は `references/tree.md` の「性質と性質ごとの陽性対照」）。**記録の `検査の重さ`（任意。#1903）があれば、TLC の本体と陽性対照の書き漏れと、経過時間が走らせ直しの既定の上限（`check-formal-rerun.py` の `TIMEOUT`。読み込む——写さない）の半分を超える回を名指して止まる**。守る／守らないは docstring を正とする。テストは `scripts/test-formal-baseline.py`）
     - `scripts/check-tlc.py` - **TLC が正本の `CLAUDE.md` に書いた呼び方で使えるか**を、小さいモデル 2 つ（通るもの・わざと違反するもの）を検査させて確かめる（#912。
       **TLC は既定で必須の前提**で、書く行（`TLC の呼び方:`・外す宣言 `業務フローの形式検査: しない`）の原本はここの docstring。**`command -v` では探さない**。
@@ -547,6 +549,7 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
     道具の symlink だけにして、本物のキーチェーンに届かない形で回す。何を守り何を守らないかは本体の冒頭のコメントを正とする**
     **起動の前の点検（`--check`・`--status` の先に使われる認証。#1718）は偽の値を環境と一時 `HOME` のシェルの設定ファイルに置き、出力に値もその一部も出ないことを見る。
     SessionStart のフック（`--session-start-hook`）も一時 `HOME` で当て、`plugins/dev-loop/hooks/hooks.json` は形だけを見る**
+    **アカウントの切り替え（`--switch`。#1982）は偽の `ps`（呼んだ側の pid を置き換えて自分の行も作る）と一時の git リポジトリの台帳・run-serial の枠の記録で当て、`cruise/scripts/switch-check.py` にも変異を当てる——変異の本体はプラグインと同じ並びの一時の木に写す**
   - `test-ledger.py` - **複数 Issue の台帳の回帰テスト**（#390。変異テストを含む）。
     **本体は `plugins/dev-loop/skills/dev-loop/scripts/ledger.py`**（`test-find-cycle.py` と同じ形）。
     テンポラリに**本物の worktree** を作り、その中からでもメインの作業ツリーの台帳を指すことを見る
@@ -820,7 +823,7 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
     **引数なし・`gui` の形は偽物でも走らせない**（走ったら印を書く偽物で見る）
   - `test-formal-baseline.py` - spec-loop の形式検査のモデルの書く場所と形の確かめ（#1031）と、モデルのディレクトリの片付け（`cleanup`。#1601）の回帰テスト（変異テストを含む）。
     **本体は `plugins/spec-loop/scripts/` にある**。**一時ディレクトリに本物の git リポジトリとタグを作って**当て、**本体の記録の項目が `references/tree.md` の表と一致すること**と、
-    `check-findings-csv.py` が `モデルの保存` の行を実行の行と読まないことも見る。**`検査の重さ`（#1903）は、上限のちょうど半分で通り半分を超える本体・陽性対照で止まる境の両側の試料と、書き漏れ・`.cfg` の無い `.tla`・2 回・形の違いで見る。上限を写さないことは、写しの `check-formal-rerun.py` の `TIMEOUT` を書き換えた試料で見る**
+    `check-findings-csv.py` が `モデルの保存` の行を実行の行と読まないことも見る。**`検査の重さ`（#1903）は、上限のちょうど半分で通り半分を超える本体・陽性対照で止まる境の両側の試料と、書き漏れ・`.cfg` の無い `.tla`・2 回・形の違いで見る。上限を写さないことは、写しの `check-formal-rerun.py` の `TIMEOUT` を書き換えた試料で見る**。**`cleanup --build`（#1981）は、根の `build/formal-*` が消えること（陽性対照）と、`build/` のほかの名前・追跡されたもの・symlink・symlink の `build/`・入れ子の `build/`・git でない根を消さないことを、走らせた後に残ったパスで見る**
   - `test-autopilot-loop.py` - spec-loop の autopilot の外側のループ（#850）の回帰テスト（変異テストを含む。変異は別のプロセスで並列に観測する。
     **CI では `--shard K/N` で変異の観測を複数のジョブに分ける**——#1475。分け方と各シャードで回すものは docstring を正とする。
     **`check-all.py` は既定で `--shard 1/4` だけを回す**——#1556。全部は CI）。

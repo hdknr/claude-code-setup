@@ -5,10 +5,18 @@
 #     bash <このスキルの base ディレクトリ>/scripts/launch-with-long-token.sh --store-token   # 入れる・入れ替える
 #     bash <このスキルの base ディレクトリ>/scripts/launch-with-long-token.sh --status        # 入っているか（と、先に使われる認証が環境にあるか）
 #     bash <このスキルの base ディレクトリ>/scripts/launch-with-long-token.sh --check         # 起動の前の点検（claude を起動しない）
+#     bash <このスキルの base ディレクトリ>/scripts/launch-with-long-token.sh --switch <親 Issue> [--absent]   # アカウントを替えて cruise を起こし直す（#1982）
 #     bash <このスキルの base ディレクトリ>/scripts/launch-with-long-token.sh --account <名前> [上のどれか]
 #     bash <このスキルの base ディレクトリ>/scripts/launch-with-long-token.sh --install-launcher [置く場所]   # 版を含まない短い起動口を置く
 #     bash <このスキルの base ディレクトリ>/scripts/launch-with-long-token.sh --session-start-hook          # プラグインの SessionStart のフックが呼ぶ（#1718）
 #
+# --switch <親 Issue> [--absent]: 利用上限で止まった cruise を、別のアカウント（--account）の長期トークンで起こし直す（#1982）。手順の原本は
+#   https://hdknr.github.io/claude-code-setup/usage/switch-account/ を正とする。順に:
+#   1. 同梱の ../../cruise/scripts/switch-check.py で、同じ親の cruise がほかで動いていないか（ps に見えるか）を見る——見えれば名指して止まる（7）。
+#      進行中の行の worktree に残った背景の検査は名指すだけで先へ進む。**どちらも止めない**（止めるかは利用者が決める）。判定できなければ止まる（4）。
+#   2. トークンを読む——**起動のときの登録には進まない**（対話の端末でも）。macOS でない・security が無い・先に使われる認証が環境にある・
+#      項目が無い・読めない・値が空なら、起こさずに止まる（6）。入れるのは --store-token。
+#   3. claude "/dev-loop:cruise <親>[ --absent]" を起こす（exec）。再開の保険（cruise のセッションの中のタイマー）は張り直さない——起こした cruise が再開の規定どおりに扱う。
 # --check: 起動したときに見るもの——macOS か・security があるか・キーチェーンの項目が在るか（値は読まない。-w を付けない）・
 #   先に使われる認証（ANTHROPIC_AUTH_TOKEN・ANTHROPIC_API_KEY）が環境に無いか・Claude Code のセッションの中か・起動口 dev-loop-cruise が PATH にあるか——を、
 #   claude を起動せずに全部見て、止まる理由を一覧で出す（#1718）。先に使われる認証は**名前だけ**出し（値・長さ・先頭の文字は出さない）、
@@ -26,11 +34,11 @@
 # --install-launcher [置く場所]: 版を含まない起動口 dev-loop-cruise を置く（既定は ~/.local/bin。置いたものは呼ぶたびに、
 #   入っている dev-loop プラグインの最新の版のこのスクリプトを探して呼ぶ——プラグインを更新しても、打つコマンドは変わらない）。
 #   使い方: dev-loop-cruise <親 Issue> [--absent]（= このスクリプトに "/dev-loop:cruise <親 Issue> [--absent]" を渡す）・
-#   dev-loop-cruise [--account <名前>] --store-token|--status|--check。**--account は最初に置く**。
+#   dev-loop-cruise [--account <名前>] --store-token|--status|--check・dev-loop-cruise [--account <名前>] --switch <親 Issue> [--absent]（#1982）。**--account は最初に置く**。
 #   置いた起動口でないファイルが同じ名前で在れば（切れたシンボリックリンクも）、上書きせず止まる（2）。
 #   **cruise の引数は、最初が親 Issue の番号、残りは --absent のような長いオプション（空白を含む語・先頭が番号でない引数（-p など）は止まる（2））。
 #   **--verbose のような単語 1 語のオプションは通る**——cruise の引数の 1 語としてまとめて渡るだけで、claude のオプションとしては効かない。
-#   --account・--store-token・--status・--check・--install-launcher・--session-start-hook は、cruise の引数の位置に置けない**（止まる（2）。1 本の語にまとめるので、本体の「--account は最初」の検査をすり抜けるため）。**--account と一緒には使わない**（実行時に渡す）。
+#   --account・--store-token・--status・--check・--switch・--install-launcher・--session-start-hook は、cruise の引数の位置に置けない**（止まる（2）。1 本の語にまとめるので、本体の「--account は最初」の検査をすり抜けるため）。**--account と一緒には使わない**（実行時に渡す）。
 #
 # --account <名前>: アカウントごとに別の項目（サービス名 claude-long-token-<名前>）を使う。名前は英数字で始め、英数字と . _ -（`-` で始まる名前は断る）。**--account は最初に置く**——ほかの位置（`--account=…` の形も）にあれば止まる（2）。--store-token・--status の後ろに引数があっても止まる（2）。
 #   週の上限に近いアカウントから別のアカウントに切り替えて起動し直すため（利用者の指示 2026-10-29。
@@ -74,6 +82,9 @@
 #   - **--check は PATH の起動口が前の形（--check を渡さない）なら ✓ と言わず、置き直しを言う**（止まる理由には数えない）
 #   - **--check の終了コードは、起動したときに最初に止まる理由のもの**（起動の順: macOS・security → 先に使われる認証（3）→ キーチェーン（2））。無ければ 0
 #   - **起動口を置いたとき（--install-launcher・フック）は、先に使われる認証と PATH の点検を出す**——キーチェーンは見ない（置く操作はトークンに触れない）
+#   - **--switch は、同じ親の cruise が ps に見えれば起こさない（7）**——自分と祖先は数えない。動いているもの・残った背景の検査を止めない（名指すだけ）
+#   - **--switch は起動のときの登録に進まない**——トークンが無い・読めない・空・先に使われる認証が環境にある・macOS でないなら起こさない（6）
+#   - **--switch の後ろは親 Issue の番号と --absent だけ**（ほかは 2）。起こすのは claude "/dev-loop:cruise <親>[ --absent]" で、トークンは --account の項目のもの
 #   - **--session-start-hook はキーチェーンに触れず、どの分岐も 0 で終わる**。置いた起動口でないファイル・シンボリックリンクを上書きしない（--install-launcher と同じ守り）。
 #     在る起動口は書き直さない。DEV_LOOP_LAUNCHER_HOOK=off・macOS でないなら何も書かず何も出さない
 #
@@ -90,6 +101,7 @@
 #     設定ファイルの手がかりは行の形（export・declare -x・typeset -x・代入）で当てるので、条件つき・関数の中の行も当たり、別名で入れる形は当たらない
 #   - プラグインのフックが本物の Claude Code で発火すること・フックの出力が画面にどう出るか——フックの登録の形（hooks.json）はテストが見るが、
 #     発火は公開ページの「確かめていないこと」を正とする
+#   - --switch が ps に見えない cruise（対話の claude を起こしてから /dev-loop:cruise を打ったセッション）・ほかの利用者の同じ番号の cruise を見分けること（switch-check.py の docstring）
 #   - --check の「この端末で起動すれば登録に進む」は、--check を走らせた端末（標準入力）と同じ形で起動したときの見込み
 #
 # 終了コード: 起動したら claude の終了コード（exec するので claude そのもの）。起動しなかったら
@@ -99,6 +111,7 @@
 #   3: 長期トークンより先に使われる認証が環境にある（起動・--status で項目が在るとき・--check で最初に止まる理由のとき）
 #   --check は起動したときに最初に止まる理由の終了コード（無ければ 0）。--session-start-hook は常に 0
 #   --store-token は security の終了コード
+#   --switch: 2 引数が違う・4 同じ親の cruise が動いているかを判定できない・6 トークンが使えない（上の 2 の理由）・7 同じ親の cruise がほかで動いている。起こしたら claude の終了コード
 
 # 受け継いだ xtrace（SHELLOPTS・BASH_ENV の set -x）でトークンを標準エラーに出さない
 set +x
@@ -122,9 +135,10 @@ for arg in "$@"; do
     fi
 done
 PAGE="https://hdknr.github.io/claude-code-setup/usage/cruise-long-lived-token/"
+SWITCH_PAGE="https://hdknr.github.io/claude-code-setup/usage/switch-account/"
 LAUNCHER_MARK="# launch-with-long-token.sh --install-launcher が置いた起動口"
-# 起動口の中のこの行で、--check を受け渡す形かを見分ける（フックは前の形を書き直さず、知らせるだけ。#1718）
-LAUNCHER_FORM="# 起動口の形: 2"
+# 起動口の中のこの行で、--check・--switch を受け渡す形かを見分ける（フックは前の形を書き直さず、知らせるだけ。#1718・#1982）
+LAUNCHER_FORM="# 起動口の形: 3"
 # 変数の直後に ASCII でない文字（全角の括弧・ダッシュ）を続けるときは ${名前} で囲む——UTF-8 のロケールの bash は、名前の後ろの先頭バイトを名前に巻き込み、展開が空になる（#1718）
 # 長期トークンより先に使われる認証（起動のときの検査は下の for の行。--check・--status・置いたときの点検はこの一覧）
 AUTH_NAMES="ANTHROPIC_AUTH_TOKEN ANTHROPIC_API_KEY"
@@ -190,6 +204,11 @@ keychain_attrs() {
     rc=$?
     stored=$(printf '%s\n' "$attrs" | sed -n 's/^ *"icmt"<blob>="\(.*\)"$/\1/p')
 }
+# 値はコマンド置換で変数に受けるだけ。表示しない（起動と --switch が使う）
+read_token() {
+    token=$(security find-generic-password -s "$SERVICE" -w 2>/dev/null)
+    rc=$?
+}
 # 置いた起動口でないファイル・シンボリックリンクは上書きしない（2）
 install_launcher() {
     local dir=$1
@@ -204,10 +223,11 @@ install_launcher() {
     cat >"$target" <<'LAUNCHER_EOF' || return 2
 #!/bin/bash
 # launch-with-long-token.sh --install-launcher が置いた起動口（書き直すなら --install-launcher を打ち直す）
-# 起動口の形: 2（--check を渡す）
+# 起動口の形: 3（--check・--switch を渡す）
 #
 #     dev-loop-cruise <親 Issue> [--absent]                    # cruise を長期トークンで起動する
 #     dev-loop-cruise [--account <名前>] --store-token|--status|--check
+#     dev-loop-cruise [--account <名前>] --switch <親 Issue> [--absent]   # アカウントを替えて起こし直す
 #
 # 版を含まない。呼ぶたびに、入っている dev-loop プラグインのいちばん新しい版の launch-with-long-token.sh を探して呼ぶ。
 base="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/cache/claude-code-setup/dev-loop"
@@ -226,19 +246,19 @@ if [ "$1" = "--account" ]; then
     shift 2
 fi
 case "$1" in
---store-token | --status | --check)
+--store-token | --status | --check | --switch)
     exec bash "$script" "${account[@]}" "$@"
     ;;
 "")
-    echo "使い方: dev-loop-cruise [--account <名前>] <親 Issue> [--absent] ／ dev-loop-cruise [--account <名前>] --store-token|--status|--check" >&2
+    echo "使い方: dev-loop-cruise [--account <名前>] <親 Issue> [--absent] ／ dev-loop-cruise [--account <名前>] --store-token|--status|--check ／ dev-loop-cruise [--account <名前>] --switch <親 Issue> [--absent]" >&2
     exit 1
     ;;
 esac
 for arg in "$@"; do
     case "$arg" in
-    --account | --account=* | --store-token | --status | --check | --install-launcher | --session-start-hook)
+    --account | --account=* | --store-token | --status | --check | --switch | --install-launcher | --session-start-hook)
         # 1 本の語 "/dev-loop:cruise …" にまとめると、本体の「--account は最初に置く」の検査をすり抜け、cruise の引数に混ざる
-        echo "dev-loop-cruise: $arg は cruise の引数に置けない（--account は最初、--store-token・--status・--check は --account の次）" >&2
+        echo "dev-loop-cruise: $arg は cruise の引数に置けない（--account は最初、--store-token・--status・--check・--switch は --account の次）" >&2
         exit 2
         ;;
     esac
@@ -288,7 +308,7 @@ if [ "$1" = "--session-start-hook" ]; then
     if [ ! -L "$target" ] && [ -e "$target" ] && grep -qF -- "$LAUNCHER_MARK" "$target" 2>/dev/null; then
         # 在れば何もしない（冪等）。前の形（--check を渡さない）なら、書き直さずに知らせるだけ
         if ! grep -qF -- "$LAUNCHER_FORM" "$target" 2>/dev/null; then
-            echo "dev-loop: $target は前の形の起動口（--check を渡さない）——置き直すなら bash $0 --install-launcher（このフックは書き直さない。止めるなら DEV_LOOP_LAUNCHER_HOOK=off）"
+            echo "dev-loop: $target は前の形の起動口（--check か --switch を渡さない）——置き直すなら bash $0 --install-launcher（このフックは書き直さない。止めるなら DEV_LOOP_LAUNCHER_HOOK=off）"
         fi
         exit 0
     fi
@@ -355,8 +375,8 @@ if [ "$1" = "--check" ]; then
     fi
     launcher=$(command -v dev-loop-cruise 2>/dev/null)
     if [ -n "$launcher" ] && grep -qF -- "$LAUNCHER_MARK" "$launcher" 2>/dev/null && ! grep -qF -- "$LAUNCHER_FORM" "$launcher" 2>/dev/null; then
-        # 前の形の起動口は --check を渡さない（dev-loop-cruise --check が番号でないとして 2 で止まる）
-        echo "  - 起動口 dev-loop-cruise が PATH にあるが前の形（${launcher}。--check を渡さない）——置き直す: bash $0 --install-launcher"
+        # 前の形の起動口は --check か --switch を渡さない（番号でないとして 2 で止まる）
+        echo "  - 起動口 dev-loop-cruise が PATH にあるが前の形（${launcher}。--check か --switch を渡さない）——置き直す: bash $0 --install-launcher"
     elif [ -n "$launcher" ]; then
         echo "  ✓ 起動口 dev-loop-cruise が PATH にある（${launcher}）"
     else
@@ -379,6 +399,64 @@ stop() {
     } >&2
     exit "$code"
 }
+
+if [ "$1" = "--switch" ]; then
+    # アカウントを替えて cruise を起こし直す（#1982）。止めない・登録に進まない——冒頭のコメントの --switch
+    shift
+    if ! [[ "$1" =~ ^[1-9][0-9]*$ ]]; then
+        echo "launch-with-long-token: --switch の後ろは親 Issue の番号（例: --account work --switch 1290 --absent。受け取った: '$1'）" >&2
+        exit 2
+    fi
+    parent=$1
+    shift
+    absent=""
+    for arg in "$@"; do
+        if [ "$arg" = "--absent" ] && [ -z "$absent" ]; then
+            absent=" --absent"
+        else
+            echo "launch-with-long-token: --switch <親 Issue> の後ろに置けるのは --absent 1 つだけ（受け取った: '$arg'）" >&2
+            exit 2
+        fi
+    done
+    echo "アカウントを替えて cruise（#${parent}）を起こし直す——キーチェーンの項目: $SERVICE（手順: $SWITCH_PAGE）"
+    PAGE="$SWITCH_PAGE"  # 止まったときの「手順:」も切り替えの手順を指す
+    case "$0" in
+    */*) here="${0%/*}" ;;
+    *) here="." ;;
+    esac
+    python3 "$here/../../cruise/scripts/switch-check.py" "$parent"
+    check_rc=$?
+    if [ "$check_rc" -eq 7 ]; then
+        exit 7
+    elif [ "$check_rc" -ne 0 ]; then
+        echo "launch-with-long-token: 同じ親の cruise が動いているかを判定できない（switch-check.py の終了コード ${check_rc}）——起こさない" >&2
+        exit 4
+    fi
+    if [ "$(uname -s)" != "Darwin" ]; then
+        stop 6 "macOS のキーチェーンだけを読む（uname: $(uname -s)）"
+    fi
+    if ! command -v security >/dev/null 2>&1; then
+        stop 6 "security コマンドが無い"
+    fi
+    auth_in_env
+    if [ -n "$AUTH_FOUND" ]; then
+        auth_report >&2
+        stop 6 "${AUTH_FOUND// /・} が環境にある——長期トークンより先に使われうる。unset してから打ち直す"
+    fi
+    read_token
+    if [ "$rc" -eq 44 ]; then
+        stop 6 "キーチェーンに $SERVICE が無い——--switch は登録に進まない。Claude Code の外の端末で bash $0 ${ACCT}--store-token で入れてから打ち直す"
+    elif [ "$rc" -ne 0 ]; then
+        stop 6 "キーチェーンの $SERVICE を読めなかった（security の終了コード ${rc}——キーチェーンのロック・アクセスの拒否など）"
+    fi
+    if [ -z "${token}" ]; then
+        stop 6 "キーチェーンの $SERVICE の値が空"
+    fi
+    echo "再開の保険: 前のセッションのタイマーはそのセッションの中にしか無い——この起動口は張り直さない（起こした cruise が再開の規定どおりに扱う）"
+    export CLAUDE_CODE_OAUTH_TOKEN="${token}"
+    unset token
+    exec claude "/dev-loop:cruise ${parent}${absent}"
+fi
 
 if [ "$(uname -s)" != "Darwin" ]; then
     stop 2 "macOS のキーチェーンだけを読む（uname: $(uname -s)）"
@@ -443,11 +521,6 @@ for name in ANTHROPIC_AUTH_TOKEN ANTHROPIC_API_KEY; do
     fi
 done
 
-# 値はコマンド置換で変数に受けるだけ。表示しない
-read_token() {
-    token=$(security find-generic-password -s "$SERVICE" -w 2>/dev/null)
-    rc=$?
-}
 read_token
 if [ "$rc" -eq 44 ] && [ -t 0 ] && [ "$CLAUDECODE" != "1" ]; then
     # 項目が無い・対話の端末・Claude Code のセッションの外が揃うときだけ、登録に進んでから起動する（#1287）。
