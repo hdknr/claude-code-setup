@@ -46,7 +46,8 @@ gh issue list --repo <開発のリポジトリ> --state all --limit 1000 --json 
 終了コード:
 
 - 0: 引けた（引数なしなら一覧を出した）
-- 1: 引けない番号がある——その No を根拠にした spec-loop の Issue が無い・その番号の Issue が入力に無い・確認の Issue でない・
+- 1: 引けない番号がある——その No を根拠にした spec-loop の Issue が無い（中間表現の `provisional_unaffecting` に挙げた行もここに入る——
+  どの本文にも現れないので。出力は、挙げた行なら作り直す Issue は無いと添える。#1991）・その番号の Issue が入力に無い・確認の Issue でない・
   確認の Issue に台帳の 2 行が無い（この決まりより前の書き方。`## 出所` を人が読む）・`影響する Issue: ` の行が決まりの形でない・
   影響する Issue が入力に無い（範囲を引ききれていない）・確認の結果の行が決まりの形でない。`--changed` では、入力に `comments` の鍵が無い
   確認の Issue（結果を読んでいない）・結果の行が決まりの形でない確認の Issue・閉じたのに結果の行が無い確認の Issue・変えた確認の Issue のうち
@@ -63,6 +64,7 @@ gh issue list --repo <開発のリポジトリ> --state all --limit 1000 --json 
 | 守らないもの | なぜ |
 | --- | --- |
 | **本文の印が、いまの Q&A 表の状態と同じか** | 本文は生成した時点の写し。利用者が確かめた後も印は残る——いまの状態の正は Q&A 表（`暫定反映` が残っているか） |
+| **No が中間表現の `provisional_unaffecting` に挙げた行か**（#1991） | 入力は Issue の本文だけで、中間表現を読まない。挙げた行はどの本文にも現れない（`references/spec-ir.md` の「Issue に効かない暫定の行」）ので 1 になり、出力が中間表現で確かめるよう添える。利用者が行を確かめると挙げた行から消す（同じ節）ので、後から当てた中間表現は台帳にならない |
 | **中間表現が指し漏らした機能を挙げるか** | 本文に No が無ければ引けない。指しているかは書き起こしの判断（`scaffold.py` の docstring） |
 | **入力が全部の Issue を含むか** | `--limit` を超えた Issue・取った後に登録した Issue は見えない。取り方の 1 行の `--limit` を Issue の数より大きくする |
 | **確認の Issue の 2 行が、本文の推奨・選んでほしいことと同じか** | 書いた側が揃える（`absent-lines.md`）。ここは行を読むだけ |
@@ -109,6 +111,9 @@ KEPT = "推奨のまま"
 CHANGED = "変えた: "
 # 作り直しの元の印の頭（`references/handoff-issue.md` の「作り直しの元の印」の写し。dev-loop の `spec-gap.md` の「作り直しの周」も写しを持つ。#885）
 ORIGIN = "作り直しの元: "
+# 本文に無い No に添える案内（#1991）——中間表現の `provisional_unaffecting` に挙げた行は、どの本文にも現れない（キーの名前は `scaffold.py` のものを読む——写さない）
+UNAFFECTING_HINT = (f"中間表現の {scaffold.UNAFFECTING} に挙げた行なら、どの機能の振る舞いにも効かないと決めた行で、"
+                    "作り直す Issue は無い——中間表現で確かめる（references/spec-ir.md の「Issue に効かない暫定の行」）")
 
 HANDOFF_PREFIX = scaffold.HANDOFF_MARKER.split(": v", 1)[0] + ": v"  # 前の形（v2・v1）も読む
 FEATURE = re.compile(re.escape(scaffold.FEATURE_MARKER).replace(r"\{\}", r"(F-[0-9]+)"))
@@ -279,7 +284,7 @@ def where(h: Handoff, no: str) -> str:
 def by_qa(no: str, handoffs: list[Handoff]) -> tuple[bool, list[str]]:
     hits = [h for h in handoffs if no in h.refs]
     if not hits:
-        return False, [f"{no}: 根拠にした spec-loop の Issue が無い（入力の Issue の本文のどれも、この No を挙げていない）"]
+        return False, [f"{no}: 根拠にした spec-loop の Issue が無い（入力の Issue の本文のどれも、この No を挙げていない）。{UNAFFECTING_HINT}"]
     held = any(no in h.held for h in hits)
     out = [f"{no}{'（仮回答——本文に印がある）' if held else ''}: 作り直す範囲 {len(hits)} 件"]
     for h in sorted(hits, key=lambda h: h.issue["number"]):
@@ -366,7 +371,7 @@ def draft_qa(no: str, handoffs: list[Handoff]) -> tuple[bool, list[str]]:
     """Q&A の No を元にした作り直しの Issue の本文の下書き（#885）。引けなければ（False, 名指し）。"""
     hits = sorted((h for h in handoffs if no in h.refs), key=lambda h: h.issue["number"])
     if not hits:
-        return False, [f"{no}: 根拠にした spec-loop の Issue が無い——作り直す範囲が空なので下書きを出さない"]
+        return False, [f"{no}: 根拠にした spec-loop の Issue が無い——作り直す範囲が空なので下書きを出さない。{UNAFFECTING_HINT}"]
     out = [f"{ORIGIN}{no}", "",
            f"Q&A の {no} の回答が変わったので、下の Issue とケースを作り直す。範囲は rebuild-scope.py が登録した Issue の本文から引いた"
            "（いまの回答の正は Q&A 表）。作り直しの周は、上の 1 行を PR の本文に写す。", "", "## 作り直す範囲", ""]

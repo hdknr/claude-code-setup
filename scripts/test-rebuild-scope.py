@@ -18,6 +18,8 @@
 - 確認の Issue を、印 `<!-- cruise-decision: #<親> -->` でも題の `要確認: ` でも見分け、`決めた値: `・`影響する Issue: ` を読む
 - 台帳の 2 行が無い確認の Issue・形に反する `影響する Issue: ` の行（説明の中の番号を数えない）・確認の Issue でない番号・入力に無い番号・
   入力に無い影響する Issue・本文に無い No は名指しして 1（引けたものは出す）
+- 本文に無い No（`<No>` の引きと `--draft <No>`）には、中間表現の `provisional_unaffecting` に挙げた行なら作り直す Issue は無いと添える——
+  挙げた行の本文は本物の `scaffold.py --provisional` で作る（Issue の再現。陽性対照: 同じ入力で機能が指す No は 0。#1991）
 - 撤去の Issue（変化の印 `remove`）は作り直す範囲に数えない。空の台帳の行は「決まりの形でない」と言う
 - まとめた本文（2 行目が `<!-- spec-loop-bundle: … -->`。#876）は機能の印の行で部分に分け、部分ごとに引く（本物の `scaffold.py --bundle` で作る）
 - まとめた本文の改行が `\r\n` でも部分に分ける
@@ -199,6 +201,14 @@ CASES = [
     Case("入力に無い番号", ("#99",), 1, ("#99: 入力に無い",)),
     Case("本文に無い No", ("Q-S-009",), 1, ("Q-S-009: 根拠にした spec-loop の Issue が無い",)),
     Case("引けるものと引けないもの", ("Q-001", "#22"), 1, ("作り直す範囲 2 件", "確認の Issue でない")),
+    # #1991: Issue に効かないと決めた暫定の行（provisional_unaffecting）の No——本文に無いので 1、挙げた行なら作り直す Issue は無いと添える
+    Case("Issue に効かない暫定の行の No", ("Q-003",), 1,
+         ("Q-003: 根拠にした spec-loop の Issue が無い", "中間表現の provisional_unaffecting に挙げた行なら", "作り直す Issue は無い——中間表現で確かめる"),
+         ("作り直す範囲",), bundle="unaffecting"),
+    Case("Issue に効かない暫定の行の No（陽性対照: 機能が指す No は引ける）", ("Q-001",), 0,
+         ("Q-001（仮回答——本文に印がある）: 作り直す範囲 2 件",), ("provisional_unaffecting",), bundle="unaffecting"),
+    Case("下書き（Issue に効かない暫定の行の No）", ("--draft", "Q-003"), 1,
+         ("下書きを出さない", "中間表現の provisional_unaffecting に挙げた行なら"), ("作り直しの元",), bundle="unaffecting"),
     Case("一覧", (), 0, ("仮回答（本文に仮回答の印がある Q&A）: 1 件", "  Q-001: #11（F-001）、#12（F-002）",
                         "推奨で決めた事項（確認の Issue）: 13 件（開いているもの 7 件・変えたもの 1 件）",
                         "#24 要確認: 説明つきの行 [OPEN]——台帳の行が決まりの形でない",
@@ -321,6 +331,11 @@ MUTATIONS = [
      "下書き（No）"),
     ("範囲が空の No でも下書きを出す", "    if not hits:\n        return False, [f\"{no}: 根拠にした spec-loop の Issue が無い——作り直す範囲が空",
      "    if False:\n        return False, [f\"{no}: 根拠にした spec-loop の Issue が無い——作り直す範囲が空", "下書き（本文に無い No）"),
+    ("本文に無い No に挙げた行の案内を添えない",
+     "の本文のどれも、この No を挙げていない）。{UNAFFECTING_HINT}\"]", "の本文のどれも、この No を挙げていない）\"]",
+     "Issue に効かない暫定の行の No"),
+    ("下書きを出さない No に挙げた行の案内を添えない", "下書きを出さない。{UNAFFECTING_HINT}\"]", "下書きを出さない\"]",
+     "下書き（Issue に効かない暫定の行の No）"),
     ("推奨のままでも下書きを出す", "    if d.result == KEPT:\n", "    if False:\n", "下書き（推奨のまま）"),
     ("引けない確認の Issue でも下書きを出す", "    if not ok:\n        return False, lines + [", "    if False:\n        return False, lines + [",
      "下書き（影響する Issue が入力に無い）"),
@@ -395,6 +410,30 @@ def acceptance_body(work: Path, scripts: Path) -> str:
     return (repo / "build" / "scaffold" / "issues" / "F-003.md").read_text(encoding="utf-8")
 
 
+# Issue に効かないと決めた暫定の行（#1991 の再現）——どの機能も指さない `暫定反映` の Q-003 を `provisional_unaffecting` に挙げる
+QA_UNAFFECTING = QA + "Q-003,要求確定（目的）,効果の指標をどう測るか,A: 月次 / B: 週次,A,理由,A（暫定で採用）,requirements/purposes.csv,暫定反映,\n"
+UNAFFECTING_REASON = "目的の指標の測り方で、どの機能の振る舞いにも効かない"
+
+
+def unaffecting_bodies(work: Path, scripts: Path) -> tuple[dict[str, str], str]:
+    """Q-003 を `provisional_unaffecting` に挙げた正本から、本物の `scaffold.py --provisional` で本文を作る（#1991）。生成の出力も返す。"""
+    repo = work / "repo-unaffecting"
+    base = repo / "docs" / "v1"
+    (base / "shared").mkdir(parents=True)
+    (base / "spec").mkdir(parents=True)
+    (base / "shared" / "qa.csv").write_text(QA_UNAFFECTING, encoding="utf-8")
+    (base / "spec" / "order.md").write_text(SPEC, encoding="utf-8")
+    ir = dict(IR, provisional_unaffecting=[{"qa": "Q-003", "reason": UNAFFECTING_REASON}])
+    (base / "spec" / "spec_ir.json").write_text(json.dumps(ir, ensure_ascii=False, indent=2), encoding="utf-8")
+    (repo / "spec-review").mkdir()
+    (repo / "spec-review" / "v1.csv").write_text(PASSED_RECORD, encoding="utf-8")
+    proc = subprocess.run([sys.executable, "-I", str(scripts / "scaffold.py"), "--repo", str(repo), "--provisional"],
+                          capture_output=True, text=True)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    issues = repo / "build" / "scaffold" / "issues"
+    return {p.stem: p.read_text(encoding="utf-8") for p in sorted(issues.glob("F-*.md"))}, proc.stdout + proc.stderr
+
+
 def run_case(scripts: Path, data: Path, case: Case) -> str | None:
     target = data.parent / f"{case.bundle}.json" if case.bundle else data
     if case.data is not None:
@@ -454,6 +493,14 @@ def main() -> int:
                                                        "comments": [{"body": "確認の結果: 変えた: L"}]},
                                                       {"number": 38, "title": t38, "body": b38, "comments": []}], ensure_ascii=False),
                                          encoding="utf-8")
+        plain, generated = unaffecting_bodies(work, scripts)
+        check("陽性対照: scaffold が Q-003 を Issue に効かない暫定の行と名指しし、どの本文にも Q-003 が無い",
+              "Issue に効かない暫定の行 1 件（Q-003）" in generated and sorted(plain) == ["F-001", "F-002"]
+              and not any("Q-003" in body for body in plain.values()), generated[-300:])
+        (work / "unaffecting.json").write_text(json.dumps([
+            {"number": 11, "title": "F-001: 割引額を計算する", "state": "OPEN", "body": plain["F-001"], "comments": []},
+            {"number": 12, "title": "F-002: 注文を取り消せるか", "state": "OPEN", "body": plain["F-002"], "comments": []}],
+            ensure_ascii=False), encoding="utf-8")
         (work / "crlf.json").write_text(json.dumps([{"number": 31, "title": "まとめた本文（CRLF）", "state": "OPEN",
                                                       "body": bodies["bundle"].replace("\n", "\r\n")}], ensure_ascii=False),
                                         encoding="utf-8")

@@ -1,0 +1,99 @@
+# Issue #1991: spec-loop scaffold: provisional_unaffecting に挙げた行を確かめた後の流れの穴（rebuild-scope が 1・報告に出ない・前の版の手順）
+
+- **不在の周**（cruise の子）。出所: `/dev-loop:cruise 1992 --absent` の起動（2026-12-16T02:01Z）。親 Issue #1992。
+- 使った線（出所: cruise の確かめた線（台帳 `issue-1992`）——利用者の確認・親 Issue #1992 の `cruise:` の行・2026-12-16T02:01:26Z）:
+  `直す線 = 既定`・`仕様の穴 = 推奨で決めて起票`・`実機確認 = Refs でマージ`。**`マージ` の線は無い**——この周はマージしない（PR を作り、PR 側の CI を見るところまで）。
+- 周の途中の課題の線は台帳に無い——既定 `外に出す`（`references/found-lines.md`）。
+- 版の上げ方: **spec-loop を patch**（0.177.1 → 0.177.2。文書の直しと、引けない No の出力に案内を添える直し——終了コード・ほかの出力は変えない）。
+  `marketplace.json`・`plugin.json`・spec-loop の全 `SKILL.md` の 2 行。マージの直前に main が進んでいたら、main の先端の版から patch で 1 つ上げた値にする（親が子に回す）。
+
+## 仕様の穴（不在の線で推奨により決めた）
+
+Issue の「直す方向の案（決めていない）」の D3 は、2 つの案のどちらにするかを決めていない。実装に要る判断なので、`仕様の穴 = 推奨で決めて起票` の線で推奨で決める。
+
+- 穴: `rebuild-scope.py` に `provisional_unaffecting` に挙げた行の No を渡したとき、どう答えるか。
+- 選択肢:
+  - **A**: `rebuild-scope.py` に中間表現を読む口（例 `--ir <spec_ir.json>`）を足し、挙げた行なら「作り直しは要らない（Issue に効かないと決めた行）」と出して 0 で終える。
+  - **B（推奨）**: 入力は今までどおり Issue の本文だけ。本文に無い No の行（`<No>` の引きと `--draft <No>`）に「中間表現の `provisional_unaffecting` に挙げた行なら、どの機能にも効かないと決めた行で、作り直す Issue は無い——中間表現で確かめる」を添え、終了コード 1 のまま。
+    scaffold の報告（D4）が挙げた行を利用者に示し、`rebuild-scope.py` の docstring・`spec-ir.md` に「挙げた行は引けない」を書く。
+- 決めた値: **B**。
+- 推した理由: `rebuild-scope.py` の台帳は「登録した Issue の本文」で、入力は開発のリポジトリの一覧——中間表現は正本のリポジトリにあり、利用者が行を確かめると D2 のとおり挙げた行から消すので、後から当てた中間表現には残らない（台帳として安定しない）。
+  B は誤解の元（「入力の取りこぼしに見える」）を出力の案内で消し、終了コード 1 の意味（引けない番号がある）は正しいまま。A は新しい入力の口と版の決まりを足す。
+- 確認の Issue: （PR を作った後に立てて番号を書く）
+
+## 変更範囲
+
+触る:
+
+- `plugins/spec-loop/scripts/rebuild-scope.py` — 本文に無い No の行の案内（`by_qa`・`draft_qa`）・docstring（終了コード 1・守らないもの）
+- `scripts/test-rebuild-scope.py` — 挙げた行を本物の `scaffold.py --provisional` で作った試料・試料・変異・守ること
+- `plugins/spec-loop/skills/scaffold/SKILL.md` — 7 の報告（D4）と版の 2 行
+- `plugins/spec-loop/references/spec-ir.md` — 「Issue に効かない暫定の行」（D2・D3）
+- `plugins/spec-loop/references/versions.md` — 「凍結していなければ、`v<n-1>` を直して作る」の 2（D2）
+- `docs/plugins/spec-loop.md` — 公開ページの `rebuild-scope.py` の文（挙げた行は引けない）
+- `plugins/spec-loop/skills/*/SKILL.md` — 版の 2 行
+- `plugins/spec-loop/.claude-plugin/plugin.json` — 版
+- `.claude-plugin/marketplace.json` — 版
+- `docs/plans/issue-1991.md` — この計画
+
+触らない:
+
+- `plugins/spec-loop/scripts/scaffold.py`——生成の出力（`Issue に効かない暫定の行 N 件`）・止まり方・メッセージは変えない
+- `plugins/spec-loop/references/handoff-issue.md`——「この行は作り直す範囲の台帳（本文）に現れない」は既に正しい
+- 中間表現を `rebuild-scope.py` に読ませる口（案 A を採らない）
+- #1990 の残課題 C2・C3・C4・C7・D1（Issue の範囲の外）
+
+依存の追加・更新: なし
+仕様の振る舞い: 該当なし（このリポジトリに spec-loop の正本は無い）
+形式検査のモデル: なし（`docs/v<n>/spec/formal/` が無い）
+
+周の大きさ: 「挙げた行を確かめた後の流れ」を述べる箇所は 6 つ——`rebuild-scope.py`（docstring・出力の 2 行）・`scaffold/SKILL.md` の 7・`spec-ir.md` の節・`versions.md` の 2・公開ページ・`handoff-issue.md`（触らない。既に正しい）。
+分けない理由: D2・D3・D4 は同じ 1 つの流れ（利用者が挙げた行を確かめる）の 3 つの段で、片方だけ直すと文書の指し先が割れる。
+
+## デプロイ経路
+
+プラグインの配布（マーケットプレイスの版）と、`docs/` の公開ページ（main への push で GitHub Pages）。**この周はマージしない**（`マージ` の線が無い）。
+
+## 受入基準
+
+経路（入口）——`rebuild-scope.py` の引き方: (a) `<Q&A の No>`、(b) `--draft <No>`、(c) 引数なしの一覧、(d) `#<番号>`、(e) `--changed`。文書: scaffold の報告（7）・`versions.md` の直す手順・`spec-ir.md` の節・公開ページ。
+
+| # | 不変条件 | 経路と守り方 |
+| --- | --- | --- |
+| 1 | `provisional_unaffecting` に挙げた No を `rebuild-scope.py` で引くと、その No を名指しし、「挙げた行なら作り直す Issue は無い——中間表現で確かめる」の案内が出る。終了コードは 1 のまま（D3。案 B） | (a)・(b) の両方。本物の `scaffold.py --provisional` で挙げた行を持つ本文を作った試料で、Issue の再現（Q-003）を当てる。陽性対照: 同じ入力で機能が指す No は 0 で範囲が出る |
+| 2 | 本文にある No の引き・(c)〜(e) の出力・終了コードは変わらない | 既存の試料（`scripts/test-rebuild-scope.py`）がそのまま緑 |
+| 3 | scaffold の報告（`SKILL.md` の 7）が、`--provisional` で作ったとき、生成の出力の `Issue に効かない暫定の行` の No と理由を利用者に示し、それらには作り直す Issue が無く `rebuild-scope.py` で引けないことを伝えると書く（D4） | `scaffold/SKILL.md` の 7。理由は中間表現の `reason` から示す |
+| 4 | `versions.md` の「凍結していなければ」の 2 と `spec-ir.md` の節が、`v<n-1>` の中間表現の `provisional_unaffecting` から確かめた行を外すことを言い、そのとおりにすると 3 の scaffold が止まらない（D2）——**文面が主張する事実が真であること** | 実際に走らせる: 前の版の中間表現が挙げた行を `反映済み` にして外さずに作ると 1（`状態が 反映済み`）、外すと 0 |
+| 5 | 公開ページの `rebuild-scope.py` の文が、挙げた行は引けない（作り直しは要らない）ことと食い違わない | `docs/plugins/spec-loop.md` |
+| 6 | 版が 3 か所で揃い（`check-plugin-versions.py`）、全部の歯止め（`check-all.py`）が緑 | 順番待ち越しに回す |
+
+- 生成物: `skill-metrics.py` の生成ブロック（dev-loop の `SKILL.md` は触らないので変わらない——`--check` で確かめる）。図の書き出しは無い。
+- 未証明: なし。BLOCKED: なし（受入基準はどれもこの環境で走らせて確かめられる）。
+- プロパティテスト: なし（文言と出力の案内を足すだけで、入力の空間が広い不変条件を足さない）。
+- 差分テスト: なし（リファクタリング・移行・書き直し・性能改善ではない。変わらない経路（2）は既存の回帰テストの期待値で見る）。
+- 必須要件の掛け算: 受入基準を Verifier と `/code-review` の両方に、1・2 パス目に渡す（4 つの受け渡し。2 パス目が該当なしなら初回の 2 つ）。
+
+## 未解決の判断・確認待ち
+
+- D3 の決めた値（B）——確認の Issue で利用者に確かめる。
+
+## 関門の進捗（再開点）
+
+- 周の在り処: ブランチ `issue/1991-provisional-unaffecting-followups`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1991`・
+  起点 `a0d9337e`・base `a0d9337e53d531f1fc2c1ca089f0cfe004bfb2c7`（`origin/main`。`prepare-worktree.sh` の出力）。
+- 割り目（手順 4）: 割らない（cruise の周）。
+- 関門: まだ。
+- 反証と差し戻し: まだ。
+- 交絡を潰した手順: まだ。
+
+```dev-loop-gates
+周の base: a0d9337e53d531f1fc2c1ca089f0cfe004bfb2c7
+```
+
+## 既知の限界・決着済みの論点
+
+- 案 A（中間表現を読む口）は採らない——上の「仕様の穴」。**決着の理由が誤っていると判断したなら、それは新しい反証である。**
+
+## 経験の還元
+
+- この周の起票: 1 件（D3 の仕様の穴の確認の Issue。起票の承認は不在のため訊いていない。手順 8 で数え直す）
