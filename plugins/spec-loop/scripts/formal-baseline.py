@@ -64,7 +64,7 @@ usage:
   #1980 では手で作った `build/formal-c<周>r<回>/` が残って 1 回分で 5.4 GB になった。親（`build/`）は根の実体の直下で symlink でないこと、それ自体が symlink でないディレクトリであること、
   **`git ls-files` が中に追跡されたファイルを 1 つも出さないこと**（git で確かめられなければ消さない）を確かめる。報告のパスとして渡されても同じ確かめで消す。
 - **`--build` を付けると、渡したパスに加えて、根の `build/` の直下の `formal-` で始まる全部（ディレクトリと symlink）を同じ確かめで消す**——報告に載らない場所（judge の段で手で作った場所）を残さない。
-  `build/` が無ければ `無かった: ` で 0、`build/` が symlink なら辿らずに `消さなかった: ` で 1。**パスも `--build` も無ければ 2。**
+  `build/` が無ければ `無かった: ` で 0、`build/` が symlink なら辿らずに `消さなかった: ` で 1、中を読めなければ `消せなかった: ` で 1（渡したパスは消す）。**パスも `--build` も無ければ 2。**
 
 終了コード:
 
@@ -106,6 +106,7 @@ usage:
 | `cleanup` は `build/formal-*` でも、追跡されたファイルを含むもの（git で確かめられないものも）・symlink・ディレクトリでないもの・親が根の `build/` の実体でないものは消さずに 1。`build/` が symlink なら掃かずに 1（#1981） | commit した中身・リンクの先・`build/` を経た外を消す |
 | `cleanup` は `build/` の直下でも `formal-` で始まらない名前（`build/spec-review/`・`build/merged/`・`build/formal`）を消さない（#1981） | 判定役の報告のファイル・重ね合わせた全体などほかの道具の作業場所を消す |
 | `cleanup` の `--build` は根の `build/` が無ければ 0、パスも `--build` も無ければ 2（#1981） | 前の回が消したもので毎回止まる・何も渡さない呼び出しを「消した」と言う |
+| `cleanup --build` で根の `build/` の中を読めなくても、渡したパスは消して 1（#1981） | 掃けないことで、今まで消せていた `$TMPDIR` のモデルの場所まで残す |
 | `cleanup` は消し切れなかったパスを名指しして 1、無いパス（`lstat` が「無い」か「途中がディレクトリでない」と言うもの）だけを 0 に数え、在るのに辿れないパスは名指しして 1 | 消せなかったものを「消した」と言う・前の回が消したもので毎回止まる・辿れないディレクトリを「無かった」と言って残す |
 
 **守らないもの**:
@@ -751,10 +752,17 @@ def cleanup(directories: list[str], repo: Path, sweep: bool = False) -> tuple[in
         elif build_real is None:
             lines.append(f"無かった: {build}/{BUILD_PREFIX}*")
         else:
-            found = sorted(str(child) for child in build.iterdir()
-                           if child.name.startswith(BUILD_PREFIX) and (child.is_dir() or child.is_symlink()))
-            if not found:
-                lines.append(f"無かった: {build}/{BUILD_PREFIX}*")
+            try:
+                found = sorted(str(child) for child in build.iterdir()
+                               if child.name.startswith(BUILD_PREFIX) and (child.is_dir() or child.is_symlink()))
+            except OSError as e:
+                # 掃けなくても、渡したパスは消す（#1981 の関門）
+                code = 1
+                found = []
+                lines.append(f"消せなかった: {build}（中を読めない——{e.__class__.__name__}）")
+            else:
+                if not found:
+                    lines.append(f"無かった: {build}/{BUILD_PREFIX}*")
             directories = [*directories, *(f for f in found if f not in directories)]
     for raw in directories:
         path = Path(raw)

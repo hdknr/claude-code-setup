@@ -20,6 +20,7 @@
    消さないパスが混ざってもほかは消す、消し切れない（書けない親）・在るのに辿れない（親が読めない）は名指しして 1、無いパス（途中が通常のファイルのパスを含む）は 0、パスを渡さなければ 2。**試料ごとに、走らせた後にどのパスが残ったかも突き合わせる**。
    **正本の根の `build/formal-*`（#1981）**: `--build` で掃いて・明示のパスで渡して消える（陽性対照）。`build/` のほかの名前・`build/formal`・ファイル・入れ子の `build/`・
    追跡されたファイルを含むもの・symlink・symlink の `build/`（明示のパスも）・git でない根は消さずに名指しして 1、`build/` が無ければ 0、サブディレクトリから呼んでも根の `build/` を掃く。
+   `build/` の中を読めなくても、渡した一時ディレクトリの下のパスは消して 1。
 6. **想定外の例外は 2 で、トレースバックの 1 にしない。`-OO`（docstring が無い）で引数なしに呼んでも 2**（#286 と同じ形）。
 7. **リポジトリの外で単体で動く**——プラグインの `scripts/` を一時ディレクトリに写し、`python3 -I` で走らせる（全部の試料がこの形で走る）。
 
@@ -346,6 +347,9 @@ CLEANUP_CASES: list[tuple[str, dict, int, tuple[str, ...]]] = [
      ("消した: {K}/repo/build/formal-y", "[在る] repo/a/build/formal-x")),
     ("入れ子の build の明示", {"files": ["repo/a/build/formal-x/f"], "args": ["{K}/repo/a/build/formal-x"], "watch": ["repo/a/build/formal-x"]}, 1,
      ("消さなかった: {K}/repo/a/build/formal-x（一時ディレクトリ（", "[在る] repo/a/build/formal-x")),
+    ("build を読めなくても渡したパスは消す", {"files": ["repo/build/formal-z/f", "tmp/formal-m/states/x.st"], "locked": "repo/build", "locked_mode": 0o000,
+                                  "args": ["--build", "{K}/tmp/formal-m"], "watch": ["tmp/formal-m", "repo/build/formal-z"]}, 1,
+     ("消せなかった: {K}/repo/build（中を読めない——PermissionError）", "消した: {K}/tmp/formal-m", "[在る] repo/build/formal-z")),
     ("git でない根", {"files": ["out/build/formal-q/f"], "cwd": "out", "args": ["--build"], "watch": ["out/build/formal-q"]}, 1,
      ("消さなかった: {K}/out/build/formal-q（git で追跡を確かめられない）", "[在る] out/build/formal-q")),
 ]
@@ -489,6 +493,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
      '            code = 1\n            lines.append(f"無かった: {build}/{BUILD_PREFIX}*")\n        else:\n', "build が無い"),
     ("cwd の build を掃く", "    build = Path(os.path.abspath(root)) / BUILD_DIR\n", '    build = Path(os.path.abspath(".")) / BUILD_DIR\n',
      "サブディレクトリから呼んでも根の build を掃く"),
+    ("build を読めないと止まる", "            except OSError as e:\n", "            except FileNotFoundError as e:\n", "build を読めなくても渡したパスは消す"),
     ("パスも --build も無くても通す", "        if not args.paths and not args.build:\n", "        if False:\n", "パスが無い"),
     ("消さないパスで打ち切る", '            lines.append(f"消さなかった: {raw}（{reason}）")\n            continue\n',
      '            lines.append(f"消さなかった: {raw}（{reason}）")\n            break\n', "混ざる"),
