@@ -125,6 +125,7 @@ spec-loop-autopilot <版> --timer-remove                                       #
 - **費用の合計の上限**（`--max-total-usd <ドル>`。既定なし）を渡すと、起動ごとの費用（出力の最後の `result` の `total_cost_usd`）を足し、合計が上限以上になったら次を起こさずに止まります（[#992](https://github.com/hdknr/claude-code-setup/issues/992)）。費用を取れなかった起動は 0 と数えず、上限を渡していれば止まります。**上限は目安で、使用量の上限の待ちの代わりにはなりません**（値は API の料金に換算した推定です）。止まった行と通知には、上限を渡していなくても費用の合計が出ます。
 - 起こす `claude` には、非対話の起動の決まり（`status` が `running` でなければ何もせずに終える・進めるのは次の 1 単位まで）を `--append-system-prompt` で渡し、
   `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0` を置きます（cruise の外側のループと同じ。[#633](https://github.com/hdknr/claude-code-setup/issues/633)）。
+  **`SPEC_LOOP_TLC_CACHE_DEFAULT=1` も置きます**（[#1980](https://github.com/hdknr/claude-code-setup/issues/1980)）——判定役と親が `--cache` を付け忘れても、変わっていない TLC のモデルを走らせ直さず、前の回に時間切れになった状態遷移図を試し直しません。利用者の環境に値があれば上書きしません（`0` で外せます）。
 - 許可モード・モデルなどは `--` の後ろに足します。**`--permission-mode`・`--allowedTools` で起動するなら、起動時の点検には映りません**——
   別の `--settings` で起動するなら、そのファイルを点検に `--flag-settings` で渡します（上の「2. 起動時の確認」）。
 

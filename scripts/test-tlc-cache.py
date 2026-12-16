@@ -389,6 +389,117 @@ def statechart_problems(base: Path, scripts: Path) -> None:
     rc2, chart2, err2 = run("--cache")
     check("--cache の 2 回目は TLC を起こさず、同じ図を描く", rc2 == 0 and w.calls() == 2 and chart2 == chart0 and chart1 == chart0, f"{w.calls()}\n{err2}")
     check("--cache の 2 回目はキャッシュから描いたと言う", HIT in err2, err2)
+    env["SPEC_LOOP_TLC_CACHE_DEFAULT"] = "1"
+    rc3, chart3, err3 = run()
+    check("環境変数で formal-statechart の既定がキャッシュになる", rc3 == 0 and w.calls() == 2 and HIT in err3 and chart3 == chart0, err3)
+    rc4, _, err4 = run("--no-cache")
+    check("formal-statechart の --no-cache は環境変数に勝つ", rc4 == 0 and w.calls() == 3 and HIT not in err4, err4)
+    rc5, _, err5 = run("--cache", "--no-cache")
+    check("formal-statechart に --cache と --no-cache を一緒に付けると 2", rc5 == 2, err5)
+    del env["SPEC_LOOP_TLC_CACHE_DEFAULT"]
+
+
+REMEMBER_DRIVER = """
+import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location("tlc_cache", sys.argv[1])
+m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+rc, out, note = m.run(sys.argv[2], sys.argv[3], "Order", int(sys.argv[4]), remember_timeout=sys.argv[5] == "1")
+print(json.dumps({"rc": rc, "tail": out[-80:], "note": note}, ensure_ascii=False))
+"""
+
+
+def remember_problems(base: Path, scripts: Path) -> None:
+    """#1980: 時間切れを覚える（`remember_timeout`）・CLI の `--no-cache` と `--report`・環境変数の既定。"""
+    w = World(base / "remember", scripts)
+    (w.work / "Order.tla").write_text("---- MODULE Order ----\n\\* FAKE:SLOW\n====\n", encoding="utf-8")
+
+    def remember(timeout: int, flag: str = "1", work: Path | None = None) -> dict:
+        proc = subprocess.run([sys.executable, "-I", "-c", REMEMBER_DRIVER, str(scripts / TARGET), f"{w.fake} -workers 1", str(work or w.work), str(timeout), flag],
+                              capture_output=True, text=True, env=w.env(), timeout=120)
+        try:
+            return json.loads(proc.stdout.strip().splitlines()[-1])
+        except (IndexError, ValueError):
+            return {"rc": "?", "note": proc.stdout + proc.stderr, "tail": ""}
+
+    r1 = remember(1)
+    check("時間切れを覚え、同じ入力では試さない: 1 回目は走らせて覚える", r1["rc"] is None and w.calls() == 1 and "時間切れを覚えた" in r1["note"], str(r1))
+    r2 = remember(1)
+    check("時間切れを覚え、同じ入力では試さない", r2["rc"] is None and w.calls() == 1 and "前の回に時間切れ" in r2["note"] and "時間切れ）" in r2["tail"], str(r2))
+    r3 = remember(2)
+    check("秒を延ばせば試す", w.calls() == 2 and r3["rc"] is None, f"{w.calls()} {r3}")
+    remember(1, flag="0")
+    check("remember_timeout の無い回は覚えた時間切れでも試す", w.calls() == 3, f"{w.calls()}")
+    (w.work / "Order.tla").write_text("---- MODULE Order ----\n\\* FAKE:SLOW\n\\* 注\n====\n", encoding="utf-8")
+    remember(1)
+    check("入力を変えれば試す", w.calls() == 4, f"{w.calls()}")
+
+    w = World(base / "nostart", scripts)
+    w.fake.chmod(0o644)  # 指紋は取れるが起動できない
+    r = remember(1)
+    check("時間切れでない失敗の回は覚えない（起動できない）", r["rc"] not in (None, "?") and "覚えた" not in r["note"] and not list(w.cache.rglob("timeout.json")), str(r))
+    w = World(base / "killed", scripts)
+    (w.work / "Order.tla").write_text("---- MODULE Order ----\n\\* FAKE:KILLED\n====\n", encoding="utf-8")
+    r = remember(5)
+    check("時間切れでない失敗の回は覚えない（信号）", r["rc"] not in (None, "?") and "覚えた" not in r["note"] and not list(w.cache.rglob("timeout.json")), str(r))
+
+    w = World(base / "nocache", scripts)
+    proc = subprocess.run([sys.executable, "-I", str(scripts / TARGET), str(w.work), "Order", "--call", str(w.fake), "--no-cache"],
+                          capture_output=True, text=True, env=w.env(), timeout=120)
+    out = proc.stdout + proc.stderr
+    check("--no-cache は記録も読みもしない", proc.returncode == 0 and w.calls() == 1 and "キャッシュを使わない（--no-cache）" in out and not w.cache.exists(), out)
+
+    w = World(base / "report", scripts)
+    report = w.base / "r.txt"
+    proc = subprocess.run([sys.executable, "-I", str(scripts / TARGET), str(w.work), "Order", "--call", str(w.fake), "--report", str(report)],
+                          capture_output=True, text=True, env=w.env(), timeout=120)
+    text = report.read_text(encoding="utf-8") if report.exists() else ""
+    lines = text.splitlines()
+    check("--report は印を書く", proc.returncode == 0 and lines[:1] and lines[0].startswith("__FORMAL_RERUN_PID__ ")
+          and lines[-1] == "__FORMAL_RERUN_DONE__ exit=0" and STORED in text, repr(text[-300:]))
+    waited = subprocess.run([sys.executable, "-I", str(scripts / "check-formal-rerun.py"), "--wait", str(report)],
+                            capture_output=True, text=True, env=w.env(), timeout=200)
+    check("--report のファイルを check-formal-rerun.py --wait が 0 で読む", waited.returncode == 0, waited.stdout + waited.stderr)
+    before = report.read_bytes() if report.exists() else None  # 壊した本体（`--report` を見ない）は書かない——落とさずに NG にする
+    again = subprocess.run([sys.executable, "-I", str(scripts / TARGET), str(w.work), "Order", "--call", str(w.fake), "--report", str(report)],
+                           capture_output=True, text=True, env=w.env(), timeout=120)
+    asides = list(report.parent.glob(report.name + ".stale-*"))
+    check("--report は既にあるファイルに書かずに 2", before is not None and again.returncode == 2 and w.calls() == 1
+          and len(asides) == 1 and asides[0].read_bytes() == before, again.stderr)
+    stale = subprocess.run([sys.executable, "-I", str(scripts / "check-formal-rerun.py"), "--wait", str(report)],
+                           capture_output=True, text=True, env=w.env(), timeout=200)
+    check("前の回の報告を脇へ移し、同じ名前の --wait は前の印で 0 を返さない（6）", stale.returncode == 6, stale.stdout + stale.stderr)
+
+    w = World(base / "envdefault", scripts)
+    fixture = load(REAL_REPO / "scripts" / "test-check-formal-rerun.py", "test_rerun_env")
+    fake = base / "envdefault-tlc"
+    fake.write_text(fixture.FAKE_TLC, encoding="utf-8")
+    fake.chmod(0o755)
+    repo = base / "envdefault-repo"
+    (repo / fixture.T1).mkdir(parents=True)
+    (repo / "CLAUDE.md").write_text(f"TLC の呼び方: {finishing(base, fake)}\n", encoding="utf-8")
+    for name, body_text in fixture.target().items():
+        (repo / fixture.T1 / name).write_text(body_text, encoding="utf-8")
+
+    def rerun(env_value: str | None, *extra: str) -> tuple[int, str]:
+        env = {k: v for k, v in w.env().items() if k != "SPEC_LOOP_TLC_CACHE_DEFAULT"}
+        env["FAKE_TLC_ARGS"] = str(w.log)
+        if env_value is not None:
+            env["SPEC_LOOP_TLC_CACHE_DEFAULT"] = env_value
+        proc = subprocess.run([sys.executable, "-I", str(scripts / "check-formal-rerun.py"), *extra, str(repo), str(repo / fixture.T1)],
+                              capture_output=True, text=True, env=env, cwd=base, timeout=120)
+        return proc.returncode, proc.stdout + proc.stderr
+
+    rc, out = rerun("1")
+    check("環境変数で check-formal-rerun の既定がキャッシュになる", rc == 0 and STORED in out, out[-300:])
+    rc, out = rerun("1", "--no-cache")
+    check("--no-cache は環境変数に勝つ", rc == 0 and "キャッシュ" not in out and STORED not in out and HIT not in out, out[-300:])
+    rc, out = rerun("0")
+    check("環境変数が 1 でなければ既定は使わない", rc == 0 and STORED not in out and HIT not in out, out[-300:])
+    rc, out = rerun(None, "--cache", "--no-cache")
+    check("--cache と --no-cache を一緒に付けると 2", rc == 2, out[-300:])
+    chart = (scripts / "formal-statechart.py").read_text(encoding="utf-8")
+    rerun_src = (scripts / "check-formal-rerun.py").read_text(encoding="utf-8")
+    check("時間切れを覚えるのは formal-statechart.py だけ", "remember_timeout=True" in chart and "remember_timeout" not in rerun_src)
 
 
 MUTANTS = [
@@ -396,7 +507,7 @@ MUTANTS = [
     ("TLC のファイルを指紋に入れない", '        feed("tool", str(path), digest(path))\n', '        feed("tool", str(path))\n', "TLC のファイル（版）を変えると当たらない"),
     ("モデルを指紋に入れない", '        feed("model", path.name, digest(path))\n', '        feed("model", path.name)\n', ".tla（コメントだけ）を変えると当たらない"),
     ("-dumpTrace を記録する", "    if TRACE_OPTION in words:\n", "    if False:\n", "-dumpTrace の回は記録も読みもしない"),
-    ("時間切れを記録する", "    if rc is None:\n        return rc, out", "    if False:\n        return rc, out", "時間切れの回は 125 で、記録しない"),
+    ("時間切れを記録する", "    if rc is None:\n        if remember_timeout", "    if False:\n        if remember_timeout", "時間切れの回は 125 で、記録しない"),
     ("コマンドの食い違いを見ない", 'and entry.get("command") == command ', "", "コマンドの食い違う記録は使わずに走らせる"),
     ("書いたファイルを戻さない", "            shutil.copyfile(source, workdir / source.name)\n", "            pass\n", "2 回目は状態グラフを戻す"),
     ("外への -dump を使う", '    if target is not None and (not target or "/" in target):\n', "    if False:\n", "-dump の書く先が作業ディレクトリの外なら使わない"),
@@ -417,6 +528,15 @@ MUTANTS = [
     ("jar の無い java を使う", '    if any(p.name == "java" for p in found)', "    if False and any(p.name == \"java\" for p in found)", "jar の無い java の呼び方では使わない"),
     ("相対パスの置き場所を使う", "    if os.path.isabs(os.environ.get(ENV, \"\")):", "    if os.environ.get(ENV):", "相対パスの置き場所は使わず"),
     ("書く先の無い -dump の記録を使う", "        if target and target not in entry[\"files\"]:\n            return None", "        if False:\n            return None", "状態グラフの無い記録は使わずに走らせる"),
+    ("時間切れを覚えない", "            return rc, out, remember(fp, timeout)", '            return rc, out, "記録しない（走りきらなかった）"', "時間切れを覚え、同じ入力では試さない"),
+    ("覚えた秒を見ない", " or timeout > seconds:", ":", "秒を延ばせば試す"),
+    ("remember_timeout の無い回も覚えた時間切れを返す", "    if remember_timeout:\n        before = timed_out_before", "    if True:\n        before = timed_out_before", "remember_timeout の無い回は覚えた時間切れでも試す"),
+    ("--no-cache を見ない", "            if args.no_cache:", "            if False:", "--no-cache は記録も読みもしない"),
+    ("既にある報告を脇へ移さない", "        aside = rerun.set_aside(args.report)\n", "        aside = None\n", "前の回の報告を脇へ移し、同じ名前の --wait は前の印で 0 を返さない（6）"),
+    ("--report を見ない", "    if args.report is None:\n        return checked(args)", "    if True:\n        return checked(args)", "--report は印を書く"),
+    ("環境変数を見ない", '    return cache or os.environ.get(DEFAULT_ENV) == "1"', "    return cache", "環境変数で check-formal-rerun の既定がキャッシュになる"),
+    ("--no-cache が環境変数に勝たない", "    if no_cache:\n        return False\n", "    if False:\n        return False\n", "--no-cache は環境変数に勝つ"),
+    ("環境変数の値を見ない", '    return cache or os.environ.get(DEFAULT_ENV) == "1"', "    return cache or DEFAULT_ENV in os.environ", "環境変数が 1 でなければ既定は使わない"),
     ("書く先のほかも記録する", "    path = workdir / target\n", "    return {p.name: digest(p) for p in workdir.iterdir() if p.is_file() and p.suffix not in MODEL_SUFFIXES}\n    path = workdir / target\n", "記録するのは -dump の書く先だけ"),
 ]
 
@@ -429,6 +549,7 @@ def run_all(scripts_src: Path, work: Path) -> list[str]:
     cli_problems(work / "cli", scripts)
     rerun_problems(work, scripts)
     statechart_problems(work, scripts)
+    remember_problems(work, scripts)
     return list(FAILS)
 
 

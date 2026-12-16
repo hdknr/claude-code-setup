@@ -2,7 +2,7 @@
 """TLC の検査の結果を、入力の指紋でキャッシュする（#1881）。変わっていないモデルを走らせ直さない。
 
 usage（判定役が TLC を直に走らせる回）:
-    python3 tlc-cache.py <作業ディレクトリ> <名前> --call '<呼び方と足したオプション>' [--timeout <秒>]
+    python3 tlc-cache.py <作業ディレクトリ> <名前> --call '<呼び方と足したオプション>' [--timeout <秒>] [--report <報告のファイル>] [--no-cache]
 
 `<作業ディレクトリ>` で `<呼び方と足したオプション> <名前>.tla` を `sh` に渡す（`check-tlc.py` の `run_model` と同じ）。
 **指紋が前に記録した回と同じなら TLC を起こさず**、記録した出力と終了コードと、その回が書いた `-dump` の状態グラフを返す。
@@ -10,7 +10,20 @@ usage（判定役が TLC を直に走らせる回）:
 終了コードは TLC の終了コード（キャッシュから返した回は記録した値）。走りきらなかった（時間切れ・起動できない）回は 125、引数が違えば 2、信号で止められたら（TLC が外から信号で殺された回も）128+信号の番号。
 
 同梱の `check-formal-rerun.py` と `formal-statechart.py` は `--cache` を付けたときだけ、ここの `run` を読み込んで使う（付けなければ前と同じ——記録も読みもしない）。
-dev-loop の `formal-sync.py`・正本の CI の雛形・`check-tlc.py` の確かめは使わない。
+**環境変数 `SPEC_LOOP_TLC_CACHE_DEFAULT` が `1` なら、2 つは `--cache` を付けなくても付けたのと同じにし、`--no-cache` で外す**（#1980。判定はここの `wanted`。autopilot の外側のループが起こす `claude` に渡す）。
+dev-loop の `formal-sync.py`・正本の CI の雛形（`--no-cache` を付ける）・`check-tlc.py` の確かめは使わない。
+
+- **`--no-cache`**（CLI。#1980）——記録も読みもせずに走らせる（反例を取り直す回など）。最後の行は `__TLC_CACHE__ キャッシュを使わない（--no-cache）`。
+- **`--report <ファイル>`**（CLI。#1980）——出力を報告のファイルに書き、1 行目に `__FORMAL_RERUN_PID__ <pid>`、最後に `__FORMAL_RERUN_DONE__ exit=<終了コード>` を書く
+  （`check-formal-rerun.py --report` と同じ印。`check-formal-rerun.py --wait <ファイル>` で待てる）。**既にあるファイルには書かずに 2**——前の回の報告（終わった・止まった）なら `check-formal-rerun.py --report` と同じく別の名前へ移し、同じ名前の `--wait` が前の印で 0 を返さないようにする。
+  判定役が TLC を背景で走らせる回の、`;`・`>>` を並べたシェルの 1 行の代わりに、素の 1 行で起こすため（非対話の許可に当たる形。`references/formal-tlc.md` の「長く走る検査を待つ」）。
+
+## 時間切れを覚える（`remember_timeout`。#1980）
+
+`run(..., remember_timeout=True)` の回は、**時間切れで走りきらなかった指紋と秒を `<指紋>/timeout.json` に覚え、同じ指紋で `--timeout` が覚えた秒以下なら TLC を起こさずに時間切れを返す**
+（出力の終わりに `（<秒> 秒で時間切れ）`、注記 `前の回に時間切れ（指紋 …・記録 …・<秒> 秒）——入力が同じなので試さない`）。モデル・呼び方・TLC のファイルのどれかが変われば指紋が変わり、試す。秒を延ばせば試す。
+**使うのは `formal-statechart.py` だけ**——状態遷移図は判定に数えず（図を作れないことは抜ける条件に数えない）、600 秒で描けないモデルを毎回試して 10 分ずつ失っていた（#1980）。
+**判定の回（`check-formal-rerun.py`）は使わない**——判定できなかった回は次の回に走らせ直す。時間切れでない失敗（起動できない・信号）は覚えない。
 
 ## 何を使ってよく、何に使わないか（ここが原本）
 
@@ -59,6 +72,10 @@ TLC がほかに書くもの（`<名前>.dump_liveness.dot`・`states/`）は記
 | 記録するファイルは `-dump` の書く先だけで、`-dump` の回は書く先を必ず記録して返す | 数 GB になりうる `dump_liveness.dot` を置き場所に溜める（#1594 の使い切りを `~/.cache` に移す） |
 | 記録の置き場所を作れない・書けなくても、走らせた結果は変えない | キャッシュの不具合で判定が変わる |
 | 正本・作業ツリーに書かない（作業ディレクトリに書くのは、記録した回が書いたファイルを戻すときだけ） | 正本に記録が入り、`formal-baseline.py check` が落ちる・commit に混ざる |
+| `remember_timeout` の回だけ時間切れの指紋と秒を覚え、同じ指紋で秒が覚えた秒以下なら TLC を起こさず時間切れ（`None`）を返してそう言う。秒を延ばす・入力が変わると試す（#1980） | 600 秒で描けない状態遷移図を毎回試す・延ばしても試さない・判定の回が判定できなかった回を走らせ直さない |
+| 時間切れでない走りきらなかった回（起動できない・信号）は覚えない | 一過性の失敗で、図をずっと試さない |
+| 環境変数 `SPEC_LOOP_TLC_CACHE_DEFAULT=1` を `wanted` が既定の使うに読み、`--no-cache` はそれに依らず使わない（#1980） | autopilot で付け忘れた走らせ直しを毎回 TLC で走らせる・外したい回に外せない |
+| CLI の `--report` は既にあるファイルに書かず（前の回の報告は脇へ移す）、1 行目に PID の行・最後に終わりの印（終了コード）を書く（#1980） | 前の回の印で待ちが 0 を返す・`--wait` が読めない形 |
 
 守らない:
 
@@ -105,6 +122,9 @@ ENV = "SPEC_LOOP_TLC_CACHE"
 ENTRY = "entry.json"
 FILES = "files"
 MARK = "__TLC_CACHE__"
+TIMEOUT_ENTRY = "timeout.json"  # 時間切れを覚える記録（#1980。`remember_timeout` の回だけ）
+DEFAULT_ENV = "SPEC_LOOP_TLC_CACHE_DEFAULT"  # `1` なら check-formal-rerun.py・formal-statechart.py の既定を「使う」にする（#1980）
+TIMED_OUT = re.compile(r"\n（([0-9]+) 秒で時間切れ）$")  # `check-tlc.py` の `run_model` が時間切れの回の出力の終わりに足す行
 TRACE_OPTION = "-dumpTrace"
 NOT_DOT = "\x00not-dot"  # dot でない `-dump` の印（名前としては現れない）
 DUMP_OPTION = "-dump"
@@ -122,6 +142,13 @@ SHELL_SIGNAL_LOW, SHELL_SIGNAL_HIGH = 128, 160
 
 EXIT_USAGE = 2
 EXIT_INCOMPLETE = 125
+
+
+def wanted(cache: bool, no_cache: bool) -> bool:
+    """CLI の `--cache`・`--no-cache` と環境変数 `SPEC_LOOP_TLC_CACHE_DEFAULT` から、キャッシュを使うか（#1980）。"""
+    if no_cache:
+        return False
+    return cache or os.environ.get(DEFAULT_ENV) == "1"
 
 
 class Uncacheable(Exception):
@@ -310,8 +337,40 @@ def store(fp: str, command: str, rc: int, out: str, seconds: float, workdir: Pat
     return f"走らせて記録した（指紋 {fp[:16]}）"
 
 
-def run(call: str, workdir, name: str, timeout: int, started=None) -> tuple[int | None, str, str]:
-    """`check-tlc.py` の `run_model` と同じ (終了コード, 出力) に、キャッシュの注記を足して返す。"""
+def timed_out_before(fp: str, timeout: int) -> str | None:
+    """同じ指紋で、覚えた秒以上の `timeout` で時間切れになった記録があれば、その注記（#1980）。"""
+    path = root() / fp / TIMEOUT_ENTRY
+    try:
+        entry = json.loads(path.read_text(encoding="utf-8"))
+        seconds = entry.get("timeout") if isinstance(entry, dict) and entry.get("fingerprint") == fp else None
+        if not isinstance(seconds, int) or isinstance(seconds, bool) or timeout > seconds:
+            return None
+        os.utime(path.parent)  # 使った——30 日の片付けで消さない
+    except (OSError, ValueError):
+        return None
+    return f"前の回に時間切れ（指紋 {fp[:16]}・記録 {entry.get('recorded', '不明')}・{seconds} 秒）——入力が同じなので試さない"
+
+
+def remember(fp: str, timeout: int) -> str:
+    """時間切れの指紋と秒を覚えて注記を返す。書けなくても例外にしない（#1980）。"""
+    base = root()
+    try:
+        base.mkdir(parents=True, exist_ok=True)
+        prune(base, time.time())
+        entry_dir = base / fp
+        entry_dir.mkdir(exist_ok=True)
+        tmp = entry_dir / f".{TIMEOUT_ENTRY}.{os.getpid()}"
+        tmp.write_text(json.dumps({"format": FORMAT, "fingerprint": fp, "timeout": timeout,
+                                   "recorded": datetime.now(timezone.utc).isoformat(timespec="seconds")}), encoding="utf-8")
+        os.replace(tmp, entry_dir / TIMEOUT_ENTRY)
+    except OSError as e:
+        return f"記録しない（走りきらなかった。時間切れを覚えられなかった: {e}）"
+    return f"記録しない（走りきらなかった）。時間切れを覚えた（指紋 {fp[:16]}・{timeout} 秒）——入力が同じなら次から試さない"
+
+
+def run(call: str, workdir, name: str, timeout: int, started=None, remember_timeout: bool = False) -> tuple[int | None, str, str]:
+    """`check-tlc.py` の `run_model` と同じ (終了コード, 出力) に、キャッシュの注記を足して返す。
+    `remember_timeout` なら時間切れを覚え、覚えた指紋は秒が覚えた秒以下のあいだ試さない（#1980。`formal-statechart.py` だけ）。"""
     workdir = Path(workdir)
     command = command_of(call, name)
     try:
@@ -325,12 +384,18 @@ def run(call: str, workdir, name: str, timeout: int, started=None) -> tuple[int 
     hit = lookup(fp, command, workdir)
     if hit is not None:
         return hit
+    if remember_timeout:
+        before = timed_out_before(fp, timeout)
+        if before is not None:
+            return None, f"\n（{timeout} 秒で時間切れ）", before
     target = dump_target(shlex.split(command))
     if target:
         (workdir / target).unlink(missing_ok=True)  # 前の回の残りを、この回が書いたものと読まない
     begun = time.monotonic()
     rc, out = tlc.run_model(call, str(workdir), name, timeout, started=started)
     if rc is None:
+        if remember_timeout and TIMED_OUT.search(out):
+            return rc, out, remember(fp, timeout)
         return rc, out, "記録しない（走りきらなかった）"
     if rc < 0 or SHELL_SIGNAL_LOW < rc < SHELL_SIGNAL_HIGH:
         # 負は `sh` が TLC を exec した形（bash）、128+信号は `sh` が子として待った形（dash。Linux の `/bin/sh`）。
@@ -349,6 +414,8 @@ def main(argv: list[str]) -> int:
     parser.add_argument("name", help="モデルの名前（拡張子なし）")
     parser.add_argument("--call", required=True, help="呼び方と足したオプション（モデルのファイルの前まで）")
     parser.add_argument("--timeout", default=str(TIMEOUT), help=f"上限の秒（既定 {TIMEOUT}）")
+    parser.add_argument("--report", type=Path, help="出力と印を書く報告のファイル（新しく作る。check-formal-rerun.py --wait で待つ。#1980）")
+    parser.add_argument("--no-cache", action="store_true", help="記録も読みもせずに走らせる（#1980）")
     try:
         args = parser.parse_args(argv)
     except SystemExit as exc:
@@ -359,11 +426,21 @@ def main(argv: list[str]) -> int:
     if not args.workdir.is_dir() or not args.name or "/" in args.name:
         print(f"作業ディレクトリが無いか、名前が違う: {args.workdir} {args.name!r}", file=sys.stderr)
         return EXIT_USAGE
+    if args.report is None:
+        return checked(args)
+    return reported(args)
+
+
+def checked(args: argparse.Namespace) -> int:
     saved = tlc.current_signals()
     try:
         tlc.catch_signals(saved)
         try:
-            rc, out, note = run(args.call, args.workdir, args.name, int(args.timeout))
+            if args.no_cache:
+                rc, out = tlc.run_model(args.call, str(args.workdir), args.name, int(args.timeout))
+                note = "キャッシュを使わない（--no-cache）"
+            else:
+                rc, out, note = run(args.call, args.workdir, args.name, int(args.timeout))
         finally:
             tlc.restore_signals(saved)
     except tlc.Interrupted as stop:
@@ -374,6 +451,33 @@ def main(argv: list[str]) -> int:
     if rc is None:
         return EXIT_INCOMPLETE
     return 128 - rc if rc < 0 else rc
+
+
+def reported(args: argparse.Namespace) -> int:
+    """`--report` の回（#1980）。印の書き方は `check-formal-rerun.py` の `--report` の部品を読み込んで使う——写さない。"""
+    rerun = _load("check_formal_rerun", "check-formal-rerun.py")
+    import signal
+    try:
+        fd = rerun.open_report(args.report)
+    except FileExistsError:
+        # 前の回の印を同じ名前の --wait が読んで 0 を返さないよう、check-formal-rerun.py の --report と同じく脇へ移す（#1980 の 2 パス目）
+        aside = rerun.set_aside(args.report)
+        moved = f"前の回の報告は {aside} へ移した——同じ名前の --wait は 6（起動していない）になる" if aside else "前の回の報告ではないか、まだ走っているので動かしていない"
+        print(f"報告のファイルが既にある——書かない（{moved}。起こすたびに新しい名前にする）: {args.report}", file=sys.stderr)
+        return EXIT_USAGE
+    except OSError as e:
+        print(f"報告のファイルを作れない: {args.report}（{e}）", file=sys.stderr)
+        return EXIT_USAGE
+    try:
+        code = checked(args)
+    except Exception as e:  # 想定外の例外でも終わりの印を書く——待つ側を待たせ続けない
+        print(f"{Path(__file__).name}: 想定外の例外で止まった（{type(e).__name__}: {e}）", file=sys.stderr)
+        code = EXIT_USAGE
+    signal.pthread_sigmask(signal.SIG_BLOCK, tlc.SIGNALS)  # 印を書く間の信号は待たせ、書いた後は捨てる——印と終了コードを食い違わせない
+    rerun.close_report(fd, code)
+    for sig in tlc.SIGNALS:
+        signal.signal(sig, signal.SIG_IGN)
+    return code
 
 
 if __name__ == "__main__":

@@ -159,20 +159,21 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
       表は `check-findings-csv.py` の検査に当ててから数える（読み込む——写さない）。印の決まりと使い方の原本は `references/spec-exit.md` の「機能ごとに数える」と `references/spec-scope.md`、守る／守らないは docstring を正とする。テストは `scripts/test-findings-by-feature.py`）
     - `scripts/judge-runs.py` - 仕様レビューの**判定役の起動ごとのモデル名と費用（`spec-review/v<n>-judges.csv`）と、ときどきの対の実行（`v<n>-paired.csv`）**（#1889）。`plan` は回の番号（全部の版の実行の行 + 1）が 5 の倍数の回に 1 回目のレビューの Domain Checker へ影を足すかと、本番・影のモデル（書き手と違う 2 つのティアを交互に）と印 `A`・`B` を決め、
       `usage` は子の jsonl から応答のモデル名・トークン（`message.id` ごとに 1 度・`<synthetic>` を除く）・出力トークン・秒を出し、`check` は 2 つの表の形を、`summary` はモデル × 判定役ごとの件数と費用を**文面を出さずに**数え、
-      `blind` は**本番の振り分けの commit の後でだけ**本番と影の報告をモデル名を伏せた `A.md`・`B.md` に写す。指摘の表の列と検査は `check-findings-csv.py` を読み込む——写さない（表の列は変えない）。
+      `blind` は**本番の振り分けの commit の後でだけ**本番と影の報告をモデル名を伏せた `A.md`・`B.md` に写す。**`wait` は背景で同時に起こした判定役の報告のファイルの終わりの印を前景で区切って待ち、`report` は判定役が標準入力から報告を書く口（終わりの印を足し、既にあるファイルには書かない）、`usage` は 2 つ以上の jsonl を 1 行に足す（Red Team の「性質の対応だけ」の呼び出し）**（#1980。`claude -p` で背景の判定役を走りきらせるため）。指摘の表の列と検査は `check-findings-csv.py` を読み込む——写さない（表の列は変えない）。
       **後で見つかった欠陥は見落としの表（`spec-review/v<n>-missed.csv`。#1890）に 1 件 1 行で、人が決める最初にあった回と受け持ちの判定役だけを書き（モデルの列を置かない）、`summary` が同じ版の見つかる前の実行の行に広げて 1 回目の本番のモデルの `見落とし`（対の実行の回は本番と影の「両方が見落とした」）に数える**。Q&A の番号の形は `check-qa-csv.py` を読み込む。
       決まりの原本は `references/spec-exit.md` の「判定役の記録の表」、守る／守らないは docstring を正とする。テストは `scripts/test-judge-runs.py`）
     - `scripts/check-formal-rerun.py` - **保存した TLC のモデル（`spec/formal/<対象>/`）の本体と陽性対照（記録の `陽性対照のファイル`）を、正本の `CLAUDE.md` の呼び方で一時ディレクトリに写して走らせ直し、条件 4 を判定し直す**
       （#1044。陽性対照で反例が出ない・陽性対照のファイルが無いは「判定できなかった」（4）。**本体の `.cfg` が検査する性質ごとに、その性質の名前で違反を出す陽性対照が無い・本体の性質のどれも破らない陽性対照（行き止まりだけ）・届かない到達の確かめ（記録の `到達の確かめのファイル`。陽性対照には数えない）も 4**（#1949）。呼び方の読み方と走らせ方は `check-tlc.py`、記録の読み方は `formal-baseline.py` を読み込む——写さない。
       TLC でない対象は走らせ直さない。**正本の CI で回す雛形は `references/tree.md` の「保存したモデルを CI で走らせ続ける」**（#1178。空振りのモデルで落ちる）。
-      **会話の中で走らせ直す回は、Bash の前景の上限（既定 120 秒・最大 600 秒）を超えうるので、`--report <ファイル>` で背景に起こし（出力と、最後の行に終わりの印 `__FORMAL_RERUN_DONE__ exit=<終了コード>`。既にあるファイルには書かない）、`--wait <ファイル>` を前景で区切って繰り返して待つ**（#1722。0 終わった・3 まだ・5 印が無いまま止まった・6 ファイルが無い・2 形が違う。形と終了コードは docstring の「前景の上限を超える回」）。**`--jobs N` で陽性対照を N 本ずつ並列に走らせる——本体は直列のまま、判定・終了コード・行の並びは直列と同じ（本物の TLC で時間切れの境にある回は除く——走らせ直す）、既定 1（CI の雛形と dev-loop の `formal-sync.py` は直列のまま）**（#1881。止められたときは走っている TLC を全部止め、回収はどれか 1 つでも走っていれば一時ディレクトリを消さない——`check-tlc.py` の記録は 1 行 1 グループ）。守る／守らないは docstring を正とする。テストは `scripts/test-check-formal-rerun.py`——偽の TLC で回し、雛形の走らせるステップも抜き出して回す。並列は `scripts/test-check-formal-rerun-jobs.py`）
+      **会話の中で走らせ直す回は、Bash の前景の上限（既定 120 秒・最大 600 秒）を超えうるので、`--report <ファイル>` で背景に起こし（出力と、最後の行に終わりの印 `__FORMAL_RERUN_DONE__ exit=<終了コード>`。既にあるファイルには書かない）、`--wait <ファイル>` を前景で区切って繰り返して待つ**（#1722。0 終わった・3 まだ・5 印が無いまま止まった・6 ファイルが無い・2 形が違う。形と終了コードは docstring の「前景の上限を超える回」）。**`--wait` はファイル・PID の行が起動の猶予（10 秒）のあいだ現れなければ区切りを待たずに 6・2 を返し、環境変数 `SPEC_LOOP_TLC_CACHE_DEFAULT=1` で `--cache` を既定にし `--no-cache` で外す（CI の雛形は `--no-cache` を付ける）**（#1980）。**`--jobs N` で陽性対照を N 本ずつ並列に走らせる——本体は直列のまま、判定・終了コード・行の並びは直列と同じ（本物の TLC で時間切れの境にある回は除く——走らせ直す）、既定 1（CI の雛形と dev-loop の `formal-sync.py` は直列のまま）**（#1881。止められたときは走っている TLC を全部止め、回収はどれか 1 つでも走っていれば一時ディレクトリを消さない——`check-tlc.py` の記録は 1 行 1 グループ）。守る／守らないは docstring を正とする。テストは `scripts/test-check-formal-rerun.py`——偽の TLC で回し、雛形の走らせるステップも抜き出して回す。並列は `scripts/test-check-formal-rerun-jobs.py`）
     - `scripts/formal-statechart.py` - **保存した TLC のモデルを TLC で展開し（`-continue -dump dot,actionlabels`）、図の対応（記録の `図の対応のファイル`。`view.json`）の利用者の言葉で Mermaid の状態遷移図にする**
       （#1177。**図は描かずにモデルからレンダリングする**——変数名・行為の名前は図に出さず、対応に無い状態・行為があれば描かない。規則を破る状態に `⚠` の印、最初の反例を番号つきの経路で描く。
       spec-review の「モデルを残す」が `statechart.md` に書き、範囲の中の反例を Q&A 表に起票するときに質問へパスを添える。置き場所は `references/tree.md` の「形式検査のモデル」、守る／守らないは docstring を正とする。
       テストは `scripts/test-formal-statechart.py`——本物の TLC で取った出力を返す偽の TLC で回す）
     - `scripts/tlc-cache.py` - **TLC の検査の結果を、入力（作業ディレクトリの `.tla`・`.cfg`・コマンドとオプション・呼び方に名の出る TLC のファイル）の指紋でキャッシュし、同じなら TLC を起こさずに記録した終了コード・出力・書いたファイル（状態グラフ）を返す**
       （#1881。`check-formal-rerun.py --cache`・`formal-statechart.py --cache` が読み込み、判定役が直に走らせる図の対応の `-dump` の回は CLI で使う。**付けなければ前と同じ**——CI の雛形と dev-loop の `formal-sync.py` は使わない。
-      **反例のトレースの回（`-dumpTrace`）・時間切れは記録しない**。置き場所は正本の外（`SPEC_LOOP_TLC_CACHE`、無ければ `~/.cache/spec-loop/tlc`）。使ってよい回と使わない回・守る／守らないは docstring を正とする。テストは `scripts/test-tlc-cache.py`）
+      **反例のトレースの回（`-dumpTrace`）・時間切れは記録しない**。置き場所は正本の外（`SPEC_LOOP_TLC_CACHE`、無ければ `~/.cache/spec-loop/tlc`）。
+      **環境変数 `SPEC_LOOP_TLC_CACHE_DEFAULT=1`（autopilot の `autopilot-loop.py` が起こす `claude` に置く）で 2 つの `--cache` を既定にし、`--no-cache` で外す。`formal-statechart.py` だけは時間切れの指紋と秒を覚え、同じ入力では試さない。CLI の `--report` は `check-formal-rerun.py --wait` で待てる印を書く——判定役が TLC を素の 1 行で背景に起こすため**（#1980）。使ってよい回と使わない回・守る／守らないは docstring を正とする。テストは `scripts/test-tlc-cache.py`）
     - `scripts/check-design-csv.py` - システム設計書の成果物の表（`requirements/` の機能一覧・データモデル・入出力・帳票・権限・バッチ・ジョブと、
       `shared/nfr.csv` の可用性などの種類の行）の検査（#957。**形式の違反（1）・表が無い（止めない）・必須の欄が空と未決定の印（3）を分けて出す**。
       `scaffold.py` が関門で重ね合わせた全体に当て、1・3 なら作らず、機能一覧と中間表現の機能も照らす。**機能一覧の任意の列 `必須度`（Must・Should・Could・Won't。#1163）も見て、`Won't` の機能は中間表現に求めず、在れば `scaffold.py` が止まる**（`wont_features` を読む）。未決定の印の判定は `check-spec-exit.py` の `find_markers` を読む。
@@ -316,7 +317,7 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
       **`command -v` では探さない**。宣言の読み方は `check-tlc.py` の `scan_declarations` を読み込む（写さない）。守る／守らないは docstring を正とする。テストは `scripts/test-check-alloy.py`）
     - `scripts/autopilot-loop.py` - autopilot を `claude -p` で**外から繰り返し起動するループ**（#850）。台帳の `status` が `running` のときだけ起こし、
       `progress` で前進を比べ、前進なしが続く・起動の上限・**同じ状態での起動の上限**（段の行き来）・`claude` の失敗・費用の合計の上限（`--max-total-usd`。#992）で止まって通知する。
-      **使用量の上限は出力から読み、解除の時刻まで待って再開する**（本物の `claude` の上限の出力の形は測っていない）。長期トークンは `--claude` に起動口を渡す。
+      **使用量の上限は出力から読み、解除の時刻まで待って再開する**（本物の `claude` の上限の出力の形は測っていない）。長期トークンは `--claude` に起動口を渡す。**起こす `claude` の環境に `SPEC_LOOP_TLC_CACHE_DEFAULT=1` を置く（利用者の値は残す。#1980）**。
       **cruise の `outer-loop.py` の写しの関数（`notify`・`stop_child`・`cost_of`・`read_cost`、使用量の上限の読み方の `pause`・`epoch`・`shown`・`read_limit` と定数——#1872）と、窓の `--autocompact-window`（#1167）の写し（`child-cycle.py` の `parse_window` など）はテストが突き合わせる**。守る／守らないは docstring を正とする。テストは `scripts/test-autopilot-loop.py`
   - `screen-spec/` - 画面設計書を spec-loop とは別に持つプラグイン（#1081。**spec-loop の決まりに従い、spec-loop は screen-spec に依存しない**。
     いまは表の検査と、スキル `init`・`add` と雛形と、UI モックの生成器（差分の印とレビュー会の進め方——#1096）と、profile `web-spa`（#1094）と、MkDocs のフック（#1098）まで）

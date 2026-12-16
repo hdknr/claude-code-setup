@@ -35,8 +35,8 @@
 | `references/test-effort.md` | テストの工数の見積り方（工程の分け方・要求のつなぎ口から数える結合テストのケースと仕様のテストケースの区別・生産性と係数の目安と出典・受け入れテストの支援の張り付きと範囲・費用付きの質問）と、規模の文書の「テストの工数の突き合わせ」の節 |
 | `scripts/check-spec-exit.py` | 仕様レビューを抜ける条件のうち、機械で決まる条件 1 の判定（標準ライブラリのみ） |
 | `scripts/check-review-record.py` | 仕様レビューの記録（指摘の表と実行の記録）から、抜ける条件 2・3（と狭いパスの効く重さ）と実行の上限と、条件 5 のうち内部の Q&A 表の足した・変えた行を Domain Checker が確かめたかを数え直す。`scaffold.py` は最後の実行の行と、その行の入力の指紋（抜けた後に `requirements/`・`shared/` が変わったか。#1707）をここで読む（標準ライブラリのみ） |
-| `scripts/check-formal-rerun.py` | 保存した TLC のモデルの本体と陽性対照を、正本の `CLAUDE.md` の呼び方で走らせ直し、抜ける条件 4 を判定し直す（標準ライブラリと TLC） |
-| `scripts/formal-statechart.py` | 保存した TLC のモデルを TLC で展開し（`-dump dot,actionlabels`）、図の対応（`view.json`）の利用者の言葉で Mermaid の状態遷移図にする。規則を破る状態に印を付け、反例の経路を番号で描く（標準ライブラリと TLC） |
+| `scripts/check-formal-rerun.py` | 保存した TLC のモデルの本体と陽性対照を、正本の `CLAUDE.md` の呼び方で走らせ直し、抜ける条件 4 を判定し直す。`--report`・`--wait` で前景の上限を超える回を背景で待ち、`--cache`（環境変数 `SPEC_LOOP_TLC_CACHE_DEFAULT=1` で既定。#1980）で変わっていないモデルを走らせ直さない（標準ライブラリと TLC） |
+| `scripts/formal-statechart.py` | 保存した TLC のモデルを TLC で展開し（`-dump dot,actionlabels`）、図の対応（`view.json`）の利用者の言葉で Mermaid の状態遷移図にする。規則を破る状態に印を付け、反例の経路を番号で描く。キャッシュを使う回は前の回の時間切れを覚え、同じ入力では試さない（#1980。標準ライブラリと TLC） |
 | `scripts/check-feasibility-csv.py` | スケジュールと見積りの表が決まりどおりかの検査（標準ライブラリのみ） |
 | `scripts/schedule-to-gantt.py` | スケジュールの表からガントチャート（SVG）を作る（標準ライブラリのみ） |
 | `scripts/render-diagrams.py` | 正本リポジトリの `docs/` の下の drawio と BPMN を隣の SVG に書き出し、ソースの指紋を書き込む。`--check` で書き出しが今のソースのものかを確かめる（標準ライブラリと draw.io の CLI。BPMN は下の `render-bpmn.mjs`。図の決まりは `references/tree.md` の「図」を正とする） |
@@ -54,7 +54,7 @@
 | `references/writing-style.md` | 正本に書く文書の文章の記法（太字の見出し 1 行と一文ずつの箇条）と、前の書き方の正本を移す手順と確かめ方 |
 | `scripts/merge-versions.py` | 版ごとの差分を重ねて、ある版の時点の全体を作る（標準ライブラリのみ） |
 | `scripts/diff-versions.py` | ある版が前の版から何を足し・変え・消したかを、前の版の時点の全体と比べて出す（標準ライブラリのみ） |
-| `scripts/judge-runs.py` | 仕様レビューの判定役の起動ごとのモデル名と費用を子の記録から取り、ときどきの対の実行（影の判定役）の回と本番・影のモデルを決め、モデル × 判定役ごとの件数と費用を文面を出さずに数える。後で見つかった欠陥を見落としの表（`spec-review/v<n>-missed.csv`）で最初にあった回に結び、見落とした回とモデルを引いて見落としの件数も数える（#1890）。決まりは `references/spec-exit.md` の「判定役の記録の表」（標準ライブラリと `git`） |
+| `scripts/judge-runs.py` | 仕様レビューの判定役の起動ごとのモデル名と費用を子の記録から取り、ときどきの対の実行（影の判定役）の回と本番・影のモデルを決め、モデル × 判定役ごとの件数と費用を文面を出さずに数える。後で見つかった欠陥を見落としの表（`spec-review/v<n>-missed.csv`）で最初にあった回に結び、見落とした回とモデルを引いて見落としの件数も数える（#1890）。背景で同時に起こした判定役の報告を `report` で書かせて `wait` で待ち、Red Team の 2 つの呼び出しを `usage` で 1 行に足す（#1980）。決まりは `references/spec-exit.md` の「判定役の記録の表」（標準ライブラリと `git`） |
 | `scripts/check-frozen.py` | リリースした版（`release-v<n>` のタグ）の `docs/v<n>/` が直されていないかの確かめ（標準ライブラリと `git`） |
 | `templates/mkdocs/` | 正本リポジトリを MkDocs で閲覧するための雛形（設定・Q&A 表を CSV から描くフック・表示用のページ） |
 | `scripts/autopilot-ledger.py` | autopilot の台帳（版ごとの `.claude/plans/spec-autopilot-v<版>.json`）の読み書き（標準ライブラリと `git`） |

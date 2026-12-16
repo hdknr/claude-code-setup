@@ -423,7 +423,7 @@ CI_CASES: dict[str, tuple[dict, bool]] = {
 }
 # (名前, 壊す前, 壊した後, 殺す試料)——雛形の run: の中身を崩す
 CI_MUTATIONS = [
-    ("最後のコマンドの結果を捨てる", "check-formal-rerun.py . $targets", "check-formal-rerun.py . $targets || true", "雛形: 空振りのモデルで落ちる（受入基準 4）"),
+    ("最後のコマンドの結果を捨てる", "check-formal-rerun.py --no-cache . $targets", "check-formal-rerun.py --no-cache . $targets || true", "雛形: 空振りのモデルで落ちる（受入基準 4）"),
     ("TLC でない対象も渡す", 'if ls "$d"*.tla > /dev/null 2>&1; then targets="$targets $d"; fi', 'targets="$targets $d"', "雛形: TLC でない対象は渡さない"),
 ]
 
@@ -458,6 +458,7 @@ def run_ci(block: str, plugin_scripts: Path, work: Path, fake: Path, targets: di
         for name, body in files.items():
             (repo / rel / name).write_text(body, encoding="utf-8")
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env.update(SPEC_LOOP_TLC_CACHE_DEFAULT="1", SPEC_LOOP_TLC_CACHE=str(work / "tlc-cache"))  # 紛れた既定でも CI は記録を読まない（#1980）
     proc = subprocess.run(["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", block], capture_output=True, text=True,
                           cwd=repo, env=env, timeout=300)
     return proc.returncode, proc.stdout + proc.stderr
@@ -1250,6 +1251,21 @@ def wait_missing_problems(script: Path, work: Path, fake: Path, fakebin: Path) -
     return [] if code == 6 and "無かった" in out and took < 10 else [f"終了コード {code}・{took:.1f} 秒（期待 6）: {out[-200:]!r}"]
 
 
+def wait_grace_problems(script: Path, work: Path, fake: Path, fakebin: Path) -> list[str]:
+    """区切りが長くても、ファイルが無い・PID の行が書かれないなら起動の猶予（10 秒）で 6・2 を返す——区切りの終わりまで待たない（#1980）。"""
+    work.mkdir(parents=True, exist_ok=True)
+    problems = []
+    code, out, took = wait_run(script, work, work / "none-grace.txt", 60, env_of(work, fakebin), timeout=90)
+    if code != 6 or not 8 <= took < 25:
+        problems.append(f"ファイルが無い: 終了コード {code}・{took:.1f} 秒（期待 6・猶予の 10 秒前後）: {out[-200:]!r}")
+    report = work / "empty-grace.txt"
+    report.write_text("", encoding="utf-8")
+    code, out, took = wait_run(script, work, report, 60, env_of(work, fakebin), timeout=90)
+    if code != 2 or not 8 <= took < 25:
+        problems.append(f"空のまま: 終了コード {code}・{took:.1f} 秒（期待 2・猶予の 10 秒前後）: {out[-200:]!r}")
+    return problems
+
+
 def wait_malformed_problems(script: Path, work: Path, fake: Path, fakebin: Path) -> list[str]:
     work.mkdir(parents=True, exist_ok=True)
     problems = []
@@ -1365,6 +1381,7 @@ REPORT_CASES = {
     "待ち: 走っている・SIGKILL の後": wait_running_problems,
     "待ち: 区切りの途中で終わる": wait_finish_problems,
     "待ち: ファイルが無い": wait_missing_problems,
+    "待ち: 起動の猶予": wait_grace_problems,
     "待ち: 1 行目が PID の行でない": wait_malformed_problems,
     "待ち: シェルの形": wait_shell_problems,
     "待ち: PID の行が書かれないまま": wait_unwritten_problems,
@@ -1389,7 +1406,8 @@ REPORT_MUTATIONS: list[tuple[str, str, str, str]] = [
      "    signal.pthread_sigmask(signal.SIG_SETMASK, mask)\n    tlc.restore_signals(saved)\n    return code\n", "報告: check の後・印の後の信号"),
     ("check の後の信号を try の外で受ける", "（2 パス目の /code-review）\n        signal.pthread_sigmask(signal.SIG_BLOCK, tlc.SIGNALS)\n", "（2 パス目の /code-review）\n", "報告: check の後・印の後の信号"),
     ("改行の無い PID の行を読む", '    owner = PID_LINE.fullmatch(first) if "\\n" in text else None', "    owner = PID_LINE.fullmatch(first)", "待ち: 改行の無い PID の行"),
-    ("PID の行が書かれないまま待ち続ける", "        elif not PID_DONE_LINE.match(path.read_text(", "        elif False and not PID_DONE_LINE.match(path.read_text(", "待ち: PID の行が書かれないまま"),
+    ("起動の猶予で戻らない", "        if time.monotonic() - begun >= grace and not started(path):", "        if False:", "待ち: 起動の猶予"),
+    ("PID の行が書かれないまま待ち続ける", "        elif not started(path):", "        elif False and not started(path):", "待ち: PID の行が書かれないまま"),
     ("報告の回で信号の扱いを入れない", "        tlc.catch_signals(saved)  # `check` の中の扱いを入れる前", "        pass  # `check` の中の扱いを入れる前", "報告: 信号の扱いを入れる前の信号"),
     ("印の行を行頭から見ない", 'DONE_LINE = re.compile(r"^" + re.escape(DONE_MARK)', 'DONE_LINE = re.compile(r"^" + re.escape("__NOT_DONE__")', "待ち: シェルの形"),
 ]
@@ -1473,6 +1491,12 @@ def main() -> int:
             targets, passes, _ = CI_CASES[killer]
             code, out = run_ci(block.replace(before, after), scripts, root / "cimut", fake, targets)
             check(f"雛形の変異を殺す: {name} ← {killer}", (code == 0) != passes, f"終了コード {code}: {out[-300:]!r}")
+        targets, _, _ = CI_CASES["雛形: 通るモデルは通す"]
+        code, out = run_ci(block, scripts, root / "cinocache", fake, targets)
+        check("雛形: 環境変数 SPEC_LOOP_TLC_CACHE_DEFAULT=1 でも記録を読み書きしない（#1980）",
+              code == 0 and "キャッシュ" not in out and "記録した" not in out and "記録しない" not in out and not (root / "cinocache" / "tlc-cache").exists(), out[-300:])
+        code, out = run_ci(block.replace(" --no-cache", "", 1), scripts, root / "cinocache2", fake, targets)
+        check("雛形から --no-cache を外すとキャッシュの注記が付く（陽性対照）", code == 0 and "記録しない（" in out, out[-300:])
         print(f"  試料 {len(CI_CASES)} 件・変異 {len(CI_MUTATIONS)} 件 OK")
     print(f"OK: 試料 {len(CASES)} 件・変異 {len(MUTATIONS)} 件・信号と回収の試料 {len(SPECIAL)} 件・変異 {len(SPECIAL_MUTATIONS) + len(TLC_MUTATIONS)} 件・"
           f"報告と待ちの試料 {len(REPORT_CASES)} 件・変異 {len(REPORT_MUTATIONS)} 件・"

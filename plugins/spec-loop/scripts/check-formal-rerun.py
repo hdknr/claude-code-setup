@@ -2,7 +2,7 @@
 """保存した TLC のモデル（`spec/formal/<対象>/`）の本体と陽性対照を、正本の `CLAUDE.md` の呼び方で走らせ直し、抜ける条件 4 を判定し直す（#1044）。
 
 usage:
-    python3 check-formal-rerun.py <正本リポジトリの根> <spec/formal/<対象> のディレクトリ>... [--timeout <秒>] [--report <報告のファイル>] [--cache] [--jobs <N>]
+    python3 check-formal-rerun.py <正本リポジトリの根> <spec/formal/<対象> のディレクトリ>... [--timeout <秒>] [--report <報告のファイル>] [--cache | --no-cache] [--jobs <N>]
     python3 check-formal-rerun.py --wait <報告のファイル> [--slice <秒>]
 
 **読むだけ**——正本リポジトリに書かない。モデルは一時ディレクトリへ写して走らせ、終わったら消す（TLC の `states/` を正本に残さない）。
@@ -44,6 +44,9 @@ usage:
 **`--cache` を付けたときだけ**、本体・陽性対照の 1 回ごとに同梱の `tlc-cache.py` の `run` で走らせる——入力（一覧のファイルのバイト・呼び方と足したオプション・呼び方に名の出る TLC のファイル）の指紋が
 前の回と同じなら TLC を起こさず、記録した終了コードと出力から判定する。行の重さの注記の中に `キャッシュから（指紋 …・記録 …・記録した回の検査 … 秒）`・`走らせて記録した（指紋 …）`・
 `キャッシュを使わない（理由）` のどれかを足す。**判定・終了コード・行の並びは変えない。** 付けなければ前と同じ（記録も読みもしない）——正本の CI の雛形と dev-loop の `formal-sync.py` は付けない。
+**環境変数 `SPEC_LOOP_TLC_CACHE_DEFAULT` が `1` なら、`--cache` を付けなくても付けたのと同じにする**（#1980）——autopilot の外側のループ（`autopilot-loop.py`）が起こす `claude` に渡し、
+判定役・親がオプションを付け忘れた走らせ直しも記録に当てる。**`--no-cache` を付ければ、環境変数に依らず使わない**（正本の CI の雛形は付ける）。`--cache` と `--no-cache` を両方付けたら 2。
+環境変数を読むのは CLI だけで、`rerun` を関数で呼ぶ dev-loop の `formal-sync.py` の既定（使わない）は変わらない。
 指紋・置き場所・使ってよい回と使わない回は `tlc-cache.py` の docstring を正とする。
 
 ## 陽性対照を並列に走らせる（`--jobs`。#1881）
@@ -97,15 +100,20 @@ Claude Code の Bash の前景は、`timeout` を渡さなければ既定の 120
 | 0 | 終わった（印がある）。走らせ直しの終了コードを `待ち: 終わった（走らせ直しの終了コード N）` の行で出す | 報告のファイルを読み、上の「終了コード」の表で N を読む |
 | 3 | まだ走っている（印が無く、1 行目の pid のプロセスが居る） | もう一度 `--wait` を呼ぶ |
 | 5 | 印が無いまま、1 行目の pid のプロセスが居ない——止まった（SIGKILL・落ちた） | 緑と読まない。判定できなかったとして扱い、報告のファイルの残りを読んで理由を書く |
-| 6 | 区切りの時間のあいだ報告のファイルが無かった——起動していない | 起こしたコマンドの出力を見る |
-| 2 | 引数が違う・報告のファイルの 1 行目が PID の行でない（区切りの時間のあいだ空のまま・PID の行の書きかけのままも）・読めない | 繰り返さない。判定できなかったとして扱い、形を直す |
+| 6 | 起動の猶予（10 秒。区切りの時間がそれより短ければ区切りの時間）のあいだ報告のファイルが無かった——起動していない | 起こしたコマンドの出力を見る |
+| 2 | 引数が違う・報告のファイルの 1 行目が PID の行でない（起動の猶予のあいだ空のまま・PID の行の書きかけのままも）・読めない | 繰り返さない。判定できなかったとして扱い、形を直す |
+
+**起動の猶予**（#1980）——走らせる側は起こした直後に報告のファイルと PID の行を書くので、猶予の 10 秒を過ぎても無い・書かれないなら起動していない（起動が拒まれた・別の名前に書いた）。
+区切りの時間の終わりまで待たずに 6・2 を返す——起動していない回に、区切りの 100 秒を失わない。終わった（印がある）なら、区切りの中でも直ちに 0 を返す（2 秒ごとに見る）。
 
 **同じ形のファイルを書けば、`check-formal-rerun.py` でないコマンドも `--wait` で待てる**——判定役が TLC を直に走らせる長い回など（`references/formal-tlc.md` の「長く走る検査を待つ」）。
 シェルなら `echo "__FORMAL_RERUN_PID__ $$" > <ファイル>; <コマンド> >> <ファイル> 2>&1; rc=$?; printf '\n__FORMAL_RERUN_DONE__ exit=%s\n' "$rc" >> <ファイル>` の形
 （`$$` はこの 1 行を走らせるシェルの pid。印の前の改行は、出力が改行で終わらなくても印を行頭に置くため）。
 **この 1 行をそのまま Bash の `run_in_background` で起こす——`&`・`( … ) &`・`nohup` で包まない**（包むと `$$` は呼び出しが返ると居なくなる外側のシェルの pid になり、走っている間も `--wait` が 5 を返す）。
 **上限の無いコマンドは、起こす前に打ち切る時刻を決め、過ぎても 3 なら 1 行目の pid のプロセスとその子（TLC の java）を止めて、時間切れ（判定できなかった）として扱う**——`--wait` は打ち切らない。
-**ファイルは `mktemp` で先に作らない**——名前だけを決める（`--report` は既にあるファイルに書かず、`--wait` は 1 行目の PID の行が区切りの時間のあいだ書かれなければ 2 にする）。
+**ファイルは `mktemp` で先に作らない**——名前だけを決める（`--report` は既にあるファイルに書かず、`--wait` は 1 行目の PID の行が起動の猶予のあいだ書かれなければ 2 にする）。
+**判定役が TLC を直に走らせる回は、このシェルの 1 行の代わりに同梱の `tlc-cache.py <作業ディレクトリ> <名前> --call '<呼び方>' --report <ファイル>` を素の 1 行で起こす**（#1980。同じ印を書く——
+`;`・`>>` を並べたシェルの 1 行は、非対話の許可に当たらず拒まれる）。
 
 ## 終了コード
 
@@ -138,6 +146,7 @@ Claude Code の Bash の前景は、`timeout` を渡さなければ既定の 120
 | 走らせる 1 回ごとに別の空の一時ディレクトリで走らせる（#1346） | 前の回が残した `states/<秒>` と同じ秒に起動した回が TLC の `makeMetaDir` で落ち、陽性対照を「空振りの疑い」・本体を「通らず、反例も出さなかった」と読む |
 | 本体・陽性対照を、呼び方に `-workers` が無ければ `-workers auto` を足して走らせ、有れば足さない（#1602） | 利用者が設定しないと 1 ワーカーで走り、`PROPERTY` つきの本体が数倍遅い・利用者が絞った値を上書きする |
 | `--cache` のときだけ `tlc-cache.py` で走らせ、どの行にもキャッシュの注記を付ける。付けなければ記録も読みもしない（#1881） | 変わっていないモデルを毎回走らせ直す・キャッシュから返した判定を走らせた判定と見分けられない・CI が手元の記録を読む |
+| 環境変数 `SPEC_LOOP_TLC_CACHE_DEFAULT=1` のとき `--cache` を付けた回と同じにし、`--no-cache` はそれに依らず使わない。両方のオプションは 2（#1980） | autopilot の判定役が `--cache` を付け忘れた走らせ直しを毎回 TLC で走らせる・CI の雛形が手元の環境変数で記録を読む |
 | 1 回の検査を `--timeout` 秒で止める（プロセスグループごと） | 大きいモデルで待ち続ける |
 | `--jobs N` の判定・終了コード・行の並びは `--jobs 1` と同じで（名前の重なる一覧は直列）、陽性対照は同時に高々 N 本・本体は直列（#1881） | 終わった順に行を書いて報告の並びが回ごとに変わる・N を超えて起こす・本体まで並べてコアを奪い合う |
 | `--jobs` の回が止められたら（信号・1 本の想定外の例外。起こしている途中・止めている途中に届いた信号も）、走っている検査器を全部止め、止めた後に起きた回も起こした直後に止めてから片付け、終わって回収した検査器のグループには送らない（#1881） | 待ちの外の検査器が別のセッションで走り続け、一時ディレクトリを消した後も書き続ける・使い回された番号の無関係なグループを止める |
@@ -157,7 +166,8 @@ Claude Code の Bash の前景は、`timeout` を渡さなければ既定の 120
 | `--report` の回は、印を書き終えた後に届いた信号を捨て、扱いを戻さずに終わる（2 パス目） | 印を書いた後の信号で、印と違う終了コードで死ぬ |
 | 報告のファイルを作った後に出力を向けられなければ、印 `exit=2` を書いて 2 で終わる | 印の無いファイルを残し、待ちが 5（止まった）と言う |
 | `--wait` は区切りの時間の中で戻り、印・持ち主の生死・ファイルの有無で 0・3・5・6・2 に分ける | 前景の上限を超えて待つ・止まった回を「まだ走っている」と待ち続ける・止まった回を終わったと読む |
-| `--wait` は改行まで書かれた 1 行目だけを PID の行と読み、空・書きかけのまま区切りが終われば 2 | 書きかけの pid（`… 6` まで）を別の pid と読んで 5 にする・`mktemp` で作った空のファイルに 3 を返し続ける |
+| `--wait` は改行まで書かれた 1 行目だけを PID の行と読み、空・書きかけのまま起動の猶予が終われば 2 | 書きかけの pid（`… 6` まで）を別の pid と読んで 5 にする・`mktemp` で作った空のファイルに 3 を返し続ける |
+| `--wait` は、ファイルが無い・PID の行が書かれないまま起動の猶予（10 秒）が過ぎれば、区切りの終わりを待たずに 6・2 を返す（#1980） | 起動が拒まれた回に、毎回区切りの 100 秒を待つ |
 
 守らない:
 
@@ -239,6 +249,7 @@ DONE_LINE = re.compile(r"^" + re.escape(DONE_MARK) + r" exit=([0-9]+)$", re.MULT
 WAIT_DONE, WAIT_RUNNING, WAIT_DEAD, WAIT_MISSING = 0, 3, 5, 6
 SLICE = 100  # Bash の前景の既定の上限（120 秒）に収める
 POLL = 2.0
+STARTUP_GRACE = 10  # 報告のファイルと PID の行が現れるのを待つ秒（#1980）——過ぎれば区切りの終わりを待たずに 6・2
 # `--jobs` の回で、親が並列の回の終わりを待つ区切り——信号の扱い（Python の処理）は親のスレッドで走るので、待ちを区切って届いた信号を早く受ける（#1881）
 JOBS_POLL = 0.1
 # TLC 2.19 の状態数の行（`<n> states generated, <m> distinct states found, <k> states left on queue.`。区切りなし）と、
@@ -633,20 +644,32 @@ def look(path: Path) -> tuple[int, str] | None:
     return WAIT_DEAD, f"待ち: 印が無いまま、pid {owner.group(1)} のプロセスが居ない（止まった。判定していない）"
 
 
+def started(path: Path) -> bool:
+    """報告のファイルがあり、1 行目の PID の行が改行まで書かれているか（#1980。起動の猶予の判定）。"""
+    try:
+        return bool(PID_DONE_LINE.match(path.read_text(encoding="utf-8", errors="replace")))
+    except OSError:
+        return False
+
+
 def wait(path: Path, seconds: int) -> int:
     """区切りの時間だけ報告のファイルを見て、状態を終了コードで返す（#1722）。"""
-    end = time.monotonic() + seconds
+    begun = time.monotonic()
+    end = begun + seconds
+    grace = min(seconds, STARTUP_GRACE)
     while True:
         state = look(path)
         if state is not None or time.monotonic() >= end:
             break
+        if time.monotonic() - begun >= grace and not started(path):
+            break  # 起動の猶予が過ぎても、ファイルか PID の行が無い——区切りの終わりを待たない（#1980）
         time.sleep(min(POLL, max(0.0, end - time.monotonic())))
     if state is None:
         if not path.exists():
-            code, line = WAIT_MISSING, f"待ち: 報告のファイルが {seconds} 秒のあいだ無かった（起動していない）: {path}"
-        elif not PID_DONE_LINE.match(path.read_text(encoding="utf-8", errors="replace")):
+            code, line = WAIT_MISSING, f"待ち: 報告のファイルが {grace} 秒のあいだ無かった（起動していない）: {path}"
+        elif not started(path):
             # 空のまま・PID の行の書きかけのまま——`mktemp` で先に作ったファイルなど。待ち続けさせない
-            code, line = EXIT_USAGE, (f"待ち: 報告のファイルの 1 行目の `{PID_MARK} <pid>` が {seconds} 秒のあいだ書かれなかった"
+            code, line = EXIT_USAGE, (f"待ち: 報告のファイルの 1 行目の `{PID_MARK} <pid>` が {grace} 秒のあいだ書かれなかった"
                                       f"（`--report` には新しい名前を渡す——`mktemp` で先に作ったファイルには書かない）: {path}")
         else:
             code, line = WAIT_RUNNING, f"待ち: まだ走っている（{seconds} 秒の区切り）——もう一度 --wait を呼ぶ"
@@ -682,6 +705,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--timeout", default=str(TIMEOUT), help=f"1 回の検査の上限の秒（既定 {TIMEOUT}）")
     parser.add_argument("--report", type=Path, help="出力と終わりの印を書く報告のファイル（新しく作る。--wait で待つ）")
     parser.add_argument("--cache", action="store_true", help="入力の指紋が前の回と同じなら TLC を起こさず記録した結果を返す（#1881。同梱の tlc-cache.py）")
+    parser.add_argument("--no-cache", action="store_true", help=f"環境変数 {tlc_cache.DEFAULT_ENV} に依らずキャッシュを使わない（#1980）")
     parser.add_argument("--jobs", default="1", help="陽性対照を並列に走らせる本数（#1881。既定 1 は直列。本体は直列のまま）")
     try:
         args = parser.parse_args(argv)
@@ -693,6 +717,10 @@ def main(argv: list[str]) -> int:
     if not args.jobs.isdigit() or int(args.jobs) < 1:
         print(f"--jobs は 1 以上の整数: {args.jobs!r}", file=sys.stderr)
         return EXIT_USAGE
+    if args.cache and args.no_cache:
+        print("--cache と --no-cache は一緒に付けない", file=sys.stderr)
+        return EXIT_USAGE
+    args.cache = tlc_cache.wanted(args.cache, args.no_cache)  # 環境変数の既定（#1980）
     if args.report is None:
         return check(args)
     return reported(args)

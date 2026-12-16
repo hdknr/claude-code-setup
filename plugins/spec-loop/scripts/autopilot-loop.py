@@ -39,6 +39,8 @@ r"""spec-loop の autopilot（#789）を外から繰り返し起こすループ�
    を起こし、終わるのを待つ。標準出力と標準エラーは台帳の隣の `spec-autopilot-v<版>-loop/` に起動ごとのファイルで残す（使用量の上限を読むため）。
    環境には **`CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0`** を置く——`-p` はターンを閉じた後の背景のタスクを上限の時間しか待たずに止める（#633。
    cruise の `outer-loop.py` と同じ。0 で止めずに待つことは測っていない）。利用者の環境に別の値があっても 0 で上書きし、上書きしたことを出す。
+   **環境に `SPEC_LOOP_TLC_CACHE_DEFAULT=1` も置く**（#1980）——同梱の `check-formal-rerun.py`・`formal-statechart.py` が `--cache` を付けなくても TLC の結果のキャッシュを使い、
+   変わっていないモデルの走らせ直し・時間切れの状態遷移図を毎回走らせない（`tlc-cache.py` の docstring）。**利用者の環境に値があれば上書きしない**（`0` で外せる）。
    **`--autocompact-window <値>` を渡したときだけ、起こす `claude` に `--autocompact <トークン数>` を足す**（#1167。**既定は渡さない**——渡さなければ起動コマンドは今と変わらない）。
    値の書式（数字だけ・`400k`・`1M`）・範囲（100000〜1000000）・トークン数への正規化・環境変数 `CLAUDE_CODE_AUTO_COMPACT_WINDOW` に上書きされるときの表示は、cruise の
    `child-cycle.py` の `parse_window`・`window_flag`・`window_override_note` と同じ（**写しで、import も相対パスの呼び出しもしない**——上と同じ理由。ソースが一致することはテストが見る）。
@@ -139,6 +141,8 @@ JSON として読めない行は、文言 `usage limit reached`・`hit your limi
   中断（`claude` の実行中も待ちの中も）・ループの中の予期しない例外。
 - **`claude` の cwd はメインの作業ツリー**——worktree の中・サブディレクトリから呼んでも同じ。
 - **`claude` の環境に `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0` を置く**——利用者の環境に無くても、別の値があっても（上書きしたと出す）。
+- **`claude` の環境に `SPEC_LOOP_TLC_CACHE_DEFAULT=1` を置く**（#1980）——利用者の環境に無いとき。
+- **利用者の環境の `SPEC_LOOP_TLC_CACHE_DEFAULT` の値は上書きしない**（#1980。`0` で外せる）。
 - **`--append-system-prompt` で追記（`APPEND`）を渡す。**
 - **`--autocompact-window` を渡したときだけ、起こす `claude` に `--autocompact <トークン数>` を足す**（#1167）——渡さなければ起動コマンドは変えない。
 - **窓はトークン数（100000〜1000000）の整数に正規化し、範囲の外・書式の誤りは起動の前に 2 で拒む**——`parse_window` は `child-cycle.py` の写しで、ソースが一致する。
@@ -206,6 +210,7 @@ from pathlib import Path
 
 LEDGER = Path(__file__).resolve().parent / "autopilot-ledger.py"
 BG_CEILING = "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"
+TLC_CACHE_DEFAULT = "SPEC_LOOP_TLC_CACHE_DEFAULT"  # 同梱の tlc-cache.py の DEFAULT_ENV と同じ名前（#1980。テストが突き合わせる）
 GRACE = 10  # 中断のとき claude の後始末を待つ秒数（過ぎたら SIGKILL）
 LIMIT_MARGIN = 60  # 解除の時刻のあと、起こし直すまでに足す秒数
 
@@ -439,6 +444,7 @@ def launch(args, main_tree, logs, n):
     if env.get(BG_CEILING) not in (None, "0"):
         print(f"{BG_CEILING}={env[BG_CEILING]} を 0 で上書きした")
     env[BG_CEILING] = "0"
+    env.setdefault(TLC_CACHE_DEFAULT, "1")  # 利用者の値（`0` で外す）は残す（#1980）
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     out, err = logs / f"{n:03d}-{stamp}.out", logs / f"{n:03d}-{stamp}.err"
     print(f"起こす: {shlex.join(cmd[:3])} …（cwd: {main_tree}・出力: {out}）", flush=True)
