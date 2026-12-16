@@ -156,6 +156,18 @@ MUTATIONS = {
     "置いた起動口が版を含む": [('        target.write_text(LAUNCHER_BODY.format(mark=LAUNCHER_MARK, name=LAUNCHER_NAME, key=INSTALLED_KEY), encoding="utf-8")\n',
                           '        target.write_text(LAUNCHER_BODY.format(mark=LAUNCHER_MARK, name=LAUNCHER_NAME, key=INSTALLED_KEY)'
                           ' + "# " + str(Path(__file__).resolve().parent) + "\\n", encoding="utf-8")\n')],
+    # #1982
+    "動いているループの pid を名指さない": [("{holder if holder else '不明'}", "不明")],
+    "--switch が stopped を戻さない": [('if "--resume" not in flags and "--switch" not in flags:', 'if "--resume" not in flags:')],
+    "--switch が前のアカウントで張り直す": [("code = timer_install(version, account, flags", "code = timer_install(version, _old_account, flags")],
+    "--switch が張っていない保険を張る": [("    if old is not None:\n        rearm(old, version, account, cwd)",
+                                  '    if "--switch" in flags:\n        rearm(old or (["/bin/bash", "x", version, "--tick"], 30), version, account, cwd)')],
+    "--switch が --check の前に保険を外す": [("    if tick:\n        refusal = tick_refusal(",
+                                      '    if "--switch" in flags and timer_command(project, version):\n        remove_timer(project, version, "x")\n'
+                                      "    if tick:\n        refusal = tick_refusal(")],
+    "--switch --dry-run が張り直す": [("        return EXIT_OK\n    if old is not None:\n        remove_timer",
+                                "        if old is None:\n            return EXIT_OK\n    if old is not None:\n        remove_timer")],
+    "--switch が張り直せなくても起こす": [('    if code != EXIT_OK:\n        raise Stop(code, "保険を新しいアカウントで', '    if False:\n        raise Stop(code, "保険を新しいアカウントで')],
 }
 
 
@@ -334,6 +346,7 @@ def scenario(base: Path, body: str) -> dict:
     rc = start(w, "2", cwd=w["base"] / "wt")[0]
     o["worktree の中から"] = rc, [e["cwd"] for e in norm(w, log(w)) if e["who"] == "loop"]
     timer_scenario(w, o)
+    switch_scenario(w, o)
     # 置いた起動口
     bindir = w["base"] / "bin"
     rc, out, err = start(w, "--install-launcher", str(bindir))
@@ -536,6 +549,106 @@ def timer_scenario(w, o):
     log(w)
 
 
+def switch_scenario(w, o):
+    """アカウントを替えて起こし直す（#1982）。timer_scenario の後で、置いた起動口と偽の launchctl・crontab があり、台帳は running で入る。"""
+    plans = w["repo"] / ".claude" / "plans"
+    fakebin = w["base"] / "fakebin"
+    saved_path = w["env"]["PATH"]
+    w["env"].update(PATH=f"{fakebin}:{saved_path}", SPEC_LOOP_TIMER_PLATFORM="darwin")
+    agents = w["base"] / "home" / "Library" / "LaunchAgents"
+    other = agents / "io.github.hdknr.spec-loop-autopilot.0123456789ab.v9.plist"
+
+    def ours():
+        return sorted(p for p in agents.glob("*.plist") if p != other)
+
+    def args():
+        found = ours()
+        if len(found) != 1:
+            return len(found)
+        body = plistlib.loads(found[0].read_bytes())
+        return norm(w, body["ProgramArguments"][2:]), body["StartInterval"]
+
+    def summary(entries):
+        return [(e["who"], e["argv"][:3] if e["who"] == "loop" else e["argv"][:1] if e["who"] == "launchctl" else e["argv"])
+                for e in norm(w, entries)]
+
+    for name in ("loop-code", "loop-sleep", "token-code"):
+        (w["base"] / name).unlink(missing_ok=True)
+    start_raw(w, "2", "--timer-remove")
+    log(w)
+    token = "bash <base>/config/plugins/cache/claude-code-setup/dev-loop/2.10.0/skills/dev-loop/scripts/launch-with-long-token.sh"
+    o["切り替え: 保険なし"] = start(w, "2", "--account", "new", "--switch")[0], summary(log(w)), len(ours())
+    o["切り替え: token"] = token
+    start(w, "2", "--timer-install", "--interval", "10", "--restart-on-cost", "--account", "old", "--max-total-usd", "5")
+    log(w)
+    before = args()
+    (w["base"] / "token-code").write_text("44", encoding="utf-8")
+    ledger(w, "set", "2", "status=stopped", "reason=上限", "next=替える")
+    o["切り替え: --check が 0 でない"] = start(w, "2", "--account", "new", "--switch")[0], args() == before, ledger(w, "status", "2"), \
+        [e["who"] for e in log(w)]
+    (w["base"] / "token-code").unlink()
+    o["切り替え: --dry-run"] = start(w, "2", "--account", "new", "--switch", "--dry-run")[0], args() == before, ledger(w, "status", "2"), \
+        [e["who"] for e in log(w)]
+    rc = start(w, "2", "--account", "new", "--switch", "--max-total-usd", "7")[0]
+    o["切り替え: 張り直す（launchd）"] = rc, before, args(), ledger(w, "status", "2"), summary(log(w)), other.read_bytes()
+    # 動いているループ: 止めずに 7 で、記録の pid を名指す
+    rec = plans / "spec-autopilot-v2-run.json"
+    rec.write_text(json.dumps({"pid": 424242, "started": "x", "exit": None, "ended": ""}), encoding="utf-8")
+    fd = os.open(plans / "spec-autopilot-v2-run.lock", os.O_RDWR | os.O_CREAT)
+    fcntl.flock(fd, fcntl.LOCK_EX)
+    rc, out, err = start(w, "2", "--account", "new2", "--switch")
+    os.close(fd)
+    o["切り替え: 動いている"] = rc, "424242" in err and "止めない" in err, args() == o["切り替え: 張り直す（launchd）"][2], log(w)
+    # 張り直せない（置いた起動口が無い）: 保険は外れたまま、ループは起こさない
+    placed = w["base"] / "home" / ".local" / "bin" / "spec-loop-autopilot"
+    hidden = placed.with_name("hidden")
+    placed.rename(hidden)
+    o["切り替え: 張り直せない"] = start(w, "2", "--account", "new3", "--switch")[0], len(ours()), [e["who"] for e in log(w) if e["who"] != "launchctl"]
+    hidden.rename(placed)
+    o["切り替え: 組み合わせ"] = [start(w, "2", "--switch", f)[0] for f in ("--resume", "--tick", "--restart-on-cost", "--no-long-token", "--timer-install")], log(w)
+    # Linux（crontab）
+    w["env"]["SPEC_LOOP_TIMER_PLATFORM"] = "linux"
+    crontab = w["base"] / "crontab"
+    crontab.write_text("0 * * * * echo mine\n", encoding="utf-8")
+    start(w, "2", "--timer-install", "--interval", "15", "--account", "old")
+    log(w)
+    start(w, "2", "--account", "new", "--switch")
+    lines = crontab.read_text(encoding="utf-8").splitlines()
+    o["切り替え: 張り直す（cron）"] = len(lines), lines[0], sum(" --account new " in f" {line} " and line.startswith("*/15 ") for line in lines), \
+        sum("--account old" in line for line in lines)
+    start_raw(w, "2", "--timer-remove")
+    del w["env"]["SPEC_LOOP_TIMER_PLATFORM"]
+    w["env"]["PATH"] = saved_path
+    log(w)
+
+
+def check_switch(o):
+    """アカウントを替えて起こし直す（#1982）の観測。"""
+    token = o["切り替え: token"]
+    managed = ["--managed-settings", "<base>/no-managed.json"]
+    check("--switch: 保険が無ければ張らず、--account の項目で --check を当てて起こす",
+          o["切り替え: 保険なし"] == (0, [("token", ["--account", "new", "--check"]), ("loop", ["2", "--claude", f"{token} --account new"])], 0))
+    check("--switch: --check が 0 でなければ 6 で、保険も台帳（stopped のまま）も触らない",
+          o["切り替え: --check が 0 でない"] == (6, True, 3, ["token"]))
+    check("--switch --dry-run: 0 で、保険を張り直さず台帳も書かず、ループを起こさない",
+          o["切り替え: --dry-run"] == (0, True, 3, ["token"]))
+    rc, before, after, status, entries, other = o["切り替え: 張り直す（launchd）"]
+    check("試料: 張った保険は --account old・10 分・--restart-on-cost・--max-total-usd 5",
+          before == (["2", "--tick", "--restart-on-cost", "--account", "old", *managed, "--max-total-usd", "5"], 600))
+    check("--switch: 保険を外して --account だけ替えて張り直す（間隔・--restart-on-cost・ループの引数は前のまま）",
+          rc == 0 and after == (["2", "--tick", "--restart-on-cost", "--account", "new", *managed, "--max-total-usd", "5"], 600))
+    check("--switch: stopped の台帳を running に戻して、新しいアカウントで起こす（ループには今回の引数）",
+          status == 0 and ("loop", ["2", "--claude", f"{token} --account new"]) in entries
+          and entries.index(("launchctl", ["bootout"])) < entries.index(("launchctl", ["bootstrap"])) and other == b"other")
+    check("--switch: ループが動いていれば止めずに 7 で、起動口の pid を名指し、保険も触らない",
+          o["切り替え: 動いている"] == (7, True, True, []))
+    check("--switch: 張り直せなければ（置いた起動口が無い）3 で、保険は外れたまま、ループを起こさない",
+          o["切り替え: 張り直せない"] == (3, 0, ["token"]))
+    check("--switch: --resume・--tick・--restart-on-cost・--no-long-token・--timer-install と一緒なら 2", o["切り替え: 組み合わせ"] == ([2, 2, 2, 2, 2], []))
+    check("--switch（cron）: ほかの行を残し、印の行を --account だけ替えて 15 分のまま置き換える",
+          o["切り替え: 張り直す（cron）"] == (2, "0 * * * * echo mine", 1, 0))
+
+
 def check_timer(o):
     """ロックと終わりの記録・--tick・再開の保険（#1948）の観測。"""
     check("動いている: 7 で 2 本目を起こさず、settings も書き換えない", o["動いている"] == (7, [], "SENTINEL"))
@@ -660,6 +773,7 @@ def main() -> int:
               o["書けも読めもしないファイル"] == 2 and o["書けも読めもしないファイルは変わらない"] == "#!/bin/bash\necho 利用者の\n")
 
         check_timer(o)
+        check_switch(o)
 
         print("\n変異テスト（壊したのに観測がそろったままなら失格）")
         for i, (name, pairs) in enumerate(MUTATIONS.items()):

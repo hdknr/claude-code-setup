@@ -69,6 +69,8 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
       - `skills/cruise/scripts/run-serial.py` - cruise の周の**重い検査・アプリの起動を、同じリポジトリでは順番待ちにして走らせる**（#493。
         本数は `.claude/dev-loop.md` の `並行の検査:`、無ければ 1。どのコマンドを通すか・単独で回す周・版とマージの順（#531）は `references/parallel.md`、
         守る／守らないは docstring を正とする。テストは `scripts/test-run-serial.py`）
+      - `skills/cruise/scripts/switch-check.py` - **アカウントの切り替え（`launch-with-long-token.sh --switch <親> [--absent]`。#1982）の前に、同じ親の cruise が `ps` に見えれば名指して 7、進行中の行の worktree に残った背景の検査（`ps` の行・run-serial の枠・子の周）を名指すだけで 0**——**何も止めず、何も書かない**。
+        手順の原本は公開ページ `docs/usage/switch-account.md`（cruise の `SKILL.md`・`usage-limit.md`・autopilot の案内はそこを指す）、守る／守らないは docstring を正とする。テストは `scripts/test-launch-with-long-token.py`（偽の `ps`））
       - `skills/cruise/scripts/cleanup-cycle.py` - cruise の周のマージの後に、**その PR から決まる worktree とローカルブランチだけを片付ける**（#823）。
         **未コミットの変更がある木は消さずに名指しし**（親が台帳の `note` に `片付けで残した:` で残す）、**リモートのブランチ・PR には触らない**（`remotes` で数えるだけ）。
         守る／守らないは docstring を正とする。テストは `scripts/test-cleanup-cycle.py`）
@@ -295,7 +297,7 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
       **入口がしない操作（`git tag`・`git push --tags`・`gh issue create`・`scaffold.py`）を settings が拒むか（deny か）も点検し、deny・ask に当たらずに allow に当たれば要対処にする**（#1046）。
       **設定の層と許可の判定は dev-loop の `check-unattended-env.py` の写し**で、テストが突き合わせる。**`settings` は点検と同じ一覧（`ops`）から外側のループの `claude -p` に渡す settings（allow と deny）を作り、正本の `CLAUDE.md` の検査器の呼び方（`TLC の呼び方:`・`Alloy の呼び方:`）も周で使う操作に入れる**（#1944）。守る／守らないは docstring を正とする。テストは `scripts/test-autopilot-check.py`——**spec-review・feasibility・autopilot の本文と判定役の定義が名指すスクリプト（ほかのプラグインのものも——screen-spec の `check-screens.py`・`build-mock.py`。#1953）が点検の一覧にあることと、線の 24 通りで作った settings が点検で 0 になることも見る**）
     - `scripts/autopilot-start.py` - autopilot の**外側のループの起動口**（#1944。版を含まない `spec-loop-autopilot` を `--install-launcher` で置ける）。台帳と線を見て、起動のたびに settings を作り直して `check --flag-settings` で点検し（要対処なら起こさない）、
-      **長期トークンは dev-loop の `launch-with-long-token.sh` を写さずにキャッシュのいちばん新しい版から使い**（無ければ `--no-long-token` のほかは止まる）、その `--check` が通ったときだけ `autopilot-loop.py` を起こす。`stopped` は `--resume` で、点検の後だけ戻す。
+      **長期トークンは dev-loop の `launch-with-long-token.sh` を写さずにキャッシュのいちばん新しい版から使い**（無ければ `--no-long-token` のほかは止まる）、その `--check` が通ったときだけ `autopilot-loop.py` を起こす。`stopped` は `--resume` で、点検の後だけ戻す。**`--switch`（#1982）は別のアカウントに替えて起こし直す——ループが動いていれば止めずに 7、張ってある保険は `--account` だけ替えて張り直し、`stopped` は点検の後に戻す**（手順の原本は `docs/usage/switch-account.md`）。
       **ループはロック（台帳の隣の `-run.lock`）を持った子として走らせ、同じリポジトリと版で 2 本目を起こさず、終わりを `-run.json` に残す。再開の保険（OS のジョブ。macOS は launchd・Linux は cron）を `--timer-install`・`--timer-remove`・`--timer-status` で張り・外し・見て、ジョブが打つ `--tick` は台帳が `running` で前のループが自分で止まっていない（落ちた・中断・シグナル。11 は `--restart-on-cost` のとき）ときだけ切り離して起こし、`done`・`stopped` では保険を外す**（#1948。台帳の `timer` に張った・外したことを書く）。守る／守らないは docstring を正とする。テストは `scripts/test-autopilot-start.py`）
     - `skills/formal-baseline/` - **レビューをせずに、今の仕様から形式検査のモデルを組んで `spec/formal/<対象>/` に基準として残す**入口（#1031。`/spec-loop:formal-baseline`）。
       Formal Checker だけを別ティアで呼び、渡し方と残し方は spec-review の手順 3 を指す（写さない）。**作業中の版がリリース済みなら書かず、反例が出たらモデルを残して振り分けずに止まる**。
@@ -547,6 +549,7 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
     道具の symlink だけにして、本物のキーチェーンに届かない形で回す。何を守り何を守らないかは本体の冒頭のコメントを正とする**
     **起動の前の点検（`--check`・`--status` の先に使われる認証。#1718）は偽の値を環境と一時 `HOME` のシェルの設定ファイルに置き、出力に値もその一部も出ないことを見る。
     SessionStart のフック（`--session-start-hook`）も一時 `HOME` で当て、`plugins/dev-loop/hooks/hooks.json` は形だけを見る**
+    **アカウントの切り替え（`--switch`。#1982）は偽の `ps`（呼んだ側の pid を置き換えて自分の行も作る）と一時の git リポジトリの台帳・run-serial の枠の記録で当て、`cruise/scripts/switch-check.py` にも変異を当てる——変異の本体はプラグインと同じ並びの一時の木に写す**
   - `test-ledger.py` - **複数 Issue の台帳の回帰テスト**（#390。変異テストを含む）。
     **本体は `plugins/dev-loop/skills/dev-loop/scripts/ledger.py`**（`test-find-cycle.py` と同じ形）。
     テンポラリに**本物の worktree** を作り、その中からでもメインの作業ツリーの台帳を指すことを見る

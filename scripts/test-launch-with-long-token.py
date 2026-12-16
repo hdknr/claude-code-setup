@@ -18,19 +18,28 @@
 プラグインの SessionStart のフック（`--session-start-hook`。無い・在る・前の形・別のファイル・シンボリックリンク・無効・書けない・macOS でない）を、同じ偽の `HOME` で当てる。
 **フックの登録（`plugins/dev-loop/hooks/hooks.json`）は形だけを見る**——本物の Claude Code が発火させるかは見ない。
 
+**#1982 の分**: アカウントの切り替え（`--switch <親> [--absent]`）は、偽の `ps`（`ps.txt` の行を出し、`SELF` を呼んだ側の pid に置き換える——自分の行を数えないことを見る）と、
+一時の git リポジトリに置いた台帳と run-serial の枠の記録で当てる。`switch-check.py` を呼ぶので、`PATH` に `python3` と `git` の symlink を足す。
+**変異の本体はプラグインと同じ並び（`skills/dev-loop/scripts`・`skills/cruise/scripts`）の一時の木に写す**——`--switch` が `../../cruise/scripts/switch-check.py` を相対で呼ぶため。
+`switch-check.py` の「守る」の各行にも変異を当てる（`CHECK_MUTATIONS`）。変異の観測は互いに独立なので、`JOBS` 本ずつ同時に当てる。
+
 **変異テストを含む。** 本体の冒頭の「守る」の各行に変異を 1 つ以上当て、**壊したのに緑のままなら失格**とする。
 **変異の前に、元の本体で全部緑であること（陽性対照）を見る。**
 """
+import concurrent.futures
 import json
 import os
 import pty
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
 REAL_REPO = Path(__file__).resolve().parent.parent
 SCRIPT = REAL_REPO / "plugins" / "dev-loop" / "skills" / "dev-loop" / "scripts" / "launch-with-long-token.sh"
+SWITCH_CHECK = REAL_REPO / "plugins" / "dev-loop" / "skills" / "cruise" / "scripts" / "switch-check.py"
+LEDGER = REAL_REPO / "plugins" / "dev-loop" / "skills" / "dev-loop" / "scripts" / "ledger.py"
 TOKEN = "fake-long-token-584-not-real"
 # 先に使われる認証の偽の値（#1718）。出力に、これそのもの・その 4 文字以上の一部が出ないことを見る
 VALUE = "Qx7Jz9Wv3Kp2Hm5R"
@@ -54,6 +63,14 @@ add-generic-password)
     exit "${FAKE_ADD_RC:-0}" ;;
 esac
 exit 1
+"""
+
+# 偽の ps（#1982）。ps.txt の行を出す（SELF は呼んだプロセス＝switch-check.py の pid に置き換える）。FAKE_PS_RC があればその終了コード
+FAKE_PS = r"""#!/bin/sh
+printf '%s\n' "$*" >> "$FAKE_DIR/ps.log"
+if [ -n "$FAKE_PS_RC" ]; then exit "$FAKE_PS_RC"; fi
+if [ -f "$FAKE_DIR/ps.txt" ]; then sed "s/SELF/$PPID/" "$FAKE_DIR/ps.txt"; fi
+exit 0
 """
 
 FAKE_CLAUDE = r"""#!/bin/sh
@@ -81,6 +98,8 @@ def utf8_locale():
 
 
 UTF8 = utf8_locale()
+# 変異を同時に当てる本数（check-all.py の中では入れ子になるので控えめに）
+JOBS = max(1, min(4, os.cpu_count() or 1))
 
 
 class Env:
@@ -98,6 +117,10 @@ class Env:
         if security:
             self.fake("security", FAKE_SECURITY)
         self.fake("claude", FAKE_CLAUDE)
+        self.fake("ps", FAKE_PS)
+        # --switch（#1982）が switch-check.py と ledger.py（git）を走らせる
+        (self.bin / "python3").symlink_to(sys.executable)
+        (self.bin / "git").symlink_to(shutil.which("git"))
         self.env = {"PATH": str(self.bin), "HOME": str(home), "USER": "tester",
                     "FAKE_DIR": str(base), "FAKE_TOKEN": TOKEN, "FAKE_SEC": "ok"}
 
@@ -499,7 +522,7 @@ def suite(script: Path) -> list[str]:
         code, out = e.run(script, "--check")
         check("--check: 今の形の起動口なら ✓ で、前の形とは言わない", code == 0 and "✓ 起動口 dev-loop-cruise が PATH にある" in out
               and "前の形" not in out)
-        (e.bin / "dev-loop-cruise").write_text(cur.replace("# 起動口の形: 2（--check を渡す）\n", ""), encoding="utf-8")
+        (e.bin / "dev-loop-cruise").write_text(cur.replace("# 起動口の形: 3（--check・--switch を渡す）\n", ""), encoding="utf-8")
         code, out = e.run(script, "--check")
         check("--check: 前の形の起動口なら ✓ と言わず置き直しを言う（止まる理由には数えない）",
               code == 0 and "前の形" in out and "--install-launcher" in out and "✓ 起動口" not in out)
@@ -517,6 +540,86 @@ def suite(script: Path) -> list[str]:
     with tmp:
         code, out = e.run(script, "--check")
         check("--check: security が無ければ 2", code == 2 and "security コマンドが無い" in out)
+
+    # --switch（#1982）: 同じ親の cruise が見えれば 7・トークンが使えなければ 6（登録に進まない）・通れば cruise を起こす
+    tmp, e = scenario()
+    with tmp:
+        code, out = e.run(script, "--account", "work", "--switch", "1992", "--absent")
+        claude = e.log("claude.log")
+        check("--switch: 陽性対照——偽の ps が呼ばれた", "-A" in e.log("ps.log"))
+        check("--switch: 通れば --account の項目のトークンで claude \"/dev-loop:cruise <親> --absent\" を起こす",
+              code == 7 and "token=match" in claude and "arg=[/dev-loop:cruise 1992 --absent]" in claude
+              and "-s claude-long-token-work " in e.log("security.log"))
+        check("--switch: トークンを出力・引数に出さない", TOKEN not in out and TOKEN not in claude.replace("token=match", ""))
+        check("--switch: 保険は張り直さないと言う", "張り直さない" in out)
+        (e.base / "claude.log").unlink()
+        code, out = e.run(script, "--switch", "1992")
+        check("--switch: --absent が無ければ付けない・--account が無ければ既定の項目",
+              "arg=[/dev-loop:cruise 1992]" in e.log("claude.log") and "-s claude-long-token " in e.log("security.log"))
+        for name, lines, expect in (
+                ("ほかの claude", "123 1 claude /dev-loop:cruise 1992 --absent\n", 7),
+                ("外側のループ", "124 1 python3 /x/outer-loop.py 1992 --absent\n", 7),
+                ("別の番号（後ろに数字）", "125 1 claude /dev-loop:cruise 19921\n126 1 python3 /x/outer-loop.py 19920\n", 0),
+                ("自分", "SELF 1 python3 switch-check.py /dev-loop:cruise 1992\n", 0)):
+            (e.base / "ps.txt").write_text(lines, encoding="utf-8")
+            (e.base / "security.log").write_text("", encoding="utf-8")
+            (e.base / "claude.log").unlink(missing_ok=True)
+            code, out = e.run(script, "--switch", "1992", "--absent")
+            if expect == 7:
+                check(f"--switch: 同じ親の cruise（{name}）が見えれば名指して 7・キーチェーンも claude も触れない",
+                      code == 7 and e.log("claude.log") == "" and e.log("security.log") == "" and "pid 12" in out and "止め" in out)
+            else:
+                check(f"--switch: {name}は数えずに起こす", code == 7 and "arg=[/dev-loop:cruise 1992 --absent]" in e.log("claude.log"))
+        (e.base / "ps.txt").unlink()
+        before = e.log("security.log")
+        (e.base / "claude.log").unlink(missing_ok=True)
+        code, out = e.run(script, "--switch", "1992", FAKE_PS_RC="1")
+        check("--switch: ps が使えなければ 4 で、キーチェーンも claude も触れない",
+              code == 4 and e.log("security.log") == before and e.log("claude.log") == "" and "判定できない" in out)
+        for args in (("--switch",), ("--switch", "abc"), ("--switch", "01"), ("--switch", "1992", "--x"),
+                     ("--switch", "1992", "--absent", "--absent"), ("--switch", "1992", "-p")):
+            (e.base / "claude.log").unlink(missing_ok=True)
+            n = len(e.log("ps.log").splitlines())
+            code, out = e.run(script, *args)
+            check(f"--switch: 引数が違えば（{' '.join(args)}）2 で、ps も claude も呼ばない",
+                  code == 2 and e.log("claude.log") == "" and len(e.log("ps.log").splitlines()) == n)
+    tmp, e = scenario()
+    with tmp:
+        for name, extra in (("項目が無い", {"FAKE_SEC": "missing"}), ("読めない", {"FAKE_SEC": "locked"}),
+                            ("値が空", {"FAKE_SEC": "empty"}), ("先に使われる認証", {"ANTHROPIC_API_KEY": VALUE})):
+            code, out = e.run_tty(script, "--switch", "1992", **extra)
+            check(f"--switch: {name}なら対話の端末でも登録に進まず 6 で起こさない（値を出さない）",
+                  code == 6 and e.log("claude.log") == "" and "add-generic-password" not in e.log("security.log") and not leaks(out))
+        code, out = e.run_tty(script, "--account", "work", "--switch", "1992", FAKE_SEC="missing")
+        check("--switch: 項目が無ければ --store-token を案内する", code == 6 and "--account work --store-token" in out)
+    tmp, e = scenario(uname="Linux")
+    with tmp:
+        code, out = e.run(script, "--switch", "1992")
+        check("--switch: macOS でなければ 6 で、security を呼ばない", code == 6 and e.log("security.log") == "" and e.log("claude.log") == "")
+    # 残った背景の検査: 台帳の進行中の行の worktree を含む ps の行・run-serial の枠の記録・子の周を名指して、止めずに起こす
+    tmp, e = scenario()
+    with tmp:
+        base = e.base.resolve()
+        subprocess.run(["git", "init", "-q", str(base)], check=True, capture_output=True,
+                       env={"PATH": os.environ.get("PATH", ""), "HOME": str(base / "home")})
+        wt, done_wt = base / "wt-1", base / "wt-9"
+        plans = base / ".claude" / "plans"
+        plans.mkdir(parents=True)
+        (plans / "cruise-issue-1992.json").write_text(json.dumps({"format": 1, "name": "issue-1992", "issues": [
+            {"number": 1, "state": "gate", "worktree": str(wt)}, {"number": 9, "state": "merged", "worktree": str(done_wt)}]}),
+            encoding="utf-8")
+        slots = base / ".git" / "dev-loop-serial"
+        slots.mkdir()
+        (slots / "slot-0.lock").write_text(json.dumps({"pid": os.getpid(), "cwd": str(wt / "sub"), "command": "python3 scripts/check-all.py",
+                                                         "started": "2026-12-16T00:00:00+0000"}), encoding="utf-8")
+        (e.base / "ps.txt").write_text(f"555 1 bash -c cd {wt} && sleep 9\n556 1 claude -p x --name cruise-issue-1992-3\n"
+                                       f"557 1 python3 {done_wt}/x.py\n558 1 python3 {wt}0/x.py\n", encoding="utf-8")
+        code, out = e.run(script, "--switch", "1992")
+        check("--switch: 進行中の行の worktree を含む ps の行と子の周を名指す",
+              "pid 555・#1 の worktree" in out and "pid 556・子の周" in out)
+        check("--switch: run-serial の枠の記録（場所が worktree の下）を名指す", f"pid {os.getpid()}・#1 の worktree（run-serial の枠）" in out)
+        check("--switch: 済んだ行の worktree・パスの続きが違うもの（wt-10）は名指さない", "557" not in out and "558" not in out)
+        check("--switch: 残った背景の検査は止めずに起こす", code == 7 and "arg=[/dev-loop:cruise 1992]" in e.log("claude.log"))
 
     # プラグインの SessionStart のフック（--session-start-hook）
     tmp, e = scenario()
@@ -541,10 +644,14 @@ def suite(script: Path) -> list[str]:
         code, out = e.run_exec(target, "--account", "w", "--check")
         check("起動口: --account w --check", "arg=[--account]" in e.log("launcher.log") and "arg=[--check]" in e.log("launcher.log"))
         (e.base / "launcher.log").unlink(missing_ok=True)
-        for late in (("1290", "--check"), ("1290", "--session-start-hook")):
+        code, out = e.run_exec(target, "--account", "w", "--switch", "1992", "--absent")
+        check("起動口: --account w --switch 1992 --absent を本体へそのまま渡す",
+              e.log("launcher.log").splitlines()[1:] == ["arg=[--account]", "arg=[w]", "arg=[--switch]", "arg=[1992]", "arg=[--absent]"])
+        (e.base / "launcher.log").unlink(missing_ok=True)
+        for late in (("1290", "--check"), ("1290", "--session-start-hook"), ("1290", "--switch")):
             code, out = e.run_exec(target, *late)
             check(f"起動口: {' '.join(late)} は cruise の引数に混ぜず 2", code == 2 and e.log("launcher.log") == "")
-        old = body.replace("# 起動口の形: 2（--check を渡す）\n", "")
+        old = body.replace("# 起動口の形: 3（--check・--switch を渡す）\n", "")
         target.write_text(old, encoding="utf-8")
         code, out = e.run(script, "--session-start-hook")
         check("フック: 前の形の起動口は書き直さず、1 行知らせる", code == 0 and target.read_text(encoding="utf-8") == old
@@ -666,10 +773,10 @@ MUTATIONS = {
     "起動口を実行可能にしない": ('    chmod +x "$target" || return 2\n', ""),
     "起動口が cruise の引数を落とす": ('exec bash "$script" "${account[@]}" "/dev-loop:cruise $*"', 'exec bash "$script" "${account[@]}" "/dev-loop:cruise"'),
     "起動口が --account を渡さない": ('account=(--account "$2")', "account=()"),
-    "起動口が --store-token を cruise の引数にする": ('--store-token | --status | --check)\n    exec bash "$script"', '--never)\n    exec bash "$script"'),
+    "起動口が --store-token を cruise の引数にする": ('--store-token | --status | --check | --switch)\n    exec bash "$script"', '--never)\n    exec bash "$script"'),
     "起動口が引数なしで cruise を起こす": ('"")\n    echo "使い方:', '"x")\n    echo "使い方:'),
     "起動口の置き場所を無視する": ('dir="${2:-$HOME/.local/bin}"', 'dir="$HOME/.local/bin"'),
-    "起動口が後ろの --account を cruise に混ぜる": ('    --account | --account=* | --store-token | --status | --check | --install-launcher | --session-start-hook)', '    --never-match)'),
+    "起動口が後ろの --account を cruise に混ぜる": ('    --account | --account=* | --store-token | --status | --check | --switch | --install-launcher | --session-start-hook)', '    --never-match)'),
     "シンボリックリンクを上書きする": ('if [ -L "$target" ] || { [ -e "$target" ] && ! grep', 'if { [ -e "$target" ] && ! grep'),
     "起動口が親 Issue の番号を見ない": ('if ! [[ "$1" =~ ^[0-9]+$ ]]; then', 'if false; then'),
     "起動口が番号の後ろの語の形を緩める": ('=~ ^--[a-z][a-z-]*$ ]]', '=~ ^-- ]]'),
@@ -716,8 +823,8 @@ MUTATIONS = {
     "フックが置けないとき黙る": ('        echo "dev-loop: cruise の起動口を置かなかった', '        : "dev-loop: cruise の起動口を置かなかった'),
     "フックが無効にする方法を言わない": ('置かせないなら DEV_LOOP_LAUNCHER_HOOK=off）"', '）"'),
     "フックがシンボリックリンクを起動口と読む": ('    if [ ! -L "$target" ] && [ -e "$target" ]', '    if [ -e "$target" ]'),
-    "起動口が --check を渡さない": ('--store-token | --status | --check)\n    exec', '--store-token | --status)\n    exec'),
-    "起動口に形の印を書かない": ('# 起動口の形: 2（--check を渡す）', '# 起動口の形: 1'),
+    "起動口が --check を渡さない": ('--store-token | --status | --check | --switch)\n    exec', '--store-token | --status | --switch)\n    exec'),
+    "起動口に形の印を書かない": ('# 起動口の形: 3（--check・--switch を渡す）', '# 起動口の形: 2（--check を渡す）'),
     # UTF-8 のロケールでだけ判別する（LOCALE_MUTATIONS）
     "フックの置いた場所を UTF-8 で壊す": ('置いた: ${target}（使い方', '置いた: $target（使い方'),
     "--check の PATH の場所を UTF-8 で壊す": ('PATH にある（${launcher}）"', 'PATH にある（$launcher）"'),
@@ -727,9 +834,34 @@ MUTATIONS = {
     "起動の読めなかった終了コードを UTF-8 で壊す": ('終了コード ${rc}——キーチェーンのロック・アクセスの拒否など。security unlock-keychain', '終了コード $rc——キーチェーンのロック・アクセスの拒否など。security unlock-keychain'),
     "登録の失敗の終了コードを UTF-8 で壊す": ('終了コード ${store_rc}）"', '終了コード $store_rc）"'),
     "--check が前の形の起動口を見分けない": ('    if [ -n "$launcher" ] && grep -qF -- "$LAUNCHER_MARK" "$launcher" 2>/dev/null && ! grep', '    if false && grep -qF -- "$LAUNCHER_MARK" "$launcher" 2>/dev/null && ! grep'),
+    # #1982
+    "--switch が動いている cruise でも先へ進む": ('    if [ "$check_rc" -eq 7 ]; then\n        exit 7', '    if false; then\n        exit 7'),
+    "--switch が判定できなくても起こす": ('    elif [ "$check_rc" -ne 0 ]; then\n        echo "launch-with-long-token: 同じ親', '    elif false; then\n        echo "launch-with-long-token: 同じ親'),
+    "--switch が登録に進む": ('    read_token\n    if [ "$rc" -eq 44 ]; then\n        stop 6',
+                         '    read_token\n    if [ "$rc" -eq 44 ] && [ -t 0 ]; then\n        security add-generic-password -U -a "$USER" -s "$SERVICE" -w\n        read_token\n    fi\n    if [ "$rc" -eq 44 ]; then\n        stop 6'),
+    "--switch が先に使われる認証を見ない": ('    auth_in_env\n    if [ -n "$AUTH_FOUND" ]; then\n        auth_report >&2', '    auth_in_env\n    if false; then\n        auth_report >&2'),
+    "--switch が macOS を見ない": ('    if [ "$(uname -s)" != "Darwin" ]; then\n        stop 6', '    if false; then\n        stop 6'),
+    "--switch が空の値で起こす": ('    if [ -z "${token}" ]; then\n        stop 6', '    if false; then\n        stop 6'),
+    "--switch が --absent のほかを通す": ('        if [ "$arg" = "--absent" ] && [ -z "$absent" ]; then', '        if true; then'),
+    "--switch が親の番号を見ない": ('    if ! [[ "$1" =~ ^[1-9][0-9]*$ ]]; then\n        echo "launch-with-long-token: --switch', '    if false; then\n        echo "launch-with-long-token: --switch'),
+    "--switch が --absent を落とす": ('exec claude "/dev-loop:cruise ${parent}${absent}"', 'exec claude "/dev-loop:cruise ${parent}"'),
+    "--switch が 4 のほかの終了コードで止まる": ('        exit 4\n    fi\n    if [ "$(uname -s)"', '        exit 2\n    fi\n    if [ "$(uname -s)"'),
+    "起動口が --switch を渡さない": ('--store-token | --status | --check | --switch)\n    exec', '--store-token | --status | --check)\n    exec'),
     "--check が前の形を止まる理由に数える": ('置き直す: bash $0 --install-launcher"\n    elif', '置き直す: bash $0 --install-launcher"\n        reason 2\n    elif'),
 }
 LOCALE_MUTATIONS = {k for k in MUTATIONS if k.endswith("を UTF-8 で壊す")}
+
+# switch-check.py（#1982）の「守る」の各行に 1 つ以上
+CHECK_MUTATIONS = {
+    "別の番号（後ろに数字）も数える": ('+ r"(?![0-9])")', '+ r"")'),
+    "外側のループを見ない": ('(?:/dev-loop:cruise|outer-loop\\.py)', '(?:/dev-loop:cruise)'),
+    "自分と祖先も数える": ("if pid not in mine and pattern.search(cmd)", "if pattern.search(cmd)"),
+    "残った背景の検査で止まる": ('        say("  名指すだけで止めない', '        return EXIT_RUNNING\n        say("  名指すだけで止めない'),
+    "ps が使えなくても進む": ("        return EXIT_UNKNOWN\n    mine", "        rows = []\n    mine"),
+    "枠の記録を見ない": ("        for info in slot_holders():", "        for info in []:"),
+    "パスの続きに当たる": ('r"(?=/|\\s|$|[\'\\"])"', 'r""'),
+    "済んだ行の worktree も見る": ('and r.get("state") in ACTIVE]', ']'),
+}
 
 
 HOOKS = REAL_REPO / "plugins" / "dev-loop" / "hooks" / "hooks.json"
@@ -777,26 +909,59 @@ def main() -> int:
         print("  ok   全シナリオ")
     print("変異テスト")
     src = SCRIPT.read_text(encoding="utf-8")
+    check_src = SWITCH_CHECK.read_text(encoding="utf-8")
+
+    def tree(root, launcher, checker):
+        """プラグインと同じ並び（skills/dev-loop/scripts・skills/cruise/scripts）で写す——--switch が ../../cruise/scripts/switch-check.py を呼ぶ。"""
+        d = Path(root) / "skills" / "dev-loop" / "scripts"
+        c = Path(root) / "skills" / "cruise" / "scripts"
+        d.mkdir(parents=True, exist_ok=True)
+        c.mkdir(parents=True, exist_ok=True)
+        (d / "launch-with-long-token.sh").write_text(launcher, encoding="utf-8")
+        shutil.copy(LEDGER, d / "ledger.py")
+        (c / "switch-check.py").write_text(checker, encoding="utf-8")
+        return d / "launch-with-long-token.sh"
+
+    # 変異の観測は互いに独立（変異ごとに別の木・試料ごとに別の一時ディレクトリ）なので、同時に当てる（#1982 で試料が増え、直列では 15 分を超えた）。
+    # 出力の並びは変異の並びのまま
+    jobs = []
+    for name, (old, new) in CHECK_MUTATIONS.items():
+        if check_src.count(old) != 1:
+            jobs.append((name, "（switch-check.py）", None, f"変異「{name}」（switch-check.py）の置換元が本体に 1 つだけ無い"))
+        else:
+            jobs.append((name, "（switch-check.py）", (src, check_src.replace(old, new)), None))
+    for name, (old, new) in MUTATIONS.items():
+        if name in LOCALE_MUTATIONS and not UTF8:
+            jobs.append((name, "", None, ""))
+        elif src.count(old) != 1:
+            jobs.append((name, "", None, f"変異「{name}」の置換元が本体に 1 つだけ無い"))
+        else:
+            jobs.append((name, "", (src.replace(old, new), check_src), None))
+
+    def observe(job, root):
+        name, where, bodies, _ = job
+        try:
+            return bool(suite(tree(root, *bodies))), ""
+        except Exception as exc:  # 変異が試料の前提を壊して、シナリオが途中で倒れた——緑ではない（陽性対照では例外を許さない）
+            return True, f"（シナリオが例外で倒れた: {type(exc).__name__}）"
+
     with tempfile.TemporaryDirectory() as tmp:
-        for name, (old, new) in MUTATIONS.items():
-            if name in LOCALE_MUTATIONS and not UTF8:
+        runnable = [(i, job) for i, job in enumerate(jobs) if job[2] is not None]
+        with concurrent.futures.ThreadPoolExecutor(max_workers=JOBS) as pool:
+            futures = {i: pool.submit(observe, job, Path(tmp) / f"m{i}") for i, job in runnable}
+            results = {i: f.result() for i, f in futures.items()}
+    for i, (name, where, bodies, problem) in enumerate(jobs):
+        if bodies is None:
+            if problem:
+                print(f"  FAIL {problem}")
+                failures.append(name)
+            else:
                 print(f"  --   変異「{name}」は当てられない（この機械の bash は UTF-8 で展開が壊れない——判別しない）")
-                continue
-            if src.count(old) != 1:
-                print(f"  FAIL 変異「{name}」の置換元が本体に 1 つだけ無い")
-                failures.append(name)
-                continue
-            mutant = Path(tmp) / "launch-with-long-token.sh"
-            mutant.write_text(src.replace(old, new), encoding="utf-8")
-            try:
-                killed = bool(suite(mutant))
-                how = ""
-            except Exception as exc:  # 変異が試料の前提を壊して、シナリオが途中で倒れた——緑ではない（陽性対照では例外を許さない）
-                killed = True
-                how = f"（シナリオが例外で倒れた: {type(exc).__name__}）"
-            print(f"  {'ok  ' if killed else 'FAIL'} 変異「{name}」が{'赤になる' if killed else '緑のまま'}{how}")
-            if not killed:
-                failures.append(name)
+            continue
+        killed, how = results[i]
+        print(f"  {'ok  ' if killed else 'FAIL'} 変異「{name}」{where}が{'赤になる' if killed else '緑のまま'}{how}")
+        if not killed:
+            failures.append(name)
     print()
     print("FAIL" if failures else "OK", f"（失敗 {len(failures)} 件）")
     return 1 if failures else 0

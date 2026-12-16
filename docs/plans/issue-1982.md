@@ -1,0 +1,162 @@
+# Issue #1982: cruise・autopilot: 利用上限で止まったとき、アカウントとトークンを入れ替えて再開する手順を標準化・コマンド化する
+
+- cruise の周（親 #1992）。**不在の周**——出所: `/dev-loop:cruise 1992 --absent` の起動（2026-12-16T02:01Z）。台帳の確かめた線（出所: 利用者の確認・親 Issue #1992 の cruise: の行、2026-12-16T02:01:26Z）:
+  - 直す線 = 既定
+  - 仕様の穴 = 推奨で決めて起票
+  - 実機確認 = Refs でマージ
+  - （`マージ` の線は無い——この周はマージしない。PR と PR 側の CI まで）
+- 直す線: **既定**（出所: cruise の確かめた線）。
+- 版の上げ方: このリポジトリは PR ごとに版を上げる。**dev-loop と spec-loop を minor で上げる**（どちらも起動口に `--switch` を足す——能力の追加。既存の引数・終了コードの意味は変えない）。
+  始めは dev-loop 2.36.0 → 2.37.0・spec-loop 0.177.1 → 0.178.0。marketplace・plugin.json・各プラグインの全 `SKILL.md` の 2 行。
+  並行する周（#1991・#1981）が同じプラグインの版を上げうる——マージの直前に main が進んでいたら、CLAUDE.md の「並行する周は、同じ版に上げて衝突する」の手順で main の先端の版から上げ直す（マージは親がする）。
+
+## Issue の項目の扱い
+
+サブコマンドの名前は周に任されている（Issue の「`--switch` は仮の名前」）——**`--switch` に決めた**（両方の起動口で同じ名前・同じ終了コードの形）。
+
+### cruise: `dev-loop-cruise [--account <名前>] --switch <親 Issue> [--absent]`
+
+`launch-with-long-token.sh` のモード `--switch`（置いた起動口 `dev-loop-cruise` は `--switch` を本体へ渡す。起動口の形を 3 に上げる）。
+
+1. **同じ親の cruise がほかで動いていれば名指して止まる（7）**——同梱の `cruise/scripts/switch-check.py` が `ps` の行を見る（`/dev-loop:cruise <親>` を語の境で含む `claude`・`outer-loop.py <親>`。自分と祖先は除く）。**止めない**（下の仕様の穴 1）。
+2. **進行中の行（台帳の `impl`・`gate`・`pr`）の worktree に残った背景の検査を名指す**——`ps` の行に worktree のパスを含むものと、run-serial の枠の記録（`dev-loop-serial/slot-*.lock`）の場所が worktree の下のもの。名指すだけで止めず、起こすのも止めない（仕様の穴 1）。
+3. **トークンが無い・使えなければ起こさない（6）**——起動のときの登録には進まない（`--store-token` を案内する）。先に使われる認証が環境にあっても 6。
+4. 通れば、そのアカウントの長期トークンで `claude "/dev-loop:cruise <親> [--absent]"` を起こす（exec）。
+5. **再開の保険（セッションの中のタイマー）は張り直さない**（仕様の穴 2）——前のセッションのタイマーはそのセッションの中にしか無い。起こした cruise が再開の規定（cruise の `SKILL.md` の 3 の 4）どおりに扱う。出力でそう言う。
+6. **`/login` の経路は残す**（仕様の穴 3）——手順の原本にどちらを選ぶかを書く。
+
+### autopilot: `spec-loop-autopilot <版> [--account <名前>] --switch [ループの引数 …]`
+
+`autopilot-start.py` のフラグ `--switch`。
+
+1. **動いているループがロックを持っていれば、記録の pid を名指して 7**——止めない（仕様の穴 1）。
+2. トークンの `--check`（今までの起動の 5）——0 でなければ 6（保険にも台帳にも触れない）。
+3. **保険が張られていれば、外して新しいアカウントで張り直す**——間隔・`--restart-on-cost`・ループの引数は張ってあったものを引き継ぎ、`--account` だけ替える。
+4. **台帳が `stopped` なら、点検の後に running に戻す**（`--resume` と同じ。`--switch` があれば `--resume` は要らない）。
+5. ループを起こす（今までの起動の 7）。
+
+### 共通
+
+- **手順の原本は 1 か所**——公開ページ `docs/usage/switch-account.md`（新規）。cruise の `SKILL.md`（再開タイマーの限界の段落）・`references/usage-limit.md`・autopilot の `SKILL.md` の 5・公開ページ `docs/plugins/spec-loop-autopilot.md`・`docs/usage/cruise-long-lived-token.md` の「アカウントを分ける」はそこを指すだけ。
+
+## 仕様の穴（不在の線 `仕様の穴 = 推奨で決めて起票` で、推奨により決めた）
+
+- **穴 1: 動いているもの（ほかのセッションの cruise・autopilot のループ・worktree に残った背景の検査）を `--switch` が止めるか。** Issue は「止めるかどうかは決める」と書く。
+  - 選択肢: (a) 止めない——動いている cruise・ループがあれば名指して起こさずに止まる（7）。残った背景の検査は名指して先へ進む ／ (b) 確かめてから止める（`kill`）——対話の問いが要る ／ (c) 黙って止める
+  - **決めた値: (a)**。理由: 止める対象の見分けは `ps` の行の文字列で、別の利用者・別のリポジトリの同じ番号の cruise を誤って止めうる。止めると前のセッションの途中の書き込み（台帳・worktree）が壊れうる。起動口は非対話（不在の再開・cron）でも走るので、問いを置けない。止めるのは利用者が名指しされた pid を見て決める。残った背景の検査は、cruise の再開の規定（`parallel.md` の「止まっている枠の持ち主」）が親の側で扱う。
+  - 確認の Issue: （起票後に書く）
+- **穴 2: cruise の再開の保険（セッションの中のタイマー）を `--switch` が張り直すか。** Issue は「張り直すかを決める」と書く。
+  - 選択肢: (a) 張り直さない——起こした cruise が再開の規定どおりに扱う（`--absent` なら張らない・居る再開なら訊き直す）／ (b) 起動口が `--timer` を付けて起こす ／ (c) 起動口が OS のジョブを張る
+  - **決めた値: (a)**。理由: タイマーは `CronCreate` でセッションの中にしか無く、起動口（セッションの外）からは張れない。(b) の `--timer` は「タイマーの発火」の印で、付けると起動時の問いが出なくなる（cruise の `SKILL.md` の 3 の 4）。(c) は cruise の外側のループを OS のジョブで起こす別の仕組みで、Issue の範囲を越える。
+  - 確認の Issue: （起票後に書く）
+- **穴 3: `/login` の経路（対話のセッションでアカウントを替える）を残すか。** Issue は「残すかを決め、残すならどちらを選ぶ場面かを書く」と書く。
+  - 選択肢: (a) 残す——席に居て同じセッションの文脈で続けたいときは `/login`、離れる・長期トークンで回す・セッションが止まったときは `--switch` ／ (b) 廃して `--switch` だけ
+  - **決めた値: (a)**。理由: `/login` は対話ログインのトークン（8 時間で切れる——#584）で、離れる回には向かないが、席に居て会話の文脈を残したい回には `--switch`（新しいセッション）より軽い。廃すると利用者の今の手段を奪う。
+  - 確認の Issue: （起票後に書く）
+
+## 変更範囲
+
+触る:
+
+- `plugins/dev-loop/skills/dev-loop/scripts/launch-with-long-token.sh` — モード `--switch`・置いた起動口の形 3（`--switch` を渡す）・冒頭のコメント（使い方・守る・守らない・終了コード）
+- `plugins/dev-loop/skills/cruise/scripts/switch-check.py` — 新規。同じ親の cruise と、進行中の行の worktree に残った背景の検査を名指す（読むだけ）
+- `plugins/dev-loop/skills/cruise/SKILL.md` — 再開タイマーの限界の段落から手順の原本を指す 1 文・版の 2 行
+- `plugins/dev-loop/skills/cruise/references/usage-limit.md` — 手順の原本を指す 1 文
+- `plugins/dev-loop/skills/*/SKILL.md` — 版の 2 行
+- `plugins/dev-loop/.claude-plugin/plugin.json` — 版
+- `plugins/spec-loop/scripts/autopilot-start.py` — フラグ `--switch`・docstring（使い方・`--switch`・終了コード・守る・守らない）
+- `plugins/spec-loop/skills/autopilot/SKILL.md` — 5 に `--switch` と手順の原本を指す 1 文・版の 2 行
+- `plugins/spec-loop/skills/*/SKILL.md` — 版の 2 行
+- `plugins/spec-loop/.claude-plugin/plugin.json` — 版
+- `.claude-plugin/marketplace.json` — 版
+- `docs/usage/switch-account.md` — 新規。手順の原本（公開ページ）
+- `docs/usage/cruise-long-lived-token.md` — 「アカウントを分ける」から原本を指す
+- `docs/plugins/spec-loop-autopilot.md` — 外側のループの節から原本を指す
+- `mkdocs.yml` — nav に新しいページ
+- `CLAUDE.md` — `switch-check.py` の行と、`launch-with-long-token.sh`・`autopilot-start.py` の行に `--switch`
+- `scripts/test-launch-with-long-token.py` — `--switch` の試料（偽の `ps`）・変異・形 3・`switch-check.py` の変異・変異の観測を同時に当てる（変異が 19 増え、直列では 15 分の時間切れに届いた）
+- `scripts/test-autopilot-start.py` — `--switch` の試料（偽の `launchctl`・`crontab`）・変異
+- `docs/plans/issue-1982.md` — この計画
+
+触らない:
+
+- `plugins/dev-loop/skills/cruise/scripts/outer-loop.py`・`plugins/spec-loop/scripts/autopilot-loop.py`——ループの写しの突き合わせを崩さない。切り替えは起動口の仕事
+- `plugins/dev-loop/skills/dev-loop/scripts/ledger.py`・`run-serial.py`——読むだけ（台帳の場所は `ledger.py path`、枠の記録の形は run-serial の docstring）
+- `plugins/dev-loop/hooks/hooks.json`——フックは同じ本体を呼ぶまま
+
+依存の追加・更新: なし
+仕様の振る舞い: 該当なし（このリポジトリに spec-loop の正本は無い）
+
+周の大きさ: 手順を述べる箇所は原本 1 つ（`docs/usage/switch-account.md`）と、それを指す 5 か所（1 文ずつ）。起動口の振る舞いは 2 つの本体の docstring・冒頭のコメント（守る・守らない）が正。
+
+## デプロイ経路
+
+プラグインの配布（マーケットプレイスの版）と、`docs/` の公開ページ（main への push で GitHub Pages）。
+
+## 受入基準
+
+経路（入口）——(a) 利用者が端末で `dev-loop-cruise [--account <名前>] --switch <親> [--absent]`（置いた起動口）を打つ、(a') 本体 `launch-with-long-token.sh` に直に `--switch` を渡す、
+(b) 利用者が `spec-loop-autopilot <版> [--account <名前>] --switch …` を打つ、(c) 公開ページ・スキルの案内を読む。
+
+| # | 不変条件 | 経路 | 守り方・確かめ方 |
+| --- | --- | --- | --- |
+| 1 | 手順が 1 か所（`docs/usage/switch-account.md`）に書かれ、利用上限の案内（cruise の `SKILL.md`・`usage-limit.md`・autopilot の `SKILL.md`・2 つの公開ページ）はそこを指すだけ | (c) | 読み比べ・`check-site-links.py`（指し先のアンカー） |
+| 2a | cruise の `--switch`: 同じ親の cruise がほかで動いていれば（`ps` に見えれば）、名指して起こさずに 7。自分と祖先は数えない。別の親の cruise では止まらない | (a)(a') | テスト（偽の `ps`） |
+| 2b | cruise の `--switch`: トークンが無い（44）・読めない・空・先に使われる認証が環境にある・macOS でないなら起こさずに 6。起動のときの登録には進まない（対話の端末でも） | (a)(a') | テスト（偽の `security`・疑似端末） |
+| 2c | cruise の `--switch`: 通れば、そのアカウントの項目のトークンを環境変数で渡して `claude "/dev-loop:cruise <親>[ --absent]"` を起こす。トークンは出力・引数に出さない | (a)(a') | テスト（偽の `claude`） |
+| 2d | cruise の `--switch`: 進行中の行の worktree に残った背景の検査を名指して、止めずに先へ進む | (a)(a') | テスト（一時の台帳と偽の `ps`・枠の記録） |
+| 2e | autopilot の `--switch`: ループが動いていれば（ロックが取れなければ）記録の pid を名指して 7。止めない | (b) | テスト |
+| 2f | autopilot の `--switch`: トークンの `--check` が 0 でなければ 6 で、保険も台帳も触らない | (b) | テスト（偽の起動口） |
+| 2g | autopilot の `--switch`: 保険が張られていれば、外して新しい `--account` で張り直す（間隔・`--restart-on-cost`・ループの引数は前のまま）。張られていなければ張らない | (b) | テスト（偽の `launchctl`・`crontab`） |
+| 2h | autopilot の `--switch`: 台帳が `stopped` なら点検の後に running に戻して起こす（`--resume` なしで）。`--dry-run` は何も書かない | (b) | テスト |
+| 3 | 本物の `claude` でアカウントを替えて起動し直すことを、cruise と autopilot で 1 回ずつ確かめる（実機確認） | (a)(b) | **BLOCKED（実機確認）**——線 `実機確認 = Refs でマージ`。Issue に実機での確かめ方をコメントし、`Refs #1982` でマージして Issue を開いたまま残す |
+| 4 | 今までの起動口の振る舞い（起動・登録・`--check`・`--status`・フック・置いた起動口・autopilot の起動・保険・`--resume`）が後退しない | (a)(a')(b) | 既存のテスト |
+| 5 | 本体の「守る」の行と変異が 1 対 1（autopilot）／守るの行ごとに変異（launcher）で、足した行の変異が殺せる | — | テスト |
+| 6 | 版の 3 種類が揃う | — | `check-plugin-versions.py` |
+
+Issue の受入基準との対応: Issue の 1 → 1・Issue の 2 → 2a〜2h（鍵・`claude`・OS のジョブは偽物）・Issue の 3 → 3。
+
+組み合わせ（必須要件の掛け算）: 受入基準 × 2 つの関門 × 2 パス。
+
+この環境で証明できないもの（未証明・BLOCKED）:
+- **3（実機確認）**——本物の `claude` を別のアカウントの長期トークンで起こし、利用上限から戻ることは、利用者の鍵と課金を使う。線が `Refs でマージ` なので BLOCKED のまま進める。
+- **`ps` に見えない cruise**——対話の `claude` を起こしてから `/dev-loop:cruise` を打ったセッションは、`ps` の行に親の番号が出ない。`--switch` はそれを見つけられない（守らない。原本に「前のセッションを閉じてから打つ」と書く）。
+
+生成物: なし（`skill-metrics.py` の対象は dev-loop の `SKILL.md`——版の 2 行を変えるので `--check` で鮮度を見る。図・書き出しは触らない）。
+
+プロパティテスト: なし（入力の空間が広い不変条件が無い——`ps` の行の当て方は有限の試料（語の境・別の番号・祖先）で見る）
+
+差分テスト: なし（受入基準に「振る舞いを変えない」の項は 4 だが、既存のテストがそのまま見る）
+
+## 既知の限界・決着済みの論点
+
+| 論点 | 決着 | 理由 |
+| --- | --- | --- |
+| サブコマンドの名前 | `--switch` | Issue が周に任せた。両方の起動口で同じ名前 |
+| cruise の判定を bash に書く | 採らなかった（`switch-check.py`） | `ps` の行の当て方・台帳の JSON・枠の記録を bash で読むと誤りやすい。読むだけの Python にして試料で当てる |
+| 起動口のテストの変異を同時に当てる | 採った（`JOBS` = CPU の数、上限 4） | 変異が増えて直列では 15 分を超えた（手元で `timeout 900` が 124 で切れた）。観測は変異ごとに別の木・試料ごとに別の一時ディレクトリで互いに独立。出力の並びは変異の並びのまま |
+| autopilot の保険を張り直すときの引数 | 張ってあったものを引き継ぎ、`--account` だけ替える | Issue の「新しいアカウントで張り直す」。今回渡した引数に替えると、`--max-total-usd` を渡し忘れた回に上限が外れる |
+
+## 関門の採否
+
+（関門の後に書く）
+
+## 未解決の判断
+
+（無し）
+
+## 経験の還元
+
+- この周の起票: 3 件（仕様の穴 1〜3 の確認の Issue——不在の線 `仕様の穴 = 推奨で決めて起票`）
+
+## 関門の進捗（再開点）
+
+- 周の在り処: ブランチ `issue/1982-switch-account`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1982`・起点 `origin/main`（`refs/remotes/origin/HEAD`）・base `a0d9337e53d531f1fc2c1ca089f0cfe004bfb2c7`
+- 割り目（手順 4 の完了時）: 割らない（cruise の周）
+
+## 関門の記録
+
+```dev-loop-gates
+周の base: a0d9337e53d531f1fc2c1ca089f0cfe004bfb2c7
+マージの反映: ドキュメントとプラグインの配布
+```

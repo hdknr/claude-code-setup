@@ -5,8 +5,8 @@ description: "spec-loop を利用者の不在のあいだに回す入口。1 回
 
 # autopilot スキル
 
-<!-- skill-version: 0.177.1 -->
-> **このスキルの版: 0.177.1**（プラグイン `spec-loop`）。
+<!-- skill-version: 0.178.0 -->
+> **このスキルの版: 0.178.0**（プラグイン `spec-loop`）。
 > 手元で読まれている版がリポジトリの最新より古いなら、
 > `/plugin marketplace update` → `/plugin update spec-loop@claude-code-setup` の順に実行し、
 > Claude Code を再起動する（[#63](https://github.com/hdknr/claude-code-setup/issues/63)）。
@@ -320,6 +320,7 @@ python3 <このスキルの base ディレクトリ>/../../scripts/autopilot-led
    spec-loop-autopilot <版> --timer-remove                                              # 外す
    ```
    張るときに渡した外側のループの引数は、ジョブが起こすたびにそのまま渡る（変えるなら張り直す——張り直しは置き換え）。
+5. **利用上限で止まったループを別のアカウントに替えて起こし直す**（`spec-loop-autopilot <版> --account <名前> --switch …`。#1982）——**手順の原本は公開ページ「利用上限で止まったとき、アカウントを替えて再開する」（https://hdknr.github.io/claude-code-setup/usage/switch-account/）を正とする**。
 
 ## 守らないもの
 

@@ -159,6 +159,7 @@ bash <base>/scripts/launch-with-long-token.sh --account work "/dev-loop:cruise <
 
 アカウントごとにキーチェーンの別の項目（`claude-long-token-<名前>`）を使います。週の上限に当たったアカウントから
 別のアカウントに切り替えて起動し直すためのものです。**切り替えるのは利用者で、cruise は切り替えません。**
+**利用上限で止まったときに替えて起こし直す手順（`--switch`）は [利用上限で止まったとき、アカウントを替えて再開する](switch-account.md) を正とします。**
 
 ## 確かめていないこと
 
