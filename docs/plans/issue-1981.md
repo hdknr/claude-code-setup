@@ -97,6 +97,9 @@ Issue は「正本の外に置く」か「正本の中に置くなら片付け�
   `/code-review`（high。報告 `/private/tmp/claude-503/s/036555170790/scratchpad/gate-1981-code-review-2-20261216T024858Z.md`）は指摘 6・終点 `23f7e896`
 - 狭いパスの起点（2 パス目の指摘対応を始める直前の HEAD）: `23f7e896f83772b6a1576f98d11e83c0b6be78a5`
 - 狭いパスの終点（2 パス目の指摘対応の最後のコミット）: `e9b0f1a086af3f375891ef4f1d58abf6d5023acc`
+- 狭いパス: Verifier（`dev-loop:dev-loop-verifier`・sonnet。報告 `/private/tmp/claude-503/s/036555170790/scratchpad/gate-1981-narrow-1-20261216T031210Z.md`。読んだ行数を 261 と報告——`wc -l` は 260）は反証 2（どちらも軽微）。**直さず人間に渡す**（PR コメント）:
+  (1) 大文字小文字を区別する FS では、`build/formal-t/…` が追跡されていると、追跡されていない別のディレクトリ `build/formal-T` も `:(icase)` で断る（安全側の過剰な拒否。受入基準 1 の例外が広がる）、
+  (2) `sweepable` の `os.lstat` を `os.stat` に替える変異が素通りする（ファイルを指す symlink の `build/formal-*` を守る試料が無い。本体は正しい）
 
 ### 2 パス目の採否
 
@@ -137,6 +140,7 @@ Issue は「正本の外に置く」か「正本の中に置くなら片付け�
 関門: /code-review 1 e390aeed 指摘=7
 関門: Verifier 2 23f7e896 反証=0
 関門: /code-review 2 23f7e896 指摘=6
+関門: 狭いパス 23f7e896 e9b0f1a0 反証=2
 ```
 
 ## 起票
