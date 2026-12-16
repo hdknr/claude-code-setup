@@ -122,7 +122,7 @@ MUTATIONS = {
     "settings を作り直さない": [('        settings.write_text(out, encoding="utf-8")\n', '        settings.exists() or settings.write_text(out, encoding="utf-8")\n')],
     "起動口が無ければ素の claude に落ちる": [('    if "--no-long-token" in flags:\n', '    if "--no-long-token" in flags or find_long_token() is None:\n')],
     "--check を当てない": [('        code, out, err = run(claude + ["--check"], project)\n', '        code, out, err = 0, "", ""\n')],
-    "stopped を --resume なしで戻す": [('        if "--resume" not in flags:\n            say(f"台帳は stopped', '        if False:\n            say(f"台帳は stopped')],
+    "stopped を --resume なしで戻す": [('        if "--resume" not in flags and "--switch" not in flags:\n            say(f"台帳は stopped', '        if False:\n            say(f"台帳は stopped')],
     "点検の前に running に戻す": [('    if code == 5:\n        if tick:\n', '    if code == 3 and "--resume" in flags:\n'
                                  '        run([sys.executable, str(LEDGER), "set", version, "status=running", "reason=", "next="], project)\n'
                                  '    if code == 5:\n        if tick:\n')],
