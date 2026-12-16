@@ -66,7 +66,7 @@ exit 1
 """
 
 # 偽の ps（#1982）。ps.txt の行を出す（SELF は呼んだプロセス＝switch-check.py の pid に、PARENT はその親＝起動口の pid に置き換える——
-# 祖先は本物の /bin/ps で引く）。FAKE_PS_RC があればその終了コード
+# 親は本物の /bin/ps で引く）。FAKE_PS_RC があればその終了コード
 FAKE_PS = r"""#!/bin/sh
 printf '%s\n' "$*" >> "$FAKE_DIR/ps.log"
 if [ -n "$FAKE_PS_RC" ]; then exit "$FAKE_PS_RC"; fi
@@ -563,9 +563,12 @@ def suite(script: Path) -> list[str]:
                 ("ほかの claude", "123 1 claude /dev-loop:cruise 1992 --absent\n", 7),
                 ("外側のループ", "124 1 python3 /x/outer-loop.py 1992 --absent\n", 7),
                 ("外側のループ（オプションが番号の前）", "127 1 python3 /x/outer-loop.py --max-launches 30 1992 --absent\n", 7),
+                ("外側のループ（先頭の 0）", "128 1 python3 /x/outer-loop.py 01992\n", 7),
+                ("上の祖先（同じ親の cruise の中から打った）",
+                 "SELF PARENT python3 switch-check.py 1992\nPARENT 129 bash launch-with-long-token.sh --switch 1992\n129 1 claude /dev-loop:cruise 1992\n", 7),
                 ("別の番号（後ろに数字）", "125 1 claude /dev-loop:cruise 19921\n126 1 python3 /x/outer-loop.py 19920\n", 0),
                 ("自分", "SELF 1 python3 switch-check.py /dev-loop:cruise 1992\n", 0),
-                ("祖先（起動口）", "SELF PARENT python3 switch-check.py 1992\nPARENT 1 bash -c claude /dev-loop:cruise 1992\n", 0)):
+                ("起動口（直の親）", "SELF PARENT python3 switch-check.py 1992\nPARENT 1 bash -c claude /dev-loop:cruise 1992\n", 0)):
             (e.base / "ps.txt").write_text(lines, encoding="utf-8")
             (e.base / "security.log").write_text("", encoding="utf-8")
             (e.base / "claude.log").unlink(missing_ok=True)
@@ -626,7 +629,7 @@ def suite(script: Path) -> list[str]:
               "pid 555・#1 の worktree" in out and "pid 556・子の周" in out)
         check("--switch: run-serial の枠の記録（場所が worktree の下）を名指す", f"pid {os.getpid()}・#1 の worktree（run-serial の枠）" in out)
         check("--switch: 済んだ行の worktree・パスの続きが違うもの（wt-10）は名指さない", "557" not in out and "558" not in out)
-        check("--switch: 自分と祖先（起動口）の行は、worktree のパスを含んでも名指さない", "dev-loop-cruise --switch" not in out and "switch-check.py" not in out)
+        check("--switch: 自分と起動口（直の親）の行は、worktree のパスを含んでも名指さない", "dev-loop-cruise --switch" not in out and "switch-check.py" not in out)
         check("--switch: 残った背景の検査は止めずに起こす", code == 7 and "arg=[/dev-loop:cruise 1992]" in e.log("claude.log"))
 
     # プラグインの SessionStart のフック（--session-start-hook）
@@ -865,9 +868,12 @@ CHECK_MUTATIONS = {
     "別の番号（後ろに数字）も数える": ('r"/dev-loop:cruise\\s+" + p + r"(?![0-9])', 'r"/dev-loop:cruise\\s+" + p + r"'),
     "外側のループを見ない": ('|outer-loop\\.py(?:', '|outer-loop\\.pyX(?:'),
     "外側のループで番号の前のオプションを見ない": ('outer-loop\\.py(?:\\s+\\S+)*?\\s+', 'outer-loop\\.py\\s+'),
-    "自分と祖先も数える": ("if pid not in mine and pattern.search(cmd)", "if pattern.search(cmd)"),
-    "祖先を数える": ("mine = lineage(rows, os.getpid())", "mine = {os.getpid()}"),
-    "自分と祖先を残った背景の検査に名指す": ("    seen = set(mine)  #", "    seen = set()  #"),
+    "外側のループで先頭の 0 を見ない": ('\\s+0*" + p', '\\s+" + p'),
+    "自分と起動口も数える": ("if pid not in mine and pattern.search(cmd)", "if pattern.search(cmd)"),
+    "起動口を数える": ("mine = {os.getpid(), os.getppid()}", "mine = {os.getpid()}"),
+    "上の祖先も除く": ("    mine = {os.getpid(), os.getppid()}",
+                  "    mine = set()\n    _p, _up = os.getpid(), {a: b for a, b, _c in rows}\n    while _p and _p not in mine:\n        mine.add(_p)\n        _p = _up.get(_p)"),
+    "自分と起動口を残った背景の検査に名指す": ("    seen = set(mine)  #", "    seen = set()  #"),
     "残った背景の検査で止まる": ('        say("  名指すだけで止めない', '        return EXIT_RUNNING\n        say("  名指すだけで止めない'),
     "ps が使えなくても進む": ("        return EXIT_UNKNOWN\n    mine", "        rows = []\n    mine"),
     "枠の記録を見ない": ("        for info in slot_holders():", "        for info in []:"),

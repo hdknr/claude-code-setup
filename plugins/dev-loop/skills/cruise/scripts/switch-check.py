@@ -10,10 +10,11 @@ https://hdknr.github.io/claude-code-setup/usage/switch-account/ を正とする�
 
 1. **同じ親の cruise がほかで動いているか**——`ps -A -o pid=,ppid=,command=` の行のうち、
    `/dev-loop:cruise <親>`（番号の後ろが数字でない）を含むものと、`outer-loop.py` の後ろの語に `<親>` があるもの（オプションを番号の前に置いた
-   `outer-loop.py --max-launches 30 <親>` も）。**自分と祖先（この検査を呼んだ起動口）は数えない。**
+   `outer-loop.py --max-launches 30 <親>` も・先頭の 0 を付けた `0<親>` も）。**自分と起動口（この検査を呼んだ直の親）は数えない——それより上の祖先は数える**
+   （同じ親の cruise のセッションの中から `--switch` を打ったなら、その cruise は動いている）。
    1 つでもあれば名指して 7——**止めない**（止めるかは利用者が名指しを見て決める。#1982 の仕様の穴 1）。
 2. **進行中の行の worktree に残った背景の検査**——台帳（`../dev-loop/scripts/ledger.py path issue-<親>`）の `state` が `impl`・`gate`・`pr` の行の `worktree` について、
-   `ps` の行にそのパスを含むもの（1 に当たったものと自分・祖先は除く）と、run-serial の枠の記録（共通ディレクトリの `dev-loop-serial/slot-<k>.lock`）のうち、
+   `ps` の行にそのパスを含むもの（自分と起動口は除く）と、run-serial の枠の記録（共通ディレクトリの `dev-loop-serial/slot-<k>.lock`）のうち、
    記録の pid が生きていて場所（`cwd`）がその worktree の下のもの。子の周（`--name cruise-issue-<親>-<番号>` の `claude -p`）も `ps` の行で数える。
    **名指すだけで、終了コードに数えない**（0 のまま）——止めるかは利用者か、起こした cruise の親（`parallel.md` の「止まっている枠の持ち主」）が決める。
    台帳が無ければ見ない（新しい cruise）。台帳の場所を決められない・読めなければ、そう言って見ない（終了コードに数えない）。
@@ -32,7 +33,7 @@ https://hdknr.github.io/claude-code-setup/usage/switch-account/ を正とする�
 守る:
 
 - **同じ親の cruise が `ps` に見えれば 7**——別の番号（`/dev-loop:cruise 19921` に対する `1992`）は数えない。外側のループはオプションを番号の前に置いても数える。
-- **自分と祖先の行は数えない**——起動口そのものを「ほかの cruise」と読まない。
+- **自分と起動口（直の親）の行は数えず、それより上の祖先は数える**——起動口そのものを「ほかの cruise」と読まず、同じ親の cruise のセッションの中から打った回は 7。
 - **残った背景の検査は名指すだけで、終了コードに数えない。**
 - **`ps` が使えなければ 4**——見えないことを「動いていない」と読まない。
 - **何も止めず、何も書かない。**
@@ -41,7 +42,7 @@ https://hdknr.github.io/claude-code-setup/usage/switch-account/ を正とする�
 
 - **`ps` の行に親の番号が出ない cruise**——対話の `claude` を起こしてから `/dev-loop:cruise <親>` を打ったセッションは見えない（原本に「前のセッションを閉じてから打つ」と書く）。
 - **ほかの利用者・ほかのリポジトリの同じ番号の cruise**——`ps` の行だけで見るので、同じ番号なら数える（7 で止まる側に倒れる）。
-  `outer-loop.py` のオプションの値が親の番号と同じ語（`--max-launches 1992`）も数える（同じく止まる側）。
+  `outer-loop.py` のオプションの値・`--` の後ろの語が親の番号と同じ語（`--max-launches 1992`）も数える（同じく止まる側）。
 - **worktree のパスを含まない背景の検査**——相対パスで走り、run-serial を通らない検査は見えない。
 - **名指した後の状態**——検査が終わる・新しく起きることは見ない。
 """
@@ -84,21 +85,11 @@ def processes():
     return rows
 
 
-def lineage(rows, start):
-    """start（自分）とその祖先の pid。"""
-    parent = {pid: ppid for pid, ppid, _ in rows}
-    seen = set()
-    pid = start
-    while pid and pid not in seen:
-        seen.add(pid)
-        pid = parent.get(pid)
-    return seen
-
-
 def same_parent(parent):
     p = re.escape(parent)
     # outer-loop.py は argparse なので、オプションを親の番号の前に置ける——後ろの語のどれかが番号なら数える（止まる側に倒れる）
-    return re.compile(r"/dev-loop:cruise\s+" + p + r"(?![0-9])|outer-loop\.py(?:\s+\S+)*?\s+" + p + r"(?=\s|$)")
+    # 外側のループは親を 0*([1-9][0-9]*) で読むので、先頭の 0 も同じ親
+    return re.compile(r"/dev-loop:cruise\s+" + p + r"(?![0-9])|outer-loop\.py(?:\s+\S+)*?\s+0*" + p + r"(?=\s|$)")
 
 
 def ledger_worktrees(parent):
@@ -181,7 +172,7 @@ def main(argv):
     except RuntimeError as exc:
         say(f"✗ 動いているプロセスを見られない——{exc}。判定できないので起こさない（4）")
         return EXIT_UNKNOWN
-    mine = lineage(rows, os.getpid())
+    mine = {os.getpid(), os.getppid()}  # 自分と起動口。上の祖先は数える（同じ親の cruise の中から打った回）
     pattern = same_parent(parent)
     running = [(pid, cmd) for pid, _ppid, cmd in rows if pid not in mine and pattern.search(cmd)]
     for pid, cmd in running:

@@ -190,6 +190,7 @@ https://hdknr.github.io/claude-code-setup/usage/switch-account/ を正とする*
 - **起こし直したループの費用の合計**——ループ 1 本ごとに 0 から数える。`--max-total-usd` は保険で起こし直すたびに新しい上限になる。
 - **保険を張った後に線・設定・プラグインが変わること**——`--tick` は起こすたびに「1 回の起動」の 2〜5 を当て直すが、張ったときの引数（ループの引数・`--account`）は張り直すまで変わらない。
 - **`--switch` が外してから張り直すまでのあいだ**——保険は外れている（`--tick` が起きない）。張り直しの途中で止められたら外れたまま。
+  張り直せなかったとき、`stopped` だった台帳は running に戻したままで、止まった理由（`reason`・`next`）は消えている（保険を張るには running が要るので、戻してから張る）。
 - **前のアカウントのトークンが有効か・新しいアカウントの上限が残っているか**——`--check` は項目が在るかを見るだけで、有効かは起動してみるまで分からない。
 - **台帳の `timer` への同時の書き込み**——台帳と同じく後勝ち（`autopilot-ledger.py` の docstring）。記録は利用者の操作の跡で、ジョブの実物ではない——在るかは `--timer-status` で見る。
 """
@@ -861,7 +862,8 @@ def rearm(old, version, account, cwd):
     flags = set(flags) - {"--no-long-token"}
     code = timer_install(version, account, flags, loop_args, extra, cwd, minutes, managed=managed)
     if code != EXIT_OK:
-        raise Stop(code, "保険を新しいアカウントで張り直せなかった——保険は外れたまま。ループは起こしていない（張り直すなら --timer-install を打つ）")
+        raise Stop(code, "保険を新しいアカウントで張り直せなかった——保険は外れたまま。ループは起こしていない（台帳が stopped だったなら running に戻してある——"
+                         "張り直すなら --timer-install を打ち、ループは打ち直す）")
 
 
 def timer_install(version, account, flags, loop_args, extra, cwd, interval, managed=None):
