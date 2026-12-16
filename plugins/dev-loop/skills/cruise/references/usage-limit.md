@@ -75,6 +75,11 @@ cd <メインの作業ツリー>
   cron の環境で、親が `gh`・`git` を見つけて周を進められるか、`osascript` の通知が画面に出るかも確かめていない。
   **動かなければ、ログ（`>>` の先）と台帳の隣の `cruise-issue-<親>-loop/` の出力を見る。**
 
+## アカウントを替えて起こし直す
+
+解除を待たずに別のアカウントの長期トークンに替えて起こし直す手順（起動口の `dev-loop-cruise --account <名前> --switch <親> [--absent]`）は、公開ページ
+「利用上限で止まったとき、アカウントを替えて再開する」（https://hdknr.github.io/claude-code-setup/usage/switch-account/。#1982）を正とする。
+
 ## 気をつけること
 
 - **同じ台帳を回す親は 1 体だけにする**——`outer-loop.py` も `lockf` も、対話のセッションで走っている cruise を見ない（`outer-loop.py` の docstring の「守らない」）。
