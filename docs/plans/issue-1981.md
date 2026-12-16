@@ -87,12 +87,36 @@ Issue は「正本の外に置く」か「正本の中に置くなら片付け�
 ## 関門の進捗（再開点）
 
 - 周の在り処: ブランチ `issue/1981-tlc-workdir-cleanup`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1981`・起点 `origin/main`（`refs/remotes/origin/HEAD`）・base `a0d9337e53d531f1fc2c1ca089f0cfe004bfb2c7`
-- 手順 4: 実装中
+- 手順 4: 完了（`e390aeed`）。単体は `test-formal-baseline.py`（試料 139・変異 117）・`test-agent-prose.py`・`check-plugin-versions.py` が緑。`check-all.py` は run-serial の順番待ち
 - 割り目（手順 4 の後）: 割らない（cruise の周）——このまま続ける
 - 交絡を潰した手順: 実験なし
+- 1 パス目: Verifier（`dev-loop:dev-loop-verifier`・sonnet。報告 `/private/tmp/claude-503/s/036555170790/scratchpad/gate-1981-verifier-1-20261216T023735Z.md`。指示文 260 行を読んだ）は反証 0（軽微 2）・終点 `e390aeed`。
+  `/code-review`（high。報告 `/private/tmp/claude-503/s/036555170790/scratchpad/gate-1981-code-review-1-20261216T024120Z.md`）は指摘 7・終点 `e390aeed`。直したのは下の表の「直す」の 2 行（`03747ec6`）
+- 割り目（2 パス目の前）: 割らない（cruise の周）——このまま続ける
+
+### 1 パス目の採否
+
+直す線は `既定`（「示せる」かつ「破る受入基準がある」行だけを直す）。
+
+| # | 関門 | 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | /code-review | `--build` は同時に走る別の回（別の版の autopilot・formal-baseline）の作業ディレクトリも消す | 示せない（コードの読解。同時に走る回を起こしていない） | 無し | 残課題 |
+| 2 | /code-review | 根の `build/` を読めないと `--build` が例外で 2 になり、渡した `$TMPDIR` のモデルの場所も消さない | 示せる——`chmod 000 build` の正本で `TMPDIR=<t> cleanup --build <t>/formal-m` が `想定外の例外で止まった（PermissionError …）` で 2、`<t>/formal-m` が残った（著者が scratchpad で走らせた） | 6 | 直す（掃けなければ `消せなかった:` で 1 にし、渡したパスは消す。試料「build を読めなくても渡したパスは消す」と変異を足した） |
+| 3 | /code-review・Verifier（軽微 1） | 状態グラフの `-dump`・`--report` のディレクトリは書けないときの置き場所が決まっておらず、`formal-` で始まらない名前は掃かない | 示せない（判定役が拒まれる環境を再現していない） | 無し（`formal-` 以外を消さないのは既知の限界の決着どおり） | 残課題 |
+| 4 | /code-review | `"$PWD/build/…"` は判定役の cwd が根であることを当てにする | 示せない | 無し | 残課題 |
+| 5 | /code-review | 「（`build/` のほかは）」が `build/` の下のどこにでも書いてよいと読める | 示せない（文面の読み方） | 無し | 残課題 |
+| 6 | /code-review | docstring の「一時ディレクトリの下だけ」「リポジトリと `HOME` の中は消さない」が新しい例外と食い違う | 示せる（文面）が、振る舞いの受入基準ではない | 無し | 残課題 |
+| 7 | /code-review | 手順 5 と手順 6 の掃きが同じ消せないパスを 2 度報告する | 示せない（走らせていない） | 無し | 残課題 |
+| 8 | Verifier（軽微 2） | 手順 6 の掃きが TLC の走らせ直しの段落の末尾にあり、TLC の対象が無い回に読まれるかが曖昧——「どの経路でも段の終わりに残らない」を文書が保証しない | 示せる（`spec-review/SKILL.md` の手順 6 の段落の位置。文書の指示を確かめる受入基準で、証明手段が読解） | 9 | 直す（TLC の対象が無い・走らせ直さなかった・手順 3 の 5 に届かなかった回も走らせると書いた） |
+
+- 効いた行: R-02
+- 効いた行: R-04
+- 効いた行: V-03
 
 ```dev-loop-gates
 周の base: a0d9337e53d531f1fc2c1ca089f0cfe004bfb2c7
+関門: Verifier 1 e390aeed 反証=0
+関門: /code-review 1 e390aeed 指摘=7
 ```
 
 ## 起票
