@@ -127,6 +127,7 @@ BLOCKED: 受入基準の外——Issue の完了条件「実案件で 1 周の�
 - 2 パス目の前の割り目: AskUserQuestion で訊いたが答えが無かった（300 秒）——このまま続けた
 - 2 パス目: Verifier（sonnet）反証 0 件・注記 3 件・報告 `/private/tmp/claude-503/s/188660483182/scratchpad/gate-1980-verifier-2-20261215T093211Z.md`／`/code-review` 指摘 6 件・報告 `/private/tmp/claude-503/s/188660483182/scratchpad/gate-1980-code-review-2-20261215T093211Z.md`。終点 cae04923。直しの起点 cae04923（採否は下の表）
 - 狭いパス: Verifier（sonnet）反証 1 件（弱）・報告 `/private/tmp/claude-503/s/078143725339/scratchpad/gate-1980-verifier-narrow-20261215T120000Z.md`。起点 cae04923・終点 61b4e67b。指摘は直さず人間に渡す（下の表）
+- 当て直し: 利用者の指示（2026-12-16）で狭いパスの反証 1 を直した（c61f75d9）。Verifier（sonnet）反証 0 件・報告 `/private/tmp/claude-503/s/078143725339/scratchpad/gate-1980-verifier-recheck-20261216.md`。起点 bdd7a284・終点 c61f75d9。受入基準 1・3 を満たす
 
 ```dev-loop-gates
 周の base: f48967834cb30ec66a090ca7b50ce6ab68ce0534
@@ -135,9 +136,10 @@ BLOCKED: 受入基準の外——Issue の完了条件「実案件で 1 周の�
 関門: Verifier 2 cae04923 反証=0
 関門: /code-review 2 cae04923 指摘=6
 関門: 狭いパス cae04923 61b4e67b 反証=1
-受入基準: 1 満たさない 判断=人間の判断待ち（狭いパスの反証 1。直さずに PR で渡す）
+関門: 当て直し bdd7a284 c61f75d9 反証=0
+受入基準: 1 満たす
 受入基準: 2 満たす
-受入基準: 3 満たさない 判断=人間の判断待ち（狭いパスの反証 1。直さずに PR で渡す）
+受入基準: 3 満たす
 受入基準: 4 満たす
 受入基準: 5 満たす
 受入基準: 6 満たす
