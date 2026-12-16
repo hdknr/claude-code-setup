@@ -107,6 +107,8 @@ usage:
 | `cleanup` は `build/` の直下でも `formal-` で始まらない名前（`build/spec-review/`・`build/merged/`・`build/formal`）を消さない（#1981） | 判定役の報告のファイル・重ね合わせた全体などほかの道具の作業場所を消す |
 | `cleanup` の `--build` は根の `build/` が無ければ 0、パスも `--build` も無ければ 2（#1981） | 前の回が消したもので毎回止まる・何も渡さない呼び出しを「消した」と言う |
 | `cleanup --build` で根の `build/` の中を読めなくても、渡したパスは消して 1（#1981） | 掃けないことで、今まで消せていた `$TMPDIR` のモデルの場所まで残す |
+| `cleanup --build` で根の `build/` を辿れなければ、`formal-` で始まる子を `消せなかった:` で名指しして 1（#1981） | 種類を見られない子を落として「無かった」で 0 にする |
+| `build/formal-*` の追跡は大文字小文字を問わずに引く（#1981） | 大文字小文字の違う綴りで渡されたパスで、大文字小文字を区別しない FS の上の追跡された中身を消す |
 | `cleanup` は消し切れなかったパスを名指しして 1、無いパス（`lstat` が「無い」か「途中がディレクトリでない」と言うもの）だけを 0 に数え、在るのに辿れないパスは名指しして 1 | 消せなかったものを「消した」と言う・前の回が消したもので毎回止まる・辿れないディレクトリを「無かった」と言って残す |
 
 **守らないもの**:
@@ -139,6 +141,7 @@ import os
 import posixpath
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -711,6 +714,17 @@ def build_target(path: Path, build_real: Path | None) -> bool:
             and Path(os.path.realpath(path.parent)) == build_real)
 
 
+def sweepable(child: Path) -> bool:
+    """掃く候補か——名前が `formal-` で始まり、ディレクトリか symlink（種類を見られなければ候補にして、下の判定に名指しさせる）。"""
+    if not child.name.startswith(BUILD_PREFIX):
+        return False
+    try:
+        mode = os.lstat(child).st_mode
+    except OSError:  # 辿れない——「無かった」と言わない（#1981 の関門）
+        return True
+    return stat.S_ISDIR(mode) or stat.S_ISLNK(mode)
+
+
 def build_refusal(path: Path, root: str) -> str | None:
     """`build/formal-*` を消してはならない理由（消してよければ None。#1981）。"""
     if path.is_symlink():
@@ -719,7 +733,8 @@ def build_refusal(path: Path, root: str) -> str | None:
         return "ディレクトリでない"
     try:
         rel = os.path.relpath(os.path.realpath(path), os.path.realpath(root))
-        tracked = frozen.git(Path(root), "ls-files", "--", rel)
+        # 大文字小文字だけ違う綴りで渡されても、実物の追跡を見落とさない（#1981 の関門）
+        tracked = frozen.git(Path(root), "ls-files", "--", f":(icase){rel}")
     except frozen.Unjudged:
         return "git で追跡を確かめられない"
     if tracked.returncode != 0:
@@ -753,8 +768,7 @@ def cleanup(directories: list[str], repo: Path, sweep: bool = False) -> tuple[in
             lines.append(f"無かった: {build}/{BUILD_PREFIX}*")
         else:
             try:
-                found = sorted(str(child) for child in build.iterdir()
-                               if child.name.startswith(BUILD_PREFIX) and (child.is_dir() or child.is_symlink()))
+                found = sorted(str(child) for child in build.iterdir() if sweepable(child))
             except OSError as e:
                 # 掃けなくても、渡したパスは消す（#1981 の関門）
                 code = 1

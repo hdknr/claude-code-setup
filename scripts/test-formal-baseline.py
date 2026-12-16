@@ -20,7 +20,8 @@
    消さないパスが混ざってもほかは消す、消し切れない（書けない親）・在るのに辿れない（親が読めない）は名指しして 1、無いパス（途中が通常のファイルのパスを含む）は 0、パスを渡さなければ 2。**試料ごとに、走らせた後にどのパスが残ったかも突き合わせる**。
    **正本の根の `build/formal-*`（#1981）**: `--build` で掃いて・明示のパスで渡して消える（陽性対照）。`build/` のほかの名前・`build/formal`・ファイル・入れ子の `build/`・
    追跡されたファイルを含むもの・symlink・symlink の `build/`（明示のパスも）・git でない根は消さずに名指しして 1、`build/` が無ければ 0、サブディレクトリから呼んでも根の `build/` を掃く。
-   `build/` の中を読めなくても、渡した一時ディレクトリの下のパスは消して 1。
+   `build/` の中を読めなくても、渡した一時ディレクトリの下のパスは消して 1。`build/` を辿れなければ子を `消せなかった:` で名指しして 1（「無かった」と言わない）。
+   大文字小文字だけ違う綴りで渡された追跡されたディレクトリも消さない。
 6. **想定外の例外は 2 で、トレースバックの 1 にしない。`-OO`（docstring が無い）で引数なしに呼んでも 2**（#286 と同じ形）。
 7. **リポジトリの外で単体で動く**——プラグインの `scripts/` を一時ディレクトリに写し、`python3 -I` で走らせる（全部の試料がこの形で走る）。
 
@@ -350,6 +351,13 @@ CLEANUP_CASES: list[tuple[str, dict, int, tuple[str, ...]]] = [
     ("build を読めなくても渡したパスは消す", {"files": ["repo/build/formal-z/f", "tmp/formal-m/states/x.st"], "locked": "repo/build", "locked_mode": 0o000,
                                   "args": ["--build", "{K}/tmp/formal-m"], "watch": ["tmp/formal-m", "repo/build/formal-z"]}, 1,
      ("消せなかった: {K}/repo/build（中を読めない——PermissionError）", "消した: {K}/tmp/formal-m", "[在る] repo/build/formal-z")),
+    # 大文字小文字を区別しない FS（macOS）では formal-T は formal-t そのもの、区別する FS では別のディレクトリ——どちらでも追跡を見て断る
+    ("大文字違いの追跡されたもの", {"files": ["repo/build/formal-t/x", "repo/build/formal-T/y"], "tracked": ["build/formal-t/x"],
+                                "args": ["{K}/repo/build/formal-T"], "watch": ["repo/build/formal-t/x"]}, 1,
+     ("消さなかった: {K}/repo/build/formal-T（追跡されたファイルを含む）", "[在る] repo/build/formal-t/x")),
+    ("build を辿れない", {"files": ["repo/build/formal-c/f"], "locked": "repo/build", "locked_mode": 0o644, "args": ["--build"],
+                        "watch": ["repo/build/formal-c"]}, 1,
+     ("消せなかった: {K}/repo/build/formal-c（辿れない: ", "[在る] repo/build/formal-c")),
     ("git でない根", {"files": ["out/build/formal-q/f"], "cwd": "out", "args": ["--build"], "watch": ["out/build/formal-q"]}, 1,
      ("消さなかった: {K}/out/build/formal-q（git で追跡を確かめられない）", "[在る] out/build/formal-q")),
 ]
@@ -477,8 +485,9 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("ファイルの下のパスを辿れないにする", "    except (FileNotFoundError, NotADirectoryError):\n        return True", "    except FileNotFoundError:\n        return True", "ファイルの下のパス"),
     # build/formal-*（#1981）
     ("build を掃かない", "    if sweep:\n", "    if False:\n", "build を掃く"),
-    ("掃くとき名前を問わない", "if child.name.startswith(BUILD_PREFIX) and (child.is_dir() or child.is_symlink())",
-     "if (child.is_dir() or child.is_symlink())", "build を掃く"),
+    ("掃くとき名前を問わない", "    if not child.name.startswith(BUILD_PREFIX):\n        return False\n", "", "build を掃く"),
+    ("辿れない子を候補にしない", "    except OSError:  # 辿れない", "    except OSError:\n        return False  # 辿れない", "build を辿れない"),
+    ("追跡を綴りのまま引く", '"ls-files", "--", f":(icase){rel}")', '"ls-files", "--", rel)', "大文字違いの追跡されたもの"),
     ("build の明示のパスを受けない", "            if build_target(path, build_real):\n", "            if False:\n", "build の明示のパス"),
     ("明示のパスの名前を問わない", "    return (build_real is not None and path.name.startswith(BUILD_PREFIX)\n",
      "    return (build_real is not None\n", "build のほかの名前を明示"),

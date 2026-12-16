@@ -149,9 +149,9 @@ tools: Read, Grep, Glob, Bash
 
 ## モデルの置き場所
 
-**モデルは、正本の外に対象ごとに 1 つのディレクトリを作って書き、そこで走らせる**
+**モデルは、対象ごとに 1 つのディレクトリを作って書き、そこで走らせる**
 
-- 作り方は `mktemp -d "${TMPDIR:-/tmp}/formal-<対象>-XXXXXX"`。テンプレートを省かない（素の `mktemp -d` は片付けが消さない）。
+- 既定は正本の外で、`mktemp -d "${TMPDIR:-/tmp}/formal-<対象>-XXXXXX"`。テンプレートを省かない（素の `mktemp -d` は片付けが消さない）。
 - 書けないときだけ、正本の根で `mkdir -p build` の後に `mktemp -d "$PWD/build/formal-<対象>-XXXXXX"`。ほかに作らない。
 - `mktemp -d` が出したパスを、後のコマンドにもそのまま書く（使い回さない）。
 
