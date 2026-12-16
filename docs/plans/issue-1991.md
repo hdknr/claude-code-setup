@@ -82,7 +82,7 @@ Issue の「直す方向の案（決めていない）」の D3 は、2 つの�
 - 周の在り処: ブランチ `issue/1991-provisional-unaffecting-followups`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1991`・
   起点 `a0d9337e`・base `a0d9337e53d531f1fc2c1ca089f0cfe004bfb2c7`（`origin/main`。`prepare-worktree.sh` の出力）。
 - 割り目（手順 4）: 割らない（cruise の周）。
-- 関門: 1 パス目を起こした（終点 `67447e21`）——Verifier の報告 `/private/tmp/claude-503/s/036555170790/scratchpad/gate-1991-verifier-1-20261216T025327Z.md`・`/code-review` の報告 `/private/tmp/claude-503/s/036555170790/scratchpad/gate-1991-code-review-1-20261216T025327Z.md`。
+- 関門: 1 パス目（終点 `67447e21`）・2 パス目（終点 `3d69bd28`）・狭いパス（`3d69bd28`..`027dc83a`）まで通した。1 パス目の報告——Verifier の報告 `/private/tmp/claude-503/s/036555170790/scratchpad/gate-1991-verifier-1-20261216T025327Z.md`・`/code-review` の報告 `/private/tmp/claude-503/s/036555170790/scratchpad/gate-1991-code-review-1-20261216T025327Z.md`。
 - 1 パス目の結果: Verifier（sonnet）反証 0 件（受入基準 1〜5 一致、4 は実走で確認。6 の `check-all.py` は頼んでいない）・`/code-review`（high）指摘 6 件（推奨 2・軽微 4）。
 - 反証と差し戻し（1 パス目の採否の表）:
 
@@ -96,10 +96,35 @@ Issue の「直す方向の案（決めていない）」の D3 は、2 つの�
 | R6 | /code-review 1 | 試料作りの素の `assert` | 退ける | 同じファイルのほかの試料作りと同じ既存の形で、この周で入った不整合ではない |
 
 - 効いた行: R-02（R1〜R4。/code-review 1 パス目）
+- 2 パス目の起点: `3d69bd28`（2 パス目の指摘対応を始める直前）。結果: Verifier（sonnet）反証 0 件（報告 `/private/tmp/claude-503/s/036555170790/scratchpad/gate-1991-verifier-2-20261216T050731Z.md`）・`/code-review`（自分で同じ観点。Skill は背景に回った）指摘 2 件（軽微 2。報告 `/private/tmp/claude-503/s/036555170790/scratchpad/gate-1991-code-review-2-20261216T050731Z.md`）。
+- 2 パス目の採否の表:
+
+| # | 出所 | 指摘 | 採否 | 理由・直し |
+| --- | --- | --- | --- | --- |
+| S1 | /code-review 2 | `rebuild-scope.py` の定数のコメントが「どの本文にも現れない」のまま（R1 の直しの取り残し） | 採る | 「挙げた版で作った本文には現れない」にそろえる |
+| S2 | /code-review 2 | 前の版の本文が入力から漏れていると、案内の前半が「挙げていたから作り直しは無い」と読ませる——取り方の確認が「挙げていなければ」の側にしか無い | 採る | 取り方の確認を「挙げていたかに依らず、入力の取り方（`--limit`・`--state all`。前の版で作った本文も入るか）と No の打ち間違いを確かめる」にする。docstring・試料の期待も |
+| S3 | Verifier 2（観察） | 「作った時点の正本のコミット」は、commit していない中間表現で作った回にはその内容を持たない | 記録だけ | scaffold が既知の限界として持つ形（基準コミットは生成時点の HEAD）で、この周の範囲の外 |
+
+- 効いた行: R-02（S1・S2。/code-review 2 パス目）
+- 狭いパス: 起点 `3d69bd28`・終点 `027dc83a`。Verifier（sonnet）反証 0 件・観察 1 件（報告 `/private/tmp/claude-503/s/036555170790/scratchpad/gate-1991-narrow-1-20261216T054808Z.md`）——
+  案内の末尾「No の打ち間違いを確かめる」を消す変異が試料を素通りする（試料の期待の部分文字列が前半で終わる）。**直さずに PR コメントで人間に渡す**（狭いパスの指摘は直さない）。回帰ではない（この周で足した試料の見る範囲の狭さ）。
+- 歯止め: `check-all.py` を順番待ち越しに 3 回（`67447e21` の前・`3d69bd28` の前・`027dc83a` の前）。1 回目は計画の件数の行が無く `check-plan-counts.py` だけ落ち、足して単独で緑。2・3 回目は 0。
 - 交絡を潰した手順: まだ。
 
 ```dev-loop-gates
 周の base: a0d9337e53d531f1fc2c1ca089f0cfe004bfb2c7
+関門: Verifier 1 67447e21 反証=0
+関門: /code-review 1 67447e21 指摘=6
+関門: Verifier 2 3d69bd28 反証=0
+関門: /code-review 2 3d69bd28 指摘=2
+関門: 狭いパス 3d69bd28 027dc83a 反証=0
+受入基準: 1 満たす
+受入基準: 2 満たす
+受入基準: 3 満たす
+受入基準: 4 満たす
+受入基準: 5 満たす
+受入基準: 6 満たす
+マージの反映: ドキュメントとプラグインの配布
 ```
 
 ## 既知の限界・決着済みの論点
