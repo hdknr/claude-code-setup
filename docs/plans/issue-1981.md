@@ -93,6 +93,9 @@ Issue は「正本の外に置く」か「正本の中に置くなら片付け�
 - 1 パス目: Verifier（`dev-loop:dev-loop-verifier`・sonnet。報告 `/private/tmp/claude-503/s/036555170790/scratchpad/gate-1981-verifier-1-20261216T023735Z.md`。指示文 260 行を読んだ）は反証 0（軽微 2）・終点 `e390aeed`。
   `/code-review`（high。報告 `/private/tmp/claude-503/s/036555170790/scratchpad/gate-1981-code-review-1-20261216T024120Z.md`）は指摘 7・終点 `e390aeed`。直したのは下の表の「直す」の 2 行（`03747ec6`）
 - 割り目（2 パス目の前）: 割らない（cruise の周）——このまま続ける
+- 2 パス目: Verifier（報告 `/private/tmp/claude-503/s/036555170790/scratchpad/gate-1981-verifier-2-20261216T024858Z.md`。260 行を読んだ）は反証 0・終点 `23f7e896`。
+  `/code-review`（high。報告 `/private/tmp/claude-503/s/036555170790/scratchpad/gate-1981-code-review-2-20261216T024858Z.md`）は指摘 6・終点 `23f7e896`
+- 狭いパスの起点（2 パス目の指摘対応を始める直前の HEAD）: `23f7e896f83772b6a1576f98d11e83c0b6be78a5`
 
 ### 1 パス目の採否
 
@@ -117,6 +120,8 @@ Issue は「正本の外に置く」か「正本の中に置くなら片付け�
 周の base: a0d9337e53d531f1fc2c1ca089f0cfe004bfb2c7
 関門: Verifier 1 e390aeed 反証=0
 関門: /code-review 1 e390aeed 指摘=7
+関門: Verifier 2 23f7e896 反証=0
+関門: /code-review 2 23f7e896 指摘=6
 ```
 
 ## 起票
