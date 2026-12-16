@@ -17,12 +17,12 @@ tools: Read, Grep, Glob, Bash
 
 | 場面 | 読むもの |
 | --- | --- |
+| 常に | `references/spec-exit.md` の「判定役が読む決まり」（`読んだ範囲:` を報告） |
 | TLC で検査する対象がある | `references/formal-tlc.md` の全部 |
 | 保存したモデルを渡された | `references/formal-calls.md` の「保存したモデルを渡されたら」 |
 | コードから始めた対象を渡された | `references/formal-calls.md` の「コードから始めた対象を渡されたら」 |
-| 狭いパスで呼ばれた | `references/formal-calls.md` の「狭いパスで呼ばれたら」 |
+| 狭いパスか穴のパス | `references/formal-calls.md` の「狭いパスで呼ばれたら」 |
 | 長く走る検査を待つ | `references/formal-tlc.md` の「長く走る検査を待つ」 |
-| 渡された対象の選び方を確かめる | `references/spec-exit.md` の「改修の性質で選ぶ」 |
 
 - パスは spec-loop の根（呼び出し元が渡す絶対パス）から。当たらない場面の参照は読まない。
 

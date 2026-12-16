@@ -3764,7 +3764,7 @@ def proposals(changes: list[Change], loaded: Loaded, contract: dict[str, str]) -
         "",
         "scaffold が Issue にする機能（Red テストつき）の、**Red テストの外に残る呼ぶ側の結線**の課題の案。"
         f"v{loaded.number} で追加・変更した入口の機能（`{CALLED_BY}` を持たない機能。`impl_module` を変えただけで変更になった機能を除く）ごとに 1 案を置き、"
-        "呼ぶ側の分岐（spec-loop の `references/spec-exit.md` の仕様チェックリストの行）を中間表現の"
+        "呼ぶ側の分岐（spec-loop の `references/spec-checklist.md` の仕様チェックリストの行）を中間表現の"
         f" `{BRANCHES_KEY}` から写す。",
         "",
         "**scaffold はこの案を登録しない**——登録するかは利用者が決める。"

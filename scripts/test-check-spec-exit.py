@@ -31,7 +31,7 @@
    まとめて書く書き方・行ごと該当なしは通し、組の名前だけ（`量: …`）・組に無い述語・別の節を指す書き方（「…と同じ」）・空の文は触れないと読む。
    **表の行のうちほかの行を指す案内は、1 つのセルの中で鉤括弧の名指しだけ・リンク・案内の言い回し（熟語の一部は除く）で `呼ぶ側の分岐` を名指すものだけで、`呼ぶ側の分岐` の語を含む書きかけの行（鉤括弧の後ろに文・言い回しでない `下`・`次の`・語と言い回しが別のセル）はほかに行があっても名指す**（#1389）。
    **一覧に無い言い回し（語の前の `→`、語（鉤括弧の閉じ・強調・等幅を含む）の直後で部分が終わる `を見る`・`に記載`。前後の端に括弧を許さない）は、部分がその形だけで、行のほかの空でない部分も案内のときに限り案内で、後ろに文が続く・語の後ろに別の語や句読点・括弧が挟まる・別の部分に書きかけがある行は名指す**（#1415）。
-   **組と分岐の表が `references/spec-exit.md` の「呼ぶ側の分岐の行の形」と、分岐の名前が `references/spec-ir.md` の分岐の名前の表と一致する**（写しのずれ）。
+   **組と分岐の表が `references/spec-checklist.md` の「呼ぶ側の分岐の行の形」と、分岐の名前が `references/spec-ir.md` の分岐の名前の表と一致する**（写しのずれ）。
 6. **リポジトリの外で単体で動く**——プラグインの `scripts/` を一時ディレクトリに写し、`python3 -I` で走らせる。
 
 **このテストは実環境を触らない。** 試料はすべて一時ディレクトリに書く。
@@ -57,6 +57,7 @@ PLUGIN = REAL_REPO / "plugins" / "spec-loop"
 SCRIPTS = PLUGIN / "scripts"
 TARGET = "check-spec-exit.py"
 REFERENCE = PLUGIN / "references" / "spec-exit.md"
+CHECKLIST = PLUGIN / "references" / "spec-checklist.md"  # 仕様チェックリスト（#1983 で spec-exit.md から分けた）
 
 HEADER = "No,起票元,質問,選択肢,推奨,推奨の理由,回答,反映先,状態,費用への影響\n"
 DONE_ROW = "Q-001,仕様レビュー（Red Team）,通信が切れたら？,A: 取り消す / B: 残す,A,理由,A（業務部が回答）,spec/order.md,反映済み,\n"
@@ -1271,7 +1272,7 @@ def reference_ref_roots(markdown: str) -> list[str]:
     return re.findall(r"`([a-z]+)`", found.group(1)) if found else []
 
 
-# 「文書どうしの定義」を広げた対象（#1794）。spec-exit.md の仕様チェックリストの行と節の両方に書いてあること
+# 「文書どうしの定義」を広げた対象（#1794）。spec-checklist.md の仕様チェックリストの行と節の両方に書いてあること
 DEFINITION_SCOPE = ("`requirements/screens/`", "システム設計書の成果物", "`shared/infra.drawio`", "#1794")
 
 
@@ -1312,6 +1313,7 @@ def main() -> int:
         # references との突き合わせ
         source = (SCRIPTS / TARGET).read_text(encoding="utf-8")
         reference = REFERENCE.read_text(encoding="utf-8")
+        checklist = CHECKLIST.read_text(encoding="utf-8")
         markers, not_markers = reference_markers(reference)
         code_markers = re.search(r"^MARKERS = (\(.*\))$", source, flags=re.MULTILINE)
         code_not = re.search(r"^NOT_MARKERS = (\(.*\))$", source, flags=re.MULTILINE)
@@ -1347,19 +1349,19 @@ def main() -> int:
         broken_number = reference.replace("`[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)+`", "`[A-Z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)+`")
         check("番号の形の写しを崩しても不一致にならない", reference_case_number(broken_number) != ref_number)
 
-        # 呼ぶ側の分岐の行の形（#1340）——組と分岐の表は spec-exit.md、分岐の名前の表は spec-ir.md が原本
+        # 呼ぶ側の分岐の行の形（#1340）——組と分岐の表は spec-checklist.md、分岐の名前の表は spec-ir.md が原本
         spec_ir = (PLUGIN / "references" / "spec-ir.md").read_text(encoding="utf-8")
         module = load_module(SCRIPTS / TARGET)
-        groups = reference_caller_groups(reference)
+        groups = reference_caller_groups(checklist)
         code_groups = [(group, "・".join(f"{particle}{predicate}" for particle, predicate in preds)) for group, preds in module.CALLER_GROUPS]
-        check("CALLER_GROUPS が references/spec-exit.md の「呼ぶ側の分岐の行の形」の組と分岐の表と違う", code_groups == groups, f"{code_groups} vs {groups}")
+        check("CALLER_GROUPS が references/spec-checklist.md の「呼ぶ側の分岐の行の形」の組と分岐の表と違う", code_groups == groups, f"{code_groups} vs {groups}")
         check("references から組と分岐を読めない（読み方が壊れている）", len(groups) == 3, str(groups))
         ir_names = reference_branch_names(spec_ir)
         check("CALLER_BRANCHES が references/spec-ir.md の分岐の名前の表と違う", list(module.CALLER_BRANCHES) == ir_names and len(ir_names) == 8,
               f"{module.CALLER_BRANCHES} vs {ir_names}")
         check("組と分岐の写しを崩しても不一致にならない",
-              reference_caller_groups(reference.replace("| 量 | が上限を超える・が重なる |", "| 量 | が上限を超える |")) != groups)
-        check("CALLER_LABEL が references/spec-exit.md の行の形の見出しと違う", f"`### {module.CALLER_LABEL}`" in reference, module.CALLER_LABEL)
+              reference_caller_groups(checklist.replace("| 量 | が上限を超える・が重なる |", "| 量 | が上限を超える |")) != groups)
+        check("CALLER_LABEL が references/spec-checklist.md の行の形の見出しと違う", f"`### {module.CALLER_LABEL}`" in checklist, module.CALLER_LABEL)
 
         # check(callers=False) は揃いを見ない（scaffold.py の前の版の時点の --upto。#1340 の 1 パス目の指摘）
         gap_dir = tmp_path / "callers-off"
@@ -1419,10 +1421,10 @@ def main() -> int:
         check("spec-exit.md の「図の書き出しの鮮度」が render-diagrams.py --check を名指していない",
               "### 図の書き出しの鮮度" in reference and "`render-diagrams.py --check` と同じ" in reference.split("### 図の書き出しの鮮度", 1)[-1])
         # 「文書どうしの定義」を広げた対象（#1794）
-        gaps = definition_scope_gaps(reference)
-        check("spec-exit.md の「文書どうしの定義」に広げた対象が無い", not gaps, "; ".join(gaps))
+        gaps = definition_scope_gaps(checklist)
+        check("spec-checklist.md の「文書どうしの定義」に広げた対象が無い", not gaps, "; ".join(gaps))
         check("広げた対象を消しても不一致にならない（陽性対照）",
-              definition_scope_gaps(reference.replace("`shared/infra.drawio`", "`shared/x.drawio`")) != [])
+              definition_scope_gaps(checklist.replace("`shared/infra.drawio`", "`shared/x.drawio`")) != [])
 
         # 図の書き出しの鮮度（#1794）
         for name, result in diagram_cases(scripts, tmp_path / "diagramwork").items():
