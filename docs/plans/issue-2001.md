@@ -70,7 +70,7 @@
 
 ## 横に洗った（同じ配置の実験）
 
-`( … ) &` の形で回した 2 回の `check-all.py` で、信号を送るテストのうち CACHED で走っていなかったもの（`test-run-serial.py`・`test-outer-loop.py`・`test-render-diagrams.py`、片方で CACHED の `test-autopilot-loop.py`・`test-check-all.py`）を、SIGINT を無視にした下で走らせる。結果は下に書く。
+`( … ) &` の形で回した 2 回の `check-all.py` で、信号を送るテストのうち CACHED で走っていなかったもの（`test-run-serial.py`・`test-outer-loop.py`・`test-render-diagrams.py`、片方で CACHED の `test-autopilot-loop.py`・`test-check-all.py`）を、SIGINT を無視にした下で走らせる。**結果: この周では洗っていない**（変えるのは当該テストだけ。ほかのテストの SIGINT 無視の下での振る舞いは未測定で、残課題として PR に書く。check-all が `( … ) &` 越しで再び落ちたら当たる）。
 
 ## 未解決の判断・確認待ち
 
