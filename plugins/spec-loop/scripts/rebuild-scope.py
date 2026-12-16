@@ -47,7 +47,7 @@ gh issue list --repo <開発のリポジトリ> --state all --limit 1000 --json 
 
 - 0: 引けた（引数なしなら一覧を出した）
 - 1: 引けない番号がある——その No を根拠にした spec-loop の Issue が無い（中間表現の `provisional_unaffecting` に挙げた行もここに入る——
-  挙げた版で作った本文には現れないので。出力は、挙げた行なら作り直す Issue は無い・挙げていなければ入力の取り方か打ち間違いを確かめる、と添える。#1991）・その番号の Issue が入力に無い・確認の Issue でない・
+  挙げた版で作った本文には現れないので。出力は、挙げた行なら作り直す Issue は無い・挙げていたかに依らず入力の取り方（前の版の本文も入るか）と打ち間違いを確かめる、と添える。#1991）・その番号の Issue が入力に無い・確認の Issue でない・
   確認の Issue に台帳の 2 行が無い（この決まりより前の書き方。`## 出所` を人が読む）・`影響する Issue: ` の行が決まりの形でない・
   影響する Issue が入力に無い（範囲を引ききれていない）・確認の結果の行が決まりの形でない。`--changed` では、入力に `comments` の鍵が無い
   確認の Issue（結果を読んでいない）・結果の行が決まりの形でない確認の Issue・閉じたのに結果の行が無い確認の Issue・変えた確認の Issue のうち
@@ -111,11 +111,12 @@ KEPT = "推奨のまま"
 CHANGED = "変えた: "
 # 作り直しの元の印の頭（`references/handoff-issue.md` の「作り直しの元の印」の写し。dev-loop の `spec-gap.md` の「作り直しの周」も写しを持つ。#885）
 ORIGIN = "作り直しの元: "
-# 本文に無い No に添える案内（#1991）——中間表現の `provisional_unaffecting` に挙げた行は、どの本文にも現れない（キーの名前は `scaffold.py` のものを読む——写さない）
+# 本文に無い No に添える案内（#1991）——中間表現の `provisional_unaffecting` に挙げた行は、挙げた版で作った本文には現れない（キーの名前は `scaffold.py` のものを読む——写さない）
 # 確かめた後の中間表現からは挙げた行が消える（同じ節）ので、確かめる先は挙げていた時点のもの（scaffold の報告・作った時点の正本のコミット）にする
 UNAFFECTING_HINT = (f"中間表現の {scaffold.UNAFFECTING} に挙げた行なら、どの機能の振る舞いにも効かないと決めた行で、"
                     "作り直す Issue は無い——挙げていた時点の中間表現（scaffold の報告・作った時点の正本のコミット）で確かめる"
-                    "（references/spec-ir.md の「Issue に効かない暫定の行」）。挙げていなければ、入力の取り方（--limit・--state all）か No の打ち間違いを確かめる")
+                    "（references/spec-ir.md の「Issue に効かない暫定の行」）。挙げていたかに依らず、入力の取り方（--limit・--state all。前の版で作った本文も入るか）と"
+                    "No の打ち間違いを確かめる")
 
 HANDOFF_PREFIX = scaffold.HANDOFF_MARKER.split(": v", 1)[0] + ": v"  # 前の形（v2・v1）も読む
 FEATURE = re.compile(re.escape(scaffold.FEATURE_MARKER).replace(r"\{\}", r"(F-[0-9]+)"))
