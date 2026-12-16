@@ -4,7 +4,7 @@
 usage:
     python3 formal-baseline.py target [--repo <正本リポジトリ>]
     python3 formal-baseline.py check <docs/v<n>/spec/formal/<対象>>
-    python3 formal-baseline.py cleanup [--repo <正本リポジトリ>] <ディレクトリの絶対パス> [<ディレクトリの絶対パス> …]
+    python3 formal-baseline.py cleanup [--repo <正本リポジトリ>] [--build] [<ディレクトリの絶対パス> …]
 
 **決まりの正は `references/tree.md` の「形式検査のモデル」である**（このプラグインの中にある）。
 下の定数（記録の項目・結果と前回のモデルの値）はその写しで、
@@ -60,12 +60,17 @@ usage:
   （`TMPDIR` が `HOME` かその祖先を指す環境でも、家の中は消さない）。
 - 当たらないパスは**消さずに名指しする**（`消さなかった: <パス>（理由）`）。消し始めて消し切れなかったものも名指しする（`消せなかった: `）。ほかの渡したパスは消す。
 - **無いパスは `無かった: ` と言って 0 に数える**——消すものが無い（前の回が消した・判定役が作らなかった）。途中が通常のファイルのパスも実在しえないので無いに数える。**在るのに辿れない（親が読めない）パスは無いと言わず、`消せなかった: ` で名指しする。**
+- **正本の根の `build/` の直下の `formal-` で始まるディレクトリは、リポジトリの中でも消してよい**（#1981）——判定役が `$TMPDIR` に書けないときの置き場所（`agents/formal-checker.md` の「モデルの置き場所」）で、
+  #1980 では手で作った `build/formal-c<周>r<回>/` が残って 1 回分で 5.4 GB になった。親（`build/`）は根の実体の直下で symlink でないこと、それ自体が symlink でないディレクトリであること、
+  **`git ls-files` が中に追跡されたファイルを 1 つも出さないこと**（git で確かめられなければ消さない）を確かめる。報告のパスとして渡されても同じ確かめで消す。
+- **`--build` を付けると、渡したパスに加えて、根の `build/` の直下の `formal-` で始まる全部（ディレクトリと symlink）を同じ確かめで消す**——報告に載らない場所（judge の段で手で作った場所）を残さない。
+  `build/` が無ければ `無かった: ` で 0、`build/` が symlink なら辿らずに `消さなかった: ` で 1。**パスも `--build` も無ければ 2。**
 
 終了コード:
 
 - 0: `target` は書く場所を決めた／`check` は形どおり／`cleanup` は渡したパスを全部消した（無かったものを含む）
 - 1: `check` の違反（違反を全部出す）／`cleanup` で消さなかった・消せなかったパスがある（全部名指しする）
-- 2: 判定していない——git でない・浅い clone・リモートのタグを訊けない・版が無い・版の決まりに反する・ディレクトリが無い・`README.md` が読めない・`cleanup` にパスを渡していない・想定外の例外
+- 2: 判定していない——git でない・浅い clone・リモートのタグを訊けない・版が無い・版の決まりに反する・ディレクトリが無い・`README.md` が読めない・`cleanup` にパスも `--build` も渡していない・想定外の例外
 - 3: `target` で、作業中の版がリリース済み（書かない）
 
 **守ること**:
@@ -97,6 +102,10 @@ usage:
 | `cleanup` は一時ディレクトリの実体の下のディレクトリだけを消し、一時ディレクトリそのもの・外（途中の symlink で外を指す先を含む）は消さずに 1（#1601） | 報告のパスの誤りで、一時ディレクトリごと・正本や家のディレクトリを消す |
 | `cleanup` は相対パス・symlink・ディレクトリでないものを消さずに 1 | cwd の取り違えでリポジトリの中を消す・リンクの先を消す |
 | `cleanup` はリポジトリと `HOME` について、含むもの・その中のものを消さずに 1 | 一時ディレクトリの下に置いた正本（試料・clone）や家・家の中を消す（`TMPDIR` が家かその祖先を指す環境） |
+| `cleanup` は根の `build/` の直下の `formal-` で始まるディレクトリを、リポジトリの中でも消す——明示のパスでも `--build` の掃きでも（#1981） | 判定役が `$TMPDIR` に書けずに正本に作った TLC の作業ディレクトリ（GB 単位）が消せずに残る |
+| `cleanup` は `build/formal-*` でも、追跡されたファイルを含むもの（git で確かめられないものも）・symlink・ディレクトリでないもの・親が根の `build/` の実体でないものは消さずに 1。`build/` が symlink なら掃かずに 1（#1981） | commit した中身・リンクの先・`build/` を経た外を消す |
+| `cleanup` は `build/` の直下でも `formal-` で始まらない名前（`build/spec-review/`・`build/merged/`・`build/formal`）を消さない（#1981） | 判定役の報告のファイル・重ね合わせた全体などほかの道具の作業場所を消す |
+| `cleanup` の `--build` は根の `build/` が無ければ 0、パスも `--build` も無ければ 2（#1981） | 前の回が消したもので毎回止まる・何も渡さない呼び出しを「消した」と言う |
 | `cleanup` は消し切れなかったパスを名指しして 1、無いパス（`lstat` が「無い」か「途中がディレクトリでない」と言うもの）だけを 0 に数え、在るのに辿れないパスは名指しして 1 | 消せなかったものを「消した」と言う・前の回が消したもので毎回止まる・辿れないディレクトリを「無かった」と言って残す |
 
 **守らないもの**:
@@ -114,6 +123,7 @@ usage:
 | **既定でない `--timeout` で走らせ直す運用**（#1903） | 比べるのは既定の上限だけ。上限を変える運用は呼ぶ側が決める |
 | **`残した回` が記録の表の行を指しているか** | 記録の表は版ごとに `docs/` の外にあり、このディレクトリからは決まらない |
 | **`cleanup` が、判定役の作った場所のうち `TMPDIR` の外のものを消すこと**（`TMPDIR` の違う環境で走った判定役・macOS の素の `mktemp -d`——`TMPDIR` を読まずに利用者の一時ディレクトリに作る） | 消し過ぎより残すほうに倒し、名指しする。判定役には `$TMPDIR` を含むテンプレートで作らせる（`agents/formal-checker.md`） |
+| **`cleanup --build` が、`build/formal-*` が判定役の作ったものか**（#1981） | 名前で決める。正本の `build/` に `formal-` で始まる自前の作業場所を置く運用は消える——`build/` は commit しない生成物の置き場所で、同梱のスクリプトはその名前を使わない |
 | **`cleanup` が、渡したディレクトリが判定役の作ったものか** | 一時ディレクトリの下の、ほかの道具の作業中のディレクトリを渡されたら消す。渡すのは報告の `モデルの場所` だけ（spec-review の「モデルを残す」） |
 | **前の版のモデルが重ね合わせた全体に残ること** | 決まりのとおり（前の版のファイルは直さない）。次の回は `モデルのファイル` の一覧だけを使う |
 
@@ -690,8 +700,37 @@ def refusal(path: Path, temp: Path, repo_real: Path, home_real: Path) -> str | N
     return None
 
 
-def cleanup(directories: list[str], repo: Path) -> tuple[int, list[str]]:
-    """Formal Checker が報告したモデルのディレクトリを、消してよい形のものだけ消す（#1601）。"""
+BUILD_DIR = "build"
+BUILD_PREFIX = "formal-"
+
+
+def build_target(path: Path, build_real: Path | None) -> bool:
+    """パスが正本の根の `build/` の直下の `formal-` で始まる名前か（親は実体で比べる。#1981）。"""
+    return (build_real is not None and path.name.startswith(BUILD_PREFIX)
+            and Path(os.path.realpath(path.parent)) == build_real)
+
+
+def build_refusal(path: Path, root: str) -> str | None:
+    """`build/formal-*` を消してはならない理由（消してよければ None。#1981）。"""
+    if path.is_symlink():
+        return "symlink である"
+    if not path.is_dir():
+        return "ディレクトリでない"
+    try:
+        rel = os.path.relpath(os.path.realpath(path), os.path.realpath(root))
+        tracked = frozen.git(Path(root), "ls-files", "--", rel)
+    except frozen.Unjudged:
+        return "git で追跡を確かめられない"
+    if tracked.returncode != 0:
+        return "git で追跡を確かめられない"
+    if tracked.stdout.strip():
+        return "追跡されたファイルを含む"
+    return None
+
+
+def cleanup(directories: list[str], repo: Path, sweep: bool = False) -> tuple[int, list[str]]:
+    """Formal Checker が報告したモデルのディレクトリを、消してよい形のものだけ消す（#1601）。
+    `sweep` なら根の `build/` の直下の `formal-` で始まるものも消す（#1981）。"""
     temp = Path(os.path.realpath(tempfile.gettempdir()))
     try:
         top = frozen.git(repo, "rev-parse", "--show-toplevel")
@@ -700,7 +739,23 @@ def cleanup(directories: list[str], repo: Path) -> tuple[int, list[str]]:
         root = str(repo)
     repo_real = Path(os.path.realpath(root))
     home_real = Path(os.path.realpath(Path.home()))
+    build = Path(os.path.abspath(root)) / BUILD_DIR
+    build_real = None
+    if not build.is_symlink() and build.is_dir():
+        build_real = Path(os.path.realpath(build))
     code, lines = 0, []
+    if sweep:
+        if build.is_symlink():
+            code = 1
+            lines.append(f"消さなかった: {build}（symlink である——掃かない）")
+        elif build_real is None:
+            lines.append(f"無かった: {build}/{BUILD_PREFIX}*")
+        else:
+            found = sorted(str(child) for child in build.iterdir()
+                           if child.name.startswith(BUILD_PREFIX) and (child.is_dir() or child.is_symlink()))
+            if not found:
+                lines.append(f"無かった: {build}/{BUILD_PREFIX}*")
+            directories = [*directories, *(f for f in found if f not in directories)]
     for raw in directories:
         path = Path(raw)
         reason = None
@@ -716,7 +771,10 @@ def cleanup(directories: list[str], repo: Path) -> tuple[int, list[str]]:
             if absent:
                 lines.append(f"無かった: {raw}")
                 continue
-            reason = refusal(path, temp, repo_real, home_real)
+            if build_target(path, build_real):
+                reason = build_refusal(path, root)
+            else:
+                reason = refusal(path, temp, repo_real, home_real)
         if reason:
             code = 1
             lines.append(f"消さなかった: {raw}（{reason}）")
@@ -748,14 +806,17 @@ def main(argv: list[str]) -> int:
     c.add_argument("directory", type=Path)
     d = sub.add_parser("cleanup")
     d.add_argument("--repo", default=".", type=Path)
-    d.add_argument("paths", nargs="+")
+    d.add_argument("--build", action="store_true")
+    d.add_argument("paths", nargs="*")
     args = parser.parse_args(argv)
     if args.command == "target":
         code, lines = target(args.repo)
     elif args.command == "check":
         code, lines = check(args.directory)
     elif args.command == "cleanup":
-        code, lines = cleanup(args.paths, args.repo)
+        if not args.paths and not args.build:
+            d.error("the following arguments are required: paths（か --build）")
+        code, lines = cleanup(args.paths, args.repo, args.build)
     else:
         parser.print_usage(sys.stderr)
         return 2
