@@ -31,9 +31,10 @@ dev-loop は「1 Issue = 1 周」のスキルなので、オートクルーズ�
 | 環境点検 | `scripts/check-unattended-env.py` | 起動時に、周で使う操作の許可・止まりうる操作・親の起動場所を読むだけで点検する。席を外すなら自動継続・通知なども（席を外したあとの再開の `--since-last` だけは、前回の結果を台帳の隣に残す） |
 | 直す線 | `references/fix-line.md` | 関門の指摘をどこまで周の中で直すか |
 | まとめの周 | `../cruise/references/grouping.md`・`scripts/ledger.py`（`group`） | 周の途中で足した、同じファイルを触る行を 1 周・1 PR にまとめる（[#641](https://github.com/hdknr/claude-code-setup/issues/641)） |
-| 長期トークンの起動口 | `scripts/launch-with-long-token.sh` | 対話ログインの 8 時間の期限で止めないよう、キーチェーンの長期トークンで `claude` を起動する（未登録なら、対話の端末ではその場で登録してから起動する。版を含まない短い起動口 `dev-loop-cruise` は、プラグインを入れた後の最初のセッションで SessionStart のフックが置く（`--install-launcher` でも置ける。止めるなら `DEV_LOOP_LAUNCHER_HOOK=off`）。`--check` で起動の前に止まる理由（先に使われる認証など）を見る。手順はインストール → `claude setup-token` → `dev-loop-cruise --store-token` → `dev-loop-cruise <親 Issue> --absent`。[cruise を長期トークンで起動する](../usage/cruise-long-lived-token.md)） |
+| 長期トークンの起動口 | `scripts/launch-with-long-token.sh` | 対話ログインの 8 時間の期限で止めないよう、キーチェーンの長期トークンで `claude` を起動する（未登録なら、対話の端末ではその場で登録してから起動する。版を含まない短い起動口 `dev-loop-cruise` は、プラグインを入れた後の最初のセッションで SessionStart のフックが置く（`--install-launcher` でも置ける。止めるなら `DEV_LOOP_LAUNCHER_HOOK=off`）。`--check` で起動の前に止まる理由（先に使われる認証など）を見る。手順はインストール → `claude setup-token` → `dev-loop-cruise --store-token` → `dev-loop-cruise <親 Issue>`。[cruise を長期トークンで起動する](../usage/cruise-long-lived-token.md)） |
 | 子プロセスの周（任意） | `../cruise/scripts/child-cycle.py`・`../cruise/references/child-process.md` | 周を `claude -p` の子プロセスで回す起動口と要約。親の `/clear` の道連れにならない。**既定はサブエージェントのまま**（[#491](https://github.com/hdknr/claude-code-setup/issues/491)） |
-| 外側のループ（任意） | `../cruise/scripts/outer-loop.py`・`scripts/ledger.py`（`status`・`progress`） | cruise を `claude -p` で起動し直して回すループ。進められる周があり、起動のたびに周が進んでいるあいだだけ起こし直す（[#791](https://github.com/hdknr/claude-code-setup/issues/791)） |
+| 外側のループ | `../cruise/scripts/outer-loop.py`・`scripts/ledger.py`（`status`・`progress`） | cruise を `claude -p` で起動し直して回すループ。進められる周があり、起動のたびに周が進んでいるあいだだけ起こし直す（[#791](https://github.com/hdknr/claude-code-setup/issues/791)） |
+| 離れて回す起動口 | `../cruise/scripts/cruise-start.py` | 起動口 `dev-loop-cruise <親>` の既定。起動時の確かめの後、外側のループを端末から切り離して起こし、再開の保険（macOS の launchd のジョブ）を張る。ロックで同じ親のループを 2 本起こさない（下の「[起動口 `dev-loop-cruise` で離れて回す](#detached)」。[#2013](https://github.com/hdknr/claude-code-setup/issues/2013)） |
 | 周の片付け | `../cruise/scripts/cleanup-cycle.py` | 周のマージの後に、その PR から決まる worktree（周の作業木と Verifier・`/code-review` の隔離木）とローカルブランチだけを消す。未コミットの変更がある木は残して台帳のメモに載せる。リモートのブランチ・PR には触らず、終えるときに本数と PR の状態ごとの内訳を数える（[#823](https://github.com/hdknr/claude-code-setup/issues/823)） |
 | 順番待ちと並行の周 | `../cruise/scripts/run-serial.py`・`../cruise/references/parallel.md` | 周の重い検査・アプリの起動を、同じリポジトリでは順番待ちにする（既定は 1 本ずつ）。単独で回す周と、版をマージの直前に上げ直す決まりも（[#493](https://github.com/hdknr/claude-code-setup/issues/493)・[#531](https://github.com/hdknr/claude-code-setup/issues/531)） |
 
@@ -252,6 +253,34 @@ cruise: 直す線 = 既定
 [`cruise` スキルの本文](https://github.com/hdknr/claude-code-setup/blob/main/plugins/dev-loop/skills/cruise/SKILL.md)
 を正とします。
 
+### 起動口 `dev-loop-cruise` で離れて回す（既定） { #detached }
+
+**離れるなら、Claude Code のセッションの外の端末で、起動口 `dev-loop-cruise` を親 Issue の番号で打ちます**（[#2013](https://github.com/hdknr/claude-code-setup/issues/2013)。
+起動口の置き方と長期トークンの入れ方は [cruise を長期トークンで起動する](../usage/cruise-long-lived-token.md) を見てください）。メインの作業ツリーで:
+
+```bash
+dev-loop-cruise 50                              # 確かめた後、端末から切り離した外側のループで回す（既定。--absent は同じ意味）
+dev-loop-cruise 50 --max-total-usd 30 -- --permission-mode auto   # ループの引数と、起こす claude に足す引数（-- の後ろ）
+dev-loop-cruise 50 --status                     # 台帳・ループ・再開の保険の状態を見る（何も書かない）
+dev-loop-cruise 50 --interactive                # 今までの形——対話の claude で /dev-loop:cruise 50 を回す
+```
+
+1. **台帳が無ければ、対話の `claude` が起動時の確かめ（上の 1〜3）だけをします。** 答えたら台帳が作られ、cruise は周を始めずに「`/exit` で終えると起動口がループを起こす」と言って止まります。
+   `/exit` で終えてください。**答えずに終えたら台帳は作られず、ループも起きません。** 台帳が在れば（再開）、何も訊かずに次へ進みます。
+2. **起動口は台帳とトークンを見てから、外側のループ（下の「外から繰り返し起動するとき」の `outer-loop.py`）を端末から切り離して起こし、すぐ返ります。**
+   端末を閉じても回り続けます。ループは長期トークンで `claude -p "/dev-loop:cruise 50 --absent"` を起こし直し、利用上限に当たれば解除の時刻まで待ちます。
+   ループの出力は台帳の隣の `cruise-issue-<親>-run.log` に、起動ごとの出力は今までどおり `cruise-issue-<親>-loop/` に残ります。
+3. **再開の保険（macOS の launchd のジョブ）を張ります。** 30 分おき（`--interval <分>`）に起動口を打ち、ループが落ちた・中断された・利用上限で待たずに止まった（10）ときだけ同じ引数で起こし直します。
+   前進なし・起動の上限・費用の上限など、ループが自分で止まったときは起こし直しません。台帳が済んだ（5）・人待ち（3）になったら保険を外します。
+   張らないなら `--no-timer`、外すだけなら `dev-loop-cruise 50 --timer-remove`。
+4. **同じ親のループが動いていれば、2 本目は起こさずに 7 で終わります**（`--interactive`・`--switch` も同じ）。止めるかはあなたが決めてください。
+
+- 台帳が人待ち（3）なら起こしません——利用者の操作待ちを片づけてから打ち直します。トークンが使えなければ（`--status` が 0 でない）6 で起こしません。
+- **離れた後の周は `--absent` の再開として訊かずに進みます**——進めてよい範囲は起動時に確かめた線だけで決まるのは、対話で回すときと同じです。
+- 判定・ロック・保険・終了コードの決まりは
+  [`cruise-start.py` の docstring](https://github.com/hdknr/claude-code-setup/blob/main/plugins/dev-loop/skills/cruise/scripts/cruise-start.py)
+  を正とします。**本物の `claude` と launchd で、端末を閉じても回り続けること・ジョブが起こし直すことは、まだ確かめていません**（#2013 の実機確認）。
+
 ### 周を並行に回すとき
 
 - **各周の重い検査・アプリの起動は、同じリポジトリでは順番待ちになります**（上の `並行の検査:`。既定は 1 本ずつ）。待たされた周は、待っていることと、いま走っているものを出力に出します。
@@ -406,7 +435,8 @@ Claude Code が終わって消えた待ちがあります。一方で、張っ�
 ### 外から繰り返し起動するとき（外側のループ） { #outer-loop }
 
 cruise を対話のセッションではなく、外側のループから `claude -p "/dev-loop:cruise <親> --absent"` で起動し直して回すなら、
-**ループを手で書かずに同梱の `outer-loop.py` を使ってください**（[#791](https://github.com/hdknr/claude-code-setup/issues/791)）。
+**起動口 `dev-loop-cruise <親>` を使ってください**——確かめた後、このループを切り離して起こし、再開の保険も張ります（上の「[起動口 `dev-loop-cruise` で離れて回す](#detached)」）。
+自分でループを起こすときも、**ループを手で書かずに同梱の `outer-loop.py` を使ってください**（[#791](https://github.com/hdknr/claude-code-setup/issues/791)）。
 手で書いたループが前進を台帳のファイルのハッシュで見ると、親が `note` を書き直すだけの起動でも更新時刻（`updated`）が変わって「前進あり」になり、
 「前進なしで止める」が効きません——spec-loop の自動運転では、止まったことを見落としたループが `claude -p` を約 1,900 回起こし直しました（[#790](https://github.com/hdknr/claude-code-setup/issues/790)）。
 

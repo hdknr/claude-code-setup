@@ -348,6 +348,9 @@ jobs:
       - name: cruise の外側のループのテスト（#791）
         run: python3 scripts/test-outer-loop.py
 
+      - name: cruise を切り離した外側のループで回す起動口のテスト（#2013）
+        run: python3 scripts/test-cruise-start.py
+
   # spec-loop のテストのうち、PPTX・提案書・MkDocs の雛形の生成、サインオフの照合、版の重ね合わせと、
   # 版の重ね合わせ・MkDocs のフックを casefold の FS でもう 1 度回すステップ（#1465 で分けた残り）
   spec-loop:

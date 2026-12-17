@@ -29,12 +29,14 @@ dev-loop-cruise --account <名前> --check           # 入っているか・先�
 
 ## cruise を替えて起こし直す
 
-1. **前のセッションを閉じる**（`/exit`）。`--switch` は、同じ親 Issue の cruise が `ps` に見えれば起こさずに止まります（7）が、
+1. **前のセッション・前のループを閉じる**（対話のセッションなら `/exit`）。`--switch` は、同じ親 Issue の cruise が `ps` に見えれば起こさずに止まります（7）が、
    **対話の `claude` を起こしてから `/dev-loop:cruise` を打ったセッションは `ps` に番号が出ないので見えません**。閉じ忘れると、上限が解けた後に前のセッションが戻り、親が 2 体になりえます。
+   起動口 `dev-loop-cruise <親>` で起こしたループは、利用上限で待たずに止まっていれば（10）もう動いていません——`dev-loop-cruise <親> --status` で見られます。
 2. メインの作業ツリーで:
 
    ```bash
-   dev-loop-cruise --account <名前> --switch <親 Issue> --absent    # 居るなら --absent を付けない
+   dev-loop-cruise --account <名前> --switch <親 Issue>                  # 切り離した外側のループで起こし直す（既定。--absent は同じ意味）
+   dev-loop-cruise --account <名前> --switch <親 Issue> --interactive    # 今までの形——対話の claude で /dev-loop:cruise <親> を起こす
    ```
 
    起動口は順に、
@@ -42,12 +44,15 @@ dev-loop-cruise --account <名前> --check           # 入っているか・先�
      同じ親の cruise のセッションの中（その Bash）から打った回も 7 です——端末で打ってください。
    - 台帳の進行中の行の worktree に残った背景の検査（run-serial の枠・worktree のパスを含むプロセス・子の周）を名指します。**止めずに先へ進みます**——起こした cruise の親が扱います。
    - トークンが使えなければ（入っていない・読めない・先に使われる認証が環境にある）起こさずに 6 で終わります。
-   - 通れば、そのアカウントの長期トークンで `claude "/dev-loop:cruise <親> [--absent]"` を起こします。台帳から再開します。
-3. **再開の保険（cruise のタイマー）は張り直されません**——タイマーは前のセッションの中にしか無く、閉じれば消えます。起こした cruise が再開の規定どおりに扱います
+   - 通れば、既定ではそのアカウントの長期トークンで外側のループ（`outer-loop.py <親> --absent --claude "bash <起動口> --account <名前>"`）を端末から切り離して起こし、すぐ返ります（[オートクルーズ](../plugins/dev-loop-cruise.md#detached)）。
+     台帳が無ければ起こさずに 3 で終わります（切り替えは再開だけ——始めるなら `dev-loop-cruise <親>`）。ループの引数（`--max-total-usd` など）は後ろに置けば渡ります。
+     `--interactive` なら、そのアカウントの長期トークンで `claude "/dev-loop:cruise <親>"` を起こします。どちらも台帳から再開します。
+3. **再開の保険**——既定では、macOS の launchd のジョブを**新しいアカウントで張り直します**（外してから張る。張れなければ（置いた起動口が無いなど）ループも起こさずに止まります）。
+   `--interactive` では張り直しません——セッションの中のタイマーは前のセッションの中にしか無く、閉じれば消えます。起こした cruise が再開の規定どおりに扱います
    （`--absent` の再開では張らない・居る再開では訊き直す。cruise の `SKILL.md` の「3. 起動時の点検と、不在で回すとき（`--absent`）」の 4）。
 
-外側のループ（`outer-loop.py`）で回していたなら、ループを止めてから、`--claude` に `bash <起動口> --account <名前>` を渡して起こし直します
-（`--switch` は外側のループを起こしません）。cron の行に書いていたなら、行の `--account` も書き換えます。
+自分で起こした外側のループ（`outer-loop.py` を直に打った）なら、ループを止めてから、`--claude` に `bash <起動口> --account <名前>` を渡して起こし直すか、上の `--switch` で起こし直します。
+cron の行に書いていたなら、行の `--account` も書き換えます。
 
 ## autopilot を替えて起こし直す
 
@@ -72,14 +77,14 @@ spec-loop-autopilot <版> --account <名前> --switch --dry-run            # 何
 
 | コード | 意味 |
 | --- | --- |
-| 0 | 起こした（autopilot はループの終了コード、cruise は起こした `claude` の終了コード）・`--dry-run`（autopilot だけ） |
+| 0 | 起こした（autopilot はループの終了コード。cruise は切り離したループを起こしたら 0、`--interactive` は起こした `claude` の終了コード）・`--dry-run`（autopilot だけ） |
 | 2 | 引数が違う |
-| 4 | 判定できなかった（cruise: 動いているプロセスを見られない。autopilot: 台帳・settings・保険の形） |
+| 4 | 判定できなかった（cruise: 動いているプロセスを見られない・台帳・保険の形。autopilot: 台帳・settings・保険の形） |
 | 6 | トークンが使えない——起こしていない |
 | 7 | 同じものが動いている——起こしていない・止めていない |
 
-autopilot はほかに 3（台帳が無い・線がそろっていない・保険を張り直せない）・5（点検に要対処）でも止まります。
-**何をして何をしないかは、起動口の冒頭のコメント（`launch-with-long-token.sh`）と docstring（`autopilot-start.py`・`cruise/scripts/switch-check.py`）を正とします。**
+cruise はほかに 3（台帳が無い・人待ち・置いた起動口が無い）、autopilot は 3（台帳が無い・線がそろっていない・保険を張り直せない）・5（点検に要対処）でも止まります。
+**何をして何をしないかは、起動口の冒頭のコメント（`launch-with-long-token.sh`）と docstring（`autopilot-start.py`・`cruise/scripts/switch-check.py`・`cruise/scripts/cruise-start.py`）を正とします。**
 
 ## 確かめていないこと
 
