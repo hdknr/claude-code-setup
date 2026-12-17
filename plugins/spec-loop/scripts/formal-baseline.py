@@ -61,10 +61,13 @@ usage:
 - 当たらないパスは**消さずに名指しする**（`消さなかった: <パス>（理由）`）。消し始めて消し切れなかったものも名指しする（`消せなかった: `）。ほかの渡したパスは消す。
 - **無いパスは `無かった: ` と言って 0 に数える**——消すものが無い（前の回が消した・判定役が作らなかった）。途中が通常のファイルのパスも実在しえないので無いに数える。**在るのに辿れない（親が読めない）パスは無いと言わず、`消せなかった: ` で名指しする。**
 - **正本の根の `build/` の直下の `formal-` で始まるディレクトリは、リポジトリの中でも消してよい**（#1981）——判定役が `$TMPDIR` に書けないときの置き場所（`agents/formal-checker.md` の「モデルの置き場所」）で、
-  #1980 では手で作った `build/formal-c<周>r<回>/` が残って 1 回分で 5.4 GB になった。親（`build/`）は根の実体の直下で symlink でないこと、それ自体が symlink でないディレクトリであること、
+  #1980 では判定役の外で手で作った `build/` の下の作業場所が残って 1 回分で 5.4 GB になった。親（`build/`）は根の実体の直下で symlink でないこと、それ自体が symlink でないディレクトリであること、
   **`git ls-files` が中に追跡されたファイルを 1 つも出さないこと**（git で確かめられなければ消さない）を確かめる。報告のパスとして渡されても同じ確かめで消す。
 - **`--build` を付けると、渡したパスに加えて、根の `build/` の直下の `formal-` で始まる全部（ディレクトリと symlink）を同じ確かめで消す**——報告に載らない場所（judge の段で手で作った場所）を残さない。
   `build/` が無ければ `無かった: ` で 0、`build/` が symlink なら辿らずに `消さなかった: ` で 1、中を読めなければ `消せなかった: ` で 1（渡したパスは消す）。**パスも `--build` も無ければ 2。**
+- **`--build` では、渡したパスが掃く `build/formal-*` の中（子孫。実体で比べる）なら、引数の検査から外して掃きに任せる**（#2012）——
+  書く側が `build/formal-<名前>/<対象>/` のように作って報告の場所に子を渡しても 1 にしない。掃いた後に無ければ `消した: <パス>（掃きで <親> ごと）`、
+  残れば `消せなかった: ` で 1（親を消さなかった理由は親の行が言う）。**`--build` を付けなければ今までどおり**——`build/formal-*` の直下でないパスは「一時ディレクトリの下でない」で 1。
 
 終了コード:
 
@@ -108,6 +111,7 @@ usage:
 | `cleanup` の `--build` は根の `build/` が無ければ 0、パスも `--build` も無ければ 2（#1981） | 前の回が消したもので毎回止まる・何も渡さない呼び出しを「消した」と言う |
 | `cleanup --build` で根の `build/` の中を読めなくても、渡したパスは消して 1（#1981） | 掃けないことで、今まで消せていた `$TMPDIR` のモデルの場所まで残す |
 | `cleanup --build` で根の `build/` を辿れなければ、`formal-` で始まる子を `消せなかった:` で名指しして 1（#1981） | 種類を見られない子を落として「無かった」で 0 にする |
+| `cleanup --build` は、掃く `build/formal-*` の子孫（実体で比べる）として渡したパスを引数の検査から外し、掃いた後に無ければ 0 に数え、残れば 1。`--build` を付けなければ子孫は今までどおり消さずに 1。掃く候補が symlink なら受け持たない（#2012） | 報告の場所に `build/formal-*` の子を渡すと、掃きで消えたのに 1 で終わる・`--build` を付けない呼び出しが `build/` の下の深いパスを消す・親が消えなかったのに子を「消した」と言う |
 | `build/formal-*` の追跡は大文字小文字を問わずに引く（#1981） | 大文字小文字の違う綴りで渡されたパスで、大文字小文字を区別しない FS の上の追跡された中身を消す |
 | `cleanup` は消し切れなかったパスを名指しして 1、無いパス（`lstat` が「無い」か「途中がディレクトリでない」と言うもの）だけを 0 に数え、在るのに辿れないパスは名指しして 1 | 消せなかったものを「消した」と言う・前の回が消したもので毎回止まる・辿れないディレクトリを「無かった」と言って残す |
 
@@ -725,6 +729,18 @@ def sweepable(child: Path) -> bool:
     return stat.S_ISDIR(mode) or stat.S_ISLNK(mode)
 
 
+def swept_owner(path: Path, swept: set[str]) -> str | None:
+    """`--build` の掃きが受け持つ `build/formal-*` のうち、パスをその中に含むもの（無ければ None。#2012）。
+    実体で比べる——パスの実体が候補の実体の中にあり、候補そのものではないこと。候補が symlink なら受け持たない
+    （掃きが symlink を消さないので、親ごと消えたとは言えない）。パスそのものは消さず、掃いた後に無いかだけを見る。"""
+    inner = Path(os.path.realpath(path))
+    for owner in sorted(swept):
+        top = Path(owner)
+        if not top.is_symlink() and Path(os.path.realpath(top)) in inner.parents:
+            return owner
+    return None
+
+
 def build_refusal(path: Path, root: str) -> str | None:
     """`build/formal-*` を消してはならない理由（消してよければ None。#1981）。"""
     if path.is_symlink():
@@ -760,6 +776,7 @@ def cleanup(directories: list[str], repo: Path, sweep: bool = False) -> tuple[in
     if not build.is_symlink() and build.is_dir():
         build_real = Path(os.path.realpath(build))
     code, lines = 0, []
+    swept: set[str] = set()
     if sweep:
         if build.is_symlink():
             code = 1
@@ -777,7 +794,9 @@ def cleanup(directories: list[str], repo: Path, sweep: bool = False) -> tuple[in
             else:
                 if not found:
                     lines.append(f"無かった: {build}/{BUILD_PREFIX}*")
+            swept = set(found)
             directories = [*directories, *(f for f in found if f not in directories)]
+    deferred: list[tuple[str, str]] = []
     for raw in directories:
         path = Path(raw)
         reason = None
@@ -792,6 +811,10 @@ def cleanup(directories: list[str], repo: Path, sweep: bool = False) -> tuple[in
                 continue
             if absent:
                 lines.append(f"無かった: {raw}")
+                continue
+            owner = swept_owner(path, swept)
+            if owner is not None:  # 掃きが親ごと消す——引数の検査から外す（#2012）
+                deferred.append((raw, owner))
                 continue
             if build_target(path, build_real):
                 reason = build_refusal(path, root)
@@ -816,6 +839,16 @@ def cleanup(directories: list[str], repo: Path, sweep: bool = False) -> tuple[in
             lines.append(f"消せなかった: {raw}（消した後も残っている）")
         else:
             lines.append(f"消した: {raw}")
+    for raw, owner in deferred:
+        try:
+            gone = _absent(Path(raw))
+        except OSError:
+            gone = False
+        if gone:
+            lines.append(f"消した: {raw}（掃きで {owner} ごと）")
+        else:
+            code = 1
+            lines.append(f"消せなかった: {raw}（掃きの {owner} が消えていない）")
     return code, lines
 
 

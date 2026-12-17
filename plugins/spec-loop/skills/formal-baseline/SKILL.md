@@ -5,8 +5,8 @@ description: "仕様レビューをせずに、今の仕様から形式検査の
 
 # formal-baseline スキル
 
-<!-- skill-version: 0.180.1 -->
-> **このスキルの版: 0.180.1**（プラグイン `spec-loop`）。
+<!-- skill-version: 0.180.2 -->
+> **このスキルの版: 0.180.2**（プラグイン `spec-loop`）。
 > 手元で読まれている版がリポジトリの最新より古いなら、
 > `/plugin marketplace update` → `/plugin update spec-loop@claude-code-setup` の順に実行し、
 > Claude Code を再起動する（[#63](https://github.com/hdknr/claude-code-setup/issues/63)）。
@@ -85,6 +85,7 @@ python3 <このスキルの base ディレクトリ>/../../scripts/merge-version
 
 `spec-loop:formal-checker` を 1 体、別のティアで呼ぶ。**渡すものは `../spec-review/SKILL.md` の「各体に、次を毎回まるごと渡す」の全部と、その中の Formal Checker の役ごとの分**
 （形式検査の道具・選んだ対象と理由・外した対象と理由・照合先・権限一覧・**保存したモデル**——手順 1 の `保存したモデルを探す場所` の、対象ごとのディレクトリ。無ければ「無い」）。
+**モデルの置き場所は渡さない**——同じ一覧の「Formal Checker には、モデルの置き場所を渡さない」のとおり、判定役の既定（`$TMPDIR`）に任せ、`build/` の下を名指さない（#2012）。
 **次の 2 つだけを置き換える**:
 
 - **対象と参照**: 対象は**重ね合わせた全体**（v1 は `docs/v1/`）。「対象は作業中の版の差分である」の 2 行は渡さない。
