@@ -1,0 +1,120 @@
+# Issue #2016: spec-loop scaffold: TypeScript（Node.js）の Red テスト・型の生成器と Node での --red-check（#1962 の 2）
+
+- **不在の周**（cruise の子）。出所: `/dev-loop:cruise 2018 --absent` の起動（2026-12-17T10:44Z ごろ）。親 Issue #2018。
+- 使った線（出所: cruise の確かめた線（台帳 `issue-2018`）——利用者の確認（起動時・2026-12-17T10:45:19Z、配布を見せて確かめた））:
+  `直す線 = 既定`・`仕様の穴 = 推奨で決めて起票`・`実機確認 = Refs でマージ`・`マージ = 関門を通ればマージ`・`周の途中の課題 = 台帳に足して直す`・`マージ前の判断 = 推奨で決めて起票（後退・未達を含む）`。
+  **マージは親がする**——この周は PR を作り、PR 側の CI の最終結果を見るところまで。
+- 直す線: `既定`（出所: cruise の確かめた線）。
+- 版の上げ方: **spec-loop を minor**（0.182.0 → 0.183.0。生成器を足す——能力の追加）と **dev-loop を patch**（3.1.0 → 3.1.1。`references/spec-gap.md` の「Red テストを作っていない本文」の 1 行が「Python の Red テスト」と言うのを、生成器のある言語の Red テストと言い直す）。
+  `marketplace.json`・`plugin.json`・各プラグインの全 `SKILL.md` の 2 行。並行の周（#2014）との版の衝突はマージの直前に扱う。
+- 依存: #2015（PR #2029。main `e2bb741a`）——生成器の表（`GENERATORS`）の上に TypeScript の行を足す。main の先端から始めた。
+
+## 変更範囲
+
+触る:
+
+- `plugins/spec-loop/scripts/scaffold.py` — TypeScript の生成器（`types.ts`・`node:test` の Red テスト・性能テスト）・生成器ごとの名前の決まり（入口の名前の予約語・項目名・`impl_module` の形）・本文の言語ごとの書き方（ファイル・sha256・回し方・実装を置く場所・口の形）・`--red-check` を Node で走らせる・残った生成物を生成器ごとの名前で探す・docstring
+- `scripts/test-scaffold-typescript.py`（新規）— TypeScript の正本の試料・Node で Red テストを走らせる陽性対照（実装なし・正しい実装・誤った実装）・`--red-check`・`--check`・本文・名前の決まり・言語の変更・変異
+- `scripts/test-scaffold.py` — 生成器の無い言語の試料の言語を TypeScript から生成器の無い別の言語に替える（TypeScript に生成器ができるので）。Python の試料は変えない
+- `scripts/check-all.py`・`.github/workflows/plugins.yml` — 新しい回帰テストの登録
+- `plugins/spec-loop/references/spec-ir.md` — 言語ごとの違い（`impl_module`・口の形・予約語・型の限界）
+- `plugins/spec-loop/references/tree.md` — scaffold の出力（TypeScript のファイル）・基盤要件のゲートの生成器の一覧
+- `plugins/spec-loop/references/handoff-issue.md` — 本文の `## Red テスト` の言語ごとの形
+- `plugins/spec-loop/references/monorepo.md` — Red テストを走らせる節の TypeScript の形
+- `plugins/spec-loop/skills/scaffold/SKILL.md` — 生成器の一覧・報告と版の 2 行
+- `plugins/dev-loop/skills/dev-loop/references/spec-gap.md` — 上の 1 行
+- `docs/plugins/spec-loop.md` — 公開ページの Red テストの節
+- `CLAUDE.md` — 新しい回帰テストの行と、`scaffold.py` の行に TypeScript の生成器
+- `plugins/spec-loop/skills/*/SKILL.md`・`plugins/dev-loop/skills/*/SKILL.md` — 版の 2 行
+- `plugins/spec-loop/.claude-plugin/plugin.json`・`plugins/dev-loop/.claude-plugin/plugin.json`・`.claude-plugin/marketplace.json` — 版
+- `docs/plugins/dev-loop-design.md` — §8.2 の生成ブロック（`skill-metrics.py` が書く）
+- `docs/plans/issue-2016.md` — この計画
+
+触らない:
+
+- 中間表現の形（`spec-ir.md` の決まり。言語に依らないまま——言語ごとに変わるのは名前の決まりと `impl_module` の形だけ）
+- `green-list.py`（緑のケースの一覧）——Python の Red テストを走らせるまま。TypeScript の正本で使えるようにするのは範囲の外（既知の限界に書く）
+- `--provisional` の暫定の言語の扱い（暫定の言語が Python で始まらなければ止めるまま。#2031 の推奨のまま）
+- 生成器の無い言語の扱い（#2015 のまま）
+- JavaScript の生成器（Issue は TypeScript だけ）
+
+依存の追加・更新: なし（Node は正本リポジトリの道具で、このリポジトリの依存の定義・lockfile は変えない。CI に Node を足さない——回帰テストは Node が無ければ走らせる部分を「走らせていない」と言い、手元で回した結果を PR に貼る）
+仕様の振る舞い: 該当なし（このリポジトリに spec-loop の正本は無い）
+形式検査のモデル: なし（`docs/v<n>/spec/formal/` が無い）
+
+周の大きさ: 「scaffold がどの言語の生成器を持つか（いまは Python だけ）」を述べる箇所は 8 つ——`scaffold.py` の docstring・`tree.md`・`handoff-issue.md`・`spec-ir.md`・`monorepo.md`・`scaffold/SKILL.md`・dev-loop の `spec-gap.md`・公開ページ。
+分けない理由: 生成器と、それが作るものを読む側の文書は同じ 1 つの決まりで、片方だけ直すと文書が実装と食い違う。
+
+## デプロイ経路
+
+プラグインの配布（マーケットプレイスの版）と、`docs/` の公開ページ（main への push で GitHub Pages）。マージは親がする。
+
+## 受入基準
+
+経路（入口）——`scaffold.py` の書く生成・`--dry-run`・`--check`・`--red-check`（`--in-progress`）・`--upto`・`--foundation`・`--bundle`・v2 以降の変更の判定。
+基盤要件の言語は Python・TypeScript（生成器あり）・生成器の無い言語（Go など）。ケースの形は 入出力・前提と後の状態（`setup`・`after`・`seed`）・実行ごとに変わる出力（`$any`・`$ref`・`as`）・配列と入れ子のオブジェクト（`unordered`・`nullable`）・決定表・トレース。
+
+| # | 不変条件 | 経路と守り方 |
+| --- | --- | --- |
+| 1 | 言語が TypeScript の正本で、中間表現の検査・Issue の本文（`issues.json`・課題一覧（案））・`scaffold/openapi.json` に加え、TypeScript の型（`scaffold/types.ts`）・Red テスト（`scaffold/tests/<機能>.test.mts`）・性能テスト（`nfr` を持つ機能だけ `scaffold/perf/<機能>.perf.mts`）ができる | 書く生成（0）・`--dry-run`（0・何も書かない）。陽性対照: 中間表現を壊すと 1 |
+| 2 | 生成した Red テストを Node（`node --test`）で走らせると、実装が無ければケースの数だけ「未実装」で失敗し、正しい実装で全部緑になり、誤った実装で失敗する——ケースの形の全部（入出力・前提と後の状態・`seed`・`$any`・`$ref`・`as`・配列と入れ子・`unordered`・`nullable`・決定表・トレース）で | Node を走らせる部分（CI に使える Node が無ければ手元で回し、結果を PR に貼る）。陽性対照: 正しい実装で緑 |
+| 3 | トレースのケースの Red テストは Python と同じ意味——口 `checkpoint` で段の前に止めてトレースの順に進め、競合する実装を赤に、正しい実装を緑にし、口を呼ばない・段を飛ばす実装を失敗にする | Node を走らせる部分。陽性対照: 排他を取る実装で緑 |
+| 4 | `--red-check` が TypeScript の正本で Node で Red テストを走らせて判定する——v1 で実装なしは期待どおり（0）・変えないケースの失敗は 1・Node が無ければ 2（判定していない） | `--red-check`（Node を走らせる部分）と、Node が無い経路（偽の `PATH`） |
+| 5 | `--check` が TypeScript の正本で鮮度を見る——生成直後は 0、手で直した・消した機能のテストが残った・Python の生成物が残った（言語を替えた）なら 1。書く生成は残りを消す | `--check`・書く生成 |
+| 6 | 本文が言語の実装の場所と走らせ方を指す——`## Red テスト` のファイル・sha256・`node --test` の回し方・実装を置く場所（`impl_module` のモジュールが export する関数）・口（`reset_state`・`seed`・`checkpoint`）の形。性能予算・土台の本文・まとめた本文も | 書く生成の本文（追加・変更・撤去・`--foundation`・`--bundle`） |
+| 7 | 名前の決まりがその言語の予約語で効く——TypeScript では入口の名前が JavaScript の予約語なら 1・項目名は Python の予約語でも通る・`impl_module` は正本の根からの ES モジュールのパス（形に反すれば 1）。Python の正本の決まりは変わらない | 書く生成。陽性対照: 同じ中間表現が Python の正本では 1 |
+| 8 | v2 以降で言語を Python ↔ TypeScript に変えると、残る機能も全部を変更にする（#2015 の決まり——生成器が違う）。`--red-check` は前の版の Red テストを今の言語で作って同じ実装に当てる | v2 の書く生成・`--red-check` |
+| 9 | Python の正本（言語が Python の表）での生成物（`scaffold/` の全部・Issue の本文・`issues.json`・課題一覧（案））と終了コード・出力は、前と同じバイト | 差分テスト（下の記録）。既存の回帰テスト |
+| 10 | 生成器の無い言語（Go など）の正本の扱いは #2015 のまま（言語に依らない生成物だけ） | `test-scaffold.py` の試料（言語を替えた） |
+| 11 | `references/spec-ir.md` に言語ごとの違い（`impl_module` の形・口の形・予約語・テストの置き場所と走らせ方・型の限界）が書いてあり、ほかの文書（`tree.md`・`handoff-issue.md`・`monorepo.md`・`scaffold/SKILL.md`・dev-loop の `spec-gap.md`・公開ページ・docstring）が実装と食い違わない——**文面が主張する事実が真であること** | 文面と実走を突き合わせる |
+| 12 | 旧（周の base）と新（差分テストを回した成果物）に同じ入力を与えた出力が、正規化したあと、承認済みの変更の一覧に無い違いを 1 件も持たず、新側に挙動の変更を 1 か所入れると差分テストが差分を検出する（Verifier が示す） | 差分テスト |
+| 13 | 版が 3 か所で揃い（`check-plugin-versions.py`）、全部の歯止め（`check-all.py`）が緑 | 順番待ち越しに回す |
+
+- 生成物: `skill-metrics.py` の生成ブロック（dev-loop の `SKILL.md` の版の 2 行だけを変える——`--check` で確かめる）。図の書き出しは無い。
+- 未証明: なし。BLOCKED: なし（手元に Node v26.8.2 がある。CI に使える Node が無ければ、2・3・4 の Node を走らせる部分は手元で回して PR に貼る——Issue の受入基準がこの形を認める）。
+- プロパティテスト: なし（往復・冪等性・数値の境界の不変条件を足さない。Red テストの意味が Python と同じこと（2・3）は、同じ試料と実装の組で Python と TypeScript の結果を突き合わせる決定的な試料で見る）。
+- 必須要件の掛け算: 受入基準を Verifier と `/code-review` の両方に、1・2 パス目に渡す（4 つの受け渡し。2 パス目が該当なしなら初回の 2 つ）。
+
+## 差分テスト
+
+差分テスト: あり
+
+| 項目 | 書くもの |
+| --- | --- |
+| 旧 | 周の base `e2bb741a7152ce26a10a490118ee7be66adb7712`（`git archive` でリポジトリの外に取り出す） |
+| 新 | （回した後に書く） |
+| 入力の出どころ | 生成——`scripts/test-scaffold.py` の試料（`CASES` の全部）を、試料ごとに旧と新の別の一時ディレクトリで同じ手順（`build` → 前段の生成 → `pre` → 試料の引数で `scaffold.py`）で走らせる。比べるのは前段と本番の終了コード・標準出力・標準エラーと、作業ディレクトリの全部のファイルのバイトと空のディレクトリ。言語が Python の表を持たない試料は比べる対象の外（受入基準 9 は Python の正本だけを言う）。試料の形は周の base の `test-scaffold.py` のもの（この周で生成器の無い言語の試料の言語を替えるが、それは比べる対象の外の試料） |
+| 正規化した項目 | #2015 と同じ——試料が作る git のコミットの時刻を固定・`.git/index` を比べない・写した本体の `scripts/` を比べない |
+| 結果 | （回した後に書く） |
+| 回した場所 | リポジトリの外（scratchpad の `t2016/`） |
+
+### 承認済みの変更の一覧
+
+承認済みの変更: なし
+
+## 未解決の判断・確認待ち
+
+仕様の穴は線「仕様の穴 = 推奨で決めて起票」で推奨で決め、親に報告する（起票は親）:
+
+1. Red テストの道具——推奨: `node:test`（Node に入っていて依存を足さない。Issue の推奨のとおり）。
+2. TypeScript の `impl_module` の形——推奨: 正本リポジトリの根からの ES モジュールのパス（拡張子つき。`.ts`・`.mts`・`.js`・`.mjs`）で、省けば `spec_impl.ts`。Red テストは走らせた場所（正本リポジトリの根）から解決する（Python の `python3 -m unittest` が根を読み込みの起点にするのと同じ）。
+3. Red テストのファイルの拡張子——推奨: `.test.mts`（`package.json` の `type` に依らず ES モジュールとして読まれる）。型は `types.ts`。Node 22.18 以上（型を外して `.ts`・`.mts` を走らせる）を前提にする。
+4. 実装の口の形——推奨: 入口は `export function <id>(input)`（オブジェクトを返す。`async` でもよい）・`reset_state()`・`seed(<名前>, 値)`（値はオブジェクト）・トレースの口は 2 つ目の引数のオブジェクトの `checkpoint`（`await checkpoint("<段>")`。JavaScript は 1 本のスレッドなので、トレースの入口は `async` にして口を待つ）。
+5. `integer` と `number` を JavaScript では区別できない——推奨: `integer` は `Number.isInteger` で見る（`1.0` は整数と読む）。既知の限界として `spec-ir.md` に書く。
+6. 予約語——推奨: TypeScript の正本では入口の名前に JavaScript の予約語（と `eval`・`arguments`）を使えず、項目名には予約語の制約を置かない（オブジェクトのキーは予約語でよい）。生成器の無い言語は今のまま Python の予約語で見る（#2015 のまま）。
+7. `--provisional` で暫定の言語が TypeScript の表——推奨: 止めるまま（#2031 の推奨。TypeScript に生成器ができても、暫定の値で生成物の言語を決めない理由は変わらない）。
+
+## 関門の進捗（再開点）
+
+- 周の在り処: ブランチ `issue/2016-scaffold-typescript`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-2016`・
+  起点 `e2bb741a`・base `e2bb741a7152ce26a10a490118ee7be66adb7712`（`origin/main`。`prepare-worktree.sh` の出力）。
+- 割り目（手順 4）: 割らない（cruise の周）。
+
+## 既知の限界・決着済みの論点
+
+- `green-list.py`（緑のケースの一覧）は Python の Red テストを走らせるまま——TypeScript の正本で緑のケースの一覧を使うのは範囲の外（`tree.md` に書く）。
+- JavaScript の数は 2^53 を超える整数を正確に持てない——中間表現の値は JSON のまま埋め込む。
+
+## 経験の還元
+
+（手順 8 で書く）
