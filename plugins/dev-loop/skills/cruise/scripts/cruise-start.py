@@ -114,6 +114,7 @@ dev-loop の `ledger.py path` が決める。使い方の案内は公開ペー�
 - **`--status` は何も書かない・キーチェーンに触れない。**
 - **確かめで起こし直しを外した台帳では保険を張らず、ループに `--max-limit-wait 0` を渡す**（#2014）——外した答えを、保険と上限の待ちで黙って覆さない。読めない選んだことでは起こさない（4）。
   足した待ちは記録の引数に残さない——作り直した台帳で `既定` に戻った後の `--switch` に、前の `外す` を引き継がせない。
+- **`--tick` は、起こし直しを外した台帳では自分の保険を外して起こさない**（#2014）——保険を張った後に台帳を作り直して外したとき、起動口の前に残った保険が待つループを起こさない。
 - **台帳の隣に置くファイルの名前を `.json` で終えない。台帳の `timer` に書かない。**
 
 守らない:
@@ -747,6 +748,10 @@ def tick(parent, launcher, account, loop_args, extra, cwd):
     if code != 0:
         say(f"台帳を読めない（{code}）: {line}——何もしない", err=True)
         return EXIT_UNKNOWN
+    if restart_off(plans, parent):  # 張った後に台帳を作り直して起こし直しを外した——残った保険は起こさない
+        say("確かめで起こし直しを外した台帳——保険を外し、起こさない")
+        remove_timer(plans, parent, "起こし直しを外した", own_job=True)
+        return EXIT_OK
     lock = take_lock(plans, parent)
     if lock is None:
         say("ループが動いている——何もしない")

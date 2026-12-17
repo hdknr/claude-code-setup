@@ -598,6 +598,14 @@ def suite(script: Path) -> list[str]:
             code, out = e.run(PARENT, "--status")
             check("--status: 起こし直しの既定を出す", "上限の後の起こし直し: 既定" in out)
             choice.write_text("起こし直し=外す\n", encoding="utf-8")
+            # 既定で張った保険が残ったまま外した（台帳の作り直し）: --tick は保険を外して起こさない
+            e.plans.joinpath(f"cruise-issue-{PARENT}-run.record").write_text(
+                json.dumps({"pid": 1, "started": "x", "exit": 130, "ended": "y"}), encoding="utf-8")
+            n = len(e.loops())
+            code, out = e.run(PARENT, "--tick", "--max-launches", "3")
+            time.sleep(1)
+            check("--tick: 起こし直しを外した台帳では、残った保険を外してループを起こさない",
+                  code == 0 and e.plist() is None and len(e.loops()) == n and "起こし直しを外した" in out)
             code, out = e.run(PARENT, "--max-launches", "3")
             argv = e.loops()[-1]["argv"] if e.wait_loops(2) else []
             check("起こし直し=外す: 張ってあった保険を外して張らず、ループの引数の後ろに --max-limit-wait 0 を足して起こす",
@@ -705,6 +713,7 @@ MUTATIONS = {
     "起こし直しを外しても保険を張る": ("    if no_restart:\n        if on_darwin():", "    if False:\n        if on_darwin():"),
     "起こし直しを外しても上限で待つ": ("            run_args = [*loop_args, *NO_WAIT]", "            pass"),
     "記録に足した待ちを残す": ("            run_args = [*loop_args, *NO_WAIT]", "            run_args = loop_args = [*loop_args, *NO_WAIT]"),
+    "--tick が起こし直しの答えを見ない": ("    if restart_off(plans, parent):  # 張った後に", "    if False:  # 張った後に"),
     "読めない選んだことでも起こす": ('        raise Stop(EXIT_UNKNOWN, f"確かめで選んだことの形が違う', '        return False\n        raise Stop(EXIT_UNKNOWN, f"確かめで選んだことの形が違う'),
     "--status が保険のアカウントを出さない": ('            + (f"・アカウント {account}" if account else ""))', '            )'),
 }
