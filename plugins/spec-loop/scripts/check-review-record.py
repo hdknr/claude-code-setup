@@ -7,6 +7,8 @@ usage:
     python3 check-review-record.py internal <spec-review/v<n>-findings.csv> --docs <正本の docs> [--run <回>]
     python3 check-review-record.py targets <spec-review/v<n>-findings.csv> --docs <正本の docs>
     python3 check-review-record.py limit <spec-review/v<n>.csv> [--limit <N>]
+    python3 check-review-record.py scope <spec-review/v<n>.csv>
+    python3 check-review-record.py scale <spec-review/v<n>.csv>
     python3 check-review-record.py fingerprint --docs <正本の docs>
 
 **決まりの正は `references/spec-exit.md` の「指摘の重さ」と「実行の上限と記録」である**（このプラグインの中にある）。
@@ -77,6 +79,23 @@ spec-review の手順 3 が Domain Checker に渡す前に呼ぶ（spec-exit.md 
 **最後の `利用者の判断` の行が `止める` なら、数えずに上限（3）**。表が無ければ実行 0 回（0）。数えた行の `機能` も出す（すべて `-` ならそう言う）。
 N は正本の `CLAUDE.md` で変えてよい（spec-exit.md）——このスクリプトは `CLAUDE.md` を読まず、spec-review が `--limit` で渡す。
 
+## `scope` — 上限のところで、同じ機能が続いて満たさないかを数える（#1960）
+
+`limit` が上限（3）を返したあとに、autopilot が `続ける` を選ぶ前に呼ぶ（利用者に訊く回は、訊く材料に出す）。**数え始めの後の（`limit` が数える窓の）`満たさない`・`判定できなかった` の実行の行**の `機能` の列を `;` で分け（`-` は数えない）、
+次のどれかに当たる機能を `重なる機能` として名指して **1**:
+
+- **この窓の 2 行以上に出る**（同じ機能が繰り返し満たさない）
+- **前の窓にも出る**——前の窓は、1 つ前の `続ける`・`範囲を決め直す` の後から、最後のその判断の前までの行（最後の判断が 1 つしか無ければ、表の最初から）。**最後の判断が `続ける` のときだけ**数える——前の上限のとき `続ける` を選んだのに、同じ機能で満たさない回が続いている。
+  最後の判断が `範囲を決め直す` なら、利用者がその機能の範囲を決め直したので、前の窓の機能とは重ねない（この窓の 2 行以上は数える）
+
+当たる機能が無ければ 0。**終了コードの 3 は返さない**（上限は `limit` が決める）。表が無ければ重なりは無い（0）。決まりの原本は spec-exit.md の「上限」の「範囲が動かないまま上限に当たったとき」。
+
+## `scale` — 仕様の規模の比を出す（#1960）
+
+最後の 2 つの実行の行（`結果` が `抜けた`／`抜けていない`）の `仕様の行 ÷ 要求の行` と `テストケース ÷ 決定表の行` を出し、**どちらかが前の回より大きければ**
+「範囲を減らす判断が要るかもしれない」の行を足す（利用者への報告に出すだけ——**引き金ではなく、絶対の閾値も置かない**。spec-exit.md の「仕様の規模」。引き金は今までどおり 2 回の比べで、`仕様の行` は参考のまま）。
+分母が 0 か数でない行・前の回が無いときは、その比を「比べられない」と書く。**終了コードは出せば 0**（表が無いときも 0）。
+
 ## `fingerprint` — 入力の指紋を出す（#1707）
 
 正本の `docs` の版を全部重ねた全体（`merge-versions.py` の `merge`。`scaffold.py` の書く生成と同じ全体）のうち、**見る範囲**——`requirements/` と `shared/` の下のファイルで、
@@ -90,8 +109,8 @@ spec-review の手順 6 が、記録の表の実行の行を `抜けた` に書�
 
 | コード | 意味 |
 | --- | --- |
-| 0 | `conditions`: 数える行が 0 件（条件 2・3 と狭いパスの効く重さを満たす）／`internal`: 確かめる行がすべて確かめてあるか前の回の確かめを持ち越せ、移すと決めた行が内部の表に残らない／`targets`: 対象を出した／`limit`: 上限に達していない／`fingerprint`: 指紋を出した |
-| 1 | `conditions`: 数える行がある（満たさない）／`internal`: 確かめていない行か、移していない行がある（満たさない） |
+| 0 | `conditions`: 数える行が 0 件（条件 2・3 と狭いパスの効く重さを満たす）／`internal`: 確かめる行がすべて確かめてあるか前の回の確かめを持ち越せ、移すと決めた行が内部の表に残らない／`targets`: 対象を出した／`limit`: 上限に達していない／`scope`: 重なる機能が無い／`scale`: 比を出した／`fingerprint`: 指紋を出した |
+| 1 | `conditions`: 数える行がある（満たさない）／`internal`: 確かめていない行か、移していない行がある（満たさない）／`scope`: 同じ機能が続いて満たさない（重なる機能がある） |
 | 2 | 判定していない——引数の誤り・ファイルが読めない・指摘の表が `check-findings-csv.py` の検査に通らない・実行の行が無い・`--run` の回が実行の行でない・記録の見出しに要る列が無い・`internal`・`targets`・`fingerprint`: `--docs` が無い・正本の版が無い／読めない／重ね合わせが決まりに反する・`targets`: 在る指摘の表が検査に通らない・想定外の例外 |
 | 3 | `limit`: 上限に達した（か、最後の利用者の判断が `止める`）——判定役を起動せずに利用者に訊く |
 
@@ -111,6 +130,8 @@ spec-review の手順 6 が、記録の表の実行の行を `抜けた` に書�
 | 数え始めは `続ける`・`範囲を決め直す` の最後の行の後 | 利用者が数え直しを選んだのに、前の行を数え続ける |
 | 最後の利用者の判断が `止める` なら上限 | 呼び直しただけで判定役が動き出す |
 | `回答待ち`・`満たす` の行は上限に数えない | 利用者の回答待ちを判定役の空回りと数える |
+| `scope`: この窓の 2 行以上に出る機能・前の窓にも出る機能を重なると名指して 1。`-` は機能に数えない。窓の外の行・ほかの結果の行は数えない | 同じ機能で満たさない回が続くのに、上限のたびに `続ける` で進む（#1960）／`-` や回答待ちを重なりと数えて止める |
+| `scale`: 前の回より大きい比を名指して注意の行を出し、分母が 0・数でない行・前の回が無いときは比べられないと言う（比べずに 0 や例外にしない） | 規模が前の回より増えたのに黙る／分母 0 で例外になり報告が出ない |
 | 確かめの行（`domain-checker`・`内部の Q&A 表に記録する`・印）は、2 回目を回したことに数えない。印のほかの行は数える | 確かめの行だけの 1 回目を 2 回目ありと読み、1 回目の Red Team の効く重さを数え落とす／印を引いた直しを 2 回目なしと読み、直した指摘を数える（#1155） |
 | 印のコロンは全角でも読む | 全角で書いた確かめの行を、確かめていない・2 回目を回したと読む |
 | `internal`: その版で足した・変えた内部の行に、その回の Domain Checker の確かめた行が無ければ 1 | 書き手が判定役に渡し忘れた・判定役が見落とした内部の行が、書き手の自己判定のまま抜ける（#1155） |
@@ -194,6 +215,7 @@ PASSED = findings.RUN_RESULTS[0]  # `抜けた`（scaffold.py が読む）
 COUNTED = ("満たさない", "判定できなかった")
 DECISION = "利用者の判断"
 RECOUNT = ("続ける", "範囲を決め直す")
+KEEP_GOING = RECOUNT[0]
 STOP = "止める"
 LIMIT = 3
 LIMIT_COLUMNS = ("回", "結果", "条件2〜4", "判断", "機能")
@@ -523,6 +545,98 @@ def limit(record: Path, n: int) -> tuple[int, list[str]]:
     return EXIT_OK, [head, f"上限（{n}）まであと {n - len(counted)} 回"]
 
 
+SCALE_COLUMNS = ("回", "結果", "要求の行", "決定表の行", "テストケース", "仕様の行")
+# 規模の比（名前, 分子の列, 分母の列）。spec-exit.md の「仕様の規模」の写し
+SCALE_RATIOS = (("仕様の行 ÷ 要求の行", "仕様の行", "要求の行"), ("テストケース ÷ 決定表の行", "テストケース", "決定表の行"))
+MIGRATION = "記法の移行"
+SCALE_NOTICE = "範囲を減らす判断が要るかもしれない"
+EXIT_REPEAT = 1
+
+
+def feature_names(cell: str) -> list[str]:
+    """記録の `機能` の列（`;` 区切り）の機能の名前。`-` と空は数えない。"""
+    return [x.strip() for x in cell.split(";") if x.strip() and x.strip() != "-"]
+
+
+def counted_features(rows: list[dict[str, str]]) -> list[list[str]]:
+    """`満たさない`・`判定できなかった` の実行の行ごとの機能の名前（1 行の中の重複は 1 つ）。"""
+    out = []
+    for r in rows:
+        if r["結果"] in findings.RUN_RESULTS and r["条件2〜4"] in COUNTED:
+            out.append(list(dict.fromkeys(feature_names(r["機能"]))))
+    return out
+
+
+def scope(record: Path) -> tuple[int, list[str]]:
+    """上限のところで、同じ機能が続いて満たさないかを数える（#1960）。重なる機能があれば 1。"""
+    if not record.is_file():
+        return EXIT_OK, [f"{record} が無い——実行 0 回。重なる機能は無い"]
+    rows = read_runs(record, LIMIT_COLUMNS)
+    cuts = [i for i, r in enumerate(rows) if r["結果"] == DECISION and r["判断"] in RECOUNT]
+    start = (cuts[-1] + 1) if cuts else 0
+    before = rows[((cuts[-2] + 1) if len(cuts) >= 2 else 0):cuts[-1]] if cuts and rows[cuts[-1]]["判断"] == KEEP_GOING else []
+    now_rows = counted_features(rows[start:])
+    seen: dict[str, int] = {}
+    for names in now_rows:
+        for name in names:
+            seen[name] = seen.get(name, 0) + 1
+    again = [n for n, c in seen.items() if c >= 2]
+    earlier = {n for names in counted_features(before) for n in names}
+    carried = [n for n in seen if n in earlier]
+    repeated = list(dict.fromkeys(again + carried))
+    if not repeated:
+        return EXIT_OK, ["重なる機能: なし（この窓の機能は 1 回ずつで、前の窓にも出ていない）"]
+    reasons = []
+    if again:
+        reasons.append("この窓の 2 行以上に出る: " + "・".join(again))
+    if carried:
+        reasons.append("前の窓にも出る: " + "・".join(carried))
+    return EXIT_REPEAT, ["重なる機能: " + "・".join(repeated) + "（" + "。".join(reasons) + "）"]
+
+
+def scale(record: Path) -> tuple[int, list[str]]:
+    """最後の 2 つの実行の行の規模の比を出し、前の回より大きければ注意の行を足す（#1960）。報告に出すだけで、終了コードは変えない。"""
+    if not record.is_file():
+        return EXIT_OK, [f"{record} が無い——実行 0 回。規模の比は無い"]
+    every = read_runs(record, SCALE_COLUMNS)
+    runs = [r for r in every if r["結果"] in findings.RUN_RESULTS]
+    if not runs:
+        return EXIT_OK, ["規模: 実行の行が無い——比べられない"]
+    # 最後の 2 つの実行の行の間に `記法の移行` の行があれば比べない（数え方が変わった回。spec-exit.md の「仕様の規模」）
+    if len(runs) >= 2:
+        between = every[every.index(runs[-2]) + 1:every.index(runs[-1])]
+        if any(r["結果"] == MIGRATION for r in between):
+            return EXIT_OK, [f"規模: 回 {runs[-2]['回']} と回 {runs[-1]['回']} の間に `{MIGRATION}` の行がある——数え方が変わったので比べない（"
+                             + "・".join(f"{name} 回 {runs[-1]['回']}: {runs[-1][top]}÷{runs[-1][bottom]}" for name, top, bottom in SCALE_RATIOS) + "）"]
+    from fractions import Fraction
+
+    def ratio(r: dict[str, str], top: str, bottom: str) -> Fraction | None:
+        if not (re.fullmatch(r"[0-9]+", r[top]) and re.fullmatch(r"[0-9]+", r[bottom])) or int(r[bottom]) == 0:
+            return None
+        return Fraction(int(r[top]), int(r[bottom]))
+
+    last, before = runs[-1], (runs[-2] if len(runs) >= 2 else None)
+    lines, grown = [], []
+    for name, top, bottom in SCALE_RATIOS:
+        now = ratio(last, top, bottom)
+        if now is None:
+            lines.append(f"規模: {name} は比べられない（回 {last['回']} の {top}・{bottom} が数でないか、{bottom} が 0）")
+            continue
+        old = ratio(before, top, bottom) if before else None
+        shown = f"回 {last['回']}: {last[top]}÷{last[bottom]} = {float(now):.2f}"
+        if before is None:
+            lines.append(f"規模: {name} {shown}（前の回が無い）")
+        elif old is None:
+            lines.append(f"規模: {name} {shown}（前の回 {before['回']} とは比べられない）")
+        else:
+            lines.append(f"規模: {name} {shown}（前の回 {before['回']}: {before[top]}÷{before[bottom]} = {float(old):.2f}）")
+            if now > old:
+                grown.append(name)
+    if grown:
+        lines.append(f"{SCALE_NOTICE}: " + "・".join(grown) + " が前の回より大きい（報告に出す。引き金ではない）")
+    return EXIT_OK, lines
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description="仕様レビューの記録から、抜ける条件 2・3 と実行の上限を数え直す")
     sub = parser.add_subparsers(dest="command")
@@ -536,6 +650,8 @@ def main(argv: list[str]) -> int:
     m = sub.add_parser("limit")
     m.add_argument("record", type=Path, help="spec-review/v<n>.csv")
     m.add_argument("--limit", default=str(LIMIT), help=f"上限の N（既定 {LIMIT}）")
+    for name in ("scope", "scale"):
+        sub.add_parser(name).add_argument("record", type=Path, help="spec-review/v<n>.csv")
     t = sub.add_parser("targets")
     t.add_argument("table", type=Path, help="spec-review/v<n>-findings.csv（無くてもよい——前の回が無い）")
     t.add_argument("--docs", type=Path, required=True, help="正本の docs ディレクトリ（版 v1・v2…を持つ）")
@@ -562,6 +678,11 @@ def main(argv: list[str]) -> int:
                 print(f"記録の表の名前が v<n>.csv でない: {args.record.name}", file=sys.stderr)
                 return EXIT_UNJUDGED
             code, lines = limit(args.record, int(args.limit))
+        elif args.command in ("scope", "scale"):
+            if not re.fullmatch(r"v[1-9][0-9]*\.csv", args.record.name):
+                print(f"記録の表の名前が v<n>.csv でない: {args.record.name}", file=sys.stderr)
+                return EXIT_UNJUDGED
+            code, lines = (scope if args.command == "scope" else scale)(args.record)
         elif args.command == "fingerprint":
             code, lines = docs_fingerprint(args.docs)
         elif args.command == "targets":

@@ -39,15 +39,16 @@ SPEC_EXIT = PLUGIN / "references" / "spec-exit.md"
 SPEC_SCOPE = PLUGIN / "references" / "spec-scope.md"
 
 RUNS = "回,日付,結果,条件2〜4,要求の行,決定表の行,テストケース,仕様の行,判断,機能\n" \
-       "1,2026-11-01,抜けていない,満たさない,10,5,8,40,-,注文\n2,2026-11-02,抜けた,満たす,10,5,8,40,-,-\n"
+       "1,2026-11-01,抜けていない,満たさない,10,5,8,40,-,注文\n2,2026-11-02,抜けていない,満たさない,10,5,8,40,-,注文\n3,2026-11-03,抜けた,満たす,10,5,8,40,-,-\n"
 F_HEAD = "回,日付,レビュー,判定役,重さ,確かめたか,振り分け,指摘,根拠,結果\n"
 HEADER = "| 機能 | 合計 | 仕様を直す | 共有の Q&A 表に起票する | 内部の Q&A 表に記録する | 範囲の外として記録する | 実装に渡す | 退ける | - |"
 SECRET = "秘密の文面"
 UNKNOWN = "（機能を決められない）"
 
 
-def f(text: str, basis: str = "spec/a.md:3", category: str = "仕様を直す", confirmed: str = "確かめた", no: str = "1", day: str = "2026-11-01") -> str:
-    weight = "-" if category in ("範囲の外として記録する", "実装に渡す") else "補い"
+def f(text: str, basis: str = "spec/a.md:3", category: str = "仕様を直す", confirmed: str = "確かめた", no: str = "1", day: str = "2026-11-01",
+      heavy: bool = False) -> str:
+    weight = "-" if category in ("範囲の外として記録する", "実装に渡す") else ("判断が要る" if heavy else "補い")
     result = "-" if confirmed == "確かめられない" else f"{SECRET}の結果"
     if confirmed == "確かめられない":
         category = "-"
@@ -89,6 +90,44 @@ CASES: dict[str, tuple] = {
     "数える: 閉じない印は数えない": ({"v1-findings.csv": F_HEAD + f("（機能: 注文 の境界が無い")}, [], 0, [row(UNKNOWN, 1, 1)], ["境界"]),
     "数える: 名前の中の / と 、 は名前の一部": ({"v1-findings.csv": F_HEAD + f("（機能: 入出力/帳票、月次）x")}, [], 0, [row("入出力/帳票、月次", 1, 1)], []),
     "数える: 名前の | を逃がす": ({"v1-findings.csv": F_HEAD + f("（機能: a|b）x")}, [], 0, [row("a\\|b", 1, 1)], []),
+    # ---- --runs（#1960）——回ごとの最多の機能と、同じ機能が続いて最多の偏り
+    "偏り: 2 回続けて最多": ({"v1-findings.csv": F_HEAD + f("（機能: 注文）a", heavy=True, no="1", day="2026-11-01") + f("（機能: 注文）b", heavy=True, no="2", day="2026-11-02")},
+                        ["--runs"], 0, ["回 1: 注文（1 件）", "回 2: 注文（1 件）", "偏り: 注文 が直近 2 回続けて最多"], [SECRET]),
+    "偏り: 1 回だけなら出さない": ({"v1-findings.csv": F_HEAD + f("（機能: 注文）a", heavy=True, no="1", day="2026-11-01")}, ["--runs"], 0, ["回 1: 注文（1 件）"], ["偏り:"]),
+    "偏り: 別の機能の回で切れる": ({"v1-findings.csv": F_HEAD + f("（機能: 注文）a", heavy=True, no="1", day="2026-11-01") + f("（機能: 出荷）b", heavy=True, no="2", day="2026-11-02")},
+                            ["--runs"], 0, ["回 2: 出荷（1 件）"], ["偏り:"]),
+    "偏り: 同数の最多は決まらない": ({"v1-findings.csv": F_HEAD + f("（機能: 注文）a", heavy=True, no="1", day="2026-11-01") + f("（機能: 出荷）a", heavy=True, no="1", day="2026-11-01")
+                                 + f("（機能: 注文）b", heavy=True, no="2", day="2026-11-02")}, ["--runs"], 0, ["回 1: 最多が決まらない", "回 2: 注文（1 件）"], ["偏り:"]),
+    "偏り: 直近から切れずに続いた回数": ({"v1-findings.csv": F_HEAD + f("（機能: 出荷）a", heavy=True, no="1", day="2026-11-01") + f("（機能: 注文）b", heavy=True, no="2", day="2026-11-02")
+                                  + f("（機能: 注文）c", heavy=True, no="3", day="2026-11-03")}, ["--runs"], 0, ["偏り: 注文 が直近 2 回続けて最多"], ["直近 3 回"]),
+    "偏り: 決められない行は最多に数えない": ({"v1-findings.csv": F_HEAD + f("用語が揺れる", heavy=True, no="1", day="2026-11-01") + f("用語が揺れる", heavy=True, no="2", day="2026-11-02")},
+                                 ["--runs"], 0, ["回 1: 最多が決まらない", "回 2: 最多が決まらない"], ["偏り:", UNKNOWN + "（"]),
+    "偏り: 指摘の無い実行の回で切れる": ({"v1-findings.csv": F_HEAD + f("（機能: 注文）a", heavy=True, no="1", day="2026-11-01") + f("（機能: 注文）c", heavy=True, no="3", day="2026-11-03"), "v1.csv": RUNS},
+                              ["--runs"], 0, ["回 2: 最多が決まらない", "回 3: 注文（1 件）"], ["偏り:"]),
+    "偏り: 指摘の無い実行の回の後に続けば出す": ({"v1-findings.csv": F_HEAD + f("（機能: 注文）a", heavy=True, no="1", day="2026-11-01") + f("（機能: 注文）c", heavy=True, no="3", day="2026-11-03")
+                                     + f("（機能: 注文）d", heavy=True, no="4", day="2026-11-04"), "v1.csv": RUNS + "4,2026-11-04,抜けていない,満たさない,10,5,8,40,-,注文\n"},
+                                    ["--runs"], 0, ["偏り: 注文 が直近 2 回続けて最多"], []),
+    "偏り: 補いの指摘も数える": ({"v1-findings.csv": F_HEAD + f("（機能: 注文）a", no="1", day="2026-11-01") + f("（機能: 注文）b", no="2", day="2026-11-02")},
+                         ["--runs"], 0, ["回 1: 注文（1 件）", "偏り: 注文 が直近 2 回続けて最多"], []),
+    "偏り: 補いの件数が多い機能を名指す": ({"v1-findings.csv": F_HEAD + f("（機能: 打ち切り）a1", no="1", day="2026-11-01") + f("（機能: 打ち切り）a2", no="1", day="2026-11-01")
+                                  + f("（機能: 通知）n1", heavy=True, no="1", day="2026-11-01") + f("（機能: 打ち切り）b1", no="2", day="2026-11-02")
+                                  + f("（機能: 打ち切り）b2", no="2", day="2026-11-02") + f("（機能: 通知）n2", heavy=True, no="2", day="2026-11-02")},
+                                 ["--runs"], 0, ["偏り: 打ち切り が直近 2 回続けて最多"], ["偏り: 通知"]),
+    "偏り: 範囲の外・実装に渡す指摘は数えない": ({"v1-findings.csv": F_HEAD + f("（機能: 注文）a", category="範囲の外として記録する", no="1", day="2026-11-01")
+                                       + f("（機能: 注文）b", category="実装に渡す", no="2", day="2026-11-02")}, ["--runs"], 0, ["回 2: 最多が決まらない"], ["偏り:"]),
+    "偏り: 退けた指摘は数えない": ({"v1-findings.csv": F_HEAD + f("（機能: 注文）a", heavy=True, category="退ける", no="1", day="2026-11-01")
+                          + f("（機能: 注文）b", heavy=True, category="退ける", no="2", day="2026-11-02")}, ["--runs"], 0, ["回 2: 最多が決まらない"], ["偏り:"]),
+    "偏り: --since より後だけで数える": ({"v1-findings.csv": F_HEAD + f("（機能: 注文）a", heavy=True, no="1", day="2026-11-01") + f("（機能: 注文）b", heavy=True, no="2", day="2026-11-02")
+                                + f("（機能: 注文）c", heavy=True, no="3", day="2026-11-03")}, ["--runs", "--since", "2"], 0, ["回 3: 注文（1 件）", "回 2 より後"], ["偏り:", "回 1:", "回 2: "]),
+    "偏り: --since を付けなければ全部の回を数える": ({"v1-findings.csv": F_HEAD + f("（機能: 注文）a", heavy=True, no="1", day="2026-11-01") + f("（機能: 注文）b", heavy=True, no="2", day="2026-11-02")
+                                      + f("（機能: 注文）c", heavy=True, no="3", day="2026-11-03")}, ["--runs"], 0, ["偏り: 注文 が直近 3 回続けて最多"], []),
+    "偏り: --since に回が無ければ使い方の誤り": ({"v1-findings.csv": F_HEAD + f("（機能: 注文）a", heavy=True, no="1", day="2026-11-01")}, ["--runs", "--since", "x"], 2, ["usage"], ["偏り:"]),
+    "偏り: --runs なしの --since は使い方の誤り": ({"v1-findings.csv": F_HEAD + f("（機能: 注文）a", heavy=True, no="1", day="2026-11-01")}, ["--since", "1"], 2, ["usage"], []),
+    "偏り: --runs を 2 度渡しても回ごとを出す": ({"v1-findings.csv": F_HEAD + f("（機能: 注文）a", heavy=True, no="1", day="2026-11-01") + f("（機能: 注文）b", heavy=True, no="2", day="2026-11-02")},
+                                    ["--runs", "--runs"], 0, ["偏り: 注文 が直近 2 回続けて最多"], []),
+    "偏り: --runs なしでは出さない": ({"v1-findings.csv": F_HEAD + f("（機能: 注文）a", no="1", day="2026-11-01") + f("（機能: 注文）b", no="2", day="2026-11-02")},
+                                [], 0, [row("注文", 2, 2)], ["偏り:", "回ごとの最多"]),
+    "偏り: 検査に通らない表は --runs でも数えない": ({"v1-findings.csv": F_HEAD + f("（機能: 注文）x", category="直す", no="1", day="2026-11-01")}, ["--runs"], 2, ["検査に通らない"], ["偏り:"]),
     "数えない: 違反の行を写さない": ({"v1-findings.csv": F_HEAD + f("（機能: 注文）x", confirmed="確かめられない").replace(",-\n", f",{SECRET}\n")},
                                [], 2, ["検査に通らない"], [SECRET]),
     "数えない: 同じ表を 2 度渡す": ({"v1-findings.csv": F_HEAD + f("（機能: 注文）x")}, ["SAME"], 2, ["2 度"], ["| 注文 |"]),
@@ -136,6 +175,21 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("区分を取り違える", "[cell[\"振り分け\"]] += 1", "[findings.CATEGORIES[0]] += 1", "数える: 名前の印（陽性対照）"),
     ("多い順に並べない", "key=lambda n: (-sum(per[n].values()), n)", "key=lambda n: n", "数える: 多い順に並べる"),
     ("決められない行の数を数えない", '                totals["決められない行"] += 1\n', "", "数える: 印の無い行は決められない"),
+    ("偏りの目安を 3 回にする", "STREAK = 2\n", "STREAK = 3\n", "偏り: 2 回続けて最多"),
+    ("同数の最多を先頭に寄せる", "if top and len(names) == 1 else None", "if top else None", "偏り: 同数の最多は決まらない"),
+    ("別の機能でも続いたと数える", "if name is None or (last is not None and name != last):", "if name is None:", "偏り: 直近から切れずに続いた回数"),
+    ("指摘の無い実行の回を並べない", "    for run in findings.run_rows(findings.runs_path(table)):\n        if run.isdigit() and int(run) > since:\n            per.setdefault(int(run), {})\n", "", "偏り: 指摘の無い実行の回で切れる"),
+    ("仕様を増やさない指摘も最多に数える", '        if cell["振り分け"] not in GROWS:\n            continue\n', "", "偏り: 退けた指摘は数えない"),
+    ("範囲の外・実装に渡すを数える", 'GROWS = ("仕様を直す", "共有の Q&A 表に起票する", "内部の Q&A 表に記録する")', 'GROWS = findings.CATEGORIES', "偏り: 範囲の外・実装に渡す指摘は数えない"),
+    ("重さが補いの指摘を数えない", '        if cell["振り分け"] not in GROWS:\n            continue\n', '        if cell["振り分け"] not in GROWS or cell["重さ"] == "補い":\n            continue\n', "偏り: 補いの指摘も数える"),
+    ("--since を読まない", "        since = int(argv[at + 1])\n", "        since = 0\n", "偏り: --since より後だけで数える"),
+    ("--since の前の回も数える", '        if int(cell["回"]) <= since:\n            continue\n', "", "偏り: --since より後だけで数える"),
+    ("--runs を 2 度渡すと読まない", '    runs = "--runs" in argv\n', '    runs = argv.count("--runs") == 1\n', "偏り: --runs を 2 度渡しても回ごとを出す"),
+    ("--since の値を検査しない", "or not argv[at + 1].isdigit() or not runs", "or not runs", "偏り: --since に回が無ければ使い方の誤り"),
+    ("--runs なしの --since を受ける", "or not argv[at + 1].isdigit() or not runs", "or not argv[at + 1].isdigit()", "偏り: --runs なしの --since は使い方の誤り"),
+    ("--runs を読まない", '    runs = "--runs" in argv\n', "    runs = False\n", "偏り: 2 回続けて最多"),
+    ("最多が決まらない回を最多なしと言わない", 'f"回 {run}: 最多が決まらない（機能の指摘が無いか、同数）"', 'f"回 {run}: -"', "偏り: 同数の最多は決まらない"),
+    ("--runs なしでも回ごとを出す", "    runs = \"--runs\" in argv\n", "    runs = True\n", "偏り: --runs なしでは出さない"),
     ("引数なしで 0", "    if not argv or any(a.startswith(\"-\") for a in argv):\n", "    if any(a.startswith(\"-\") for a in argv):\n", "数えない: 引数なし"),
 ]
 
@@ -161,8 +215,13 @@ def run_one(script: Path, work: Path, case: tuple) -> tuple[int, str]:
     for name, body in tables.items():
         if body is not None:
             (folder / name).write_text(body, encoding="utf-8")
-            (folder / re.sub(r"-findings\.csv$", ".csv", name)).write_text(RUNS, encoding="utf-8")
-        argv.append(str(folder / name))
+            record = re.sub(r"-findings\.csv$", ".csv", name)
+            if name.endswith("-findings.csv") and record not in tables:
+                # 実行の記録は、指摘の表にある最大の回までの実行の行（表の途中の回が空の試料は、記録の表を試料に書く）
+                last = max([int(l.split(",")[0]) for l in body.splitlines()[1:] if l[:1].isdigit()] or [1])
+                (folder / record).write_text("".join(RUNS.splitlines(keepends=True)[:1 + last]), encoding="utf-8")
+        if name.endswith("-findings.csv"):
+            argv.append(str(folder / name))
     extra = [argv[0] if e == "SAME" else e for e in extra]
     proc = subprocess.run([sys.executable, "-I", str(script), *argv, *extra], capture_output=True, text=True, cwd=work)
     return proc.returncode, proc.stdout + proc.stderr
