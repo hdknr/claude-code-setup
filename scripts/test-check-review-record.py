@@ -53,6 +53,9 @@ TARGET = "check-review-record.py"
 SPEC_EXIT = PLUGIN / "references" / "spec-exit.md"
 SPEC_REVIEW = PLUGIN / "skills" / "spec-review" / "SKILL.md"
 DOMAIN_CHECKER = PLUGIN / "agents" / "domain-checker.md"
+SPEC_SCOPE = PLUGIN / "references" / "spec-scope.md"
+AUTOPILOT = PLUGIN / "skills" / "autopilot" / "SKILL.md"
+RED_TEAM = PLUGIN / "agents" / "red-team.md"
 
 R_HEAD = "回,日付,結果,条件2〜4,要求の行,決定表の行,テストケース,仕様の行,判断,機能\n"
 
@@ -61,6 +64,10 @@ def run_row(no: str, day: str, result: str = "抜けていない", cond: str = "
     is_run = result in ("抜けた", "抜けていない")
     size = "10,5,8,40" if is_run else "-,-,-,-"
     return f"{no},{day},{result},{cond if is_run else '-'},{size},{decision},{feature if is_run else '-'}\n"
+
+
+def size_row(no: str, req: str, dec: str, cases: str, spec: str) -> str:
+    return f"{no},2026-11-0{no},抜けていない,満たさない,{req},{dec},{cases},{spec},-,注文\n"
 
 
 RUNS = R_HEAD + run_row("1", "2026-11-01") + run_row("2", "2026-11-02", "抜けた", "満たす", feature="-")
@@ -344,6 +351,46 @@ CASES: dict[str, tuple] = {
     "上限: --limit で N を変える": ("limit", None, R_HEAD + run_row("1", "2026-11-01") + run_row("2", "2026-11-02"), ["--limit", "2"], 3, "上限: 2 件 ≧ 2"),
     "上限: 機能がすべて - なら言う": ("limit", None, R_HEAD + run_row("1", "2026-11-01", cond="判定できなかった", feature="-"), ["--limit", "1"], 3,
                               "すべて `-`"),
+    # ---- scope（#1960）——上限のところで、同じ機能が続いて満たさないか
+    "範囲: この窓で同じ機能が 2 行": ("scope", None, R_HEAD + run_row("1", "2026-11-01", feature="注文") + run_row("2", "2026-11-02", feature="出荷")
+                              + run_row("3", "2026-11-03", feature="注文"), [], 1, "この窓の 2 行以上に出る: 注文"),
+    "範囲: 1 回ずつなら重ならない": ("scope", None, R_HEAD + run_row("1", "2026-11-01", feature="注文") + run_row("2", "2026-11-02", feature="出荷")
+                           + run_row("3", "2026-11-03", feature="在庫"), [], 0, "重なる機能: なし"),
+    "範囲: 前の窓にも出る": ("scope", None, R_HEAD + run_row("1", "2026-11-01", feature="注文") + run_row("2", "2026-11-02", feature="出荷")
+                       + run_row("3", "2026-11-03", feature="在庫") + run_row("4", "2026-11-03", "利用者の判断", decision="続ける")
+                       + run_row("5", "2026-11-04", feature="注文"), [], 1, "前の窓にも出る: 注文"),
+    "範囲: 前の窓と違う機能なら重ならない": ("scope", None, R_HEAD + run_row("1", "2026-11-01", feature="注文") + run_row("2", "2026-11-02", feature="出荷")
+                                + run_row("3", "2026-11-03", feature="在庫") + run_row("4", "2026-11-03", "利用者の判断", decision="続ける")
+                                + run_row("5", "2026-11-04", feature="返品"), [], 0, "重なる機能: なし"),
+    "範囲: 前の窓は 1 つ前の判断の後から": ("scope", None, R_HEAD + run_row("1", "2026-11-01", feature="注文") + run_row("2", "2026-11-01", "利用者の判断", decision="続ける")
+                                + run_row("3", "2026-11-02", feature="出荷") + run_row("4", "2026-11-02", "利用者の判断", decision="範囲を決め直す")
+                                + run_row("5", "2026-11-03", feature="注文"), [], 0, "重なる機能: なし"),
+    "範囲: - は機能に数えない": ("scope", None, R_HEAD + run_row("1", "2026-11-01", cond="判定できなかった", feature="-")
+                          + run_row("2", "2026-11-02", cond="判定できなかった", feature="-"), [], 0, "重なる機能: なし"),
+    "範囲: 回答待ち・満たすは数えない": ("scope", None, R_HEAD + run_row("1", "2026-11-01", feature="注文") + run_row("2", "2026-11-02", cond="回答待ち", feature="注文")
+                                + run_row("3", "2026-11-03", cond="満たす", feature="注文"), [], 0, "重なる機能: なし"),
+    "範囲: ; で分けた複数の機能": ("scope", None, R_HEAD + run_row("1", "2026-11-01", feature="注文;出荷") + run_row("2", "2026-11-02", feature="出荷"), [], 1,
+                           "この窓の 2 行以上に出る: 出荷"),
+    "範囲: 表が無ければ 0": ("scope", None, None, [], 0, "重なる機能は無い"),
+    "判定しない: 範囲の見出しに判断が無い": ("scope", None, R_HEAD.replace(",判断,", ",決定,") + run_row("1", "2026-11-01"), [], 2, "判断 が無い"),
+    # ---- scale（#1960）——仕様の規模の比
+    "規模: 前の回より大きければ注意": ("scale", None, R_HEAD + size_row("1", "10", "5", "8", "40") + size_row("2", "10", "5", "12", "60"), [], 0,
+                              "範囲を減らす判断が要るかもしれない: 仕様の行 ÷ 要求の行・テストケース ÷ 決定表の行"),
+    "規模: 比が 1 つだけ大きい": ("scale", None, R_HEAD + size_row("1", "10", "5", "8", "40") + size_row("2", "10", "5", "8", "60"), [], 0,
+                          "範囲を減らす判断が要るかもしれない: 仕様の行 ÷ 要求の行 が"),
+    "規模: 同じなら注意を出さない": ("scale", None, R_HEAD + size_row("1", "10", "5", "8", "40") + size_row("2", "10", "5", "8", "40"), [], 0,
+                            "!範囲を減らす判断が要るかもしれない"),
+    "規模: 小さくなれば注意を出さない": ("scale", None, R_HEAD + size_row("1", "10", "5", "8", "40") + size_row("2", "20", "10", "8", "40"), [], 0,
+                                "!範囲を減らす判断が要るかもしれない"),
+    "規模: 要求が増えて比が下がれば出さない": ("scale", None, R_HEAD + size_row("1", "10", "5", "8", "40") + size_row("2", "20", "5", "16", "60"), [], 0,
+                                   "!範囲を減らす判断が要るかもしれない: 仕様の行"),
+    "規模: 前の回が無い": ("scale", None, R_HEAD + size_row("1", "10", "5", "8", "40"), [], 0, "前の回が無い"),
+    "規模: 分母が 0 なら比べられない": ("scale", None, R_HEAD + size_row("1", "10", "5", "8", "40") + size_row("2", "10", "0", "12", "60"), [], 0,
+                              "テストケース ÷ 決定表の行 は比べられない"),
+    "規模: 数でない行は比べられない": ("scale", None, R_HEAD + size_row("1", "10", "5", "8", "40") + size_row("2", "-", "5", "12", "60"), [], 0,
+                             "仕様の行 ÷ 要求の行 は比べられない"),
+    "規模: 表が無ければ 0": ("scale", None, None, [], 0, "規模の比は無い"),
+    "判定しない: 規模の見出しに仕様の行が無い": ("scale", None, R_HEAD.replace(",仕様の行,", ",仕様,") + size_row("1", "10", "5", "8", "40"), [], 2, "仕様の行 が無い"),
     # 列の欠けた行を飛ばすと、上限に達した記録で 0 になる（1 パス目の CR4）
     "判定しない: 記録の行の列が足りない": ("limit", None, R_HEAD + "1,2026-11-01,抜けていない,満たさない\n2,2026-11-02,抜けていない,満たさない\n"
                                 + run_row("3", "2026-11-03"), [], 2, "列が足りない"),
@@ -359,7 +406,7 @@ CASES: dict[str, tuple] = {
 }
 
 # 終了コードを変えず、出力の語の有無でだけ殺す変異（#1248。割れた行の名指しは出力だけで、終了コードに数えない）
-OUTPUT_KILLED = {"対象に持ち越す行も出す", "対象が前の回を読まない", "割れを名指ししない", "読めない行を名指ししない", "範囲の外を読めないと数えない", "重さ - でも振り分けで絞る", "読めないを割れの後に置き換える", "先頭 2 段だけを比べる", "最初と最後だけを比べる", "結果が割れるを変わると読まない", "確かめる行が無いとき割れを出さない", "同じ判定の段も割れと読む", "重さでなく振り分けで判定を読む"}
+OUTPUT_KILLED = {"規模: 前の回が無くても比べる", "規模の比で同じ比も注意する", "規模の比で小さくなっても注意する", "規模の注意に比の名前を出さない", "規模の比で前の回の比を見ない", "規模の分母 0 を比べられないと言わない", "対象に持ち越す行も出す", "対象が前の回を読まない", "割れを名指ししない", "読めない行を名指ししない", "範囲の外を読めないと数えない", "重さ - でも振り分けで絞る", "読めないを割れの後に置き換える", "先頭 2 段だけを比べる", "最初と最後だけを比べる", "結果が割れるを変わると読まない", "確かめる行が無いとき割れを出さない", "同じ判定の段も割れと読む", "重さでなく振り分けで判定を読む"}
 
 # (名前, 壊す前, 壊した後, 殺す試料)
 MUTATIONS: list[tuple[str, str, str, str]] = [
@@ -434,6 +481,20 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("数え始めを見ない", "    start = max((i for i in decisions if rows[i][\"判断\"] in RECOUNT), default=-1) + 1\n", "    start = 0\n",
      "上限: 続けるの後から数える"),
     ("回答待ちも数える", " and r[\"条件2〜4\"] in COUNTED]", "]", "上限: 回答待ち・満たすは数えない"),
+    ("範囲: この窓で 3 行以上を重なりとする", "again = [n for n, c in seen.items() if c >= 2]", "again = [n for n, c in seen.items() if c >= 3]", "範囲: この窓で同じ機能が 2 行"),
+    ("範囲: 前の窓を見ない", "carried = [n for n in seen if n in earlier]", "carried = []", "範囲: 前の窓にも出る"),
+    ("範囲: - も機能に数える", ' and x.strip() != "-"]', "]", "範囲: - は機能に数えない"),
+    ("範囲: 回答待ちも数える", 'if r["結果"] in findings.RUN_RESULTS and r["条件2〜4"] in COUNTED:', 'if r["結果"] in findings.RUN_RESULTS:', "範囲: 回答待ち・満たすは数えない"),
+    ("範囲: 前の窓を表の最初から取る", "((cuts[-2] + 1) if len(cuts) >= 2 else 0)", "0", "範囲: 前の窓は 1 つ前の判断の後から"),
+    ("範囲: 重なっても 0", "return EXIT_REPEAT, [\"重なる機能: \"", "return EXIT_OK, [\"重なる機能: \"", "範囲: この窓で同じ機能が 2 行"),
+    ("範囲: 前の窓が無いとき最初の判断までを前の窓と読む", "if cuts else []\n", "if cuts else rows\n", "範囲: 1 回ずつなら重ならない"),
+    ("規模の比で同じ比も注意する", "            if now > old:\n", "            if now >= old:\n", "規模: 同じなら注意を出さない"),
+    ("規模の比で小さくなっても注意する", "            if now > old:\n", "            if now != old:\n", "規模: 小さくなれば注意を出さない"),
+    ("規模の注意に比の名前を出さない", '"・".join(grown) + " が前の回より大きい', '"" + " が前の回より大きい', "規模: 比が 1 つだけ大きい"),
+    ("規模の比で前の回の比を見ない", "ratio(before, top, bottom) if before else None", "None", "規模: 前の回より大きければ注意"),
+    ("規模の分母 0 を比べられないと言わない", "or int(r[bottom]) == 0:", ":", "規模: 分母が 0 なら比べられない"),
+    ("規模: 数でない行を比べる", 're.fullmatch(r"[0-9]+", r[top]) and re.fullmatch(r"[0-9]+", r[bottom])', "True", "規模: 数でない行は比べられない"),
+    ("規模: 前の回が無くても比べる", "runs[-2] if len(runs) >= 2 else None", "runs[-1]", "規模: 前の回が無い"),
     ("N を 1 つずらす", "    if len(counted) >= n:\n", "    if len(counted) > n:\n", "上限: 3 行で達する"),
     ("--limit を使わない", "            code, lines = limit(args.record, int(args.limit))\n", "            code, lines = limit(args.record, LIMIT)\n",
      "上限: --limit で N を変える"),
@@ -556,8 +617,8 @@ def run_one(script: Path, work: Path, case: tuple) -> tuple[int, str]:
         argv = ["fingerprint", "--docs", str(work / "docs")]
     elif command == "fingerprint-nodocs":
         argv = ["fingerprint"]
-    elif command == "limit":
-        argv = ["limit", str(folder / "v1.csv")]
+    elif command in ("limit", "scope", "scale"):
+        argv = [command, str(folder / "v1.csv")]
     else:
         argv = []
     proc = subprocess.run([sys.executable, "-I", str(script), *argv, *extra], capture_output=True, text=True, cwd=work)
@@ -799,6 +860,35 @@ def step6_problems(skill: str) -> list[str]:
     return problems
 
 
+def scope_doc_problems(spec_exit: str, spec_scope: str, skill: str, autopilot: str, red_team: str) -> list[str]:
+    """#1960 の決まり（範囲の重なり・規模の比・偏り・失敗の返し方の既定・範囲を減らす推奨・形式検査の既定の対象）が、原本と入口に書いてあるか。"""
+    problems = []
+    first = skill.split("### 1.", 1)[-1].split("### 2.", 1)[0]
+    six = skill.split("### 6.", 1)[-1].split("### 7.", 1)[0]
+    seven = skill.split("### 7.", 1)[-1]
+    four = skill.split("### 4.", 1)[-1].split("### 5.", 1)[0]
+    going = autopilot.split("### 上限で続ける", 1)[-1].split("### 推奨を暫定で採る", 1)[0]
+    limit = section(spec_exit, "### 上限")
+    for ok, what in (
+        ("check-review-record.py scope spec-review/v<n>.csv" in first and "`続ける` を推奨にしない" in first, "spec-review の手順 1 が scope を呼び、続けるを推奨にしない"),
+        ("findings-by-feature.py --runs" in six and "`偏り:`" in six, "spec-review の手順 6 が --runs の偏りで簡単にする質問を起票する"),
+        ("check-review-record.py scale" in seven or "scale spec-review/v<n>.csv" in seven, "spec-review の手順 7 が規模の比を報告に出す"),
+        ("範囲を減らす案を入れ" in four, "spec-review の手順 4 が推奨に範囲を減らす案を入れさせる"),
+        ("check-review-record.py scope" in going and "`続ける` を選ばない" in going and "起票はしない" in going, "autopilot の「上限で続ける」が scope が 1 なら続けず案を渡して止まる"),
+        ("check-review-record.py scope <記録>" in limit and "autopilot は 1 のとき `続ける` を線で選ばない" in limit, "spec-exit.md の「上限」が scope を決める"),
+        ("check-review-record.py scale" in spec_exit and "範囲を減らす判断が要るかもしれない" in section(spec_exit, "## 仕様の規模"), "spec-exit.md の「仕様の規模」が規模の比を決める"),
+        ("**既定の対象は状態の遷移である**" in spec_exit and "言い回し・終了コードの値" in section(spec_exit, "## 形式検査の対象"), "spec-exit.md の形式検査の既定の対象が状態の遷移"),
+        ("失敗の言い回し・終了コードの値の違いは、要求がそれを名指していなければ `補い`" in section(spec_exit, "## 指摘の重さ"), "spec-exit.md の指摘の重さが失敗の言い回しを補いにする"),
+        ("### 失敗の返し方の既定" in spec_scope and "言い回しと終了コードの値は実装に渡す" in spec_scope, "spec-scope.md が失敗の返し方の既定を持つ"),
+        ("### 推奨は範囲を減らす側から考える" in spec_scope and "やらない・断る" in spec_scope, "spec-scope.md が範囲を減らす推奨を持つ"),
+        ("`偏り:`" in section(spec_scope, "### 指摘の偏りを、切り方の材料として返す"), "spec-scope.md の指摘の偏りが偏りの行で簡単にする質問を起票させる"),
+        ("失敗の返し方の既定" in red_team and "範囲を減らす案" in red_team, "red-team.md が失敗の言い回しを補いにし、範囲を減らす案を選択肢に入れる"),
+    ):
+        if not ok:
+            problems.append(what)
+    return problems
+
+
 def main() -> int:
     source = (SCRIPTS / TARGET).read_text(encoding="utf-8")
     with tempfile.TemporaryDirectory(prefix="check-review-record-test-") as tmp:
@@ -825,6 +915,19 @@ def main() -> int:
               mark_mismatches(source.replace("指紋([^）]*)|", "指紋[^）]*()|"), spec_exit, "x") != [])
         problems = mark_mismatches(source, DOMAIN_CHECKER.read_text(encoding="utf-8"), "agents/domain-checker.md")
         check("domain-checker.md の印が本体の印と同じ形", not problems, "; ".join(problems))
+        print("  OK")
+
+        print("範囲の重なり・規模の比・偏りの決まり（#1960）")
+        texts = [p.read_text(encoding="utf-8") for p in (SPEC_SCOPE, SPEC_REVIEW, AUTOPILOT, RED_TEAM)]
+        scope_md, review_md, autopilot_md, red_md = texts
+        problems = scope_doc_problems(spec_exit, scope_md, review_md, autopilot_md, red_md)
+        check("原本と入口が #1960 の決まりを書いている", not problems, "; ".join(problems))
+        for name, args in (("spec-review が scope を呼ばない", (spec_exit, scope_md, review_md.replace("check-review-record.py scope spec-review", "x"), autopilot_md, red_md)),
+                           ("autopilot が続けるを選ばない文を持たない", (spec_exit, scope_md, review_md, autopilot_md.replace("`続ける` を選ばない", "x"), red_md)),
+                           ("spec-exit が規模の比を持たない", (spec_exit.replace("check-review-record.py scale", "x"), scope_md, review_md, autopilot_md, red_md)),
+                           ("spec-scope が失敗の返し方の既定を持たない", (spec_exit, scope_md.replace("### 失敗の返し方の既定", "### x"), review_md, autopilot_md, red_md)),
+                           ("red-team が範囲を減らす案を持たない", (spec_exit, scope_md, review_md, autopilot_md, red_md.replace("範囲を減らす案", "x")))):
+            check(f"崩した原本・入口で突き合わせが落ちる（陽性対照）: {name}", scope_doc_problems(*args) != [])
         print("  OK")
 
         print("入力の指紋（#1707）")

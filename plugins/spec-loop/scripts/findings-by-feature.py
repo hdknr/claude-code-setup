@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """仕様レビューの指摘の表（`spec-review/v<n>-findings.csv`）から、機能ごとの指摘の件数を数える（#1045）。
 
-usage: python3 findings-by-feature.py <spec-review/v<n>-findings.csv>...
+usage: python3 findings-by-feature.py [--runs] <spec-review/v<n>-findings.csv>...
 
 **指摘が特定の機能に偏っているかを、仕事の切り方（範囲の既定の線・scaffold の `--bundle`）を見直す材料として数える。**
 使い方（数をどう返すか）は `references/spec-scope.md` の「回を重ねたときの歯止め」、指摘の表の列と機能の印の書き方は
@@ -25,6 +25,10 @@ usage: python3 findings-by-feature.py <spec-review/v<n>-findings.csv>...
 
 **出すのは数と機能の名前（か id）だけで、指摘の文面（`指摘`・`根拠`・`結果`）は出さない**——`spec-exit.md` の「指摘の表」が、表の外へ出すのは
 区分ごとの件数だけと決めている。
+
+**`--runs`（#1960）**——表の下に、**回ごとの最多の機能**（表ごと。同じ回の中で 1 件でも多い機能が 1 つに決まるときだけ。同数の最多は決まらない・「（機能を決められない）」は数えない）と、
+**直近の回から数えて同じ機能が最多であり続けた回数**を出す。**`STREAK`（2）回以上続いたら `偏り:` の行で名指す**——この目安は spec-scope.md の「指摘の偏りを、切り方の材料として返す」の
+「簡単にする質問」を起票するかの引き金で、同じ機能の指摘が 1 つの回だけ多いのは偏りとは読まない。出すのは機能の名前と件数だけ（指摘の文面を出さない）。終了コードは `--runs` なしと同じ。
 
 終了コード:
 
@@ -51,6 +55,9 @@ usage: python3 findings-by-feature.py <spec-review/v<n>-findings.csv>...
 - **括弧の中の括弧を名前の一部にする・`／` は後ろが「機能:」のときだけ区切る**——見出しどおりの名前を切らない。
 - **印の中の id を別の機能に数えない。**
 
+- **`--runs` の最多は、同じ回の中で件数が 1 つに決まるときだけ**——同数の最多を先頭の機能に寄せない。
+- **`偏り:` は直近の回から切れずに続いた回数で決める**——途中に最多が決まらない回・別の機能の回があれば、そこで数え直す。
+
 **守らないもの**:
 
 | 守らないもの | なぜ |
@@ -60,7 +67,7 @@ usage: python3 findings-by-feature.py <spec-review/v<n>-findings.csv>...
 | **言い換えた名前を同じ機能に寄せるか** | `spec-scope.md` の「言い換えると数が割れる」と同じ——写した名前のまま数える |
 | **何件から切り方を見直すか（閾値）** | 決めていない。数を返すのは人（`spec-scope.md`） |
 | **同じ指摘を 2 つの表に足したか** | `check-findings-csv.py` と同じく、重複と正当な再指摘を区別できない |
-| **区分や重さの偏り以外の傾向**（判定役ごと・レビューの回ごと） | 数えるのは機能 × 振り分けだけ |
+| **区分や重さの偏り以外の傾向**（判定役ごと・レビューの段ごと） | 数えるのは機能 × 振り分けと、`--runs` の回ごとの最多の機能だけ |
 """
 from __future__ import annotations
 
@@ -83,7 +90,9 @@ def _load(name: str, filename: str):
 findings = _load("check_findings_csv", "check-findings-csv.py")
 Unreadable = findings.Unreadable
 
-USAGE = "usage: python3 findings-by-feature.py <spec-review/v<n>-findings.csv>..."
+USAGE = "usage: python3 findings-by-feature.py [--runs] <spec-review/v<n>-findings.csv>..."
+# 同じ機能が最多であり続けた回数がこれ以上なら `偏り:` で名指す（spec-scope.md の「指摘の偏りを、切り方の材料として返す」の目安）
+STREAK = 2
 EXIT_OK = 0
 EXIT_UNCOUNTED = 2
 
@@ -180,6 +189,38 @@ def count(tables: list[Path]) -> tuple[dict[str, dict[str, int]], dict[str, int]
     return per, totals
 
 
+def run_tops(table: Path) -> list[tuple[int, str | None, int]]:
+    """表の回ごとの（回の番号, 最多の機能か決まらなければ None, その件数）を回の順に返す。表は `count` が検査済みであること。"""
+    per: dict[int, dict[str, int]] = {}
+    for row in findings.read_csv(table, "指摘の表")[1:]:
+        cell = dict(zip(findings.COLUMNS, (v.strip() for v in row)))
+        counts = per.setdefault(int(cell["回"]), {})
+        for name in features_of(cell):
+            counts[name] = counts.get(name, 0) + 1
+    out = []
+    for run in sorted(per):
+        top = max(per[run].values(), default=0)
+        names = [n for n, c in per[run].items() if c == top]
+        out.append((run, names[0] if top and len(names) == 1 else None, top))
+    return out
+
+
+def render_runs(table: Path) -> list[str]:
+    """`--runs` の出力: 回ごとの最多の機能と、直近から同じ機能が最多であり続けた回数（`STREAK` 以上なら `偏り:`）。"""
+    tops = run_tops(table)
+    lines = [f"回ごとの最多の機能（{table.name}）:"]
+    for run, name, n in tops:
+        lines.append(f"回 {run}: {cell_text(name)}（{n} 件）" if name else f"回 {run}: 最多が決まらない（機能の指摘が無いか、同数）")
+    streak, last = 0, None
+    for run, name, _ in reversed(tops):
+        if name is None or (last is not None and name != last):
+            break
+        last, streak = name, streak + 1
+    if last is not None and streak >= STREAK:
+        lines.append(f"偏り: {cell_text(last)} が直近 {streak} 回続けて最多（{table.name}）")
+    return lines
+
+
 def cell_text(name: str) -> str:
     """Markdown の表のセルに入れる——`|` を逃がす。"""
     return name.replace("|", "\\|")
@@ -197,15 +238,18 @@ def render(per: dict[str, dict[str, int]], totals: dict[str, int]) -> list[str]:
 
 
 def main(argv: list[str]) -> int:
+    runs = argv.count("--runs") == 1
+    argv = [a for a in argv if a != "--runs"]
     if not argv or any(a.startswith("-") for a in argv):
         print(USAGE, file=sys.stderr)
         return EXIT_UNCOUNTED
     try:
         per, totals = count([Path(a) for a in argv])
+        extra = [line for a in argv for line in render_runs(Path(a))] if runs else []
     except Unreadable as e:
         print(f"数えていない: {e}", file=sys.stderr)
         return EXIT_UNCOUNTED
-    for line in render(per, totals):
+    for line in render(per, totals) + ([""] + extra if extra else []):
         print(line)
     return EXIT_OK
 
