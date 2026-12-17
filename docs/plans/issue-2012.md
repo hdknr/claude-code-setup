@@ -75,12 +75,28 @@ BLOCKED: なし。
 
 - 周の在り処: ブランチ `issue/2012-formal-checker-tmpdir`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-2012`・起点 `a818cad2`・base `origin/main` = `a818cad2bb9585b6667420f903c2c3f483600938`
 - 手順 4 の割り目: 割らない（cruise の周）
-- 関門: まだ
+- 関門: 1 パス目済み（Verifier・sonnet: 反証 0 件、報告 `/private/tmp/claude-503/s/321959324180/scratchpad/gate-2012-verifier-1-20261217T105549Z.md`／/code-review high: nit 7 件、報告 `/private/tmp/claude-503/s/321959324180/scratchpad/gate-2012-code-review-1-20261217T105549Z.md`）。
+  1 パス目の当て先 `b4a129a25dd948a68ff63e63829d2da2cac4d319`。指摘対応 `b4a129a2..96952ba0`。2 パス目の報告: `/private/tmp/claude-503/s/321959324180/scratchpad/gate-2012-verifier-2-20261217T111300Z.md`・`/private/tmp/claude-503/s/321959324180/scratchpad/gate-2012-code-review-2-20261217T111300Z.md`
+- 2 パス目の前の割り目: 割らない（cruise の周）
 - 交絡: 実験なし
 
 ```dev-loop-gates
 周の base: a818cad2bb9585b6667420f903c2c3f483600938
 ```
+
+## 1 パス目の採否
+
+| # | 出所 | 指摘 | 採否 | 理由・対応 |
+| --- | --- | --- | --- | --- |
+| 1 | /code-review 1 | 届かなかったレビューの素の掃きが `$TMPDIR` の報告の場所を消さない・「対象を 1 つも残さなかった」が 5 と食い違う | 採る | 報告を受け取っていれば `モデルの場所` を並べ、受け取れなかったときだけ素の形。括弧を「4 が 0 にならないまま止まる」に（`96952ba0`） |
+| 2 | /code-review 2 | 受け取れなかった回の掃きが走っている判定役の場所を消しうる | 採る | 「判定役が終わったと分かってから掃く」を足し、テストが行を見る（`96952ba0`） |
+| 3 | /code-review 3 | 基準 3 の試料は「正本に作らない」を判別しない | 採る（主張を弱める） | 基準 3 を「`cleanup` が 0 で消し `無かった:` を言う」に弱め、正本に作らないことは未証明に寄せた |
+| 4 | /code-review 4 | 名指しの検査が `build/formal-c` の形だけ | 採らない | 既知の限界の表 |
+| 5 | /code-review 5 | 「渡さない」が「まるごと渡す」の一覧の中 | 採る | 一覧の外の段落にし、呼ぶ側の決まりと書く（`96952ba0`） |
+| 6 | /code-review 6 | テストの docstring の番号が 6・8・7 | 採る | 並べ直し（`96952ba0`） |
+| 7 | /code-review 7 | 大文字小文字違いの子を受け持たない | 採らない（守らないものに書く） | 既知の限界の表と docstring の守らないもの（`96952ba0`） |
+| 8 | 周（自分） | autopilot の指し先「同じ手順 3 の「…」」を `check-skill-pointers.py` が自分のファイルで探して赤（関門は拾わず） | 直す | `../spec-review/SKILL.md` の「…」に（formal-baseline も）（`96952ba0`） |
+| - | Verifier 1 | 反証 0 件。所見: symlink の除外を外す変異は終了コードでは等価 | 記録だけ | テストの変異「symlink の候補も受け持つ」は出力の行（`消さなかった: …（一時ディレクトリ（`）で殺している（試料 `build の symlink の子は受け持たない`） |
 
 ## 既知の限界・決着済みの論点
 
