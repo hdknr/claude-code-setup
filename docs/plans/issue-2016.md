@@ -16,7 +16,8 @@
 - `plugins/spec-loop/scripts/scaffold.py` — TypeScript の生成器（`types.ts`・`node:test` の Red テスト・性能テスト）・生成器ごとの名前の決まり（入口の名前の予約語・項目名・`impl_module` の形）・本文の言語ごとの書き方（ファイル・sha256・回し方・実装を置く場所・口の形）・`--red-check` を Node で走らせる・残った生成物を生成器ごとの名前で探す・docstring
 - `scripts/test-scaffold-typescript.py`（新規）— TypeScript の正本の試料・Node で Red テストを走らせる陽性対照（実装なし・正しい実装・誤った実装）・`--red-check`・`--check`・本文・名前の決まり・言語の変更・変異
 - `scripts/test-scaffold.py` — 生成器の無い言語の試料の言語を TypeScript から生成器の無い別の言語に替える（TypeScript に生成器ができるので）。Python の試料は変えない
-- `scripts/check-all.py`・`.github/workflows/plugins.yml` — 新しい回帰テストの登録
+- `scripts/check-all.py` — 新しい回帰テストの登録
+- `.github/workflows/plugins.yml` — 新しい回帰テストの登録
 - `plugins/spec-loop/references/spec-ir.md` — 言語ごとの違い（`impl_module`・口の形・予約語・型の限界）
 - `plugins/spec-loop/references/tree.md` — scaffold の出力（TypeScript のファイル）・基盤要件のゲートの生成器の一覧
 - `plugins/spec-loop/references/handoff-issue.md` — 本文の `## Red テスト` の言語ごとの形
@@ -25,8 +26,11 @@
 - `plugins/dev-loop/skills/dev-loop/references/spec-gap.md` — 上の 1 行
 - `docs/plugins/spec-loop.md` — 公開ページの Red テストの節
 - `CLAUDE.md` — 新しい回帰テストの行と、`scaffold.py` の行に TypeScript の生成器
-- `plugins/spec-loop/skills/*/SKILL.md`・`plugins/dev-loop/skills/*/SKILL.md` — 版の 2 行
-- `plugins/spec-loop/.claude-plugin/plugin.json`・`plugins/dev-loop/.claude-plugin/plugin.json`・`.claude-plugin/marketplace.json` — 版
+- `plugins/spec-loop/skills/*/SKILL.md` — 版の 2 行
+- `plugins/dev-loop/skills/*/SKILL.md` — 版の 2 行
+- `plugins/spec-loop/.claude-plugin/plugin.json` — 版
+- `plugins/dev-loop/.claude-plugin/plugin.json` — 版
+- `.claude-plugin/marketplace.json` — 版
 - `docs/plugins/dev-loop-design.md` — §8.2 の生成ブロック（`skill-metrics.py` が書く）
 - `docs/plans/issue-2016.md` — この計画
 
@@ -82,10 +86,10 @@
 | 項目 | 書くもの |
 | --- | --- |
 | 旧 | 周の base `e2bb741a7152ce26a10a490118ee7be66adb7712`（`git archive` でリポジトリの外に取り出す） |
-| 新 | （回した後に書く） |
+| 新 | `f3c953d3`（実装のコミット。`scaffold.py` の sha256 `de0287ac…`——差分テストを回したときの作業ツリーの `scaffold.py` と同じバイト） |
 | 入力の出どころ | 生成——`scripts/test-scaffold.py` の試料（`CASES` の全部）を、試料ごとに旧と新の別の一時ディレクトリで同じ手順（`build` → 前段の生成 → `pre` → 試料の引数で `scaffold.py`）で走らせる。比べるのは前段と本番の終了コード・標準出力・標準エラーと、作業ディレクトリの全部のファイルのバイトと空のディレクトリ。言語が Python の表を持たない試料は比べる対象の外（受入基準 9 は Python の正本だけを言う）。試料の形は周の base の `test-scaffold.py` のもの（この周で生成器の無い言語の試料の言語を替えるが、それは比べる対象の外の試料） |
-| 正規化した項目 | #2015 と同じ——試料が作る git のコミットの時刻を固定・`.git/index` を比べない・写した本体の `scripts/` を比べない |
-| 結果 | （回した後に書く） |
+| 正規化した項目 | #2015 と同じ——試料が作る git のコミットの時刻を固定・`.git/index` を比べない・写した本体の `scripts/` を比べない。2 件（「基準コミット: git の作業ツリーの根でない」「親のリポジトリのタグで凍結と読まない」）は作業ディレクトリを親の git リポジトリにして写した本体もコミットする試料で、違いは親リポジトリの `.git` の中（オブジェクトと参照）だけ |
+| 結果 | 試料 851 件: 同じ 805 件・比べる対象の外（言語が Python の表を持たない）44 件・違い 2 件（上の 2 件。親リポジトリの `.git` の中だけで、生成物・本文・終了コード・出力は同じ）。承認済みの変更の一覧に無い違いは 0 件。スクリプトは scratchpad の `t2016/diff.py`（#2015 の `diff-final.py` の写し） |
 | 回した場所 | リポジトリの外（scratchpad の `t2016/`） |
 
 ### 承認済みの変更の一覧
@@ -117,4 +121,5 @@
 
 ## 経験の還元
 
-（手順 8 で書く）
+- この周の起票: 0 件（cruise の子は起票しない——見つけた課題は `found-lines.md` の振り分けで親に報告する）
+- （手順 8 で書き足す）
