@@ -26,7 +26,7 @@
 7. **リポジトリの外で単体で動く**——プラグインの `scripts/` を一時ディレクトリに写し、`python3 -I` で走らせる（全部の試料がこの形で走る）。
 8. **書く側が Formal Checker の作業場所を名指さない**（#2012）: spec-review・formal-baseline・autopilot の `SKILL.md` と `agents/*.md` に `build/formal-c<…`・`build/formal-c<数字>` の形が無く、
    置き場所を渡さない行・届かなかったレビューも掃く行・判定役が名指しに従わない行が在る。名指しを植える・行を消すと赤になる（陽性対照）。
-   `cleanup --build` に掃く `build/formal-*` の子を渡すと 0 で全部消え、`--build` なしなら今までどおり 1、親が消えなければ 1、symlink の候補の子は受け持たない。
+   `cleanup --build` に掃く `build/formal-*` の子を渡すと 0 で全部消え、`--build` なしなら今までどおり 1、親が消えなければ 1、symlink の候補の子と、子を指す symlink そのものは受け持たない。
    既定の `$TMPDIR` の場所と、書けないときの `build/formal-<対象>-XXXXXX` を `--build` で渡すと 0。
 
 **このテストは実環境を触らない。** 試料はすべて一時ディレクトリに作り、`HOME` と `GIT_CONFIG_GLOBAL` を差し替えて利用者の git 設定を読まない。
@@ -380,6 +380,9 @@ CLEANUP_CASES: list[tuple[str, dict, int, tuple[str, ...]]] = [
     ("build の symlink の子は受け持たない", {"make": ["out/o/sub", "repo/build"], "links": [("repo/build/formal-l", "out/o")],
                                       "args": ["--build", "{K}/repo/build/formal-l/sub"], "watch": ["out/o/sub"]}, 1,
      ("消さなかった: {K}/repo/build/formal-l（symlink である）", "消さなかった: {K}/repo/build/formal-l/sub（一時ディレクトリ（", "[在る] out/o/sub")),
+    ("build の子を指す symlink は受け持たない", {"files": ["repo/build/formal-w/sub/x"], "links": [("tmp/link", "repo/build/formal-w/sub")],
+                                           "args": ["--build", "{K}/tmp/link"], "watch": ["tmp/link", "repo/build/formal-w"]}, 1,
+     ("消した: {K}/repo/build/formal-w\n", "消さなかった: {K}/tmp/link（symlink である）", "[在る] tmp/link")),
     # 判定役の既定の形（$TMPDIR に書ける）——正本の build/ に formal-* は無く、0 で消える（#2012）
     ("既定の TMPDIR の場所を --build で渡す", {"files": ["tmp/formal-pc-flow-Ab12Cd/states/x.st", "repo/build/spec-review/r1.md"],
                                          "args": ["--build", "{K}/tmp/formal-pc-flow-Ab12Cd"], "watch": ["tmp/formal-pc-flow-Ab12Cd", "repo/build/spec-review"]}, 0,
@@ -540,6 +543,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
      "        if True:\n            lines.append(f\"消した: {raw}（掃きで {owner} ごと）\")", "build の子の親が追跡されている"),
     ("symlink の候補も受け持つ", "        if not top.is_symlink() and Path(os.path.realpath(top)) in inner.parents:",
      "        if Path(os.path.realpath(top)) in inner.parents:", "build の symlink の子は受け持たない"),
+    ("渡した symlink を受け持つ", "    if path.is_symlink():\n        return None\n    inner", "    inner", "build の子を指す symlink は受け持たない"),
     ("消さないパスで打ち切る", '            lines.append(f"消さなかった: {raw}（{reason}）")\n            continue\n',
      '            lines.append(f"消さなかった: {raw}（{reason}）")\n            break\n', "混ざる"),
 ]
