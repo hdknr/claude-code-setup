@@ -87,6 +87,8 @@
   2 パス目（終点 `ccb10190`）——Verifier（sonnet）反証 1 件・`/code-review` 指摘 3 件。報告のファイル: `/private/tmp/claude-503/s/321959324180/scratchpad/gate-1998-verifier-2-20261217T113014Z.md`・`/private/tmp/claude-503/s/321959324180/scratchpad/gate-1998-code-review-2-20261217T113014Z.md`。
   2 パス目の指摘対応: 起点 `ccb10190`・終点 `494de705`。割り目（2 パス目の前）: 割らない（cruise の周）。狭いパス: 反証 0 件（報告のファイル `/private/tmp/claude-503/s/321959324180/scratchpad/gate-1998-narrow-1-20261217T115056Z.md`。`ccb10190..494de705`）。
 - 全部の歯止め: 1 回目（`8ad75713` の時点）は、走っている間に作業ツリーを直したので結果を採らずに止めた（自分の起こした分だけ止めた。止める前に `test-autopilot-check.py`・`test-autopilot-start.py` が 28 分走ったまま残っていた——並行の周の検査と同時に走っていた。2 回目で同じかを見る）。2 回目: `c3e7eab0` の時点で順番待ち越しに走らせている。
+- 当て直し（関門の後）: 関門を通した後の全部の歯止め（`c2afb6af` の時点）で `test-scaffold.py` が「変異が届いていない: 今の版の暫定反映の照合で決定表の行の qa を数えない」で落ちた——`749caa1f` で `cited_qa` の式を `feature_qa` に移し、変異の壊す箇所が 0 回になっていた（どの関門も `test-scaffold.py` の全体を走らせておらず、見落とした）。
+  `2ee31c71` で変異の文字列を直し、その差分だけに別ティアの Verifier を 1 回当てた: 反証 0 件（全部の変異の表の壊す箇所が 1 回ずつ。報告のファイル `/private/tmp/claude-503/s/321959324180/scratchpad/gate-1998-redo-1-20261217T125757Z.md`）。
 - 関門の記録:
 
 ```dev-loop-gates
@@ -96,6 +98,7 @@
 関門: Verifier 2 ccb10190 反証=1
 関門: /code-review 2 ccb10190 指摘=3
 関門: 狭いパス ccb10190 494de705 反証=0
+関門: 当て直し c2afb6af 2ee31c71 反証=0
 受入基準: 1 満たす
 受入基準: 2 満たす
 受入基準: 3 満たす
