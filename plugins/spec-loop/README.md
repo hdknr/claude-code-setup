@@ -21,7 +21,8 @@
 | `references/operations.md` | 利用者向けの運用の決まりの要約（Q&A 表の 2 層・1 回の仕様レビューの流れ・抜ける条件と「抜けた」の意味・抜けたあとの回し直し・実行の上限・形式検査の対象の選び方・暫定の回答）。細部は指し先の `references/` が原本 |
 | `references/qa-csv.md` | Q&A 表の列・起票元・状態（表の置き場所は `references/tree.md`） |
 | `references/signoff-tags.md` | サインオフのタグの命名と、2 つの承認が同じ範囲を見ていたかの確かめ方 |
-| `references/spec-exit.md` | 仕様レビューを抜ける条件・未決定の印・仕様チェックリスト・形式検査の対象 |
+| `references/spec-exit.md` | 仕様レビューを抜ける条件・未決定の印・形式検査の対象・scaffold から戻した穴の受け方（穴のパス）・判定役が全部読む範囲 |
+| `references/spec-checklist.md` | 条件 2 の仕様チェックリストと、条件 3 のテストケースの形（ケースの出力の形）——Red Team が全部読む決まり（#1983 で `spec-exit.md` から分けた） |
 | `scripts/check-qa-csv.py` | Q&A 表が決まりどおりかの検査（標準ライブラリのみ） |
 | `scripts/qa-to-pptx.py` | Q&A 表からレビュー会用の PPTX を作る（標準ライブラリのみ） |
 | `references/hearing.md` | v1 で要求がまだ無いときと利用者が求めたときに、決定表の骨組みを作る前に業務の前提・判断の基準・優先順位を対話で聞き出す初回ヒアリング（req-loop の手順 0）の決まり |
@@ -73,7 +74,7 @@
 | `skills/autopilot/` | 仕様レビューと実現性・コストのループを、利用者の不在のあいだに 1 単位ずつ進める入口 |
 | `skills/formal-baseline/` | レビューをせずに、今の仕様から形式検査のモデルを組んで `spec/formal/` に基準として残すスキル |
 | `skills/mock-review/` | モックを利用者と 1 対 1 で確かめて直し、確かめが終わってから仕様レビューへ渡すスキル |
-| `agents/` | 仕様を批判する 3 つの判定役（`red-team`・`domain-checker`・`formal-checker`）と見積りの検証役（`estimate-checker`）。**書き込みツールを持たない** |
+| `agents/` | 仕様を批判する 3 つの判定役（`red-team`・`domain-checker`・`formal-checker`）と見積りの検証役（`estimate-checker`）と、scaffold の書き起こしの監査役（`ir-auditor`。#1983）。**書き込みツールを持たない** |
 | `references/formal-tlc.md` | Formal Checker が TLC で検査するときの決まり（呼び方に足すオプション・反例の段の並び・図の対応・検査が重いとき・長い回の待ち方・キャッシュと並列）。TLC の対象があるときだけ読む |
 | `references/formal-calls.md` | Formal Checker の呼ばれ方ごとの決まり（保存したモデル・コードから始めた対象・狭いパス）。当たる節だけ読む |
 
