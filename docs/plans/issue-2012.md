@@ -90,6 +90,7 @@ BLOCKED: なし。
 - 関門: 1 パス目済み（Verifier・sonnet: 反証 0 件、報告 `/private/tmp/claude-503/s/321959324180/scratchpad/gate-2012-verifier-1-20261217T105549Z.md`／/code-review high: nit 7 件、報告 `/private/tmp/claude-503/s/321959324180/scratchpad/gate-2012-code-review-1-20261217T105549Z.md`）。
   1 パス目の当て先 `b4a129a25dd948a68ff63e63829d2da2cac4d319`。指摘対応 `b4a129a2..96952ba0`。2 パス目の報告: `/private/tmp/claude-503/s/321959324180/scratchpad/gate-2012-verifier-2-20261217T111300Z.md`・`/private/tmp/claude-503/s/321959324180/scratchpad/gate-2012-code-review-2-20261217T111300Z.md`
 - 2 パス目の前の割り目: 割らない（cruise の周）
+- `check-all.py`（run-serial 越し）: 1 回目は `check-plan-counts.py` だけ落ちた（件数の行が無かった——`f3e84db6` で足した）。2 回目（`f3e84db6`）で緑（20 本を回し 116 本は CACHED・失敗 0）。
 - 2 パス目済み（Verifier・sonnet: 反証 0 件／/code-review high: 4 件、報告は上のパス）。指摘対応 `c5186d9b..6e5e105e`。
 - 狭いパス 1 回目済み（Verifier・sonnet: 反証 1 件——祖先が symlink のパスを受け持つことを判別する試料が無い。直さず PR コメントで人間に渡す）。報告 `/private/tmp/claude-503/s/321959324180/scratchpad/gate-2012-narrow-1-20261217T112011Z.md`
 - 交絡: 実験なし
