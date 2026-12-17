@@ -565,16 +565,17 @@ Red テスト（`scaffold/tests/`）と性能テスト（`scaffold/perf/`）は�
 - **proposal は表が無いときは警告して進む**——前からの正本は表を持たない。ふつうの流れでは feasibility の自律提案が表を作る。
 - **scaffold は表が無ければ止める**（#2015）——表が無いのは言語が決まっていないことで、言語の決まらないまま Python を仮定して Red テスト・型を作らない。
   出力は、基盤要件の質問を `/spec-loop:feasibility` で推奨付きで起票し、`/spec-loop:req-loop` で回答を反映して表を作るよう案内する。
-- **scaffold は言語ごとの生成器で言語のファイルを作り、生成器の無い言語なら止めずに言語に依らない生成物だけを作る**（#2015）——生成器があるのはいま Python（言語の値が `Python` で始まる）だけで、
-  `types.py`・`unittest` の Red テスト・性能テストは Python の生成器が作る。別の言語に決まっていれば、中間表現の検査・Issue の本文・`scaffold/openapi.json`（と参考資料の写し）を作り、
+- **scaffold は言語ごとの生成器で言語のファイルを作り、生成器の無い言語なら止めずに言語に依らない生成物だけを作る**（#2015）——生成器があるのはいま Python（言語の値が `Python` で始まる）と TypeScript（`TypeScript` で始まる。大文字小文字を問わない。#2016）で、
+  `types.py`・`unittest` の Red テスト・性能テストは Python の生成器が、`types.ts`・`node:test` の Red テスト・性能テストは TypeScript の生成器が作る（違いの原本は `spec-ir.md` の「言語ごとの違い」）。別の言語に決まっていれば、中間表現の検査・Issue の本文・`scaffold/openapi.json`（と参考資料の写し）を作り、
   Red テスト・型・性能テストは作らず、作らなかったことを出力と本文に書く（本文の形は `handoff-issue.md` の「Red テストを作っていない本文」）。関門（仕様レビューを抜けたこと・暫定の回答・成果物の表）は言語に依らず同じに効く。
   **生成器の無い言語の正本では `--red-check`（走らせる Red テストが無い）と `--foundation`（土台の本文は Red テストを前提にする）は受け付けない（2）**。
   前に Python で作った `scaffold/` の `types.py`・Red テスト・性能テスト（生成の印つき）は、`--check` が古いと言い、書く生成が消す（空になった `tests/`・`perf/` も。中身が Python の `__pycache__` だけなら、それごと消す）。
-  `impl_module`（Python の生成器が読む）は生成物にも本文にも現れないので、版の間で変えても機能とケースの変化に数えない。
+  `impl_module`（生成器が読む）は生成物にも本文にも現れないので、版の間で変えても機能とケースの変化に数えない。
   **v2 以降で基盤要件の言語が前の版の時点と違えば（生成器が違う・生成器の無い言語どうしで版を外した名前が違う）、前の版から残る機能も全部を変更にする**——実装をし直すので（`impl_module` を変えた版と同じ形。前の版の時点に表が無ければ Python と読む。版だけの違いは数えない）。
   scaffold はそう 1 行で名指しする。
-  **緑のケースの一覧（`green-list.py`。下の「Red テストを CI で走らせ続ける」）は Red テストを前提にするので、生成器の無い言語の正本では使わない**——
-  実装の周が書き起こしたその言語のテストを、製品のリポジトリの CI で回す。
+  **緑のケースの一覧（`green-list.py`。下の「Red テストを CI で走らせ続ける」）は Python の Red テストを前提にするので、生成器の無い言語と TypeScript の正本では使わない**——
+  実装の周が書き起こしたその言語のテスト（TypeScript なら生成した `node:test` の Red テスト）を、製品のリポジトリの CI で回す。
+  **言語を替えた正本では**（Python と TypeScript の間も）、前の言語の生成物を `--check` が前の言語のものと名指し、書く生成が消す（#2016）。
   決まった基盤要件は scaffold の出力に名指しされる——開発のリポジトリの `CLAUDE.md`（開発の前提）に写すのは利用者である。
 - **移行（spec-loop 0.182.0。#2015）**: 表を持たない正本は、scaffold が止まるようになった——基盤要件の質問を feasibility で起票し、req-loop で回答を反映して `shared/infra.csv`
   （言語・DBMS・ホスティング環境の 3 項目と根拠の Q&A の行。上の「表の形」）を作業中の版に置いてから scaffold を回す。言語が Python なら、生成物と本文は前と同じバイトである。
@@ -1262,9 +1263,9 @@ Issue の本文は**登録すれば GitHub に残る**ので、commit しなく�
 | ファイル | 中身 |
 | --- | --- |
 | `scaffold/openapi.json` | OpenAPI 3.1（JSON） |
-| `scaffold/types.py` | 入出力の型（Python の `TypedDict`。基盤要件の言語の生成器が作る——生成器の無い言語では作らない。上の「基盤要件」の「ゲート」） |
-| `scaffold/tests/test_<機能>.py` | Red テスト（Python の `unittest`。実装が無ければ失敗する。生成器の無い言語では作らない） |
-| `scaffold/perf/perf_<機能>.py` | 性能テスト（Python の `unittest`。生成器の無い言語では作らない。中間表現の `nfr` を持つ機能だけ。実装が無ければ失敗し、1 回ずつ呼んだ時間を上限と比べる。受入基準ではない——`nfr.md`） |
+| `scaffold/types.py` | 入出力の型（Python の `TypedDict`。基盤要件の言語の生成器が作る——生成器の無い言語では作らない。上の「基盤要件」の「ゲート」。TypeScript の正本では `scaffold/types.ts`） |
+| `scaffold/tests/test_<機能>.py` | Red テスト（Python の `unittest`。実装が無ければ失敗する。生成器の無い言語では作らない。TypeScript の正本では `scaffold/tests/<機能>.test.mts`（`node:test`）——`spec-ir.md` の「言語ごとの違い」） |
+| `scaffold/perf/perf_<機能>.py` | 性能テスト（Python の `unittest`。生成器の無い言語では作らない。中間表現の `nfr` を持つ機能だけ。実装が無ければ失敗し、1 回ずつ呼んだ時間を上限と比べる。受入基準ではない——`nfr.md`。TypeScript の正本では `scaffold/perf/<機能>.perf.mts`） |
 | `scaffold/refs/<パス>`・`scaffold/refs/index.md` | 参考資料の写し（中間表現の `refs` が指す `requirements/` のファイルと、画面の表が機能を挙げる画面の仕様書・ワイヤーフレームの書き出し——重ね合わせた全体のバイトそのもの。パスは全体の根からのまま）と、写しの目録（パスと sha256）。`refs` を持つ機能か、画面の表が挙げる機能があるときだけ。受入基準ではない——`handoff-issue.md` の「参考資料」 |
 | `scaffold/refs/mock/index.html` | 生成したモックの写し（画面の表が機能を挙げる画面があるときだけ。書く生成が screen-spec の `build-mock.py` で作ったもの。#1099）。**`--check` は生成し直さず、在ることと目録の sha256 と同じことだけを見る**——`handoff-issue.md` の「画面の表から引く参考資料」 |
 

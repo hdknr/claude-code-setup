@@ -8,7 +8,8 @@ usage: python3 scaffold.py [--repo <正本リポジトリ>] [--check [--upto <n>
 
 - `scaffold/openapi.json`・`scaffold/types.py`・`scaffold/tests/test_<機能>.py`（Red テスト）・`scaffold/perf/perf_<機能>.py`（性能テスト。`nfr` を持つ機能だけ）・
   `scaffold/refs/<パス>` と `scaffold/refs/index.md`（参考資料の写しと目録。`refs` を持つ機能があるときだけ）——**commit する契約**。
-  **型・Red テスト・性能テストは基盤要件の言語の生成器が作り**（`GENERATORS`。いまは Python だけ）、**生成器の無い言語では作らない**（下の「基盤要件」。#2015）
+  **型・Red テスト・性能テストは基盤要件の言語の生成器が作り**（`GENERATORS`。いまは Python と TypeScript——TypeScript なら `scaffold/types.ts`・`scaffold/tests/<機能>.test.mts`（`node:test`）・
+  `scaffold/perf/<機能>.perf.mts`。違いは `references/spec-ir.md` の「言語ごとの違い」。#2016）、**生成器の無い言語では作らない**（下の「基盤要件」。#2015）
 - `build/scaffold/issues/<機能の id>.md` と `issues.json`——**Issue の本文**（登録はスクリプトの外。`gh` を呼ばない）。`--bundle` でまとめた機能は
   `bundle-<機能の id>-<機能の id>.md` の 1 件（下の「まとめた本文」）。`--foundation` なら土台の本文 `foundation.md` も（下の「土台の本文」）
 - `build/scaffold/issues/proposals.md`——**課題一覧（案）**（#855。Issue の本文ではない。登録しない——下の「呼ぶ側の分岐」）
@@ -280,7 +281,10 @@ profile を使っているとは何か・platform-spec の見つけ方・終了�
 | **登録済みの本文の仮回答の印が、いまの Q&A 表の状態と同じか** | 本文は生成した時点の写し。利用者が確かめた後も印は残る——いまの状態の正は Q&A 表（dev-loop の `spec-gap.md`） |
 | **Red テストが仕様のケースを漏れなく持つか** | 中間表現に書いたケースだけが生成される。漏れは書き起こしの側で見る |
 | **生成器の無い言語の型・テスト**（#2015） | 作らない——本文に作っていないと書き、実装の周が受入基準の表のケースをその言語のテストに書き起こす。型は OpenAPI から対象リポジトリの道具で作る |
-| **基盤要件の言語の値が、本当にその生成器の言語か** | `Python` で始まる値を Python に当てる（`check-infra-csv.py` の `is_python`）。版（`Python 2` など）は見分けない |
+| **基盤要件の言語の値が、本当にその生成器の言語か** | `Python` で始まる値を Python に（`check-infra-csv.py` の `is_python`）、`TypeScript` で始まる値を TypeScript に当てる。版（`Python 2`・`TypeScript 3`）は見分けない |
+| **TypeScript の Red テストの型の検査が TypeScript の型と同じか**（#2016） | 型は実行のときに値で見る（`tsc` は走らせない）。`integer` は `Number.isInteger` で、`1` と `1.0` は分けられない・2^53 を超える整数は比べられない。テストのファイルは `// @ts-nocheck` |
+| **TypeScript の Red テストを走らせる Node の版** | 型を剥がして走らせる Node（22.18 以上）を前提にする。`--red-check` は Node が無ければ 2 で判定しない。古い Node で `.ts` の実装を読めないのは見分けない（読み込みの失敗はエラーに数える） |
+| **TypeScript の正本の緑のケースの一覧** | `green-list.py` は Python の Red テストだけを読む——TypeScript の正本では使わない（`references/tree.md` の「基盤要件」） |
 | **Issue を登録したか・登録した本文が同じか** | 登録はスクリプトの外（`gh issue create --body-file` に、生成した本文をそのまま渡す） |
 | **変わった API（メソッド・パス）を Red テストが捕まえるか** | Red テストは関数を呼ぶ。メソッド・パスだけの変更は本文に前の版の API を書くが、ケースの変化には数えない |
 | **`--red-check` が回した実装が、開発のリポジトリの実装か** | 走らせるのは正本リポジトリの根で読み込める実装。開発のリポジトリが別なら、そこで回すかは `CLAUDE.md` が決める |
@@ -602,6 +606,10 @@ def one_line(value) -> bool:
             and not any(unicodedata.category(c) == "Cc" for c in value))
 
 
+# 中間表現の検査が当てる名前の決まりを持つ生成器（#2016。`check_ir` が置く——検査の入れ子の関数に引数で渡して回らないため）
+NAMING = None
+
+
 def module_name(value) -> bool:
     return isinstance(value, str) and all(NAME.fullmatch(part) and not keyword.iskeyword(part)
                                           for part in value.split("."))
@@ -697,8 +705,8 @@ def check_fields(where: str, fields, at_least_one: bool, output: bool) -> list[s
         problems.append(f"{where}: 項目が 1 つも無い")
     for name, field in fields.items():
         at = f"{where}.{name}"
-        if not NAME.fullmatch(name) or keyword.iskeyword(name):
-            problems.append(f"{at}: 項目名の形に反する（英小文字で始まり英小文字・数字・_、Python の予約語でない）")
+        if not NAME.fullmatch(name) or NAMING.field_reserved(name):
+            problems.append(f"{at}: 項目名の形に反する（英小文字で始まり英小文字・数字・_、{NAMING.field_note}）")
         if output and name == RESERVED_OUTPUT:
             problems.append(f"{at}: 正常時の出力に `{RESERVED_OUTPUT}` は使えない（失敗の形と見分けられない）")
         problems += check_field(at, field)
@@ -960,9 +968,12 @@ def check_path_vars(where: str, path: str, fields: dict, templates: dict[str, st
 
 
 def check_ir(ir, whole: Path, answered: dict[str, dict[str, str]], path_rules: bool = True,
-             provisional: bool = False) -> list[str]:
+             provisional: bool = False, naming: "Generator | None" = None) -> list[str]:
     """`path_rules` が偽なら、パスの変数の決まり（#289）を当てない——前の版の中間表現だけ（#319。`classify`）。
-    `provisional`（`--provisional`。#875）なら、`qa` が `暫定反映` の行を指してよい。"""
+    `provisional`（`--provisional`。#875）なら、`qa` が `暫定反映` の行を指してよい。
+    `naming` は名前の決まり（入口の名前・項目名の予約語と `impl_module` の形）を持つ生成器（#2016）——省けば Python の決まり（`naming_for`）。"""
+    global NAMING
+    NAMING = naming or PYTHON
     problems = surrogates(ir)
     if problems:
         return problems + ["孤立したサロゲートを含む中間表現は、ほかの規則を見ない"]
@@ -972,8 +983,8 @@ def check_ir(ir, whole: Path, answered: dict[str, dict[str, str]], path_rules: b
     # `1.0 == True == 1` なので、値ではなく型ごと見る
     if type(ir.get("spec_ir_version")) is not int or ir.get("spec_ir_version") != IR_VERSION:
         problems.append(f"spec_ir.json: spec_ir_version が {IR_VERSION} でない")
-    if "impl_module" in ir and not module_name(ir["impl_module"]):
-        problems.append(f"spec_ir.json: impl_module がモジュール名の形に反する: {ir['impl_module']!r}")
+    if "impl_module" in ir and not NAMING.impl_ok(ir["impl_module"]):
+        problems.append(f"spec_ir.json: impl_module が{NAMING.impl_shape}に反する: {ir['impl_module']!r}")
     if "title" in ir and not one_line(ir["title"]):
         problems.append("spec_ir.json: title が空か、1 行でない")
     if EXCLUDED in ir:
@@ -1036,8 +1047,8 @@ def check_ir(ir, whole: Path, answered: dict[str, dict[str, str]], path_rules: b
             problems += found
             if isinstance(op, dict):
                 oid = op.get("id")
-                if not isinstance(oid, str) or not NAME.fullmatch(oid) or keyword.iskeyword(oid):
-                    problems.append(f"{where}.operation.id: 形に反する（英小文字で始まり英小文字・数字・_、Python の予約語でない）: {oid!r}")
+                if not isinstance(oid, str) or not NAME.fullmatch(oid) or NAMING.reserved(oid):
+                    problems.append(f"{where}.operation.id: 形に反する（英小文字で始まり英小文字・数字・_、{NAMING.reserved_note}）: {oid!r}")
                 elif oid in operation_ids:
                     problems.append(f"{where}.operation.id: {oid} が重複している")
                 elif pascal(oid) in type_names:
@@ -2165,6 +2176,13 @@ def decided_language(rendered: dict[str, bytes]) -> str | None:
     return None if report.missing else report.decided.get(infra.LANGUAGE)
 
 
+def naming_for(rendered: dict[str, bytes]) -> Generator:
+    """中間表現の検査に当てる名前の決まりの生成器（#2016）——表に決まった言語の生成器。言語が決まっていない・生成器の無い言語なら Python の決まり
+    （#2015 のまま——生成器の無い言語の正本は、名前の決まりを Python のもので見る）。"""
+    language = decided_language(rendered)
+    return (generator_for(language) if language is not None else None) or PYTHON
+
+
 def no_generator_note(language: str) -> str:
     """生成器の無い言語で作らなかったものを知らせる行（#2015。どのモードでも標準エラーに出す）。"""
     return (f"Red テスト・型・性能テストを作らない——基盤要件の言語 {language!r} の生成器が scaffold に無い"
@@ -2258,7 +2276,7 @@ def read_whole(rendered: dict[str, bytes], gate: bool, provisional: bool = False
                 return 1, shown([f"{no}: 状態が {qa.PROVISIONAL}（利用者の確認待ち）" for no in held]) + [
                     f"{merged(QA_PATH)} に {qa.PROVISIONAL} の行が {len(held)} 件残る。"
                     "利用者に確かめてもらうまで生成しない（/spec-loop:req-loop）"], None, {}
-        problems = check_ir(ir, whole, answered, path_rules=gate, provisional=provisional)
+        problems = check_ir(ir, whole, answered, path_rules=gate, provisional=provisional, naming=naming_for(rendered))
         if gate and not problems:
             # Issue に効かないと決めた暫定の行（#1984）——作業中の版の関門で、表と中間表現に照らす
             problems = unaffecting_problems(ir, answered)
@@ -3482,14 +3500,22 @@ def issue_title(change: Change, number: int) -> str:
     return title
 
 
+def shown_impl(value: str, generator: Generator) -> str:
+    """本文・Red テストが言う実装のモジュール（#2016）——中間表現が `impl_module` を省いた（比べるための値は `DEFAULT_IMPL_MODULE`）なら、
+    言語の生成器の省いたときの値（TypeScript は `spec_impl.ts`。TypeScript の形に `spec_impl` は当たらないので、省いたときだけこの値になる）。"""
+    return generator.default_impl if value == DEFAULT_IMPL_MODULE else value
+
+
 def issue_body(change: Change, loaded: Loaded, contract: dict[str, str], before: Before, base_line: str) -> str:
     feature, number = change.feature, loaded.number
     impl_now = loaded.ir.get("impl_module", DEFAULT_IMPL_MODULE)
-    impl = before.impl_module if change.kind == REMOVE else impl_now
+    # 言語の生成器（#2016）——本文が指すファイル・回し方・実装の置き場所の書き方。生成器の無い言語では言語のファイルを指さない（下の `neutral`）
+    gen = loaded.generator or PYTHON
+    impl = shown_impl(before.impl_module if change.kind == REMOVE else impl_now, gen)
     op = feature["operation"]
     base = pascal(op["id"])
     names = [f"`{base}Input`", f"`{base}Output`"] + ([f"`{base}Error`"] if op.get("errors") else [])
-    tfile = f"{OUT_DIR}/tests/{test_file(feature)}"
+    tfile = f"{OUT_DIR}/tests/{gen.test_file(feature)}"
     # 生成器の無い言語の正本（#2015）——Red テスト・型・性能テストを作っていない本文。Python の正本は前と同じバイト
     neutral = loaded.generator is None
     kept_green = KEPT_GREEN_TESTS if neutral else KEPT_GREEN
@@ -3538,10 +3564,10 @@ def issue_body(change: Change, loaded: Loaded, contract: dict[str, str], before:
     if change.kind == REMOVE:
         lines += [f"- 撤去する API: `{op['method']} {op['path']}`（`operationId`: `{op['id']}`。`{OUT_DIR}/openapi.json` から消えた）",
                   "- 消えた型: " + "・".join(names) + (f"（`{OUT_DIR}/openapi.json` の `components.schemas` から消えた）" if neutral
-                                                    else f"（`{OUT_DIR}/types.py` から消えた）")]
+                                                    else f"（`{OUT_DIR}/{gen.types_file}` から消えた）")]
     else:
         lines += [f"- API: `{op['method']} {op['path']}`（`{OUT_DIR}/openapi.json` の `operationId`: `{op['id']}`）",
-                  (f"- 型: `{OUT_DIR}/openapi.json` の `components.schemas` の " if neutral else f"- 型: `{OUT_DIR}/types.py` の ")
+                  (f"- 型: `{OUT_DIR}/openapi.json` の `components.schemas` の " if neutral else f"- 型: `{OUT_DIR}/{gen.types_file}` の ")
                   + "・".join(names)]
         old_op = change.before["operation"] if change.kind == MODIFY else None
         if old_op and (old_op["method"], old_op["path"], old_op["id"]) != (op["method"], op["path"], op["id"]):
@@ -3563,7 +3589,7 @@ def issue_body(change: Change, loaded: Loaded, contract: dict[str, str], before:
     if change.kind == REMOVE:
         lines += [
             (f"**この機能の実装（入口 `{op['id']}`）を撤去し、{kept_green}。**" if neutral
-             else f"**この機能の実装（モジュール `{impl}` の関数 `{op['id']}`）を撤去し、{KEPT_GREEN}。**"),
+             else f"**この機能の実装（{gen.function(impl, op['id'])}）を撤去し、{KEPT_GREEN}。**"),
             "撤去した関数を呼ぶ箇所を残さない。下のケースの振る舞いは、もう求めない。",
             "同じ版で足した・変えたほかの機能のケースは、まだ実装されずに失敗していてよい——撤去の周はそれを緑にしない。",
         ]
@@ -3593,7 +3619,7 @@ def issue_body(change: Change, loaded: Loaded, contract: dict[str, str], before:
     lines += ["", "| ケース | 変化 | 確かめること | Red テスト | Q&A |", "| --- | --- | --- | --- | --- |"]
     for status, case in rows:
         test = (NOT_MADE if neutral else f"—（`{tfile}` ごと消した）" if change.kind == REMOVE
-                else f"`{test_name(feature, case)}`")
+                else f"`{gen.test_name(feature, case)}`")
         lines.append(f"| `{case['id']}` | {status} | {cell(case['title'])} | {test} | "
                      + ("・".join(no + (PROVISIONAL_CELL if no in held else "") for no in case.get("qa", [])) or "—")
                      + " |")
@@ -3623,29 +3649,28 @@ def issue_body(change: Change, loaded: Loaded, contract: dict[str, str], before:
             "- 回帰（正本リポジトリの根で、撤去の前と後に回す。前に緑だったテストが後も緑であること）:",
             "",
             "```bash",
-            f"python3 -m unittest discover -s {OUT_DIR}/tests",
+            gen.run_all(),
             "```",
         ]
     else:
         red = red_cases(rows)
         lines += [
-            f"- ファイル: `{tfile}`（sha256: `{sha256(contract[f'tests/{test_file(feature)}'])}`）",
-            f"- 実装を置く場所: モジュール `{impl}` の関数 `{op['id']}(**input) -> dict`"
-            "（失敗は `{\"error\": \"<名前>\"}` を返す）",
+            f"- ファイル: `{tfile}`（sha256: `{sha256(contract[f'tests/{gen.test_file(feature)}'])}`）",
+            f"- 実装を置く場所: {gen.place(impl, op['id'])}",
             *([f"- トレースのケース（形式検査の反例の実行順を再現する。spec-loop の `references/spec-ir.md` の「トレースのケース」）があるので、"
-               f"実装はモジュール `{impl}` に状態を空に戻す関数 `{RESET}()` を持ち、トレースが同時に走らせる関数（"
+               f"実装は{gen.module_has(impl)}状態を空に戻す関数 `{RESET}()` を持ち、トレースが同時に走らせる関数（"
                + "・".join(f"`{name}`" for name in concurrent_operations(feature))
-               + f"）はキーワード引数 `{CHECKPOINT}`（既定は何もしない）を受け取って、トレースの段の全部について、その段の操作の直前に——その段のために排他を取る前に——"
-               f"`{CHECKPOINT}(\"<段の名前>\")` を呼ぶ"
+               + f"）は{gen.checkpoint_port()}、トレースの段の全部について、その段の操作の直前に——その段のために排他を取る前に——"
+               f"{gen.checkpoint_call()}"
                "（結果で書かない分岐でも呼ぶ。段を飛ばす・違う名前で呼ぶと失敗）"] if any(is_trace(c) for c in feature["cases"]) else []),
             *([f"- 前提（`{SETUP}`）・後の状態（`{AFTER}`）を持つケース（spec-loop の `references/spec-ir.md` の「前提と後の状態」）があるので、"
-               f"実装はモジュール `{impl}` に状態を空に戻す関数 `{RESET}()` を持つ（ケースの初めに呼ぶ）"
-               + (f"。入口の無い前提（マスタ・利用者・権限など）を作る関数 `{SEED}(<名前>, /, **値)` も持つ（ケースの `{SEED}` の行が呼ぶ）"
+               f"実装は{gen.module_has(impl)}状態を空に戻す関数 `{RESET}()` を持つ（ケースの初めに呼ぶ）"
+               + (f"。入口の無い前提（マスタ・利用者・権限など）を作る関数 `{gen.seed_signature}` も持つ（ケースの `{SEED}` の行が呼ぶ）"
                   if seeds_used(feature) else "")] if any(is_staged(c) for c in feature["cases"]) else []),
             "- 回し方（正本リポジトリの根で）:",
             "",
             "```bash",
-            f"python3 -m unittest discover -s {OUT_DIR}/tests -p {test_file(feature)}",
+            gen.run_one(feature),
             "```",
             "",
         ]
@@ -3655,7 +3680,7 @@ def issue_body(change: Change, loaded: Loaded, contract: dict[str, str], before:
             lines += [f"前の版の実装の上で失敗しうるのは `{CASE_ADDED}`・`{CASE_CHANGED}` のケース（{len(red)} 件）だけで"
                       "（前の版の実装がもう満たすものは緑）、"
                       f"`{CASE_KEPT}` のケース（{len(rows) - len(red)} 件）は緑である。ほかの機能を含む回帰は",
-                      f"`python3 -m unittest discover -s {OUT_DIR}/tests` で見る。"]
+                      f"`{gen.run_all()}` で見る。"]
     lines += ["", SECTIONS[3], ""]
     # 内部の層の行（`D-`）を指していれば、写した元に内部の表も挙げる（#339）
     tables = "・".join(f"`{merged(path)}`" for path in
@@ -3879,7 +3904,8 @@ def budget(feature: dict, loaded: Loaded, contract: dict[str, str]) -> list[str]
     rows = performance(loaded, feature)
     if not rows:
         return [NO_PERFORMANCE_BUDGET]
-    pfile = f"{OUT_DIR}/{PERF_DIR}/{perf_file(feature)}"
+    gen = loaded.generator or PYTHON
+    pfile = f"{OUT_DIR}/{PERF_DIR}/{gen.perf_file(feature)}"
     lines = [f"この機能の性能の要求（`{merged(NFR_PATH)}` の行から写した）:", "",
              "| No | 対象 | 指標 | 上限 | 条件 | 根拠 |", "| --- | --- | --- | --- | --- | --- |"]
     for row in rows:
@@ -3899,12 +3925,12 @@ def budget(feature: dict, loaded: Loaded, contract: dict[str, str]) -> list[str]
         "",
         "**予算の中なら、速さのための最適化をしない。** 最適化は、性能テストか計測で予算を超えたと示せたときだけ。",
         "",
-        f"- 性能テスト: `{pfile}`（sha256: `{sha256(contract[f'{PERF_DIR}/{perf_file(feature)}'])}`）"
+        f"- 性能テスト: `{pfile}`（sha256: `{sha256(contract[f'{PERF_DIR}/{gen.perf_file(feature)}'])}`）"
         f"——実装をケースの入力で 1 回ずつ {PERF_CALLS} 回呼び、1 回の時間から指標を出して上限と比べる",
         "- 回し方（正本リポジトリの根で）:",
         "",
         "```bash",
-        f"python3 -m unittest discover -s {OUT_DIR}/{PERF_DIR} -p {perf_file(feature)}",
+        gen.run_perf(feature),
         "```",
         "",
         "- **性能テストは `条件` の負荷（同時の呼び出し）を再現しない**——緑でも、負荷の下で上限を守る証明にはならない。"
@@ -3998,16 +4024,94 @@ def proposals(changes: list[Change], loaded: Loaded, contract: dict[str, str]) -
 
 
 class Generator:
-    """言語ごとの生成器（#2015）——型・Red テスト・性能テストを作る。`matches` が基盤要件の表の言語の値を受けたら、その正本に当てる。
+    """言語ごとの生成器（#2015・#2016）——型・Red テスト・性能テストを作り、本文が指すファイル・回し方・実装の置き場所と口の書き方を持つ。
+    `matches` が基盤要件の表の言語の値を受けたら、その正本に当てる。
 
-    **中間表現は言語に依らない**（`references/spec-ir.md`）——生成器が決めるのは `scaffold/` の言語のファイル（`files`。`scaffold/` からの相対パス → 中身）だけ。
-    言語を足すなら、生成器を作って `GENERATORS` に行を足す（TypeScript は #1962 の次の Issue）。**本文が言語のファイルを指す書き方（`## Red テスト` の
-    ファイル・sha256・回し方）はいまは Python の生成器のもの**で、生成器を足す周で生成器に持たせる。"""
+    **中間表現は言語に依らない**（`references/spec-ir.md`）——生成器が決めるのは `scaffold/` の言語のファイル（`files`。`scaffold/` からの相対パス → 中身）と、
+    その言語での名前の決まり（入口の名前・項目名の予約語、`impl_module` の形）と、本文の言語の書き方だけ。言語を足すなら、生成器を作って `GENERATORS` に行を足す。
+    下のメソッドは Python の生成器のもの（#2016 より前と同じバイトを作る）。TypeScript の生成器（`TypeScriptGenerator`）が上書きする。"""
 
     def __init__(self, name: str, matches, files) -> None:
         self.name = name
         self.matches = matches
         self.files = files
+
+    # 実装のモジュール（中間表現の `impl_module`）を省いたときの値と、その形
+    default_impl = DEFAULT_IMPL_MODULE
+    impl_shape = "モジュール名の形"
+
+    def impl_ok(self, value) -> bool:
+        return module_name(value)
+
+    # 入口の名前（`operation.id`）と項目名の予約語
+    reserved_note = "Python の予約語でない"
+
+    def reserved(self, name: str) -> bool:
+        return keyword.iskeyword(name)
+
+    def field_reserved(self, name: str) -> bool:
+        return keyword.iskeyword(name)
+
+    field_note = "Python の予約語でない"
+
+    # `scaffold/` の中のファイルの名前
+    types_file = "types.py"
+    # 残った生成物を探す名前（`generated_tests`）——(ディレクトリ, glob)
+    patterns = (("tests", "test_*.py"), (PERF_DIR, "perf_*.py"))
+
+    def test_file(self, feature: dict) -> str:
+        return test_file(feature)
+
+    def perf_file(self, feature: dict) -> str:
+        return perf_file(feature)
+
+    def test_name(self, feature: dict, case: dict) -> str:
+        return test_name(feature, case)
+
+    def test_id(self, feature: dict, case: dict) -> str:
+        return test_id(feature, case)
+
+    def red_test(self, feature: dict, impl_module: str, ops: dict[str, dict] | None = None) -> str:
+        return red_test(feature, impl_module, ops)
+
+    def run_tests(self, repo: Path, tests: Path) -> dict:
+        return run_tests(repo, tests)
+
+    # 本文の回し方（正本リポジトリの根で）
+    def run_one(self, feature: dict) -> str:
+        return f"python3 -m unittest discover -s {OUT_DIR}/tests -p {test_file(feature)}"
+
+    def run_all(self) -> str:
+        return f"python3 -m unittest discover -s {OUT_DIR}/tests"
+
+    def run_perf(self, feature: dict) -> str:
+        return f"python3 -m unittest discover -s {OUT_DIR}/{PERF_DIR} -p {perf_file(feature)}"
+
+    # 本文の実装の置き場所と口の書き方
+    def function(self, impl: str, name: str) -> str:
+        return f"モジュール `{impl}` の関数 `{name}`"
+
+    def place(self, impl: str, name: str) -> str:
+        return (f"モジュール `{impl}` の関数 `{name}(**input) -> dict`"
+                "（失敗は `{\"error\": \"<名前>\"}` を返す）")
+
+    def module_has(self, impl: str) -> str:
+        return f"モジュール `{impl}` に"
+
+    def checkpoint_port(self) -> str:
+        return f"キーワード引数 `{CHECKPOINT}`（既定は何もしない）を受け取って"
+
+    def checkpoint_call(self) -> str:
+        return f"`{CHECKPOINT}(\"<段の名前>\")` を呼ぶ"
+
+    seed_signature = f"{SEED}(<名前>, /, **値)"
+    seed_note = "名前だけを位置引数で受け、"
+
+    def port(self, impl: str, signature: str) -> str:
+        return f"`{impl}.{signature}`"
+
+    def missing(self, impl: str, name: str) -> str:
+        return f"{MISSING}{impl}.{name} が無い"
 
 
 def python_files(loaded: Loaded) -> dict[str, str]:
@@ -4024,10 +4128,608 @@ def python_files(loaded: Loaded) -> dict[str, str]:
     return files
 
 
+TS_TYPES = {"string": "string", "integer": "number", "number": "number", "boolean": "boolean"}
+# TypeScript の正本の `impl_module`——正本リポジトリの根からの ES モジュールのパス（`..`・`.` で始まる部分・絶対パスを持たない）
+TS_IMPL = re.compile(r"(?:[A-Za-z0-9_][A-Za-z0-9_.-]*/)*[A-Za-z0-9_][A-Za-z0-9_.-]*\.(?:ts|mts|js|mjs)")
+TS_DEFAULT_IMPL = "spec_impl.ts"
+# 入口の名前（実装が `export function <名前>` で書く）に使えない語——JavaScript の予約語と、strict mode で束ねられない `eval`・`arguments`
+JS_RESERVED = frozenset((
+    "await", "break", "case", "catch", "class", "const", "continue", "debugger", "default", "delete", "do", "else", "enum",
+    "export", "extends", "false", "finally", "for", "function", "if", "implements", "import", "in", "instanceof", "interface",
+    "let", "new", "null", "package", "private", "protected", "public", "return", "static", "super", "switch", "this", "throw",
+    "true", "try", "typeof", "var", "void", "while", "with", "yield", "eval", "arguments",
+))
+TS_TEST_SUFFIX = ".test.mts"
+TS_PERF_SUFFIX = ".perf.mts"
+# Node で走らせる（`--red-check`）——ファイルごとに順に（`reset_state` が同じ状態を触るので並べない）
+NODE = "node"
+NODE_TEST = f"{NODE} --test --test-concurrency=1"
+
+
+def ts_type(field: dict) -> str:
+    """項目の TypeScript の型。配列は `Array<…>`、入れ子のオブジェクトはその場の型（#1300）、`enum` は文字列の合併。"""
+    if field["type"] == "array":
+        base = f"Array<{ts_type(field['items'])}>"
+    elif field["type"] == "object":
+        base = ts_object(field["properties"], inline=True)
+    elif "enum" in field:
+        base = " | ".join(json.dumps(v, ensure_ascii=False) for v in field["enum"])
+    else:
+        base = TS_TYPES[field["type"]]
+    return base + " | null" if nullable(field) else base
+
+
+def ts_object(fields: dict, inline: bool = False) -> str:
+    if not fields:
+        return "Record<string, never>"
+    if inline:
+        return "{ " + " ".join(f"{name}: {ts_type(fields[name])};" for name in sorted(fields)) + " }"
+    return "{\n" + "".join(f"  {name}: {ts_type(fields[name])};\n" for name in sorted(fields)) + "}"
+
+
+TS_TYPES_FILE = "types.ts"
+
+
+def types_ts(ir: dict) -> str:
+    lines = [f"// {GENERATED}", f"// {ir['title']} の入出力の型（integer も number——JavaScript は整数と小数を分けない）", ""]
+    for feature in features_of(ir):
+        op = feature["operation"]
+        base = pascal(op["id"])
+        lines += [f"// {feature['id']}: {feature['title']}",
+                  f"export type {base}Input = {ts_object(op['input'])};", "",
+                  f"export type {base}Output = {ts_object(op['output'])};", ""]
+        if op.get("errors"):
+            lines += [f"export type {base}Error = {ts_object({'error': {'type': 'string', 'enum': op['errors']}})};", ""]
+    return "\n".join(lines).rstrip("\n") + "\n"
+
+
+def ts_test_file(feature: dict) -> str:
+    return feature["id"].lower().replace("-", "_") + TS_TEST_SUFFIX
+
+
+def ts_perf_file(feature: dict) -> str:
+    return feature["id"].lower().replace("-", "_") + TS_PERF_SUFFIX
+
+
+def ts_output_types(op: dict) -> dict:
+    """正常時の出力の項目と失敗の形（`error`）の型の記述（`spec_of`）——TypeScript の Red テストはどの項目も型の記述で比べる。"""
+    types = {name: spec_of(field) for name, field in op["output"].items()}
+    types[RESERVED_OUTPUT] = {"type": "string"}
+    return canonical(types)
+
+
+def js(value) -> str:
+    """JSON のまま JavaScript の値にする（キーは並べ替えた写し——中間表現に書いた順でバイトが変わらない）。"""
+    return json.dumps(canonical(value), ensure_ascii=False)
+
+
+# TypeScript の Red テストと性能テストの頭（実装を探す関数）。実装のモジュールは走らせた場所（正本リポジトリの根）から引き、
+# ファイルが無ければ実装が無い（`MISSING` で始まる失敗）。在るのに読み込めない（依存が無い・構文の誤り）はエラーのまま
+TS_IMPLEMENTATION = (
+    "function show(value) {",
+    "  return value === undefined ? \"undefined\" : JSON.stringify(value);",
+    "}",
+    "",
+    "function own(object, key) {",
+    "  return Object.prototype.hasOwnProperty.call(object, key);",
+    "}",
+    "",
+    "async function implementationOf(name) {",
+    "  const path = resolve(process.cwd(), IMPL_MODULE);",
+    "  if (!existsSync(path)) return null;",
+    "  const module = await import(pathToFileURL(path).href);",
+    "  return name in module ? module[name] : null;",
+    "}",
+    "",
+    "async function functionOf(name) {",
+    "  const found = await implementationOf(name);",
+    "  if (found === null) assert.fail(`${MISSING}${IMPL_MODULE} の ${name} が無い`);",
+    "  return found;",
+    "}",
+)
+
+# TypeScript の Red テストの比べ方（Python の Red テストの `type_fits`・`shape_fits`・`matches`・`reason` と同じ意味。#1299・#1300）
+TS_COMPARE = (
+    "function isObject(value) {",
+    "  return value !== null && typeof value === \"object\" && !Array.isArray(value);",
+    "}",
+    "",
+    "function sameKeys(a, b) {",
+    "  const x = Object.keys(a).sort();",
+    "  const y = Object.keys(b).sort();",
+    "  return x.length === y.length && x.every((key, index) => key === y[index]);",
+    "}",
+    "",
+    "function typeFits(kind, value) {",
+    "  // 型は値と別に見る。JavaScript は 1 と 1.0 を分けない——integer は Number.isInteger で見る",
+    "  if (typeof value === \"boolean\") return kind === \"boolean\";",
+    "  if (kind === \"integer\") return Number.isInteger(value);",
+    "  if (kind === \"number\") return typeof value === \"number\";",
+    "  if (kind === \"string\") return typeof value === \"string\";",
+    "  return false;",
+    "}",
+    "",
+    "function shapeFits(spec, value) {",
+    "  // 型の記述（type・items・properties・nullable）に、値が中まで合うか",
+    "  if (value === null) return Boolean(spec[NULLABLE]);",
+    "  if (spec.type === \"array\") return Array.isArray(value) && value.every((item) => shapeFits(spec.items, item));",
+    "  if (spec.type === \"object\") {",
+    "    return isObject(value) && sameKeys(value, spec.properties)",
+    "      && Object.keys(value).every((key) => shapeFits(spec.properties[key], value[key]));",
+    "  }",
+    "  return typeFits(spec.type, value);",
+    "}",
+    "",
+    "function matches(spec, want, got, env) {",
+    "  // 期待 want と実際の値 got が合うか。$any は型の記述に合うことだけ、$ref は束ねた結果の項目と同じ値、順を問わない配列は並びを無視する",
+    "  if (isObject(want) && own(want, ANY)) return shapeFits(spec, got);",
+    "  if (isObject(want) && own(want, REF)) {",
+    "    const [bound, item] = want[REF].split(\".\");",
+    "    return matches(spec, env.get(bound)[item], got, env);",
+    "  }",
+    "  if (want === null || got === null) return want === null && got === null && Boolean(spec[NULLABLE]);",
+    "  if (spec.type === \"array\") {",
+    "    if (!Array.isArray(want) || !Array.isArray(got) || want.length !== got.length) return false;",
+    "    if (spec[UNORDERED]) {",
+    "      const rest = [...got];",
+    "      for (const item of want) {",
+    "        const found = rest.findIndex((other) => matches(spec.items, item, other, env));",
+    "        if (found < 0) return false;",
+    "        rest.splice(found, 1);",
+    "      }",
+    "      return true;",
+    "    }",
+    "    return want.every((item, index) => matches(spec.items, item, got[index], env));",
+    "  }",
+    "  if (spec.type === \"object\") {",
+    "    const props = spec.properties;",
+    "    if (!isObject(want) || !isObject(got) || !sameKeys(want, got) || !sameKeys(want, props)) return false;",
+    "    return Object.keys(want).every((key) => matches(props[key], want[key], got[key], env));",
+    "  }",
+    "  return got === want && typeFits(spec.type, got);",
+    "}",
+    "",
+    "function reason(types, actual, expected, env) {",
+    "  // 合わない理由（合えば null）。項目ごとに型の記述に沿って中まで比べる",
+    "  if (!isObject(actual) || !sameKeys(actual, expected)) {",
+    "    return `${show(actual)} を返した（期待の項目は ${show(Object.keys(expected).sort())}）`;",
+    "  }",
+    "  for (const name of Object.keys(expected).sort()) {",
+    "    if (!own(types, name) || !matches(types[name], expected[name], actual[name], env)) {",
+    "      return `${name} が ${show(actual[name])}（期待 ${show(expected[name])}）`;",
+    "    }",
+    "  }",
+    "  return null;",
+    "}",
+    "",
+    "function agree(label, types, actual, expected, env) {",
+    "  const problem = reason(types, actual, expected, env);",
+    "  if (problem !== null) assert.fail(`${label}: ${problem}`);",
+    "}",
+    "",
+    "async function stage(step, env) {",
+    "  // 口 seed の呼び出しか、入口の呼び出し（期待と比べ、as があれば結果を写して束ねる）",
+    "  if (own(step, SEED)) {",
+    "    await (await functionOf(SEED))(step[SEED], step.values);",
+    "    return;",
+    "  }",
+    "  const actual = await (await functionOf(step.operation))(step.input);",
+    "  const expected = own(step, \"expected\") ? step.expected : { error: step.error };",
+    "  agree(`${step.operation}(${show(step.input)})`, TRACE_TYPES[step.operation], actual, expected, env);",
+    "  if (own(step, AS)) env.set(step[AS], structuredClone(actual));",
+    "}",
+    "",
+    "async function check(given, expected, setup = [], after = [], bind = null, reset = false) {",
+    "  // reset なら状態を空に戻し、setup → 本体 → after の順に呼んで比べ、終わったら（失敗しても）また空に戻す",
+    "  const env = new Map();",
+    "  const restore = reset ? await functionOf(RESET) : null;",
+    "  if (restore !== null) await restore();",
+    "  try {",
+    "    for (const step of setup) await stage(step, env);",
+    "    const actual = await (await functionOf(OPERATION))(given);",
+    "    agree(`${OPERATION}(${show(given)})`, OUTPUT_TYPES, actual, expected, env);",
+    "    if (bind !== null) env.set(bind, structuredClone(actual));",
+    "    for (const step of after) await stage(step, env);",
+    "  } finally {",
+    "    if (restore !== null) await restore();",
+    "  }",
+    "}",
+)
+
+# トレースのケースを持つ機能の TypeScript の Red テストにだけ足す部分（#923。Python の `Schedule` と同じ意味）。
+# JavaScript は 1 本のスレッドなので、呼び出しは口（`await checkpoint(<段>)`）で止まる async の関数として並べて走らせる。
+# 1 段の時間のうちに段に来ない（排他で待っている）呼び出しに当たったら順の強制をやめて全部を走らせる。
+# 段に来ずに終わった・違う段に来た呼び出しは `strayed` に記録して、全部が終わった後に失敗にする
+TS_TRACE = (
+    "class Schedule {",
+    "  // トレースの順に、呼び出しを口（checkpoint）で止めて 1 段ずつ進める",
+    "  constructor(steps) {",
+    "    this.steps = steps;",
+    "    this.names = new Set(steps.map((step) => step[1]));",
+    "    this.at = new Map();",
+    "    this.go = new Map();",
+    "    this.free = false;",
+    "    this.called = new Set();",
+    "    this.done = new Set();",
+    "    this.followed = 0;",
+    "    this.strayed = null;",
+    "    this.waiters = [];",
+    "  }",
+    "",
+    "  notify() {",
+    "    const waiters = this.waiters;",
+    "    this.waiters = [];",
+    "    for (const wake of waiters) wake();",
+    "  }",
+    "",
+    "  checkpoint(who) {",
+    "    return async (name) => {",
+    "      this.called.add(who);",
+    "      if (this.free || !this.names.has(name)) return;",
+    "      this.at.set(who, name);",
+    "      this.notify();",
+    "      await new Promise((wake) => this.go.set(who, wake));",
+    "    };",
+    "  }",
+    "",
+    "  finished(who) {",
+    "    this.done.add(who);",
+    "    this.notify();",
+    "  }",
+    "",
+    "  release(who) {",
+    "    const wake = this.go.get(who);",
+    "    this.go.delete(who);",
+    "    this.at.delete(who);",
+    "    if (wake !== undefined) wake();",
+    "  }",
+    "",
+    "  async waitFor(ready) {",
+    "    const end = Date.now() + TRACE_STEP_WAIT;",
+    "    while (!ready()) {",
+    "      const left = end - Date.now();",
+    "      if (left <= 0) return false;",
+    "      let timer;",
+    "      await new Promise((wake) => {",
+    "        this.waiters.push(wake);",
+    "        timer = setTimeout(wake, left);",
+    "      });",
+    "      clearTimeout(timer);",
+    "    }",
+    "    return true;",
+    "  }",
+    "",
+    "  async drive() {",
+    "    for (const [who, name] of this.steps) {",
+    "      const came = await this.waitFor(() => this.at.has(who) || this.done.has(who));",
+    "      if (came && this.at.get(who) !== name) {",
+    "        // 段に来ずに終わった・別の段に来た——段の前で checkpoint を呼んでいない（排他を待つのは came が偽）",
+    "        this.strayed = [who, name, this.at.has(who) ? this.at.get(who) : null];",
+    "      }",
+    "      if (!came || this.at.get(who) !== name) break;",
+    "      this.release(who);",
+    "      await this.waitFor(() => this.at.has(who) || this.done.has(who));",
+    "      this.followed += 1;",
+    "    }",
+    "    this.free = true;",
+    "    for (const who of [...this.go.keys()]) this.release(who);",
+    "  }",
+    "}",
+    "",
+    "async function trace(spec) {",
+    "  const restore = await functionOf(RESET);",
+    "  const functions = {};",
+    "  for (const [who, step] of Object.entries(spec.calls)) functions[who] = await functionOf(step.operation);",
+    "  await restore();",
+    "  const env = new Map();",
+    "  for (const step of spec.setup ?? []) await stage(step, env);",
+    "  const schedule = new Schedule(spec.steps);",
+    "  const results = new Map();",
+    "  const raised = new Map();",
+    "  const runs = Object.keys(spec.calls).map(async (who) => {",
+    "    try {",
+    "      results.set(who, await functions[who](spec.calls[who].input, { [CHECKPOINT]: schedule.checkpoint(who) }));",
+    "    } catch (exc) {",
+    "      raised.set(who, exc);",
+    "    } finally {",
+    "      schedule.finished(who);",
+    "    }",
+    "  });",
+    "  await schedule.drive();",
+    "  let timer;",
+    "  await Promise.race([Promise.all(runs), new Promise((wake) => { timer = setTimeout(wake, TRACE_LIMIT); })]);",
+    "  clearTimeout(timer);",
+    "  const followed = `トレースの ${schedule.followed}/${spec.steps.length} 段まで順に進めた`;",
+    "  const stuck = Object.keys(spec.calls).filter((who) => !schedule.done.has(who));",
+    "  if (stuck.length > 0) assert.fail(`${TRACE_LIMIT / 1000} 秒で終わらない呼び出しがある: ${stuck.join(\", \")}（${followed}）`);",
+    "  for (const who of Object.keys(spec.calls)) {",
+    "    if (raised.has(who)) assert.fail(`${who}: 例外 ${String(raised.get(who))}（${followed}）`);",
+    "  }",
+    "  const silent = Object.keys(spec.calls).filter((who) => !schedule.called.has(who));",
+    "  if (silent.length > 0) {",
+    "    assert.fail(`${CHECKPOINT} を呼ばない呼び出しがある: ${silent.join(\", \")}——トレースの順に止められない`",
+    "      + `（段の前で await ${CHECKPOINT}(<段の名前>) を呼ぶ。${followed}）`);",
+    "  }",
+    "  if (schedule.strayed !== null) {",
+    "    const [who, name, other] = schedule.strayed;",
+    "    const came = other === null ? \"終わった\" : `段 ${other} に来た`;",
+    "    assert.fail(`${who}: 段 ${name} の前で ${CHECKPOINT} を呼ばずに${came}——トレースの段は全部、トレースの順に、`",
+    "      + `その段の前で await ${CHECKPOINT}(<段の名前>) を呼ぶ（結果で書かない分岐でも呼ぶ。${followed}）`);",
+    "  }",
+    "  if (own(spec, \"outcomes\")) {",
+    "    const left = [...spec.outcomes];",
+    "    for (const [who, step] of Object.entries(spec.calls)) {",
+    "      const found = left.findIndex((expected) => reason(TRACE_TYPES[step.operation], results.get(who), expected, new Map()) === null);",
+    "      if (found < 0) {",
+    "        assert.fail(`結果が期待と違う: ${who} が ${show(results.get(who))} を返した（期待の残り ${show(left)}。${followed}）`);",
+    "      }",
+    "      left.splice(found, 1);",
+    "    }",
+    "  }",
+    "  for (const step of spec.after ?? []) await stage(step, env);",
+    "}",
+)
+
+TS_IMPORTS = (
+    "// @ts-nocheck",
+    "import { test } from \"node:test\";",
+    "import assert from \"node:assert/strict\";",
+    "import { existsSync } from \"node:fs\";",
+    "import { resolve } from \"node:path\";",
+    "import { pathToFileURL } from \"node:url\";",
+)
+
+
+def ts_red_test(feature: dict, impl_module: str, ops: dict[str, dict] | None = None) -> str:
+    """TypeScript の Red テスト（`node:test`。#2016）——Python の Red テスト（`red_test`）と同じケースを同じ意味で確かめる。
+    1 ファイルで閉じる（共有の部品を持たない——本文の sha256 がそのファイルだけで決まる）。テストの名前はケースの id。"""
+    op = feature["operation"]
+    traced = any(is_trace(item) for item in feature["cases"])
+    lines = [
+        f"// {GENERATED}",
+        f"// {feature['id']}: {feature['title']} の Red テスト（node:test）",
+        f"// 実装は `{impl_module}`（正本リポジトリの根からのパス）が export する関数 `{op['id']}(input)`。オブジェクトを返す（async でもよい）。"
+        "失敗は {\"error\": \"<名前>\"} を返す。",
+        f"// 実装が無ければ、エラーではなく「{MISSING.strip()}」で始まる失敗になる。正本リポジトリの根で走らせる（{NODE_TEST}）。",
+        "// 前提と後の状態・実行ごとに変わる出力・配列と入れ子のオブジェクト・トレースのケースの決まりは references/spec-ir.md（Python の Red テストと同じ意味）。",
+        *TS_IMPORTS,
+        "",
+        f"const IMPL_MODULE = {json.dumps(impl_module, ensure_ascii=False)};",
+        f"const OPERATION = {json.dumps(op['id'])};",
+        f"const OUTPUT_TYPES = {js(ts_output_types(op))};",
+        "const TRACE_TYPES = {" + ", ".join(f"{json.dumps(name)}: {js(ts_output_types(ops[name]))}"
+                                            for name in traced_operations(feature)) + "};",
+        f"const MISSING = {json.dumps(MISSING, ensure_ascii=False)};",
+        f"const RESET = {json.dumps(RESET)};",
+        f"const SEED = {json.dumps(SEED)};",
+        f"const ANY = {json.dumps(ANY)};",
+        f"const REF = {json.dumps(REF)};",
+        f"const AS = {json.dumps(AS)};",
+        f"const NULLABLE = {json.dumps(NULLABLE)};",
+        f"const UNORDERED = {json.dumps(UNORDERED)};",
+        *([f"const CHECKPOINT = {json.dumps(CHECKPOINT)};", f"const TRACE_STEP_WAIT = {TRACE_STEP_WAIT * 1000};",
+           f"const TRACE_LIMIT = {TRACE_LIMIT * 1000};"] if traced else []),
+        "",
+        *TS_IMPLEMENTATION,
+        "",
+        *TS_COMPARE,
+        *(["", *TS_TRACE] if traced else []),
+    ]
+    for case in all_cases(feature):  # 1 ケース 1 テスト（テストの名前はケースの id）
+        refs = "・".join(case.get("qa", []))
+        if is_trace(case):
+            run = f"  await trace({js(case[TRACE])});"
+        else:
+            expected = case["expected"] if "expected" in case else {"error": case["error"]}
+            setup, after = case.get(SETUP, []), case.get(AFTER, [])
+            # 前提・後の状態を持つケースは状態を空に戻してから当てる。`$any`・`$ref` だけのケースは、前提・後の状態があるときだけ戻す（Python と同じ）
+            reset = bool(setup or after) if is_dynamic(case) else is_staged(case)
+            if is_dynamic(case) or is_staged(case):
+                run = (f"  await check({js(case['input'])}, {js(expected)}, {js(setup)}, {js(after)}, "
+                       f"{json.dumps(case.get(AS))}, {json.dumps(reset)});")
+            else:
+                run = f"  await check({js(case['input'])}, {js(expected)});"
+        lines += [
+            "",
+            f"// {case['id']}: {case['title']}" + (f"（{refs}）" if refs else ""),
+            f"test({json.dumps(case['id'])}, async () => {{",
+            run,
+            "});",
+        ]
+    return "\n".join(lines) + "\n"
+
+
+def ts_perf_test(feature: dict, rows: list[dict[str, str]], impl_module: str) -> str:
+    """TypeScript の性能テスト（`node:test`。#2016）——Python の性能テスト（`perf_test`）と同じく、1 回ずつ呼んで時間を測る。**負荷は再現しない**。"""
+    op = feature["operation"]
+    inputs = [plain["input"] for plain in plain_cases(feature)]
+    lines = [
+        f"// {GENERATED}",
+        f"// {feature['id']}: {feature['title']} の性能テスト（{merged(NFR_PATH)} の " + "・".join(feature[NFR]) + "）",
+        f"// 実装 `{impl_module}` の `{op['id']}(input)` を、ケースの入力で 1 回ずつ {PERF_CALLS} 回呼び（async なら待ち）、1 回の時間（{NFR_UNIT}）から指標を出して上限と比べる。",
+        "// 条件の負荷（同時の呼び出し）は再現しない——緑でも、負荷の下で上限を守る証明にはならない。受入基準（Red テスト）ではない。",
+        *TS_IMPORTS,
+        "",
+        f"const IMPL_MODULE = {json.dumps(impl_module, ensure_ascii=False)};",
+        f"const OPERATION = {json.dumps(op['id'])};",
+        f"const MISSING = {json.dumps(MISSING, ensure_ascii=False)};",
+        "const INPUTS = [" + ", ".join(js(given) for given in inputs) + "];",
+        f"const CALLS = {PERF_CALLS};",
+        "",
+        *TS_IMPLEMENTATION,
+        "",
+        "function indicator(metric, took) {",
+        "  // 1 回の時間の並びから指標を出す。p50・p95・p99 は小さいほうから数えた順位（nearest-rank）",
+        "  const ordered = [...took].sort((a, b) => a - b);",
+        "  if (metric === \"最大\") return ordered[ordered.length - 1];",
+        "  const rank = Math.ceil(Number(metric.slice(1)) * ordered.length / 100);",
+        "  return ordered[rank - 1];",
+        "}",
+        "",
+        "async function took() {",
+        "  const operation = await functionOf(OPERATION);",
+        "  const took = [];",
+        "  for (let index = 0; index < CALLS; index += 1) {",
+        "    const given = INPUTS[index % INPUTS.length];",
+        "    const start = performance.now();",
+        "    await operation(given);",
+        "    took.push(performance.now() - start);",
+        "  }",
+        "  return took;",
+        "}",
+    ]
+    for row in rows:
+        no, metric, limit = row["No"], row["指標"], row["上限"]
+        lines += [
+            "",
+            f"// {no}: {row['対象']}（{row['条件']}。根拠: {row['根拠']}）",
+            f"test({json.dumps(no)}, async () => {{",
+            f"  const value = indicator({json.dumps(metric, ensure_ascii=False)}, await took());",
+            f"  assert.ok(value <= {limit}, `{metric} が ${{value.toFixed(3)}} {NFR_UNIT} で、上限 {limit} {NFR_UNIT} を超えた（{no}）`);",
+            "});",
+        ]
+    return "\n".join(lines) + "\n"
+
+
+def typescript_files(loaded: "Loaded") -> dict[str, str]:
+    """TypeScript の生成器が作るもの（#2016）——`types.ts`・Red テスト（`node:test`）・性能テスト（`nfr` を持つ機能だけ）。"""
+    ir = loaded.ir
+    impl_module = ir.get("impl_module", TS_DEFAULT_IMPL)
+    files = {TS_TYPES_FILE: types_ts(ir)}
+    ops = operations(ir)
+    for feature in features_of(ir):
+        files[f"tests/{ts_test_file(feature)}"] = ts_red_test(feature, impl_module, ops)
+        rows = performance(loaded, feature)
+        if rows:
+            files[PERF_DIR + "/" + ts_perf_file(feature)] = ts_perf_test(feature, rows, impl_module)
+    return files
+
+
+# `--red-check` が TypeScript の Red テストを走らせるときの報告の形（node:test の独自の reporter）。テストの名前を
+# `<ファイルの名前> <ケースの id>` にして、結果を pass・missing（`MISSING` で始まる失敗）・fail（`assert` の失敗）・error（ほかの例外）・skip に分ける
+NODE_REPORTER = r'''
+import { basename } from "node:path";
+
+export default async function* reporter(source) {
+  const outcomes = {};
+  for await (const event of source) {
+    if (event.type !== "test:pass" && event.type !== "test:fail") continue;
+    const data = event.data;
+    if (data.nesting !== 0 || !data.file) continue;
+    const id = basename(data.file) + " " + data.name;
+    if (event.type === "test:pass") {
+      outcomes[id] = data.skip || data.todo ? "skip" : "pass";
+      continue;
+    }
+    const error = data.details && data.details.error;
+    const cause = error && error.cause !== undefined ? error.cause : error;
+    const message = cause && typeof cause.message === "string" ? cause.message : String(cause);
+    outcomes[id] = message.startsWith(process.env.SCAFFOLD_MISSING) ? "missing"
+      : cause && cause.code === "ERR_ASSERTION" ? "fail" : "error";
+  }
+  yield "\n" + JSON.stringify(outcomes) + "\n";
+}
+'''
+
+
+def run_node_tests(repo: Path, tests: Path) -> dict:
+    """`tests` の TypeScript の Red テスト（`*.test.mts`）を正本リポジトリの根で Node で走らせ、{テストの名前: 結果} を返す（#2016）。
+    走らせられなければ OSError（Node が無い）・ValueError など。テストのファイルが無ければ空——`node --test` に何も渡さないと、
+    走らせた場所の既定の名前のファイルを探して走らせてしまうので、呼ばない。"""
+    files = sorted(str(path.resolve()) for path in (repo / tests if not tests.is_absolute() else tests).glob(f"*{TS_TEST_SUFFIX}"))
+    if not files:
+        return {}
+    with tempfile.TemporaryDirectory(prefix="scaffold-node-") as tmp:
+        reporter = Path(tmp) / "reporter.mjs"
+        reporter.write_text(NODE_REPORTER, encoding="utf-8")
+        proc = subprocess.run([NODE, "--test", "--test-concurrency=1", f"--test-reporter={reporter}",
+                               "--test-reporter-destination=stdout", *files], cwd=repo, capture_output=True, text=True,
+                              timeout=RED_TIMEOUT, env={**os.environ, "SCAFFOLD_MISSING": MISSING})
+    outcomes = json.loads(proc.stdout.rstrip("\n").rsplit("\n", 1)[-1])
+    if not isinstance(outcomes, dict):
+        raise ValueError(proc.stderr[-400:])
+    return outcomes
+
+
+class TypeScriptGenerator(Generator):
+    """TypeScript（Node.js）の生成器（#2016。`references/spec-ir.md` の「言語ごとの違い」）。"""
+
+    default_impl = TS_DEFAULT_IMPL
+    impl_shape = "正本リポジトリの根からの ES モジュールのパス（拡張子 .ts・.mts・.js・.mjs）の形"
+    reserved_note = "JavaScript の予約語でない"
+    field_note = "英小文字で始まる（予約語の制約は無い）"
+    types_file = TS_TYPES_FILE
+    patterns = (("tests", f"*{TS_TEST_SUFFIX}"), (PERF_DIR, f"*{TS_PERF_SUFFIX}"))
+    seed_signature = f"{SEED}(<名前>, 値)"
+    seed_note = "名前と値（オブジェクト）を受け、"
+
+    def impl_ok(self, value) -> bool:
+        return isinstance(value, str) and TS_IMPL.fullmatch(value) is not None
+
+    def reserved(self, name: str) -> bool:
+        return name in JS_RESERVED
+
+    def field_reserved(self, name: str) -> bool:
+        return False
+
+    def test_file(self, feature: dict) -> str:
+        return ts_test_file(feature)
+
+    def perf_file(self, feature: dict) -> str:
+        return ts_perf_file(feature)
+
+    def test_name(self, feature: dict, case: dict) -> str:
+        return case["id"]
+
+    def test_id(self, feature: dict, case: dict) -> str:
+        return f"{ts_test_file(feature)} {case['id']}"
+
+    def red_test(self, feature: dict, impl_module: str, ops: dict[str, dict] | None = None) -> str:
+        return ts_red_test(feature, impl_module, ops)
+
+    def run_tests(self, repo: Path, tests: Path) -> dict:
+        return run_node_tests(repo, tests)
+
+    def run_one(self, feature: dict) -> str:
+        return f"{NODE_TEST} {OUT_DIR}/tests/{ts_test_file(feature)}"
+
+    def run_all(self) -> str:
+        return f"{NODE_TEST} \"{OUT_DIR}/tests/*{TS_TEST_SUFFIX}\""
+
+    def run_perf(self, feature: dict) -> str:
+        return f"{NODE_TEST} {OUT_DIR}/{PERF_DIR}/{ts_perf_file(feature)}"
+
+    def function(self, impl: str, name: str) -> str:
+        return f"モジュール `{impl}` が export する関数 `{name}`"
+
+    def place(self, impl: str, name: str) -> str:
+        return (f"モジュール `{impl}`（正本リポジトリの根からのパス）が export する関数 `{name}(input)`"
+                "（オブジェクトを返す。async でもよい。失敗は `{\"error\": \"<名前>\"}` を返す）")
+
+    def module_has(self, impl: str) -> str:
+        return f"モジュール `{impl}` に export して"
+
+    def checkpoint_port(self) -> str:
+        return (f"2 つ目の引数のオブジェクトの `{CHECKPOINT}`（渡されなければ何もしない）を受け取る async の関数にして"
+                "（JavaScript は 1 本のスレッドなので、口を待たなければ止められない）")
+
+    def checkpoint_call(self) -> str:
+        return f"`await {CHECKPOINT}(\"<段の名前>\")` を呼ぶ"
+
+    def port(self, impl: str, signature: str) -> str:
+        return f"`{signature}`（`{impl}` が export する）"
+
+    def missing(self, impl: str, name: str) -> str:
+        return f"{MISSING}{impl} の {name} が無い"
+
+
 # 基盤要件の言語の値（`check-infra-csv.py` の `is_python`——`Python` で始まる値）を受ける生成器
 PYTHON = Generator("Python", infra.is_python, python_files)
+# `TypeScript` で始まる値（大文字小文字を問わない。`TypeScript 5`・`TypeScript（Node.js 22）`）を受ける生成器（#2016）
+TYPESCRIPT = TypeScriptGenerator("TypeScript", lambda value: re.match(r"\s*typescript(?![a-z])", value, re.IGNORECASE) is not None,
+                                 typescript_files)
 # 言語 → 生成器の表（#2015）。どの行にも当たらない言語の正本は、言語に依らない生成物（中間表現の検査・Issue の本文・`openapi.json`・参考資料の写し）だけを作る
-GENERATORS = (PYTHON,)
+GENERATORS = (PYTHON, TYPESCRIPT)
 
 
 def generator_for(language: str) -> Generator | None:
@@ -4295,7 +4997,8 @@ def foundation_body(loaded: Loaded) -> str:
     verify の手順を書く指示。作り方（構成・依存・テスト用のデータベース）は書かない——利用者と決める。
     """
     ir = loaded.ir
-    impl_module = ir.get("impl_module", DEFAULT_IMPL_MODULE)
+    gen = loaded.generator or PYTHON  # `--foundation` は生成器の無い言語では受け付けない（`main`）
+    impl_module = shown_impl(ir.get("impl_module", DEFAULT_IMPL_MODULE), gen)
     features = features_of(ir)
     total = sum(len(all_cases(f)) for f in features)  # 決定表のケース（#1898）も Red テストのケースに数える
     reset = sum(1 for f in features for c in f["cases"] if is_trace(c) or is_staged(c))
@@ -4317,7 +5020,7 @@ def foundation_body(loaded: Loaded) -> str:
         "",
         f"- 題: {cell(ir['title'])}",
         f"- 中間表現: `{merged(IR_PATH)}`（機能 {len(features)} 件・Red テストのケース {total} 件）",
-        f"- 契約: `{OUT_DIR}/openapi.json`・`{OUT_DIR}/types.py`・`{OUT_DIR}/tests/`（Red テスト）",
+        f"- 契約: `{OUT_DIR}/openapi.json`・`{OUT_DIR}/{gen.types_file}`・`{OUT_DIR}/tests/`（Red テスト）",
         "",
         "## 作るもの",
         "",
@@ -4332,11 +5035,11 @@ def foundation_body(loaded: Loaded) -> str:
     if reset or seeds:
         lines += ["| 口 | 使うケース | 書くもの |", "| --- | --- | --- |"]
         if reset:
-            lines.append(f"| `{impl_module}.{RESET}()` | {reset} 件 | 状態を空に戻す（前提・後の状態とトレースのケースの Red テストが、"
+            lines.append(f"| {gen.port(impl_module, RESET + '()')} | {reset} 件 | 状態を空に戻す（前提・後の状態とトレースのケースの Red テストが、"
                          "テストの初めと終わりに呼ぶ） |")
         if seeds:
-            lines.append(f"| `{impl_module}.{SEED}(<名前>, /, **値)` | {seeded} 件 | 入口の無い前提（マスタ・利用者・権限など）を作る。"
-                         "名前だけを位置引数で受け、下の一覧の名前を受ける |")
+            lines.append(f"| {gen.port(impl_module, gen.seed_signature)} | {seeded} 件 | 入口の無い前提（マスタ・利用者・権限など）を作る。"
+                         f"{gen.seed_note}下の一覧の名前を受ける |")
     else:
         lines.append(f"口は要らない——前提・後の状態とトレースのケースが無い（`{RESET}`・`{SEED}` を呼ぶ Red テストが無い）。")
     lines += ["", "### seed の一覧", ""]
@@ -4355,14 +5058,14 @@ def foundation_body(loaded: Loaded) -> str:
         "",
         "開発のリポジトリの `CLAUDE.md` と `.claude/dev-loop.md` に、次を書く（dev-loop の周は「はじめに」でここから verify の手順を拾う）:",
         "",
-        f"- Red テストの走らせ方（`python3 -m unittest discover -s {OUT_DIR}/tests`。実装をサブディレクトリに置くなら読み込み方も——"
+        f"- Red テストの走らせ方（`{gen.run_all()}`。実装をサブディレクトリに置くなら読み込み方も——"
         "spec-loop の `references/monorepo.md` の「Red テストを走らせる」）",
         "- 歯止めを全部回す 1 本のコマンド",
         "- テスト用のデータベースを使うなら、その作り方と、口 `reset_state()` がそれを空に戻すこと",
         "",
         "## 受入基準",
         "",
-        f"- [ ] `{impl_module}` を読み込める——Red テストを走らせると、どのケースも「{MISSING}{impl_module}.<入口> が無い」の失敗か緑で終わり、"
+        f"- [ ] `{impl_module}` を読み込める——Red テストを走らせると、どのケースも「{gen.missing(impl_module, '<入口>')}」の失敗か緑で終わり、"
         "読み込みのエラーで落ちない",
     ]
     if reset:
@@ -4400,7 +5103,7 @@ def render_issues(changes: list[Change], groups: list[list[Change]], bodies: dic
         rows, _ = case_changes(change, impl_now, before.impl_module, operations(loaded.ir), operations(before.ir))
         if change.kind == REMOVE or loaded.generator is None:
             return []  # 生成器の無い言語では Red テストを作っていない（#2015）
-        return [test_name(change.feature, c) for c in red_cases(rows)]
+        return [loaded.generator.test_name(change.feature, c) for c in red_cases(rows)]
 
     for group, depends in zip(groups, dependencies(groups)):
         if len(group) == 1:
@@ -4473,11 +5176,13 @@ def run_tests(repo: Path, tests: Path) -> dict:
     return outcomes
 
 
-def previous_outcomes(repo: Path, before: Before) -> dict:
+def previous_outcomes(repo: Path, before: Before, generator: Generator = None) -> dict:
     """前の版（v<n-1>）の全体の Red テストを、同じ実装に当てた結果。v1 なら空。
 
     **`scaffold/` には書かない**——一時ディレクトリに作って走らせる（`--red-check` は何も書かない）。
+    前の版の Red テストは**今の言語の生成器**（`generator`。#2016）で作る——同じ実装に当てるので、前の版の時点の言語が違っても今の言語で書く。
     """
+    generator = generator or PYTHON
     features = features_of(before.ir)
     if not features:
         return {}
@@ -4485,9 +5190,9 @@ def previous_outcomes(repo: Path, before: Before) -> dict:
         tests = Path(tmp) / "tests"
         tests.mkdir()
         for feature in features:
-            (tests / test_file(feature)).write_text(red_test(feature, before.impl_module, operations(before.ir)),
-                                                    encoding="utf-8")
-        return run_tests(repo, tests)
+            (tests / generator.test_file(feature)).write_text(
+                generator.red_test(feature, shown_impl(before.impl_module, generator), operations(before.ir)), encoding="utf-8")
+        return generator.run_tests(repo, tests)
 
 
 def red_check(repo: Path, loaded: Loaded, changes: list[Change], before: Before, in_progress: bool) -> int:
@@ -4497,6 +5202,9 @@ def red_check(repo: Path, loaded: Loaded, changes: list[Change], before: Before,
     `in_progress`: 作り直しの経路。追加・変更のケースは、前の版と作業中の版のどちらの期待を満たしてもよい。
     """
     impl_now = loaded.ir.get("impl_module", DEFAULT_IMPL_MODULE)
+    # 言語の生成器（#2016）——テストの名前と走らせ方。`--red-check` は生成器の無い言語では受け付けない（`main`）
+    generator = loaded.generator or PYTHON
+    test_id = generator.test_id
     red = set()
     for change in changes:
         if change.kind != REMOVE:
@@ -4504,8 +5212,8 @@ def red_check(repo: Path, loaded: Loaded, changes: list[Change], before: Before,
             red |= {test_id(change.feature, case) for case in red_cases(rows)}
     expected = [test_id(f, c) for f in features_of(loaded.ir) for c in all_cases(f)]
     try:
-        outcomes = run_tests(repo, Path(OUT_DIR) / "tests")
-        previous = previous_outcomes(repo, before)
+        outcomes = generator.run_tests(repo, Path(OUT_DIR) / "tests")
+        previous = previous_outcomes(repo, before, generator)
     except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
         print(f"Red テストを走らせられない（{exc.__class__.__name__}: {exc}）。判定していない", file=sys.stderr)
         return 2
@@ -4573,7 +5281,8 @@ def generated_tests(out: Path) -> set[str]:
     """`scaffold/tests/` の Red テストと `scaffold/perf/` の性能テストと `scaffold/types.py` のうち、生成の印を持つもの
     （`tests/<名前>`・`perf/<名前>`・`types.py`）。"""
     found = set()
-    for folder, pattern in (("tests", "test_*.py"), (PERF_DIR, "perf_*.py")):
+    # どの言語の生成器の名前でも探す（#2016）——言語を替えた正本に、前の言語の生成物が残っていれば数える
+    for folder, pattern in sorted({pair for g in GENERATORS for pair in g.patterns}):
         tests = out / folder
         if not tests.is_dir():
             continue
@@ -4584,12 +5293,13 @@ def generated_tests(out: Path) -> set[str]:
                 continue
             if GENERATED in head:
                 found.add(f"{folder}/{path.name}")
-    # 型（#2015）——生成器の無い言語の正本に替えたら、前に作った `types.py` も残った生成物に数える
-    try:
-        if GENERATED in (out / "types.py").read_text(encoding="utf-8").split("\n", 1)[0]:
-            found.add("types.py")
-    except (OSError, UnicodeDecodeError):
-        pass
+    # 型（#2015）——生成器の無い言語の正本に替えたら、前に作った `types.py` も残った生成物に数える（言語を替えたら前の言語の型も。#2016）
+    for types in [g.types_file for g in GENERATORS]:
+        try:
+            if GENERATED in (out / types).read_text(encoding="utf-8").split("\n", 1)[0]:
+                found.add(types)
+        except (OSError, UnicodeDecodeError):
+            pass
     return found
 
 
@@ -4625,8 +5335,26 @@ def leftovers(out: Path, contract: dict[str, str | bytes]) -> list[str]:
     return sorted((generated_tests(out) | generated_refs(out)) - contract.keys())
 
 
-def stale(out: Path, contract: dict[str, str | bytes], neutral: bool = False) -> list[str]:
-    """契約と違う・無いファイルと、残った生成物。`neutral` は生成器の無い言語の正本（#2015）——残った言語のファイルをそう名指す。"""
+def foreign(rel: str, generator: Generator | None) -> str | None:
+    """言語の生成器のある正本（`generator`）に残った、ほかの言語の生成器の生成物の名指し（#2016——言語を替えた正本）。当たらなければ None。"""
+    if generator is None:
+        return None
+    for other in GENERATORS:
+        if other is generator:
+            continue
+        kinds = [("型", rel == other.types_file)] + [("Red テスト" if folder == "tests" else "性能テスト",
+                                                     rel.startswith(f"{folder}/") and Path(rel).match(pattern))
+                                                    for folder, pattern in other.patterns]
+        for what, hit in kinds:
+            if hit:
+                space = " " if what[0].isascii() else ""
+                return f"基盤要件の言語の生成器（{generator.name}）の作らない、前の言語（{other.name}）の{space}{what}が残っている"
+    return None
+
+
+def stale(out: Path, contract: dict[str, str | bytes], neutral: bool = False, generator: Generator | None = None) -> list[str]:
+    """契約と違う・無いファイルと、残った生成物。`neutral` は生成器の無い言語の正本（#2015）——残った言語のファイルをそう名指す。
+    `generator` は言語の生成器（#2016）——ほかの言語の生成器の生成物が残っていれば、前の言語のものと名指す。"""
     problems = []
     for rel, text in contract.items():
         path = out / rel
@@ -4641,7 +5369,9 @@ def stale(out: Path, contract: dict[str, str | bytes], neutral: bool = False) ->
     for rel in leftovers(out, contract):
         if not (out / rel).exists():
             continue  # 目録に載っていても、もう無い写しは残っていない
-        problems.append(f"{OUT_DIR}/{rel}: " + ("生成器の無い言語の正本に、前に作った型が残っている" if rel == "types.py"
+        other = foreign(rel, generator)
+        problems.append(f"{OUT_DIR}/{rel}: " + (other if other is not None
+                                               else "生成器の無い言語の正本に、前に作った型が残っている" if rel in {g.types_file for g in GENERATORS}
                                                else "生成器の無い言語の正本に、前に作った Red テストが残っている"
                                                if rel.startswith("tests/") and neutral
                                                else "生成器の無い言語の正本に、前に作った性能テストが残っている"
@@ -4846,7 +5576,7 @@ def run(repo: Path, args, writing: bool) -> int:
     features = len(loaded.ir["features"])
     cases = sum(len(all_cases(f)) for f in loaded.ir["features"])  # 決定表のケース（#1898）も Red テストなので数える
     if args.check:
-        problems = mock_missing + stale(repo / OUT_DIR, contract, loaded.generator is None)
+        problems = mock_missing + stale(repo / OUT_DIR, contract, loaded.generator is None, loaded.generator)
         for line in (loaded.coverage + uncovered if uncovered else []) + problems:
             print(line, file=sys.stderr)
         if problems:
@@ -4868,7 +5598,7 @@ def run(repo: Path, args, writing: bool) -> int:
         # 止めずに知らせること（凍結した前の版を信じなかった。#357・呼ぶ機能が変わっていない。#609）
         print(line)
     if args.red_check:
-        problems = mock_missing + stale(repo / OUT_DIR, contract, loaded.generator is None)
+        problems = mock_missing + stale(repo / OUT_DIR, contract, loaded.generator is None, loaded.generator)
         if problems:
             for line in problems:
                 print(line, file=sys.stderr)
