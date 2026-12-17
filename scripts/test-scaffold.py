@@ -1533,6 +1533,73 @@ def neutral_acceptance(repo: Path) -> str | None:
     return None if got and got.startswith(want + "\n\n") else f"前置きが違う: {got!r}"
 
 
+def every_feature_modified(repo: Path) -> str | None:
+    """前の版から残る機能（F-001・F-002）が両方とも変更の本文になる。"""
+    found = sorted(p.stem for p in (repo / ISSUES).glob("F-*.md"))
+    if found != ["F-001", "F-002"]:
+        return f"残る機能が全部変更になっていない: {found}"
+    for fid in found:
+        if "変化: 変更" not in bodies(repo)[fid]:
+            return f"{fid} の本文が変更の本文でない"
+    return None
+
+
+def neutral_env(repo: Path) -> str | None:
+    """生成器の無い言語の `### 環境の仮定` の前置きは、Red テストでなく上の表のケースを書き起こしたテストと言う。"""
+    body = bodies(repo)["F-001"]
+    if ENV_HEADING not in body:
+        return "環境の仮定の小見出しが無い"
+    if "（上の受入基準の表のケースを書き起こしたテストは仕様の振る舞いを確かめるが、この仮定は確かめない）" not in body:
+        return "前置きが上の表のケースを書き起こしたテストと言わない"
+    return "前置きが Red テストを指す" if "Red テストは仕様の振る舞いを確かめるが" in body else None
+
+
+def plant_symlinked_cache(repo: Path) -> None:
+    """Python で作った後に言語を TypeScript に替え、`tests/__pycache__` を正本の外のディレクトリへのシンボリックリンクにする。"""
+    plant_typescript(repo)
+    outside = repo.parent / "outside-cache"
+    outside.mkdir(exist_ok=True)
+    (outside / "keep.pyc").write_bytes(b"\x00")
+    (repo / "scaffold" / "tests" / "__pycache__").symlink_to(outside, target_is_directory=True)
+
+
+def symlinked_cache_kept(repo: Path) -> str | None:
+    if not (repo.parent / "outside-cache" / "keep.pyc").is_file():
+        return "リンク先の外のファイルを消した"
+    link = repo / "scaffold" / "tests" / "__pycache__"
+    return None if link.is_symlink() else "シンボリックリンクの __pycache__ を消した"
+
+
+def plant_cache_with_link(repo: Path) -> None:
+    """`tests/__pycache__` の中に、正本の外のファイルへのシンボリックリンクを置く。"""
+    plant_typescript_cached(repo)
+    outside = repo.parent / "outside.pyc"
+    outside.write_bytes(b"\x00")
+    (repo / "scaffold" / "tests" / "__pycache__" / "link.pyc").symlink_to(outside)
+
+
+def cache_link_kept(repo: Path) -> str | None:
+    if not (repo.parent / "outside.pyc").is_file():
+        return "リンク先の外のファイルを消した"
+    return None if (repo / "scaffold" / "tests" / "__pycache__" / "link.pyc").is_symlink() else "__pycache__ の中のシンボリックリンクを消した"
+
+
+def plant_tests_link(repo: Path) -> None:
+    """Python で作った後に言語を TypeScript に替え、`scaffold/tests` そのものを正本の外のディレクトリへのシンボリックリンクにする（中身は `__pycache__` だけ）。"""
+    plant_typescript(repo)
+    outside = repo.parent / "outside-tests"
+    shutil.rmtree(repo / "scaffold" / "tests")
+    (outside / "__pycache__").mkdir(parents=True, exist_ok=True)
+    (outside / "__pycache__" / "x.pyc").write_bytes(b"\x00")
+    (repo / "scaffold" / "tests").symlink_to(outside, target_is_directory=True)
+
+
+def tests_link_kept(repo: Path) -> str | None:
+    if not (repo.parent / "outside-tests" / "__pycache__" / "x.pyc").is_file():
+        return "リンク先の外の __pycache__ を消した"
+    return None if (repo / "scaffold" / "tests").is_symlink() else "シンボリックリンクの tests/ を消した"
+
+
 # #1998: --provisional では、暫定（根拠が `暫定反映`）だけの基盤要件の表で止めず、暫定の行を根拠とそれを指す機能で名指しする
 INFRA_QA_HELD = INFRA_QA.replace("A（業務部が回答）,shared/infra.csv,反映済み,A が安い\nQ-F-003",
                                  "A（暫定で採用。業務部 2026-11-11 の指示）,shared/infra.csv,暫定反映,A が安い\nQ-F-003")
@@ -4562,6 +4629,32 @@ CASES: list[Case] = [
          extra={INFRA_FILE: INFRA_TS, **v2([], top={"impl_module": "app_impl"})}, post=neutral_unmoved),
     Case("基盤要件: 生成器の無い言語で v2 にケースを消すと受入基準の表から外したと言う", 0, NO_GEN,
          extra={INFRA_FILE: INFRA_TS, **v2([V2_CASES])}, post=neutral_v2_cases),
+    # #2015 の /code-review 2 パス目
+    Case("基盤要件: v2 で言語を Python から TypeScript に変えると残る機能を全部変更にする", 0,
+         "基盤要件の言語が v1 の 'Python 3.12' から 'TypeScript' に変わった",
+         extra={str(V2 / "shared" / "infra.csv"): INFRA_TS, **v2([])}, post=every_feature_modified),
+    Case("基盤要件: v2 で言語を TypeScript から Python に変えると残る機能を全部変更にする", 0,
+         "基盤要件の言語が v1 の 'TypeScript' から 'Python 3.12' に変わった",
+         extra={INFRA_FILE: INFRA_TS, str(V2 / "shared" / "infra.csv"): INFRA_DECIDED, **v2([])}, post=every_feature_modified),
+    Case("基盤要件: v2 で生成器の無い言語どうしを替えると残る機能を全部変更にする", 0,
+         "基盤要件の言語が v1 の 'TypeScript' から 'Go 1.22' に変わった",
+         extra={INFRA_FILE: INFRA_TS, str(V2 / "shared" / "infra.csv"): INFRA_TS.replace("TypeScript", "Go 1.22"), **v2([])},
+         post=every_feature_modified),
+    Case("基盤要件: v2 で生成器の無い言語の版だけを変えても変更にしない", 0, NO_GEN.replace("'TypeScript'", "'TypeScript 5.4'"),
+         extra={INFRA_FILE: INFRA_TS, str(V2 / "shared" / "infra.csv"): INFRA_TS.replace("TypeScript", "TypeScript 5.4"), **v2([])},
+         absent="基盤要件の言語が v1", post=neutral_unmoved),
+    Case("基盤要件: 生成器の無い言語の内訳は Red テストと言わない", 0,
+         "仕様のテストケース 4 件のうち、受入基準の表のケース 0 件・表の外の受入基準 2 件・外した 2 件・どちらにも無い 0 件",
+         args=("--dry-run",), ir=accepting((), [ACC_ROWS[3], ACC_ROWS[2], ACC_FREE], excluded=("F1-1", "F1-2")), spec=ACC_FILES,
+         extra={INFRA_FILE: INFRA_TS}),
+    Case("基盤要件: 生成器の無い言語の環境の仮定の前置き", 0, NO_GEN, ir=edit(env_formal),
+         extra={INFRA_FILE: INFRA_TS, **env_files(ENV_VALUE)}, post=neutral_env),
+    Case("基盤要件: シンボリックリンクの __pycache__ もリンク先も消さない", 0, NO_GEN, generate_first=True,
+         pre=plant_symlinked_cache, post=symlinked_cache_kept),
+    Case("基盤要件: __pycache__ の中のシンボリックリンクがあれば消さない", 0, NO_GEN, generate_first=True,
+         pre=plant_cache_with_link, post=cache_link_kept),
+    Case("基盤要件: シンボリックリンクの tests/ は中身ごと残す", 0, NO_GEN, generate_first=True,
+         pre=plant_tests_link, post=tests_link_kept),
     Case("基盤要件: 生成器の無い言語の Red テストにしない受入基準の前置き", 0, NO_GEN,
          ir=accepting((), [ACC_ROWS[3], ACC_ROWS[2], ACC_FREE], excluded=("F1-1", "F1-2")), spec=ACC_FILES,
          extra={INFRA_FILE: INFRA_TS}, post=neutral_acceptance),
@@ -5658,6 +5751,27 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("生成器の無い言語でも受入基準の前置きが Red テストと言う", "    if loaded.generator is None:\n        # 生成器の無い言語（#2015）——Red テストを作っていないので",
      "    if False:\n        # 生成器の無い言語（#2015）——Red テストを作っていないので",
      "基盤要件: 生成器の無い言語の Red テストにしない受入基準の前置き"),
+    ("言語の変更を変化に数えない", "    if language_moved(before_language, loaded):\n", "    if False:\n",
+     "基盤要件: v2 で言語を Python から TypeScript に変えると残る機能を全部変更にする"),
+    ("前の版の言語を生成器で比べない", "    if before_generator is not loaded.generator:\n        return True\n", "",
+     "基盤要件: v2 で言語を TypeScript から Python に変えると残る機能を全部変更にする"),
+    ("生成器の無い言語どうしの変更を数えない",
+     "    return loaded.generator is None and language_name(before_language) != language_name(loaded.language)",
+     "    return False", "基盤要件: v2 で生成器の無い言語どうしを替えると残る機能を全部変更にする"),
+    ("言語の版の違いも変更に数える", 'return re.sub(r"[\\s\\d.]+$", "", language or "Python").strip().lower()',
+     'return (language or "Python").strip().lower()', "基盤要件: v2 で生成器の無い言語の版だけを変えても変更にしない"),
+    ("生成器の無い言語の内訳も Red テストと言う", '("受入基準の表のケース", "表の外の受入基準") if neutral else', '("Red テスト", "受入基準") if neutral else',
+     "基盤要件: 生成器の無い言語の内訳は Red テストと言わない"),
+    ("内訳に生成器の無い言語を渡さない", "coverage_lines(rendered, ir, loaded.generator is None)", "coverage_lines(rendered, ir)",
+     "基盤要件: 生成器の無い言語の内訳は Red テストと言わない"),
+    ("生成器の無い言語でも環境の仮定の前置きが Red テストと言う", "        if loaded.generator is None else ENV_INTRO", "        if False else ENV_INTRO",
+     "基盤要件: 生成器の無い言語の環境の仮定の前置き"),
+    ("シンボリックリンクの __pycache__ も消す", " and cache.is_dir() and not cache.is_symlink()", " and cache.is_dir()",
+     "基盤要件: シンボリックリンクの __pycache__ もリンク先も消さない"),
+    ("__pycache__ の中のシンボリックリンクも消す", "all(child.is_file() and not child.is_symlink() for", "all(child.is_file() for",
+     "基盤要件: __pycache__ の中のシンボリックリンクがあれば消さない"),
+    ("シンボリックリンクの tests/ も片付ける", "            if not path.is_dir() or path.is_symlink():", "            if not path.is_dir():",
+     "基盤要件: シンボリックリンクの tests/ は中身ごと残す"),
     ("生成器の無い言語でも --red-check を受ける", "    if loaded.generator is None and (args.red_check or args.foundation):", "    if False:",
      "基盤要件: 生成器の無い言語の --red-check は判定しない"),
     ("生成器の無い言語でも --foundation を受ける", "    if loaded.generator is None and (args.red_check or args.foundation):",
@@ -6340,7 +6454,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
      "受入基準: 内訳を出し、どちらにも無いケースを名指しする"),
     ("仕様のケースの数に形式検査のモデルを入れる", " or versions.is_formal(rel):\n            continue\n        try:\n            text = rendered[rel]",
      ":\n            continue\n        try:\n            text = rendered[rel]", "受入基準: 内訳を出し、どちらにも無いケースを名指しする"),
-    ("内訳を読み込まない", "    loaded.coverage, loaded.uncovered = coverage_lines(rendered, ir)", "    loaded.coverage, loaded.uncovered = [], []",
+    ("内訳を読み込まない", "    loaded.coverage, loaded.uncovered = coverage_lines(rendered, ir, loaded.generator is None)", "    loaded.coverage, loaded.uncovered = [], []",
      "受入基準: 内訳を出し、どちらにも無いケースを名指しする"),
     # #1562: 取りこぼしで止まる・決めて外すケース
     ("取りこぼしで止めない", "    if uncovered and not args.check:\n", "    if False:\n", "取りこぼし: --dry-run も止まり「作れる」と言わない"),

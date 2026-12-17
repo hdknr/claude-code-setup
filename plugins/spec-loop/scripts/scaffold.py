@@ -182,7 +182,7 @@ Red テストのケースの半分以上が使う seed は土台で作ること�
 **表が無ければ 1 で何も作らない**（#2015——言語が決まっていないので、Python を仮定して Red テスト・型を作らない。基盤要件の質問の起票を案内する）。
 **言語は生成器の表（`GENERATORS`。`Python` で始まる値に Python の生成器）で引き、生成器の無い言語なら止めずに、言語に依らない生成物だけを作る**（#2015）——
 中間表現の検査・関門・Issue の本文（`handoff-issue.md` の「Red テストを作っていない本文」）・`scaffold/openapi.json`・参考資料の写しを作り、型・Red テスト・性能テストは作らず、
-作らなかったことをどのモードでも標準エラーに出す。前に作った生成の印つきの `types.py`・Red テスト・性能テストは `--check` が古いと言い、書く生成が消す（空になった `tests/`・`perf/` も。中身が Python の `__pycache__` だけなら、それごと）。`impl_module` は版の間で変えても変化に数えない（生成物にも本文にも現れない）。
+作らなかったことをどのモードでも標準エラーに出す。前に作った生成の印つきの `types.py`・Red テスト・性能テストは `--check` が古いと言い、書く生成が消す（空になった `tests/`・`perf/` も。中身が Python の `__pycache__` だけなら、それごと）。`impl_module` は版の間で変えても変化に数えない（生成物にも本文にも現れない）。**v2 以降で基盤要件の言語が前の版の時点と違えば（生成器が違う・生成器の無い言語どうしで版を外した名前が違う）、前の版から残る機能も全部を変更にする**——実装をし直すので（`impl_module` を変えた版と同じ形。前の版の時点に表が無ければ Python と読む。版だけの違いは数えない）。本文の言い方（`### 環境の仮定` の前置き）と仕様のテストケースの内訳の行も、Red テストでなく受入基準の表のケースと言う。
 **生成器の無い言語では `--red-check`・`--foundation` は 2**（走らせる Red テストが無い・土台の本文は Red テストを前提にする）。全部決まっていれば、決まった基盤要件を
 書く生成と `--dry-run` の出力に 1 行で名指しする（開発のリポジトリの `CLAUDE.md` に写すのは利用者）。**`--upto` で前の版の時点を確かめるときは当てない**
 （上の関門と同じ条件）——**言語だけはその時点の表から読み、決まっていればその生成器で比べ、表が無いか言語が決まっていなければ前と同じく Python で比べる**（#2015）。**`--provisional`（上の「仮回答」）なら、暫定（4）だけの表では止めない**（#1998）——暫定の行の根拠は `暫定反映` の Q&A の行で、
@@ -1946,7 +1946,6 @@ def load(repo: Path, upto: int | None = None, provisional: bool = False) -> tupl
     loaded.provisional = provisional
     loaded.notes = notes
     loaded.spec_texts = spec_texts(rendered, ir)
-    loaded.coverage, loaded.uncovered = coverage_lines(rendered, ir)
     # 検査（`check_env_records`）を通った後なので、指した記録は読める
     for feature in features_of(ir):
         for name in formal_targets(feature):
@@ -1958,6 +1957,7 @@ def load(repo: Path, upto: int | None = None, provisional: bool = False) -> tupl
     loaded.generator = PYTHON if loaded.language is None else generator_for(loaded.language)
     if loaded.generator is None:
         loaded.notes.append(no_generator_note(loaded.language))
+    loaded.coverage, loaded.uncovered = coverage_lines(rendered, ir, loaded.generator is None)
     # 検査（`check_refs`）を通った後なので、指したパスは重ね合わせた全体に在る
     loaded.refs = {rel: rendered[rel] for feature in features_of(ir) for rel in feature.get(REFS, [])}
     # 画面の表から引いた参考資料（#1099）——在るファイルだけを写す
@@ -3324,6 +3324,14 @@ def classify(loaded: Loaded) -> tuple[int, list[str], list[Change], Before]:
     if loaded.generator is None:
         # 生成器の無い言語では impl_module は生成物にも本文にも現れない（#2015）——前の版と違っても、機能とケースの変化に数えない
         before.impl_module = loaded.ir.get("impl_module", DEFAULT_IMPL_MODULE)
+    before_language = decided_language(rendered)
+    notes = []
+    if language_moved(before_language, loaded):
+        # 基盤要件の言語が前の版と違う（#2015）——機能が同じでも実装をし直すので、残る機能を全部変更にする（下の impl_module と同じ形）
+        notes.append(f"基盤要件の言語が v{number - 1} の {before_language or 'Python（表が無い）'!r} から {loaded.language or 'Python'!r} に変わった——"
+                     f"前の版から残る機能も全部を {MODIFY} にする（実装をし直す）")
+        moved = {c.feature["id"] for c in changes}
+        changes += [Change(MODIFY, f, old[key]) for key, f in now.items() if key in old and key not in moved]
     if before.impl_module != loaded.ir.get("impl_module", DEFAULT_IMPL_MODULE):
         # 実装のモジュールが変わると、機能が同じでも Red テストは全部、前の版の実装を探せずに失敗する
         moved = {c.feature["id"] for c in changes}
@@ -3333,7 +3341,23 @@ def classify(loaded: Loaded) -> tuple[int, list[str], list[Change], Before]:
     moved = {c.feature["id"] for c in changes}
     changes += [Change(MODIFY, f, old[key]) for key, f in now.items()
                 if key in old and key not in moved and f == old[key] and trace_moved(f, ops_before, ops_now)]
-    return 0, callers_unchanged(changes, number), sorted(changes, key=lambda c: c.feature["id"]), before
+    return 0, notes + callers_unchanged(changes, number), sorted(changes, key=lambda c: c.feature["id"]), before
+
+
+def language_name(language: str | None) -> str:
+    """言語の値から版を外した名前（小文字）。`None`（表が無い・言語が決まっていない前の版）は Python と読む（`decided_language`）。"""
+    return re.sub(r"[\s\d.]+$", "", language or "Python").strip().lower()
+
+
+def language_moved(before_language: str | None, loaded: Loaded) -> bool:
+    """前の版の時点と今とで、基盤要件の言語が変わったか（#2015）。
+
+    生成器が違えば変わった（Python ↔ 生成器の無い言語）。どちらも生成器が無ければ、版を外した名前で比べる（`TypeScript 5` → `Go 1.22`）。
+    同じ生成器の版だけの違い（`Python 3.11` → `Python 3.12`）・同じ名前の版だけの違い（`TypeScript 5` → `TypeScript 5.4`）は変えたことにしない。"""
+    before_generator = PYTHON if before_language is None else generator_for(before_language)
+    if before_generator is not loaded.generator:
+        return True
+    return loaded.generator is None and language_name(before_language) != language_name(loaded.language)
 
 
 def callers_unchanged(changes: list[Change], number: int) -> list[str]:
@@ -3703,7 +3727,10 @@ def env_section(feature: dict, loaded: Loaded) -> list[str]:
             continue
         lines += [f"形式検査の対象 `{name}`（`{merged(f'{versions.FORMAL_DIR}{name}/{FORMAL_RECORD}')}` の `{baseline.ENV}`）:", ""]
         lines += [f"- `{kind}`: {cell(text)}" for kind, text in found] + [""]
-    return [ENV_INTRO, ""] + lines + [ENV_COPIED] if lines else []
+    # 生成器の無い言語（#2015）では Red テストを作らない——上の表のケースを書き起こしたテストと言う
+    intro = ENV_INTRO.replace("Red テストは仕様の振る舞いを確かめるが", "上の受入基準の表のケースを書き起こしたテストは仕様の振る舞いを確かめるが") \
+        if loaded.generator is None else ENV_INTRO
+    return [intro, ""] + lines + [ENV_COPIED] if lines else []
 
 
 def spec_case_rows(rendered: dict[str, bytes]) -> list[tuple[str, int, str, str]]:
@@ -3724,7 +3751,7 @@ def spec_case_rows(rendered: dict[str, bytes]) -> list[tuple[str, int, str, str]
     return found
 
 
-def coverage_lines(rendered: dict[str, bytes], ir: dict) -> tuple[list[str], list[str]]:
+def coverage_lines(rendered: dict[str, bytes], ir: dict, neutral: bool = False) -> tuple[list[str], list[str]]:
     """仕様のテストケースの内訳（#1301・#1562）——(内訳の行, 止める理由の行)。
 
     **Red テスト**: 中間表現のケースの `ref` が番号と一致する仕様のケース。**受入基準**: 機能の `acceptance` に挙げた行の先頭のセルの番号（Red テストと重なれば Red テストに数える）。
@@ -3758,8 +3785,10 @@ def coverage_lines(rendered: dict[str, bytes], ir: dict) -> tuple[list[str], lis
     in_acceptance = [n for n in cases if n not in red and n in accepted]
     in_excluded = [n for n in cases if n not in red and n not in accepted and n in excluded]
     neither = [n for n in cases if n not in red and n not in accepted and n not in excluded]
-    counted = f"受入基準 {len(in_acceptance)} 件・" + (f"外した {len(in_excluded)} 件・" if EXCLUDED in ir else "")
-    lines = [f"仕様のテストケース {len(cases)} 件のうち、Red テスト {len(in_red)} 件・{counted}どちらにも無い {len(neither)} 件"]
+    # 生成器の無い言語（#2015）では Red テストを作らない——ケースの `ref` で結んだケースは受入基準の表のケースに、`acceptance` の行は表の外の受入基準になる
+    red_label, accepted_label = ("受入基準の表のケース", "表の外の受入基準") if neutral else ("Red テスト", "受入基準")
+    counted = f"{accepted_label} {len(in_acceptance)} 件・" + (f"外した {len(in_excluded)} 件・" if EXCLUDED in ir else "")
+    lines = [f"仕様のテストケース {len(cases)} 件のうち、{red_label} {len(in_red)} 件・{counted}どちらにも無い {len(neither)} 件"]
     lines += [f"  どちらにも無い: {number}（{cases[number][0]}:{cases[number][1]}）" for number in neither]
     if neither:
         lines.append("  ——どちらにも無いケースは、Red テストにも Issue の受入基準にも現れず、開発に渡らない。"
