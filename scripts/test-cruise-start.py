@@ -584,6 +584,41 @@ def suite(script: Path) -> list[str]:
         code, out = e.run(PARENT, "--status")
         check("Ctrl-C: ロックを放している", "ループ: 動いていない" in out)
 
+    # 無人の既定の起こし直し（#2014）: 確かめで外した台帳は保険を張らず --max-limit-wait 0 を渡す。既定は今までどおり
+    tmp, e = scenario()
+    with tmp:
+        try:
+            e.make_ledger()
+            choice = e.plans / f"cruise-issue-{PARENT}-launch.choice"
+            choice.write_text("起こし直し=既定\n", encoding="utf-8")
+            code, out = e.run(PARENT, "--max-launches", "3")
+            check("起こし直し=既定: 保険を張り、ループに待ちの引数を足さない",
+                  code == 0 and e.wait_loops(1) and e.plist() is not None and "--max-limit-wait" not in e.loops()[-1]["argv"])
+            e.release_and_wait()
+            code, out = e.run(PARENT, "--status")
+            check("--status: 起こし直しの既定を出す", "上限の後の起こし直し: 既定" in out)
+            choice.write_text("起こし直し=外す\n", encoding="utf-8")
+            code, out = e.run(PARENT, "--max-launches", "3")
+            argv = e.loops()[-1]["argv"] if e.wait_loops(2) else []
+            check("起こし直し=外す: 張ってあった保険を外して張らず、ループの引数の後ろに --max-limit-wait 0 を足して起こす",
+                  code == 0 and e.plist() is None and argv[-4:] == ["--max-launches", "3", "--max-limit-wait", "0"] and "起こし直しを外した" in out)
+            check("起こし直し=外す: 記録に足した引数を残す（--switch が引き継ぐ）",
+                  (e.record() or {}).get("args", {}).get("loop") == ["--max-launches", "3", "--max-limit-wait", "0"])
+            e.release_and_wait()
+            code, out = e.run(PARENT, "--status")
+            check("--status: 起こし直しを外したことを出す", "上限の後の起こし直し: 外した" in out)
+            code, out = e.run("--switch", PARENT)
+            argv = e.loops()[-1]["argv"] if e.wait_loops(3) else []
+            check("--switch: 引き継いだ引数に --max-limit-wait 0 を 2 度足さず、保険も張らない",
+                  code == 0 and argv.count("--max-limit-wait") == 1 and e.plist() is None)
+            e.release_and_wait()
+            choice.write_text("起こし直し=たぶん\n", encoding="utf-8")
+            n = len(e.loops())
+            code, out = e.run(PARENT)
+            check("選んだことの形が違えば 4 でループも保険も起こさない", code == 4 and len(e.loops()) == n and e.plist() is None)
+        finally:
+            e.cleanup()
+
     # 引数
     tmp, e = scenario()
     with tmp:
@@ -660,6 +695,9 @@ MUTATIONS = {
     "--status がキーチェーンに触れる": ("    code, line = ledger_status(plans, parent)\n    say(f\"台帳: {ledger_path(plans, parent)}",
                                     "    token_ok(Path(os.environ['FAKE_DIR']) / 'launch-with-long-token.sh', None, cwd)\n    code, line = ledger_status(plans, parent)\n    say(f\"台帳: {ledger_path(plans, parent)}"),
     "記録を .json で書く": ('    return plans / f"cruise-issue-{parent}-run.record"', '    return plans / f"cruise-issue-{parent}-run.json"'),
+    "起こし直しを外しても保険を張る": ("    if no_restart:\n        if on_darwin():", "    if False:\n        if on_darwin():"),
+    "起こし直しを外しても上限で待つ": ("            loop_args = [*loop_args, *NO_WAIT]", "            pass"),
+    "読めない選んだことでも起こす": ('        raise Stop(EXIT_UNKNOWN, f"確かめで選んだことの形が違う', '        return False\n        raise Stop(EXIT_UNKNOWN, f"確かめで選んだことの形が違う'),
     "--status が保険のアカウントを出さない": ('            + (f"・アカウント {account}" if account else ""))', '            )'),
 }
 

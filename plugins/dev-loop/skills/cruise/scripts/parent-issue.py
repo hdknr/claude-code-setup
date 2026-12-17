@@ -3,6 +3,8 @@ r"""親 Issue の本文に並べた Issue と依存を取り出し、確かめ�
 
     python3 <このスキルの base ディレクトリ>/scripts/parent-issue.py show  <親 Issue>
     python3 <…>/parent-issue.py apply <親 Issue> --digest <show が出した指紋>
+    python3 <…>/parent-issue.py show  <親 Issue> --unattended                      # 起動口の確かめ（--launch）だけ
+    python3 <…>/parent-issue.py apply <親 Issue> --digest <指紋> --unattended [--drop <項目>,…] [--dist-confirmed]
 
 **いつ使い、利用者に何を確かめるかは `SKILL.md` を正とする**（このスクリプトと同じスキルの下にある）。
 ここにあるのは親 Issue の書式と、このスクリプトが守るものである。
@@ -66,13 +68,35 @@ cruise: 仕様の穴 = 推奨で決めて起票
 `仕様の穴` の線は、値が `推奨で決めて起票（spec-loop の Issue を含む）` のときだけそれらに効く（dev-loop の `references/absent-lines.md`）——
 `show` は本文の線の値で、効く・効かないのどちらかを添える。**名指しは見せるためだけのもので、指紋にも台帳にも入れない。**
 
+### 無人の既定（起動口の確かめ。#2014）
+
+**`--unattended` は、起動口 `dev-loop-cruise <親>` の確かめ（cruise の `SKILL.md` の「起動口の確かめ（`--launch`）」）だけで使う**——
+対話の形（`--interactive`・セッションで打つ `/dev-loop:cruise`）は付けず、今どおり項目ごとに訊く。値の意味は dev-loop の `references/absent-lines.md` の「cruise で確かめた線」を正とする。
+
+| 項目（`--drop` の名前） | 既定 | 書く線 |
+| --- | --- | --- |
+| `自律マージ` | 関門を通った周をマージし、マージの前の判断は推奨で決めて起票する | `マージ = 関門を通ればマージ`・`マージ前の判断 = 推奨で決めて起票（後退・未達を含む）` |
+| `起こし直し` | 利用上限で止まったら外側のループが解除の時刻まで待ち、再開の保険（launchd）を張る | 線ではない——台帳の隣の `cruise-issue-<親>-launch.choice` に `起こし直し=既定` か `起こし直し=外す` |
+| `周の途中の課題` | 周の途中の課題とフォローアップの Issue を台帳に足して回す | `周の途中の課題 = 台帳に足して直す` |
+
+- **親 Issue に行のある線は、その値に従う**——既定は書いていない線だけに効く。`--drop` も書いていない線だけを外す。
+- `show --unattended` は、線の後ろに「無人の既定」の節を出す（指紋には入れない）。`apply --unattended` は、本文の線に既定を足して 1 度の `ledger.py lines` で書く。
+  出所は本文の線があれば `利用者の確認（親 Issue #<親> の cruise: の行・指紋 <指紋>）＋利用者の確認（起動口の無人の既定・<時刻>）`、無ければ後ろだけ。
+  **`--dist-confirmed`**（配布を見せて確かめた）は、出所の最後の括弧の中に `、配布を見せて確かめた）` を置く——台帳の線に `マージ = 関門を通ればマージ` が無ければ拒む（3）。
+- **マージが効くか**: `自律マージ` を書く前に、既定のブランチ（`gh api repos/{owner}/{repo}` の `default_branch`）について、
+  ルールセット（`gh api repos/{owner}/{repo}/rules/branches/<ブランチ>`）に承認 1 人以上の `pull_request` の規則かマージキュー（`merge_queue`）があるか、
+  ブランチの保護（`…/branches/<ブランチ>` の `protected` が真なら `…/protection/required_pull_request_reviews`）が承認 1 人以上を求めるかを見る
+  （404 は本文の `message` が `… not enabled`・`… not protected` のときだけ「求めない」と読む——管理者でなければ `Not Found` が返り、判定できない）。
+  **どれかがある・判定できない（`gh` の失敗・読めない応答）なら、マージが効かないとして `自律マージ` の既定を書かず（止まる線に落とす）、`show` も `apply` もその理由を出す**。
+  必須のステータスチェックは効く（各周の `merge-pr.py` が CI を待つ）。親 Issue に `マージ = 関門を通ればマージ` を書いたリポジトリでマージが効かなければ、書いた線のまま残して名指しだけする。
+
 ## 終了コード
 
 | コード | 意味 |
 | --- | --- |
 | 0 | 通った（`show` は取り出した結果と指紋を出した。`apply` は台帳を作った） |
-| 2 | 引数が違う |
-| 3 | 拒んだ——**台帳は作っていない**（書式の誤り・回すものが 0 件・指紋の不一致・台帳が既に在る・`LINES` に無い線の項目や値・同じ項目の線が 2 行） |
+| 2 | 引数が違う（`--drop` の名前が表に無い・`--unattended` の無い `--drop`・`--dist-confirmed`） |
+| 3 | 拒んだ——**台帳は作っていない**（書式の誤り・回すものが 0 件・指紋の不一致・台帳が既に在る・`LINES` に無い線の項目や値・同じ項目の線が 2 行・`マージ = 関門を通ればマージ` の無い `--dist-confirmed`） |
 | 4 | 判定できなかった（`gh` が失敗した・本文が読めない・`ledger.py` が失敗した・`ledger.py` の `LINES` を読めない・git の外（`apply`））。**「回すものなし」とは答えていない** |
 
 ## 何を守り、何を守らないか
@@ -119,6 +143,11 @@ cruise: 仕様の穴 = 推奨で決めて起票
 - **書いていない `マージ前の判断` も、他の項目と違う説明で出す**（`--absent` の新規の起動でマージの線が効けば起動時に訊く・答えが無ければ止まる・`.claude/dev-loop.md` は効かない・`--absent` の周だけ。#919）
   ——他の項目の説明は `.claude/dev-loop.md` の宣言に倒れると読めるが、この線には宣言が無い（#829）。
 - **`apply` は確かめた線を台帳に残す**——各周が台帳から読む。
+- **`--unattended` の既定は、本文に行の無い線だけに書く**——親 Issue に書いた線を既定で上書きしない（#2014）。
+- **`--drop` で外した項目の既定は書かない**——起動の確かめで外した答えを、黙って既定に戻さない。
+- **`show --unattended` は 3 つの既定（自律マージ・起こし直し・周の途中の課題）を全部出す**——利用者が知らない既定で離れない。
+- **マージが効かない・判定できないリポジトリでは `自律マージ` の既定を書かず、理由を出す**——必須のレビューを待つ PR の前で、マージに進めると思ったまま止まらせない。
+- **`apply --unattended` は `起こし直し` の答えを台帳の隣のファイルに残す**（名前を `.json` で終えない——`merge-pr.py` は `cruise-*.json` を台帳として読む）——起動口が保険と待ちを決める。
 - **台帳が既に在れば、本文の線が台帳の確かめた線と違うことも名指しする**——台帳は変えない（確かめ直すのは利用者）。
 - **チェックリストの行が 1 本も無いことと、全部チェック済みのことを分けて言う**——前者は親 Issue でない Issue（1 件なら `/dev-loop:dev-loop`）。
 - **`show` は、本文の 1 行目が spec-loop の印の子 Issue を名指しし、`仕様の穴` の線が効くかを本文の線の値で分けて添える**——起動時の確認で、
@@ -132,6 +161,8 @@ cruise: 仕様の穴 = 推奨で決めて起票
 - **親 Issue のチェックボックスの更新**——読むだけで、本文を書き換えない。
 - **一覧の Issue が開いているか・在るか**——各周の手順 1（`gh issue view`）で見る。
 - **本物の `gh` の出力の形**——テストは `--body-file` と偽の `gh` で当てる。
+- **起動の後のブランチの保護の変更と、必須のレビュー・マージキューのほかの規則**（署名・直線の履歴・デプロイ）——各周の `merge-pr.py` が止める。
+  ルールセットの bypass（管理者が通れる）も見ない——無人の周は bypass で通さない。
 - **本文から消した線**——台帳の確かめた線と比べるのは、本文にある項目だけ（消した項目は名指ししない）。
 - **線が `.claude/dev-loop.md` の宣言とどう重なるか**——読み順は dev-loop の `references/absent-lines.md` が決める。
   本文に `仕様の穴` の線が無いとき、spec-loop から来た子に効くかは「本文の線が無い」として言い、宣言の値は読まない。
@@ -139,6 +170,7 @@ cruise: 仕様の穴 = 推奨で決めて起票
 """
 
 import argparse
+import datetime
 import hashlib
 import importlib.util
 import json
@@ -163,6 +195,20 @@ UNWRITTEN = {
     "周の途中の課題": "既定: 外に出す——直すべき課題は台帳に足さず、この cruise では回らない（起票の候補として PR コメントに残る）。新規の起動で 1 度だけ訊き、答えは台帳に残って既定より効く（再開では台帳の値を見る）。.claude/dev-loop.md の行は効かない。意味は found-lines.md",
     "マージ前の判断": "--absent の新規の起動でマージの線が効けば、起動時に 1 度だけ訊く。答えが無ければ台帳に残さず、止まる。.claude/dev-loop.md の行は効かない。--absent の周だけに効く。意味は absent-lines.md",
 }
+# 無人の既定（起動口の確かめ。#2014）——--drop の名前ごとに書く線。起こし直しは線ではない（台帳の隣のファイル）
+UNATTENDED = {
+    "自律マージ": {"マージ": "関門を通ればマージ", "マージ前の判断": "推奨で決めて起票（後退・未達を含む）"},
+    "起こし直し": {},
+    "周の途中の課題": {"周の途中の課題": "台帳に足して直す"},
+}
+UNATTENDED_TEXT = {
+    "自律マージ": "関門を通った周をマージし、マージの前の判断は推奨で決めて起票する",
+    "起こし直し": "利用上限で止まったら外側のループが解除の時刻まで待ち、再開の保険（launchd・30 分おき）を張る"
+                  "（解除が遠い・週の上限・費用の上限では止まって知らせる）",
+    "周の途中の課題": "周の途中の課題とフォローアップの Issue を台帳に足して回す（足すのは 10 件まで・後続の後続は利用者の判断待ち）",
+}
+RESTART = "起こし直し"
+DIST_MARK = "、配布を見せて確かめた）"
 CHECK_RE = re.compile(r"^\s*(?P<quote>(?:>\s*)+)?(?:[-*+]|[0-9]+[.)])\s+\[(?P<mark>[ xX])\]\s*(?P<rest>.*)$")
 ITEM_RE = re.compile(r"^#([0-9]+)(?![0-9A-Za-z_])(.*)$")
 DEPS_RE = re.compile(r"\(depends:([^)]*)\)")
@@ -357,6 +403,10 @@ def order(items):
     return out
 
 
+def now():
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def digest(items, lines):
     raw = json.dumps([[[i["number"], i["deps"], i["title"]] for i in items], sorted(lines.items())],
                      ensure_ascii=False)
@@ -423,7 +473,90 @@ def show_origins(items, lines, cwd):
         print(f"  判定できなかった: {line}")
 
 
-def cmd_show(items, skipped, lines, ignored, table, cwd=None):
+def gh_api(path, cwd):
+    """(状態, JSON)。状態は "ok"・"404"・理由の文字列（判定できなかった）。"""
+    try:
+        proc = subprocess.run(["gh", "api", path], cwd=cwd, capture_output=True, text=True, check=False)
+    except OSError as exc:
+        return f"gh を起動できなかった: {exc}", None
+    if proc.returncode != 0:
+        if "HTTP 404" in proc.stderr or '"status":"404"' in proc.stdout.replace(" ", ""):
+            try:
+                body = json.loads(proc.stdout)
+            except ValueError:
+                body = None
+            return "404", body
+        return f"gh api {path} が {proc.returncode} で終わった: {proc.stderr.strip()}", None
+    try:
+        return "ok", json.loads(proc.stdout)
+    except ValueError:
+        return f"gh api {path} の応答を読めなかった", None
+
+
+def count_of(value):
+    """承認の人数。数でなければ 0（真偽値も 0）。"""
+    return value if isinstance(value, int) and not isinstance(value, bool) else 0
+
+
+def merge_block(cwd):
+    """既定のブランチでマージが効かない理由（効くなら None）。判定できなければその理由（効かないと読む）。"""
+    state, repo = gh_api("repos/{owner}/{repo}", cwd)
+    branch = repo.get("default_branch") if state == "ok" and isinstance(repo, dict) else None
+    if not isinstance(branch, str) or not branch:
+        return f"判定できなかった（既定のブランチ: {state if state != 'ok' else '応答に default_branch が無い'}）"
+    state, rules = gh_api(f"repos/{{owner}}/{{repo}}/rules/branches/{branch}", cwd)
+    if state != "ok" or not isinstance(rules, list):
+        return f"判定できなかった（ルールセット: {state if state != 'ok' else '応答が一覧でない'}）"
+    for rule in rules:
+        kind = rule.get("type") if isinstance(rule, dict) else None
+        params = rule.get("parameters") if isinstance(rule, dict) else None
+        if kind == "merge_queue":
+            return f"{branch} のルールセットがマージキューを使う（gh pr merge がその場でマージしない）"
+        if kind == "pull_request" and isinstance(params, dict) and count_of(params.get("required_approving_review_count")) > 0:
+            return f"{branch} のルールセットが承認 {count_of(params['required_approving_review_count'])} 人のレビューを求める"
+    state, info = gh_api(f"repos/{{owner}}/{{repo}}/branches/{branch}", cwd)
+    if state != "ok" or not isinstance(info, dict):
+        return f"判定できなかった（ブランチ: {state if state != 'ok' else '応答が読めない'}）"
+    if not info.get("protected"):
+        return None
+    state, reviews = gh_api(f"repos/{{owner}}/{{repo}}/branches/{branch}/protection/required_pull_request_reviews", cwd)
+    message = reviews.get("message") if state == "404" and isinstance(reviews, dict) else None
+    if isinstance(message, str) and ("not enabled" in message or "not protected" in message):
+        return None  # 保護はあるが必須のレビューが無い（管理者でなければ 404 の Not Found になり、判定できない）
+    if state != "ok" or not isinstance(reviews, dict):
+        return f"判定できなかった（ブランチの保護の必須のレビュー: {state if state != 'ok' else '応答が読めない'}）"
+    count = count_of(reviews.get("required_approving_review_count"))
+    if count > 0:
+        return f"{branch} のブランチの保護が承認 {count} 人のレビューを求める"
+    return None
+
+
+def unattended(lines, drop, blocked):
+    """(足す線, 項目ごとの見せる行)。本文に行のある線は足さない。外した項目・マージが効かないときの自律マージも足さない。"""
+    add, shown = {}, []
+    for name, values in UNATTENDED.items():
+        written = [k for k in values if k in lines]
+        if name in drop:
+            shown.append(f"{name}: 外した" + (f"（親 Issue の行 {', '.join(f'{k} = {lines[k]}' for k in written)} はそのまま）" if written else ""))
+            continue
+        if name == "自律マージ" and blocked and len(written) < len(values):
+            shown.append(f"{name}: このリポジトリではマージが効かない（{blocked}）——既定を書かず、止まる線に落とす"
+                         + (f"（親 Issue の行 {', '.join(f'{k} = {lines[k]}' for k in written)} はそのまま）" if written else ""))
+            continue
+        if name == "自律マージ" and "マージ" in lines and lines["マージ"] != "関門を通ればマージ":
+            shown.append(f"{name}: 親 Issue の行 マージ = {lines['マージ']} に従う（マージしないので、マージ前の判断の既定も書かない）")
+            continue
+        rest = {k: v for k, v in values.items() if k not in lines}
+        add.update(rest)
+        note = "".join(f"・{k} = {lines[k]}（親 Issue の行に従う）" for k in written)
+        body = "・".join(f"{k} = {v}" for k, v in rest.items())
+        shown.append(f"{name}: {UNATTENDED_TEXT[name]}" + (f"（{body}）" if body else "") + note)
+    if blocked and lines.get("マージ") == "関門を通ればマージ":
+        shown.append(f"注意: 親 Issue の行はマージを許すが、このリポジトリではマージが効かない（{blocked}）——各周はマージの手前で止まりうる")
+    return add, shown
+
+
+def cmd_show(items, skipped, lines, ignored, table, cwd=None, unattended_mode=False):
     for i in items:
         deps = ", ".join(f"#{d}" for d in i["deps"]) or "-"
         print(f"#{i['number']}\t依存: {deps}\t{i['title']}")
@@ -432,15 +565,26 @@ def cmd_show(items, skipped, lines, ignored, table, cwd=None):
         for line in skipped:
             print(f"  {line}")
     print("線（cruise: の行）:")
+    covered = {k for values in UNATTENDED.values() for k in values} if unattended_mode else set()
     for key in table:
-        print(f"  {key} = {lines[key]}" if key in lines else f"  {key}: 書いていない（{UNWRITTEN.get(key, UNWRITTEN[None])}）")
+        if key in lines:
+            print(f"  {key} = {lines[key]}")
+        elif key in covered:
+            print(f"  {key}: 書いていない（無人の既定が効く——下の「無人の既定」）")
+        else:
+            print(f"  {key}: 書いていない（{UNWRITTEN.get(key, UNWRITTEN[None])}）")
     for line in ignored:
         print(f"  無視した行: {line}")
+    if unattended_mode:
+        _, shown = unattended(lines, set(), merge_block(cwd))
+        print("無人の既定（起動口の確かめ。書いていない線だけに効く。外すなら apply の --drop に項目の名前）:")
+        for line in shown:
+            print(f"  {line}")
     show_origins(items, lines, cwd)
     print(f"指紋: {digest(items, lines)}")
 
 
-def cmd_apply(items, lines, parent, expected, ledger_script, cwd):
+def cmd_apply(items, lines, parent, expected, ledger_script, cwd, unattended_mode=False, drop=(), dist=False):
     if digest(items, lines) != expected:
         raise Refused(f"指紋が違う（show の後に本文が変わったか、別の親 Issue）: {digest(items, lines)} ≠ {expected}")
     name = f"issue-{parent}"
@@ -472,14 +616,36 @@ def cmd_apply(items, lines, parent, expected, ledger_script, cwd):
         if proc.returncode != 0:
             path.unlink(missing_ok=True)
             raise Unknown(f"ledger.py add #{i['number']} が失敗したので、作った台帳を消した: {proc.stderr.strip()}")
-    if lines:
-        proc = ledger(ledger_script, cwd, "lines", name, *(f"{k}={v}" for k, v in lines.items()),
-                      f"--source=利用者の確認（親 Issue #{parent} の cruise: の行・指紋 {expected}）")
+    shown = []
+    written = dict(lines)
+    sources = [f"利用者の確認（親 Issue #{parent} の cruise: の行・指紋 {expected}）"] if lines else []
+    if unattended_mode:
+        add, shown = unattended(lines, set(drop), merge_block(cwd))
+        written.update(add)
+        if add:
+            sources.append(f"利用者の確認（起動口の無人の既定・{now()}）")
+    if dist:
+        if written.get("マージ") != "関門を通ればマージ":
+            path.unlink(missing_ok=True)
+            raise Refused("--dist-confirmed なのに台帳の線に マージ = 関門を通ればマージ が無い（作った台帳を消した）")
+        sources[-1] = sources[-1][:-1] + DIST_MARK
+    if written:
+        proc = ledger(ledger_script, cwd, "lines", name, *(f"{k}={v}" for k, v in written.items()),
+                      f"--source={'＋'.join(sources)}")
         if proc.returncode != 0:
             path.unlink(missing_ok=True)
             raise Unknown(f"ledger.py lines が失敗したので、作った台帳を消した: {proc.stderr.strip()}")
+    if unattended_mode:
+        choice = path.with_name(f"cruise-issue-{parent}-launch.choice")
+        try:
+            choice.write_text(f"{RESTART}={'外す' if RESTART in drop else '既定'}\n", encoding="utf-8")
+        except OSError as exc:
+            path.unlink(missing_ok=True)
+            raise Unknown(f"選んだことを書けなかったので、作った台帳を消した: {choice}: {exc}") from exc
     print(f"台帳を作った: {path}（{len(items)} 件）")
-    print("線: " + (", ".join(f"{k} = {v}" for k, v in lines.items()) or "本文に無い（台帳に残していない）"))
+    print("線: " + (", ".join(f"{k} = {v}" for k, v in written.items()) or "本文に無い（台帳に残していない）"))
+    for line in shown:
+        print(f"無人の既定: {line}")
     print(f"続きは: ledger.py show {name}")
 
 
@@ -490,8 +656,11 @@ def build_parser():
         s = sub.add_parser(name)
         s.add_argument("parent", type=int)
         s.add_argument("--body-file")
+        s.add_argument("--unattended", action="store_true")
         if name == "apply":
             s.add_argument("--digest", required=True)
+            s.add_argument("--drop", action="append", default=[])
+            s.add_argument("--dist-confirmed", action="store_true")
     return p
 
 
@@ -503,13 +672,20 @@ def main(argv=None, cwd=None, ledger_script=LEDGER):
     if args.parent <= 0:
         print("引数が違う: 親 Issue の番号は正の整数", file=sys.stderr)
         return EXIT_USAGE
+    drop = [d.strip() for v in getattr(args, "drop", []) for d in v.split(",") if d.strip()]
+    unknown = [d for d in drop if d not in UNATTENDED]
+    if unknown or (drop and not args.unattended) or (getattr(args, "dist_confirmed", False) and not args.unattended):
+        print(f"引数が違う: --drop・--dist-confirmed は --unattended と一緒に、--drop は {' / '.join(UNATTENDED)}"
+              + (f"（受け取った: {', '.join(unknown)}）" if unknown else ""), file=sys.stderr)
+        return EXIT_USAGE
     try:
         table = lines_table(ledger_script)
         items, skipped, lines, ignored = parse(read_body(args.parent, args.body_file, cwd), table)
         if args.cmd == "show":
-            cmd_show(items, skipped, lines, ignored, table, cwd)
+            cmd_show(items, skipped, lines, ignored, table, cwd, args.unattended)
         else:
-            cmd_apply(items, lines, args.parent, args.digest, ledger_script, cwd)
+            cmd_apply(items, lines, args.parent, args.digest, ledger_script, cwd, args.unattended, drop,
+                      args.dist_confirmed)
     except Refused as exc:
         print(f"拒んだ（台帳は作っていない）: {exc}", file=sys.stderr)
         return EXIT_REJECTED

@@ -212,7 +212,34 @@ def isolate_env(home: Path) -> None:
                       PATH=f"{home / 'bin'}{os.pathsep}{os.environ['PATH']}")
     # show は子 Issue の本文も gh で取る（#470）——`--body-file` の試料でも、最初から偽の gh を置いておく
     (home / "gh-bodies").mkdir()
+    (home / "gh-api").mkdir()
+    api_set(home, UNPROTECTED)
     fake_gh(home, "")
+
+
+def api_name(path: str) -> str:
+    """偽の `gh api <path>` が読むファイルの名前（`/`・`{`・`}` を `_` に）。"""
+    return path.translate(str.maketrans("/{}", "___"))
+
+
+# 偽の `gh api` の応答（#2014）。値が None のパスは 404（本文つき）、文字列 "失敗" のパスは 404 でない失敗
+REPO = "repos/{owner}/{repo}"
+UNPROTECTED = {REPO: {"default_branch": "main"}, f"{REPO}/rules/branches/main": [],
+               f"{REPO}/branches/main": {"protected": False}}
+
+
+def api_set(home: Path, answers: dict) -> None:
+    d = home / "gh-api"
+    for f in d.iterdir():
+        f.unlink()
+    for path, value in answers.items():
+        name = d / api_name(path)
+        if value == "失敗":
+            continue
+        if isinstance(value, dict) and value.get("__404__"):
+            (d / (name.name + ".404")).write_text(json.dumps({"message": value["__404__"], "status": "404"}), encoding="utf-8")
+            continue
+        name.write_text(json.dumps(value), encoding="utf-8")
 
 
 def fake_gh(home: Path, body: str | None) -> None:
@@ -227,7 +254,12 @@ def fake_gh(home: Path, body: str | None) -> None:
     else:
         (home / "gh-body").write_text(body, encoding="utf-8")
         d = home / "gh-bodies"
+        a = home / "gh-api"
         gh.write_text(f'#!/bin/sh\necho "$@" >> "{home}/gh-args"\n'
+                      f'if [ "$1" = "api" ]; then f="{a}/$(printf %s "$2" | tr "/{{}}" "___")"\n'
+                      f'  if [ -f "$f.404" ]; then cat "$f.404"; echo "gh: Not Found (HTTP 404)" >&2; exit 1; fi\n'
+                      f'  if [ -f "$f" ]; then cat "$f"; exit 0; fi\n'
+                      f'  echo "gh: 偽の api の失敗 $2" >&2; exit 1\nfi\n'
                       f'if [ -f "{d}/$3.fail" ]; then echo "gh: #$3 を取れなかった" >&2; exit 1; fi\n'
                       f'if [ -f "{d}/$3" ]; then cat "{d}/$3"; else cat "{home}/gh-body"; fi\n', encoding="utf-8")
     gh.chmod(0o755)
@@ -430,6 +462,90 @@ def scenario(mod, tmp: Path, tag: str, ref: dict | None = None) -> Observations:
         (bodies / f).unlink()
     o["子の印（無い）"] = origins(BASIC)[:2]
 
+    # C15（#2014）: 無人の既定。親 Issue に線が無くても既定を書く・本文の行に従う・外す・マージが効かない・配布の印・選んだこと
+    def unat_lines(n):
+        try:
+            data = json.loads((plans / f"cruise-issue-{n}.json").read_text(encoding="utf-8"))
+            return data.get("lines", {}).get("values"), data.get("lines", {}).get("source", "")
+        except (OSError, ValueError, KeyError):
+            return None, ""
+
+    def choice(n):
+        f = plans / f"cruise-issue-{n}-launch.choice"
+        return f.read_text(encoding="utf-8") if f.is_file() else None
+
+    def unat_show(text):
+        rc, out, err = run(mod, ["show", "60", "--body-file", body("unat", text), "--unattended"], root)
+        sect = str(out).split("無人の既定（起動口の確かめ。書いていない線だけに効く。外すなら apply の --drop に項目の名前）:\n")
+        return rc, ([l.strip() for l in sect[-1].split("spec-loop から来た Issue")[0].splitlines() if l.strip()]
+                    if len(sect) == 2 else None)
+
+    def unat_apply(n, text, *extra):
+        rc_s, out, d = show(f"unat{n}", text)
+        r = run(mod, ["apply", str(n), "--body-file", body(f"unat{n}b", text), "--digest", d, "--unattended", *extra], root)
+        values, source = unat_lines(n)
+        return r[0], values, source, choice(n)
+
+    o["無人の show"] = unat_show(BASIC)
+    rc, out, _ = run(mod, ["show", "60", "--body-file", body("unat-plain", BASIC)], root)
+    o["無人でない show"] = (rc, "無人の既定" in str(out), "既定: 外に出す" in str(out))
+    rc, out, _ = run(mod, ["show", "60", "--body-file", body("unat-lines", BASIC), "--unattended"], root)
+    o["無人の show の線"] = [l.strip() for l in str(out).split("線（cruise: の行）:\n")[-1].split("無人の既定（起動口の確かめ")[0].splitlines() if l.strip()]
+    rc, values, source, ch = unat_apply(61, BASIC)
+    o["無人の apply"] = (rc, values, bool(re.fullmatch(r"利用者の確認（起動口の無人の既定・\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ）", source)), ch)
+    written = BASIC + "cruise: マージ = 止まる\ncruise: 周の途中の課題 = 外に出す\n"
+    rc, values, source, ch = unat_apply(62, written)
+    o["本文の行に従う"] = (rc, values, source.startswith("利用者の確認（親 Issue #62 の cruise: の行・指紋 ") and "＋利用者の確認（起動口の無人の既定" not in source)
+    o["本文の行に従う show"] = unat_show(written)
+    rc, values, source, ch = unat_apply(63, BASIC + "cruise: 仕様の穴 = 止まる\n", "--drop", "自律マージ,起こし直し")
+    o["外す（自律マージ・起こし直し）"] = (rc, values, ch, "＋利用者の確認（起動口の無人の既定" in source)
+    rc, values, source, ch = unat_apply(64, BASIC, "--drop", "周の途中の課題", "--drop", "自律マージ")
+    o["外す（全部の線）"] = (rc, values, source, ch)
+    rc, values, source, ch = unat_apply(65, BASIC, "--dist-confirmed")
+    o["配布の印"] = (rc, source.endswith("、配布を見せて確かめた）"), ledger(root, "show", "issue-65")[1].count("配布の確認（マージの線の出所の印"))
+    shown = subprocess.run([sys.executable, str(LEDGER), "show", "issue-65"], cwd=root, capture_output=True, text=True).stdout
+    o["配布の印の show"] = "配布の確認（マージの線の出所の印 `配布を見せて確かめた`）: あり" in shown
+    rc, values, source, ch = unat_apply(66, BASIC, "--drop", "自律マージ", "--dist-confirmed")
+    o["マージの無い配布の印"] = (rc, values, "cruise-issue-66.json" in ledgers(), ch)
+    # マージが効かないリポジトリ: ルールセットの必須のレビュー・マージキュー・保護の必須のレビュー・判定できない（失敗・管理者でない 404）
+    blocked = {
+        "ルールセットのレビュー": {**UNPROTECTED, f"{REPO}/rules/branches/main": [
+            {"type": "required_status_checks", "parameters": {}}, {"type": "pull_request", "parameters": {"required_approving_review_count": 1}}]},
+        "マージキュー": {**UNPROTECTED, f"{REPO}/rules/branches/main": [{"type": "merge_queue", "parameters": {}}]},
+        "保護のレビュー": {**UNPROTECTED, f"{REPO}/branches/main": {"protected": True},
+                         f"{REPO}/branches/main/protection/required_pull_request_reviews": {"required_approving_review_count": 2}},
+        "保護の 404（管理者でない）": {**UNPROTECTED, f"{REPO}/branches/main": {"protected": True},
+                                  f"{REPO}/branches/main/protection/required_pull_request_reviews": {"__404__": "Not Found"}},
+        "ルールセットを取れない": {**UNPROTECTED, f"{REPO}/rules/branches/main": "失敗"},
+        "既定のブランチを取れない": {**UNPROTECTED, REPO: "失敗"},
+    }
+    for i, (name, answers) in enumerate(blocked.items()):
+        api_set(home, answers)
+        got = unat_show(BASIC)
+        rc, values, source, ch = unat_apply(70 + i, BASIC)
+        o[f"マージが効かない {name}"] = (got[0], got[1][0] if got[1] else None, rc, values)
+    # 効く: 保護はあるが必須のレビューが無い（404 の not enabled）・承認 0 人・必須のステータスチェックだけ
+    effective = {
+        "保護のレビューが無い": {**UNPROTECTED, f"{REPO}/branches/main": {"protected": True},
+                             f"{REPO}/branches/main/protection/required_pull_request_reviews": {"__404__": "Required pull request reviews not enabled."}},
+        "承認 0 人": {**UNPROTECTED, f"{REPO}/rules/branches/main": [{"type": "pull_request", "parameters": {"required_approving_review_count": 0}}]},
+        "ステータスチェックだけ": {**UNPROTECTED, f"{REPO}/rules/branches/main": [{"type": "required_status_checks", "parameters": {}}]},
+    }
+    for i, (name, answers) in enumerate(effective.items()):
+        api_set(home, answers)
+        rc, values, source, ch = unat_apply(80 + i, BASIC)
+        o[f"マージが効く {name}"] = (rc, (values or {}).get("マージ"))
+    # 親 Issue の行がマージを許すのに効かない: 行のまま残し、名指しする
+    api_set(home, blocked["ルールセットのレビュー"])
+    o["行があるのに効かない"] = unat_show(BASIC + "cruise: マージ = 関門を通ればマージ\n")
+    api_set(home, UNPROTECTED)
+    # 引数: --unattended の無い --drop・--dist-confirmed、表に無い名前は 2。--unattended の無い apply は選んだことを書かない
+    o["無人の引数"] = (run(mod, ["apply", "60", "--body-file", body("ua1", BASIC), "--digest", dig, "--drop", "自律マージ"], root)[0],
+                     run(mod, ["apply", "60", "--body-file", body("ua2", BASIC), "--digest", dig, "--dist-confirmed"], root)[0],
+                     run(mod, ["apply", "60", "--body-file", body("ua3", BASIC), "--digest", dig, "--unattended", "--drop", "マージ"], root)[0],
+                     "cruise-issue-60.json" in ledgers())
+    o["無人でない apply の選んだこと"] = choice(50)
+
     # C10: gh の失敗は 4。gh が通れば同じ本文から同じ指紋（陽性対照）
     fake_gh(home, None)
     o["gh の失敗"] = run(mod, ["show", "50"], root)[0]
@@ -520,13 +636,23 @@ MUTATIONS = {
     "マージ前の判断の書いていない説明を他の項目と同じにする（#829）": [
         ('    "マージ前の判断": "--absent の新規の起動で', '    "マージ前の判断（無効）": "--absent の新規の起動で')],
     "確かめた線を台帳に残さない": [
-        ("    if lines:\n        proc = ledger(", "    if False:\n        proc = ledger(")],
+        ("    if written:\n        proc = ledger(", "    if False:\n        proc = ledger(")],
     "本文の線の違いを名指ししない": [
         ("        if differ:\n", "        if False:\n")],
     "チェックリストが無いことを全部済んだと言う": [
         ("        if done:\n", "        if True:\n")],
     "spec-loop から来た子を名指ししない": [
         ("    return first.startswith(HANDOFF)", "    return False")],
+    "無人の既定を本文の行に上書きする": [
+        ("        rest = {k: v for k, v in values.items() if k not in lines}", "        rest = dict(values)")],
+    "外した項目の既定も書く": [
+        ("        if name in drop:", "        if False:")],
+    "show が無人の既定を出さない": [
+        ('        for line in shown:\n            print(f"  {line}")', "        pass")],
+    "マージが効かなくても自律マージを書く": [
+        ('        if name == "自律マージ" and blocked and len(written) < len(values):', "        if False:")],
+    "起こし直しの答えを残さない": [
+        ('            choice.write_text(f"{RESTART}={\'外す\' if RESTART in drop else \'既定\'}\\n", encoding="utf-8")', "            pass")],
     "取れない子を黙って spec-loop から来ていないと数える": [
         ("        return proc.stderr.strip() or f\"gh issue view #{number} が {proc.returncode} で終わった\"", "        return False")],
 }
@@ -678,6 +804,55 @@ def main() -> int:
         check("その値の線は apply で台帳に残せる（LINES にある）", o["spec-loop を含む値の apply"] == 0)
         check("子の印は指紋に入らない（子の本文が変わっても同じ指紋）", o["子の印は指紋に入らない"])
         check("spec-loop から来た子が無ければ「無い」と言う（陽性対照の空）", o["子の印（無い）"] == (0, ["無い"]))
+
+        print("\n無人の既定（C15・#2014）")
+        auto = "自律マージ: 関門を通った周をマージし、マージの前の判断は推奨で決めて起票する（マージ = 関門を通ればマージ・マージ前の判断 = 推奨で決めて起票（後退・未達を含む））"
+        restart = ("起こし直し: 利用上限で止まったら外側のループが解除の時刻まで待ち、再開の保険（launchd・30 分おき）を張る"
+                   "（解除が遠い・週の上限・費用の上限では止まって知らせる）")
+        found = "周の途中の課題: 周の途中の課題とフォローアップの Issue を台帳に足して回す（足すのは 10 件まで・後続の後続は利用者の判断待ち）（周の途中の課題 = 台帳に足して直す）"
+        check("show --unattended は 3 つの既定を出す", o["無人の show"] == (0, [auto, restart, found]))
+        check("--unattended の無い show は無人の既定を出さず、今の説明のまま", o["無人でない show"] == (0, False, True))
+        check("--unattended の show は、既定の効く書いていない線を「無人の既定が効く」と出す",
+              [l for l in o["無人の show の線"] if "無人の既定が効く" in l] == [
+                  "マージ: 書いていない（無人の既定が効く——下の「無人の既定」）",
+                  "周の途中の課題: 書いていない（無人の既定が効く——下の「無人の既定」）",
+                  "マージ前の判断: 書いていない（無人の既定が効く——下の「無人の既定」）"])
+        defaults = {"マージ": "関門を通ればマージ", "マージ前の判断": "推奨で決めて起票（後退・未達を含む）", "周の途中の課題": "台帳に足して直す"}
+        check("線が無くても apply --unattended は 3 つの線を出所（起動口の無人の既定と時刻）つきで書き、起こし直しは既定",
+              o["無人の apply"] == (0, defaults, True, "起こし直し=既定\n"))
+        check("本文の行（マージ = 止まる・周の途中の課題 = 外に出す）に従い、マージ前の判断の既定も書かない",
+              o["本文の行に従う"] == (0, {"マージ": "止まる", "周の途中の課題": "外に出す"}, True))
+        check("本文の行に従うことを show が言う",
+              o["本文の行に従う show"] == (0, ["自律マージ: 親 Issue の行 マージ = 止まる に従う（マージしないので、マージ前の判断の既定も書かない）",
+                                            restart, "周の途中の課題: 周の途中の課題とフォローアップの Issue を台帳に足して回す（足すのは 10 件まで・後続の後続は利用者の判断待ち）・周の途中の課題 = 外に出す（親 Issue の行に従う）"]))
+        check("--drop 自律マージ,起こし直し: マージの線を書かず、選んだことは外す、ほかの既定と本文の線は書く",
+              o["外す（自律マージ・起こし直し）"] == (0, {"仕様の穴": "止まる", "周の途中の課題": "台帳に足して直す"}, "起こし直し=外す\n", True))
+        check("--drop を 2 度渡すと両方外し、線が無ければ台帳に lines を書かない",
+              o["外す（全部の線）"] == (0, None, "", "起こし直し=既定\n"))
+        check("--dist-confirmed は出所の最後の括弧に印を置き、ledger.py show が配布の確認ありと読む",
+              o["配布の印"][:2] == (0, True) and o["配布の印の show"])
+        check("マージの線の無い --dist-confirmed は 3 で、台帳も選んだことも残さない", o["マージの無い配布の印"] == (3, None, False, None))
+        for name in ("ルールセットのレビュー", "マージキュー", "保護のレビュー", "保護の 404（管理者でない）", "ルールセットを取れない", "既定のブランチを取れない"):
+            got = o[f"マージが効かない {name}"]
+            check(f"マージが効かない（{name}）: show がそう出し、apply はマージの既定を書かず止まる線に落とす（周の途中の課題は書く）",
+                  got[0] == 0 and got[1] is not None and got[1].startswith("自律マージ: このリポジトリではマージが効かない（")
+                  and got[1].endswith("——既定を書かず、止まる線に落とす")
+                  and got[2] == 0 and got[3] == {"周の途中の課題": "台帳に足して直す"})
+        check("理由を名指しする（承認の人数・マージキュー・判定できなかった）",
+              "承認 1 人" in str(o["マージが効かない ルールセットのレビュー"][1]) and "マージキュー" in str(o["マージが効かない マージキュー"][1])
+              and "承認 2 人" in str(o["マージが効かない 保護のレビュー"][1])
+              and "判定できなかった" in str(o["マージが効かない 保護の 404（管理者でない）"][1])
+              and "判定できなかった" in str(o["マージが効かない 既定のブランチを取れない"][1]))
+        for name in ("保護のレビューが無い", "承認 0 人", "ステータスチェックだけ"):
+            check(f"マージが効く（{name}）なら既定を書く", o[f"マージが効く {name}"] == (0, "関門を通ればマージ"))
+        got = o["行があるのに効かない"]
+        check("親 Issue の行がマージを許すのに効かなければ、行のまま名指しする",
+              got[0] == 0 and got[1] is not None
+              and got[1][0].startswith("自律マージ: このリポジトリではマージが効かない（")
+              and got[1][0].endswith("（親 Issue の行 マージ = 関門を通ればマージ はそのまま）")
+              and got[1][-1].startswith("注意: 親 Issue の行はマージを許すが、このリポジトリではマージが効かない（main のルールセットが承認 1 人"))
+        check("--unattended の無い --drop・--dist-confirmed と表に無い名前は 2 で、台帳を作らない", o["無人の引数"] == (2, 2, 2, False))
+        check("--unattended の無い apply は選んだことのファイルを書かない", o["無人でない apply の選んだこと"] is None)
 
         print("\n判定できない（C10）・引数")
         check("gh の失敗は 4", o["gh の失敗"] == 4)

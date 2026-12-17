@@ -32,6 +32,9 @@ dev-loop の `ledger.py path` が決める。使い方の案内は公開ペー�
 4. 台帳の `ledger.py status` を見る——5（済んだ）なら保険を外して 0、3（人待ち）なら 3、4 なら 4。0 のときだけ続ける。
 5. トークンが使えるか（`bash <本体> [--account <名前>] --status`）——0 でなければ 6。
 6. 保険を張る（下の「保険」。`--no-timer` なら張らず、張ってあれば外す）。張れなければ 4（置いた起動口が無ければ 3）——ループは起こさない。
+   **確かめで「上限の後の起こし直し」を外した台帳**（台帳の隣の `cruise-issue-<親>-launch.choice` が `起こし直し=外す`。書くのは cruise の `parent-issue.py apply --unattended --drop 起こし直し`。#2014）**なら、
+   `--no-timer` と同じく張らず、ループの引数の後ろに `--max-limit-wait 0` を足す**（上限に当たったら待たずに 10 で止まる）。ファイルが無い・`起こし直し=既定` なら今までどおり。
+   読めない・ほかの値なら 4——起こさない。`--switch` も同じファイルを見る。
 7. 持っているロックごと、外側のループ `outer-loop.py <親> --absent --claude "bash <本体> [--account <名前>]" [<ループの引数>] [-- <claude の引数>]` を、
    **fork と setsid で端末から切り離して**起こし、起動口はすぐ 0 で返る。切り離した子がロックを持ち続け、記録（`cruise-issue-<親>-run.record`）に自分の pid・ループの引数と、ループの終わりを書く。
    子は、シグナルの受け口を置き、記録を書いてから `--stop` の印（`cruise-issue-<親>-run.stop`）を見て、印があれば起こさない。
@@ -56,7 +59,8 @@ dev-loop の `ledger.py path` が決める。使い方の案内は公開ペー�
 
 ## `--status`
 
-台帳の `status` の行・ループが動いているか（ロック・記録の pid）・前のループの終わり・ループの出力の場所・保険（plist が在るか・launchctl が読み込んでいるか・打つコマンドのアカウント）を出す。
+台帳の `status` の行・ループが動いているか（ロック・記録の pid）・前のループの終わり・ループの出力の場所・保険（plist が在るか・launchctl が読み込んでいるか・打つコマンドのアカウント）・
+確かめで選んだ上限の後の起こし直し（`launch.choice`。無ければ「既定」）を出す。
 **キーチェーンにも台帳にも触れず、何も書かない。** 終了コードは台帳の `status` のもの（台帳が無ければ 3）。
 
 ## `--stop`
@@ -108,6 +112,7 @@ dev-loop の `ledger.py path` が決める。使い方の案内は公開ペー�
   印は打ち直すまで残る。`--interactive` は保険を外してから対話の cruise を起こす。
 - **`--switch` は台帳が無ければ 3、在れば保険を新しいアカウントで張り直して起こす。ループの引数を置かなければ、記録に残した前のループの引数と間隔を引き継ぐ。**
 - **`--status` は何も書かない・キーチェーンに触れない。**
+- **確かめで起こし直しを外した台帳では保険を張らず、ループに `--max-limit-wait 0` を渡す**（#2014）——外した答えを、保険と上限の待ちで黙って覆さない。読めない選んだことでは起こさない（4）。
 - **台帳の隣に置くファイルの名前を `.json` で終えない。台帳の `timer` に書かない。**
 
 守らない:
@@ -157,6 +162,8 @@ INTERVAL_DEFAULT = 30
 GRACE = 10  # outer-loop.py の GRACE（中断のとき claude を待つ秒数）——案内に出すだけ
 LOCK_WAIT = 1.0  # 秒。ほかの起動口がロックを確かめる一瞬と重なったときに取り直す
 INTERVAL_MIN, INTERVAL_MAX = 5, 59
+RESTART_CHOICE = "起こし直し"  # parent-issue.py の RESTART（台帳の隣の launch.choice の鍵。#2014）
+NO_WAIT = ["--max-limit-wait", "0"]  # 起こし直しを外したとき、ループに上限で待たせない
 RESTART_CODES = (130, 10)  # 中断・利用上限で待たずに止まった（outer-loop.py の終了コード）
 
 EXIT_OK = 0
@@ -292,6 +299,24 @@ def stop_mark(plans, parent):
         return ""
     except OSError as exc:
         raise Stop(EXIT_UNKNOWN, f"--stop の印を読めない: {stop_path(plans, parent)}: {exc}") from exc
+
+
+def choice_path(plans, parent):
+    return plans / f"cruise-issue-{parent}-launch.choice"
+
+
+def restart_off(plans, parent):
+    """確かめで上限の後の起こし直しを外したか（#2014）。ファイルが無ければ False。読めない・ほかの値なら Stop(4)。"""
+    path = choice_path(plans, parent)
+    try:
+        text = path.read_text(encoding="utf-8").strip()
+    except FileNotFoundError:
+        return False
+    except (OSError, UnicodeDecodeError) as exc:
+        raise Stop(EXIT_UNKNOWN, f"確かめで選んだことを読めない: {path}: {exc}") from exc
+    if text not in (f"{RESTART_CHOICE}=既定", f"{RESTART_CHOICE}=外す"):
+        raise Stop(EXIT_UNKNOWN, f"確かめで選んだことの形が違う（{text!r}）: {path}——起こさない")
+    return text.endswith("=外す")
 
 
 def log_path(plans, parent):
@@ -683,7 +708,16 @@ def start_locked(mode, parent, launcher, account, flags, interval, loop_args, ex
         os.close(lock)
         say(f"起動の途中で --stop が打たれた（{stopped}）——保険を張らず、ループを起こさない")
         return EXIT_OK
-    if "--no-timer" in flags:
+    no_restart = restart_off(plans, parent)
+    if no_restart:
+        say("上限の後の起こし直し: 起動の確かめで外した——保険を張らず、ループは上限で待たずに止まる（--max-limit-wait 0）")
+        if loop_args[-2:] != NO_WAIT:
+            loop_args = [*loop_args, *NO_WAIT]
+    if no_restart:
+        if on_darwin():
+            remove_timer(plans, parent, "起こし直しを外した")
+        say("再開の保険: 張らない（起こし直しを外した）")
+    elif "--no-timer" in flags:
         if on_darwin():
             remove_timer(plans, parent, "--no-timer で起動した")
         say("再開の保険: 張らない（--no-timer）")
@@ -744,6 +778,10 @@ def status(parent, cwd):
     if stopped:
         say(f"--stop の印: {stopped}（--tick は起こさない。打ち直すと外れる）")
     say(f"ループの出力: {log_path(plans, parent)}")
+    try:
+        say("上限の後の起こし直し: " + ("外した（確かめで選んだ）" if restart_off(plans, parent) else "既定"))
+    except Stop as exc:
+        say(f"上限の後の起こし直し: {exc}")
     label = timer_label(plans, parent)
     plist = plist_path(label)
     if on_darwin():
