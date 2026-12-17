@@ -6,7 +6,7 @@
   **マージは親がする**——この周は PR を作り、PR 側の CI の最終結果を見るところまで。
 - 直す線: `既定`（出所: cruise の確かめた線）。
 - 版の上げ方: **spec-loop を minor**（0.181.1 → 0.182.0。表の無い正本で scaffold が止まる——壊れる変更だが 0.x なので minor で上げ、移行の手順を `references/tree.md` の「基盤要件」に書く）と
-  **dev-loop を minor**（2.37.0 → 2.38.0。`references/spec-gap.md` に、Red テストを作っていない本文の読み方を足す）。
+  **dev-loop を minor**（3.0.0 → 3.1.0——周の途中で main の #2013 が 2.37.0 → 3.0.0 に上げたので、取り込んだ後の版から上げた。`references/spec-gap.md` に、Red テストを作っていない本文の読み方を足す）。
   `marketplace.json`・`plugin.json`・各プラグインの全 `SKILL.md` の 2 行。並行の周（#2013 も dev-loop）との版の衝突はマージの直前に親が扱う。
 
 ## 変更範囲
@@ -15,7 +15,8 @@
 
 - `plugins/spec-loop/scripts/scaffold.py` — 基盤要件の関門（表が無ければ止める・生成器の無い言語なら言語に依らない生成物だけを作る）・生成器の表・本文の言い分け・`--red-check`・`--foundation`・残った生成物・docstring
 - `scripts/test-scaffold.py` — 試料（表が無い・生成器の無い言語・Python の回帰）・変異・写しの突き合わせ・既定の試料に基盤要件の表を置く
-- `scripts/test-*.py` のうち、本物の `scaffold.py` を基盤要件の表の無い正本に当てる試料を持つもの — 試料に基盤要件の表（言語 Python）を足す（どれかは実走で決める。足したファイルはここに追記する）
+- `scripts/test-*.py` のうち、本物の `scaffold.py` を基盤要件の表の無い正本に当てる試料を持つもの — 試料に基盤要件の表（言語 Python）を足す（実走で決めた——`check-all.py` で落ちた次のもの）
+  - `scripts/test-check-spec-writeback.py`・`scripts/test-rebuild-scope.py`（`test-rework-metrics.py` はこの試料を読み込む）・`scripts/test-parent-checklist.py`・`scripts/test-green-list.py`
 - `plugins/spec-loop/references/tree.md` — 「基盤要件」の「ゲート」と移行・「scaffold の出力」
 - `plugins/spec-loop/references/handoff-issue.md` — Red テストを作っていない本文の形
 - `plugins/spec-loop/references/spec-ir.md` — 中間表現は言語に依らない・`impl_module` の行
@@ -27,6 +28,7 @@
 - `plugins/spec-loop/.claude-plugin/plugin.json`・`plugins/dev-loop/.claude-plugin/plugin.json` — 版
 - `.claude-plugin/marketplace.json` — 版
 - `docs/plans/issue-2015.md` — この計画
+- `docs/plugins/dev-loop-design.md` — §8.2 の生成ブロック（`skill-metrics.py` が書く。`spec-gap.md` の行数）
 
 触らない:
 
@@ -104,3 +106,7 @@
 ## 既知の限界・決着済みの論点
 
 - TypeScript の生成器は次の Issue——この周は生成器を差し替えられる形と、生成器の無い言語の扱いまで。**決着の理由が誤っていると判断したなら、それは新しい反証である。**
+
+## 経験の還元
+
+- この周の起票: 0 件（cruise の子は起票しない——見つけた課題は `found-lines.md` の振り分けで親に報告する）
