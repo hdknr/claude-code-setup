@@ -28,7 +28,7 @@ usage: python3 scaffold.py [--repo <正本リポジトリ>] [--check [--upto <n>
 ケースの変化は**Red テストが実行する中身**（入力・期待・`operation.id`・期待にある項目の出力の型・`impl_module`）で決める——
 題だけの違い・`integer` を `number` に広げただけの違い・項目の `nullable` を足した・外しただけの違いは変化に数えない（前の版の実装は落ちない）。
 **配列・入れ子のオブジェクトの項目（#1300）は、中の型・`nullable`・`unordered` の違いも変化に数える**（中の違いを項目ごとに見分けない）。
-**`impl_module` を変えた版では、残る機能も全部が変更になる**（どの Red テストも前の版の実装を探せない）。**前の版の中間表現も決まり（`references/spec-ir.md`）に当て、反すれば分けずに 1。**
+**`impl_module` を変えた版では、残る機能も全部が変更になる**（どの Red テストも前の版の実装を探せない。生成器の無い言語の正本では数えない——#2015）。**前の版の中間表現も決まり（`references/spec-ir.md`）に当て、反すれば分けずに 1。**
 **前の版の時点で `反映済み` でない Q&A（`確認中`・`暫定反映`。共有・内部とも）が残れば、中間表現が指しているかに依らず、
 後の版で確定しても止め**、v<n-1> を scaffold できていないことを名指しする（#335・#358。手当ては
 `references/versions.md` の「前の版の時点が崩れていたら」）。**ただし前の版が凍結していれば（`release-v<n-1>`）止めない**
@@ -182,7 +182,7 @@ Red テストのケースの半分以上が使う seed は土台で作ること�
 **表が無ければ 1 で何も作らない**（#2015——言語が決まっていないので、Python を仮定して Red テスト・型を作らない。基盤要件の質問の起票を案内する）。
 **言語は生成器の表（`GENERATORS`。`Python` で始まる値に Python の生成器）で引き、生成器の無い言語なら止めずに、言語に依らない生成物だけを作る**（#2015）——
 中間表現の検査・関門・Issue の本文（`handoff-issue.md` の「Red テストを作っていない本文」）・`scaffold/openapi.json`・参考資料の写しを作り、型・Red テスト・性能テストは作らず、
-作らなかったことをどのモードでも標準エラーに出す。前に作った生成の印つきの `types.py`・Red テスト・性能テストは `--check` が古いと言い、書く生成が消す（空になった `tests/`・`perf/` も）。
+作らなかったことをどのモードでも標準エラーに出す。前に作った生成の印つきの `types.py`・Red テスト・性能テストは `--check` が古いと言い、書く生成が消す（空になった `tests/`・`perf/` も。中身が Python の `__pycache__` だけなら、それごと）。`impl_module` は版の間で変えても変化に数えない（生成物にも本文にも現れない）。
 **生成器の無い言語では `--red-check`・`--foundation` は 2**（走らせる Red テストが無い・土台の本文は Red テストを前提にする）。全部決まっていれば、決まった基盤要件を
 書く生成と `--dry-run` の出力に 1 行で名指しする（開発のリポジトリの `CLAUDE.md` に写すのは利用者）。**`--upto` で前の版の時点を確かめるときは当てない**
 （上の関門と同じ条件）——**言語だけはその時点の表から読み、決まっていればその生成器で比べ、表が無いか言語が決まっていなければ前と同じく Python で比べる**（#2015）。**`--provisional`（上の「仮回答」）なら、暫定（4）だけの表では止めない**（#1998）——暫定の行の根拠は `暫定反映` の Q&A の行で、
@@ -3321,6 +3321,9 @@ def classify(loaded: Loaded) -> tuple[int, list[str], list[Change], Before]:
         change = Change(kind, diff.before if kind == REMOVE else diff.after, diff.before)
         change.reason = reasons.get((versions.KIND_FEATURE, diff.key), "")
         changes.append(change)
+    if loaded.generator is None:
+        # 生成器の無い言語では impl_module は生成物にも本文にも現れない（#2015）——前の版と違っても、機能とケースの変化に数えない
+        before.impl_module = loaded.ir.get("impl_module", DEFAULT_IMPL_MODULE)
     if before.impl_module != loaded.ir.get("impl_module", DEFAULT_IMPL_MODULE):
         # 実装のモジュールが変わると、機能が同じでも Red テストは全部、前の版の実装を探せずに失敗する
         moved = {c.feature["id"] for c in changes}
@@ -3571,7 +3574,7 @@ def issue_body(change: Change, loaded: Loaded, contract: dict[str, str], before:
                      + ("・".join(no + (PROVISIONAL_CELL if no in held else "") for no in case.get("qa", [])) or "—")
                      + " |")
     if gone:
-        lines += ["", f"{CASE_REMOVED}したケース（Red テストから外した。その振る舞いはもう求めない）: "
+        lines += ["", f"{CASE_REMOVED}したケース（{'受入基準の表' if neutral else 'Red テスト'}から外した。その振る舞いはもう求めない）: "
                   + "・".join(f"`{c['id']}` {cell(c['title'])}" for c in gone)]
     if change.kind != REMOVE and feature.get(ACCEPTANCE):
         # Red テストにしない受入基準（#1301）——`acceptance` を書いた機能だけ。書かなければ #1301 の前と同じバイト
@@ -3670,9 +3673,14 @@ def acceptance_section(feature: dict, loaded: Loaded) -> list[str]:
             continue  # 検査（`check_acceptance`）を通った後なので、読めない原文は無い
         for text, header in rows_with_header([line.strip() for line in data.decode("utf-8-sig").splitlines()]):
             found.setdefault(text, header)
-    lines = ["下に挙げた仕様のケースは、関数の 1 回の呼び出しでは表せず、**Red テストにしていない**。**これも受入基準である**——"
-             "上の Red テストがすべて緑でも、この行を確かめたことにならない。実装して自分で確かめる。確かめる手段が無いなら、"
-             "弱い検査で代えずに、dev-loop の縮退の線のとおり BLOCKED として報告する。", ""]
+    if loaded.generator is None:
+        # 生成器の無い言語（#2015）——Red テストを作っていないので、上の表のケースを書き起こしたテストと言い分ける
+        lead = ("下に挙げた仕様のケースは、関数の 1 回の呼び出しでは表せず、**上の受入基準の表のケースにしていない**。**これも受入基準である**——"
+                "上の表のケースを書き起こしたテストがすべて通っても、この行を確かめたことにならない。")
+    else:
+        lead = ("下に挙げた仕様のケースは、関数の 1 回の呼び出しでは表せず、**Red テストにしていない**。**これも受入基準である**——"
+                "上の Red テストがすべて緑でも、この行を確かめたことにならない。")
+    lines = [lead + "実装して自分で確かめる。確かめる手段が無いなら、弱い検査で代えずに、dev-loop の縮退の線のとおり BLOCKED として報告する。", ""]
     previous: tuple[str, str] | None = None
     for index, text in enumerate(feature[ACCEPTANCE]):
         header = found.get(text)
@@ -4588,7 +4596,8 @@ def leftovers(out: Path, contract: dict[str, str | bytes]) -> list[str]:
     return sorted((generated_tests(out) | generated_refs(out)) - contract.keys())
 
 
-def stale(out: Path, contract: dict[str, str | bytes]) -> list[str]:
+def stale(out: Path, contract: dict[str, str | bytes], neutral: bool = False) -> list[str]:
+    """契約と違う・無いファイルと、残った生成物。`neutral` は生成器の無い言語の正本（#2015）——残った言語のファイルをそう名指す。"""
     problems = []
     for rel, text in contract.items():
         path = out / rel
@@ -4605,7 +4614,9 @@ def stale(out: Path, contract: dict[str, str | bytes]) -> list[str]:
             continue  # 目録に載っていても、もう無い写しは残っていない
         problems.append(f"{OUT_DIR}/{rel}: " + ("生成器の無い言語の正本に、前に作った型が残っている" if rel == "types.py"
                                                else "生成器の無い言語の正本に、前に作った Red テストが残っている"
-                                               if rel.startswith("tests/") and "types.py" not in contract
+                                               if rel.startswith("tests/") and neutral
+                                               else "生成器の無い言語の正本に、前に作った性能テストが残っている"
+                                               if rel.startswith(f"{PERF_DIR}/") and neutral
                                                else "性能の要求（nfr）を指す機能に無い性能テストが残っている" if rel.startswith(f"{PERF_DIR}/")
                                                else "中間表現の refs に無い参考資料の写しが残っている" if rel.startswith(f"{REFS_DIR}/")
                                                else "中間表現に無い機能の Red テストが残っている"))
@@ -4620,7 +4631,7 @@ def clear_issues(repo: Path) -> None:
         path.unlink()
 
 
-def write(repo: Path, contract: dict[str, str | bytes], issues: dict[str, str]) -> None:
+def write(repo: Path, contract: dict[str, str | bytes], issues: dict[str, str], neutral: bool = False) -> None:
     # **1 つ目のファイルに触る前に、全部をバイトにする**——符号化で落ちるなら、何も書かないうちに落ちる
     contract_bytes = {rel: text if isinstance(text, bytes) else text.encode("utf-8") for rel, text in contract.items()}
     issue_bytes = {name: text.encode("utf-8") for name, text in issues.items()}
@@ -4635,12 +4646,19 @@ def write(repo: Path, contract: dict[str, str | bytes], issues: dict[str, str]) 
             while parent != out and parent.is_dir() and not any(parent.iterdir()):
                 parent.rmdir()
                 parent = parent.parent
-    if "types.py" not in contract:
+    if neutral:
         # 生成器の無い言語（#2015）——前に作った Red テスト・性能テストを消して空になったディレクトリも消す（言語のファイルを作っていないと見て分かるように）。
+        # 中身が Python の `__pycache__`（前に Red テストを走らせた跡。ディレクトリを含まない）だけなら、それごと消す。ほかのものがあれば何も消さない。
         # 生成器のある言語の正本は前と同じ（空になった `perf/` を残す）
         for folder in ("tests", PERF_DIR):
             path = out / folder
-            if path.is_dir() and not path.is_symlink() and not any(path.iterdir()):
+            if not path.is_dir() or path.is_symlink():
+                continue
+            cache = path / "__pycache__"
+            if (list(path.iterdir()) == [cache] and cache.is_dir() and not cache.is_symlink()
+                    and all(child.is_file() and not child.is_symlink() for child in cache.iterdir())):
+                shutil.rmtree(cache)
+            if not any(path.iterdir()):
                 path.rmdir()
     for rel, data in contract_bytes.items():
         path = out / rel
@@ -4799,7 +4817,7 @@ def run(repo: Path, args, writing: bool) -> int:
     features = len(loaded.ir["features"])
     cases = sum(len(all_cases(f)) for f in loaded.ir["features"])  # 決定表のケース（#1898）も Red テストなので数える
     if args.check:
-        problems = mock_missing + stale(repo / OUT_DIR, contract)
+        problems = mock_missing + stale(repo / OUT_DIR, contract, loaded.generator is None)
         for line in (loaded.coverage + uncovered if uncovered else []) + problems:
             print(line, file=sys.stderr)
         if problems:
@@ -4821,7 +4839,7 @@ def run(repo: Path, args, writing: bool) -> int:
         # 止めずに知らせること（凍結した前の版を信じなかった。#357・呼ぶ機能が変わっていない。#609）
         print(line)
     if args.red_check:
-        problems = mock_missing + stale(repo / OUT_DIR, contract)
+        problems = mock_missing + stale(repo / OUT_DIR, contract, loaded.generator is None)
         if problems:
             for line in problems:
                 print(line, file=sys.stderr)
@@ -4876,7 +4894,7 @@ def run(repo: Path, args, writing: bool) -> int:
         for line in infra_lines(loaded, bodies):
             print(line)
         return 0
-    write(repo, contract, issues)
+    write(repo, contract, issues, loaded.generator is None)
     print(f"作った: {OUT_DIR}/ と {ISSUES_DIR}/（{summary}）")
     for line in infra_lines(loaded, bodies):
         # 決まった基盤要件の受け渡し（#950）と暫定の行の名指し（#1998）——開発のリポジトリの `CLAUDE.md` に写すのは利用者
