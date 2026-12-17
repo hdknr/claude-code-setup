@@ -160,6 +160,9 @@ CASES: dict[str, dict] = {
         files={"spec-review/v1.csv": runs(4), "spec-review/v1-judges.csv": ""}, argv=["plan", "spec-review", "--writer", "opus"], code=0, has=["回の番号: 5"]),
     "plan: 見出しの違う判定役の記録の表は穴のパスを見分ける材料にしない（#2007）": dict(
         files={"spec-review/v1.csv": runs(4), "spec-review/v1-judges.csv": "回,レビュー\n4,狭いパス\n"}, argv=["plan", "spec-review", "--writer", "opus"], code=0, has=["回の番号: 5"]),
+    "plan: 1 回目の行が無くても 2回目だけの回は穴のパスに数えない（#2007）": dict(
+        files={"spec-review/v1.csv": runs(4), "spec-review/v1-judges.csv": J_HEAD + j(4, "red-team", "本番", "-", "m", review="2回目")},
+        argv=["plan", "spec-review", "--writer", "opus"], code=0, has=["回の番号: 5"]),
     "plan: 記録の表が無ければ 1 回目": dict(files={"spec-review/x.txt": "x"}, argv=["plan", "spec-review", "--writer", "opus"], code=0, has=["回の番号: 1"]),
     "plan: 書き手の誤り": dict(files={"spec-review/v1.csv": runs(4)}, argv=["plan", "spec-review", "--writer", "gpt"], code=2, has=["usage"]),
     "usage: id ごとに 1 度・synthetic を除く": dict(files={"a.jsonl": JSONL}, argv=["usage", "a.jsonl"], code=0,
@@ -298,6 +301,20 @@ CASES: dict[str, dict] = {
                + j(2, "domain-checker", "本番", "-", "claude-v2") + j(3, "red-team", "本番", "-", "claude-v2", review="狭いパス"),
                "spec-review/v2-missed.csv": M_HEAD + m("M-001", 1, "domain-checker", "リリース後", "#1", "2026-11-09")},
         argv=["summary", "spec-review"], code=0, has=["| claude-v2 | domain-checker | 2 | 0 | 0 | 0 | 0 | 2 |"], hasnt=["（記録なし）"]),
+    "summary: 出どころが仕様レビューでも穴のパスの回は見落としに数えない（#2007）": dict(
+        files={"spec-review/v1.csv": runs(5),
+               "spec-review/v1-judges.csv": J_HEAD + "".join(j(k, "domain-checker", "本番", "-", "claude-fable-1") for k in (1, 2, 4, 5))
+               + j(3, "domain-checker", "本番", "-", "claude-fable-1", review="狭いパス"),
+               "spec-review/v1-missed.csv": M_HEAD + m("M-001", 1, "domain-checker", "仕様レビュー", "v1:5", "2026-11-30")},
+        argv=["summary", "spec-review"], code=0, has=["| claude-fable-1 | domain-checker | 5 | 0 | 0 | 0 | 0 | 3 |"], hasnt=["（記録なし）"]),
+    "summary: 別の版の同じ回の 1 回目の行で、穴のパスを 1 回目のある回にしない（#2007）": dict(
+        files={"spec-review/v1.csv": runs(3),
+               "spec-review/v1-judges.csv": J_HEAD + j(1, "domain-checker", "本番", "-", "claude-fable-1") + j(3, "domain-checker", "本番", "-", "claude-fable-1")
+               + j(2, "domain-checker", "本番", "-", "claude-fable-1", review="狭いパス"),
+               "spec-review/v1-missed.csv": M_HEAD + m("M-001", 1, "domain-checker", "リリース後", "#1", "2026-11-30"),
+               "spec-review/v2.csv": runs(2),
+               "spec-review/v2-judges.csv": J_HEAD + j(1, "domain-checker", "本番", "-", "claude-v2") + j(2, "domain-checker", "本番", "-", "claude-v2")},
+        argv=["summary", "spec-review"], code=0, has=["| claude-fable-1 | domain-checker | 3 | 0 | 0 | 0 | 0 | 2 |"], hasnt=["（記録なし）"]),
     "summary: 1 回目の行もある回は穴のパスと見ない（#2007）": dict(
         files={**HOLE_FILES, "spec-review/v1-judges.csv": HOLE_JUDGES + j(3, "domain-checker", "本番", "-", "claude-opus-9")},
         argv=["summary", "spec-review"], code=0, has=["| claude-opus-9 | domain-checker | 1 | 0 | 0 | 0 | 0 | 2 |", "| claude-fable-1 | domain-checker | 4 | 0 | 0 | 0 | 0 | 4 |"]),
@@ -335,6 +352,13 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
      "plan: 見出しの違う判定役の記録の表は穴のパスを見分ける材料にしない（#2007）"),
     ("summary の穴のパスの見分けを版をまたぐ", 'hole_pass_runs(tables["judges"].get(v, []))', 'hole_pass_runs(tables["judges"].get(1, []))',
      "summary: 穴のパスの見分けは版ごと（#2007）"),
+    ("2回目だけの回も穴のパスと見る", "if reviews == {HOLE_REVIEW}}", 'if "1回目" not in reviews}', "plan: 1 回目の行が無くても 2回目だけの回は穴のパスに数えない（#2007）"),
+    ("仕様レビューの参照のある行は穴のパスを外さない", "        if not is_run(k) or int(k) < start or k in holes:\n", "        if not is_run(k) or int(k) < start or (k in holes and not ref):\n",
+     "summary: 出どころが仕様レビューでも穴のパスの回は見落としに数えない（#2007）"),
+    ("summary の穴のパスの見分けを全部の版の行で決める", 'hole_pass_runs(tables["judges"].get(v, []))', 'hole_pass_runs([r for rs in tables["judges"].values() for r in rs])',
+     "summary: 別の版の同じ回の 1 回目の行で、穴のパスを 1 回目のある回にしない（#2007）"),
+    ("穴のパスの回の判定役の行を起動に数えない", '                s["起動"] += 1\n', '                s["起動"] += r["レビュー"] != HOLE_REVIEW\n',
+     "summary: 穴のパスの回の判定役の行は起動に数え、見落としは広げない"),
     ("穴のパスを版をまたいで見分ける", "total += len(set(runs) - hole_pass_runs(judge_rows_of(folder, v)))", "total += len(set(runs) - hole_pass_runs(judge_rows_of(folder, 1)))",
      "plan: 穴のパスの回の数え方は版ごと（#2007）"),
     ("間隔を 4 にする", "INTERVAL = 5", "INTERVAL = 4", "plan: 5 の倍数の回は対の実行（陽性対照）"),
