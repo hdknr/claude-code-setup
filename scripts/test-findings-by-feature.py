@@ -107,8 +107,14 @@ CASES: dict[str, tuple] = {
     "偏り: 指摘の無い実行の回の後に続けば出す": ({"v1-findings.csv": F_HEAD + f("（機能: 注文）a", heavy=True, no="1", day="2026-11-01") + f("（機能: 注文）c", heavy=True, no="3", day="2026-11-03")
                                      + f("（機能: 注文）d", heavy=True, no="4", day="2026-11-04"), "v1.csv": RUNS + "4,2026-11-04,抜けていない,満たさない,10,5,8,40,-,注文\n"},
                                     ["--runs"], 0, ["偏り: 注文 が直近 2 回続けて最多"], []),
-    "偏り: 補いの指摘は数えない": ({"v1-findings.csv": F_HEAD + f("（機能: 注文）a", no="1", day="2026-11-01") + f("（機能: 注文）b", no="2", day="2026-11-02")},
-                          ["--runs"], 0, ["回 1: 最多が決まらない", "回 2: 最多が決まらない"], ["偏り:"]),
+    "偏り: 補いの指摘も数える": ({"v1-findings.csv": F_HEAD + f("（機能: 注文）a", no="1", day="2026-11-01") + f("（機能: 注文）b", no="2", day="2026-11-02")},
+                         ["--runs"], 0, ["回 1: 注文（1 件）", "偏り: 注文 が直近 2 回続けて最多"], []),
+    "偏り: 補いの件数が多い機能を名指す": ({"v1-findings.csv": F_HEAD + f("（機能: 打ち切り）a1", no="1", day="2026-11-01") + f("（機能: 打ち切り）a2", no="1", day="2026-11-01")
+                                  + f("（機能: 通知）n1", heavy=True, no="1", day="2026-11-01") + f("（機能: 打ち切り）b1", no="2", day="2026-11-02")
+                                  + f("（機能: 打ち切り）b2", no="2", day="2026-11-02") + f("（機能: 通知）n2", heavy=True, no="2", day="2026-11-02")},
+                                 ["--runs"], 0, ["偏り: 打ち切り が直近 2 回続けて最多"], ["偏り: 通知"]),
+    "偏り: 範囲の外・実装に渡す指摘は数えない": ({"v1-findings.csv": F_HEAD + f("（機能: 注文）a", category="範囲の外として記録する", no="1", day="2026-11-01")
+                                       + f("（機能: 注文）b", category="実装に渡す", no="2", day="2026-11-02")}, ["--runs"], 0, ["回 2: 最多が決まらない"], ["偏り:"]),
     "偏り: 退けた指摘は数えない": ({"v1-findings.csv": F_HEAD + f("（機能: 注文）a", heavy=True, category="退ける", no="1", day="2026-11-01")
                           + f("（機能: 注文）b", heavy=True, category="退ける", no="2", day="2026-11-02")}, ["--runs"], 0, ["回 2: 最多が決まらない"], ["偏り:"]),
     "偏り: --since より後だけで数える": ({"v1-findings.csv": F_HEAD + f("（機能: 注文）a", heavy=True, no="1", day="2026-11-01") + f("（機能: 注文）b", heavy=True, no="2", day="2026-11-02")
@@ -173,8 +179,9 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("同数の最多を先頭に寄せる", "if top and len(names) == 1 else None", "if top else None", "偏り: 同数の最多は決まらない"),
     ("別の機能でも続いたと数える", "if name is None or (last is not None and name != last):", "if name is None:", "偏り: 直近から切れずに続いた回数"),
     ("指摘の無い実行の回を並べない", "    for run in findings.run_rows(findings.runs_path(table)):\n        if run.isdigit() and int(run) > since:\n            per.setdefault(int(run), {})\n", "", "偏り: 指摘の無い実行の回で切れる"),
-    ("補いの指摘も最多に数える", '        if cell["重さ"] not in EFFECTIVE or cell["振り分け"] == REJECTED:\n            continue\n', "", "偏り: 補いの指摘は数えない"),
-    ("退けた指摘も最多に数える", ' or cell["振り分け"] == REJECTED:', ":", "偏り: 退けた指摘は数えない"),
+    ("仕様を増やさない指摘も最多に数える", '        if cell["振り分け"] not in GROWS:\n            continue\n', "", "偏り: 退けた指摘は数えない"),
+    ("範囲の外・実装に渡すを数える", 'GROWS = ("仕様を直す", "共有の Q&A 表に起票する", "内部の Q&A 表に記録する")', 'GROWS = findings.CATEGORIES', "偏り: 範囲の外・実装に渡す指摘は数えない"),
+    ("重さが補いの指摘を数えない", '        if cell["振り分け"] not in GROWS:\n            continue\n', '        if cell["振り分け"] not in GROWS or cell["重さ"] == "補い":\n            continue\n', "偏り: 補いの指摘も数える"),
     ("--since を読まない", "        since = int(argv[at + 1])\n", "        since = 0\n", "偏り: --since より後だけで数える"),
     ("--since の前の回も数える", '        if int(cell["回"]) <= since:\n            continue\n', "", "偏り: --since より後だけで数える"),
     ("--runs を 2 度渡すと読まない", '    runs = "--runs" in argv\n', '    runs = argv.count("--runs") == 1\n', "偏り: --runs を 2 度渡しても回ごとを出す"),
