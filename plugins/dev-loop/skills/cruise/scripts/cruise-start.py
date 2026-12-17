@@ -34,7 +34,7 @@ dev-loop の `ledger.py path` が決める。使い方の案内は公開ペー�
 6. 保険を張る（下の「保険」。`--no-timer` なら張らず、張ってあれば外す）。張れなければ 4（置いた起動口が無ければ 3）——ループは起こさない。
    **確かめで「上限の後の起こし直し」を外した台帳**（台帳の隣の `cruise-issue-<親>-launch.choice` が `起こし直し=外す`。書くのは cruise の `parent-issue.py apply --unattended --drop 起こし直し`。#2014）**なら、
    `--no-timer` と同じく張らず、ループの引数の後ろに `--max-limit-wait 0` を足す**（上限に当たったら待たずに 10 で止まる）。ファイルが無い・`起こし直し=既定` なら今までどおり。
-   読めない・ほかの値なら 4——起こさない。`--switch` も同じファイルを見る。
+   読めない・ほかの値なら 4——起こさない。`--switch` も同じファイルを見る。足した `--max-limit-wait 0` は記録の引数に残さない（`--switch` が引き継がず、そのときのファイルで決め直す）。
 7. 持っているロックごと、外側のループ `outer-loop.py <親> --absent --claude "bash <本体> [--account <名前>]" [<ループの引数>] [-- <claude の引数>]` を、
    **fork と setsid で端末から切り離して**起こし、起動口はすぐ 0 で返る。切り離した子がロックを持ち続け、記録（`cruise-issue-<親>-run.record`）に自分の pid・ループの引数と、ループの終わりを書く。
    子は、シグナルの受け口を置き、記録を書いてから `--stop` の印（`cruise-issue-<親>-run.stop`）を見て、印があれば起こさない。
@@ -113,6 +113,7 @@ dev-loop の `ledger.py path` が決める。使い方の案内は公開ペー�
 - **`--switch` は台帳が無ければ 3、在れば保険を新しいアカウントで張り直して起こす。ループの引数を置かなければ、記録に残した前のループの引数と間隔を引き継ぐ。**
 - **`--status` は何も書かない・キーチェーンに触れない。**
 - **確かめで起こし直しを外した台帳では保険を張らず、ループに `--max-limit-wait 0` を渡す**（#2014）——外した答えを、保険と上限の待ちで黙って覆さない。読めない選んだことでは起こさない（4）。
+  足した待ちは記録の引数に残さない——作り直した台帳で `既定` に戻った後の `--switch` に、前の `外す` を引き継がせない。
 - **台帳の隣に置くファイルの名前を `.json` で終えない。台帳の `timer` に書かない。**
 
 守らない:
@@ -709,10 +710,11 @@ def start_locked(mode, parent, launcher, account, flags, interval, loop_args, ex
         say(f"起動の途中で --stop が打たれた（{stopped}）——保険を張らず、ループを起こさない")
         return EXIT_OK
     no_restart = restart_off(plans, parent)
+    run_args = loop_args  # 記録には利用者の引数だけを残す——足した待ちを --switch に引き継がせない（毎回ファイルから決め直す）
     if no_restart:
         say("上限の後の起こし直し: 起動の確かめで外した——保険を張らず、ループは上限で待たずに止まる（--max-limit-wait 0）")
         if loop_args[-2:] != NO_WAIT:
-            loop_args = [*loop_args, *NO_WAIT]
+            run_args = [*loop_args, *NO_WAIT]
     if no_restart:
         if on_darwin():
             remove_timer(plans, parent, "起こし直しを外した")
@@ -724,7 +726,7 @@ def start_locked(mode, parent, launcher, account, flags, interval, loop_args, ex
     else:
         install_timer(plans, parent, account, interval or INTERVAL_DEFAULT, loop_args, extra)
     args = {"loop": loop_args, "extra": extra, "interval": interval}
-    return detach(loop_command(launcher, parent, account, loop_args, extra), plans, parent, lock, args)
+    return detach(loop_command(launcher, parent, account, run_args, extra), plans, parent, lock, args)
 
 
 def tick(parent, launcher, account, loop_args, extra, cwd):

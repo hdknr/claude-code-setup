@@ -545,6 +545,13 @@ def scenario(mod, tmp: Path, tag: str, ref: dict | None = None) -> Observations:
                      run(mod, ["apply", "60", "--body-file", body("ua3", BASIC), "--digest", dig, "--unattended", "--drop", "マージ"], root)[0],
                      "cruise-issue-60.json" in ledgers())
     o["無人でない apply の選んだこと"] = choice(50)
+    # 前の台帳の答え（外す）を残したまま台帳を消し、--unattended の無い apply で作り直すと、答えのファイルも消える（Verifier 1 パス目）
+    unat_apply(67, BASIC, "--drop", "起こし直し")
+    stale = choice(67)
+    (plans / "cruise-issue-67.json").unlink()
+    rc_s, out, d = show("unat67c", BASIC)
+    r = run(mod, ["apply", "67", "--body-file", body("unat67d", BASIC), "--digest", d], root)
+    o["作り直しで前の答えを消す"] = (stale, r[0], choice(67))
 
     # C10: gh の失敗は 4。gh が通れば同じ本文から同じ指紋（陽性対照）
     fake_gh(home, None)
@@ -653,6 +660,8 @@ MUTATIONS = {
         ('        if name == "自律マージ" and blocked and len(written) < len(values):', "        if False:")],
     "起こし直しの答えを残さない": [
         ('            choice.write_text(f"{RESTART}={\'外す\' if RESTART in drop else \'既定\'}\\n", encoding="utf-8")', "            pass")],
+    "作り直しで前の答えを残す": [
+        ("            choice.unlink(missing_ok=True)\n", "            pass\n")],
     "取れない子を黙って spec-loop から来ていないと数える": [
         ("        return proc.stderr.strip() or f\"gh issue view #{number} が {proc.returncode} で終わった\"", "        return False")],
 }
@@ -853,6 +862,7 @@ def main() -> int:
               and got[1][-1].startswith("注意: 親 Issue の行はマージを許すが、このリポジトリではマージが効かない（main のルールセットが承認 1 人"))
         check("--unattended の無い --drop・--dist-confirmed と表に無い名前は 2 で、台帳を作らない", o["無人の引数"] == (2, 2, 2, False))
         check("--unattended の無い apply は選んだことのファイルを書かない", o["無人でない apply の選んだこと"] is None)
+        check("--unattended の無い apply で作り直すと、前の台帳の答え（外す）を消す", o["作り直しで前の答えを消す"] == ("起こし直し=外す\n", 0, None))
 
         print("\n判定できない（C10）・引数")
         check("gh の失敗は 4", o["gh の失敗"] == 4)

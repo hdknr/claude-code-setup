@@ -148,6 +148,7 @@ cruise: 仕様の穴 = 推奨で決めて起票
 - **`show --unattended` は 3 つの既定（自律マージ・起こし直し・周の途中の課題）を全部出す**——利用者が知らない既定で離れない。
 - **マージが効かない・判定できないリポジトリでは `自律マージ` の既定を書かず、理由を出す**——必須のレビューを待つ PR の前で、マージに進めると思ったまま止まらせない。
 - **`apply --unattended` は `起こし直し` の答えを台帳の隣のファイルに残す**（名前を `.json` で終えない——`merge-pr.py` は `cruise-*.json` を台帳として読む）——起動口が保険と待ちを決める。
+- **`--unattended` の無い `apply` は、前の台帳が残した答えのファイルを消す**——起動口は在れば読むので、台帳を消して対話の形で作り直した親に前の `外す` が効かない。
 - **台帳が既に在れば、本文の線が台帳の確かめた線と違うことも名指しする**——台帳は変えない（確かめ直すのは利用者）。
 - **チェックリストの行が 1 本も無いことと、全部チェック済みのことを分けて言う**——前者は親 Issue でない Issue（1 件なら `/dev-loop:dev-loop`）。
 - **`show` は、本文の 1 行目が spec-loop の印の子 Issue を名指しし、`仕様の穴` の線が効くかを本文の線の値で分けて添える**——起動時の確認で、
@@ -635,13 +636,15 @@ def cmd_apply(items, lines, parent, expected, ledger_script, cwd, unattended_mod
         if proc.returncode != 0:
             path.unlink(missing_ok=True)
             raise Unknown(f"ledger.py lines が失敗したので、作った台帳を消した: {proc.stderr.strip()}")
-    if unattended_mode:
-        choice = path.with_name(f"cruise-issue-{parent}-launch.choice")
-        try:
+    choice = path.with_name(f"cruise-issue-{parent}-launch.choice")
+    try:
+        if unattended_mode:
             choice.write_text(f"{RESTART}={'外す' if RESTART in drop else '既定'}\n", encoding="utf-8")
-        except OSError as exc:
-            path.unlink(missing_ok=True)
-            raise Unknown(f"選んだことを書けなかったので、作った台帳を消した: {choice}: {exc}") from exc
+        else:  # 前の台帳の答えを、新しい台帳に効かせない（起動口は在れば読む）
+            choice.unlink(missing_ok=True)
+    except OSError as exc:
+        path.unlink(missing_ok=True)
+        raise Unknown(f"選んだことを書けなかった・前の答えを消せなかったので、作った台帳を消した: {choice}: {exc}") from exc
     print(f"台帳を作った: {path}（{len(items)} 件）")
     print("線: " + (", ".join(f"{k} = {v}" for k, v in written.items()) or "本文に無い（台帳に残していない）"))
     for line in shown:
