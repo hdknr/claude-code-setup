@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """仕様レビューの指摘の表（`spec-review/v<n>-findings.csv`）から、機能ごとの指摘の件数を数える（#1045）。
 
-usage: python3 findings-by-feature.py [--runs] <spec-review/v<n>-findings.csv>...
+usage: python3 findings-by-feature.py [--runs [--since <回>]] <spec-review/v<n>-findings.csv>...
 
 **指摘が特定の機能に偏っているかを、仕事の切り方（範囲の既定の線・scaffold の `--bundle`）を見直す材料として数える。**
 使い方（数をどう返すか）は `references/spec-scope.md` の「回を重ねたときの歯止め」、指摘の表の列と機能の印の書き方は
@@ -56,6 +56,8 @@ usage: python3 findings-by-feature.py [--runs] <spec-review/v<n>-findings.csv>..
 - **印の中の id を別の機能に数えない。**
 
 - **`--runs` の最多は、同じ回の中で件数が 1 つに決まるときだけ**——同数の最多を先頭の機能に寄せない。
+- **`--runs` が数えるのは効く重さ（`判断が要る`・`結果が割れる`）で、退けていない行だけ**——`補い`・退けた指摘は、直しても直さなくても抜ける条件を止めないので、偏りに数えない。
+- **`--since <回>` は、その回より後の回だけで数える**——簡単にする質問を起票して答えが反映された後に、同じ機能の最初の指摘で偏りがまた出ない。
 - **`偏り:` は直近の回から切れずに続いた回数で決める**——途中に最多が決まらない回（**指摘の行が 1 つも無い実行の回も**——実行の記録の実行の行から数える）・別の機能の回があれば、そこで数え直す。
 
 **守らないもの**:
@@ -90,7 +92,7 @@ def _load(name: str, filename: str):
 findings = _load("check_findings_csv", "check-findings-csv.py")
 Unreadable = findings.Unreadable
 
-USAGE = "usage: python3 findings-by-feature.py [--runs] <spec-review/v<n>-findings.csv>..."
+USAGE = "usage: python3 findings-by-feature.py [--runs [--since <回>]] <spec-review/v<n>-findings.csv>..."
 # 同じ機能が最多であり続けた回数がこれ以上なら `偏り:` で名指す（spec-scope.md の「指摘の偏りを、切り方の材料として返す」の目安）
 STREAK = 2
 EXIT_OK = 0
@@ -109,6 +111,8 @@ ID_MARK = re.compile(r"(?<![A-Za-z0-9_])(F-[0-9]{3,})(?![0-9A-Za-z_])")
 UNKNOWN = "（機能を決められない）"
 # 列の並び: 振り分けの区分の 6 つと、確かめられなかった行の `-`
 BUCKETS = (*findings.CATEGORIES, findings.NONE)
+EFFECTIVE = findings.WEIGHTS[:2]  # 効く重さ（check-review-record.py の `EFFECTIVE` と同じ。`判断が要る`・`結果が割れる`）
+REJECTED = "退ける"
 
 
 def closing(text: str, start: int) -> int | None:
@@ -189,17 +193,22 @@ def count(tables: list[Path]) -> tuple[dict[str, dict[str, int]], dict[str, int]
     return per, totals
 
 
-def run_tops(table: Path) -> list[tuple[int, str | None, int]]:
-    """表の回ごとの（回の番号, 最多の機能か決まらなければ None, その件数）を回の順に返す。表は `count` が検査済みであること。"""
+def run_tops(table: Path, since: int = 0) -> list[tuple[int, str | None, int]]:
+    """表の回ごとの（回の番号, 最多の機能か決まらなければ None, その件数）を回の順に返す。表は `count` が検査済みであること。
+    数えるのは効く重さ（`EFFECTIVE`）で退けていない行だけ。`since` 以前の回は並べない。"""
     per: dict[int, dict[str, int]] = {}
     for row in findings.read_csv(table, "指摘の表")[1:]:
         cell = dict(zip(findings.COLUMNS, (v.strip() for v in row)))
+        if int(cell["回"]) <= since:
+            continue
         counts = per.setdefault(int(cell["回"]), {})
+        if cell["重さ"] not in EFFECTIVE or cell["振り分け"] == REJECTED:
+            continue
         for name in features_of(cell):
             counts[name] = counts.get(name, 0) + 1
     # 指摘の行が 1 つも無い実行の回も、最多が決まらない回として並べる（途中の回で数え直す）
     for run in findings.run_rows(findings.runs_path(table)):
-        if run.isdigit():
+        if run.isdigit() and int(run) > since:
             per.setdefault(int(run), {})
     out = []
     for run in sorted(per):
@@ -209,10 +218,10 @@ def run_tops(table: Path) -> list[tuple[int, str | None, int]]:
     return out
 
 
-def render_runs(table: Path) -> list[str]:
+def render_runs(table: Path, since: int = 0) -> list[str]:
     """`--runs` の出力: 回ごとの最多の機能と、直近から同じ機能が最多であり続けた回数（`STREAK` 以上なら `偏り:`）。"""
-    tops = run_tops(table)
-    lines = [f"回ごとの最多の機能（{table.name}）:"]
+    tops = run_tops(table, since)
+    lines = [f"回ごとの最多の機能（{table.name}。効く重さの行だけ" + (f"・回 {since} より後" if since else "") + "）:"]
     for run, name, n in tops:
         lines.append(f"回 {run}: {cell_text(name)}（{n} 件）" if name else f"回 {run}: 最多が決まらない（機能の指摘が無いか、同数）")
     streak, last = 0, None
@@ -242,14 +251,22 @@ def render(per: dict[str, dict[str, int]], totals: dict[str, int]) -> list[str]:
 
 
 def main(argv: list[str]) -> int:
-    runs = argv.count("--runs") == 1
+    runs = "--runs" in argv
+    since = 0
+    if "--since" in argv:
+        at = argv.index("--since")
+        if at + 1 >= len(argv) or not argv[at + 1].isdigit() or not runs:
+            print(USAGE, file=sys.stderr)
+            return EXIT_UNCOUNTED
+        since = int(argv[at + 1])
+        del argv[at:at + 2]
     argv = [a for a in argv if a != "--runs"]
     if not argv or any(a.startswith("-") for a in argv):
         print(USAGE, file=sys.stderr)
         return EXIT_UNCOUNTED
     try:
         per, totals = count([Path(a) for a in argv])
-        extra = [line for a in argv for line in render_runs(Path(a))] if runs else []
+        extra = [line for a in argv for line in render_runs(Path(a), since)] if runs else []
     except Unreadable as e:
         print(f"数えていない: {e}", file=sys.stderr)
         return EXIT_UNCOUNTED

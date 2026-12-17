@@ -46,8 +46,9 @@ SECRET = "秘密の文面"
 UNKNOWN = "（機能を決められない）"
 
 
-def f(text: str, basis: str = "spec/a.md:3", category: str = "仕様を直す", confirmed: str = "確かめた", no: str = "1", day: str = "2026-11-01") -> str:
-    weight = "-" if category in ("範囲の外として記録する", "実装に渡す") else "補い"
+def f(text: str, basis: str = "spec/a.md:3", category: str = "仕様を直す", confirmed: str = "確かめた", no: str = "1", day: str = "2026-11-01",
+      heavy: bool = False) -> str:
+    weight = "-" if category in ("範囲の外として記録する", "実装に渡す") else ("判断が要る" if heavy else "補い")
     result = "-" if confirmed == "確かめられない" else f"{SECRET}の結果"
     if confirmed == "確かめられない":
         category = "-"
@@ -90,22 +91,34 @@ CASES: dict[str, tuple] = {
     "数える: 名前の中の / と 、 は名前の一部": ({"v1-findings.csv": F_HEAD + f("（機能: 入出力/帳票、月次）x")}, [], 0, [row("入出力/帳票、月次", 1, 1)], []),
     "数える: 名前の | を逃がす": ({"v1-findings.csv": F_HEAD + f("（機能: a|b）x")}, [], 0, [row("a\\|b", 1, 1)], []),
     # ---- --runs（#1960）——回ごとの最多の機能と、同じ機能が続いて最多の偏り
-    "偏り: 2 回続けて最多": ({"v1-findings.csv": F_HEAD + f("（機能: 注文）a", no="1", day="2026-11-01") + f("（機能: 注文）b", no="2", day="2026-11-02")},
+    "偏り: 2 回続けて最多": ({"v1-findings.csv": F_HEAD + f("（機能: 注文）a", heavy=True, no="1", day="2026-11-01") + f("（機能: 注文）b", heavy=True, no="2", day="2026-11-02")},
                         ["--runs"], 0, ["回 1: 注文（1 件）", "回 2: 注文（1 件）", "偏り: 注文 が直近 2 回続けて最多"], [SECRET]),
-    "偏り: 1 回だけなら出さない": ({"v1-findings.csv": F_HEAD + f("（機能: 注文）a", no="1", day="2026-11-01")}, ["--runs"], 0, ["回 1: 注文（1 件）"], ["偏り:"]),
-    "偏り: 別の機能の回で切れる": ({"v1-findings.csv": F_HEAD + f("（機能: 注文）a", no="1", day="2026-11-01") + f("（機能: 出荷）b", no="2", day="2026-11-02")},
+    "偏り: 1 回だけなら出さない": ({"v1-findings.csv": F_HEAD + f("（機能: 注文）a", heavy=True, no="1", day="2026-11-01")}, ["--runs"], 0, ["回 1: 注文（1 件）"], ["偏り:"]),
+    "偏り: 別の機能の回で切れる": ({"v1-findings.csv": F_HEAD + f("（機能: 注文）a", heavy=True, no="1", day="2026-11-01") + f("（機能: 出荷）b", heavy=True, no="2", day="2026-11-02")},
                             ["--runs"], 0, ["回 2: 出荷（1 件）"], ["偏り:"]),
-    "偏り: 同数の最多は決まらない": ({"v1-findings.csv": F_HEAD + f("（機能: 注文）a", no="1", day="2026-11-01") + f("（機能: 出荷）a", no="1", day="2026-11-01")
-                                 + f("（機能: 注文）b", no="2", day="2026-11-02")}, ["--runs"], 0, ["回 1: 最多が決まらない", "回 2: 注文（1 件）"], ["偏り:"]),
-    "偏り: 直近から切れずに続いた回数": ({"v1-findings.csv": F_HEAD + f("（機能: 出荷）a", no="1", day="2026-11-01") + f("（機能: 注文）b", no="2", day="2026-11-02")
-                                  + f("（機能: 注文）c", no="3", day="2026-11-03")}, ["--runs"], 0, ["偏り: 注文 が直近 2 回続けて最多"], ["直近 3 回"]),
-    "偏り: 決められない行は最多に数えない": ({"v1-findings.csv": F_HEAD + f("用語が揺れる", no="1", day="2026-11-01") + f("用語が揺れる", no="2", day="2026-11-02")},
+    "偏り: 同数の最多は決まらない": ({"v1-findings.csv": F_HEAD + f("（機能: 注文）a", heavy=True, no="1", day="2026-11-01") + f("（機能: 出荷）a", heavy=True, no="1", day="2026-11-01")
+                                 + f("（機能: 注文）b", heavy=True, no="2", day="2026-11-02")}, ["--runs"], 0, ["回 1: 最多が決まらない", "回 2: 注文（1 件）"], ["偏り:"]),
+    "偏り: 直近から切れずに続いた回数": ({"v1-findings.csv": F_HEAD + f("（機能: 出荷）a", heavy=True, no="1", day="2026-11-01") + f("（機能: 注文）b", heavy=True, no="2", day="2026-11-02")
+                                  + f("（機能: 注文）c", heavy=True, no="3", day="2026-11-03")}, ["--runs"], 0, ["偏り: 注文 が直近 2 回続けて最多"], ["直近 3 回"]),
+    "偏り: 決められない行は最多に数えない": ({"v1-findings.csv": F_HEAD + f("用語が揺れる", heavy=True, no="1", day="2026-11-01") + f("用語が揺れる", heavy=True, no="2", day="2026-11-02")},
                                  ["--runs"], 0, ["回 1: 最多が決まらない", "回 2: 最多が決まらない"], ["偏り:", UNKNOWN + "（"]),
-    "偏り: 指摘の無い実行の回で切れる": ({"v1-findings.csv": F_HEAD + f("（機能: 注文）a", no="1", day="2026-11-01") + f("（機能: 注文）c", no="3", day="2026-11-03"), "v1.csv": RUNS},
+    "偏り: 指摘の無い実行の回で切れる": ({"v1-findings.csv": F_HEAD + f("（機能: 注文）a", heavy=True, no="1", day="2026-11-01") + f("（機能: 注文）c", heavy=True, no="3", day="2026-11-03"), "v1.csv": RUNS},
                               ["--runs"], 0, ["回 2: 最多が決まらない", "回 3: 注文（1 件）"], ["偏り:"]),
-    "偏り: 指摘の無い実行の回の後に続けば出す": ({"v1-findings.csv": F_HEAD + f("（機能: 注文）a", no="1", day="2026-11-01") + f("（機能: 注文）c", no="3", day="2026-11-03")
-                                     + f("（機能: 注文）d", no="4", day="2026-11-04"), "v1.csv": RUNS + "4,2026-11-04,抜けていない,満たさない,10,5,8,40,-,注文\n"},
+    "偏り: 指摘の無い実行の回の後に続けば出す": ({"v1-findings.csv": F_HEAD + f("（機能: 注文）a", heavy=True, no="1", day="2026-11-01") + f("（機能: 注文）c", heavy=True, no="3", day="2026-11-03")
+                                     + f("（機能: 注文）d", heavy=True, no="4", day="2026-11-04"), "v1.csv": RUNS + "4,2026-11-04,抜けていない,満たさない,10,5,8,40,-,注文\n"},
                                     ["--runs"], 0, ["偏り: 注文 が直近 2 回続けて最多"], []),
+    "偏り: 補いの指摘は数えない": ({"v1-findings.csv": F_HEAD + f("（機能: 注文）a", no="1", day="2026-11-01") + f("（機能: 注文）b", no="2", day="2026-11-02")},
+                          ["--runs"], 0, ["回 1: 最多が決まらない", "回 2: 最多が決まらない"], ["偏り:"]),
+    "偏り: 退けた指摘は数えない": ({"v1-findings.csv": F_HEAD + f("（機能: 注文）a", heavy=True, category="退ける", no="1", day="2026-11-01")
+                          + f("（機能: 注文）b", heavy=True, category="退ける", no="2", day="2026-11-02")}, ["--runs"], 0, ["回 2: 最多が決まらない"], ["偏り:"]),
+    "偏り: --since より後だけで数える": ({"v1-findings.csv": F_HEAD + f("（機能: 注文）a", heavy=True, no="1", day="2026-11-01") + f("（機能: 注文）b", heavy=True, no="2", day="2026-11-02")
+                                + f("（機能: 注文）c", heavy=True, no="3", day="2026-11-03")}, ["--runs", "--since", "2"], 0, ["回 3: 注文（1 件）", "回 2 より後"], ["偏り:", "回 1:", "回 2: "]),
+    "偏り: --since を付けなければ全部の回を数える": ({"v1-findings.csv": F_HEAD + f("（機能: 注文）a", heavy=True, no="1", day="2026-11-01") + f("（機能: 注文）b", heavy=True, no="2", day="2026-11-02")
+                                      + f("（機能: 注文）c", heavy=True, no="3", day="2026-11-03")}, ["--runs"], 0, ["偏り: 注文 が直近 3 回続けて最多"], []),
+    "偏り: --since に回が無ければ使い方の誤り": ({"v1-findings.csv": F_HEAD + f("（機能: 注文）a", heavy=True, no="1", day="2026-11-01")}, ["--runs", "--since", "x"], 2, ["usage"], ["偏り:"]),
+    "偏り: --runs なしの --since は使い方の誤り": ({"v1-findings.csv": F_HEAD + f("（機能: 注文）a", heavy=True, no="1", day="2026-11-01")}, ["--since", "1"], 2, ["usage"], []),
+    "偏り: --runs を 2 度渡しても回ごとを出す": ({"v1-findings.csv": F_HEAD + f("（機能: 注文）a", heavy=True, no="1", day="2026-11-01") + f("（機能: 注文）b", heavy=True, no="2", day="2026-11-02")},
+                                    ["--runs", "--runs"], 0, ["偏り: 注文 が直近 2 回続けて最多"], []),
     "偏り: --runs なしでは出さない": ({"v1-findings.csv": F_HEAD + f("（機能: 注文）a", no="1", day="2026-11-01") + f("（機能: 注文）b", no="2", day="2026-11-02")},
                                 [], 0, [row("注文", 2, 2)], ["偏り:", "回ごとの最多"]),
     "偏り: 検査に通らない表は --runs でも数えない": ({"v1-findings.csv": F_HEAD + f("（機能: 注文）x", category="直す", no="1", day="2026-11-01")}, ["--runs"], 2, ["検査に通らない"], ["偏り:"]),
@@ -159,10 +172,17 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("偏りの目安を 3 回にする", "STREAK = 2\n", "STREAK = 3\n", "偏り: 2 回続けて最多"),
     ("同数の最多を先頭に寄せる", "if top and len(names) == 1 else None", "if top else None", "偏り: 同数の最多は決まらない"),
     ("別の機能でも続いたと数える", "if name is None or (last is not None and name != last):", "if name is None:", "偏り: 直近から切れずに続いた回数"),
-    ("指摘の無い実行の回を並べない", "    for run in findings.run_rows(findings.runs_path(table)):\n        if run.isdigit():\n            per.setdefault(int(run), {})\n", "", "偏り: 指摘の無い実行の回で切れる"),
-    ("--runs を読まない", '    runs = argv.count("--runs") == 1\n', "    runs = False\n", "偏り: 2 回続けて最多"),
+    ("指摘の無い実行の回を並べない", "    for run in findings.run_rows(findings.runs_path(table)):\n        if run.isdigit() and int(run) > since:\n            per.setdefault(int(run), {})\n", "", "偏り: 指摘の無い実行の回で切れる"),
+    ("補いの指摘も最多に数える", '        if cell["重さ"] not in EFFECTIVE or cell["振り分け"] == REJECTED:\n            continue\n', "", "偏り: 補いの指摘は数えない"),
+    ("退けた指摘も最多に数える", ' or cell["振り分け"] == REJECTED:', ":", "偏り: 退けた指摘は数えない"),
+    ("--since を読まない", "        since = int(argv[at + 1])\n", "        since = 0\n", "偏り: --since より後だけで数える"),
+    ("--since の前の回も数える", '        if int(cell["回"]) <= since:\n            continue\n', "", "偏り: --since より後だけで数える"),
+    ("--runs を 2 度渡すと読まない", '    runs = "--runs" in argv\n', '    runs = argv.count("--runs") == 1\n', "偏り: --runs を 2 度渡しても回ごとを出す"),
+    ("--since の値を検査しない", "or not argv[at + 1].isdigit() or not runs", "or not runs", "偏り: --since に回が無ければ使い方の誤り"),
+    ("--runs なしの --since を受ける", "or not argv[at + 1].isdigit() or not runs", "or not argv[at + 1].isdigit()", "偏り: --runs なしの --since は使い方の誤り"),
+    ("--runs を読まない", '    runs = "--runs" in argv\n', "    runs = False\n", "偏り: 2 回続けて最多"),
     ("最多が決まらない回を最多なしと言わない", 'f"回 {run}: 最多が決まらない（機能の指摘が無いか、同数）"', 'f"回 {run}: -"', "偏り: 同数の最多は決まらない"),
-    ("--runs なしでも回ごとを出す", "    runs = argv.count(\"--runs\") == 1\n", "    runs = True\n", "偏り: --runs なしでは出さない"),
+    ("--runs なしでも回ごとを出す", "    runs = \"--runs\" in argv\n", "    runs = True\n", "偏り: --runs なしでは出さない"),
     ("引数なしで 0", "    if not argv or any(a.startswith(\"-\") for a in argv):\n", "    if any(a.startswith(\"-\") for a in argv):\n", "数えない: 引数なし"),
 ]
 

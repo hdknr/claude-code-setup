@@ -18,12 +18,15 @@
 - `plugins/spec-loop/scripts/findings-by-feature.py` — `--runs`（回ごとの最多の機能と偏り）を足す
 - `plugins/spec-loop/references/spec-exit.md` — 「上限」「条件 2〜4 と上限を数え直す」「指摘の重さ」「形式検査の対象」「機能ごとに数える」「仕様の規模」
 - `plugins/spec-loop/references/spec-scope.md` — 「失敗の返し方の既定」「推奨は範囲を減らす側から考える」「回を重ねたときの歯止め」の偏りの節
-- `plugins/spec-loop/references/operations.md`・`qa-csv.md` — 上限の要約と推奨の 1 行
+- `plugins/spec-loop/references/operations.md` — 上限の要約の 2 行
+- `plugins/spec-loop/references/qa-csv.md` — 推奨の 1 行
 - `plugins/spec-loop/skills/spec-review/SKILL.md`・`skills/autopilot/SKILL.md` — 手順
 - `plugins/spec-loop/agents/red-team.md` — 重さと選択肢の 2 行
 - `plugins/spec-loop/skills/*/SKILL.md` — 版の 2 行
-- `plugins/spec-loop/.claude-plugin/plugin.json`・`.claude-plugin/marketplace.json` — 版
-- `scripts/test-check-review-record.py`・`scripts/test-findings-by-feature.py` — 試料・変異・原本との突き合わせ
+- `plugins/spec-loop/.claude-plugin/plugin.json` — 版
+- `.claude-plugin/marketplace.json` — 版
+- `scripts/test-check-review-record.py` — 試料・変異・原本との突き合わせ
+- `scripts/test-findings-by-feature.py` — 試料・変異・原本との突き合わせ
 - `docs/plans/issue-1960.md` — この計画
 
 触らない:
@@ -89,4 +92,7 @@ Issue の直し方の案 6 項目を全部この周で受ける。機械で決�
 - 目安の 2 回・重なりの定義は 1 案件の実データに当てた選びで、実案件の数が貯まったら見直す（確認の Issue に出す）。
 - `scope` の窓は記録の表の `機能` の列（`;` 区切り）だけを読む。列の機能の名前の言い換えは寄せない（`spec-scope.md` の「言い換えると数が割れる」と同じ）。
 - 効いた行: なし（委譲文の `prompts/*.md` を触らない）
+- `scope` は最初の窓（`続ける`・`範囲を決め直す` がまだ無い）でも、同じ機能が窓の 2 行に出れば 1 になる。機能が 1〜2 個の案件では、上限に達した時点で必ず 1 になり、autopilot の線 `周 <N> まで続ける` は「範囲が動かないあいだ」だけ効く（これが Issue 項目 1 の望む形——線が範囲の歯止めを素通りしない）。`続ける` を利用者が対話で選ぶ道は残る。
+- `scale` は `仕様の行` の列が見出しに無い古い記録では 2 を返し、規模の比を報告に出さない（`テストケース ÷ 決定表の行` だけを比べる形にはしない。新しい記録の見出しは `仕様の行` を持つ。古い記録の見出しの足し直しは利用者の作業）。
+- 偏りの目安（2 回）・数える行（効く重さで退けていない）・`--since` の起票の回の印は、1 案件の実データに当てた選び（確認の Issue に出す）。
 - この周の起票: 0 件
