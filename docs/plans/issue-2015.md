@@ -108,7 +108,10 @@
 - Verifier 1 パス目（`dev-loop:dev-loop-verifier`・sonnet。木 `52b567a9`）: 反証 0 件。報告 `/private/tmp/claude-503/s/321959324180/scratchpad/gate-2015-verifier-1-20261217T185829Z.md`。
   観察 1 件（計画の「触る」に `test-scaffold-screens.py` が無い）は計画に足して直した。Verifier は `test-scaffold.py` の全体を順番待ちで回せなかった（未確認と申告）——著者の回（`check-all.py` 緑・`test-scaffold.py` OK: 試料 836 件・変異 661 件）が木 `696357b9` で回している。
 - `/code-review` 1 パス目（high。木 `d1901e06`）: 指摘 8 件（important 3・nit 5）。報告 `/private/tmp/claude-503/s/321959324180/scratchpad/gate-2015-code-review-1-20261217T192549Z.md`。
-  2 パス目の指摘対応を始める前の SHA（狭いパスの起点の候補）は、2 パス目の直しを始めるときに書く。
+  1 パス目の直し: `0a2dfa04`（実装）・`0b824633`（計画）。
+- Verifier 2 パス目（sonnet。木 `0b824633`）: 反証 0 件。報告 `/private/tmp/claude-503/s/321959324180/scratchpad/gate-2015-verifier-2-20261217T203908Z.md`。`test-scaffold.py` の全体（OK: 試料 842 件・変異 668 件）と、差分テストの陽性対照 2 つ（classify の `impl_module` を Python にも効かせる・`write` の空のディレクトリの片付けを Python にも効かせる——どちらも DIFF）を自分で回した。観察 1 件（`perf/__pycache__` の片付けに直に当てる試料が無い。実走では消えた）は記録だけ。
+- 割り目（2 パス目の前）: 割らない（cruise の周）。
+- 2 パス目の指摘対応を始める前の SHA（狭いパスの起点）: `0b824633`（/code-review 2 パス目に渡す木）。
 
 ### 1 パス目の採否
 
