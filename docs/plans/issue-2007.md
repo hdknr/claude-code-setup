@@ -69,6 +69,8 @@ main へのマージでプラグインの配布と GitHub Pages の再ビルド�
 - 割り目（手順 4）: 割らない（cruise の周）
 - 実験: なし
 - 1 パス目: Verifier 1（opus・3d3ec3c6・反証 3）と /code-review 1（3d3ec3c6・指摘 4）を通した。報告: `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9a2940f4-4765-4454-a792-83f1e2b42f2f/scratchpad/gate-2007-verifier-1-20261217T053202Z.md`・`.../gate-2007-code-review-1-20261217T054133Z.md`
+- 2 パス目: Verifier 2（opus・fcbdd81a・反証 3）と /code-review 2（fcbdd81a・指摘 6）を通した。報告: `.../gate-2007-verifier-2-20261217T054821Z.md`・`.../gate-2007-code-review-2-20261217T054821Z.md`（どちらも scratchpad）。
+- 2 パス目の指摘対応: 起点 `fcbdd81aab010d8a6f2988921bc9c14e68e0a015`・終点 `15727fc79022d31f0998d4bd936fd488533ba7f4`（試料と変異だけの追加）。狭いパスはこの範囲に当てる。
 
 ## 既知の限界・決着済みの論点
 
