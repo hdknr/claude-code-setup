@@ -55,6 +55,9 @@ GitHub Issue 1 件を **検証（verify）が通ることを停止条件**とし
 依存のある複数の Issue を、**親 Issue のチェックリスト**から台帳にして、1 件ずつ dev-loop の周として回す
 （オートクルーズ。#446）。取り出した一覧と依存は、起動時に利用者が確かめてから台帳になる。
 同じ親 Issue で起動し直すと台帳から再開する。
+**離れて回すなら、セッションの外の端末で起動口 `dev-loop-cruise <親 Issue>` を打つ**（既定。#2013）——起動時の確かめの後、
+外側のループ（`skills/cruise/scripts/outer-loop.py`）を端末から切り離して起こし、再開の保険（macOS の launchd のジョブ）を張る
+（本体は `skills/cruise/scripts/cruise-start.py`。対話のセッションで回す今の形は `--interactive`）。
 
 ```markdown
 - [ ] #12

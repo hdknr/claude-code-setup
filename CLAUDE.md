@@ -74,6 +74,9 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
       - `skills/cruise/scripts/cleanup-cycle.py` - cruise の周のマージの後に、**その PR から決まる worktree とローカルブランチだけを片付ける**（#823）。
         **未コミットの変更がある木は消さずに名指しし**（親が台帳の `note` に `片付けで残した:` で残す）、**リモートのブランチ・PR には触らない**（`remotes` で数えるだけ）。
         守る／守らないは docstring を正とする。テストは `scripts/test-cleanup-cycle.py`）
+      - `skills/cruise/scripts/cruise-start.py` - **置いた起動口 `dev-loop-cruise <親>` の既定の本体**（#2013。起動口の `--cruise`・`--switch` が渡す）——台帳が無ければ対話の `claude "/dev-loop:cruise <親> --absent --launch"`（スキルは確かめだけをして周を始めない）を起こし、
+        台帳とトークンを見てから下の `outer-loop.py` を **fork と setsid で端末から切り離して**起こして返る。**ロック（台帳の隣の `-run.lock`）で同じ親のループを 2 本起こさず（7）、再開の保険（macOS の launchd のジョブ。`--tick`・`--status`・`--timer-remove`）を張り、済んだ・人待ちで外す**。
+        `--interactive` は今の対話の形。**台帳の隣のファイルを `.json` で終えず（`merge-pr.py` の台帳の列挙）、台帳の `timer` に書かない**。守る／守らないは docstring を正とする。テストは `scripts/test-cruise-start.py`（偽の `launchctl`・外側のループ・本体））
       - `skills/cruise/scripts/outer-loop.py` - cruise を `claude -p` で**外から繰り返し起動するループ**（#791。**任意**）。`ledger.py status` が 0 のときだけ起こし、
         1 回の起動で台帳が進んだかを `ledger.py progress`（`updated`・`note` を含まない要約）で比べ、前進なしが続く・起動の上限・`claude` の失敗・費用の合計の上限（`--max-total-usd`。#992）で止まって通知する。
         **使用量の上限は出力から読み、解除の時刻まで待って起こし直す——解除が遠い・時刻の読めない週の上限では待たずに 10 で止まる**（#1872。**読み方の原本はここで、spec-loop の `autopilot-loop.py` は写しを持つ**。本物の `claude` の上限の出力の形は測っていない）。
@@ -551,7 +554,8 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
     道具の symlink だけにして、本物のキーチェーンに届かない形で回す。何を守り何を守らないかは本体の冒頭のコメントを正とする**
     **起動の前の点検（`--check`・`--status` の先に使われる認証。#1718）は偽の値を環境と一時 `HOME` のシェルの設定ファイルに置き、出力に値もその一部も出ないことを見る。
     SessionStart のフック（`--session-start-hook`）も一時 `HOME` で当て、`plugins/dev-loop/hooks/hooks.json` は形だけを見る**
-    **アカウントの切り替え（`--switch`。#1982）は偽の `ps`（呼んだ側の pid を置き換えて自分の行も作る）と一時の git リポジトリの台帳・run-serial の枠の記録で当て、`cruise/scripts/switch-check.py` にも変異を当てる——変異の本体はプラグインと同じ並びの一時の木に写す**
+    **アカウントの切り替え（`--switch`。#1982）は偽の `ps`（呼んだ側の pid を置き換えて自分の行も作る）と一時の git リポジトリの台帳・run-serial の枠の記録で当て、`cruise/scripts/switch-check.py` にも変異を当てる——変異の本体はプラグインと同じ並びの一時の木に写す**。
+    **`--cruise` と `--switch` の既定（#2013）は木の `cruise-start.py` を偽物（受けた引数とトークンの有無を記録）にして、渡す引数とキーチェーン・トークンの扱いだけを見る——陽性対照も同じ木で回す**
   - `test-ledger.py` - **複数 Issue の台帳の回帰テスト**（#390。変異テストを含む）。
     **本体は `plugins/dev-loop/skills/dev-loop/scripts/ledger.py`**（`test-find-cycle.py` と同じ形）。
     テンポラリに**本物の worktree** を作り、その中からでもメインの作業ツリーの台帳を指すことを見る
@@ -570,6 +574,10 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
   - `test-outer-loop.py` - **cruise の外側のループの回帰テスト**（#791。変異テストを含む）。
     **本体は `plugins/dev-loop/skills/cruise/scripts/outer-loop.py`**（同じ形）。台帳は**本物の `ledger.py`** で作り、**偽の `claude`（筋書きどおりに台帳を書き換える）と
     偽の `osascript` を `PATH` の先頭に置き、本物の `claude` が在る `PATH` の項は外す**
+  - `test-cruise-start.py` - **cruise を確かめた後に切り離した外側のループで回す起動口の回帰テスト**（#2013。変異テストを含む）。
+    **本体は `plugins/dev-loop/skills/cruise/scripts/cruise-start.py`**（同じ形）。一時の木に本体と本物の `ledger.py` を写し、**`outer-loop.py` を偽物（本物の `build_parser` を読み込み、引数・セッション・ロックを記録して印のファイルを待つ）に、
+    `--launcher` を偽の本体に、`launchctl` を `PATH` の先頭の偽物にし、`HOME` と台帳のリポジトリは一時ディレクトリ**——本物の `claude`・キーチェーン・launchd には届かない。保険は `DEV_LOOP_TIMER_PLATFORM=darwin` で macOS として当てる。
+    **切り離したことは時間ではなく、起動口が返った後の記録・違うセッション・ロックで見る**
   - `test-cleanup-cycle.py` - **cruise の周の片付けの回帰テスト**（#823。変異テストを含む）。
     **本体は `plugins/dev-loop/skills/cruise/scripts/cleanup-cycle.py`**（同じ形）。一時ディレクトリに **bare の `origin` と本物の worktree** を作り、
     **偽の `gh` を `PATH` の先頭に置く**——本物の GitHub には届かない。**隔離木はハーネスの実物ではなく、`git worktree add` で同じ名前の形に作った試料**
