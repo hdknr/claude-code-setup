@@ -5,8 +5,8 @@ description: "spec-loop を利用者の不在のあいだに回す入口。1 回
 
 # autopilot スキル
 
-<!-- skill-version: 0.180.1 -->
-> **このスキルの版: 0.180.1**（プラグイン `spec-loop`）。
+<!-- skill-version: 0.180.2 -->
+> **このスキルの版: 0.180.2**（プラグイン `spec-loop`）。
 > 手元で読まれている版がリポジトリの最新より古いなら、
 > `/plugin marketplace update` → `/plugin update spec-loop@claude-code-setup` の順に実行し、
 > Claude Code を再起動する（[#63](https://github.com/hdknr/claude-code-setup/issues/63)）。
@@ -216,7 +216,8 @@ python3 <このスキルの base ディレクトリ>/../../scripts/check-tlc.py 
   **在れば読み直して重ねて書かない**（記録の表に同じ実行の行を、指摘の表に同じ回の行を 2 度足さない）。**ファイルの名前に周の番号を入れる**——前の周の表や控えを、この周のものと読まない。**例外は `build/spec-review/v<版>-judges-pending.csv`**——読み直さず、spec-review の手順 3 のとおり 1 回目のレビューの段の始めに消して取り直す（判定役を起動し直すので前の値は使えない。#1889）。
   **`commit` の段をやり直すときは、先に周のブランチと PR が在るかを見る**（`git branch --list`・`gh pr list --head <ブランチ>`）——在れば作らずに続きから行い、PR がマージ済みなら台帳を書くだけにする。
 - **`triage`・`held` は正本のメインの作業ツリーからの相対パス**（台帳がそう決めている）。**commit に含めない**——周の記録で、仕様ではない。
-- **判定役は 1 段の中で起動して報告を受け取りきる**（spec-review の手順 3）。報告を待たずに段を進めない。起動のしかたは spec-review・feasibility の本文に従う——spec-review の判定役は背景で同時に起こし、報告のファイルを `judge-runs.py wait` で前景で待つ（`../spec-review/SKILL.md` の「判定役を同時に起こす」。#1980）。
+- **判定役は 1 段の中で起動して報告を受け取りきる**（spec-review の手順 3）。報告を待たずに段を進めない。
+  **Formal Checker の作業場所もその段の中で片付ける**——`round1`・`round2`・`narrow` の段は、spec-review の「モデルを残す」の 5（届かなかったレビューの `cleanup --build` を含む）を済ませてから段を進める。置き場所は渡さない（`../spec-review/SKILL.md` の「Formal Checker には、モデルの置き場所を渡さない」。#2012）。起動のしかたは spec-review・feasibility の本文に従う——spec-review の判定役は背景で同時に起こし、報告のファイルを `judge-runs.py wait` で前景で待つ（`../spec-review/SKILL.md` の「判定役を同時に起こす」。#1980）。
 
 ### 上限で続ける
 
