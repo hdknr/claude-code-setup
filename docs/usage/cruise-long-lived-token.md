@@ -41,17 +41,17 @@ base ディレクトリの場所は [オートクルーズ](../plugins/dev-loop-
    - **`~/.local/bin` が PATH に無いなら足します**（macOS の既定の PATH には入っていません）——`.zshrc` に `export PATH="$HOME/.local/bin:$PATH"` を足して新しい端末を開くか、下のコマンドを `~/.local/bin/dev-loop-cruise` の絶対パスで打ちます
 2. `claude setup-token`——ブラウザでログインし、表示されたトークンを控える
 3. `dev-loop-cruise --store-token`——プロンプトにトークンを貼る（キーチェーンに入る）
-4. `dev-loop-cruise <親 Issue> --absent`
+4. `dev-loop-cruise <親 Issue>`——起動時の確かめの後、端末から切り離した外側のループで回します（[オートクルーズ](../plugins/dev-loop-cruise.md#detached)。対話のセッションで回すなら `--interactive`）
 
 ```bash
 claude setup-token                       # 2
 dev-loop-cruise --store-token            # 3
 dev-loop-cruise --check                  # 起動の前の点検（任意。claude は起動しない）
-dev-loop-cruise <親 Issue> --absent      # 4
+dev-loop-cruise <親 Issue>               # 4（--absent を付けても同じ）
 ```
 
-- **3 を飛ばしてもかまいません**——キーチェーンに長期トークンが無いとき、4 は標準入力が端末で Claude Code のセッションの外なら、**その場で入力を求めて登録してから起動します**
-  （入力は 3 と同じです）。`claude setup-token` はブラウザの認証なので自動化していません——**別のタブで走らせ**、表示されたトークンを入力に貼ってください。
+- **3 を飛ばしてもかまいません**——キーチェーンに長期トークンが無いとき、4 の起動時の確かめ（台帳が無いとき）と `--interactive` は、標準入力が端末で Claude Code のセッションの外なら、**その場で入力を求めて登録してから起動します**
+  （入力は 3 と同じです）。台帳が在る（再開の）起動では登録に進まず、トークンが使えなければループを起こさずに 6 で終わります——`dev-loop-cruise --store-token` で入れてから打ち直してください。`claude setup-token` はブラウザの認証なので自動化していません——**別のタブで走らせ**、表示されたトークンを入力に貼ってください。
 - 標準入力が端末でない起動（`claude -p` を起こす外側のループなど）と、Claude Code のセッションの中では、項目が無ければ**起動せずに止まります**（登録に進みません）。
   キーチェーンのロックなど、項目が無い以外の理由で読めないときも止まります（入れ直しても直らないため）。登録が失敗したときも起動せずに止まります。
 - 置いた起動口は、呼ぶたびに**入っている dev-loop プラグインのいちばん新しい版**の起動口を探して呼ぶので、プラグインを更新しても打つコマンドは変わりません。

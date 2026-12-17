@@ -247,6 +247,7 @@ TESTS: list[str] = [
     "test-run-serial.py",
     "test-parallel-stop.py",
     "test-outer-loop.py",
+    "test-cruise-start.py",
     "test-cleanup-cycle.py",
     "test-fence-copies.py",
     "test-check-duplicate-counts.py",

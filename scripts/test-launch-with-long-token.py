@@ -23,6 +23,10 @@
 **変異の本体はプラグインと同じ並び（`skills/dev-loop/scripts`・`skills/cruise/scripts`）の一時の木に写す**——`--switch` が `../../cruise/scripts/switch-check.py` を相対で呼ぶため。
 `switch-check.py` の「守る」の各行にも変異を当てる（`CHECK_MUTATIONS`）。変異の観測は互いに独立なので、`JOBS` 本ずつ同時に当てる。
 
+**#2013 の分**: `--cruise`（置いた起動口が番号を渡す形）と `--switch` の既定（切り離した外側のループ）は `cruise-start.py` に渡す（exec）ので、
+**陽性対照も変異も一時の木に写して走らせ、木の `skills/cruise/scripts/cruise-start.py` を偽物（受けた引数とトークンが環境に有るかを記録して 8 で終わる）にする**——
+本物の `cruise-start.py` は `scripts/test-cruise-start.py` が見る。ここで見るのは、渡す引数（このスクリプトの絶対パス・`--account`）と、キーチェーンを読まないこと・トークンを環境に残さないこと。
+
 **変異テストを含む。** 本体の冒頭の「守る」の各行に変異を 1 つ以上当て、**壊したのに緑のままなら失格**とする。
 **変異の前に、元の本体で全部緑であること（陽性対照）を見る。**
 """
@@ -74,6 +78,15 @@ pp=$(/bin/ps -o ppid= -p "$PPID")
 pp=${pp##* }
 if [ -f "$FAKE_DIR/ps.txt" ]; then sed "s/SELF/$PPID/; s/PARENT/$pp/g" "$FAKE_DIR/ps.txt"; fi
 exit 0
+"""
+
+# 偽の cruise-start.py（#2013）。受けた引数と、トークンが環境に有るかを記録して 8 で終わる
+FAKE_START = r"""import os, sys
+with open(os.path.join(os.environ["FAKE_DIR"], "start.log"), "a") as f:
+    f.write("token=%s\n" % ("yes" if "CLAUDE_CODE_OAUTH_TOKEN" in os.environ else "no"))
+    for a in sys.argv[1:]:
+        f.write("arg=[%s]\n" % a)
+sys.exit(8)
 """
 
 FAKE_CLAUDE = r"""#!/bin/sh
@@ -268,12 +281,15 @@ def suite(script: Path) -> list[str]:
                                                           for v in ("2.9.0", "2.12.0", "2.10.1")))
         code, out = e.run_exec(target, "1290", "--absent")
         log = e.log("launcher.log")
-        check("起動口: 最新の版（2.12.0。文字列順なら 2.9.0）の起動口を、cruise の 1 本の引数で呼ぶ",
-              code == 9 and "ver=2.12.0" in log and log.count("arg=[") == 1 and "arg=[/dev-loop:cruise 1290 --absent]" in log)
+        check("起動口: 最新の版（2.12.0。文字列順なら 2.9.0）の起動口に、番号を --cruise で渡す（形 4。#2013）",
+              code == 9 and "ver=2.12.0" in log and log.splitlines()[1:] == ["arg=[--cruise]", "arg=[1290]", "arg=[--absent]"])
         code, out = e.run_exec(target, "--account", "work", "1290")
         log = e.log("launcher.log")
-        check("起動口: --account は最初に置いて起動口へ渡す（cruise の引数には入れない）",
-              "arg=[--account]" in log and "arg=[work]" in log and "arg=[/dev-loop:cruise 1290]" in log)
+        check("起動口: --account は最初に置いて起動口へ渡す（--cruise の前）",
+              log.splitlines()[1:] == ["arg=[--account]", "arg=[work]", "arg=[--cruise]", "arg=[1290]"])
+        code, out = e.run_exec(target, "1290", "x y", "--max-launches", "3", "--", "-p")
+        check("起動口: 番号の後ろはそのまま（割らずに）渡す——検めるのは cruise-start.py",
+              e.log("launcher.log").splitlines()[1:] == ["arg=[--cruise]", "arg=[1290]", "arg=[x y]", "arg=[--max-launches]", "arg=[3]", "arg=[--]", "arg=[-p]"])
         for flag in ("--store-token", "--status"):
             code, out = e.run_exec(target, flag)
             check(f"起動口: {flag} は cruise の引数にせず起動口へ渡す", "arg=[" + flag + "]" in e.log("launcher.log")
@@ -282,12 +298,10 @@ def suite(script: Path) -> list[str]:
         check("起動口: --account work --store-token", "arg=[--account]" in e.log("launcher.log")
               and "arg=[--store-token]" in e.log("launcher.log") and "dev-loop:cruise" not in e.log("launcher.log"))
         (e.base / "launcher.log").unlink(missing_ok=True)
-        for late in (("1290", "--absent", "--account", "work"), ("1290", "--account=work"), ("1290", "--store-token"),
-                     ("1290", "--status"), ("--install-launcher",), ("1290", "--install-launcher"),
-                     ("1290 --account work",), ("1290 --store-token",), ("-p", "x"), ("foo",), ("1290", "x y"),
-                     ("1290", "--absent --account work"), ("1290", "--absent --store-token")):
+        for late in (("--install-launcher",), ("1290 --account work",), ("1290 --store-token",), ("-p", "x"), ("foo",),
+                     ("--account=work", "1290"), ("--absent", "1290")):
             code, out = e.run_exec(target, *late)
-            check(f"起動口: {' '.join(late)} は cruise の引数に混ぜず 2 で止まり、本体を呼ばない",
+            check(f"起動口: {' '.join(late)}（最初が番号でも渡す形でもない）は 2 で止まり、本体を呼ばない",
                   code == 2 and e.log("launcher.log") == "" and e.log("claude.log") == "")
         code, out = e.run_exec(target)
         check("起動口: 引数が無ければ使い方を出して 1", code == 1 and "使い方" in out)
@@ -525,7 +539,7 @@ def suite(script: Path) -> list[str]:
         code, out = e.run(script, "--check")
         check("--check: 今の形の起動口なら ✓ で、前の形とは言わない", code == 0 and "✓ 起動口 dev-loop-cruise が PATH にある" in out
               and "前の形" not in out)
-        (e.bin / "dev-loop-cruise").write_text(cur.replace("# 起動口の形: 3（--check・--switch を渡す）\n", ""), encoding="utf-8")
+        (e.bin / "dev-loop-cruise").write_text(cur.replace("# 起動口の形: 4（番号は --cruise に渡す・--check・--switch を渡す）\n", ""), encoding="utf-8")
         code, out = e.run(script, "--check")
         check("--check: 前の形の起動口なら ✓ と言わず置き直しを言う（止まる理由には数えない）",
               code == 0 and "前の形" in out and "--install-launcher" in out and "✓ 起動口" not in out)
@@ -547,18 +561,23 @@ def suite(script: Path) -> list[str]:
     # --switch（#1982）: 同じ親の cruise が見えれば 7・トークンが使えなければ 6（登録に進まない）・通れば cruise を起こす
     tmp, e = scenario()
     with tmp:
-        code, out = e.run(script, "--account", "work", "--switch", "1992", "--absent")
-        claude = e.log("claude.log")
+        code, out = e.run(script, "--account", "work", "--switch", "1992", "--absent", "--max-launches", "5")
+        start = e.log("start.log")
         check("--switch: 陽性対照——偽の ps が呼ばれた", "-A" in e.log("ps.log"))
-        check("--switch: 通れば --account の項目のトークンで claude \"/dev-loop:cruise <親> --absent\" を起こす",
-              code == 7 and "token=match" in claude and "arg=[/dev-loop:cruise 1992 --absent]" in claude
-              and "-s claude-long-token-work " in e.log("security.log"))
-        check("--switch: トークンを出力・引数に出さない", TOKEN not in out and TOKEN not in claude.replace("token=match", ""))
-        check("--switch: 保険は張り直さないと言う", "張り直さない" in out)
-        (e.base / "claude.log").unlink()
-        code, out = e.run(script, "--switch", "1992")
-        check("--switch: --absent が無ければ付けない・--account が無ければ既定の項目",
-              "arg=[/dev-loop:cruise 1992]" in e.log("claude.log") and "-s claude-long-token " in e.log("security.log"))
+        check("--switch: 既定は --account の項目を確かめてから cruise-start.py --switch に渡す（切り離した外側のループ。#2013）",
+              code == 8 and e.log("claude.log") == "" and "-s claude-long-token-work " in e.log("security.log")
+              and start.splitlines()[1:] == [f"arg=[--launcher]", f"arg=[{script.resolve()}]", "arg=[--account]", "arg=[work]",
+                                             "arg=[--switch]", "arg=[1992]", "arg=[--max-launches]", "arg=[5]"])
+        check("--switch: 既定ではトークンを環境に残さない（ループが起こす claude ごとに読む）", start.startswith("token=no\n"))
+        check("--switch: トークンを出力・引数に出さない", TOKEN not in out and TOKEN not in start)
+        (e.base / "start.log").unlink()
+        (e.base / "security.log").write_text("", encoding="utf-8")
+        code, out = e.run(script, "--account", "w2", "--switch", "1992", "--interactive")
+        start = e.log("start.log")
+        check("--switch --interactive: --account の項目を確かめてから cruise-start.py <親> --interactive に渡す（保険を外して今の形を起こす）",
+              code == 8 and e.log("claude.log") == "" and "-s claude-long-token-w2 " in e.log("security.log")
+              and start.splitlines()[1:] == ["arg=[--launcher]", f"arg=[{script.resolve()}]", "arg=[--account]", "arg=[w2]", "arg=[1992]", "arg=[--interactive]"])
+        check("--switch --interactive: トークンを環境に残さず、出力に出さない", start.startswith("token=no\n") and TOKEN not in out)
         for name, lines, expect in (
                 ("ほかの claude", "123 1 claude /dev-loop:cruise 1992 --absent\n", 7),
                 ("外側のループ", "124 1 python3 /x/outer-loop.py 1992 --absent\n", 7),
@@ -572,39 +591,44 @@ def suite(script: Path) -> list[str]:
             (e.base / "ps.txt").write_text(lines, encoding="utf-8")
             (e.base / "security.log").write_text("", encoding="utf-8")
             (e.base / "claude.log").unlink(missing_ok=True)
+            (e.base / "start.log").unlink(missing_ok=True)
             code, out = e.run(script, "--switch", "1992", "--absent")
             if expect == 7:
-                check(f"--switch: 同じ親の cruise（{name}）が見えれば名指して 7・キーチェーンも claude も触れない",
-                      code == 7 and e.log("claude.log") == "" and e.log("security.log") == "" and "pid 12" in out and "止め" in out)
+                check(f"--switch: 同じ親の cruise（{name}）が見えれば名指して 7・キーチェーンも claude もループも触れない",
+                      code == 7 and e.log("claude.log") == "" and e.log("start.log") == "" and e.log("security.log") == ""
+                      and "pid 12" in out and "止め" in out)
             else:
-                check(f"--switch: {name}は数えずに起こす", code == 7 and "arg=[/dev-loop:cruise 1992 --absent]" in e.log("claude.log"))
+                check(f"--switch: {name}は数えずに起こす", code == 8 and "arg=[1992]" in e.log("start.log"))
         (e.base / "ps.txt").unlink()
         before = e.log("security.log")
         (e.base / "claude.log").unlink(missing_ok=True)
         code, out = e.run(script, "--switch", "1992", FAKE_PS_RC="1")
         check("--switch: ps が使えなければ 4 で、キーチェーンも claude も触れない",
               code == 4 and e.log("security.log") == before and e.log("claude.log") == "" and "判定できない" in out)
-        for args in (("--switch",), ("--switch", "abc"), ("--switch", "01"), ("--switch", "1992", "--x"),
-                     ("--switch", "1992", "--absent", "--absent"), ("--switch", "1992", "-p")):
+        for args in (("--switch",), ("--switch", "abc"), ("--switch", "01"), ("--switch", "1992", "--absent", "--absent"),
+                     ("--switch", "1992", "--interactive", "--interactive"), ("--switch", "1992", "--interactive", "--absent"),
+                     ("--switch", "1992", "--interactive", "--x"), ("--switch", "1992", "--cruise"), ("--switch", "1992", "--switch")):
             (e.base / "claude.log").unlink(missing_ok=True)
+            (e.base / "start.log").unlink(missing_ok=True)
             n = len(e.log("ps.log").splitlines())
             code, out = e.run(script, *args)
-            check(f"--switch: 引数が違えば（{' '.join(args)}）2 で、ps も claude も呼ばない",
-                  code == 2 and e.log("claude.log") == "" and len(e.log("ps.log").splitlines()) == n)
+            check(f"--switch: 引数が違えば（{' '.join(args)}）2 で、ps も claude もループも呼ばない",
+                  code == 2 and e.log("claude.log") == "" and e.log("start.log") == "" and len(e.log("ps.log").splitlines()) == n)
     tmp, e = scenario()
     with tmp:
         for name, extra in (("項目が無い", {"FAKE_SEC": "missing"}), ("読めない", {"FAKE_SEC": "locked"}),
                             ("値が空", {"FAKE_SEC": "empty"}), ("先に使われる認証", {"ANTHROPIC_API_KEY": VALUE})):
             code, out = e.run_tty(script, "--switch", "1992", **extra)
             check(f"--switch: {name}なら対話の端末でも登録に進まず 6 で起こさない（値を出さない）",
-                  code == 6 and e.log("claude.log") == "" and "add-generic-password" not in e.log("security.log") and not leaks(out))
+                  code == 6 and e.log("claude.log") == "" and e.log("start.log") == "" and "add-generic-password" not in e.log("security.log") and not leaks(out))
         code, out = e.run_tty(script, "--account", "work", "--switch", "1992", FAKE_SEC="missing")
         check("--switch: 項目が無ければ --store-token を案内する", code == 6 and "--account work --store-token" in out)
         check("--switch: 止まった理由の「手順:」は切り替えの手順のページを指す", "\n  手順: https://hdknr.github.io/claude-code-setup/usage/switch-account/" in out)
     tmp, e = scenario(uname="Linux")
     with tmp:
         code, out = e.run(script, "--switch", "1992")
-        check("--switch: macOS でなければ 6 で、security を呼ばない", code == 6 and e.log("security.log") == "" and e.log("claude.log") == "")
+        check("--switch: macOS でなければ 6 で、security を呼ばない", code == 6 and e.log("security.log") == "" and e.log("claude.log") == ""
+              and e.log("start.log") == "")
     # 残った背景の検査: 台帳の進行中の行の worktree を含む ps の行・run-serial の枠の記録・子の周を名指して、止めずに起こす
     tmp, e = scenario()
     with tmp:
@@ -630,7 +654,21 @@ def suite(script: Path) -> list[str]:
         check("--switch: run-serial の枠の記録（場所が worktree の下）を名指す", f"pid {os.getpid()}・#1 の worktree（run-serial の枠）" in out)
         check("--switch: 済んだ行の worktree・パスの続きが違うもの（wt-10）は名指さない", "557" not in out and "558" not in out)
         check("--switch: 自分と起動口（直の親）の行は、worktree のパスを含んでも名指さない", "dev-loop-cruise --switch" not in out and "switch-check.py" not in out)
-        check("--switch: 残った背景の検査は止めずに起こす", code == 7 and "arg=[/dev-loop:cruise 1992]" in e.log("claude.log"))
+        check("--switch: 残った背景の検査は止めずに起こす", code == 8 and "arg=[1992]" in e.log("start.log"))
+
+    # --cruise（#2013）: 置いた起動口が番号を渡す形。キーチェーンを読まず、cruise-start.py にこのスクリプトの絶対パスと --account を添えて渡す
+    tmp, e = scenario()
+    with tmp:
+        code, out = e.run(script, "--account", "w", "--cruise", "12", "--absent", "x y", "--", "-p")
+        check("--cruise: cruise-start.py に --launcher（絶対パス）・--account と後ろをそのまま渡し、その終了コードを返す",
+              code == 8 and e.log("start.log").splitlines()[1:] == ["arg=[--launcher]", f"arg=[{script.resolve()}]", "arg=[--account]", "arg=[w]",
+                                                                    "arg=[12]", "arg=[--absent]", "arg=[x y]", "arg=[--]", "arg=[-p]"])
+        check("--cruise: キーチェーンを読まず、claude を起こさず、トークンを環境に置かない",
+              e.log("security.log") == "" and e.log("claude.log") == "" and e.log("start.log").startswith("token=no\n"))
+        (e.base / "start.log").unlink()
+        code, out = e.run(script, "--cruise", "12", "--interactive", ANTHROPIC_API_KEY=VALUE)
+        check("--cruise: --account が無ければ渡さない・判定は cruise-start.py に任せる",
+              code == 8 and e.log("start.log").splitlines()[1:] == ["arg=[--launcher]", f"arg=[{script.resolve()}]", "arg=[12]", "arg=[--interactive]"])
 
     # プラグインの SessionStart のフック（--session-start-hook）
     tmp, e = scenario()
@@ -659,10 +697,7 @@ def suite(script: Path) -> list[str]:
         check("起動口: --account w --switch 1992 --absent を本体へそのまま渡す",
               e.log("launcher.log").splitlines()[1:] == ["arg=[--account]", "arg=[w]", "arg=[--switch]", "arg=[1992]", "arg=[--absent]"])
         (e.base / "launcher.log").unlink(missing_ok=True)
-        for late in (("1290", "--check"), ("1290", "--session-start-hook"), ("1290", "--switch")):
-            code, out = e.run_exec(target, *late)
-            check(f"起動口: {' '.join(late)} は cruise の引数に混ぜず 2", code == 2 and e.log("launcher.log") == "")
-        old = body.replace("# 起動口の形: 3（--check・--switch を渡す）\n", "")
+        old = body.replace("# 起動口の形: 4（番号は --cruise に渡す・--check・--switch を渡す）\n", "")
         target.write_text(old, encoding="utf-8")
         code, out = e.run(script, "--session-start-hook")
         check("フック: 前の形の起動口は書き直さず、1 行知らせる", code == 0 and target.read_text(encoding="utf-8") == old
@@ -782,18 +817,14 @@ MUTATIONS = {
     "登録に進む前に認証の衝突を見ない": ('for name in ANTHROPIC_AUTH_TOKEN ANTHROPIC_API_KEY; do\n    if [ -n', 'for name in ANTHROPIC_AUTH_TOKEN ANTHROPIC_API_KEY; do\n    if false && [ -n'),
     "起動口が文字列順で版を選ぶ": ("sort -V | tail -1", "sort | tail -1"),
     "起動口を実行可能にしない": ('    chmod +x "$target" || return 2\n', ""),
-    "起動口が cruise の引数を落とす": ('exec bash "$script" "${account[@]}" "/dev-loop:cruise $*"', 'exec bash "$script" "${account[@]}" "/dev-loop:cruise"'),
+    "起動口が番号を --cruise で渡さない": ('exec bash "$script" "${account[@]}" --cruise "$@"', 'exec bash "$script" "${account[@]}" "/dev-loop:cruise $*"'),
+    "起動口が番号の後ろを割る": ('exec bash "$script" "${account[@]}" --cruise "$@"', 'exec bash "$script" "${account[@]}" --cruise $*'),
     "起動口が --account を渡さない": ('account=(--account "$2")', "account=()"),
     "起動口が --store-token を cruise の引数にする": ('--store-token | --status | --check | --switch)\n    exec bash "$script"', '--never)\n    exec bash "$script"'),
     "起動口が引数なしで cruise を起こす": ('"")\n    echo "使い方:', '"x")\n    echo "使い方:'),
     "起動口の置き場所を無視する": ('dir="${2:-$HOME/.local/bin}"', 'dir="$HOME/.local/bin"'),
-    "起動口が後ろの --account を cruise に混ぜる": ('    --account | --account=* | --store-token | --status | --check | --switch | --install-launcher | --session-start-hook)', '    --never-match)'),
     "シンボリックリンクを上書きする": ('if [ -L "$target" ] || { [ -e "$target" ] && ! grep', 'if { [ -e "$target" ] && ! grep'),
     "起動口が親 Issue の番号を見ない": ('if ! [[ "$1" =~ ^[0-9]+$ ]]; then', 'if false; then'),
-    "起動口が番号の後ろの語の形を緩める": ('=~ ^--[a-z][a-z-]*$ ]]', '=~ ^-- ]]'),
-    "起動口が番号の後ろの語の末尾を見ない": ('=~ ^--[a-z][a-z-]*$ ]]', '=~ ^--[a-z][a-z-]* ]]'),
-    "起動口が番号の後ろの語を割る": ('for arg in "${@:2}"; do', 'for arg in ${@:2}; do'),
-    "起動口が番号の後ろの語を見ない": ('    if ! [[ "$arg" =~ ^--[a-z][a-z-]*$ ]]; then', '    if false; then'),
     "44 の案内に cruise の引数を付けない": ('bash $0 ${ACCT}\\"/dev-loop:cruise <親> [--absent]\\" を打てば', 'bash $0 ${ACCT}を打てば'),
     "同名の別ファイルを上書きする": ('{ [ -e "$target" ] && ! grep -qF', "{ false && ! grep -qF"),
     "--install-launcher が --account を無視する": ('    if [ -n "$ACCT" ]; then\n        echo "launch-with-long-token: --install-launcher', '    if false; then\n        echo "launch-with-long-token: --install-launcher'),
@@ -823,7 +854,7 @@ MUTATIONS = {
     "--check が PATH を見ない": ('launcher=$(command -v dev-loop-cruise 2>/dev/null)', 'launcher='),
     "--check がセッションの中を言わない": ('    if [ "$CLAUDECODE" = "1" ]; then\n        echo "  - Claude Code のセッションの中で点検した', '    if false; then\n        echo "  - Claude Code のセッションの中で点検した'),
     "--check の後ろの引数を許す": ('    if [ $# -gt 1 ]; then\n        echo "launch-with-long-token: --check', '    if false; then\n        echo "launch-with-long-token: --check'),
-    "--install-launcher で点検しない": ('起動する）"\n    install_summary\n', '起動する）"\n'),
+    "--install-launcher で点検しない": ('--store-token）"\n    install_summary\n', '--store-token）"\n'),
     "フックで点検しない": ('    path_note "$dir"\n    install_summary\n    exit 0\nfi\n\nif [ "$1" = "--check" ]', '    path_note "$dir"\n    exit 0\nfi\n\nif [ "$1" = "--check" ]'),
     "置いたときの点検がキーチェーンを読む": ('        echo "  点検: 先に使われる認証は環境に無い', '        keychain_attrs\n        echo "  点検: 先に使われる認証は環境に無い'),
     "フックが off を見ない": ('[ "$DEV_LOOP_LAUNCHER_HOOK" = "off" ] || ', ''),
@@ -835,7 +866,7 @@ MUTATIONS = {
     "フックが無効にする方法を言わない": ('置かせないなら DEV_LOOP_LAUNCHER_HOOK=off）"', '）"'),
     "フックがシンボリックリンクを起動口と読む": ('    if [ ! -L "$target" ] && [ -e "$target" ]', '    if [ -e "$target" ]'),
     "起動口が --check を渡さない": ('--store-token | --status | --check | --switch)\n    exec', '--store-token | --status | --switch)\n    exec'),
-    "起動口に形の印を書かない": ('# 起動口の形: 3（--check・--switch を渡す）', '# 起動口の形: 2（--check を渡す）'),
+    "起動口に形の印を書かない": ('# 起動口の形: 4（番号は --cruise に渡す・--check・--switch を渡す）', '# 起動口の形: 3（--check・--switch を渡す）'),
     # UTF-8 のロケールでだけ判別する（LOCALE_MUTATIONS）
     "フックの置いた場所を UTF-8 で壊す": ('置いた: ${target}（使い方', '置いた: $target（使い方'),
     "--check の PATH の場所を UTF-8 で壊す": ('PATH にある（${launcher}）"', 'PATH にある（$launcher）"'),
@@ -855,7 +886,17 @@ MUTATIONS = {
     "--switch が空の値で起こす": ('    if [ -z "${token}" ]; then\n        stop 6', '    if false; then\n        stop 6'),
     "--switch が --absent のほかを通す": ('        if [ "$arg" = "--absent" ] && [ -z "$absent" ]; then', '        if true; then'),
     "--switch が親の番号を見ない": ('    if ! [[ "$1" =~ ^[1-9][0-9]*$ ]]; then\n        echo "launch-with-long-token: --switch', '    if false; then\n        echo "launch-with-long-token: --switch'),
-    "--switch が --absent を落とす": ('exec claude "/dev-loop:cruise ${parent}${absent}"', 'exec claude "/dev-loop:cruise ${parent}"'),
+    "--switch が既定で今の形を起こす": ('    if [ -n "$interactive" ]; then\n        # 今の形', '    if true; then\n        # 今の形'),
+    "--switch が --interactive を既定に落とす": ('    if [ -n "$interactive" ]; then\n        # 今の形', '    if false; then\n        # 今の形'),
+    "--switch がトークンを環境に残す": ('    unset token\n    here=$(cd "$here" && pwd -P) || exit 4', '    export CLAUDE_CODE_OAUTH_TOKEN="${token}"\n    here=$(cd "$here" && pwd -P) || exit 4'),
+    "--switch が既定で --account を渡さない": ('"${ACCT_ARGS[@]}" --switch "$parent" "${rest[@]}"', '--switch "$parent" "${rest[@]}"'),
+    "--switch が既定でループの引数を落とす": ('"${ACCT_ARGS[@]}" --switch "$parent" "${rest[@]}"', '"${ACCT_ARGS[@]}" --switch "$parent"'),
+    "--switch が --interactive と後ろを一緒に通す": ('    if [ -n "$interactive" ] && { [ -n "$absent" ] || [ ${#rest[@]} -gt 0 ]; }; then', '    if false; then'),
+    "--switch が --interactive に --account を渡さない": ('"${ACCT_ARGS[@]}" "$parent" --interactive', '"$parent" --interactive'),
+    "--switch がモードを 2 度通す": ('[ "$arg" = "--switch" ] || [ "$arg" = "--cruise" ]; then', '[ "$arg" = "--never" ]; then'),
+    "--cruise がキーチェーンを読む": ('キーチェーンはここで読まない\n    shift\n', 'キーチェーンはここで読まない\n    shift\n    read_token\n'),
+    "--cruise が --account を渡さない": ('--launcher "$here/${0##*/}" "${ACCT_ARGS[@]}" "$@"', '--launcher "$here/${0##*/}" "$@"'),
+    "--cruise が後ろを割る": ('--launcher "$here/${0##*/}" "${ACCT_ARGS[@]}" "$@"', '--launcher "$here/${0##*/}" "${ACCT_ARGS[@]}" $*'),
     "--switch が 4 のほかの終了コードで止まる": ('        exit 4\n    fi\n    if [ "$(uname -s)"', '        exit 2\n    fi\n    if [ "$(uname -s)"'),
     "--switch の止まる理由が切り替えの手順を指さない": ('    PAGE="$SWITCH_PAGE"', '    :'),
     "起動口が --switch を渡さない": ('--store-token | --status | --check | --switch)\n    exec', '--store-token | --status | --check)\n    exec'),
@@ -918,14 +959,6 @@ def main() -> int:
     if not hb:
         print("  ok   SessionStart（startup）が本体を --session-start-hook で呼ぶ")
     failures += hb
-    print("陽性対照（元の本体）")
-    bad = suite(SCRIPT)
-    for name in bad:
-        print(f"  FAIL {name}")
-    failures += bad
-    if not bad:
-        print("  ok   全シナリオ")
-    print("変異テスト")
     src = SCRIPT.read_text(encoding="utf-8")
     check_src = SWITCH_CHECK.read_text(encoding="utf-8")
 
@@ -938,8 +971,18 @@ def main() -> int:
         (d / "launch-with-long-token.sh").write_text(launcher, encoding="utf-8")
         shutil.copy(LEDGER, d / "ledger.py")
         (c / "switch-check.py").write_text(checker, encoding="utf-8")
+        (c / "cruise-start.py").write_text(FAKE_START, encoding="utf-8")
         return d / "launch-with-long-token.sh"
 
+    print("陽性対照（元の本体）")
+    with tempfile.TemporaryDirectory() as orig:
+        bad = suite(tree(orig, src, check_src))
+    for name in bad:
+        print(f"  FAIL {name}")
+    failures += bad
+    if not bad:
+        print("  ok   全シナリオ")
+    print("変異テスト")
     # 変異の観測は互いに独立（変異ごとに別の木・試料ごとに別の一時ディレクトリ）なので、同時に当てる（#1982 で試料が増え、直列では 15 分を超えた）。
     # 出力の並びは変異の並びのまま
     jobs = []
