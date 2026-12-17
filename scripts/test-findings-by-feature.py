@@ -101,6 +101,11 @@ CASES: dict[str, tuple] = {
                                   + f("（機能: 注文）c", no="3", day="2026-11-03")}, ["--runs"], 0, ["偏り: 注文 が直近 2 回続けて最多"], ["直近 3 回"]),
     "偏り: 決められない行は最多に数えない": ({"v1-findings.csv": F_HEAD + f("用語が揺れる", no="1", day="2026-11-01") + f("用語が揺れる", no="2", day="2026-11-02")},
                                  ["--runs"], 0, ["回 1: 最多が決まらない", "回 2: 最多が決まらない"], ["偏り:", UNKNOWN + "（"]),
+    "偏り: 指摘の無い実行の回で切れる": ({"v1-findings.csv": F_HEAD + f("（機能: 注文）a", no="1", day="2026-11-01") + f("（機能: 注文）c", no="3", day="2026-11-03"), "v1.csv": RUNS},
+                              ["--runs"], 0, ["回 2: 最多が決まらない", "回 3: 注文（1 件）"], ["偏り:"]),
+    "偏り: 指摘の無い実行の回の後に続けば出す": ({"v1-findings.csv": F_HEAD + f("（機能: 注文）a", no="1", day="2026-11-01") + f("（機能: 注文）c", no="3", day="2026-11-03")
+                                     + f("（機能: 注文）d", no="4", day="2026-11-04"), "v1.csv": RUNS + "4,2026-11-04,抜けていない,満たさない,10,5,8,40,-,注文\n"},
+                                    ["--runs"], 0, ["偏り: 注文 が直近 2 回続けて最多"], []),
     "偏り: --runs なしでは出さない": ({"v1-findings.csv": F_HEAD + f("（機能: 注文）a", no="1", day="2026-11-01") + f("（機能: 注文）b", no="2", day="2026-11-02")},
                                 [], 0, [row("注文", 2, 2)], ["偏り:", "回ごとの最多"]),
     "偏り: 検査に通らない表は --runs でも数えない": ({"v1-findings.csv": F_HEAD + f("（機能: 注文）x", category="直す", no="1", day="2026-11-01")}, ["--runs"], 2, ["検査に通らない"], ["偏り:"]),
@@ -154,6 +159,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("偏りの目安を 3 回にする", "STREAK = 2\n", "STREAK = 3\n", "偏り: 2 回続けて最多"),
     ("同数の最多を先頭に寄せる", "if top and len(names) == 1 else None", "if top else None", "偏り: 同数の最多は決まらない"),
     ("別の機能でも続いたと数える", "if name is None or (last is not None and name != last):", "if name is None:", "偏り: 直近から切れずに続いた回数"),
+    ("指摘の無い実行の回を並べない", "    for run in findings.run_rows(findings.runs_path(table)):\n        if run.isdigit():\n            per.setdefault(int(run), {})\n", "", "偏り: 指摘の無い実行の回で切れる"),
     ("--runs を読まない", '    runs = argv.count("--runs") == 1\n', "    runs = False\n", "偏り: 2 回続けて最多"),
     ("最多が決まらない回を最多なしと言わない", 'f"回 {run}: 最多が決まらない（機能の指摘が無いか、同数）"', 'f"回 {run}: -"', "偏り: 同数の最多は決まらない"),
     ("--runs なしでも回ごとを出す", "    runs = argv.count(\"--runs\") == 1\n", "    runs = True\n", "偏り: --runs なしでは出さない"),
@@ -182,8 +188,13 @@ def run_one(script: Path, work: Path, case: tuple) -> tuple[int, str]:
     for name, body in tables.items():
         if body is not None:
             (folder / name).write_text(body, encoding="utf-8")
-            (folder / re.sub(r"-findings\.csv$", ".csv", name)).write_text(RUNS, encoding="utf-8")
-        argv.append(str(folder / name))
+            record = re.sub(r"-findings\.csv$", ".csv", name)
+            if name.endswith("-findings.csv") and record not in tables:
+                # 実行の記録は、指摘の表にある最大の回までの実行の行（表の途中の回が空の試料は、記録の表を試料に書く）
+                last = max([int(l.split(",")[0]) for l in body.splitlines()[1:] if l[:1].isdigit()] or [1])
+                (folder / record).write_text("".join(RUNS.splitlines(keepends=True)[:1 + last]), encoding="utf-8")
+        if name.endswith("-findings.csv"):
+            argv.append(str(folder / name))
     extra = [argv[0] if e == "SAME" else e for e in extra]
     proc = subprocess.run([sys.executable, "-I", str(script), *argv, *extra], capture_output=True, text=True, cwd=work)
     return proc.returncode, proc.stdout + proc.stderr

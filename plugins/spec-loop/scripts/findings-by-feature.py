@@ -56,7 +56,7 @@ usage: python3 findings-by-feature.py [--runs] <spec-review/v<n>-findings.csv>..
 - **印の中の id を別の機能に数えない。**
 
 - **`--runs` の最多は、同じ回の中で件数が 1 つに決まるときだけ**——同数の最多を先頭の機能に寄せない。
-- **`偏り:` は直近の回から切れずに続いた回数で決める**——途中に最多が決まらない回・別の機能の回があれば、そこで数え直す。
+- **`偏り:` は直近の回から切れずに続いた回数で決める**——途中に最多が決まらない回（**指摘の行が 1 つも無い実行の回も**——実行の記録の実行の行から数える）・別の機能の回があれば、そこで数え直す。
 
 **守らないもの**:
 
@@ -197,6 +197,10 @@ def run_tops(table: Path) -> list[tuple[int, str | None, int]]:
         counts = per.setdefault(int(cell["回"]), {})
         for name in features_of(cell):
             counts[name] = counts.get(name, 0) + 1
+    # 指摘の行が 1 つも無い実行の回も、最多が決まらない回として並べる（途中の回で数え直す）
+    for run in findings.run_rows(findings.runs_path(table)):
+        if run.isdigit():
+            per.setdefault(int(run), {})
     out = []
     for run in sorted(per):
         top = max(per[run].values(), default=0)

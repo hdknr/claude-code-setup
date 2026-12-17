@@ -85,7 +85,8 @@ N は正本の `CLAUDE.md` で変えてよい（spec-exit.md）——このス�
 次のどれかに当たる機能を `重なる機能` として名指して **1**:
 
 - **この窓の 2 行以上に出る**（同じ機能が繰り返し満たさない）
-- **前の窓にも出る**——前の窓は、1 つ前の `続ける`・`範囲を決め直す` の後から、最後のその判断の前までの行（最後の判断が 1 つしか無ければ、表の最初から）。前の上限のとき `続ける`（か `範囲を決め直す`）を選んだ後も、同じ機能で満たさない回が続いている
+- **前の窓にも出る**——前の窓は、1 つ前の `続ける`・`範囲を決め直す` の後から、最後のその判断の前までの行（最後の判断が 1 つしか無ければ、表の最初から）。**最後の判断が `続ける` のときだけ**数える——前の上限のとき `続ける` を選んだのに、同じ機能で満たさない回が続いている。
+  最後の判断が `範囲を決め直す` なら、利用者がその機能の範囲を決め直したので、前の窓の機能とは重ねない（この窓の 2 行以上は数える）
 
 当たる機能が無ければ 0。**終了コードの 3 は返さない**（上限は `limit` が決める）。表が無ければ重なりは無い（0）。決まりの原本は spec-exit.md の「上限」の「範囲が動かないまま上限に当たったとき」。
 
@@ -214,6 +215,7 @@ PASSED = findings.RUN_RESULTS[0]  # `抜けた`（scaffold.py が読む）
 COUNTED = ("満たさない", "判定できなかった")
 DECISION = "利用者の判断"
 RECOUNT = ("続ける", "範囲を決め直す")
+KEEP_GOING = RECOUNT[0]
 STOP = "止める"
 LIMIT = 3
 LIMIT_COLUMNS = ("回", "結果", "条件2〜4", "判断", "機能")
@@ -546,6 +548,7 @@ def limit(record: Path, n: int) -> tuple[int, list[str]]:
 SCALE_COLUMNS = ("回", "結果", "要求の行", "決定表の行", "テストケース", "仕様の行")
 # 規模の比（名前, 分子の列, 分母の列）。spec-exit.md の「仕様の規模」の写し
 SCALE_RATIOS = (("仕様の行 ÷ 要求の行", "仕様の行", "要求の行"), ("テストケース ÷ 決定表の行", "テストケース", "決定表の行"))
+MIGRATION = "記法の移行"
 SCALE_NOTICE = "範囲を減らす判断が要るかもしれない"
 EXIT_REPEAT = 1
 
@@ -571,7 +574,7 @@ def scope(record: Path) -> tuple[int, list[str]]:
     rows = read_runs(record, LIMIT_COLUMNS)
     cuts = [i for i, r in enumerate(rows) if r["結果"] == DECISION and r["判断"] in RECOUNT]
     start = (cuts[-1] + 1) if cuts else 0
-    before = rows[((cuts[-2] + 1) if len(cuts) >= 2 else 0):cuts[-1]] if cuts else []
+    before = rows[((cuts[-2] + 1) if len(cuts) >= 2 else 0):cuts[-1]] if cuts and rows[cuts[-1]]["判断"] == KEEP_GOING else []
     now_rows = counted_features(rows[start:])
     seen: dict[str, int] = {}
     for names in now_rows:
@@ -595,9 +598,16 @@ def scale(record: Path) -> tuple[int, list[str]]:
     """最後の 2 つの実行の行の規模の比を出し、前の回より大きければ注意の行を足す（#1960）。報告に出すだけで、終了コードは変えない。"""
     if not record.is_file():
         return EXIT_OK, [f"{record} が無い——実行 0 回。規模の比は無い"]
-    runs = [r for r in read_runs(record, SCALE_COLUMNS) if r["結果"] in findings.RUN_RESULTS]
+    every = read_runs(record, SCALE_COLUMNS)
+    runs = [r for r in every if r["結果"] in findings.RUN_RESULTS]
     if not runs:
         return EXIT_OK, ["規模: 実行の行が無い——比べられない"]
+    # 最後の 2 つの実行の行の間に `記法の移行` の行があれば比べない（数え方が変わった回。spec-exit.md の「仕様の規模」）
+    if len(runs) >= 2:
+        between = every[every.index(runs[-2]) + 1:every.index(runs[-1])]
+        if any(r["結果"] == MIGRATION for r in between):
+            return EXIT_OK, [f"規模: 回 {runs[-2]['回']} と回 {runs[-1]['回']} の間に `{MIGRATION}` の行がある——数え方が変わったので比べない（"
+                             + "・".join(f"{name} 回 {runs[-1]['回']}: {runs[-1][top]}÷{runs[-1][bottom]}" for name, top, bottom in SCALE_RATIOS) + "）"]
     from fractions import Fraction
 
     def ratio(r: dict[str, str], top: str, bottom: str) -> Fraction | None:
