@@ -164,7 +164,7 @@ Issue の受入基準との対応: Issue の 1 → 1・2・3・Issue の 2 → 3
 - 周の在り処: ブランチ `issue/2013-cruise-detached-loop`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-2013`・起点 `origin/main`（`refs/remotes/origin/HEAD`）・base `a818cad2bb9585b6667420f903c2c3f483600938`
 - 割り目（手順 4 の完了時）: 割らない（cruise の周）
 - 割り目（2 パス目の前）: 割らない（cruise の周）
-- 関門: Verifier 1 パス目（`/private/tmp/claude-503/s/321959324180/scratchpad/gate-2013-verifier-1-20261217T122144Z.md`）・/code-review 1 パス目（`/private/tmp/claude-503/s/321959324180/scratchpad/gate-2013-code-review-1-20261217T123936Z.md`）を通した。2 パス目（`/private/tmp/claude-503/s/321959324180/scratchpad/gate-2013-verifier-2-20261217T132559Z.md`・`/private/tmp/claude-503/s/321959324180/scratchpad/gate-2013-code-review-2-20261217T132559Z.md`）も通した。指摘は採否の表のとおり直した。狭いパス（`/private/tmp/claude-503/s/321959324180/scratchpad/gate-2013-narrow-1-20261217T134049Z.md`）も通した——反証 1・2 は推奨の直しとして直し、当て直し（`/private/tmp/claude-503/s/321959324180/scratchpad/gate-2013-reapply-1-20261217T135025Z.md`）を通した。その反証 1（テストの試料）を直し、2 回目の当て直しはこれから（起点 a89ff178）
+- 関門: Verifier 1 パス目（`/private/tmp/claude-503/s/321959324180/scratchpad/gate-2013-verifier-1-20261217T122144Z.md`）・/code-review 1 パス目（`/private/tmp/claude-503/s/321959324180/scratchpad/gate-2013-code-review-1-20261217T123936Z.md`）を通した。2 パス目（`/private/tmp/claude-503/s/321959324180/scratchpad/gate-2013-verifier-2-20261217T132559Z.md`・`/private/tmp/claude-503/s/321959324180/scratchpad/gate-2013-code-review-2-20261217T132559Z.md`）も通した。指摘は採否の表のとおり直した。狭いパス（`/private/tmp/claude-503/s/321959324180/scratchpad/gate-2013-narrow-1-20261217T134049Z.md`）も通した——反証 1・2 は推奨の直しとして直し、当て直し（`/private/tmp/claude-503/s/321959324180/scratchpad/gate-2013-reapply-1-20261217T135025Z.md`）を通した。その反証 1（テストの試料）を直し、2 回目の当て直し（`/private/tmp/claude-503/s/321959324180/scratchpad/gate-2013-reapply-2-20261217T140217Z.md`。反証 0）を通した。check-all で Ctrl-C の試料が走らせる側の SIGINT の無視で赤になったのを直し、3 回目の当て直し（`/private/tmp/claude-503/s/321959324180/scratchpad/gate-2013-reapply-3-20261217T140919Z.md`。反証 0）を通した——関門は全部済んだ。残りは変異つきの全体の結果・PR・CI
 - PR: まだ
 
 ## 関門の記録
@@ -177,5 +177,7 @@ Issue の受入基準との対応: Issue の 1 → 1・2・3・Issue の 2 → 3
 関門: /code-review 2 bace12ab 指摘=5
 関門: 狭いパス bace12ab 5b82e0f9 反証=4
 関門: 当て直し 5b82e0f9 a89ff178 反証=1
+関門: 当て直し a89ff178 e8d0c7b3 反証=0
+関門: 当て直し e8d0c7b3 52601548 反証=0
 マージの反映: ドキュメントとプラグインの配布
 ```

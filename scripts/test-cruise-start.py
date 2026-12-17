@@ -100,7 +100,9 @@ FAKE_LAUNCHCTL = r'''#!/bin/sh
 printf '%s\n' "$*" >> "$FAKE_DIR/launchctl.log"
 case "$1" in
 print) [ -f "$FAKE_DIR/loaded" ] && exit 0; exit 113 ;;
-bootstrap) [ -n "$FAKE_BOOTSTRAP_RC" ] && exit "$FAKE_BOOTSTRAP_RC"; : > "$FAKE_DIR/loaded"; exit 0 ;;
+bootstrap) [ -n "$FAKE_BOOTSTRAP_RC" ] && exit "$FAKE_BOOTSTRAP_RC"; : > "$FAKE_DIR/loaded"
+    [ -n "$FAKE_BOOTSTRAP_STOP" ] && date -u +%Y-%m-%dT%H:%M:%SZ > "$FAKE_BOOTSTRAP_STOP"  # 保険を張る間に --stop が打たれた
+    exit 0 ;;
 bootout) rm -f "$FAKE_DIR/loaded"; exit 0 ;;
 esac
 exit 1
@@ -507,6 +509,17 @@ def suite(script: Path) -> list[str]:
             code, out = e.run(PARENT, "--tick")
             check("--stop（確かめの最中）: 印が残り、--tick も起こさない", code == 0 and e.loops() == [])
             mark = e.plans / f"cruise-issue-{PARENT}-run.stop"
+            # 起動口の確かめ（印を見る）の後、切り離す前に打たれた印: 切り離した子が記録を書いた後に印を見て起こさない
+            mark.unlink()
+            code, out = e.run(PARENT, FAKE_BOOTSTRAP_STOP=str(mark))
+            end = time.time() + 20
+            while time.time() < end and (e.record() or {}).get("exit") is None:
+                time.sleep(0.05)
+            rec = e.record() or {}
+            check("--stop の印（切り離す直前）: 切り離した子は記録を書いた後に印を見て、ループを起こさない",
+                  code == 0 and e.loops() == [] and rec.get("exit") == 130 and bool(rec.get("stop")) and bool(rec.get("args") is not None))
+            e.wait_unlocked()
+            e.run(PARENT, "--timer-remove")
             later = time.time() + 120
             os.utime(mark, (later, later))  # ロックを取った後に打たれた印の代わり（時刻が打ち直しより後）
             code, out = e.run(PARENT)
@@ -623,7 +636,6 @@ MUTATIONS = {
     "済んだら保険を外さない": ("        if on_darwin():\n            remove_timer(plans, parent, \"台帳が済んだ\")", "        if False:\n            remove_timer(plans, parent, \"台帳が済んだ\")"),
     "トークンを見ない": ("    say(f\"台帳: {line}\")\n    if not token_ok(launcher, account, project):", "    say(f\"台帳: {line}\")\n    if False:"),
     "ループの引数を当てない": ("        args = parser.parse_args([parent, \"--absent\", *loop_args])", "        args = type(\"A\", (), {\"claude\": unset})()"),
-    "--claude を通す": ('        if a == "--claude" or a.startswith("--claude=") or a == "--absent":', '        if False:'),
     "setsid しない": ("        os.setsid()\n", ""),
     "切り離さずに待つ": ("        pid = os.fork()\n    except OSError", "        pid = 0\n    except OSError"),
     "終わりを記録しない": ('    write_record(plans, parent, final)\n    say(f"外側のループが終わった', '    say(f"外側のループが終わった'),

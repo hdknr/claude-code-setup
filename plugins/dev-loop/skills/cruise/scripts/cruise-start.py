@@ -240,9 +240,6 @@ def parse(argv):
 
 def check_loop_args(parent, loop_args, extra):
     """ループの引数を outer-loop.py の読み方に当てる。読めなければ Stop(2)。"""
-    for a in loop_args:
-        if a == "--claude" or a.startswith("--claude=") or a == "--absent":
-            raise Stop(EXIT_USAGE, f"{a} は渡せない——起動口が決める（--claude は長期トークンの本体、--absent は常に付ける）")
     spec = importlib.util.spec_from_file_location("cruise_outer_loop", LOOP)
     mod = importlib.util.module_from_spec(spec)
     try:
@@ -256,8 +253,8 @@ def check_loop_args(parent, loop_args, extra):
         args = parser.parse_args([parent, "--absent", *loop_args])
     except SystemExit as exc:
         raise Stop(EXIT_USAGE, f"ループの引数が読めない（{shlex.join(loop_args)}）——outer-loop.py の引数を置く") from exc
-    if args.claude is not unset:  # 省略形（--cla など）も argparse は --claude と読む
-        raise Stop(EXIT_USAGE, f"--claude（省略形も）は渡せない——起動口が決める（受け取った: {shlex.join(loop_args)}）")
+    if args.claude is not unset:  # --claude も、argparse が --claude と読む省略形（--cla など）も
+        raise Stop(EXIT_USAGE, f"--claude（省略形も）は渡せない——起動口が決める（長期トークンの本体。受け取った: {shlex.join(loop_args)}）")
 
 
 def plans_dir(cwd):
