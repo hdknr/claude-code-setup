@@ -88,8 +88,18 @@ assert S2_BOTH != t.S2
 RECORD = "回,日付,結果,条件2〜4,要求の行,決定表の行,テストケース,仕様の行,判断,機能\n1,2026-11-02,抜けた,満たす,10,5,9,44,-,-\n"
 
 
+# 基盤要件の表（#2015——表が無ければ scaffold.py は言語が決まっていないとして止まる）。言語は Python で、根拠の Q&A の行も置く
+INFRA = "v1/shared/infra.csv"
+INFRA_CSV = ("項目,決定,理由,費用への影響,水準,根拠,状態\n言語,Python 3.12,保守の担当が読める,なし,,Q-F-001,決定\n"
+             "DBMS,PostgreSQL 16,ライセンスが要らない,なし,,Q-F-002,決定\nホスティング環境,AWS,既存の契約,なし,,Q-F-003,決定\n")
+INFRA_QA_ROWS = "".join(t.qa_row(f"Q-F-00{n}", "実現性・コスト", "A（業務部）", "shared/infra.csv", "反映済み").replace(",\n", ",A が安い\n")
+                        for n in (1, 2, 3))  # 実現性・コストの行は費用への影響を書く（check-qa-csv.py）
+
+
 def base(ir: dict | None = None) -> dict[str, object]:
     files = gate_test.reflected()
+    files[t.QA] += INFRA_QA_ROWS
+    files[INFRA] = INFRA_CSV
     files[t.S] = t.S_HEAD + t.S1 + S2_BOTH
     files[WIRE] = SVG
     files["v1/spec/spec_ir.json"] = json.dumps(ir or IR, ensure_ascii=False, indent=2)

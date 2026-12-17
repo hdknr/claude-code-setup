@@ -393,7 +393,12 @@ def leak_control(tmp: Path) -> None:
          "operation": {"id": "double", "method": "POST", "path": "/calc/double",
                        "input": {"n": {"type": "integer"}}, "output": {"v": {"type": "integer"}}},
          "cases": [{"id": "F-001-C1", "title": "1 なら 2", "input": {"n": 1}, "expected": {"v": 2}}]}]}
-    files = {"docs/v1/shared/qa.csv": HEADER + OLD_ROW, "docs/v1/spec/calc.md": "# 計算\n\n倍。\n",
+    # 基盤要件の表（#2015——表が無ければ scaffold.py は言語が決まっていないとして止まる）。言語は Python で、根拠の Q&A の行も置く
+    infra_rows = "".join(f"Q-F-00{n},実現性・コスト,{what}は？,A: x / B: y,A,理由,A（業務部が回答）,shared/infra.csv,反映済み,A が安い\n"
+                         for n, what in ((1, "言語"), (2, "DBMS"), (3, "どこで動かすか")))
+    files = {"docs/v1/shared/qa.csv": HEADER + OLD_ROW + infra_rows, "docs/v1/spec/calc.md": "# 計算\n\n倍。\n",
+             "docs/v1/shared/infra.csv": ("項目,決定,理由,費用への影響,水準,根拠,状態\n言語,Python 3.12,保守の担当が読める,なし,,Q-F-001,決定\n"
+                                          "DBMS,PostgreSQL 16,ライセンスが要らない,なし,,Q-F-002,決定\nホスティング環境,AWS,既存の契約,なし,,Q-F-003,決定\n"),
              "docs/v1/spec/spec_ir.json": json.dumps(ir, ensure_ascii=False, indent=2),
              "spec_impl.py": 'def double(n):\n    return {"v": n * 2}\n', ".gitignore": "__pycache__/\n",
              # 仕様レビューの記録（#1044）——scaffold.py は最後の実行の行が `抜けた` でなければ作らない

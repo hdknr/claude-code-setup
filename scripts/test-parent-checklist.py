@@ -176,13 +176,21 @@ def check(name: str, cond: bool, detail: str = "") -> None:
 PASSED_RECORD = "回,日付,結果,条件2〜4,要求の行,決定表の行,テストケース,仕様の行,判断,機能\n1,2026-11-01,抜けた,満たす,1,1,1,1,-,-\n"
 
 
+# 基盤要件の表（#2015——表が無ければ scaffold.py は言語が決まっていないとして止まる）。言語は Python で、根拠の Q&A の行を Q&A 表に足して置く
+INFRA_QA_ROWS = "".join(f"Q-F-00{n},実現性・コスト,{what}は？,A: x / B: y,A,理由,A（業務部が回答）,shared/infra.csv,反映済み,A が安い\n"
+                        for n, what in ((1, "言語"), (2, "DBMS"), (3, "どこで動かすか")))
+INFRA_CSV = ("項目,決定,理由,費用への影響,水準,根拠,状態\n言語,Python 3.12,保守の担当が読める,なし,,Q-F-001,決定\n"
+             "DBMS,PostgreSQL 16,ライセンスが要らない,なし,,Q-F-002,決定\nホスティング環境,AWS,既存の契約,なし,,Q-F-003,決定\n")
+
+
 def generate(work: Path, scripts: Path, *extra: str, ir: dict = IR) -> Path:
     """本物の `scaffold.py` で本文と `issues.json` を作り、置き場所（`build/scaffold/issues`）を返す。"""
     repo = work / "repo"
     base = repo / "docs" / "v1"
     (base / "shared").mkdir(parents=True)
     (base / "spec").mkdir(parents=True)
-    (base / "shared" / "qa.csv").write_text(QA, encoding="utf-8")
+    (base / "shared" / "qa.csv").write_text(QA + INFRA_QA_ROWS, encoding="utf-8")
+    (base / "shared" / "infra.csv").write_text(INFRA_CSV, encoding="utf-8")
     (base / "spec" / "order.md").write_text(SPEC, encoding="utf-8")
     (base / "spec" / "spec_ir.json").write_text(json.dumps(ir, ensure_ascii=False, indent=2), encoding="utf-8")
     (repo / "spec-review").mkdir()

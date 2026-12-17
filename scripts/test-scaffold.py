@@ -372,6 +372,9 @@ def bundled(repo: Path) -> str | None:
         return f"まとめた本文の先頭 2 行が印でない: {lines[:2]}"
     if "- `F-001` 割引額を計算する\n- `F-002` 注文を取り消せるか\n" not in body:
         return "まとめた本文に機能の一覧が無い"
+    # Python の正本のまとめた本文は #2015 の前と同じ文面（生成器の無い言語だけ sha256 を言わない。#2015 の差分テストで見つけた）
+    if "部分ごとに印・節・機能の指紋・Red テストの sha256 を持つ。" not in body:
+        return "まとめた本文が部分の持つもの（指紋と Red テストの sha256）を前の文面で言わない"
     # 機能の一覧をタスクリストにしない——Issue の画面でチェックすると本文が書き換わり、parent-checklist.py の本文の一致が外れる
     if re.search(r"^\s*[-*+] \[[ xX]\]", body, flags=re.M):
         return "まとめた本文にタスクリストの行がある（チェックすると本文が変わる）"
@@ -1370,12 +1373,12 @@ SCREEN_GATE = "関門（画面の表。screen-gate.py）"
 def hermetic_env() -> dict[str, str]:
     """生成のコマンドの環境——screen-spec の在り処を名指す変数と設定のディレクトリを外す（利用者のシェルの値で画面の関門の試料が変わらないように。#1097）。"""
     return {k: v for k, v in os.environ.items() if k not in ("SPEC_LOOP_SCREEN_SPEC", "CLAUDE_CONFIG_DIR")}
-# ---- 基盤要件（#950）。表が無ければ警告して作り、未決定・違反・Python でない言語で止める
+# ---- 基盤要件（#950）。表が無ければ止め（#2015）、未決定・違反で止める。生成器の無い言語では言語に依らない生成物だけを作る（#2015）
 INFRA_FILE = str(V1 / "shared" / "infra.csv")
 INFRA_HEAD = "項目,決定,理由,費用への影響,水準,根拠,状態\n"
-INFRA_QA = (HEADER + QA_DONE + QA_DONE2
-            + "".join(f"Q-F-00{n},実現性・コスト,{what}は？,A: x / B: y,A,理由,A（業務部が回答）,shared/infra.csv,反映済み,A が安い\n"
-                      for n, what in ((1, "言語"), (2, "DBMS"), (3, "どこで動かすか"))))
+INFRA_QA_ROWS = "".join(f"Q-F-00{n},実現性・コスト,{what}は？,A: x / B: y,A,理由,A（業務部が回答）,shared/infra.csv,反映済み,A が安い\n"
+                        for n, what in ((1, "言語"), (2, "DBMS"), (3, "どこで動かすか")))
+INFRA_QA = HEADER + QA_DONE + QA_DONE2 + INFRA_QA_ROWS
 INFRA_DECIDED = (INFRA_HEAD + "言語,Python 3.12,保守の担当が読める,なし,,Q-F-001,決定\n"
                  "DBMS,PostgreSQL 16,ライセンスが要らない,なし,,Q-F-002,決定\n"
                  "ホスティング環境,AWS,既存の契約,月 5 万円,,Q-F-003,決定\n")
@@ -1385,9 +1388,216 @@ INFRA_SETTLED = "基盤要件（build/merged/shared/infra.csv）: 言語=Python 
 
 
 def plant_typescript(repo: Path) -> None:
-    """生成した後で、言語が TypeScript に決まった基盤要件の表を置く（`--check`・`--dry-run` も同じゲートで止まるか）。"""
+    """生成した後で、言語が TypeScript に決まった基盤要件の表を置く（Python で作った `scaffold/` が生成器の無い言語の正本に残る。#2015）。"""
     (repo / INFRA_FILE).write_text(INFRA_DECIDED.replace("Python 3.12", "TypeScript"), encoding="utf-8")
     (repo / V1 / "shared" / "qa.csv").write_text(INFRA_QA, encoding="utf-8")
+
+
+# #2015: 表が無ければ Python を仮定せずに止め、生成器の無い言語では言語に依らない生成物だけを作る
+INFRA_TS = INFRA_DECIDED.replace("Python 3.12", "TypeScript")
+INFRA_UNDECIDED_LANG = "基盤要件の表（build/merged/shared/infra.csv）が無い——言語（と DBMS・ホスティング環境）が決まっていない"
+NO_GEN = "Red テスト・型・性能テストを作らない——基盤要件の言語 'TypeScript' の生成器が scaffold に無い"
+# 本文の `## 仕様` の行の頭（本体の `NO_GENERATOR_LINE` の写し。突き合わせは下の references の節）
+NO_GEN_LINE = "- Red テストを作っていない: "
+NOT_MADE_CELL = "—（作っていない）"
+
+
+def neutral_bodies(repo: Path, kinds: tuple[str, ...] = ("F-001", "F-002")) -> str | None:
+    """生成器の無い言語の本文: 作っていないと書き、Red テストのファイル・sha256・Python の回し方・`types.py` を指さない。"""
+    found = bodies(repo)
+    for fid in kinds:
+        body = found.get(fid)
+        if body is None:
+            return f"{fid} の本文が無い: {sorted(found)}"
+        lines = [line for line in spec_section(body).splitlines() if line.startswith(NO_GEN_LINE)]
+        if len(lines) != 1 or "`TypeScript`" not in lines[0]:
+            return f"{fid} の本文の `## 仕様` に作っていない行（言語つき）が 1 つでない: {lines}"
+        for needle in ("scaffold/tests/", "scaffold/types.py", "python3 -m unittest", "Red テストの sha256", "（sha256: `"):
+            if needle in body:
+                return f"{fid} の本文が作っていないものを指す: {needle!r}"
+        red = body.split("\n## Red テスト\n", 1)[-1].split("\n## ", 1)[0]
+        if "作っていない——基盤要件の言語 `TypeScript` の生成器" not in red:
+            return f"{fid} の本文の `## Red テスト` に作っていないと書いていない: {red[:200]!r}"
+    return None
+
+
+def neutral_written(repo: Path) -> str | None:
+    """言語に依らない生成物だけ: `openapi.json` と本文と `issues.json`（`red` は空）・課題一覧（案）。型・Red テスト・性能テストは無い。"""
+    for rel in ("scaffold/openapi.json", "build/scaffold/issues/issues.json", "build/scaffold/issues/proposals.md"):
+        if not (repo / rel).is_file():
+            return f"{rel} が無い"
+    for rel in ("scaffold/types.py", "scaffold/tests", "scaffold/perf"):
+        if (repo / rel).exists():
+            return f"生成器の無い言語で {rel} が在る"
+    index = json.loads((repo / "build" / "scaffold" / "issues" / "issues.json").read_text(encoding="utf-8"))
+    if any(entry.get("red") for entry in index):
+        return f"issues.json の red が空でない: {index}"
+    proposals_text = (repo / "build" / "scaffold" / "issues" / "proposals.md").read_text(encoding="utf-8")
+    if "Red テストつき" in proposals_text or "Red テストを含む" in proposals_text:
+        return "課題一覧（案）が Red テストを指す"
+    found = bodies(repo)
+    table = [line for line in found.get("F-001", "").splitlines() if line.startswith("| `")]
+    if not table or not all(f"| {NOT_MADE_CELL} |" in line for line in table):
+        return f"受入基準の表の Red テストの列が作っていないでない: {table}"
+    return neutral_bodies(repo)
+
+
+def python_unmarked(repo: Path) -> str | None:
+    """陽性対照: 言語が Python なら、本文に作っていない行は無い（前と同じ本文）。"""
+    problem = files_written(repo)
+    if problem:
+        return problem
+    for fid, body in bodies(repo).items():
+        if NO_GEN_LINE in body or NOT_MADE_CELL in body:
+            return f"言語が Python の {fid} の本文に作っていない印がある"
+    return None
+
+
+def neutral_v2(repo: Path) -> str | None:
+    """v2 の変更と撤去の本文も作っていないと書く（撤去の本文は型を `openapi.json` から消えたと言う）。"""
+    problem = neutral_bodies(repo)
+    if problem:
+        return problem
+    removed = bodies(repo)["F-002"]
+    if "`scaffold/openapi.json` の `components.schemas` から消えた" not in removed or "周の前に緑だったテストが、周の後も緑のままであること" not in removed:
+        return "撤去の本文が型の消えた場所・テストの回帰を言語に依らずに書いていない"
+    return None
+
+
+def neutral_bundle(repo: Path) -> str | None:
+    found = sorted((repo / ISSUES).glob("bundle-*.md"))
+    if len(found) != 1:
+        return f"まとめた本文が 1 件でない: {found}"
+    text = found[0].read_text(encoding="utf-8")
+    if "Red テストの sha256" in text or text.count(NO_GEN_LINE) != 2:
+        return "まとめた本文が Red テストの sha256 を言うか、部分ごとの作っていない行が 2 つでない"
+    return None
+
+
+def plant_python_tests_left(repo: Path) -> None:
+    """生成器の無い言語の正本の `scaffold/` に、前に Python で作った Red テスト（生成の印つき）を置く——`--check` が Red テストを名指すか。"""
+    (repo / "scaffold" / "tests").mkdir(parents=True, exist_ok=True)
+    (repo / "scaffold" / "tests" / "test_f_001.py").write_text("# spec-loop scaffold が生成（手で直さない。spec_ir.json を直して作り直す）\n",
+                                                                encoding="utf-8")
+
+
+def plant_python_perf_left(repo: Path) -> None:
+    """生成器の無い言語の正本の `scaffold/` に、前に Python で作った性能テスト（生成の印つき）を置く——`--check` が理由を言い間違えないか（#2015 の /code-review）。"""
+    (repo / "scaffold" / "perf").mkdir(parents=True, exist_ok=True)
+    (repo / "scaffold" / "perf" / "perf_f_001.py").write_text("# spec-loop scaffold が生成（手で直さない。spec_ir.json を直して作り直す）\n",
+                                                              encoding="utf-8")
+
+
+def plant_typescript_cached(repo: Path) -> None:
+    """Python で作って Red テストを走らせた跡（`tests/__pycache__`）を残したまま、言語を TypeScript に替える（#2015 の /code-review）。"""
+    plant_typescript(repo)
+    cache = repo / "scaffold" / "tests" / "__pycache__"
+    cache.mkdir(parents=True, exist_ok=True)
+    (cache / "test_f_001.cpython-312.pyc").write_bytes(b"\x00")
+
+
+def plant_typescript_cached_with_note(repo: Path) -> None:
+    """上に加えて、`tests/` に利用者のファイルを置く——`__pycache__` も `tests/` も消さない。"""
+    plant_typescript_cached(repo)
+    (repo / "scaffold" / "tests" / "notes.txt").write_text("手で書いたメモ\n", encoding="utf-8")
+
+
+def cache_kept_with_note(repo: Path) -> str | None:
+    for rel in ("scaffold/tests/notes.txt", "scaffold/tests/__pycache__/test_f_001.cpython-312.pyc"):
+        if not (repo / rel).is_file():
+            return f"利用者のファイルのある tests/ の {rel} を消した"
+    if (repo / "scaffold" / "tests" / "test_f_001.py").exists():
+        return "生成の印つきの Red テストを消していない"
+    return None
+
+
+def neutral_unmoved(repo: Path) -> str | None:
+    """生成器の無い言語で v2 に impl_module だけを変えた——変更の本文を作らない。"""
+    found = sorted(p.name for p in (repo / ISSUES).glob("F-*.md"))
+    return None if not found else f"impl_module だけの違いで本文を作った: {found}"
+
+
+def neutral_v2_cases(repo: Path) -> str | None:
+    """生成器の無い言語で v2 にケースを消した——消したケースの行が Red テストと言わない。"""
+    body = bodies(repo).get("F-001", "")
+    want = "削除したケース（受入基準の表から外した。その振る舞いはもう求めない）: `F-001-C2` 金額が負なら拒否する"
+    return None if want in body and "Red テストから外した" not in body else f"消したケースの行が違う: {body[-600:]!r}"
+
+
+def neutral_acceptance(repo: Path) -> str | None:
+    """生成器の無い言語の `### Red テストにしない受入基準` の前置きは、上の表のケースを書き起こしたテストと言う。"""
+    got = accepted_section(bodies(repo)["F-001"])
+    want = ("下に挙げた仕様のケースは、関数の 1 回の呼び出しでは表せず、**上の受入基準の表のケースにしていない**。**これも受入基準である**——"
+            "上の表のケースを書き起こしたテストがすべて通っても、この行を確かめたことにならない。実装して自分で確かめる。確かめる手段が無いなら、"
+            "弱い検査で代えずに、dev-loop の縮退の線のとおり BLOCKED として報告する。")
+    return None if got and got.startswith(want + "\n\n") else f"前置きが違う: {got!r}"
+
+
+def every_feature_modified(repo: Path) -> str | None:
+    """前の版から残る機能（F-001・F-002）が両方とも変更の本文になる。"""
+    found = sorted(p.stem for p in (repo / ISSUES).glob("F-*.md"))
+    if found != ["F-001", "F-002"]:
+        return f"残る機能が全部変更になっていない: {found}"
+    for fid in found:
+        if "変化: 変更" not in bodies(repo)[fid]:
+            return f"{fid} の本文が変更の本文でない"
+    return None
+
+
+def neutral_env(repo: Path) -> str | None:
+    """生成器の無い言語の `### 環境の仮定` の前置きは、Red テストでなく上の表のケースを書き起こしたテストと言う。"""
+    body = bodies(repo)["F-001"]
+    if ENV_HEADING not in body:
+        return "環境の仮定の小見出しが無い"
+    if "（上の受入基準の表のケースを書き起こしたテストは仕様の振る舞いを確かめるが、この仮定は確かめない）" not in body:
+        return "前置きが上の表のケースを書き起こしたテストと言わない"
+    return "前置きが Red テストを指す" if "Red テストは仕様の振る舞いを確かめるが" in body else None
+
+
+def plant_symlinked_cache(repo: Path) -> None:
+    """Python で作った後に言語を TypeScript に替え、`tests/__pycache__` を正本の外のディレクトリへのシンボリックリンクにする。"""
+    plant_typescript(repo)
+    outside = repo.parent / "outside-cache"
+    outside.mkdir(exist_ok=True)
+    (outside / "keep.pyc").write_bytes(b"\x00")
+    (repo / "scaffold" / "tests" / "__pycache__").symlink_to(outside, target_is_directory=True)
+
+
+def symlinked_cache_kept(repo: Path) -> str | None:
+    if not (repo.parent / "outside-cache" / "keep.pyc").is_file():
+        return "リンク先の外のファイルを消した"
+    link = repo / "scaffold" / "tests" / "__pycache__"
+    return None if link.is_symlink() else "シンボリックリンクの __pycache__ を消した"
+
+
+def plant_cache_with_link(repo: Path) -> None:
+    """`tests/__pycache__` の中に、正本の外のファイルへのシンボリックリンクを置く。"""
+    plant_typescript_cached(repo)
+    outside = repo.parent / "outside.pyc"
+    outside.write_bytes(b"\x00")
+    (repo / "scaffold" / "tests" / "__pycache__" / "link.pyc").symlink_to(outside)
+
+
+def cache_link_kept(repo: Path) -> str | None:
+    if not (repo.parent / "outside.pyc").is_file():
+        return "リンク先の外のファイルを消した"
+    return None if (repo / "scaffold" / "tests" / "__pycache__" / "link.pyc").is_symlink() else "__pycache__ の中のシンボリックリンクを消した"
+
+
+def plant_tests_link(repo: Path) -> None:
+    """Python で作った後に言語を TypeScript に替え、`scaffold/tests` そのものを正本の外のディレクトリへのシンボリックリンクにする（中身は `__pycache__` だけ）。"""
+    plant_typescript(repo)
+    outside = repo.parent / "outside-tests"
+    shutil.rmtree(repo / "scaffold" / "tests")
+    (outside / "__pycache__").mkdir(parents=True, exist_ok=True)
+    (outside / "__pycache__" / "x.pyc").write_bytes(b"\x00")
+    (repo / "scaffold" / "tests").symlink_to(outside, target_is_directory=True)
+
+
+def tests_link_kept(repo: Path) -> str | None:
+    if not (repo.parent / "outside-tests" / "__pycache__" / "x.pyc").is_file():
+        return "リンク先の外の __pycache__ を消した"
+    return None if (repo / "scaffold" / "tests").is_symlink() else "シンボリックリンクの tests/ を消した"
 
 
 # #1998: --provisional では、暫定（根拠が `暫定反映`）だけの基盤要件の表で止めず、暫定の行を根拠とそれを指す機能で名指しする
@@ -1658,7 +1868,7 @@ class Case:
                  spec: dict[str, str] | None = None, args: tuple[str, ...] = (), pre: Callable[[Path], None] | None = None,
                  post: Callable[[Path], str | None] | None = None, generate_first: bool = False, impl: str | None = None,
                  extra: dict[str, str] | None = None, root: Path = V1, absent: str = "", env: dict[str, str] | None = None,
-                 record: str | None = PASSED_RECORD):
+                 record: str | None = PASSED_RECORD, infra: bool = True):
         # absent: 出力に現れてはならない文言（対照）。env: 生成のコマンドの環境に重ねるもの（`git` を外す試料）
         self.name, self.code, self.text, self.absent, self.env = name, code, text, absent, env
         self.ir, self.raw, self.qa, self.spec = ir, raw, qa, spec
@@ -1669,6 +1879,9 @@ class Case:
         # record: 仕様レビューの記録（`spec-review/v<n>.csv`。#1044）——既定は v1〜v9 のどれにも `抜けた` を置く（pre が版を足しても）。
         # None なら置かない。文字列なら v1〜v9 にその中身を置く
         self.record = record
+        # infra: 基盤要件の表（言語 Python に決まった `INFRA_DECIDED`）と根拠の Q&A の行を置く（#2015——表が無ければ scaffold は止まる）。
+        # 置くのは Q&A 表を置く試料だけで、Q&A 表が既に根拠の行（`Q-F-001`）を持てば行は足さない。`extra` が表を置けば、そちらで上書きする
+        self.infra = infra
 
 
 def red_run(repo: Path) -> tuple[int, str]:
@@ -2659,11 +2872,23 @@ def remedy(repo: Path) -> None:
     """`versions.md` の「前の版の時点が崩れていたら」の手当てを、書いてあるとおりに流す（#355）。"""
     aside = repo.parent / "v2-aside"
     shutil.move(str(repo / V2), str(aside))  # 1. docs/ の外へ退ける
-    (repo / V1 / "shared" / "qa.csv").write_text(HEADER + QA_DONE + QA_DONE2, encoding="utf-8")  # 2. 確定する
+    (repo / V1 / "shared" / "qa.csv").write_text(HEADER + QA_DONE + QA_DONE2 + INFRA_QA_ROWS, encoding="utf-8")  # 2. 確定する（基盤要件の根拠の行は残す）
     scaffold = [sys.executable, "-I", str(repo.parent / "scripts" / TARGET), "--repo", str(repo)]
     # 3. v1 で作る（失敗すれば v1 の scaffold/ が無く、本体の `--check --upto 1` が古いと言う）
     subprocess.run(scaffold, capture_output=True, text=True)
     shutil.move(str(aside), str(repo / V2))  # 4. 戻す
+
+def python_v1_then_v2(repo: Path) -> None:
+    """表の無い v1 の `scaffold/` を Python で作ってから v2 を足す（#2015 の前の正本——`--check --upto 1` が前と同じく Python の契約で比べるか）。
+    v1 は今の scaffold では表が無いと作れないので、表を置いて作ってから表を消す。"""
+    (repo / INFRA_FILE).write_text(INFRA_DECIDED, encoding="utf-8")
+    qa_path = repo / V1 / "shared" / "qa.csv"
+    qa_path.write_text(qa_path.read_text(encoding="utf-8") + INFRA_QA_ROWS, encoding="utf-8")
+    subprocess.run([sys.executable, "-I", str(repo.parent / "scripts" / TARGET), "--repo", str(repo)], capture_output=True, text=True)
+    (repo / INFRA_FILE).unlink()
+    for rel, body in v2([{**copy.deepcopy(IR["features"][0]), "title": "割引額を計算する（v2）"}]).items():
+        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+        (repo / rel).write_text(body, encoding="utf-8")
 
 # ---- 仕様の基準コミット（#874）。本文の `## 仕様` に、生成した時点の HEAD とその日時か、記録していないことを書く
 BASE_LINE = "- 基準コミット: "
@@ -3679,7 +3904,7 @@ CASES: list[Case] = [
     Case("抜けた後: 止めたら spec-review を案内する", 1, "/spec-loop:spec-review をもう 1 回回す", extra={SCREENS_COMMON: "検索はキーワード\n"},
          pre=stamped(put(SCREENS_COMMON, "検索は項目ごとの部分一致\n"))),
     Case("抜けた後: Q&A 表を書き換えると止める", 1, "が変わった",
-         pre=stamped(put(str(V1 / "shared" / "qa.csv"), HEADER + QA_DONE + QA_DONE2.replace("金額が負なら？", "金額が負のときは？")))),
+         pre=stamped(put(str(V1 / "shared" / "qa.csv"), HEADER + QA_DONE + QA_DONE2.replace("金額が負なら？", "金額が負のときは？") + INFRA_QA_ROWS))),
     Case("抜けた後: 共有の表を足すと止める", 1, "が変わった", pre=stamped(put(str(V1 / "shared" / "decision_table.csv"), "条件,結果\nA,B\n"))),
     Case("抜けた後: 要求を消すと止める", 1, "が変わった", extra={str(V1 / "requirements" / "a.md"): "要求\n"},
          pre=stamped(drop(str(V1 / "requirements" / "a.md")))),
@@ -4346,10 +4571,17 @@ CASES: list[Case] = [
          extra={JOBS_FILE: JOBS_UNDECIDED, **v2([{**copy.deepcopy(IR["features"][0]), "title": "割引額を計算する（v2）"}])}),
     # ---- 基盤要件（#950）
     Case("基盤要件: 決まっていれば作り、決まった基盤要件を名指しする", 0, INFRA_SETTLED, qa=INFRA_QA, extra={INFRA_FILE: INFRA_DECIDED},
-         post=files_written, absent=INFRA_MISSING),
+         post=python_unmarked, absent=INFRA_MISSING),
     Case("基盤要件: --dry-run も決まった基盤要件を名指しする", 0, INFRA_SETTLED, args=("--dry-run",), qa=INFRA_QA,
          extra={INFRA_FILE: INFRA_DECIDED}),
-    Case("基盤要件: 表が無ければ警告して作る", 0, INFRA_MISSING, post=files_written, absent=INFRA_GATE),
+    # #2015: 表が無ければ Python を仮定せずに止める（前は警告して Python で作った）
+    Case("基盤要件: 表が無ければ Python を仮定せずに止める", 1, INFRA_UNDECIDED_LANG, infra=False, pre=plant_old_issues, post=nothing_written),
+    Case("基盤要件: 表が無ければ基盤要件の質問の起票を案内する", 1, "/spec-loop:feasibility で推奨付きで起票し、/spec-loop:req-loop で回答を反映して表を作る",
+         infra=False),
+    Case("基盤要件: 表が無ければ --dry-run も止める", 1, INFRA_UNDECIDED_LANG, args=("--dry-run",), infra=False, post=nothing_written),
+    Case("基盤要件: 表が無ければ --check も止める", 1, INFRA_UNDECIDED_LANG, args=("--check",), infra=False),
+    Case("基盤要件: 表が無ければ --red-check も止める", 1, INFRA_UNDECIDED_LANG, args=("--red-check",), infra=False),
+    Case("基盤要件: 表が無ければ --provisional でも止める", 1, INFRA_UNDECIDED_LANG, args=("--provisional",), infra=False),
     Case("基盤要件: 必ず置く項目が無ければ止める", 1, "必ず置く項目 'ホスティング環境' の行が無い", qa=INFRA_QA,
          extra={INFRA_FILE: INFRA_DECIDED.replace("ホスティング環境,AWS,既存の契約,月 5 万円,,Q-F-003,決定\n", "")},
          pre=plant_old_issues, post=nothing_written),
@@ -4359,10 +4591,75 @@ CASES: list[Case] = [
          extra={INFRA_FILE: INFRA_DECIDED.replace(",Q-F-001,決定", ",Q-F-001,確定")}, post=nothing_written),
     Case("基盤要件: 読めない表は判定しない", 2, "build/merged/shared/infra.csv: 空のファイル", qa=INFRA_QA, extra={INFRA_FILE: ""},
          post=nothing_written),
-    Case("基盤要件: 言語が Python でなければ止める", 1, "言語が 'TypeScript' に決まっている", qa=INFRA_QA,
-         extra={INFRA_FILE: INFRA_DECIDED.replace("Python 3.12", "TypeScript")}, pre=plant_old_issues, post=nothing_written),
-    Case("基盤要件: --check も止める", 1, "言語が 'TypeScript' に決まっている", args=("--check",), generate_first=True, pre=plant_typescript),
-    Case("基盤要件: --dry-run も止める", 1, "言語が 'TypeScript' に決まっている", args=("--dry-run",), pre=plant_typescript),
+    # #2015: 生成器の無い言語では止めず、言語に依らない生成物だけを作る（前は止めた）
+    Case("基盤要件: 生成器の無い言語では言語に依らない生成物だけを作る", 0, NO_GEN, extra={INFRA_FILE: INFRA_TS}, pre=plant_old_issues,
+         post=neutral_written),
+    Case("基盤要件: 生成器の無い言語の --dry-run は作らないと言って何も書かない", 0, NO_GEN, args=("--dry-run",), extra={INFRA_FILE: INFRA_TS},
+         post=nothing_written),
+    Case("基盤要件: 生成器の無い言語の --check は言語に依らない契約で新しいと言う", 0, "は新しい", args=("--check",), generate_first=True,
+         extra={INFRA_FILE: INFRA_TS}),
+    Case("基盤要件: Python で作った後に生成器の無い言語にすると --check は残った型を古いと言う", 1, "scaffold/types.py: 生成器の無い言語の正本に、前に作った型が残っている",
+         args=("--check",), generate_first=True, pre=plant_typescript),
+    Case("基盤要件: 生成器の無い言語の --check は残った Red テストを古いと言う", 1,
+         "scaffold/tests/test_f_001.py: 生成器の無い言語の正本に、前に作った Red テストが残っている",
+         args=("--check",), generate_first=True, extra={INFRA_FILE: INFRA_TS}, pre=plant_python_tests_left),
+    Case("基盤要件: Python で作った後に生成器の無い言語で作ると、型と Red テストを消す", 0, NO_GEN, generate_first=True, pre=plant_typescript,
+         post=neutral_written),
+    Case("基盤要件: 生成器の無い言語の --red-check は判定しない", 2, "--red-check は Red テストを走らせる——基盤要件の言語 'TypeScript' の生成器が無く",
+         args=("--red-check",), generate_first=True, extra={INFRA_FILE: INFRA_TS}),
+    Case("基盤要件: 生成器の無い言語の --foundation は受け付けない", 2, "--foundation の土台の本文は Red テストを前提にする",
+         args=("--foundation",), extra={INFRA_FILE: INFRA_TS}, pre=plant_old_issues, post=nothing_written),
+    Case("基盤要件: 生成器の無い言語でも中間表現の検査は効く", 1, "JSON として読めない", raw="{,", extra={INFRA_FILE: INFRA_TS},
+         pre=plant_old_issues, post=nothing_written),
+    Case("基盤要件: 生成器の無い言語でも仕様レビューの記録の関門は効く", 1, "最後の実行の行（回 3）が 抜けていない",
+         record=PASSED_RECORD + "3,2026-11-03,抜けていない,満たさない,10,5,9,44,-,注文\n", extra={INFRA_FILE: INFRA_TS}, post=nothing_written),
+    Case("基盤要件: 生成器の無い言語でも暫定の回答の関門は効く", 1, "Q-001: 状態が 暫定反映", qa=HEADER + QA_PROVISIONAL + QA_DONE2,
+         extra={INFRA_FILE: INFRA_TS}, post=nothing_written),
+    Case("基盤要件: 生成器の無い言語の v2 の変更と撤去の本文", 0, NO_GEN,
+         extra={INFRA_FILE: INFRA_TS, **v2([V2_CHANGED], removed="機能,F-002,取り消しはやめる\n")}, post=neutral_v2),
+    # #2015 の /code-review 1 パス目
+    Case("基盤要件: 生成器の無い言語の --check は残った性能テストを生成器の無い言語のものと言う", 1,
+         "scaffold/perf/perf_f_001.py: 生成器の無い言語の正本に、前に作った性能テストが残っている",
+         args=("--check",), generate_first=True, extra={INFRA_FILE: INFRA_TS}, pre=plant_python_perf_left),
+    Case("基盤要件: Python で作った後に生成器の無い言語で作ると、__pycache__ だけの tests/ も消す", 0, NO_GEN, generate_first=True,
+         pre=plant_typescript_cached, post=neutral_written),
+    Case("基盤要件: tests/ に利用者のファイルがあれば __pycache__ も tests/ も消さない", 0, NO_GEN, generate_first=True,
+         pre=plant_typescript_cached_with_note, post=cache_kept_with_note),
+    Case("基盤要件: 生成器の無い言語では v2 で impl_module だけ変えても変更にしない", 0, NO_GEN,
+         extra={INFRA_FILE: INFRA_TS, **v2([], top={"impl_module": "app_impl"})}, post=neutral_unmoved),
+    Case("基盤要件: 生成器の無い言語で v2 にケースを消すと受入基準の表から外したと言う", 0, NO_GEN,
+         extra={INFRA_FILE: INFRA_TS, **v2([V2_CASES])}, post=neutral_v2_cases),
+    # #2015 の /code-review 2 パス目
+    Case("基盤要件: v2 で言語を Python から TypeScript に変えると残る機能を全部変更にする", 0,
+         "基盤要件の言語が v1 の 'Python 3.12' から 'TypeScript' に変わった",
+         extra={str(V2 / "shared" / "infra.csv"): INFRA_TS, **v2([])}, post=every_feature_modified),
+    Case("基盤要件: v2 で言語を TypeScript から Python に変えると残る機能を全部変更にする", 0,
+         "基盤要件の言語が v1 の 'TypeScript' から 'Python 3.12' に変わった",
+         extra={INFRA_FILE: INFRA_TS, str(V2 / "shared" / "infra.csv"): INFRA_DECIDED, **v2([])}, post=every_feature_modified),
+    Case("基盤要件: v2 で生成器の無い言語どうしを替えると残る機能を全部変更にする", 0,
+         "基盤要件の言語が v1 の 'TypeScript' から 'Go 1.22' に変わった",
+         extra={INFRA_FILE: INFRA_TS, str(V2 / "shared" / "infra.csv"): INFRA_TS.replace("TypeScript", "Go 1.22"), **v2([])},
+         post=every_feature_modified),
+    Case("基盤要件: v2 で生成器の無い言語の版だけを変えても変更にしない", 0, NO_GEN.replace("'TypeScript'", "'TypeScript 5.4'"),
+         extra={INFRA_FILE: INFRA_TS, str(V2 / "shared" / "infra.csv"): INFRA_TS.replace("TypeScript", "TypeScript 5.4"), **v2([])},
+         absent="基盤要件の言語が v1", post=neutral_unmoved),
+    Case("基盤要件: 生成器の無い言語の内訳は Red テストと言わない", 0,
+         "仕様のテストケース 4 件のうち、受入基準の表のケース 0 件・表の外の受入基準 2 件・外した 2 件・どちらにも無い 0 件",
+         args=("--dry-run",), ir=accepting((), [ACC_ROWS[3], ACC_ROWS[2], ACC_FREE], excluded=("F1-1", "F1-2")), spec=ACC_FILES,
+         extra={INFRA_FILE: INFRA_TS}),
+    Case("基盤要件: 生成器の無い言語の環境の仮定の前置き", 0, NO_GEN, ir=edit(env_formal),
+         extra={INFRA_FILE: INFRA_TS, **env_files(ENV_VALUE)}, post=neutral_env),
+    Case("基盤要件: シンボリックリンクの __pycache__ もリンク先も消さない", 0, NO_GEN, generate_first=True,
+         pre=plant_symlinked_cache, post=symlinked_cache_kept),
+    Case("基盤要件: __pycache__ の中のシンボリックリンクがあれば消さない", 0, NO_GEN, generate_first=True,
+         pre=plant_cache_with_link, post=cache_link_kept),
+    Case("基盤要件: シンボリックリンクの tests/ は中身ごと残す", 0, NO_GEN, generate_first=True,
+         pre=plant_tests_link, post=tests_link_kept),
+    Case("基盤要件: 生成器の無い言語の Red テストにしない受入基準の前置き", 0, NO_GEN,
+         ir=accepting((), [ACC_ROWS[3], ACC_ROWS[2], ACC_FREE], excluded=("F1-1", "F1-2")), spec=ACC_FILES,
+         extra={INFRA_FILE: INFRA_TS}, post=neutral_acceptance),
+    Case("基盤要件: 生成器の無い言語でまとめた本文", 0, NO_GEN, ir=THREE, args=("--bundle", "F-001,F-002"), extra={INFRA_FILE: INFRA_TS},
+         post=neutral_bundle),
     # 暫定（4）は --provisional（仮回答のまま渡す。#875）なら止めず、暫定の行を根拠とそれを指す機能で名指しする（#1998）
     Case("基盤要件: --provisional なら暫定の行で止めずに作り、根拠を指す機能と名指しする", 0, INFRA_HELD_LINE,
          args=("--provisional",), ir=cite_infra("Q-F-002"), qa=INFRA_QA_HELD, extra={INFRA_FILE: INFRA_HELD}, post=infra_held_marked,
@@ -4425,10 +4722,14 @@ CASES: list[Case] = [
     Case("基盤要件: --provisional で暫定の言語が Python なら名指しして作る", 0, "  言語=Python 3.12（根拠 Q-F-001。指す機能: F-001——",
          args=("--provisional", "--dry-run"), ir=cite_infra("Q-F-001", "Q-F-002", "Q-F-003"), qa=INFRA_QA_ALL_HELD,
          extra={INFRA_FILE: INFRA_ALL_HELD}),
-    Case("基盤要件: --upto で前の版を確かめるときは当てない", 0, "", args=("--dry-run", "--upto", "1"), qa=INFRA_QA,
+    Case("基盤要件: --upto で前の版を確かめるときは関門を当てず、決まった言語の契約で比べる", 0, NO_GEN, args=("--dry-run", "--upto", "1"), qa=INFRA_QA,
          extra={INFRA_FILE: INFRA_DECIDED.replace("Python 3.12", "TypeScript"),
                 **v2([{**copy.deepcopy(IR["features"][0]), "title": "割引額を計算する（v2）"}])},
-         absent="基盤要件"),
+         absent=INFRA_GATE),
+    Case("基盤要件: --upto で表の無い前の版は前と同じく Python で比べる", 0, "作れる", args=("--dry-run", "--upto", "1"), infra=False,
+         extra=v2([{**copy.deepcopy(IR["features"][0]), "title": "割引額を計算する（v2）"}]), absent="基盤要件"),
+    Case("基盤要件: --upto の --check は表の無い前の版を Python の契約で新しいと言う", 0, "新しい（v1 まで", args=("--check", "--upto", "1"),
+         infra=False, pre=python_v1_then_v2),
     Case("作らないもの: 文字列でない", 1, "F-001.out_of_scope: 前後に空白の無い 1 行の文字列でない行がある",
          ir=out_of_scope([1]), spec=SCOPE_SPEC),
     Case("OpenAPI と型", 0, post=openapi_shape),
@@ -5404,11 +5705,81 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
      "    if not (args.check or args.red_check):\n", "記録: --upto で前の版を確かめるときは読まない"),
     ("v1 の記録を読む", '    rel = f"{REVIEW_DIR}/v{number}.csv"\n', '    rel = f"{REVIEW_DIR}/v1.csv"\n', "記録: 作業中の版の記録を読む"),
     # #950: 基盤要件
-    ("基盤要件のゲートを当てない", "    code, lines, notes, settled = infra_gate(rendered, provisional, ir) if design_gate else (0, [], [], (None, []))",
-     "    code, lines, notes, settled = (0, [], [], (None, []))", "基盤要件: 必ず置く項目が無ければ止める"),
+    ("基盤要件のゲートを当てない", "    code, lines, notes, settled = infra_gate(rendered, provisional, ir) if design_gate else (0, [], [], (None, [], decided_language(rendered)))",
+     "    code, lines, notes, settled = (0, [], [], (None, [], decided_language(rendered)))", "基盤要件: 必ず置く項目が無ければ止める"),
     ("前の版の時点にも基盤要件を当てる", "infra_gate(rendered, provisional, ir) if design_gate else", "infra_gate(rendered, provisional, ir) if True else",
-     "基盤要件: --upto で前の版を確かめるときは当てない"),
-    ("言語を見ない", "    if not infra.is_python(language):", "    if False:", "基盤要件: 言語が Python でなければ止める"),
+     "基盤要件: --upto で表の無い前の版は前と同じく Python で比べる"),
+    # #2015: 表が無ければ止め、生成器の無い言語では言語に依らない生成物だけを作る
+    ("表が無くても Python で作る", "    if report.missing:\n        return 1,", "    if False:\n        return 1,", "基盤要件: 表が無ければ Python を仮定せずに止める"),
+    ("表が無いときに起票を案内しない", "（基盤要件の質問を /spec-loop:feasibility で推奨付きで起票し、", "（", "基盤要件: 表が無ければ基盤要件の質問の起票を案内する"),
+    ("生成器の無い言語でも Python で作る", "    loaded.generator = PYTHON if loaded.language is None else generator_for(loaded.language)",
+     "    loaded.generator = PYTHON", "基盤要件: 生成器の無い言語では言語に依らない生成物だけを作る"),
+    ("生成器の無い言語では止める（#2015 の前の形）", "    if infra.LANGUAGE in tentative and not infra.is_python(language):",
+     "    if not infra.is_python(language):", "基盤要件: 生成器の無い言語では言語に依らない生成物だけを作る"),
+    ("言語の生成器が言語を見ない", "    return next((g for g in GENERATORS if g.matches(language)), None)", "    return GENERATORS[0]",
+     "基盤要件: 生成器の無い言語では言語に依らない生成物だけを作る"),
+    ("生成器が無くても言語のファイルを作る", "    if loaded.generator is not None:\n        # 言語のファイル", "    if True:\n        # 言語のファイル",
+     "基盤要件: 生成器の無い言語では言語に依らない生成物だけを作る"),
+    ("本文に作っていないと書かない", "    if neutral:\n        lines.append(f\"{NO_GENERATOR_LINE}", "    if False:\n        lines.append(f\"{NO_GENERATOR_LINE}",
+     "基盤要件: 生成器の無い言語では言語に依らない生成物だけを作る"),
+    ("まとめた本文の Python の文面を変える", '("" if neutral else "・Red テストの sha256 ")', '("" if neutral else "・Red テストの sha256")', "まとめた本文"),
+    ("生成器の無い言語でも Red テストの sha256 を照合させる", "    elif neutral:\n        lines.append(\"**上のコマンドで作った手元の中間表現の機能の指紋が上と違うなら、",
+     "    elif False:\n        lines.append(\"**上のコマンドで作った手元の中間表現の機能の指紋が上と違うなら、", "基盤要件: 生成器の無い言語では言語に依らない生成物だけを作る"),
+    ("生成器の無い言語でも issues.json に Red テストを書く", "        if change.kind == REMOVE or loaded.generator is None:\n",
+     "        if change.kind == REMOVE:\n", "基盤要件: 生成器の無い言語では言語に依らない生成物だけを作る"),
+    ("まとめた本文が Red テストの sha256 を言う", '"部分ごとに印・節・機能の指紋" + ("" if neutral else', '"部分ごとに印・節・機能の指紋" + ("" if False else',
+     "基盤要件: 生成器の無い言語でまとめた本文"),
+    ("撤去の本文が型を types.py から消えたと言う", '(f"（`{OUT_DIR}/openapi.json` の `components.schemas` から消えた）" if neutral',
+     '(f"（`{OUT_DIR}/openapi.json` の `components.schemas` から消えた）" if False', "基盤要件: 生成器の無い言語の v2 の変更と撤去の本文"),
+    ("残った型を数えない", '            found.add("types.py")', "            pass", "基盤要件: Python で作った後に生成器の無い言語にすると --check は残った型を古いと言う"),
+    ("残った Red テストを名指ししない", 'if rel.startswith("tests/") and neutral', 'if False',
+     "基盤要件: 生成器の無い言語の --check は残った Red テストを古いと言う"),
+    ("残った性能テストの理由を nfr と言う", 'if rel.startswith(f"{PERF_DIR}/") and neutral', 'if False',
+     "基盤要件: 生成器の無い言語の --check は残った性能テストを生成器の無い言語のものと言う"),
+    ("__pycache__ だけの tests/ を残す", "                shutil.rmtree(cache)\n", "                pass\n",
+     "基盤要件: Python で作った後に生成器の無い言語で作ると、__pycache__ だけの tests/ も消す"),
+    ("ほかのファイルがあっても __pycache__ を消す", "if (list(path.iterdir()) == [cache] and cache.is_dir()", "if (cache in list(path.iterdir()) and cache.is_dir()",
+     "基盤要件: tests/ に利用者のファイルがあれば __pycache__ も tests/ も消さない"),
+    ("書く生成に生成器の無い言語を渡さない", "    write(repo, contract, issues, loaded.generator is None)\n", "    write(repo, contract, issues)\n",
+     "基盤要件: Python で作った後に生成器の無い言語で作ると、__pycache__ だけの tests/ も消す"),
+    ("生成器の無い言語でも impl_module の違いを変化に数える",
+     "    if loaded.generator is None:\n        # 生成器の無い言語では impl_module は",
+     "    if False:\n        # 生成器の無い言語では impl_module は",
+     "基盤要件: 生成器の無い言語では v2 で impl_module だけ変えても変更にしない"),
+    ("生成器の無い言語でも消したケースを Red テストから外したと言う", "{'受入基準の表' if neutral else 'Red テスト'}", "{'Red テスト'}",
+     "基盤要件: 生成器の無い言語で v2 にケースを消すと受入基準の表から外したと言う"),
+    ("生成器の無い言語でも受入基準の前置きが Red テストと言う", "    if loaded.generator is None:\n        # 生成器の無い言語（#2015）——Red テストを作っていないので",
+     "    if False:\n        # 生成器の無い言語（#2015）——Red テストを作っていないので",
+     "基盤要件: 生成器の無い言語の Red テストにしない受入基準の前置き"),
+    ("言語の変更を変化に数えない", "    if language_moved(before_language, loaded):\n", "    if False:\n",
+     "基盤要件: v2 で言語を Python から TypeScript に変えると残る機能を全部変更にする"),
+    ("前の版の言語を生成器で比べない", "    if before_generator is not loaded.generator:\n        return True\n", "",
+     "基盤要件: v2 で言語を TypeScript から Python に変えると残る機能を全部変更にする"),
+    ("生成器の無い言語どうしの変更を数えない",
+     "    return loaded.generator is None and language_name(before_language) != language_name(loaded.language)",
+     "    return False", "基盤要件: v2 で生成器の無い言語どうしを替えると残る機能を全部変更にする"),
+    ("言語の版の違いも変更に数える", 'return re.sub(r"[\\s\\d.]+$", "", language or "Python").strip().lower()',
+     'return (language or "Python").strip().lower()', "基盤要件: v2 で生成器の無い言語の版だけを変えても変更にしない"),
+    ("生成器の無い言語の内訳も Red テストと言う", '("受入基準の表のケース", "表の外の受入基準") if neutral else', '("Red テスト", "受入基準") if neutral else',
+     "基盤要件: 生成器の無い言語の内訳は Red テストと言わない"),
+    ("内訳に生成器の無い言語を渡さない", "coverage_lines(rendered, ir, loaded.generator is None)", "coverage_lines(rendered, ir)",
+     "基盤要件: 生成器の無い言語の内訳は Red テストと言わない"),
+    ("生成器の無い言語でも環境の仮定の前置きが Red テストと言う", "        if loaded.generator is None else ENV_INTRO", "        if False else ENV_INTRO",
+     "基盤要件: 生成器の無い言語の環境の仮定の前置き"),
+    ("シンボリックリンクの __pycache__ も消す", " and cache.is_dir() and not cache.is_symlink()", " and cache.is_dir()",
+     "基盤要件: シンボリックリンクの __pycache__ もリンク先も消さない"),
+    ("__pycache__ の中のシンボリックリンクも消す", "all(child.is_file() and not child.is_symlink() for", "all(child.is_file() for",
+     "基盤要件: __pycache__ の中のシンボリックリンクがあれば消さない"),
+    ("シンボリックリンクの tests/ も片付ける", "            if not path.is_dir() or path.is_symlink():", "            if not path.is_dir():",
+     "基盤要件: シンボリックリンクの tests/ は中身ごと残す"),
+    ("生成器の無い言語でも --red-check を受ける", "    if loaded.generator is None and (args.red_check or args.foundation):", "    if False:",
+     "基盤要件: 生成器の無い言語の --red-check は判定しない"),
+    ("生成器の無い言語でも --foundation を受ける", "    if loaded.generator is None and (args.red_check or args.foundation):",
+     "    if loaded.generator is None and args.red_check:", "基盤要件: 生成器の無い言語の --foundation は受け付けない"),
+    ("前の版の時点で言語を読まない", "(None, [], decided_language(rendered)))", "(None, [], None))",
+     "基盤要件: --upto で前の版を確かめるときは関門を当てず、決まった言語の契約で比べる"),
+    ("前の版の時点で表が無ければ生成器を外す", "    loaded.generator = PYTHON if loaded.language is None else", "    loaded.generator = None if loaded.language is None else",
+     "基盤要件: --upto で表の無い前の版は前と同じく Python で比べる"),
     # #1998: --provisional の基盤要件の暫定の行
     ("--provisional でも暫定の行で止める", "    if code and not (provisional and only_tentative):", "    if code:",
      "基盤要件: --provisional なら暫定の行で止めずに作り、根拠を指す機能と名指しする"),
@@ -5438,10 +5809,10 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
      "基盤要件: --provisional で本文を作らない機能は、印があると言わずに言い分ける"),
     ("本文を作っていない機能を名指ししない", "        if rest:\n", "        if False:\n",
      "基盤要件: --provisional で本文を作らない機能は、印があると言わずに言い分ける"),
-    ("--check に旗を渡さない", "    code, lines, notes, settled = infra_gate(rendered, provisional, ir) if design_gate else (0, [], [], (None, []))",
-     "    code, lines, notes, settled = infra_gate(rendered, False, ir) if design_gate else (0, [], [], (None, []))",
+    ("--check に旗を渡さない", "    code, lines, notes, settled = infra_gate(rendered, provisional, ir) if design_gate else (0, [], [], (None, [], decided_language(rendered)))",
+     "    code, lines, notes, settled = infra_gate(rendered, False, ir) if design_gate else (0, [], [], (None, [], decided_language(rendered)))",
      "基盤要件: --provisional --check も暫定の行で止めない"),
-    ("表が無いのを知らせない", "    for line in loaded.notes:", "    for line in ():", "基盤要件: 表が無ければ警告して作る"),
+    ("作らなかったことを知らせない", "    for line in loaded.notes:", "    for line in ():", "基盤要件: 生成器の無い言語では言語に依らない生成物だけを作る"),
     ("決まった基盤要件を名指ししない", "    lines = [loaded.infra] if loaded.infra else []", "    lines = []",
      "基盤要件: 決まっていれば作り、決まった基盤要件を名指しする"),
     ("読めない基盤要件の表を 1 にする", '        return (2 if code == 2 else 1), lines + [\n            "関門（基盤要件',
@@ -5900,7 +6271,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
      "性能の要求: 行があれば性能テストと予算"),
     ("nfr を決まりに無いキーとして拒む", "{CALLED_BY, OUT_OF_SCOPE, NFR, BRANCHES_KEY, REFS, ACCEPTANCE, TABLES, FORMAL_KEY})", "{CALLED_BY, OUT_OF_SCOPE, BRANCHES_KEY, REFS, ACCEPTANCE, TABLES, FORMAL_KEY})",
      "性能の要求: 行があれば性能テストと予算"),
-    ("性能テストを作らない", "        if rows:\n            contract[f\"{PERF_DIR}/", "        if False:\n            contract[f\"{PERF_DIR}/",
+    ("性能テストを作らない", "        if rows:\n            files[f\"{PERF_DIR}/", "        if False:\n            files[f\"{PERF_DIR}/",
      "性能の要求: 行があれば性能テストと予算"),
     ("性能テストが実装の無いことを失敗にしない", '        MISSING_FAIL,\n        "        took = []",',
      '        "            return [0.0]",\n        "        took = []",', "性能の要求: 行があれば性能テストと予算"),
@@ -6020,8 +6391,8 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("機能の指紋から formal を外す", "    return sha256(json.dumps(feature, ensure_ascii=False",
      "    feature = {k: v for k, v in feature.items() if k != FORMAL_KEY}\n    return sha256(json.dumps(feature, ensure_ascii=False",
      "環境の仮定: 機能が指す対象の記録から本文に写す"),
-    ("仮定の無い formal の機能に余分な行を書く", '    lines += ["", SECTIONS[2], ""]\n    if change.kind == REMOVE:',
-     '    if change.kind != REMOVE and formal_targets(feature) and not env_section(feature, loaded):\n        lines += ["", "- 形式検査の対象: " + ",".join(formal_targets(feature))]\n    lines += ["", SECTIONS[2], ""]\n    if change.kind == REMOVE:',
+    ("仮定の無い formal の機能に余分な行を書く", '    lines += ["", SECTIONS[2], ""]\n    if neutral:',
+     '    if change.kind != REMOVE and formal_targets(feature) and not env_section(feature, loaded):\n        lines += ["", "- 形式検査の対象: " + ",".join(formal_targets(feature))]\n    lines += ["", SECTIONS[2], ""]\n    if neutral:',
      "環境の仮定: なし の対象は小見出しを書かない"),
     ("環境の仮定の対象ごとの見出し行を落とす", "        lines += [f\"形式検査の対象 `{name}`", "        lines = lines + [] if True else [f\"形式検査の対象 `{name}`",
      "環境の仮定: 機能が指す対象の記録から本文に写す"),
@@ -6064,7 +6435,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
      "                key = os.path.normpath(rel) if os.path.normpath(rel) in rendered else None", FOLDED_SOURCE_CASE),
     ("acceptance を中間表現の順でなく並べ替える", "for index, text in enumerate(feature[ACCEPTANCE]):", "for index, text in enumerate(sorted(feature[ACCEPTANCE])):",
      "受入基準: 行を原文のまま本文に写す"),
-    ("acceptance の注意書きを書かない", '    lines = ["下に挙げた仕様のケースは、関数の 1 回の呼び出しでは表せず、', '    lines = ["", "下に挙げた仕様のケースは、関数の 1 回の呼び出しでは表せず、',
+    ("acceptance の注意書きを書かない", '    lines = [lead + "実装して自分で確かめる。', '    lines = ["", lead + "実装して自分で確かめる。',
      "受入基準: 行を原文のまま本文に写す"),
     ("内訳で Red テストを数えない", "    in_red = [n for n in cases if n in red]", "    in_red = []", "受入基準: 内訳を出し、どちらにも無いケースを名指しする"),
     ("内訳で受入基準を数えない", "    in_acceptance = [n for n in cases if n not in red and n in accepted]", "    in_acceptance = []",
@@ -6083,7 +6454,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
      "受入基準: 内訳を出し、どちらにも無いケースを名指しする"),
     ("仕様のケースの数に形式検査のモデルを入れる", " or versions.is_formal(rel):\n            continue\n        try:\n            text = rendered[rel]",
      ":\n            continue\n        try:\n            text = rendered[rel]", "受入基準: 内訳を出し、どちらにも無いケースを名指しする"),
-    ("内訳を読み込まない", "    loaded.coverage, loaded.uncovered = coverage_lines(rendered, ir)", "    loaded.coverage, loaded.uncovered = [], []",
+    ("内訳を読み込まない", "    loaded.coverage, loaded.uncovered = coverage_lines(rendered, ir, loaded.generator is None)", "    loaded.coverage, loaded.uncovered = [], []",
      "受入基準: 内訳を出し、どちらにも無いケースを名指しする"),
     # #1562: 取りこぼしで止まる・決めて外すケース
     ("取りこぼしで止めない", "    if uncovered and not args.check:\n", "    if False:\n", "取りこぼし: --dry-run も止まり「作れる」と言わない"),
@@ -6301,8 +6672,8 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("型を見ない", '"            self.assertTrue(type_fits(OUTPUT_TYPES[name], value),",', '"            self.assertTrue(True,",',
      "型の違う実装で失敗する"),
     ("中間表現の実装のモジュールを読まない",
-     '    impl_module = ir.get("impl_module", DEFAULT_IMPL_MODULE)\n    contract = {',
-     '    impl_module = DEFAULT_IMPL_MODULE\n    contract = {',
+     '    impl_module = ir.get("impl_module", DEFAULT_IMPL_MODULE)\n    files = {"types.py"',
+     '    impl_module = DEFAULT_IMPL_MODULE\n    files = {"types.py"',
      "中間表現の実装のモジュールを使う"),
     ("実装のモジュールの形を見ない", '    if "impl_module" in ir and not module_name(ir["impl_module"]):',
      "    if False:", "実装のモジュールの形"),
@@ -6525,8 +6896,8 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
      '        tests = repo / OUT_DIR / "tests"', "Red の状態: 撤去と追加（前の版の実装）"),
     ("実装が無くても回帰を判定したと言う", "    if expected and green and all(", "    if False and all(",
      "Red の状態: v2 で実装が無い"),
-    ("--red-check が鮮度を見ない", "    if args.red_check:\n        problems = mock_missing + stale(repo / OUT_DIR, contract)\n        if problems:",
-     "    if args.red_check:\n        problems = mock_missing + stale(repo / OUT_DIR, contract)\n        if False:", "Red の状態: scaffold が古い"),
+    ("--red-check が鮮度を見ない", "    if args.red_check:\n        problems = mock_missing + stale(repo / OUT_DIR, contract, loaded.generator is None)\n        if problems:",
+     "    if args.red_check:\n        problems = mock_missing + stale(repo / OUT_DIR, contract, loaded.generator is None)\n        if False:", "Red の状態: scaffold が古い"),
     ("画面の関門を当てない（#1097）", "    code, lines = screens.check(docs, upto) if design_gate else (0, [])", "    code, lines = (0, [])",
      "画面の表: screen-spec が見つからなければ 2 で止める（#1097）"),
     ("画面の関門の 4 を 1 にする", "        return (1 if code == screens.EXIT_FAIL else 2), [", "        return 1, [",
@@ -6589,6 +6960,10 @@ def build(root: Path, case: Case) -> Path:
     (base / "shared").mkdir(parents=True)
     (base / "spec").mkdir(parents=True)
     qa = HEADER + QA_DONE + QA_DONE2 if case.qa is None else case.qa
+    if qa and case.infra:
+        if "Q-F-001," not in qa:
+            qa += INFRA_QA_ROWS
+        (base / "shared" / "infra.csv").write_text(INFRA_DECIDED, encoding="utf-8")
     if qa:
         (base / "shared" / "qa.csv").write_text(qa, encoding="utf-8")
     for rel, body in (case.spec or {"order.md": SPEC}).items():
@@ -6636,8 +7011,9 @@ def run_case(scripts: Path, work: Path, case: Case) -> tuple[bool, str]:
     openapi = repo / "scaffold" / "openapi.json"
     if case.code == 0 and openapi.is_file():
         doc = json.loads(openapi.read_text(encoding="utf-8"))
-        types = (repo / "scaffold" / "types.py").read_text(encoding="utf-8")
-        problem = path_params_problem(doc) or input_split_problem(doc, types)
+        # 生成器の無い言語（#2015）なら `types.py` は無い——OpenAPI の中だけを見る
+        typed = repo / "scaffold" / "types.py"
+        problem = path_params_problem(doc) or (input_split_problem(doc, typed.read_text(encoding="utf-8")) if typed.is_file() else None)
         if problem:
             return False, problem
     return True, ""
@@ -6937,6 +7313,14 @@ def main() -> int:
                   f"{env_heading!r}")
         check("環境の仮定の小見出しを言い換えても照合が不一致にならない",
               isinstance(env_heading, str) and f"`{env_heading}`" not in gap.replace("形式検査が前提にしたこと", "形式検査の前提"))
+        # Red テストを作っていない本文の行の頭（#2015）——2 つのプラグインの境界の写し。原本は handoff-issue.md の「Red テストを作っていない本文」
+        no_gen = constant(source, "NO_GENERATOR_LINE")
+        check("NO_GENERATOR_LINE が本体とこのテストの写しで違う", no_gen == NO_GEN_LINE, f"{no_gen!r}")
+        for label, doc in (("handoff-issue.md", handoff), ("dev-loop の references/spec-gap.md", gap)):
+            check(f"{label} に作っていない行の頭 {no_gen!r} が無い", isinstance(no_gen, str) and f"`{no_gen.rstrip()} `" in doc
+                  if label != "handoff-issue.md" else isinstance(no_gen, str) and f"{no_gen}基盤要件の言語 `<言語>` の生成器が spec-loop の scaffold に無い" in doc)
+        check("作っていない行の頭を言い換えても照合が不一致にならない",
+              isinstance(no_gen, str) and f"`{no_gen.rstrip()} `" not in gap.replace("Red テストを作っていない: ", "Red テストが無い: "))
         # 実装の状態についての前提（#294）——3 つの文書が定数の文言をそのまま持つ
         scaffold_skill = SCAFFOLD_SKILL.read_text(encoding="utf-8")
         for const in ("PREMISE", "KEPT_GREEN"):
