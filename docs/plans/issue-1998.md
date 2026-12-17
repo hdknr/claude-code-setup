@@ -80,9 +80,11 @@
 
 - 周の在り処: ブランチ `issue/1998-scaffold-infra-provisional`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-1998`・
   起点 `a818cad2`・base `a818cad2bb9585b6667420f903c2c3f483600938`（`origin/main`。`prepare-worktree.sh` の出力）。
-- 割り目（手順 4）: まだ。
-- 関門: まだ。
-- 交絡を潰した手順: 実験なし（まだ）。
+- 割り目（手順 4）: 割らない（cruise の周）。
+- 実装: `749caa1f`（実装・試料・文書・版）。全部の歯止め: 順番待ち越しに走らせている。
+- 関門: 1 パス目の起点 `749caa1f`（このコミットの親）。Verifier 1 パス目の報告のファイル `/private/tmp/claude-503/s/321959324180/scratchpad/gate-1998-verifier-1-20261217T110016Z.md`・`/code-review` 1 パス目 `/private/tmp/claude-503/s/321959324180/scratchpad/gate-1998-code-review-1-20261217T110016Z.md`。
+- 交絡を潰した手順: 新しい試料ごとに、旗の有無だけを変えた陽性対照（同じ中間表現・同じ Q&A 表・同じ基盤要件の表）を並べた——`--provisional` が 0 を作ったのか、試料がそもそも止まらない形なのかを分ける。
+  `--check` も同じ（旗の無い `--check` が 1）。変異は殺し手の試料に当てて全部赤（手元の部分の走らせ方で 14 本）。
 
 ## 既知の限界・決着済みの論点
 
