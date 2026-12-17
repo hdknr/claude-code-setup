@@ -71,6 +71,7 @@ for a in "$@"; do
     case "$a" in
     --status) exit "${FAKE_STATUS_RC:-0}" ;;
     "/dev-loop:cruise "*" --absent --launch")
+        if [ "$FAKE_CONFIRM" = sigint ]; then kill -INT "$PPID"; sleep 1; exit 130; fi
         if [ "$FAKE_CONFIRM" = yes ]; then
             python3 "$FAKE_LEDGER" init "issue-$FAKE_PARENT" >/dev/null && python3 "$FAKE_LEDGER" add "issue-$FAKE_PARENT" 101 >/dev/null
         fi
@@ -194,6 +195,15 @@ class Env:
         end = time.time() + timeout
         while time.time() < end:
             code, out = self.run(PARENT, "--status")
+            if "ループ: 動いていない" in out:
+                return True
+            time.sleep(0.05)
+        return False
+
+    def wait_unlocked(self, timeout=20):
+        end = time.time() + timeout
+        while time.time() < end:
+            _code, out = self.run(PARENT, "--status")
             if "ループ: 動いていない" in out:
                 return True
             time.sleep(0.05)
@@ -407,6 +417,67 @@ def suite(script: Path) -> list[str]:
         finally:
             e.cleanup()
 
+    # --stop: 保険を外し、印を書いてからループを止める。--tick は起こし直さない
+    tmp, e = scenario()
+    with tmp:
+        try:
+            e.make_ledger()
+            code, out = e.run(PARENT, "--stop")
+            check("--stop: ループが動いていなければそう言って 0", code == 0 and "動いていない" in out)
+            e.run(PARENT)
+            e.wait_loops(1)
+            check("陽性対照（--stop）: 保険が張ってある", e.plist() is not None)
+            code, out = e.run(PARENT, "--stop")
+            check("--stop: 保険を外して 0", code == 0 and e.plist() is None and not (e.fake / "loaded").exists())
+            end = time.time() + 20
+            while time.time() < end and (e.record() or {}).get("exit") is None:
+                time.sleep(0.05)
+            rec = e.record() or {}
+            check("--stop: ループに SIGTERM が渡って止まり、終わりの記録に印が残る", rec.get("exit") == -15 and bool(rec.get("stop")))
+            e.wait_unlocked()
+            code, out = e.run(PARENT, "--tick")
+            check("--stop: 印があれば --tick は起こし直さない（印の無いシグナルなら起こす——下の --tick の試料）",
+                  code == 0 and len(e.loops()) == 1 and "--stop" in out)
+        finally:
+            e.cleanup()
+
+    # --interactive は張ってある保険を外す・--switch は前の保険の引数を引き継ぐ・--tick は読めない引数で保険を外す
+    tmp, e = scenario()
+    with tmp:
+        try:
+            e.make_ledger()
+            e.run(PARENT, "--max-launches", "30", "--interval", "10", "--", "--permission-mode", "auto")
+            e.wait_loops(1)
+            e.release_and_wait()
+            p = e.plist() or {}
+            check("陽性対照（引き継ぎ）: 保険に引数と間隔がある", p.get("StartInterval") == 600 and "30" in p.get("ProgramArguments", []))
+            code, out = e.run("--account", "work", "--switch", PARENT)
+            check("--switch: 引数を置かなければ、張ってある保険のループの引数・claude の引数を引き継いで起こす",
+                  code == 0 and e.wait_loops(2) and e.loops()[1]["argv"][4:] == ["--max-launches", "30", "--", "--permission-mode", "auto"])
+            p = e.plist() or {}
+            check("--switch: 引き継いだ引数と間隔で、新しいアカウントの保険を張る",
+                  p.get("StartInterval") == 600 and p.get("ProgramArguments", [])[2:] == ["--account", "work", PARENT, "--tick", "--max-launches", "30", "--", "--permission-mode", "auto"])
+            e.release_and_wait()
+            code, out = e.run(PARENT, "--interactive")
+            check("--interactive: 張ってある保険を外してから今の形を起こす", code == 5 and e.plist() is None and not (e.fake / "loaded").exists())
+            e.run(PARENT)
+            e.wait_loops(3)
+            e.release_and_wait()
+            check("陽性対照（読めない引数）: 保険が張ってある", e.plist() is not None)
+            code, out = e.run(PARENT, "--tick", "--max-launches", "x")
+            check("--tick: 張ってあるループの引数が読めなければ保険を外して 2", code == 2 and e.plist() is None and len(e.loops()) == 3)
+        finally:
+            e.cleanup()
+
+    # 確かめの対話の途中の Ctrl-C は 130 でトレースバックを出さず、ロックを放す
+    tmp, e = scenario()
+    with tmp:
+        code, out = e.run(PARENT, FAKE_CONFIRM="sigint")
+        check("Ctrl-C: 確かめの途中で中断したら 130・トレースバックを出さない・ループを起こさない",
+              code == 130 and "Traceback" not in out and e.loops() == [] and e.plist() is None)
+        code, out = e.run(PARENT, "--status")
+        check("Ctrl-C: ロックを放している", "ループ: 動いていない" in out)
+
     # 引数
     tmp, e = scenario()
     with tmp:
@@ -426,23 +497,31 @@ def suite(script: Path) -> list[str]:
 
 # 本体の「守る」の各行に 1 つ以上
 MUTATIONS = {
-    "ロックを見ない": ("    if lock_held(plans, parent):\n        raise Stop(EXIT_RUNNING, running_message(plans, parent))\n    if not ledger_path",
-                     "    if False:\n        raise Stop(EXIT_RUNNING, running_message(plans, parent))\n    if not ledger_path"),
-    "--interactive がロックを見ない": ("    plans = plans_dir(cwd)\n    if lock_held(plans, parent):\n        raise Stop(EXIT_RUNNING, running_message(plans, parent))\n    argv",
-                                  "    plans = plans_dir(cwd)\n    if False:\n        raise Stop(EXIT_RUNNING, running_message(plans, parent))\n    argv"),
+    "ロックを見ない": ("    lock = take_lock(plans, parent)\n    if lock is None:\n        raise Stop(EXIT_RUNNING, running_message(plans, parent))\n    try:",
+                     "    lock = take_lock(plans, parent)\n    if False:\n        raise Stop(EXIT_RUNNING, running_message(plans, parent))\n    try:"),
+    "--interactive がロックを見ない": ("    if lock_held(plans, parent):\n        raise Stop(EXIT_RUNNING, running_message(plans, parent))\n    if on_darwin():  # 対話",
+                                  "    if False:\n        raise Stop(EXIT_RUNNING, running_message(plans, parent))\n    if on_darwin():  # 対話"),
+    "--interactive が保険を外さない": ("    if on_darwin():  # 対話", "    if False:  # 対話"),
+    "--stop が保険を外さない": ('        remove_timer(plans, parent, "利用者が --stop")', '        pass'),
+    "--stop が印を書かない": ('    write_record(plans, parent, {**record, "stop": now()})', '    pass'),
+    "--stop がシグナルを送らない": ("        os.kill(pid, signal.SIGTERM)", "        pass"),
+    "終わりの記録が --stop の印を落とす": ('        final["stop"] = stop_at', '        pass'),
+    "--tick が --stop の印を見ない": ('    if record is not None and record.get("stop"):', '    if False:'),
+    "--switch が前の保険の引数を引き継がない": ("        if prev and (prev[0] or prev[1] or prev[2] != INTERVAL_DEFAULT):", "        if False:"),
+    "--tick が読めない引数で保険を外さない": ("        if exc.code == EXIT_USAGE:  # プラグイン", "        if False:  # プラグイン"),
+    "Ctrl-C を 130 にしない": ("    except KeyboardInterrupt:\n        say(", "    except ZeroDivisionError:\n        say("),
     "確かめの後に台帳が無くても起こす": ("        if not ledger_path(plans, parent).exists():\n            raise Stop(EXIT_USER, \"確かめた後も",
                                    "        if False:\n            raise Stop(EXIT_USER, \"確かめた後も"),
     "台帳が在っても確かめを起こす": ("    if not ledger_path(plans, parent).exists():\n        if mode == \"--switch\":", "    if True:\n        if mode == \"--switch\":"),
     "確かめの印を落とす": ('prompt = f"/dev-loop:cruise {parent} --absent {LAUNCH_MARK}"', 'prompt = f"/dev-loop:cruise {parent} --absent"'),
     "人待ちでも起こす": ("    if code == 3:\n        raise Stop(EXIT_USER", "    if code == -3:\n        raise Stop(EXIT_USER"),
     "済んだら保険を外さない": ("        if on_darwin():\n            remove_timer(plans, parent, \"台帳が済んだ\")", "        if False:\n            remove_timer(plans, parent, \"台帳が済んだ\")"),
-    "トークンを見ない": ("    if not token_ok(launcher, account, project):\n        return EXIT_TOKEN\n    if \"--no-timer\"", "    if False:\n        return EXIT_TOKEN\n    if \"--no-timer\""),
+    "トークンを見ない": ("    say(f\"台帳: {line}\")\n    if not token_ok(launcher, account, project):", "    say(f\"台帳: {line}\")\n    if False:"),
     "ループの引数を当てない": ("        mod.build_parser().parse_args([parent, \"--absent\", *loop_args])", "        pass"),
     "--claude を通す": ('        if a == "--claude" or a.startswith("--claude=") or a == "--absent":', '        if False:'),
     "setsid しない": ("        os.setsid()\n", ""),
-    "切り離さずに待つ": ("    pid = os.fork()\n    if pid:", "    pid = 0\n    if pid:"),
-    "終わりを記録しない": ('    write_record(plans, parent, {"pid": os.getpid(), "started": started, "exit": code, "ended": now()})\n    say(f"外側のループが終わった',
-                    '    say(f"外側のループが終わった'),
+    "切り離さずに待つ": ("        pid = os.fork()\n    except OSError", "        pid = 0\n    except OSError"),
+    "終わりを記録しない": ('    write_record(plans, parent, final)\n    say(f"外側のループが終わった', '    say(f"外側のループが終わった'),
     "形 4 を見ない": ("        if LAUNCHER_MARK in body and LAUNCHER_FORM in body:", "        if LAUNCHER_MARK in body:"),
     "置いた起動口が無くても張る": ("    if launcher is None:\n        raise Stop(EXIT_USER", "    if launcher is None:\n        launcher = Path('/x')\n    if False:\n        raise Stop(EXIT_USER"),
     "--no-timer で外さない": ("        if on_darwin():\n            remove_timer(plans, parent, \"--no-timer で起動した\")", "        if False:\n            remove_timer(plans, parent, \"--no-timer で起動した\")"),
@@ -454,8 +533,8 @@ MUTATIONS = {
     "--tick が自分で止まったループも起こす": ("    refusal = tick_refusal(read_record(plans, parent))\n    if refusal:", "    refusal = ''\n    if refusal:"),
     "--tick が 10 で起こさない": ("RESTART_CODES = (130, 10)", "RESTART_CODES = (130,)"),
     "--tick がシグナルで起こさない": ("    if code < 0 or code in RESTART_CODES:", "    if code in RESTART_CODES:"),
-    "--tick がトークンを見ない": ("    if not token_ok(launcher, account, project):\n        os.close(lock)\n        return EXIT_TOKEN",
-                            "    if False:\n        os.close(lock)\n        return EXIT_TOKEN"),
+    "--tick がトークンを見ない": ("        say(refusal)\n        return EXIT_OK\n    if not token_ok(launcher, account, project):",
+                            "        say(refusal)\n        return EXIT_OK\n    if False:"),
     "--switch が台帳の無いとき確かめを起こす": ("        if mode == \"--switch\":\n            raise Stop(EXIT_USER", "        if False:\n            raise Stop(EXIT_USER"),
     "--switch が新しいアカウントで張らない": ('    command = ["/bin/bash", str(launcher), *(["--account", account] if account else []), parent, "--tick",',
                                        '    command = ["/bin/bash", str(launcher), parent, "--tick",'),

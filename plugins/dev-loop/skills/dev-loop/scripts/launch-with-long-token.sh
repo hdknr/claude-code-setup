@@ -23,8 +23,8 @@
 #   2. トークンを読む——**起動のときの登録には進まない**（対話の端末でも）。macOS でない・security が無い・先に使われる認証が環境にある・
 #      項目が無い・読めない・値が空なら、起こさずに止まる（6）。入れるのは --store-token。
 #   3. 既定（--absent も）は、cruise-start.py --switch に渡して切り離した外側のループで起こし直す（exec。#2013）——同じ親のループがロックを持っていれば 7、
-#      台帳が無ければ 3、再開の保険（launchd のジョブ）は新しいアカウントで張り直す。ループの引数はそのまま渡す。
-#      --interactive なら今の形——claude "/dev-loop:cruise <親>" を起こす（exec）。そのときは再開の保険を張り直さない（起こした cruise が再開の規定どおりに扱う）。
+#      台帳が無ければ 3、再開の保険（launchd のジョブ）は新しいアカウントで張り直す。ループの引数はそのまま渡す（置かなければ張ってある保険のものを引き継ぐ）。
+#      --interactive なら cruise-start.py <親> --interactive に渡す——張ってある保険を外し、今の形の claude "/dev-loop:cruise <親>" を --account の項目のトークンで起こす。
 # --check: 起動したときに見るもの——macOS か・security があるか・キーチェーンの項目が在るか（値は読まない。-w を付けない）・
 #   先に使われる認証（ANTHROPIC_AUTH_TOKEN・ANTHROPIC_API_KEY）が環境に無いか・Claude Code のセッションの中か・起動口 dev-loop-cruise が PATH にあるか——を、
 #   claude を起動せずに全部見て、止まる理由を一覧で出す（#1718）。先に使われる認証は**名前だけ**出し（値・長さ・先頭の文字は出さない）、
@@ -42,7 +42,7 @@
 # --install-launcher [置く場所]: 版を含まない起動口 dev-loop-cruise を置く（既定は ~/.local/bin。置いたものは呼ぶたびに、
 #   入っている dev-loop プラグインの最新の版のこのスクリプトを探して呼ぶ——プラグインを更新しても、打つコマンドは変わらない）。
 #   使い方（形 4。#2013）: dev-loop-cruise <親 Issue> [--absent] [オプション …]（= このスクリプトに --cruise <親 Issue> … を渡す——確かめた後、切り離した外側のループで回す）・
-#   dev-loop-cruise <親 Issue> --interactive（今の対話の形）・dev-loop-cruise <親 Issue> --status|--timer-remove・
+#   dev-loop-cruise <親 Issue> --interactive（今の対話の形）・dev-loop-cruise <親 Issue> --status|--timer-remove|--stop・
 #   dev-loop-cruise [--account <名前>] --store-token|--status|--check・dev-loop-cruise [--account <名前>] --switch <親 Issue> [--absent|--interactive]（#1982）。**--account は最初に置く**。
 #   置いた起動口でないファイルが同じ名前で在れば（切れたシンボリックリンクも）、上書きせず止まる（2）。
 #   **最初の引数（--account の後ろ）が番号なら --cruise に渡す。番号でも --store-token・--status・--check・--switch でもなければ止まる（2）**。--install-launcher は --account と一緒には使わない（実行時に渡す）。
@@ -91,8 +91,8 @@
 #   - **起動口を置いたとき（--install-launcher・フック）は、先に使われる認証と PATH の点検を出す**——キーチェーンは見ない（置く操作はトークンに触れない）
 #   - **--switch は、同じ親の cruise が ps に見えれば起こさない（7）**——自分と祖先は数えない。動いているもの・残った背景の検査を止めない（名指すだけ）
 #   - **--switch は起動のときの登録に進まない**——トークンが無い・読めない・空・先に使われる認証が環境にある・macOS でないなら起こさない（6）
-#   - **--switch の後ろは親 Issue の番号、--absent・--interactive は 1 つずつで一緒には置けない**（ほかは 2）。--interactive なら claude "/dev-loop:cruise <親>" を --account の項目のトークンで起こし、
-#     そのほかは cruise-start.py --switch に渡す（トークンを環境に残さない——ループの起こす claude ごとに読む）
+#   - **--switch の後ろは親 Issue の番号、--absent・--interactive は 1 つずつで一緒には置けない**（ほかは 2）。確かめた後は、--interactive なら cruise-start.py <親> --interactive に、
+#     そのほかは cruise-start.py --switch に渡す（どちらもトークンを環境に残さない——起こす claude ごとに読む）
 #   - **--cruise はキーチェーンを読まず、cruise-start.py に --launcher（このスクリプトの絶対パス）と --account を添えて渡すだけ**
 #   - **--session-start-hook はキーチェーンに触れず、どの分岐も 0 で終わる**。置いた起動口でないファイル・シンボリックリンクを上書きしない（--install-launcher と同じ守り）。
 #     在る起動口は書き直さない。DEV_LOOP_LAUNCHER_HOOK=off・macOS でないなら何も書かず何も出さない
@@ -121,7 +121,7 @@
 #   --check は起動したときに最初に止まる理由の終了コード（無ければ 0）。--session-start-hook は常に 0
 #   --store-token は security の終了コード
 #   --switch: 2 引数が違う・4 同じ親の cruise が動いているかを判定できない・6 トークンが使えない（上の 2 の理由）・7 同じ親の cruise がほかで動いている。
-#     起こしたら、--interactive は claude の終了コード、ほかは cruise-start.py の終了コード（切り離して起こしたら 0）
+#     起こしたら cruise-start.py の終了コード（切り離して起こしたら 0。--interactive は起こした claude の終了コード）
 #   --cruise: cruise-start.py の終了コード（docstring の表）
 
 # 受け継いだ xtrace（SHELLOPTS・BASH_ENV の set -x）でトークンを標準エラーに出さない
@@ -240,7 +240,7 @@ install_launcher() {
 #
 #     dev-loop-cruise <親 Issue> [--absent] [オプション …]       # 確かめた後、切り離した外側のループで回す（既定。#2013）
 #     dev-loop-cruise <親 Issue> --interactive                   # 今の対話の形（長期トークンで claude "/dev-loop:cruise <親>"）
-#     dev-loop-cruise <親 Issue> --status|--timer-remove         # 台帳・ループ・保険の状態を見る・保険を外す
+#     dev-loop-cruise <親 Issue> --status|--timer-remove|--stop  # 状態を見る・保険を外す・ループを止めて保険も外す
 #     dev-loop-cruise [--account <名前>] --store-token|--status|--check
 #     dev-loop-cruise [--account <名前>] --switch <親 Issue> [--absent|--interactive]   # アカウントを替えて起こし直す
 #
@@ -265,7 +265,7 @@ case "$1" in
     exec bash "$script" "${account[@]}" "$@"
     ;;
 "")
-    echo "使い方: dev-loop-cruise [--account <名前>] <親 Issue> [--absent|--interactive|--status|--timer-remove] ／ dev-loop-cruise [--account <名前>] --store-token|--status|--check ／ dev-loop-cruise [--account <名前>] --switch <親 Issue> [--absent|--interactive]" >&2
+    echo "使い方: dev-loop-cruise [--account <名前>] <親 Issue> [--absent|--interactive|--status|--timer-remove|--stop] ／ dev-loop-cruise [--account <名前>] --store-token|--status|--check ／ dev-loop-cruise [--account <名前>] --switch <親 Issue> [--absent|--interactive]" >&2
     exit 1
     ;;
 esac
@@ -472,16 +472,14 @@ if [ "$1" = "--switch" ]; then
     if [ -z "${token}" ]; then
         stop 6 "キーチェーンの $SERVICE の値が空"
     fi
-    if [ -z "$interactive" ]; then
-        # 既定は切り離した外側のループ（#2013）。トークンを環境に残さない——ループが起こす claude ごとにこのスクリプトが読む
-        unset token
-        here=$(cd "$here" && pwd -P) || exit 4
-        exec python3 "$here/../../cruise/scripts/cruise-start.py" --launcher "$here/${0##*/}" "${ACCT_ARGS[@]}" --switch "$parent" "${rest[@]}"
-    fi
-    echo "再開の保険: 前のセッションのタイマーはそのセッションの中にしか無い——この起動口は張り直さない（起こした cruise が再開の規定どおりに扱う）"
-    export CLAUDE_CODE_OAUTH_TOKEN="${token}"
+    # 確かめた後は cruise-start.py に渡す（#2013）。トークンを環境に残さない——起こす claude ごとにこのスクリプトが読む
     unset token
-    exec claude "/dev-loop:cruise ${parent}"
+    here=$(cd "$here" && pwd -P) || exit 4
+    if [ -n "$interactive" ]; then
+        # 今の形: 張ってある保険（launchd）を外してから対話の claude "/dev-loop:cruise <親>"。セッションの中のタイマーは前のセッションの中にしか無い
+        exec python3 "$here/../../cruise/scripts/cruise-start.py" --launcher "$here/${0##*/}" "${ACCT_ARGS[@]}" "$parent" --interactive
+    fi
+    exec python3 "$here/../../cruise/scripts/cruise-start.py" --launcher "$here/${0##*/}" "${ACCT_ARGS[@]}" --switch "$parent" "${rest[@]}"
 fi
 
 if [ "$(uname -s)" != "Darwin" ]; then

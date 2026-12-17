@@ -571,13 +571,13 @@ def suite(script: Path) -> list[str]:
         check("--switch: 既定ではトークンを環境に残さない（ループが起こす claude ごとに読む）", start.startswith("token=no\n"))
         check("--switch: トークンを出力・引数に出さない", TOKEN not in out and TOKEN not in start)
         (e.base / "start.log").unlink()
-        code, out = e.run(script, "--switch", "1992", "--interactive")
-        claude = e.log("claude.log")
-        check("--switch --interactive: 今の形——既定の項目のトークンで claude \"/dev-loop:cruise <親>\" を起こす",
-              code == 7 and "token=match" in claude and "arg=[/dev-loop:cruise 1992]" in claude and e.log("start.log") == ""
-              and "-s claude-long-token " in e.log("security.log"))
-        check("--switch --interactive: トークンを出力・引数に出さない", TOKEN not in out and TOKEN not in claude.replace("token=match", ""))
-        check("--switch --interactive: 保険は張り直さないと言う", "張り直さない" in out)
+        (e.base / "security.log").write_text("", encoding="utf-8")
+        code, out = e.run(script, "--account", "w2", "--switch", "1992", "--interactive")
+        start = e.log("start.log")
+        check("--switch --interactive: --account の項目を確かめてから cruise-start.py <親> --interactive に渡す（保険を外して今の形を起こす）",
+              code == 8 and e.log("claude.log") == "" and "-s claude-long-token-w2 " in e.log("security.log")
+              and start.splitlines()[1:] == ["arg=[--launcher]", f"arg=[{script.resolve()}]", "arg=[--account]", "arg=[w2]", "arg=[1992]", "arg=[--interactive]"])
+        check("--switch --interactive: トークンを環境に残さず、出力に出さない", start.startswith("token=no\n") and TOKEN not in out)
         for name, lines, expect in (
                 ("ほかの claude", "123 1 claude /dev-loop:cruise 1992 --absent\n", 7),
                 ("外側のループ", "124 1 python3 /x/outer-loop.py 1992 --absent\n", 7),
@@ -886,12 +886,13 @@ MUTATIONS = {
     "--switch が空の値で起こす": ('    if [ -z "${token}" ]; then\n        stop 6', '    if false; then\n        stop 6'),
     "--switch が --absent のほかを通す": ('        if [ "$arg" = "--absent" ] && [ -z "$absent" ]; then', '        if true; then'),
     "--switch が親の番号を見ない": ('    if ! [[ "$1" =~ ^[1-9][0-9]*$ ]]; then\n        echo "launch-with-long-token: --switch', '    if false; then\n        echo "launch-with-long-token: --switch'),
-    "--switch が既定で今の形を起こす": ('    if [ -z "$interactive" ]; then\n        # 既定は', '    if false; then\n        # 既定は'),
-    "--switch が既定でトークンを環境に残す": ('        unset token\n        here=$(cd "$here" && pwd -P) || exit 4', '        export CLAUDE_CODE_OAUTH_TOKEN="${token}"\n        here=$(cd "$here" && pwd -P) || exit 4'),
+    "--switch が既定で今の形を起こす": ('    if [ -n "$interactive" ]; then\n        # 今の形', '    if true; then\n        # 今の形'),
+    "--switch が --interactive を既定に落とす": ('    if [ -n "$interactive" ]; then\n        # 今の形', '    if false; then\n        # 今の形'),
+    "--switch がトークンを環境に残す": ('    unset token\n    here=$(cd "$here" && pwd -P) || exit 4', '    export CLAUDE_CODE_OAUTH_TOKEN="${token}"\n    here=$(cd "$here" && pwd -P) || exit 4'),
     "--switch が既定で --account を渡さない": ('"${ACCT_ARGS[@]}" --switch "$parent" "${rest[@]}"', '--switch "$parent" "${rest[@]}"'),
     "--switch が既定でループの引数を落とす": ('"${ACCT_ARGS[@]}" --switch "$parent" "${rest[@]}"', '"${ACCT_ARGS[@]}" --switch "$parent"'),
     "--switch が --interactive と後ろを一緒に通す": ('    if [ -n "$interactive" ] && { [ -n "$absent" ] || [ ${#rest[@]} -gt 0 ]; }; then', '    if false; then'),
-    "--switch が --interactive に --absent を付ける": ('    exec claude "/dev-loop:cruise ${parent}"\nfi', '    exec claude "/dev-loop:cruise ${parent} --absent"\nfi'),
+    "--switch が --interactive に --account を渡さない": ('"${ACCT_ARGS[@]}" "$parent" --interactive', '"$parent" --interactive'),
     "--switch がモードを 2 度通す": ('[ "$arg" = "--switch" ] || [ "$arg" = "--cruise" ]; then', '[ "$arg" = "--never" ]; then'),
     "--cruise がキーチェーンを読む": ('キーチェーンはここで読まない\n    shift\n', 'キーチェーンはここで読まない\n    shift\n    read_token\n'),
     "--cruise が --account を渡さない": ('--launcher "$here/${0##*/}" "${ACCT_ARGS[@]}" "$@"', '--launcher "$here/${0##*/}" "$@"'),
