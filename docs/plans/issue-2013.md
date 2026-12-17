@@ -149,6 +149,7 @@ Issue の受入基準との対応: Issue の 1 → 1・2・3・Issue の 2 → 3
 | 狭いパス | Verifier 反証 4 | `observe` が例外を「殺した」に数える | 記録だけ（マージ前の判断に載せる） | 既存のほかのテストと同じ形。例外の変異を分けて数えるのはこの周の外 |
 | 当て直し | Verifier 反証 1 | 新しい試料「子孫が残ってもロックを放す」が判別しない（子孫の `sleep` が出力のパイプを継ぎ、起動口の終わりを 8 秒待たせる）。変異「ロックを子に継ぐ」が素通り | 直す（テストだけ） | 子孫の入出力を `/dev/null` に切った。変異が赤になるのを確かめた。あわせて、ロックを取った後の印（時刻が後の印）を打ち直しが外さないことを試料に足し、素通りしていた変異「打ち直した後の印も外す」を赤にした |
 | 当て直し | Verifier 指摘（反証に数えない）1・2 | `--interactive` の起動口だけへの SIGTERM で対話の claude が残りロックが空く／印と打ち直しの時刻の比べ方の窓 | 記録だけ（docstring の「守らない」に足した） | どちらも利用者の操作か時計の粒度の内の窓で、直すには起動口がシグナルを子に渡す形・印をロックの中で書く形が要る |
+| 全体 | 著者の check-all | 変異つきの全体で 2 本が素通り（`run_loop` の印の確かめ・`--claude` の完全一致の検査）。Ctrl-C の試料が走らせる側の SIGINT の無視で陽性対照で赤 | 直す（当て直し 3・4） | 偽の `launchctl` の bootstrap が印を書く試料を足した。完全一致の検査は省略形の検査と重なり `--absent` には届かない死んだ検査なので消した。試料は起動口を既定の SIGINT で起こす |
 | 2 | Verifier 反証 2 の一部 | `tick_refusal` の印の判定を弱める変異・pass_fds を外す変異が素通り | 一部直す | 印はファイルになり `--tick` の確かめの最中の試料で殺す。pass_fds は起動口が SIGKILL されたときだけの差で、Verifier も穴と断定しない——守らないに「起動口が消えて残ったループ」を書いた |
 
 ## 未解決の判断
@@ -164,7 +165,7 @@ Issue の受入基準との対応: Issue の 1 → 1・2・3・Issue の 2 → 3
 - 周の在り処: ブランチ `issue/2013-cruise-detached-loop`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-2013`・起点 `origin/main`（`refs/remotes/origin/HEAD`）・base `a818cad2bb9585b6667420f903c2c3f483600938`
 - 割り目（手順 4 の完了時）: 割らない（cruise の周）
 - 割り目（2 パス目の前）: 割らない（cruise の周）
-- 関門: Verifier 1 パス目（`/private/tmp/claude-503/s/321959324180/scratchpad/gate-2013-verifier-1-20261217T122144Z.md`）・/code-review 1 パス目（`/private/tmp/claude-503/s/321959324180/scratchpad/gate-2013-code-review-1-20261217T123936Z.md`）を通した。2 パス目（`/private/tmp/claude-503/s/321959324180/scratchpad/gate-2013-verifier-2-20261217T132559Z.md`・`/private/tmp/claude-503/s/321959324180/scratchpad/gate-2013-code-review-2-20261217T132559Z.md`）も通した。指摘は採否の表のとおり直した。狭いパス（`/private/tmp/claude-503/s/321959324180/scratchpad/gate-2013-narrow-1-20261217T134049Z.md`）も通した——反証 1・2 は推奨の直しとして直し、当て直し（`/private/tmp/claude-503/s/321959324180/scratchpad/gate-2013-reapply-1-20261217T135025Z.md`）を通した。その反証 1（テストの試料）を直し、2 回目の当て直し（`/private/tmp/claude-503/s/321959324180/scratchpad/gate-2013-reapply-2-20261217T140217Z.md`。反証 0）を通した。check-all で Ctrl-C の試料が走らせる側の SIGINT の無視で赤になったのを直し、3 回目の当て直し（`/private/tmp/claude-503/s/321959324180/scratchpad/gate-2013-reapply-3-20261217T140919Z.md`。反証 0）を通した——関門は全部済んだ。残りは変異つきの全体の結果・PR・CI
+- 関門: Verifier 1 パス目（`/private/tmp/claude-503/s/321959324180/scratchpad/gate-2013-verifier-1-20261217T122144Z.md`）・/code-review 1 パス目（`/private/tmp/claude-503/s/321959324180/scratchpad/gate-2013-code-review-1-20261217T123936Z.md`）を通した。2 パス目（`/private/tmp/claude-503/s/321959324180/scratchpad/gate-2013-verifier-2-20261217T132559Z.md`・`/private/tmp/claude-503/s/321959324180/scratchpad/gate-2013-code-review-2-20261217T132559Z.md`）も通した。指摘は採否の表のとおり直した。狭いパス（`/private/tmp/claude-503/s/321959324180/scratchpad/gate-2013-narrow-1-20261217T134049Z.md`）も通した——反証 1・2 は推奨の直しとして直し、当て直し（`/private/tmp/claude-503/s/321959324180/scratchpad/gate-2013-reapply-1-20261217T135025Z.md`）を通した。その反証 1（テストの試料）を直し、2 回目の当て直し（`/private/tmp/claude-503/s/321959324180/scratchpad/gate-2013-reapply-2-20261217T140217Z.md`。反証 0）を通した。check-all で Ctrl-C の試料が走らせる側の SIGINT の無視で赤になったのを直し、3 回目の当て直し（`/private/tmp/claude-503/s/321959324180/scratchpad/gate-2013-reapply-3-20261217T140919Z.md`。反証 0）を通した。変異つきの全体で素通りした 2 本（`run_loop` の印の確かめ・死んだ `--claude` の完全一致の検査）を直し、4 回目の当て直し（`/private/tmp/claude-503/s/321959324180/scratchpad/gate-2013-reapply-4-20261217T143115Z.md`。反証 0）を通した——関門は全部済んだ。残りは check-all の結果・PR・CI
 - PR: まだ
 
 ## 関門の記録
@@ -179,5 +180,22 @@ Issue の受入基準との対応: Issue の 1 → 1・2・3・Issue の 2 → 3
 関門: 当て直し 5b82e0f9 a89ff178 反証=1
 関門: 当て直し a89ff178 e8d0c7b3 反証=0
 関門: 当て直し e8d0c7b3 52601548 反証=0
+関門: 当て直し 52601548 14c22e03 反証=0
+受入基準: 1 満たす
+受入基準: 2 満たす
+受入基準: 3 満たす
+受入基準: 4 満たす
+受入基準: 5 満たす
+受入基準: 6 満たす
+受入基準: 7 満たす
+受入基準: 8 BLOCKED 判断=実機確認
+受入基準: 9 満たす
+受入基準: 10 満たす
+受入基準: 11 BLOCKED 判断=実機確認
+受入基準: 12 満たす
+受入基準: 13 満たす
+受入基準: 14 満たす
+受入基準: 15 満たす
+受入基準: 16 満たす
 マージの反映: ドキュメントとプラグインの配布
 ```
