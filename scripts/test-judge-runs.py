@@ -112,6 +112,15 @@ MISSED_EXPECT = ["| claude-fable-1 | domain-checker | 5 | 0 | 0 | 0 | 0 | 5 |", 
                  "| claude-fable-1 | 0 | 0 | 0 | 0 | 0 | 1 |", "| claude-sonnet-5 | 0 | 0 | 0 | 0 | 0 | 1 |"]
 
 
+# 穴のパス（#2007）の試料。回 3 は穴のパスだけの回（判定役の記録の表の行がすべて `狭いパス`）。Domain Checker の 1 回目の本番は回 1・2・4 で fable。
+HOLE_RUNS = runs(4)
+HOLE_JUDGES = (J_HEAD + "".join(j(k, "domain-checker", "本番", "-", "claude-fable-1") for k in (1, 2, 4))
+               + j(3, "red-team", "本番", "-", "claude-sonnet-5", review="狭いパス") + j(3, "domain-checker", "本番", "-", "claude-fable-1", review="狭いパス"))
+HOLE_MISSED = (M_HEAD + m("M-001", 1, "domain-checker", "リリース後", "#1", "2026-11-04")  # 回 1・2・4（3 は穴のパスなので数えない）
+               + m("M-002", 3, "domain-checker", "リリース後", "#2", "2026-11-04"))  # 穴のパスの回から始まる——回 4 だけ
+HOLE_FILES = {"spec-review/v1.csv": HOLE_RUNS, "spec-review/v1-judges.csv": HOLE_JUDGES, "spec-review/v1-missed.csv": HOLE_MISSED}
+
+
 def missed_case(rows: str, has: list[str]) -> dict:
     return dict(files={**MISSED_FILES, "spec-review/v1-missed.csv": M_HEAD + rows}, argv=["check", "spec-review"], code=1, has=has)
 
@@ -129,6 +138,20 @@ CASES: dict[str, dict] = {
                                has=["本番のモデル: sonnet", "影のモデル: fable"]),
     "plan: 書き手が fable なら fable を使わない": dict(files={"spec-review/v1.csv": runs(4)}, argv=["plan", "spec-review", "--writer", "fable"], code=0,
                                              has=["本番のモデル: opus", "影のモデル: sonnet"], hasnt=["fable"]),
+    "plan: 穴のパスの実行の行を数えない（#2007。陽性対照: 数えれば回 10・対の実行）": dict(
+        files={"spec-review/v1.csv": runs(9), "spec-review/v1-judges.csv": J_HEAD + j(8, "red-team", "本番", "-", "m") + j(9, "red-team", "本番", "-", "m", review="狭いパス")
+               + j(9, "domain-checker", "本番", "-", "m", review="狭いパス")},
+        argv=["plan", "spec-review", "--writer", "opus"], code=0, has=["回の番号: 9", "対の実行: しない"], hasnt=["影を足す"]),
+    "plan: 1 回目の行もある回は穴のパスに数えない（#2007）": dict(
+        files={"spec-review/v1.csv": runs(9), "spec-review/v1-judges.csv": J_HEAD + j(9, "red-team", "本番", "-", "m") + j(9, "red-team", "本番", "-", "m", review="狭いパス")},
+        argv=["plan", "spec-review", "--writer", "opus"], code=0, has=["回の番号: 10", "対の実行: する"]),
+    "plan: 判定役の行が無い回は穴のパスに数えない（#2007）": dict(
+        files={"spec-review/v1.csv": runs(9), "spec-review/v1-judges.csv": J_HEAD + j(8, "red-team", "本番", "-", "m")},
+        argv=["plan", "spec-review", "--writer", "opus"], code=0, has=["回の番号: 10"]),
+    "plan: 穴のパスの回の数え方は版ごと（#2007）": dict(
+        files={"spec-review/v1.csv": runs(3), "spec-review/v1-judges.csv": J_HEAD + j(3, "red-team", "本番", "-", "m", review="狭いパス"),
+               "spec-review/v2.csv": runs(3), "spec-review/v2-judges.csv": J_HEAD + j(2, "red-team", "本番", "-", "m")},
+        argv=["plan", "spec-review", "--writer", "opus"], code=0, has=["回の番号: 6"]),
     "plan: 記録の表が無ければ 1 回目": dict(files={"spec-review/x.txt": "x"}, argv=["plan", "spec-review", "--writer", "opus"], code=0, has=["回の番号: 1"]),
     "plan: 書き手の誤り": dict(files={"spec-review/v1.csv": runs(4)}, argv=["plan", "spec-review", "--writer", "gpt"], code=2, has=["usage"]),
     "usage: id ごとに 1 度・synthetic を除く": dict(files={"a.jsonl": JSONL}, argv=["usage", "a.jsonl"], code=0,
@@ -249,6 +272,15 @@ CASES: dict[str, dict] = {
                                                     hasnt=[SECRET, "見落とし\n", "M-001", "Q-D-001", "#12", "example.invalid"]),
     "summary: 見落としの表が検査に通らなければ 2": dict(files={**MISSED_FILES, "spec-review/v1-missed.csv": M_HEAD + m("M-001", 4, "red-team", "リリース後", "#1", "2026-11-09")},
                                                argv=["summary", "spec-review"], code=2, has=["検査に通らない"], hasnt=["| claude", SECRET]),
+    "summary: 穴のパスの回を見落としに数えない（#2007。陽性対照: 数えれば（記録なし）に 1 と 2）": dict(
+        files=HOLE_FILES, argv=["summary", "spec-review"], code=0,
+        has=["| claude-fable-1 | domain-checker | 4 | 0 | 0 | 0 | 0 | 4 |", "| claude-sonnet-5 | red-team | 1 | 0 | 0 | 0 | 0 | 0 |"], hasnt=["（記録なし）"]),
+    "summary: 穴のパスの回の判定役の行は起動に数え、見落としは広げない": dict(
+        files={**HOLE_FILES, "spec-review/v1-missed.csv": "\n".join(HOLE_MISSED.split("\n")[:2]) + "\n"}, argv=["summary", "spec-review"], code=0,
+        has=["| claude-fable-1 | domain-checker | 4 | 0 | 0 | 0 | 0 | 3 |"], hasnt=["（記録なし）"]),
+    "summary: 1 回目の行もある回は穴のパスと見ない（#2007）": dict(
+        files={**HOLE_FILES, "spec-review/v1-judges.csv": HOLE_JUDGES + j(3, "domain-checker", "本番", "-", "claude-opus-9")},
+        argv=["summary", "spec-review"], code=0, has=["| claude-opus-9 | domain-checker | 1 | 0 | 0 | 0 | 0 | 2 |", "| claude-fable-1 | domain-checker | 4 | 0 | 0 | 0 | 0 | 4 |"]),
     "引数なし": dict(files={}, argv=[], code=2, has=["usage"]),
     "wait: 全部に印があれば区切りを待たずに 0": dict(files={"a.md": "報告\n__SPEC_REVIEW_REPORT_DONE__\n\n", "b.md": "__SPEC_REVIEW_REPORT_DONE__"},
                                               argv=["wait", "--seconds", "30", "a.md", "b.md"], code=0, has=["2 本とも"], max_seconds=10),
@@ -267,9 +299,16 @@ CASES: dict[str, dict] = {
 # (名前, 壊す前, 壊した後, 殺す試料)
 MUTATIONS: list[tuple[str, str, str, str]] = [
     ("回の番号に 1 を足さない", "run_count(folder) + 1", "run_count(folder)", "plan: 5 の倍数の回は対の実行（陽性対照）"),
-    ("実行でない行も数える", "    return sum(len(findings.run_rows(path)) for _, path in versions(folder, RUNS_NAME))",
-     "    return sum(len(read_table(path, 'x')[1]) for _, path in versions(folder, RUNS_NAME))", "plan: 実行でない行を数えない"),
-    ("1 つ目の版だけ数える", "for _, path in versions(folder, RUNS_NAME))", "for _, path in versions(folder, RUNS_NAME)[:1])", "plan: 全部の版の実行の行を数える"),
+    ("実行でない行も数える", "        runs = findings.run_rows(path)\n        total",
+     "        runs = {r['回']: '' for r in read_table(path, 'x')[1]}\n        total", "plan: 実行でない行を数えない"),
+    ("1 つ目の版だけ数える", "    for v, path in versions(folder, RUNS_NAME):\n        runs = findings", "    for v, path in versions(folder, RUNS_NAME)[:1]:\n        runs = findings", "plan: 全部の版の実行の行を数える"),
+    ("穴のパスの実行の行も回の番号に数える", "        total += len(set(runs) - hole_pass_runs(judge_rows_of(folder, v)))", "        total += len(set(runs))",
+     "plan: 穴のパスの実行の行を数えない（#2007。陽性対照: 数えれば回 10・対の実行）"),
+    ("狭いパスの行が 1 つでもあれば穴のパスと見る", "if reviews == {HOLE_REVIEW}}", "if HOLE_REVIEW in reviews}", "plan: 1 回目の行もある回は穴のパスに数えない（#2007）"),
+    ("穴のパスの回を見落としの範囲から外さない", "        if not is_run(k) or int(k) < start or k in holes:\n", "        if not is_run(k) or int(k) < start:\n",
+     "summary: 穴のパスの回を見落としに数えない（#2007。陽性対照: 数えれば（記録なし）に 1 と 2）"),
+    ("穴のパスを版をまたいで見分ける", "total += len(set(runs) - hole_pass_runs(judge_rows_of(folder, v)))", "total += len(set(runs) - hole_pass_runs(judge_rows_of(folder, 1)))",
+     "plan: 穴のパスの回の数え方は版ごと（#2007）"),
     ("間隔を 4 にする", "INTERVAL = 5", "INTERVAL = 4", "plan: 5 の倍数の回は対の実行（陽性対照）"),
     ("書き手を除かない", "pool = [t for t in TIERS if t != writer][:2]", "pool = list(TIERS)[:2]", "plan: 書き手が fable なら fable を使わない"),
     ("入れ替えない", "if p % 2 == 1 else", "if True else", "plan: 10 回目は入れ替わる"),
@@ -320,7 +359,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("書き出す先の中身を見ない", "    if out.exists() and (not out.is_dir() or any(out.iterdir())):\n", "    if False:\n", "blind: 書き出す先が空でなければ写さない"),
     ("見落としを見つけた回まで広げる", "            if int(k) < int(ref.group(2)):", "            if int(k) <= int(ref.group(2)):", "summary: 見落としを数える（陽性対照: 目印は表に在る）"),
     ("見落としを日付で切らない", '        elif d <= row["見つけた日付"]:', "        else:", "summary: 見落としを数える（陽性対照: 目印は表に在る）"),
-    ("元の回より前にも広げる", "        if not is_run(k) or int(k) < start:", "        if not is_run(k):", "summary: 見落としを数える（陽性対照: 目印は表に在る）"),
+    ("元の回より前にも広げる", "        if not is_run(k) or int(k) < start or k in holes:", "        if not is_run(k) or k in holes:", "summary: 見落としを数える（陽性対照: 目印は表に在る）"),
     ("見落としのモデルを 2 回目から引く", '(v, k, "1回目", judge)', '(v, k, "2回目", judge)', "summary: 見落としを数える（陽性対照: 目印は表に在る）"),
     ("- を 1 体にだけ数える", '(findings.JUDGES if r["判定役"] == ALL_JUDGES', '(findings.JUDGES[:1] if r["判定役"] == ALL_JUDGES', "summary: 見落としを数える（陽性対照: 目印は表に在る）"),
     ("名指しを 3 体に数える", 'else (r["判定役"],)):', "else findings.JUDGES):", "summary: 見落としを数える（陽性対照: 目印は表に在る）"),
@@ -342,7 +381,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
      "check: 仕様レビューの見つけた日付は参照の回より前でない"),
     ("後の版の参照も回で切る", "        if ref and int(ref.group(1)) == version:\n", "        if ref:\n", "summary: 後の版の回で見つけた見落としは日付で切る"),
     ("前の版の参照を通す", "            elif int(m.group(1)) < version or (", "            elif False or (", "check: 前の版の回を参照した見落とし"),
-    ("記録の表の回を数で見ずに広げる", "        if not is_run(k) or int(k) < start:\n", "        if int(k) < start:\n", "summary: 記録の表の回が ASCII の数字でない行は広げない"),
+    ("記録の表の回を数で見ずに広げる", "        if not is_run(k) or int(k) < start or k in holes:\n", "        if int(k) < start or k in holes:\n", "summary: 記録の表の回が ASCII の数字でない行は広げない"),
     ("仕様の穴の参照に内部の番号を通さない", ' or qa.INTERNAL_NUMBER.fullmatch(r["参照"])', "", "check: 仕様の穴とリリース後の参照の形"),
     ("見落としの指摘の空を見ない", '        if not r["指摘"]:\n', "        if False:\n", "check: 見落としの指摘が空"),
     ("途中の行の印も数える", "    return bool(lines) and lines[-1] == REPORT_DONE", "    return REPORT_DONE in lines", "wait: 途中の行の印は数えない"),
