@@ -85,7 +85,7 @@
 - 関門: 1 パス目（終点 `8ad75713`）——Verifier（sonnet）反証 0 件・`/code-review` 指摘 5 件（どれも nit）。
   報告のファイル: `/private/tmp/claude-503/s/321959324180/scratchpad/gate-1998-verifier-1-20261217T110016Z.md`・`/private/tmp/claude-503/s/321959324180/scratchpad/gate-1998-code-review-1-20261217T110016Z.md`。
   2 パス目（終点 `ccb10190`）——Verifier（sonnet）反証 1 件・`/code-review` 指摘 3 件。報告のファイル: `/private/tmp/claude-503/s/321959324180/scratchpad/gate-1998-verifier-2-20261217T113014Z.md`・`/private/tmp/claude-503/s/321959324180/scratchpad/gate-1998-code-review-2-20261217T113014Z.md`。
-  2 パス目の指摘対応: 起点 `ccb10190`・終点 `494de705`。割り目（2 パス目の前）: 割らない（cruise の周）。狭いパス: まだ。
+  2 パス目の指摘対応: 起点 `ccb10190`・終点 `494de705`。割り目（2 パス目の前）: 割らない（cruise の周）。狭いパス: 報告のファイル `/private/tmp/claude-503/s/321959324180/scratchpad/gate-1998-narrow-1-20261217T115056Z.md`（`ccb10190..494de705`）。
 - 全部の歯止め: 1 回目（`8ad75713` の時点）は、走っている間に作業ツリーを直したので結果を採らずに止めた（自分の起こした分だけ止めた。止める前に `test-autopilot-check.py`・`test-autopilot-start.py` が 28 分走ったまま残っていた——並行の周の検査と同時に走っていた。2 回目で同じかを見る）。2 回目: `c3e7eab0` の時点で順番待ち越しに走らせている。
 - 交絡を潰した手順: 新しい試料ごとに、旗の有無だけを変えた陽性対照（同じ中間表現・同じ Q&A 表・同じ基盤要件の表）を並べた——`--provisional` が 0 を作ったのか、試料がそもそも止まらない形なのかを分ける。
   `--check` も同じ（旗の無い `--check` が 1）。変異は殺し手の試料に当てて全部赤（手元の部分の走らせ方で 14 本）。
