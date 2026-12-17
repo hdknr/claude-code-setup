@@ -21,8 +21,9 @@ dev-loop の `ledger.py path` が決める。使い方の案内は公開ペー�
 
 ## 既定の起動（`<親>`。`--absent` は別名）
 
-1. ループの引数を `outer-loop.py` の `build_parser` に当てる（`--claude`・`--absent` は起動口が決めるので渡せない）。読めなければ 2。
-2. ロック（台帳の隣の `cruise-issue-<親>-run.lock`）を取る。同じ親のループ（か、ほかの端末の起動口の確かめ）が持っていれば、記録の pid を名指して 7——起こさない・止めない。
+1. ループの引数を `outer-loop.py` の `build_parser` に当てる（`--claude`（省略形も）・`--absent` は起動口が決めるので渡せない）。読めなければ 2。
+2. ロック（台帳の隣の `cruise-issue-<親>-run.lock`）を取る（ほかの起動口が確かめるために一瞬取るのと重なっても、1 秒まで取り直す）。
+   同じ親のループ（か、ほかの端末の起動口の確かめ・`--interactive` の対話）が持っていれば、記録の pid を名指して 7——起こさない・止めない。前の `--stop` の印はここで外す。
    **取ったロックは切り離した子に渡すまで持つ**——確かめの対話・保険の張り直しを 2 本目と重ねない（記述子は対話の `claude` に継がない）。
 3. **台帳が無ければ**、対話の `bash <本体> [--account <名前>] "/dev-loop:cruise <親> --absent --launch"` を端末で起こして待つ（印 `--launch` は、cruise のスキルが
    起動時の問いを確かめて台帳を作ったら、周を始めずに止まる印——スキルの §3）。**終わった後に台帳が無ければ 3**（答えが無かった——起こさない）。
@@ -31,7 +32,8 @@ dev-loop の `ledger.py path` が決める。使い方の案内は公開ペー�
 5. トークンが使えるか（`bash <本体> [--account <名前>] --status`）——0 でなければ 6。
 6. 保険を張る（下の「保険」。`--no-timer` なら張らず、張ってあれば外す）。張れなければ 4（置いた起動口が無ければ 3）——ループは起こさない。
 7. 持っているロックごと、外側のループ `outer-loop.py <親> --absent --claude "bash <本体> [--account <名前>]" [<ループの引数>] [-- <claude の引数>]` を、
-   **fork と setsid で端末から切り離して**起こし、起動口はすぐ 0 で返る。切り離した子がロックを持ち続け、ループの終わりを記録（`cruise-issue-<親>-run.record`）に書く。
+   **fork と setsid で端末から切り離して**起こし、起動口はすぐ 0 で返る。切り離した子がロックを持ち続け、記録（`cruise-issue-<親>-run.record`）に自分の pid・ループの引数と、ループの終わりを書く。
+   子は、シグナルの受け口を置き、記録を書いてから `--stop` の印（`cruise-issue-<親>-run.stop`）を見て、印があれば起こさない。
    ループの出力は `cruise-issue-<親>-run.log` に足していく（`outer-loop.py` の起動ごとの出力は今までどおり `cruise-issue-<親>-loop/`）。
 
 **台帳の隣に置くファイルを `.json` で終えない**——`merge-pr.py` は `.claude/plans/cruise-*.json` を全部台帳として読む。
@@ -46,9 +48,9 @@ dev-loop の `ledger.py path` が決める。使い方の案内は公開ペー�
 `--tick`:
 - 台帳が 5（済んだ）・3（人待ち）なら保険を外す（plist を消してから、自分のジョブを bootout する）。4 なら何もしない（4）。
 - 張ってあるループの引数が今の `outer-loop.py` で読めなければ（プラグインの更新）、保険を外して 2。
+- `--stop` の印があれば起こさない——利用者が止めたループを保険が起こし直さない。
 - ループがロックを持っていれば何もしない。
 - 前のループの終わりの記録が、記録なし・終わりなし（落ちた）・中断（130）・シグナル・**利用上限で待たずに止まった（10）**のどれかなら、トークンの `--status` を見てから切り離して起こす。
-  **ただし記録に `--stop` の印（`stop`）があれば起こさない**——利用者が止めたループを保険が起こし直さない。
   ほかの終わり（前進なし 6・起動の上限 7・`claude` の失敗 8・費用 11・12 など）は**ループが自分で止まった**ので起こさない（理由を片づけて打ち直す）。
 
 ## `--status`
@@ -58,17 +60,21 @@ dev-loop の `ledger.py path` が決める。使い方の案内は公開ペー�
 
 ## `--stop`
 
-保険を外し、ループが動いていれば記録に印 `stop` を書いてから起動口の pid（切り離した子。受けたシグナルをループに渡す）に SIGTERM を送る。
-ループは走っている `claude` の後で止まる（`outer-loop.py` の 130）。印があるので `--tick` は起こし直さない。ロックを持つのに記録から pid を決められなければ（確かめの最中など）止めずに 4。
+保険を外し、印（`cruise-issue-<親>-run.stop`。時刻）を書いてから、ループが動いていれば記録の pid に SIGTERM を送る。送るのは、記録の終わりが無く、
+`ps` でその pid がこの親の `cruise-start.py` と見えるときだけ（使い回された pid に送らない）。起動口はループに渡し、**ループは走っている `claude` に SIGTERM を送り、
+10 秒（`outer-loop.py` の `GRACE`）で終わらなければ SIGKILL する——周の途中で切れる**（続きは cruise の再開の規定で扱う）。印は打ち直す（既定の起動・`--switch`）まで残り、`--tick` は起こさない。
+ロックを持つのが今の起動口と決められなければ（起こす途中・`--interactive` の対話・起動口が消えて残ったループ）、シグナルを送らずに 4——起こす途中なら印を見て起こさない。
 
 ## `--interactive`
 
-同じ親のループがロックを持っていれば 7。張ってある保険を外してから、本体に `/dev-loop:cruise <親>` を渡して exec する——対話の cruise の間に `--tick` が外側のループを起こさない。
+ロックを取る（持たれていれば 7）。張ってある保険を外し、ロックを継げる記述子にして、本体に `/dev-loop:cruise <親>` を渡して exec する——
+対話の `claude` が終わるまでロックを持つので、その間に既定の起動・`--tick` が 2 本目を起こさない。
 
 ## `--switch`（本体の `--switch` が、同じ親の cruise が `ps` に見えないこととトークンを確かめた後に渡す。`--switch --interactive` は本体が `--interactive` で渡す）
 
 台帳が無ければ 3（切り替えは再開だけ）。ほかは既定の起動の 1・2・4〜7 と同じ——**保険は新しいアカウントで張り直す**（外してから張る）。
-**ループの引数・claude の引数・`--interval` を 1 つも置かなければ、張ってある保険のもの（plist の `--tick` の後ろと間隔）を引き継ぐ**——最初に付けた `--max-total-usd` などの上限が切り替えで落ちない。
+**ループの引数・claude の引数・`--interval` を 1 つも置かなければ、記録に残した前のループのもの（`args`）を引き継ぐ**——最初に付けた `--max-total-usd` などの上限が切り替えで落ちない
+（`--no-timer` で起こしたループ・保険を外した後でも）。
 
 ## 終了コード
 
@@ -77,7 +83,7 @@ dev-loop の `ledger.py path` が決める。使い方の案内は公開ペー�
 | 0 | 切り離して起こした・`--tick` が判断した（起こした・何もしない・外した）・`--status` で台帳が進められる・済んだ |
 | 2 | 引数が違う（`--tick` は、張ってあるループの引数が読めなければ保険を外して 2） |
 | 3 | 台帳が無い（確かめに答えが無かった・`--switch`）・人待ち・置いた起動口が無い |
-| 4 | 判定できなかった（台帳の場所・読めない台帳・ロック・記録・保険・macOS でない・fork の失敗・`--stop` で pid を決められない） |
+| 4 | 判定できなかった（台帳の場所・読めない台帳・ロック・記録・保険・macOS でない・fork の失敗・`--stop` でロックを持つ起動口を決められない） |
 | 130 | 確かめの対話の途中などで中断した（Ctrl-C）——起こしていない |
 | 6 | トークンが使えない（`--status` が 0 でない）——起こしていない |
 | 7 | 同じ親のループが動いている——起こしていない・止めていない |
@@ -88,16 +94,18 @@ dev-loop の `ledger.py path` が決める。使い方の案内は公開ペー�
 守る:
 
 - **同じ親のループがロックを持っていれば、既定・`--interactive`・`--switch` とも起こさずに 7**——止めない。既定と `--switch` は最初にロックを取り、確かめの対話と保険の張り直しの間も持つ。
+  `--interactive` は対話の `claude` が終わるまで持つ。ほかの起動口が確かめるために一瞬取るのと重なっても、1 秒まで取り直す。
 - **台帳が無ければ、対話の確かめを起こし、終わった後も台帳が無ければループを起こさない（3）**——答えの無い cruise を無人で回さない。
 - **台帳が在れば対話の確かめを起こさない。**
 - **台帳の `status` が 0 のときだけループを起こす**——5 なら保険を外して 0、3 なら 3。
 - **トークンの `--status` が 0 でなければ起こさない（6）。**
-- **ループの引数を、切り離す前に `outer-loop.py` の引数の読み方に当てる**——読めなければ 2 で起こさない。`--claude`・`--absent` は渡せない。
+- **ループの引数を、切り離す前に `outer-loop.py` の引数の読み方に当てる**——読めなければ 2 で起こさない。`--claude`（argparse の省略形も）・`--absent` は渡せない。
 - **ループを端末から切り離し（setsid）、起動口は返る。切り離した子がロックを持ち、ループの終わりを記録に書く。**
 - **保険を張るのは置いた起動口（形 4）があるときだけ**——無ければ 3 でループも起こさない。`--no-timer` なら張らず、張ってあれば外す。
 - **`--tick` は台帳が 5・3 なら保険を外し、ループが動いていれば何もせず、前のループが自分で止まっていない（記録なし・終わりなし・130・シグナル・10）ときだけ起こす——`--stop` の印があれば起こさない。** 張ってあるループの引数が読めなければ保険を外す。
-- **`--stop` は保険を外し、印を書いてからループを止める。`--interactive` は保険を外してから対話の cruise を起こす。**
-- **`--switch` は台帳が無ければ 3、在れば保険を新しいアカウントで張り直して起こす。ループの引数を置かなければ、張ってある保険の引数と間隔を引き継ぐ。**
+- **`--stop` は保険を外し、印を書いてから、記録の pid がこの親の起動口と `ps` で見えるときだけ SIGTERM を送る。** 起こす途中の起動口は記録を書いた後に印を見て起こさない（印を書く・記録を読むの順と、記録を書く・印を見るの順で、どちらかが相手を見る）。
+  印は打ち直すまで残る。`--interactive` は保険を外してから対話の cruise を起こす。
+- **`--switch` は台帳が無ければ 3、在れば保険を新しいアカウントで張り直して起こす。ループの引数を置かなければ、記録に残した前のループの引数と間隔を引き継ぐ。**
 - **`--status` は何も書かない・キーチェーンに触れない。**
 - **台帳の隣に置くファイルの名前を `.json` で終えない。台帳の `timer` に書かない。**
 
@@ -106,6 +114,8 @@ dev-loop の `ledger.py path` が決める。使い方の案内は公開ペー�
 - **本物の `claude` と launchd で、端末を閉じても回り続けること・ジョブが `--tick` を打つこと**——テストは偽の `launchctl`・`claude`・外側のループで、起動口が何を呼び何を書くかだけを見る（#2013 の実機確認）。
 - **スキルが `--launch` の印に従って周を始めずに止まること**——本物の `claude` を起こさないと分からない。止まらずに周を始めたら、対話のセッションの cruise がそのまま回る（その間ループは起こさない——起動口は対話の終わりを待つ）。
 - **ループの引数の値の範囲**——`build_parser` で読めるかだけを見る（上限が 1 未満などはループが 2 で止まり、`--status` の前のループの終わりに出る）。
+- **`--stop` が送った後の周**——ループは走っている `claude` を 10 秒の猶予で止める。周の途中（マージの途中を含む）で切れうる。続きは cruise の再開の規定で扱う。
+- **起動口が消えてロックを持ったまま残ったループ**（起動口だけを SIGKILL した）——`--stop` はシグナルを送らずに 4（印は置くので、ループが終われば `--tick` は起こさない）。止めるのは利用者。
 - **利用者が `--stop` を使わずに止めたループ**（pid に直に SIGTERM・`kill`・ログアウト）——中断（130）・シグナルとして `--tick` が起こし直す（落ちたのと見分けられない）。止めるなら `--stop`。
 - **リポジトリを動かした・消した後の保険**——`--tick` は台帳の場所を決められずに 4 で終わり続け、保険を外せない（`launchctl bootout gui/<uid>/<名前>` と plist の削除は利用者）。
 - **`ps` に見えるだけでロックを持たない cruise**（対話のセッションの cruise・手で起こした `outer-loop.py`）——既定の起動は見ない（`--switch` だけが本体の `switch-check.py` で見る）。
@@ -125,6 +135,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -140,6 +151,8 @@ MODES = ("--status", "--tick", "--timer-remove", "--interactive", "--stop")
 TIMER_LABEL = "io.github.hdknr.dev-loop-cruise"
 TIMER_PLATFORM_ENV = "DEV_LOOP_TIMER_PLATFORM"  # テストの口（darwin）。無ければ sys.platform
 INTERVAL_DEFAULT = 30
+GRACE = 10  # outer-loop.py の GRACE（中断のとき claude を待つ秒数）——案内に出すだけ
+LOCK_WAIT = 1.0  # 秒。ほかの起動口がロックを確かめる一瞬と重なったときに取り直す
 INTERVAL_MIN, INTERVAL_MAX = 5, 59
 RESTART_CODES = (130, 10)  # 中断・利用上限で待たずに止まった（outer-loop.py の終了コード）
 
@@ -199,7 +212,7 @@ def parse(argv):
     if len(modes) > 1 or (switch and modes):
         raise Stop(EXIT_USAGE, f"モードは 1 つだけ（{' '.join(['--switch'] if switch else [])} {' '.join(modes)}）")
     mode = "--switch" if switch else (modes[0] if modes else "start")
-    flags, interval, loop_args = set(), INTERVAL_DEFAULT, []
+    flags, interval, loop_args = set(), None, []  # 間隔は置いたときだけ値（--switch が置いたかを見る）
     i = 0
     rest = [a for a in head if a not in MODES]
     while i < len(rest):
@@ -215,9 +228,9 @@ def parse(argv):
         else:
             loop_args.append(a)
         i += 1
-    if mode == "--interactive" and (flags or loop_args or extra or interval != INTERVAL_DEFAULT):
+    if mode == "--interactive" and (flags or loop_args or extra or interval is not None):
         raise Stop(EXIT_USAGE, "--interactive の後ろには何も置かない（--absent とも一緒に使わない——今の対話の形は利用者が居る cruise）")
-    if mode in ("--status", "--timer-remove", "--stop") and (flags or loop_args or extra or account or interval != INTERVAL_DEFAULT):
+    if mode in ("--status", "--timer-remove", "--stop") and (flags or loop_args or extra or account or interval is not None):
         raise Stop(EXIT_USAGE, f"{mode} の後ろには何も置かない（--account も要らない）")
     return mode, parent, Path(launcher), account, flags, interval, loop_args, extra
 
@@ -233,10 +246,15 @@ def check_loop_args(parent, loop_args, extra):
         spec.loader.exec_module(mod)
     except Exception as exc:  # noqa: BLE001 — 読み込めなければ判定できない
         raise Stop(EXIT_UNKNOWN, f"外側のループ（{LOOP}）を読み込めない: {exc}") from exc
+    parser = mod.build_parser()
+    unset = object()
+    parser.set_defaults(claude=unset)  # 置いたかを見る（既定と同じ値を置いても上書きになる）
     try:
-        mod.build_parser().parse_args([parent, "--absent", *loop_args])
+        args = parser.parse_args([parent, "--absent", *loop_args])
     except SystemExit as exc:
         raise Stop(EXIT_USAGE, f"ループの引数が読めない（{shlex.join(loop_args)}）——outer-loop.py の引数を置く") from exc
+    if args.claude is not unset:  # 省略形（--cla など）も argparse は --claude と読む
+        raise Stop(EXIT_USAGE, f"--claude（省略形も）は渡せない——起動口が決める（受け取った: {shlex.join(loop_args)}）")
 
 
 def plans_dir(cwd):
@@ -262,6 +280,20 @@ def record_path(plans, parent):
     return plans / f"cruise-issue-{parent}-run.record"
 
 
+def stop_path(plans, parent):
+    return plans / f"cruise-issue-{parent}-run.stop"
+
+
+def stop_mark(plans, parent):
+    """--stop の印（時刻）。無ければ空。"""
+    try:
+        return stop_path(plans, parent).read_text(encoding="utf-8").strip() or "時刻なし"
+    except FileNotFoundError:
+        return ""
+    except OSError as exc:
+        raise Stop(EXIT_UNKNOWN, f"--stop の印を読めない: {stop_path(plans, parent)}: {exc}") from exc
+
+
 def log_path(plans, parent):
     return plans / f"cruise-issue-{parent}-run.log"
 
@@ -274,8 +306,19 @@ def ledger_status(plans, parent):
     return code, (out or err).strip()
 
 
-def take_lock(plans, parent):
-    """flock（排他・待たない）で取り、記述子を返す。ほかが持っていれば None。"""
+def take_lock(plans, parent, wait=LOCK_WAIT):
+    """flock（排他）で取り、記述子を返す。ほかが持っていれば wait 秒まで取り直し、取れなければ None。
+    取り直すのは、ほかの起動口が lock_held で一瞬取って離すのと重なっても、動いていると読み違えないため。"""
+    end = time.monotonic() + wait
+    while True:
+        fd = try_lock(plans, parent)
+        if fd is not None or time.monotonic() >= end:
+            return fd
+        time.sleep(0.05)
+
+
+def try_lock(plans, parent):
+    """flock（排他・待たない）で 1 回だけ取る。ほかが持っていれば None。"""
     path = lock_path(plans, parent)
     try:
         plans.mkdir(parents=True, exist_ok=True)
@@ -297,7 +340,7 @@ def lock_held(plans, parent):
     """ループが動いているか（ロックを取れないか）。ロックのファイルが無ければ作らずに False。"""
     if not lock_path(plans, parent).exists():
         return False
-    fd = take_lock(plans, parent)
+    fd = try_lock(plans, parent)
     if fd is None:
         return True
     os.close(fd)
@@ -329,10 +372,10 @@ def running_message(plans, parent):
             f"止めるなら {LAUNCHER_NAME} {parent} --stop（再開の保険も外す）")
 
 
-def tick_refusal(record):
-    """--tick が起こさない理由（起こすなら空）。"""
-    if record is not None and record.get("stop"):
-        return (f"前のループは利用者が --stop で止めた（{record['stop']}）——起こし直さない。続けるなら打ち直す（{LAUNCHER_NAME} <親>）")
+def tick_refusal(record, stopped=""):
+    """--tick が起こさない理由（起こすなら空）。stopped は --stop の印。"""
+    if stopped:
+        return (f"利用者が --stop で止めた（{stopped}）——起こし直さない。続けるなら打ち直す（{LAUNCHER_NAME} <親>）")
     if record is None or record.get("exit") is None:
         return ""  # 記録が無い・終わりが無い（落ちた）
     code = record["exit"]
@@ -458,22 +501,6 @@ def install_timer(plans, parent, account, interval, loop_args, extra):
     say(f"  外し方: {LAUNCHER_NAME} {parent} --timer-remove・状態: {LAUNCHER_NAME} {parent} --status")
 
 
-def timer_args(plist):
-    """張ってある保険の (ループの引数, claude に足す引数, 間隔の分)。読めなければ None。"""
-    try:
-        body = plistlib.loads(plist.read_bytes())
-        args = [str(a) for a in body["ProgramArguments"]]
-        rest = args[args.index("--tick") + 1:]
-        interval = int(body.get("StartInterval", INTERVAL_DEFAULT * 60)) // 60
-    except (OSError, ValueError, KeyError, TypeError, AttributeError, plistlib.InvalidFileException):
-        return None
-    if not INTERVAL_MIN <= interval <= INTERVAL_MAX:
-        interval = INTERVAL_DEFAULT
-    if "--" in rest:
-        return rest[:rest.index("--")], rest[rest.index("--") + 1:], interval
-    return rest, [], interval
-
-
 def timer_account(plist):
     """張ってある保険の --account（無ければ既定）。読めなければ None。"""
     try:
@@ -490,37 +517,51 @@ def loop_command(launcher, parent, account, loop_args, extra):
     return [sys.executable, str(LOOP), parent, "--absent", "--claude", claude, *loop_args, *(["--", *extra] if extra else [])]
 
 
-def run_loop(command, plans, parent, lock):
-    """ループを子として走らせ、終わるまでロックを持ち、終わりを記録して、その終了コードを返す。"""
+def run_loop(command, plans, parent, lock, args):
+    """ループを子として走らせ、終わるまでロックを持ち、終わりを記録して、その終了コードを返す。
+    順: シグナルの受け口を置く → 記録（自分の pid）を書く → --stop の印を見る → 起こす。--stop は印を書いてから記録を読むので、
+    どちらかが相手を見る（印を見て起こさないか、--stop がこの pid に SIGTERM を送る）。"""
     project = project_of(plans)
     started = now()
-    write_record(plans, parent, {"pid": os.getpid(), "started": started, "exit": None, "ended": ""})
-    try:
-        child = subprocess.Popen(command, cwd=project, pass_fds=(lock,), preexec_fn=os.setpgrp)
-    except (OSError, ValueError, TypeError, subprocess.SubprocessError) as exc:
-        write_record(plans, parent, {"pid": os.getpid(), "started": started, "exit": EXIT_UNKNOWN, "ended": now()})
-        raise Stop(EXIT_UNKNOWN, f"外側のループを起こせない: {exc}") from exc
+    state = {"child": None, "signal": None}
 
     def forward(signum, _frame):
-        try:
-            child.send_signal(signum)
-        except OSError:
-            pass
+        state["signal"] = signum
+        if state["child"] is not None:
+            try:
+                state["child"].send_signal(signum)
+            except OSError:
+                pass
 
     for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         if signal.getsignal(sig) is not signal.SIG_IGN:
             signal.signal(sig, forward)
-    code = child.wait()
-    final = {"pid": os.getpid(), "started": started, "exit": code, "ended": now()}
-    stop_at = (read_record(plans, parent) or {}).get("stop")
-    if stop_at:
-        final["stop"] = stop_at  # --stop が止めた——--tick は起こし直さない
+    base = {"pid": os.getpid(), "started": started, "args": args}
+    write_record(plans, parent, {**base, "exit": None, "ended": ""})
+    stopped = stop_mark(plans, parent)
+    if stopped or state["signal"] is not None:
+        code = 130 if stopped else -state["signal"]
+        write_record(plans, parent, {**base, "exit": code, "ended": now(), **({"stop": stopped} if stopped else {})})
+        say(f"外側のループを起こさない（{'--stop の印 ' + stopped if stopped else 'シグナルを受けた'}）")
+        return 130 if stopped else 128 + state["signal"]
+    try:
+        state["child"] = subprocess.Popen(command, cwd=project, pass_fds=(lock,), preexec_fn=os.setpgrp)
+    except (OSError, ValueError, TypeError, subprocess.SubprocessError) as exc:
+        write_record(plans, parent, {**base, "exit": EXIT_UNKNOWN, "ended": now()})
+        raise Stop(EXIT_UNKNOWN, f"外側のループを起こせない: {exc}") from exc
+    if state["signal"] is not None:  # 起こす途中で受けた——起こしたループに渡す
+        forward(state["signal"], None)
+    code = state["child"].wait()
+    final = {**base, "exit": code, "ended": now()}
+    stopped = stop_mark(plans, parent)
+    if stopped:
+        final["stop"] = stopped
     write_record(plans, parent, final)
     say(f"外側のループが終わった（{code}）")
     return code if code >= 0 else 128 - code
 
 
-def detach(command, plans, parent, lock):
+def detach(command, plans, parent, lock, args):
     """端末から切り離して（fork して新しいセッションで）ループを起こし、自分はすぐ返る。
     記録は切り離した子だけが書く（親が書くと、すぐ終わった子の終わりの記録を上書きしうる）。--tick は先にロックを見るので、子が書く前の古い記録は読まない。"""
     log = log_path(plans, parent)
@@ -545,7 +586,7 @@ def detach(command, plans, parent, lock):
         os.dup2(out, 1)
         os.dup2(out, 2)
         say(f"--- {now()} 外側のループを起こす: {shlex.join(command)}")
-        code = run_loop(command, plans, parent, lock)
+        code = run_loop(command, plans, parent, lock, args)
     except Stop as exc:
         say(f"{LAUNCHER_NAME}: {exc}", err=True)
         code = exc.code
@@ -570,11 +611,12 @@ def token_ok(launcher, account, cwd):
 
 def start(mode, parent, launcher, account, flags, interval, loop_args, extra, cwd):
     plans = plans_dir(cwd)
-    if mode == "--switch" and not loop_args and not extra and interval == INTERVAL_DEFAULT and "--no-timer" not in flags:
-        prev = timer_args(plist_path(timer_label(plans, parent))) if on_darwin() else None
-        if prev and (prev[0] or prev[1] or prev[2] != INTERVAL_DEFAULT):
+    if mode == "--switch" and not loop_args and not extra and interval is None:
+        prev = record_args(read_record(plans, parent))
+        if prev:
             loop_args, extra, interval = prev
-            say(f"前の保険の引数を引き継ぐ: {shlex.join([*loop_args, *(['--', *extra] if extra else [])]) or '（無し）'}・{interval} 分おき")
+            say(f"前のループの引数を引き継ぐ: {shlex.join([*loop_args, *(['--', *extra] if extra else [])]) or '（無し）'}"
+                f"・保険は {interval or INTERVAL_DEFAULT} 分おき")
     check_loop_args(parent, loop_args, extra)
     # ロックは最初に取り、切り離した子に渡すまで持つ——確かめの対話・保険の張り直しを 2 本目と重ねない（記述子は子のプロセスに継がない）
     lock = take_lock(plans, parent)
@@ -590,8 +632,27 @@ def start(mode, parent, launcher, account, flags, interval, loop_args, extra, cw
         raise
 
 
+def record_args(record):
+    """記録に残したループの引数 (ループの引数, claude の引数, 間隔か None)。読めなければ None。"""
+    args = (record or {}).get("args")
+    if not isinstance(args, dict):
+        return None
+    loop, extra, interval = args.get("loop"), args.get("extra"), args.get("interval")
+    if not all(isinstance(v, list) and all(isinstance(x, str) for x in v) for v in (loop, extra)):
+        return None
+    if not (interval is None or (isinstance(interval, int) and not isinstance(interval, bool) and INTERVAL_MIN <= interval <= INTERVAL_MAX)):
+        interval = None
+    return loop, extra, interval
+
+
 def start_locked(mode, parent, launcher, account, flags, interval, loop_args, extra, plans, lock):
     project = project_of(plans)
+    try:  # 打ち直した——前の --stop の印を外す（ロックを持っているので、動いているループの印ではない）
+        stop_path(plans, parent).unlink()
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        raise Stop(EXIT_UNKNOWN, f"--stop の印を外せない: {stop_path(plans, parent)}: {exc}") from exc
     if not ledger_path(plans, parent).exists():
         if mode == "--switch":
             raise Stop(EXIT_USER, f"台帳（{ledger_path(plans, parent)}）が無い——--switch は再開だけ。新しく始めるなら {LAUNCHER_NAME} {parent}")
@@ -620,8 +681,9 @@ def start_locked(mode, parent, launcher, account, flags, interval, loop_args, ex
             remove_timer(plans, parent, "--no-timer で起動した")
         say("再開の保険: 張らない（--no-timer）")
     else:
-        install_timer(plans, parent, account, interval, loop_args, extra)
-    return detach(loop_command(launcher, parent, account, loop_args, extra), plans, parent, lock)
+        install_timer(plans, parent, account, interval or INTERVAL_DEFAULT, loop_args, extra)
+    args = {"loop": loop_args, "extra": extra, "interval": interval}
+    return detach(loop_command(launcher, parent, account, loop_args, extra), plans, parent, lock, args)
 
 
 def tick(parent, launcher, account, loop_args, extra, cwd):
@@ -646,7 +708,8 @@ def tick(parent, launcher, account, loop_args, extra, cwd):
     if lock is None:
         say("ループが動いている——何もしない")
         return EXIT_OK
-    refusal = tick_refusal(read_record(plans, parent))
+    record = read_record(plans, parent)
+    refusal = tick_refusal(record, stop_mark(plans, parent))
     if refusal:
         os.close(lock)
         say(refusal)
@@ -654,7 +717,9 @@ def tick(parent, launcher, account, loop_args, extra, cwd):
     if not token_ok(launcher, account, project):
         os.close(lock)
         return EXIT_TOKEN
-    return detach(loop_command(launcher, parent, account, loop_args, extra), plans, parent, lock)
+    prev = record_args(record)
+    args = {"loop": loop_args, "extra": extra, "interval": prev[2] if prev else None}
+    return detach(loop_command(launcher, parent, account, loop_args, extra), plans, parent, lock, args)
 
 
 def status(parent, cwd):
@@ -665,6 +730,9 @@ def status(parent, cwd):
     record = read_record(plans, parent)
     say(f"ループ: {'動いている' if running else '動いていない'}（ロック {lock_path(plans, parent)}）")
     say(f"前のループの記録: {json.dumps(record, ensure_ascii=False) if record else '無い'}")
+    stopped = stop_mark(plans, parent)
+    if stopped:
+        say(f"--stop の印: {stopped}（--tick は起こさない。打ち直すと外れる）")
     say(f"ループの出力: {log_path(plans, parent)}")
     label = timer_label(plans, parent)
     plist = plist_path(label)
@@ -688,34 +756,49 @@ def timer_remove(parent, cwd):
     return EXIT_OK
 
 
+def is_launcher(pid, parent, cwd):
+    """pid がこの親の起動口（cruise-start.py）か——記録の pid が使い回された別のプロセスなら送らない。"""
+    code, out, _err = run(["ps", "-o", "command=", "-p", str(pid)], cwd)
+    words = out.split()
+    return code == 0 and any(w.endswith("/cruise-start.py") for w in words) and parent in words
+
+
 def stop(parent, cwd):
     plans = plans_dir(cwd)
     if on_darwin():
         remove_timer(plans, parent, "利用者が --stop")
+    try:  # 印を先に書く——起こす途中の起動口は、記録を書いた後にこれを見て起こさない
+        plans.mkdir(parents=True, exist_ok=True)
+        stop_path(plans, parent).write_text(now() + "\n", encoding="utf-8")
+    except OSError as exc:
+        raise Stop(EXIT_UNKNOWN, f"--stop の印を書けない: {stop_path(plans, parent)}: {exc}") from exc
     if not lock_held(plans, parent):
-        say(f"外側のループは動いていない（ロック {lock_path(plans, parent)}）")
+        say(f"外側のループは動いていない（ロック {lock_path(plans, parent)}）——印を置いた: --tick は起こさない")
         return EXIT_OK
     record = read_record(plans, parent) or {}
     pid = record.get("pid")
-    if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 1 or record.get("exit") is not None:
-        raise Stop(EXIT_UNKNOWN, f"ロックは持たれているが、記録から起動口の pid を決められない（{json.dumps(record, ensure_ascii=False)}）——止めていない"
-                                 "（ほかの端末の起動口が起動時の確かめの最中かもしれない）")
-    write_record(plans, parent, {**record, "stop": now()})
+    if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 1 or record.get("exit") is not None \
+            or not is_launcher(pid, parent, project_of(plans)):
+        raise Stop(EXIT_UNKNOWN, f"ロックは持たれているが、記録（{json.dumps(record, ensure_ascii=False)}）の pid は今の起動口でない——シグナルを送っていない。"
+                                 "印は置いたので、起こす途中の起動口ならループを起こさずに終わる。"
+                                 "対話の cruise（--interactive）か、起動口が消えて残ったループなら、そのプロセスを利用者が止める")
     try:
         os.kill(pid, signal.SIGTERM)
     except ProcessLookupError:
-        say(f"起動口の pid {pid} は既に無い")
-        return EXIT_OK
+        raise Stop(EXIT_UNKNOWN, f"起動口の pid {pid} は無いが、ロックは持たれている——残ったループのプロセスを利用者が止める") from None
     except OSError as exc:
         raise Stop(EXIT_UNKNOWN, f"pid {pid} に SIGTERM を送れない: {exc}") from exc
-    say(f"起動口の pid {pid} に SIGTERM を送った（ループに渡り、走っている claude の後で止まる）——--tick は起こし直さない")
+    say(f"起動口の pid {pid} に SIGTERM を送った——ループが走っている claude に SIGTERM を送り、{GRACE} 秒で終わらなければ SIGKILL で止める"
+        "（周の途中で切れる——続きは cruise の再開の規定で扱う）。--tick は起こし直さない")
     return EXIT_OK
 
 
 def interactive(parent, launcher, account, cwd):
     plans = plans_dir(cwd)
-    if lock_held(plans, parent):
+    lock = take_lock(plans, parent)
+    if lock is None:
         raise Stop(EXIT_RUNNING, running_message(plans, parent))
+    os.set_inheritable(lock, True)  # 対話の claude が終わるまで持つ——その間に既定の起動・--tick が 2 本目を起こさない
     if on_darwin():  # 対話の cruise の間に --tick が外側のループを起こさないように
         remove_timer(plans, parent, "--interactive で対話の cruise を起こす")
     argv = ["bash", str(launcher), *(["--account", account] if account else []), f"/dev-loop:cruise {parent}"]
