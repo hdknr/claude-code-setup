@@ -87,6 +87,7 @@ try:
     fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB); print("held=no")
 except BlockingIOError:
     print("held=yes")' ".claude/plans/cruise-issue-$FAKE_PARENT-run.lock" >> "$FAKE_DIR/interactive.log" 2>&1
+        [ -n "$FAKE_INTERACTIVE_BG" ] && { sleep 8 & }  # 対話の claude の子孫が残る
         exit 5 ;;
     esac
 done
@@ -469,9 +470,11 @@ def suite(script: Path) -> list[str]:
             check("--switch: 引き継いだ引数と間隔で、新しいアカウントの保険を張る",
                   p.get("StartInterval") == 600 and p.get("ProgramArguments", [])[2:] == ["--account", "work", PARENT, "--tick", "--max-launches", "30", "--", "--permission-mode", "auto"])
             e.release_and_wait()
-            code, out = e.run(PARENT, "--interactive")
+            code, out = e.run(PARENT, "--interactive", FAKE_INTERACTIVE_BG="1")
+            _c, st = e.run(PARENT, "--status")
             check("--interactive: 張ってある保険を外してから今の形を起こし、対話の間ロックを持つ",
                   code == 5 and e.plist() is None and not (e.fake / "loaded").exists() and e.log("interactive.log").strip() == "held=yes")
+            check("--interactive: 対話の claude の子孫が残っても、終われば ロックを放している（記述子を継がない）", "ループ: 動いていない" in st)
             e.run(PARENT)
             e.wait_loops(3)
             e.release_and_wait()
@@ -493,14 +496,20 @@ def suite(script: Path) -> list[str]:
             stop_log = e.log("stop.log")
             rec = e.record() or {}
             check("--stop（確かめの最中）: 記録の pid が起動口でなければシグナルを送らずに 4", "rc=4" in stop_log and sleeper.poll() is None)
-            check("--stop（確かめの最中）: 起動口は記録を書いた後に印を見て、ループを起こさない",
-                  code == 0 and e.loops() == [] and rec.get("exit") == 130 and bool(rec.get("stop")))
+            check("--stop（確かめの最中）: 起動口は打ち直した後の印を外さず、保険を張らずにループを起こさない",
+                  code == 0 and e.loops() == [] and e.plist() is None and "--stop が打たれた" in out
+                  and (e.plans / f"cruise-issue-{PARENT}-run.stop").exists())
             e.wait_unlocked()
             code, out = e.run(PARENT, "--tick")
             check("--stop（確かめの最中）: 印が残り、--tick も起こさない", code == 0 and e.loops() == [])
             code, out = e.run(PARENT)
             check("--stop の印: 打ち直すと外れて起こす", code == 0 and e.wait_loops(1))
             e.release_and_wait()
+            # 印の後に張られた保険（--stop と起動が重なった形）を --tick が外す
+            (e.plans / f"cruise-issue-{PARENT}-run.stop").write_text("x\n", encoding="utf-8")
+            pl = e.plist() is not None
+            code, out = e.run(PARENT, "--tick")
+            check("--stop の印: --tick は起こさず、自分の保険を外す", pl and code == 0 and len(e.loops()) == 1 and e.plist() is None)
         finally:
             sleeper.kill()
             sleeper.wait()
@@ -572,15 +581,19 @@ def suite(script: Path) -> list[str]:
 MUTATIONS = {
     "ロックを見ない": ("    lock = take_lock(plans, parent)\n    if lock is None:\n        raise Stop(EXIT_RUNNING, running_message(plans, parent))\n    try:",
                      "    lock = take_lock(plans, parent)\n    if False:\n        raise Stop(EXIT_RUNNING, running_message(plans, parent))\n    try:"),
-    "--interactive がロックを見ない": ("    lock = take_lock(plans, parent)\n    if lock is None:\n        raise Stop(EXIT_RUNNING, running_message(plans, parent))\n    os.set_inheritable",
-                                  "    lock = take_lock(plans, parent)\n    if False:\n        raise Stop(EXIT_RUNNING, running_message(plans, parent))\n    os.set_inheritable"),
-    "--interactive がロックを継がない": ("    os.set_inheritable(lock, True)", "    pass"),
+    "--interactive がロックを見ない": ("    lock = take_lock(plans, parent)\n    if lock is None:\n        raise Stop(EXIT_RUNNING, running_message(plans, parent))\n    if on_darwin():  # 対話",
+                                  "    lock = take_lock(plans, parent)\n    if False:\n        raise Stop(EXIT_RUNNING, running_message(plans, parent))\n    if on_darwin():  # 対話"),
+    "--interactive がロックを放してから起こす": ("    previous = signal.signal(signal.SIGINT, signal.SIG_IGN)\n", "    os.close(lock)\n    previous = signal.signal(signal.SIGINT, signal.SIG_IGN)\n"),
+    "--interactive がロックを子に継ぐ": ("check=False, close_fds=True,", "check=False, pass_fds=(lock,),"),
+    "打ち直した後の印も外す": ("        if stop_path(plans, parent).stat().st_mtime_ns < began:", "        if True:"),
+    "起動が途中の印で止まらない": ("    stopped = stop_mark(plans, parent)\n    if stopped:  # 確かめ", "    stopped = \"\"\n    if stopped:  # 確かめ"),
+    "--tick が印のとき保険を外さない": ("        if stopped:  # 印の後に", "        if False:  # 印の後に"),
     "--interactive が保険を外さない": ("    if on_darwin():  # 対話", "    if False:  # 対話"),
     "--stop が保険を外さない": ('        remove_timer(plans, parent, "利用者が --stop")', '        pass'),
     "--stop が印を書かない": ('        stop_path(plans, parent).write_text(now() + "\\n", encoding="utf-8")', '        pass'),
     "--stop が pid を確かめない": ("            or not is_launcher(pid, parent, project_of(plans)):", "            or False:"),
     "起こす途中の起動口が印を見ない": ("    stopped = stop_mark(plans, parent)\n    if stopped or state", "    stopped = \"\"\n    if stopped or state"),
-    "打ち直しが印を外さない": ("        stop_path(plans, parent).unlink()\n", "        pass\n"),
+    "打ち直しが印を外さない": ("            stop_path(plans, parent).unlink()\n", "            pass\n"),
     "--claude の省略形を通す": ('    if args.claude is not unset:', '    if False:'),
     "ロックを取り直さない": ("def take_lock(plans, parent, wait=LOCK_WAIT):", "def take_lock(plans, parent, wait=0):"),
     "--stop がシグナルを送らない": ("        os.kill(pid, signal.SIGTERM)", "        pass"),
@@ -611,11 +624,11 @@ MUTATIONS = {
     "--tick が済んだ・人待ちで外さない": ("    if code in (3, 5) or code is None:", "    if code is None:"),
     "--tick が動いているループを見ない": ("    lock = take_lock(plans, parent)\n    if lock is None:\n        say(\"ループが動いている",
                                      "    lock = take_lock(plans, parent)\n    if False:\n        say(\"ループが動いている"),
-    "--tick が自分で止まったループも起こす": ("    refusal = tick_refusal(record, stop_mark(plans, parent))\n    if refusal:", "    refusal = ''\n    if refusal:"),
+    "--tick が自分で止まったループも起こす": ("    refusal = tick_refusal(record, stopped)\n    if refusal:", "    refusal = ''\n    if refusal:"),
     "--tick が 10 で起こさない": ("RESTART_CODES = (130, 10)", "RESTART_CODES = (130,)"),
     "--tick がシグナルで起こさない": ("    if code < 0 or code in RESTART_CODES:", "    if code in RESTART_CODES:"),
-    "--tick がトークンを見ない": ("        say(refusal)\n        return EXIT_OK\n    if not token_ok(launcher, account, project):",
-                            "        say(refusal)\n        return EXIT_OK\n    if False:"),
+    "--tick がトークンを見ない": ("        return EXIT_OK\n    if not token_ok(launcher, account, project):\n        os.close(lock)\n        return EXIT_TOKEN\n    prev",
+                            "        return EXIT_OK\n    if False:\n        os.close(lock)\n        return EXIT_TOKEN\n    prev"),
     "--switch が台帳の無いとき確かめを起こす": ("        if mode == \"--switch\":\n            raise Stop(EXIT_USER", "        if False:\n            raise Stop(EXIT_USER"),
     "--switch が新しいアカウントで張らない": ('    command = ["/bin/bash", str(launcher), *(["--account", account] if account else []), parent, "--tick",',
                                        '    command = ["/bin/bash", str(launcher), parent, "--tick",'),

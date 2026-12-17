@@ -23,7 +23,8 @@ dev-loop の `ledger.py path` が決める。使い方の案内は公開ペー�
 
 1. ループの引数を `outer-loop.py` の `build_parser` に当てる（`--claude`（省略形も）・`--absent` は起動口が決めるので渡せない）。読めなければ 2。
 2. ロック（台帳の隣の `cruise-issue-<親>-run.lock`）を取る（ほかの起動口が確かめるために一瞬取るのと重なっても、1 秒まで取り直す）。
-   同じ親のループ（か、ほかの端末の起動口の確かめ・`--interactive` の対話）が持っていれば、記録の pid を名指して 7——起こさない・止めない。前の `--stop` の印はここで外す。
+   同じ親のループ（か、ほかの端末の起動口の確かめ・`--interactive` の対話）が持っていれば、記録の pid を名指して 7——起こさない・止めない。
+   打ち直す前の `--stop` の印はここで外す。打ち直した後（確かめの最中など）に打たれた印が残っていれば、6 の前に保険を張らずに 0 で止まる。
    **取ったロックは切り離した子に渡すまで持つ**——確かめの対話・保険の張り直しを 2 本目と重ねない（記述子は対話の `claude` に継がない）。
 3. **台帳が無ければ**、対話の `bash <本体> [--account <名前>] "/dev-loop:cruise <親> --absent --launch"` を端末で起こして待つ（印 `--launch` は、cruise のスキルが
    起動時の問いを確かめて台帳を作ったら、周を始めずに止まる印——スキルの §3）。**終わった後に台帳が無ければ 3**（答えが無かった——起こさない）。
@@ -48,7 +49,7 @@ dev-loop の `ledger.py path` が決める。使い方の案内は公開ペー�
 `--tick`:
 - 台帳が 5（済んだ）・3（人待ち）なら保険を外す（plist を消してから、自分のジョブを bootout する）。4 なら何もしない（4）。
 - 張ってあるループの引数が今の `outer-loop.py` で読めなければ（プラグインの更新）、保険を外して 2。
-- `--stop` の印があれば起こさない——利用者が止めたループを保険が起こし直さない。
+- `--stop` の印があれば起こさず、自分の保険を外す——利用者が止めたループを保険が起こし直さない。
 - ループがロックを持っていれば何もしない。
 - 前のループの終わりの記録が、記録なし・終わりなし（落ちた）・中断（130）・シグナル・**利用上限で待たずに止まった（10）**のどれかなら、トークンの `--status` を見てから切り離して起こす。
   ほかの終わり（前進なし 6・起動の上限 7・`claude` の失敗 8・費用 11・12 など）は**ループが自分で止まった**ので起こさない（理由を片づけて打ち直す）。
@@ -67,8 +68,8 @@ dev-loop の `ledger.py path` が決める。使い方の案内は公開ペー�
 
 ## `--interactive`
 
-ロックを取る（持たれていれば 7）。張ってある保険を外し、ロックを継げる記述子にして、本体に `/dev-loop:cruise <親>` を渡して exec する——
-対話の `claude` が終わるまでロックを持つので、その間に既定の起動・`--tick` が 2 本目を起こさない。
+ロックを取る（持たれていれば 7）。張ってある保険を外し、本体に `/dev-loop:cruise <親>` を渡して子として起こし、終わるまで待つ——
+対話の `claude` が終わるまでこのプロセスがロックを持つので、その間に既定の起動・`--tick` が 2 本目を起こさない。記述子は子に継がない（claude の子孫が残ってもロックは残らない）。
 
 ## `--switch`（本体の `--switch` が、同じ親の cruise が `ps` に見えないこととトークンを確かめた後に渡す。`--switch --interactive` は本体が `--interactive` で渡す）
 
@@ -87,14 +88,14 @@ dev-loop の `ledger.py path` が決める。使い方の案内は公開ペー�
 | 130 | 確かめの対話の途中などで中断した（Ctrl-C）——起こしていない |
 | 6 | トークンが使えない（`--status` が 0 でない）——起こしていない |
 | 7 | 同じ親のループが動いている——起こしていない・止めていない |
-| ほか | `--interactive` は本体を exec するので `claude` の終了コード |
+| ほか | `--interactive` は対話の `claude` の終了コード |
 
 ## 何を守り、何を守らないか
 
 守る:
 
 - **同じ親のループがロックを持っていれば、既定・`--interactive`・`--switch` とも起こさずに 7**——止めない。既定と `--switch` は最初にロックを取り、確かめの対話と保険の張り直しの間も持つ。
-  `--interactive` は対話の `claude` が終わるまで持つ。ほかの起動口が確かめるために一瞬取るのと重なっても、1 秒まで取り直す。
+  `--interactive` は対話の `claude` が終わるまで持つ（記述子は継がない）。ほかの起動口が確かめるために一瞬取るのと重なっても、1 秒まで取り直す。
 - **台帳が無ければ、対話の確かめを起こし、終わった後も台帳が無ければループを起こさない（3）**——答えの無い cruise を無人で回さない。
 - **台帳が在れば対話の確かめを起こさない。**
 - **台帳の `status` が 0 のときだけループを起こす**——5 なら保険を外して 0、3 なら 3。
@@ -619,11 +620,12 @@ def start(mode, parent, launcher, account, flags, interval, loop_args, extra, cw
                 f"・保険は {interval or INTERVAL_DEFAULT} 分おき")
     check_loop_args(parent, loop_args, extra)
     # ロックは最初に取り、切り離した子に渡すまで持つ——確かめの対話・保険の張り直しを 2 本目と重ねない（記述子は子のプロセスに継がない）
+    began = time.time_ns()  # これより前の --stop の印だけを外す（取った後に打たれた --stop は効かせる）
     lock = take_lock(plans, parent)
     if lock is None:
         raise Stop(EXIT_RUNNING, running_message(plans, parent))
     try:
-        return start_locked(mode, parent, launcher, account, flags, interval, loop_args, extra, plans, lock)
+        return start_locked(mode, parent, launcher, account, flags, interval, loop_args, extra, plans, lock, began)
     except BaseException:
         try:
             os.close(lock)
@@ -645,10 +647,11 @@ def record_args(record):
     return loop, extra, interval
 
 
-def start_locked(mode, parent, launcher, account, flags, interval, loop_args, extra, plans, lock):
+def start_locked(mode, parent, launcher, account, flags, interval, loop_args, extra, plans, lock, began):
     project = project_of(plans)
-    try:  # 打ち直した——前の --stop の印を外す（ロックを持っているので、動いているループの印ではない）
-        stop_path(plans, parent).unlink()
+    try:  # 打ち直した——打ち直す前の --stop の印を外す（打ち直した後に打たれた印は残し、下で止まる）
+        if stop_path(plans, parent).stat().st_mtime_ns < began:
+            stop_path(plans, parent).unlink()
     except FileNotFoundError:
         pass
     except OSError as exc:
@@ -676,6 +679,11 @@ def start_locked(mode, parent, launcher, account, flags, interval, loop_args, ex
     if not token_ok(launcher, account, project):
         os.close(lock)
         return EXIT_TOKEN
+    stopped = stop_mark(plans, parent)
+    if stopped:  # 確かめの最中などに、ほかの端末から --stop が打たれた
+        os.close(lock)
+        say(f"起動の途中で --stop が打たれた（{stopped}）——保険を張らず、ループを起こさない")
+        return EXIT_OK
     if "--no-timer" in flags:
         if on_darwin():
             remove_timer(plans, parent, "--no-timer で起動した")
@@ -709,10 +717,13 @@ def tick(parent, launcher, account, loop_args, extra, cwd):
         say("ループが動いている——何もしない")
         return EXIT_OK
     record = read_record(plans, parent)
-    refusal = tick_refusal(record, stop_mark(plans, parent))
+    stopped = stop_mark(plans, parent)
+    refusal = tick_refusal(record, stopped)
     if refusal:
         os.close(lock)
         say(refusal)
+        if stopped:  # 印の後に張られた保険（--stop と起動が重なった）を残さない
+            remove_timer(plans, parent, "--stop の印がある", own_job=True)
         return EXIT_OK
     if not token_ok(launcher, account, project):
         os.close(lock)
@@ -798,12 +809,20 @@ def interactive(parent, launcher, account, cwd):
     lock = take_lock(plans, parent)
     if lock is None:
         raise Stop(EXIT_RUNNING, running_message(plans, parent))
-    os.set_inheritable(lock, True)  # 対話の claude が終わるまで持つ——その間に既定の起動・--tick が 2 本目を起こさない
     if on_darwin():  # 対話の cruise の間に --tick が外側のループを起こさないように
         remove_timer(plans, parent, "--interactive で対話の cruise を起こす")
     argv = ["bash", str(launcher), *(["--account", account] if account else []), f"/dev-loop:cruise {parent}"]
     sys.stdout.flush()
-    os.execvp("bash", argv)
+    # 子として起こし、終わるまでこのプロセスがロックを持つ——記述子は継がない（claude の子孫が残ってもロックが残らない）。
+    # Ctrl-C は対話の claude のもの: 待つ間このプロセスは無視し、子では既定に戻す
+    previous = signal.signal(signal.SIGINT, signal.SIG_IGN)
+    try:
+        proc = subprocess.run(argv, cwd=cwd, check=False, close_fds=True,
+                              preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
+    finally:
+        signal.signal(signal.SIGINT, previous)
+        os.close(lock)
+    return proc.returncode if proc.returncode >= 0 else 128 - proc.returncode
 
 
 def main(argv=None, cwd=None):
