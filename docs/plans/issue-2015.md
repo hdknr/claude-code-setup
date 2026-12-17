@@ -16,7 +16,7 @@
 - `plugins/spec-loop/scripts/scaffold.py` — 基盤要件の関門（表が無ければ止める・生成器の無い言語なら言語に依らない生成物だけを作る）・生成器の表・本文の言い分け・`--red-check`・`--foundation`・残った生成物・docstring
 - `scripts/test-scaffold.py` — 試料（表が無い・生成器の無い言語・Python の回帰）・変異・写しの突き合わせ・既定の試料に基盤要件の表を置く
 - `scripts/test-*.py` のうち、本物の `scaffold.py` を基盤要件の表の無い正本に当てる試料を持つもの — 試料に基盤要件の表（言語 Python）を足す（実走で決めた——`check-all.py` で落ちた次のもの）
-  - `scripts/test-check-spec-writeback.py`・`scripts/test-rebuild-scope.py`（`test-rework-metrics.py` はこの試料を読み込む）・`scripts/test-parent-checklist.py`・`scripts/test-green-list.py`
+  - `scripts/test-check-spec-writeback.py`・`scripts/test-rebuild-scope.py`（`test-rework-metrics.py` はこの試料を読み込む）・`scripts/test-parent-checklist.py`・`scripts/test-green-list.py`・`scripts/test-scaffold-screens.py`（`test-design-sources.py`・`test-spec-loop-dir.py` はこの試料を読み込む）
 - `plugins/spec-loop/references/tree.md` — 「基盤要件」の「ゲート」と移行・「scaffold の出力」
 - `plugins/spec-loop/references/handoff-issue.md` — Red テストを作っていない本文の形
 - `plugins/spec-loop/references/spec-ir.md` — 中間表現は言語に依らない・`impl_module` の行
@@ -24,8 +24,10 @@
 - `plugins/spec-loop/skills/scaffold/SKILL.md` — 止まったときの扱い・報告と版の 2 行
 - `plugins/dev-loop/skills/dev-loop/references/spec-gap.md` — Red テストを作っていない本文の読み方
 - `docs/plugins/spec-loop.md` — 公開ページの Red テストの節
-- `plugins/spec-loop/skills/*/SKILL.md`・`plugins/dev-loop/skills/*/SKILL.md` — 版の 2 行
-- `plugins/spec-loop/.claude-plugin/plugin.json`・`plugins/dev-loop/.claude-plugin/plugin.json` — 版
+- `plugins/spec-loop/skills/*/SKILL.md` — 版の 2 行
+- `plugins/dev-loop/skills/*/SKILL.md` — 版の 2 行
+- `plugins/spec-loop/.claude-plugin/plugin.json` — 版
+- `plugins/dev-loop/.claude-plugin/plugin.json` — 版
 - `.claude-plugin/marketplace.json` — 版
 - `docs/plans/issue-2015.md` — この計画
 - `docs/plugins/dev-loop-design.md` — §8.2 の生成ブロック（`skill-metrics.py` が書く。`spec-gap.md` の行数）
@@ -103,6 +105,8 @@
   起点 `58f9f497`・base `58f9f4978bbb2c9b7d248e89950852713226b085`（`origin/main`。`prepare-worktree.sh` の出力）。
   main を取り込んだ（`5ad9e634`。#2013 の dev-loop 3.0.0）後の base は `57c34761c5dbf2a48beb50b26384dd05478671c7`（`git merge-base origin/main HEAD`）——関門にはこれを渡す。
 - 割り目（手順 4）: 割らない（cruise の周）。
+- Verifier 1 パス目（`dev-loop:dev-loop-verifier`・sonnet。木 `52b567a9`）: 反証 0 件。報告 `/private/tmp/claude-503/s/321959324180/scratchpad/gate-2015-verifier-1-20261217T185829Z.md`。
+  観察 1 件（計画の「触る」に `test-scaffold-screens.py` が無い）は計画に足して直した。Verifier は `test-scaffold.py` の全体を順番待ちで回せなかった（未確認と申告）——著者の回（`check-all.py` 緑・`test-scaffold.py` OK: 試料 836 件・変異 661 件）が木 `696357b9` で回している。
 
 ## 既知の限界・決着済みの論点
 
