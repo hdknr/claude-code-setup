@@ -82,7 +82,7 @@
 
 | 項目 | 書くもの |
 | --- | --- |
-| 旧 | 周の base `58f9f4978bbb2c9b7d248e89950852713226b085`（`git archive` でリポジトリの外に取り出す） |
+| 旧 | 周の base `58f9f4978bbb2c9b7d248e89950852713226b085`（`git archive` でリポジトリの外に取り出す）。周の途中で main（`57c34761`。#2013）を取り込んで base が `57c34761c5dbf2a48beb50b26384dd05478671c7` に進んだが、`git diff 58f9f497 57c34761 -- plugins/spec-loop/scripts scripts/test-scaffold.py` は空——旧の木は取り込んだ後の base と同じ中身 |
 | 新 | `696357b9835744d5249ea7894c0abda9d7239848`（実装のコミット。回したのはその木の `plugins/spec-loop/scripts/` と同じ中身の写し——`diff -r -x __pycache__` で一致を確かめた） |
 | 入力の出どころ | 生成——`scripts/test-scaffold.py` の試料 836 件（`CASES` の全部。この周で既定の試料に言語 Python の基盤要件の表を置いた形）を、試料ごとに旧と新の別の一時ディレクトリで同じ手順（`build` → 前段の生成 → `pre` → 試料の引数で `scaffold.py`）で走らせる。seed は無い（決定的な試料）。比べるのは前段と本番の終了コード・標準出力・標準エラーと、作業ディレクトリの全部のファイルのバイト（sha256）と空のディレクトリ。言語が Python の表を持たない試料（表を置かない試料・生成器の無い言語の試料）29 件は比べる対象の外（`EXCLUDED`。受入基準 6 は Python の正本だけを言う） |
 | 正規化した項目 | (1) 試料が作る git のコミットの時刻を固定（`GIT_AUTHOR_DATE`・`GIT_COMMITTER_DATE`）——旧と新で別に作るので、時刻でコミットの SHA と本文の基準コミットが変わる。(2) `.git/index` を比べない（ファイルの stat を持つ）。(3) 写した本体の `scripts/` を比べない（旧と新で違うのは当然）。(4) 2 件（「基準コミット: git の作業ツリーの根でない」「親のリポジトリのタグで凍結と読まない」）は、作業ディレクトリ自体を git の親リポジトリにして写した本体（`scripts/scaffold.py`）もコミットする試料で、違いは親リポジトリの `.git` の中（オブジェクトと参照）だけ——生成物・本文・終了コード・出力は同じ |
@@ -101,6 +101,7 @@
 
 - 周の在り処: ブランチ `issue/2015-scaffold-language-neutral`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-2015`・
   起点 `58f9f497`・base `58f9f4978bbb2c9b7d248e89950852713226b085`（`origin/main`。`prepare-worktree.sh` の出力）。
+  main を取り込んだ（`5ad9e634`。#2013 の dev-loop 3.0.0）後の base は `57c34761c5dbf2a48beb50b26384dd05478671c7`（`git merge-base origin/main HEAD`）——関門にはこれを渡す。
 - 割り目（手順 4）: 割らない（cruise の周）。
 
 ## 既知の限界・決着済みの論点
