@@ -526,6 +526,21 @@ def scenario(mod, tmp: Path, tag: str, ref: dict | None = None) -> Observations:
                                if r[0] == 0 and "周の途中で足した行のうち" in str(r[1]) else None)
     o["循環の先の add"] = run(mod, ["add", "gcyc", "8", "--deps", "1", "--origin", "#6 狭いパス"], root)[0]
 
+    # L13c（#2014）: 周の途中で足せる件数の上限。済んだ・外した行も数える。上限の 1 つ前までは足し、達したら 3 で足さずに名指しする
+    run(mod, ["init", "cap"], root)
+    run(mod, ["add", "cap", "1"], root)
+    limit = getattr(mod, "FOUND_LIMIT", 10)
+    o["上限までの add"] = [run(mod, ["add", "cap", str(n), "--deps", "1", "--origin", f"#1 狭いパス {n}"], root)[0]
+                          for n in range(2, 2 + limit)]
+    run(mod, ["set", "cap", "2", "state=merged"], root)
+    run(mod, ["set", "cap", "3", "state=dropped"], root)
+    before = (plans / "cruise-cap.json").read_bytes() if (plans / "cruise-cap.json").is_file() else None
+    r = run(mod, ["add", "cap", "50", "--deps", "1", "--origin", "#1 狭いパス"], root)
+    o["上限の add"] = (r[0], f"上限 {limit} 件" in str(r[2]) and "#2, #3" in str(r[2]) and "#50 は足さない" in str(r[2]),
+                     before is not None and (plans / "cruise-cap.json").read_bytes() == before)
+    # 出所の無い add（親 Issue の一覧の行）は上限に依らず足す
+    o["上限でも出所の無い add"] = run(mod, ["add", "cap", "51"], root)[0]
+
     # L14（#466）: 利用者の操作待ちと、利用者が打つ操作
     run(mod, ["init", "uo"], root)
     for args in (["1"], ["2", "--deps", "1"], ["3"]):
@@ -1028,6 +1043,9 @@ MUTATIONS = {
     # 守る: 世代 2 以上の add は blocked（#630）
     "世代 2 以上も todo で足す": [
         ("GENERATION_LIMIT = 2", "GENERATION_LIMIT = 99")],
+    # 守る: add --origin の件数の上限（#2014）
+    "件数の上限で拒まない": [
+        ("    if origin is not None and len(found) >= FOUND_LIMIT:", "    if False:")],
     # 守る: 世代を辿るのは循環で止まる（#630）
     "世代を辿るのが循環で止まらない": [
         ('        if parent is None or parent["number"] in seen:', '        if parent is None:')],
@@ -1495,6 +1513,11 @@ def main() -> int:
         check("世代 2 の行は、元の周がマージされても next に出ない（合成の台帳で main の本体は #3 を出す）",
               o["世代の next"] == (0, ""))
         check("show が足した行の世代を出し、世代 2 の行を利用者の判断待ちに出す", o["世代の show"] == (0, True, True))
+        print("\n周の途中で足せる件数の上限（#2014）")
+        check("上限の件数までは 0 で足す", o["上限までの add"] == [0] * len(o["上限までの add"]) and len(o["上限までの add"]) == mod.FOUND_LIMIT)
+        check("上限に達したら 3 で足さず、上限と足した行（済んだ・外した行も）と足さない番号を名指しし、台帳を変えない",
+              o["上限の add"] == (3, True, True))
+        check("出所の無い add は上限に依らず足す", o["上限でも出所の無い add"] == 0)
         check("辿れない出所（# が無い・台帳に無い番号・自分を指す）は 0 で足す", o["辿れない出所の add"] == [0, 0, 0])
         check("辿れない出所は世代 1・互いを指す 2 行（手で直した台帳）でも show は止まって答える",
               o["辿れない出所の show"] == (0, "#2(todo・世代 1), #3(todo・世代 1), #5(todo・世代 1), #6(todo・世代 2), #7(todo・世代 2)"))
