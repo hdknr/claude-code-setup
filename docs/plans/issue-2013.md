@@ -143,6 +143,8 @@ Issue の受入基準との対応: Issue の 1 → 1・2・3・Issue の 2 → 3
 | 狭いパス | Verifier 反証 2 | ロックを取ってから印を外すまでの間に打たれた `--stop` の印を、打ち直しが消す | 直す（推奨の直し・当て直し） | 外すのはロックを取る前の時刻より古い印だけ。残った印があれば保険を張らずに 0 で止まり、`--tick` は印のとき自分の保険を外す |
 | 狭いパス | Verifier 反証 3 | 素通りした変異 6 つ（`--tick` が記録に残す間隔・`--switch` の間隔だけの引き継ぎ・`is_launcher` の部分・`--stop` の終わり済み／pid の防御・`run_loop` の記録と印の順・起こす途中のシグナルの受け渡し） | 記録だけ（マージ前の判断に載せる） | 振る舞いの誤りではなくテストの網羅の穴。順の競合は試料に差し込む口が要る。`--switch --interval 10` が前のループの引数を落とすのは「1 つも置かなければ引き継ぐ」のとおりで、文書に書いてある |
 | 狭いパス | Verifier 反証 4 | `observe` が例外を「殺した」に数える | 記録だけ（マージ前の判断に載せる） | 既存のほかのテストと同じ形。例外の変異を分けて数えるのはこの周の外 |
+| 当て直し | Verifier 反証 1 | 新しい試料「子孫が残ってもロックを放す」が判別しない（子孫の `sleep` が出力のパイプを継ぎ、起動口の終わりを 8 秒待たせる）。変異「ロックを子に継ぐ」が素通り | 直す（テストだけ） | 子孫の入出力を `/dev/null` に切った。変異が赤になるのを確かめた。あわせて、ロックを取った後の印（時刻が後の印）を打ち直しが外さないことを試料に足し、素通りしていた変異「打ち直した後の印も外す」を赤にした |
+| 当て直し | Verifier 指摘（反証に数えない）1・2 | `--interactive` の起動口だけへの SIGTERM で対話の claude が残りロックが空く／印と打ち直しの時刻の比べ方の窓 | 記録だけ（docstring の「守らない」に足した） | どちらも利用者の操作か時計の粒度の内の窓で、直すには起動口がシグナルを子に渡す形・印をロックの中で書く形が要る |
 | 2 | Verifier 反証 2 の一部 | `tick_refusal` の印の判定を弱める変異・pass_fds を外す変異が素通り | 一部直す | 印はファイルになり `--tick` の確かめの最中の試料で殺す。pass_fds は起動口が SIGKILL されたときだけの差で、Verifier も穴と断定しない——守らないに「起動口が消えて残ったループ」を書いた |
 
 ## 未解決の判断
@@ -158,7 +160,7 @@ Issue の受入基準との対応: Issue の 1 → 1・2・3・Issue の 2 → 3
 - 周の在り処: ブランチ `issue/2013-cruise-detached-loop`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-2013`・起点 `origin/main`（`refs/remotes/origin/HEAD`）・base `a818cad2bb9585b6667420f903c2c3f483600938`
 - 割り目（手順 4 の完了時）: 割らない（cruise の周）
 - 割り目（2 パス目の前）: 割らない（cruise の周）
-- 関門: Verifier 1 パス目（`/private/tmp/claude-503/s/321959324180/scratchpad/gate-2013-verifier-1-20261217T122144Z.md`）・/code-review 1 パス目（`/private/tmp/claude-503/s/321959324180/scratchpad/gate-2013-code-review-1-20261217T123936Z.md`）を通した。2 パス目（`/private/tmp/claude-503/s/321959324180/scratchpad/gate-2013-verifier-2-20261217T132559Z.md`・`/private/tmp/claude-503/s/321959324180/scratchpad/gate-2013-code-review-2-20261217T132559Z.md`）も通した。指摘は採否の表のとおり直した。狭いパス（`/private/tmp/claude-503/s/321959324180/scratchpad/gate-2013-narrow-1-20261217T134049Z.md`）も通した——反証 1・2 は推奨の直しとして直し、当て直しはこれから（起点 5b82e0f9）
+- 関門: Verifier 1 パス目（`/private/tmp/claude-503/s/321959324180/scratchpad/gate-2013-verifier-1-20261217T122144Z.md`）・/code-review 1 パス目（`/private/tmp/claude-503/s/321959324180/scratchpad/gate-2013-code-review-1-20261217T123936Z.md`）を通した。2 パス目（`/private/tmp/claude-503/s/321959324180/scratchpad/gate-2013-verifier-2-20261217T132559Z.md`・`/private/tmp/claude-503/s/321959324180/scratchpad/gate-2013-code-review-2-20261217T132559Z.md`）も通した。指摘は採否の表のとおり直した。狭いパス（`/private/tmp/claude-503/s/321959324180/scratchpad/gate-2013-narrow-1-20261217T134049Z.md`）も通した——反証 1・2 は推奨の直しとして直し、当て直し（`/private/tmp/claude-503/s/321959324180/scratchpad/gate-2013-reapply-1-20261217T135025Z.md`）を通した。その反証 1（テストの試料）を直し、2 回目の当て直しはこれから（起点 a89ff178）
 - PR: まだ
 
 ## 関門の記録
@@ -170,5 +172,6 @@ Issue の受入基準との対応: Issue の 1 → 1・2・3・Issue の 2 → 3
 関門: Verifier 2 bace12ab 反証=2
 関門: /code-review 2 bace12ab 指摘=5
 関門: 狭いパス bace12ab 5b82e0f9 反証=4
+関門: 当て直し 5b82e0f9 a89ff178 反証=1
 マージの反映: ドキュメントとプラグインの配布
 ```

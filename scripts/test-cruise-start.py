@@ -87,7 +87,8 @@ try:
     fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB); print("held=no")
 except BlockingIOError:
     print("held=yes")' ".claude/plans/cruise-issue-$FAKE_PARENT-run.lock" >> "$FAKE_DIR/interactive.log" 2>&1
-        [ -n "$FAKE_INTERACTIVE_BG" ] && { sleep 8 & }  # 対話の claude の子孫が残る
+        # 対話の claude の子孫が残る（出力のパイプを継がない——継ぐと e.run が子孫の終わりを待ち、ロックの残りを判別しない）
+        [ -n "$FAKE_INTERACTIVE_BG" ] && { sleep 8 </dev/null >/dev/null 2>&1 & }
         exit 5 ;;
     esac
 done
@@ -502,6 +503,13 @@ def suite(script: Path) -> list[str]:
             e.wait_unlocked()
             code, out = e.run(PARENT, "--tick")
             check("--stop（確かめの最中）: 印が残り、--tick も起こさない", code == 0 and e.loops() == [])
+            mark = e.plans / f"cruise-issue-{PARENT}-run.stop"
+            later = time.time() + 120
+            os.utime(mark, (later, later))  # ロックを取った後に打たれた印の代わり（時刻が打ち直しより後）
+            code, out = e.run(PARENT)
+            check("--stop の印: 打ち直しより後の印は外さず、保険を張らずに起こさない",
+                  code == 0 and e.loops() == [] and mark.exists() and e.plist() is None)
+            os.utime(mark, (later - 600, later - 600))
             code, out = e.run(PARENT)
             check("--stop の印: 打ち直すと外れて起こす", code == 0 and e.wait_loops(1))
             e.release_and_wait()
