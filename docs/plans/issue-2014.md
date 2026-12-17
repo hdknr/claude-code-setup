@@ -128,6 +128,7 @@ Issue の受入基準との対応: Issue の 1（無人の既定の 3 つの動�
 | 2 | Verifier 反証 1 ／ /code-review 記録 1 | `--tick` が起こし直しの答えを読まない——既定で張った保険が残ったまま台帳を作り直して外すと、起動口の前に打たれた保険が待つループを起こす | 直す（狭いパスを当てる） | `--tick` は外した台帳では自分の保険を外して起こさない（守るの行・試料・変異「--tick が起こし直しの答えを見ない」） |
 | 2 | Verifier 反証 2 | `parent-issue.py` を通さず `ledger.py` で台帳を作ると、前の答えのファイルが残る | 記録だけ | cruise の入口は `apply` だけを通る。`ledger.py init` を手で打つ経路は cruise の外 |
 | 2 | Verifier・/code-review（当てられなかった分） | どちらも `test-cruise-start.py` を run-serial の順番待ちで走らせられなかった | 記録だけ | 著者が単独で回した結果を狭いパスに渡す |
+| 狭いパス | Verifier | 反証 0（変異 3 本を独自に設計し全部赤。陽性対照は緑） | — | — |
 | 1・2 | /code-review の体 | skill が base からの差分を見ず（1 パス目は直前のコミット、2 パス目はメインの作業ツリーの空の差分）、体が自分で差分を読んだ | 記録だけ | skill は worktree の外の作業ディレクトリで走る。どちらのパスも体が依頼の受入基準で差分を読んで報告した |
 
 ## 未解決の判断
@@ -143,12 +144,29 @@ Issue の受入基準との対応: Issue の 1（無人の既定の 3 つの動�
 - 周の在り処: ブランチ `issue/2014-unattended-defaults`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-2014`・起点 `origin/main`・base `57c34761c5dbf2a48beb50b26384dd05478671c7`
 - 割り目（手順 4 の完了時）: 割らない（cruise の周）
 - 割り目（2 パス目の前）: 割らない（cruise の周）
-- 関門: 1 パス目済み（cd8f95f6・Verifier 反証 1・/code-review 指摘 3）。2 パス目を起こした（fabd655b）——報告 /private/tmp/claude-503/s/321959324180/scratchpad/c2014/gate-2014-verifier-2-20261217T210916Z.md・/private/tmp/claude-503/s/321959324180/scratchpad/c2014/gate-2014-code-review-2-20261217T210916Z.md
+- 関門: 1・2 パス目済み（cd8f95f6・fabd655b）。2 パス目の指摘の直し fabd655b..8295b6c1 に狭いパスを起こした——報告 /private/tmp/claude-503/s/321959324180/scratchpad/c2014/gate-2014-narrow-1-20261217T223229Z.md
 - PR: まだ
 
 ## 関門の記録
 
 ```dev-loop-gates
 周の base: 57c34761c5dbf2a48beb50b26384dd05478671c7
+関門: Verifier 1 cd8f95f6 反証=1
+関門: /code-review 1 cd8f95f6 指摘=3
+関門: Verifier 2 fabd655b 反証=2
+関門: /code-review 2 fabd655b 指摘=1
+関門: 狭いパス fabd655b 8295b6c1 反証=0
+受入基準: 1 満たす
+受入基準: 2 満たす
+受入基準: 3 満たす
+受入基準: 4 満たす
+受入基準: 5 満たす
+受入基準: 6 満たす
+受入基準: 7 満たす
+受入基準: 8 満たす
+受入基準: 9 BLOCKED 判断=実機確認
+受入基準: 10 満たす
+受入基準: 11 満たす
+受入基準: 12 満たす
 マージの反映: ドキュメントとプラグインの配布
 ```
