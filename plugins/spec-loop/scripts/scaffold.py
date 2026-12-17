@@ -143,6 +143,7 @@ Red テストは `self.dynamic(…)` で、`setup` → 本体 → `after` の順
 `provisional_unaffecting` に理由と挙げた行だけ**（#1984）——止めずに出力で `Issue に効かない暫定の行` と名指しし、どの本文にも印を付けない。
 挙げた No が表に無い・`暫定反映` でない・機能やケースの `qa` が指すなら、旗の有無に依らず作業中の版で止める（1）。挙げるのは利用者に確かめた行だけで、`反映先` の文字列から推して挙げない。
 前の版の時点の判定でも、前の版の中間表現が指すか `provisional_unaffecting` に挙げた `暫定反映` を崩れに数えない（前の版は同じ旗で作れる状態にある（実際に作ったかは見ない——旗の無い周でも、前の版を作ったかは見ていない））。
+**基盤要件の表（`shared/infra.csv`）の `暫定` の行も、旗があれば止めない**（下の「基盤要件」。#1998）。
 旗は全部のモード（`--check`・`--dry-run`・`--red-check`）で受け付ける。作り直す範囲は、登録した本文から同梱の `rebuild-scope.py` で引く
 （決まりの正は `references/handoff-issue.md` の「仮回答の印」）。
 
@@ -180,7 +181,11 @@ Red テストのケースの半分以上が使う seed は土台で作ること�
 **言語が `Python` で始まらない決定なら 1**——生成物（`types.py`・`unittest` の Red テスト・性能テスト）は Python だけで、黙って Python で作らない。
 **表が無ければ止めず、標準エラーに警告して Python で作る**（前からの正本は表を持たない）。全部決まっていれば、決まった基盤要件を
 書く生成と `--dry-run` の出力に 1 行で名指しする（開発のリポジトリの `CLAUDE.md` に写すのは利用者）。**`--upto` で前の版の時点を確かめるときは当てない**
-（上の関門と同じ条件）。決まりの正は `references/tree.md` の「基盤要件」の「ゲート」。
+（上の関門と同じ条件）。**`--provisional`（下の「仮回答」）なら、暫定（4）だけの表では止めない**（#1998）——暫定の行の根拠は `暫定反映` の Q&A の行で、
+それをどの機能・ケースも指さず `provisional_unaffecting` にも挙げていなければ Q&A 表の関門が先に止める。止めずに、書く生成と `--dry-run` の出力で
+暫定の行を項目・決定・根拠の No・その No を指す機能（挙げた行なら Issue に効かない行）で名指しし、決まった基盤要件の行には入れない
+（確かめる前の値を、決まった前提として写させない）。違反・未決定・読めない・暫定の言語が Python で始まらないは、旗があっても止める。
+決まりの正は `references/tree.md` の「基盤要件」の「ゲート」。
 
 **画面の表（#1097）**: 上の 2 つを通ったら、同じ条件で同梱の `screen-gate.py` を正本の `docs` に当てる——**画面の表（`requirements/screens/`）が
 あれば、その未決定の印か screen-spec の検査の違反・未決定で 1、判定していない・画面の表があるのに screen-spec が無い（などで止めた）で 2、
@@ -562,6 +567,8 @@ design = _load("check_design_csv", "check-design-csv.py")
 screens = spec_exit.screens
 # 基盤要件の表の検査とゲートの判定は `check-infra-csv.py` のもの（写さない——#950）
 infra = _load("check_infra_csv", "check-infra-csv.py")
+# `check-infra-csv.py` の終了コードのうち、暫定の行だけがある（違反・未決定・読めないは無い）——`--provisional` ならここだけ通す（#1998）
+INFRA_TENTATIVE = 4
 # 外部の profile の関門は `profile-gate.py` のもの（写さない——#1457）
 profiles = _load("profile_gate", "profile-gate.py")
 # 仕様レビューの記録の表の読み方は `check-review-record.py` のもの（写さない——#1044）
@@ -1811,7 +1818,8 @@ class Loaded:
         self.ir = ir
         self.provisional = False  # `--provisional`（#875）——前の版の時点の判定にも同じ旗を当てる（`classify`）
         self.notes: list[str] = []  # 止めずに標準エラーで知らせる行（基盤要件の表が無い。#950）
-        self.infra: str | None = None  # 決まった基盤要件の 1 行（書く生成と --dry-run で出す。#950）
+        # 決まった基盤要件の 1 行と、`--provisional` で通した暫定の行の名指し（書く生成と --dry-run で出す。#950・#1998）
+        self.infra: str | None = None
         self.scope = scope  # 範囲の文書（`spec/scope.md`）のバイト。無ければ None
         self.nfr = nfr  # 性能の要求の表（`shared/nfr.csv`）のバイト。無ければ None
         # 機能の `source` の仕様の原文（全体の根からのパス → バイト）と、仕様のテストケースの内訳の行（#1301）——`acceptance` の本文と、書く生成・`--dry-run` の報告
@@ -1909,7 +1917,7 @@ def load(repo: Path, upto: int | None = None, provisional: bool = False) -> tupl
     if code:
         return code, lines, None
     # 基盤要件のゲート（#950）は成果物の表の関門と同じ条件で当てる（前の版の時点を確かめるときは当てない）
-    code, lines, notes, settled = infra_gate(rendered) if design_gate else (0, [], [], None)
+    code, lines, notes, settled = infra_gate(rendered, provisional, ir) if design_gate else (0, [], [], None)
     if code:
         return code, lines, None
     # 画面の関門（#1097。`screen-gate.py` の docstring を正とする）も同じ条件で当てる——1 は 1、2・4（判定していない・
@@ -2089,28 +2097,49 @@ def linked_screens(rendered: dict[str, bytes], ir: dict) -> dict[str, list[tuple
     return linked
 
 
-def infra_gate(rendered: dict[str, bytes]) -> tuple[int, list[str], list[str], str | None]:
+def infra_gate(rendered: dict[str, bytes], provisional: bool = False,
+               ir: dict | None = None) -> tuple[int, list[str], list[str], str | None]:
     """基盤要件のゲート（#950。決まりの正は `references/tree.md` の「基盤要件」の「ゲート」）。
 
-    (終了コード, 止めるときの行, 止めずに知らせる行, 決まった基盤要件の 1 行) を返す。表が無ければ止めずに知らせ、
-    形式の違反・未決定・暫定（`check-infra-csv.py` の 1・3・4）なら 1、読めなければ 2、言語が Python で始まらない決定なら 1。"""
+    (終了コード, 止めるときの行, 止めずに知らせる行, 出力に名指しする行) を返す。表が無ければ止めずに知らせ、
+    形式の違反・未決定・暫定（`check-infra-csv.py` の 1・3・4）なら 1、読めなければ 2、言語が Python で始まらない決定なら 1。
+
+    **`provisional`（`--provisional`。#875）なら、暫定（4）だけの表で止めない**（#1998）——暫定の行の根拠は `暫定反映` の Q&A の行
+    （違えば `check-infra-csv.py` の形式の違反）で、それを中間表現のどの機能・ケースも指さず `provisional_unaffecting` にも挙げていなければ、
+    Q&A 表の関門（`read_whole`）が先に止めている。止めずに、暫定の行を項目・決定・根拠の No・その No を指す機能（`ir`）で名指しし、
+    決まった基盤要件の行（`CLAUDE.md` に写す行）には入れない。暫定の言語も Python で始まらなければ止める。"""
     report = infra.inspect_files(rendered)
     if report.missing:
         return 0, [], [f"基盤要件の表（{merged(infra.INFRA)}）が無い——{'・'.join(infra.REQUIRED_ITEMS)}が決まっていない。"
                        "言語を決めないまま Python の生成物を作る（決めるなら feasibility で推奨付きの質問を起票して表を作る。"
                        "references/tree.md の「基盤要件」）"], None
     code = report.code()
-    if code:
+    # 暫定（4）だけなら `--provisional` で通す（#1998）——違反・未決定・読めないが混ざれば、旗があっても今のまま止める
+    if code and not (provisional and code == INFRA_TENTATIVE):
         lines = [re.sub(r"^  shared/", f"  {MERGED_DIR}/shared/", line) for line in report.lines()]
         return (2 if code == 2 else 1), lines + [
             "関門（基盤要件。references/tree.md の「基盤要件」の「ゲート」）を通らない。生成しない"], [], None
-    language = report.decided.get(infra.LANGUAGE, "")
+    tentative = report.tentative  # 旗が無ければ暫定の行は上で止まっていて、ここでは空
+    language = report.decided.get(infra.LANGUAGE) or tentative.get(infra.LANGUAGE, ("",))[0]
     if not infra.is_python(language):
-        return 1, [f"{merged(infra.INFRA)}: 言語が {language!r} に決まっている——scaffold が作る生成物（types.py・unittest の "
+        held = "暫定で" if infra.LANGUAGE in tentative else ""
+        return 1, [f"{merged(infra.INFRA)}: 言語が {language!r} に{held}決まっている——scaffold が作る生成物（types.py・unittest の "
                    "Red テスト・性能テスト）は Python だけで、別の言語が決まっているのに黙って Python で作らない。生成しない"
                    "（references/tree.md の「基盤要件」の「ゲート」）"], [], None
-    settled = "・".join(f"{item}={value}" for item, value in report.decided.items())
-    return 0, [], [], f"基盤要件（{merged(infra.INFRA)}）: {settled}——開発のリポジトリの CLAUDE.md（開発の前提）に写す"
+    named = []
+    if report.decided:
+        settled = "・".join(f"{item}={value}" for item, value in report.decided.items())
+        named.append(f"基盤要件（{merged(infra.INFRA)}）: {settled}——開発のリポジトリの CLAUDE.md（開発の前提）に写す")
+    if tentative:
+        # 確かめる前の値を、決まった前提として写させない（#1998）——決まった行と分け、根拠の No とそれを指す機能を並べる
+        named.append(f"基盤要件の暫定の行 {len(tentative)} 件（{merged(infra.INFRA)}。--provisional で止めていない）——"
+                     f"利用者がまだ確かめていない回答（{qa.PROVISIONAL}）で決めた。決まった前提として開発のリポジトリの CLAUDE.md に写さない:")
+        for item, (value, no) in tentative.items():
+            citing = citing_features(ir, no) if ir is not None else []
+            who = (f"指す機能: {'・'.join(citing)}——その本文に仮回答の印" if citing
+                   else f"Issue に効かない暫定の行——中間表現の {UNAFFECTING} に挙げた")
+            named.append(f"  {item}={value}（根拠 {no}。{who}）")
+    return 0, [], [], "\n".join(named) or None
 
 
 def read_whole(rendered: dict[str, bytes], gate: bool, provisional: bool = False,
@@ -2217,10 +2246,20 @@ def listed_problems(ir: dict, listed: list[str] | None, wont: set[str] = frozens
     return problems
 
 
+def feature_qa(feature: dict) -> set[str]:
+    """機能 1 つの `qa`・ケースの `qa`・決定表の規則の `qa` が指す No（検査を通った後に呼ぶ）。"""
+    return set(feature["qa"] + [n for c in feature["cases"] for n in c.get("qa", [])]
+               + [n for t in feature.get(TABLES, []) for r in t["rules"] for n in r.get("qa", [])])
+
+
 def cited_qa(ir: dict) -> set[str]:
     """中間表現の機能とケースの `qa` が指す No の全部（検査を通った後に呼ぶ）。"""
-    return {no for f in features_of(ir) for no in f["qa"] + [n for c in f["cases"] for n in c.get("qa", [])]
-            + [n for t in f.get(TABLES, []) for r in t["rules"] for n in r.get("qa", [])]}
+    return {no for f in features_of(ir) for no in feature_qa(f)}
+
+
+def citing_features(ir: dict, no: str) -> list[str]:
+    """`no` を指す機能の id（機能の id の順。#1998——基盤要件の暫定の行の根拠を指す機能を名指しする）。"""
+    return [f["id"] for f in features_of(ir) if no in feature_qa(f)]
 
 
 # ---------------------------------------------------------------- 生成する

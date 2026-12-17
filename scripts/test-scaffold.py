@@ -1390,6 +1390,39 @@ def plant_typescript(repo: Path) -> None:
     (repo / V1 / "shared" / "qa.csv").write_text(INFRA_QA, encoding="utf-8")
 
 
+# #1998: --provisional では、暫定（根拠が `暫定反映`）だけの基盤要件の表で止めず、暫定の行を根拠とそれを指す機能で名指しする
+INFRA_QA_HELD = INFRA_QA.replace("A（業務部が回答）,shared/infra.csv,反映済み,A が安い\nQ-F-003",
+                                 "A（暫定で採用。業務部 2026-11-11 の指示）,shared/infra.csv,暫定反映,A が安い\nQ-F-003")
+INFRA_HELD = INFRA_DECIDED.replace(",Q-F-002,決定", ",Q-F-002,暫定")
+INFRA_HELD_LINE = "  DBMS=PostgreSQL 16（根拠 Q-F-002。指す機能: F-001——その本文に仮回答の印）"
+INFRA_SETTLED_REST = "基盤要件（build/merged/shared/infra.csv）: 言語=Python 3.12・ホスティング環境=AWS——"
+INFRA_QA_ALL_HELD = INFRA_QA.replace("A（業務部が回答）,shared/infra.csv,反映済み", "A（暫定で採用。業務部 2026-11-11 の指示）,shared/infra.csv,暫定反映")
+INFRA_ALL_HELD = INFRA_DECIDED.replace(",決定\n", ",暫定\n")
+
+
+def cite_infra(*numbers: str, features: tuple[int, ...] = (0,)) -> Callable[[dict], dict]:
+    """基盤要件の根拠の No を機能の `qa` から指す（`features` は機能の添字）。"""
+    def fn(ir: dict) -> None:
+        for index in features:
+            ir["features"][index]["qa"].extend(numbers)
+    return edit(fn)
+
+
+def infra_held_marked(repo: Path) -> str | None:
+    """基盤要件の暫定の行の根拠（Q-F-002）を指す F-001 の本文は仮回答の印を持ち、指さない F-002 の本文は持たない（今の仕組みのまま。#1998）。"""
+    found = bodies(repo)
+    lines = [line for line in found.get("F-001", "").splitlines() if line.startswith(PROVISIONAL_LINE)]
+    if len(lines) != 1 or "Q-F-002（状態 `暫定反映`" not in lines[0]:
+        return f"基盤要件の暫定の根拠を指す F-001 の本文に、Q-F-002 の仮回答の行が無い: {lines}"
+    return files_written(repo) or unmarked(found.get("F-002", ""), "根拠を指さない F-002 ")
+
+
+def plant_infra_held(repo: Path) -> None:
+    """生成した後で、基盤要件の DBMS の行と根拠の Q&A を暫定にする（`--check` も旗で通すか。中間表現は変えない）。"""
+    (repo / INFRA_FILE).write_text(INFRA_HELD, encoding="utf-8")
+    (repo / V1 / "shared" / "qa.csv").write_text(INFRA_QA_HELD, encoding="utf-8")
+
+
 def plant_undecided_jobs(repo: Path) -> None:
     """生成した後で、決まっていない欄のあるジョブの一覧を置く（`--check`・`--dry-run` も同じ関門で止まるか）。"""
     target = repo / JOBS_FILE
@@ -4310,12 +4343,48 @@ CASES: list[Case] = [
          extra={INFRA_FILE: INFRA_DECIDED.replace("Python 3.12", "TypeScript")}, pre=plant_old_issues, post=nothing_written),
     Case("基盤要件: --check も止める", 1, "言語が 'TypeScript' に決まっている", args=("--check",), generate_first=True, pre=plant_typescript),
     Case("基盤要件: --dry-run も止める", 1, "言語が 'TypeScript' に決まっている", args=("--dry-run",), pre=plant_typescript),
-    # 暫定（4）は --provisional（仮回答のまま渡す。#875）で Q&A の関門を通っても止める——基盤は仮回答の印の外
-    Case("基盤要件: --provisional でも暫定の行で止める", 1, "build/merged/shared/infra.csv:3: DBMS が暫定（根拠 Q-F-002 の確認待ち）",
-         args=("--provisional",), ir=edit(lambda ir: f1(ir)["qa"].append("Q-F-002")),
-         qa=INFRA_QA.replace("A（業務部が回答）,shared/infra.csv,反映済み,A が安い\nQ-F-003",
-                             "A（暫定で採用。業務部 2026-11-11 の指示）,shared/infra.csv,暫定反映,A が安い\nQ-F-003"),
-         extra={INFRA_FILE: INFRA_DECIDED.replace(",Q-F-002,決定", ",Q-F-002,暫定")}, post=nothing_written),
+    # 暫定（4）は --provisional（仮回答のまま渡す。#875）なら止めず、暫定の行を根拠とそれを指す機能で名指しする（#1998）
+    Case("基盤要件: --provisional なら暫定の行で止めずに作り、根拠を指す機能と名指しする", 0, INFRA_HELD_LINE,
+         args=("--provisional",), ir=cite_infra("Q-F-002"), qa=INFRA_QA_HELD, extra={INFRA_FILE: INFRA_HELD}, post=infra_held_marked,
+         absent=INFRA_SETTLED),
+    Case("基盤要件: --provisional --dry-run は暫定の項目を決まった行に入れない", 0, INFRA_SETTLED_REST,
+         args=("--provisional", "--dry-run"), ir=cite_infra("Q-F-002"), qa=INFRA_QA_HELD, extra={INFRA_FILE: INFRA_HELD}, absent="・DBMS="),
+    Case("基盤要件: --provisional --dry-run も暫定の行を名指しする", 0, "基盤要件の暫定の行 1 件（build/merged/shared/infra.csv。--provisional で止めていない）",
+         args=("--provisional", "--dry-run"), ir=cite_infra("Q-F-002"), qa=INFRA_QA_HELD, extra={INFRA_FILE: INFRA_HELD}),
+    Case("基盤要件: 旗が無ければ暫定の行で止める（陽性対照）", 1, "Q-F-002: 状態が 暫定反映（利用者の確認待ち）",
+         ir=cite_infra("Q-F-002"), qa=INFRA_QA_HELD, extra={INFRA_FILE: INFRA_HELD}, pre=plant_old_issues, post=nothing_written),
+    Case("基盤要件: --provisional --check も暫定の行で止めない", 0, "新しい", args=("--provisional", "--check"), generate_first=True,
+         ir=cite_infra("Q-F-002"), qa=INFRA_QA, extra={INFRA_FILE: INFRA_DECIDED}, pre=plant_infra_held),
+    Case("基盤要件: 旗の無い --check は暫定の行で止める（陽性対照）", 1, "Q-F-002: 状態が 暫定反映", args=("--check",), generate_first=True,
+         ir=cite_infra("Q-F-002"), qa=INFRA_QA, extra={INFRA_FILE: INFRA_DECIDED}, pre=plant_infra_held),
+    Case("基盤要件: --provisional で 2 つの機能が根拠を指せば両方を名指しする", 0, "（根拠 Q-F-002。指す機能: F-001・F-002——",
+         args=("--provisional", "--dry-run"), ir=cite_infra("Q-F-002", features=(0, 1)), qa=INFRA_QA_HELD, extra={INFRA_FILE: INFRA_HELD}),
+    Case("基盤要件: --provisional でも未決定が混ざれば止める", 1, "build/merged/shared/infra.csv:2: 決定 に未決定の印（未定）",
+         args=("--provisional",), ir=cite_infra("Q-F-002"), qa=INFRA_QA_HELD,
+         extra={INFRA_FILE: INFRA_HELD.replace("Python 3.12", "未定")}, pre=plant_old_issues, post=nothing_written),
+    Case("基盤要件: --provisional でも形式の違反が混ざれば止める", 1, "状態 が 決定・暫定・未決定 のどれでもない: '確定'",
+         args=("--provisional",), ir=cite_infra("Q-F-002"), qa=INFRA_QA_HELD,
+         extra={INFRA_FILE: INFRA_HELD.replace(",Q-F-001,決定", ",Q-F-001,確定")}, post=nothing_written),
+    Case("基盤要件: --provisional でも読めない表は判定しない", 2, "build/merged/shared/infra.csv: 空のファイル",
+         args=("--provisional",), ir=cite_infra("Q-F-002"), qa=INFRA_QA_HELD, extra={INFRA_FILE: ""}, post=nothing_written),
+    Case("基盤要件: --provisional でも根拠をどこからも指さなければ止める", 1,
+         "Q-F-002: 状態が 暫定反映（利用者の確認待ち）なのに、中間表現のどの機能・ケースの qa からも指していない",
+         args=("--provisional",), qa=INFRA_QA_HELD, extra={INFRA_FILE: INFRA_HELD}, pre=plant_old_issues, post=nothing_written),
+    Case("基盤要件: --provisional で根拠を provisional_unaffecting に挙げれば Issue に効かない行と名指しする", 0,
+         "  DBMS=PostgreSQL 16（根拠 Q-F-002。Issue に効かない暫定の行——中間表現の provisional_unaffecting に挙げた）",
+         args=("--provisional", "--dry-run"), ir=unaffecting_listed("Q-F-002"), qa=INFRA_QA_HELD, extra={INFRA_FILE: INFRA_HELD}),
+    Case("基盤要件: --provisional でも暫定の言語が Python でなければ止める", 1, "言語が 'TypeScript' に暫定で決まっている",
+         args=("--provisional",), ir=cite_infra("Q-F-001"),
+         qa=INFRA_QA.replace("A（業務部が回答）,shared/infra.csv,反映済み,A が安い\nQ-F-002",
+                             "A（暫定で採用。業務部 2026-11-11 の指示）,shared/infra.csv,暫定反映,A が安い\nQ-F-002"),
+         extra={INFRA_FILE: INFRA_DECIDED.replace("Python 3.12,保守の担当が読める,なし,,Q-F-001,決定", "TypeScript,保守の担当が読める,なし,,Q-F-001,暫定")},
+         post=nothing_written),
+    Case("基盤要件: --provisional で全部が暫定なら決まった行を出さない", 0, "基盤要件の暫定の行 3 件",
+         args=("--provisional", "--dry-run"), ir=cite_infra("Q-F-001", "Q-F-002", "Q-F-003"), qa=INFRA_QA_ALL_HELD,
+         extra={INFRA_FILE: INFRA_ALL_HELD}, absent="基盤要件（build/merged/shared/infra.csv）:"),
+    Case("基盤要件: --provisional で暫定の言語が Python なら名指しして作る", 0, "  言語=Python 3.12（根拠 Q-F-001。指す機能: F-001——",
+         args=("--provisional", "--dry-run"), ir=cite_infra("Q-F-001", "Q-F-002", "Q-F-003"), qa=INFRA_QA_ALL_HELD,
+         extra={INFRA_FILE: INFRA_ALL_HELD}),
     Case("基盤要件: --upto で前の版を確かめるときは当てない", 0, "", args=("--dry-run", "--upto", "1"), qa=INFRA_QA,
          extra={INFRA_FILE: INFRA_DECIDED.replace("Python 3.12", "TypeScript"),
                 **v2([{**copy.deepcopy(IR["features"][0]), "title": "割引額を計算する（v2）"}])},
@@ -5295,13 +5364,36 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
      "    if not (args.check or args.red_check):\n", "記録: --upto で前の版を確かめるときは読まない"),
     ("v1 の記録を読む", '    rel = f"{REVIEW_DIR}/v{number}.csv"\n', '    rel = f"{REVIEW_DIR}/v1.csv"\n', "記録: 作業中の版の記録を読む"),
     # #950: 基盤要件
-    ("基盤要件のゲートを当てない", "    code, lines, notes, settled = infra_gate(rendered) if design_gate else (0, [], [], None)",
+    ("基盤要件のゲートを当てない", "    code, lines, notes, settled = infra_gate(rendered, provisional, ir) if design_gate else (0, [], [], None)",
      "    code, lines, notes, settled = (0, [], [], None)", "基盤要件: 必ず置く項目が無ければ止める"),
-    ("前の版の時点にも基盤要件を当てる", "infra_gate(rendered) if design_gate else", "infra_gate(rendered) if True else",
+    ("前の版の時点にも基盤要件を当てる", "infra_gate(rendered, provisional, ir) if design_gate else", "infra_gate(rendered, provisional, ir) if True else",
      "基盤要件: --upto で前の版を確かめるときは当てない"),
     ("言語を見ない", "    if not infra.is_python(language):", "    if False:", "基盤要件: 言語が Python でなければ止める"),
-    ("暫定（4）を通す", "    code = report.code()\n    if code:\n        lines = [re.sub(", "    code = report.code()\n    if code not in (0, 4):\n        lines = [re.sub(",
-     "基盤要件: --provisional でも暫定の行で止める"),
+    # #1998: --provisional の基盤要件の暫定の行
+    ("--provisional でも暫定（4）で止める", "    if code and not (provisional and code == INFRA_TENTATIVE):", "    if code:",
+     "基盤要件: --provisional なら暫定の行で止めずに作り、根拠を指す機能と名指しする"),
+    ("--provisional なら未決定（3）も通す", "    if code and not (provisional and code == INFRA_TENTATIVE):",
+     "    if code and not (provisional and code in (3, INFRA_TENTATIVE)):", "基盤要件: --provisional でも未決定が混ざれば止める"),
+    ("--provisional なら違反（1）も通す", "    if code and not (provisional and code == INFRA_TENTATIVE):",
+     "    if code and not (provisional and code in (1, INFRA_TENTATIVE)):", "基盤要件: --provisional でも形式の違反が混ざれば止める"),
+    ("--provisional なら読めない表（2）も通す", "    if code and not (provisional and code == INFRA_TENTATIVE):",
+     "    if code and not (provisional and code in (2, INFRA_TENTATIVE)):", "基盤要件: --provisional でも読めない表は判定しない"),
+    ("暫定の項目を決まった行に入れる", '        settled = "・".join(f"{item}={value}" for item, value in report.decided.items())',
+     '        settled = "・".join(f"{item}={value}" for item, value in {**report.decided, **{k: v[0] for k, v in tentative.items()}}.items())',
+     "基盤要件: --provisional --dry-run は暫定の項目を決まった行に入れない"),
+    ("決まった項目が無くても決まった行を出す", "    if report.decided:\n", "    if True:\n",
+     "基盤要件: --provisional で全部が暫定なら決まった行を出さない"),
+    ("暫定の行を名指ししない", "    if tentative:\n", "    if False:\n", "基盤要件: --provisional --dry-run も暫定の行を名指しする"),
+    ("暫定の言語を見ない", 'or tentative.get(infra.LANGUAGE, ("",))[0]', 'or "Python"',
+     "基盤要件: --provisional でも暫定の言語が Python でなければ止める"),
+    ("根拠を指す機能を名指ししない", "            citing = citing_features(ir, no) if ir is not None else []", "            citing = []",
+     "基盤要件: --provisional なら暫定の行で止めずに作り、根拠を指す機能と名指しする"),
+    ("根拠を指す機能を 1 つだけ名指しする", "    return [f[\"id\"] for f in features_of(ir) if no in feature_qa(f)]",
+     "    return [f[\"id\"] for f in features_of(ir) if no in feature_qa(f)][:1]",
+     "基盤要件: --provisional で 2 つの機能が根拠を指せば両方を名指しする"),
+    ("--check に旗を渡さない", "    code, lines, notes, settled = infra_gate(rendered, provisional, ir) if design_gate else (0, [], [], None)",
+     "    code, lines, notes, settled = infra_gate(rendered, False, ir) if design_gate else (0, [], [], None)",
+     "基盤要件: --provisional --check も暫定の行で止めない"),
     ("表が無いのを知らせない", "    for line in loaded.notes:", "    for line in ():", "基盤要件: 表が無ければ警告して作る"),
     ("決まった基盤要件を名指ししない", "    if loaded.infra:\n        # 決まった基盤要件の受け渡し", "    if False:\n        # 決まった基盤要件の受け渡し",
      "基盤要件: 決まっていれば作り、決まった基盤要件を名指しする"),
