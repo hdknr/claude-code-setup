@@ -6552,7 +6552,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ('決定表のケースに行の番号を結ばない', 'case = {"id": f"{feature[\'id\']}-T{tindex}-C{cindex}", "title": f"決定表 {rule[\'ref\']}: {dtable.label(combo)}",', 'case = {"id": f"{feature[\'id\']}-T{tindex}-C{cindex}", "title": f"決定表: {dtable.label(combo)}",', '決定表: 全組み合わせを Red テストにする'),
     ('v2 の比べで決定表のケースを見ない', '    old = {c["id"]: c for c in all_cases(change.before)}\n', '    old = {c["id"]: c for c in change.before["cases"]}\n', '決定表: v2 で行の結果を変える'),
     ('--red-check で決定表のケースを判定しない', '    expected = [test_id(f, c) for f in features_of(loaded.ir) for c in all_cases(f)]\n', '    expected = [test_id(f, c) for f in features_of(loaded.ir) for c in f["cases"]]\n', '決定表: --red-check が決定表のケースも判定する'),
-    ('今の版の暫定反映の照合で決定表の行の qa を数えない', '            + [n for t in f.get(TABLES, []) for r in t["rules"] for n in r.get("qa", [])]}', '            + []}', '決定表: --provisional で行の qa だけが指す暫定反映'),
+    ('今の版の暫定反映の照合で決定表の行の qa を数えない', '               + [n for t in feature.get(TABLES, []) for r in t["rules"] for n in r.get("qa", [])])', '               + [])', '決定表: --provisional で行の qa だけが指す暫定反映'),
     ('前の版の暫定反映の照合で決定表の行の qa を数えない', 'c.get("qa") for c in cases + rules if isinstance(c, dict)]:', 'c.get("qa") for c in cases if isinstance(c, dict)]:', '決定表: --provisional で前の版の行の qa だけが指す暫定反映を確定する'),
     ('決定表の行の全部を Red テストに数えない', '    red |= {unicodedata.normalize("NFKC", rule["ref"]).strip() for feature in features_of(ir) for table in feature.get(TABLES, [])\n            for rule in table["rules"]}', '    pass', '決定表: 同じ結果の重なりは止めない'),
     ('決定表のケースと書いたケースの食い違いを見ない', '                problems += table_clashes(f"{where}.{TABLES}", feature, fields_out)\n', '                pass\n', '決定表: 手で書いたケースと同じ入力に違う結果を期待すれば止まる'),
