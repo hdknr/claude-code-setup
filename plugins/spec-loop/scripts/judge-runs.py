@@ -13,6 +13,7 @@ usage:
 決まりの原本は `references/spec-exit.md` の「判定役の記録の表」「対の実行」「見落としを結ぶ」。ここに置くのはその写しで、テストが突き合わせる。
 
 - `plan`——いまの回が対の実行かを決める。回の番号は、ディレクトリの全部の `v<n>.csv` の実行の行（`結果` が `抜けた`・`抜けていない`）の数に 1 を足したもの。
+  **穴のパスの実行の行は数えない**（#2007。判定役の記録の表のその回の行がすべて `狭いパス`——1 回目のレビューを持たず、対の実行の影を足せない回）。
   **番号が 5 の倍数の回だけ対の実行で、影を足すのは 1 回目のレビューの Domain Checker だけ。** 本番と影のモデルは、書き手と違う 2 つのティア
   （`fable`・`opus`・`sonnet` の順で書き手を除いた 2 つ）を、対の実行の何回目か（番号 ÷ 5）の偶奇で交互に割り当てる。印 `A`・`B` は回の番号のハッシュで決める。
   書き手が 3 つの外（`haiku`）なら、`fable`・`opus` を使う。
@@ -24,6 +25,7 @@ usage:
   対の実行の突き合わせを印からモデルに戻して数える。**数とモデル・判定役の名前だけを出し、指摘の文面は出さない。**
   見落としの表の行は、`回`（欠陥が最初にあった回）から、見つかる前の同じ版の実行の行の全部に広げ（`参照` が同じ版の回なら、その回の前まで。ほかは `見つけた日付` 以前の日付の回）、
   各回の 1 回目のレビューの本番の行のモデルの `見落とし` に数える（判定役が `-` なら 3 体ぜんぶ）。対の実行の回なら、Domain Checker の本番と影の両方のモデルの「両方が見落とした」にも数える。
+  **穴のパスの回は広げない**（1 回目のレビューが無いので、見落としたとは言えない。`回` が穴のパスの回なら、次の回から広げる。#2007）。
 - `blind`——本番の振り分けを commit した後に、本番と影の報告を `A.md`・`B.md` に写す（モデル名を伏せ字にする）。**commit の前なら写さない。**
 - `wait`——背景で同時に起こした判定役の報告のファイルを待つ（#1980）。判定役は報告をファイルに書き、最後の空でない行を終わりの印 `__SPEC_REVIEW_REPORT_DONE__` にする。
   **全部のファイルの最後の空でない行が印になったら直ちに 0**、区切りの時間（既定 100 秒。Bash の前景の既定の上限 120 秒に収める）が過ぎても印の無いファイルがあれば、その名前を出して 3。
@@ -52,6 +54,8 @@ usage:
 | 見落としは元の回から見つかる前の同じ版の実行の行に広げ、見つけた回とその後・実行でない行・別の版の回には数えない | `summary` |
 | 見落としのモデルは 1 回目のレビューの本番の行から引き、判定役 `-` は 3 体ぜんぶ・名指しはその判定役だけに数える | `summary` |
 | 対の実行の回の見落としは、Domain Checker の本番と影の両方に数える（判定役が `domain-checker` か `-` のときだけ） | `summary` |
+| 穴のパスの実行の行（判定役の記録の表のその回の行がすべて `狭いパス`）は、回の番号にも見落としの範囲にも数えない。1 回目の行もある回・判定役の行が無い回は穴のパスと見ない（#2007） | `plan`・`summary` |
+| 穴のパスの回の判定役の行（`狭いパス`）は、ほかの行と同じく起動に数える | `summary` |
 | 本番の振り分けの commit（HEAD の記録の表にその回の実行の行・`spec-review/`（spec-loop の置き場所の下。#1945）に commit していない変更が無い。BOM の付いた表も読む）より前は写さない | `blind` |
 | 写した報告からモデル名の語と、記録の表のその回のモデル名（4 文字以上）を伏せる | `blind` |
 | 書き出す先に既にファイルがあれば写さない | `blind` |
@@ -71,6 +75,9 @@ usage:
 - 見落としの表の `参照` の Q&A の番号・Issue が実在すること（形だけを見る。Q&A 表と Issue は `spec-review/` の外にある）。
 - 見つけた日付と同じ日付の回が、見つける前だったこと（記録の表は時刻を持たないので、`仕様レビュー` の出どころで同じ版の回を名指したときのほかは、同じ日付の回も見落としに数える）。
 - 版をまたいだ見落とし（同じ版の回にだけ広げる）。
+- `plan` が判定役の記録の表の読めなさ（空・UTF-8 でない）を言うこと（穴のパスを見分ける材料が無いだけとして、その版は穴のパス無しに数え、止めない。`check` が言う）。
+- 判定役の記録を残していない回（#1889 より前）の穴のパスを見分けること（判定役の記録の表の行の種類で見分けるので、行が無い回は今までどおり `（記録なし）`）。
+- scaffold が見つけた値の見落としを数える出どころ（見落としの表の `仕様の穴` に結ぶ。出どころの値は足さない）。
 - 「両方が見落とした」の影が、その欠陥を本当に挙げなかったこと——影の報告は振り分けに使わず結ぶ側も開かないので、影が挙げて本番が採用しなかった欠陥も数える（対の実行の表の指摘とは結ばない）。採点していない対の実行の回も数える（同じ表のトークンは採点した回だけ）。
 - `仕様の穴` の参照の起票元が `開発` であること（Q&A の番号の形だけを見る）。見落としの表の行の余ったセル（引用符の無いカンマ）——`read_table` はほかの表と同じく捨てる。
 
@@ -119,6 +126,7 @@ REVIEW_NAME = "spec-review"
 TIERS = ("fable", "opus", "sonnet")
 WRITERS = TIERS + ("haiku",)
 ADOPTED_EXCLUDE = "退ける"
+HOLE_REVIEW = "狭いパス"  # 穴のパスの行の `レビュー`（穴のパスだけの回は、判定役の記録の表の行がすべてこの値）
 MASK = "<伏せた>"
 MODEL_WORDS = re.compile(r"(?i)claude-[a-z0-9][a-z0-9.\-]*|(?<![a-z0-9])(?:fable|opus|sonnet|haiku)(?![a-z])")  # 後ろが日本語・数でも伏せる
 JUDGES_NAME = re.compile(r"^v([0-9]+)-judges\.csv$")
@@ -172,8 +180,38 @@ def versions(folder: Path, pattern: re.Pattern) -> list[tuple[int, Path]]:
     return sorted(out)
 
 
+def hole_pass_runs(rows: list[dict]) -> set[str]:
+    """判定役の記録の表の行から、穴のパスの回（その回の行がすべて `狭いパス`——1 回目のレビューの行を持たない回）を返す（#2007）。
+
+    穴のパスは scaffold から戻した穴の直しだけに絞ったレビューで、指摘と判定役の行は `レビュー` を `狭いパス` にして足す
+    （`references/spec-exit.md` の「scaffold から戻した穴 — 穴のパス」）。記録の表に新しい列・値を足さず、この行の種類から見分ける。
+    その回の行が判定役の記録の表に無い回（#1889 より前の回）は見分けられず、穴のパスに数えない。
+    """
+    kinds: dict[str, set[str]] = {}
+    for r in rows:
+        kinds.setdefault(r["回"], set()).add(r["レビュー"])
+    return {k for k, reviews in kinds.items() if reviews == {HOLE_REVIEW}}
+
+
+def judge_rows_of(folder: Path, version: int) -> list[dict]:
+    """版の判定役の記録の表の行（表が無い・読めない・見出しが違うなら空。形の違反は `check` が言う。`plan` を新たに止めない——#2007）。"""
+    path = folder / f"v{version}-judges.csv"
+    if not path.is_file():
+        return []
+    try:
+        header, rows = read_table(path, "判定役の記録の表")
+    except findings.Unreadable:
+        return []
+    return rows if header == JUDGES_COLUMNS else []
+
+
 def run_count(folder: Path) -> int:
-    return sum(len(findings.run_rows(path)) for _, path in versions(folder, RUNS_NAME))
+    """全部の版の記録の表の実行の行の数。穴のパスの実行の行は数えない（1 回目のレビューを持たず、対の実行の間隔に入れない。#2007）。"""
+    total = 0
+    for v, path in versions(folder, RUNS_NAME):
+        runs = findings.run_rows(path)
+        total += len(set(runs) - hole_pass_runs(judge_rows_of(folder, v)))
+    return total
 
 
 def assignment(k: int, writer: str) -> dict:
@@ -406,13 +444,13 @@ def check_missed(path: Path, version: int, folder: Path, cache: dict) -> tuple[l
     return problems, rows
 
 
-def missed_runs(version: int, row: dict, runs: dict[str, str]) -> list[str]:
-    """見落としの行を、元の回から見つかる前の同じ版の実行の行に広げる。"""
+def missed_runs(version: int, row: dict, runs: dict[str, str], holes: set[str] = frozenset()) -> list[str]:
+    """見落としの行を、元の回から見つかる前の同じ版の実行の行に広げる。穴のパスの回（`holes`）は 1 回目のレビューが無いので外す（#2007）。"""
     start = int(row["回"])
     ref = REF_RUN.fullmatch(row["参照"]) if row["出どころ"] == "仕様レビュー" else None
     out = []
     for k, d in runs.items():
-        if not is_run(k) or int(k) < start:
+        if not is_run(k) or int(k) < start or k in holes:
             continue
         if ref and int(ref.group(1)) == version:
             if int(k) < int(ref.group(2)):
@@ -508,7 +546,7 @@ def cmd_summary(argv: list[str]) -> int:
         missed: list[tuple[int, str, str]] = []  # (版, 回, 判定役)——見落とした回ごと
         for v, rows in tables["missed"].items():
             for r in rows:
-                for k in missed_runs(v, r, tables["runs"][v]):
+                for k in missed_runs(v, r, tables["runs"][v], hole_pass_runs(tables["judges"].get(v, []))):
                     for judge in (findings.JUDGES if r["判定役"] == ALL_JUDGES else (r["判定役"],)):
                         missed.append((v, k, judge))
                         slot(model_of.get((v, k, "1回目", judge), NO_RECORD), judge)["見落とし"] += 1
