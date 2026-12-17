@@ -51,12 +51,16 @@
 - `plugins/dev-loop/skills/cruise/SKILL.md` — 呼び出し形と印 `--launch`（確かめだけで止まる）・§3 の 4（`--launch` ではタイマーを訊かない）・版の 2 行
 - `plugins/dev-loop/skills/cruise/references/usage-limit.md` — 上限から戻る経路に起動口の既定（切り離したループと保険）を足す
 - `plugins/dev-loop/skills/*/SKILL.md` — 版の 2 行
-- `plugins/dev-loop/.claude-plugin/plugin.json`・`.claude-plugin/marketplace.json` — 版
+- `plugins/dev-loop/.claude-plugin/plugin.json` — 版
+- `.claude-plugin/marketplace.json` — 版
 - `plugins/dev-loop/README.md` — 起動口の既定の 1 文（あれば）
-- `docs/plugins/dev-loop-cruise.md`・`docs/usage/switch-account.md`・`docs/usage/cruise-long-lived-token.md` — 新しい既定
+- `docs/plugins/dev-loop-cruise.md` — 新しい既定
+- `docs/usage/switch-account.md` — 新しい既定（`--switch`）
+- `docs/usage/cruise-long-lived-token.md` — 新しい既定
 - `scripts/test-cruise-start.py` — 新規。偽の `launchctl`・`claude`・外側のループ・起動口で当てる（変異テストを含む）
 - `scripts/test-launch-with-long-token.py` — 形 4・`--cruise`・`--switch` の既定と `--interactive` の試料と変異
-- `scripts/check-all.py`・`.github/workflows/plugins.yml` — 新しいテストの収録
+- `scripts/check-all.py` — 新しいテストの収録
+- `.github/workflows/plugins.yml` — 新しいテストの収録
 - `CLAUDE.md` — `cruise-start.py` と `test-cruise-start.py` の行、`launch-with-long-token.sh` の行
 - `docs/plans/issue-2013.md` — この計画
 

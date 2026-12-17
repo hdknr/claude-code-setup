@@ -22,6 +22,7 @@ import json
 import os
 import plistlib
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -169,8 +170,10 @@ class Env:
 
     def run(self, *args, cwd=None, **extra):
         env = {**self.env, **extra}
+        # 走らせる側が SIGINT を無視していても（背景の sh -c … & から回す・#2001）、起動口には既定の SIGINT で起こす
         proc = subprocess.run([sys.executable, str(self.start), "--launcher", str(self.launcher), *args], cwd=cwd or self.repo,
-                              env=env, capture_output=True, text=True, errors="replace", timeout=60, stdin=subprocess.DEVNULL)
+                              env=env, capture_output=True, text=True, errors="replace", timeout=60, stdin=subprocess.DEVNULL,
+                              preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
         return proc.returncode, proc.stdout + proc.stderr
 
     def log(self, name):
