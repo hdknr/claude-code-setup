@@ -4385,6 +4385,11 @@ CASES: list[Case] = [
     Case("基盤要件: --provisional でも形式の違反が混ざれば止める", 1, "状態 が 決定・暫定・未決定 のどれでもない: '確定'",
          args=("--provisional",), ir=cite_infra("Q-F-002"), qa=INFRA_QA_HELD,
          extra={INFRA_FILE: INFRA_HELD.replace(",Q-F-001,決定", ",Q-F-001,確定")}, post=nothing_written),
+    # 暫定の行を読んだ後に、その水準の表（nfr.csv）が読めない——暫定の行と読めない表が同じ報告に並ぶ（#1998 の 2 パス目。空の infra.csv では判別しない）
+    Case("基盤要件: --provisional でも暫定の行の後に読めない表があれば判定しない", 2, "build/merged/shared/nfr.csv:1: 見出しに No の列が無い",
+         args=("--provisional",), ir=cite_infra("Q-F-002"), qa=INFRA_QA_HELD,
+         extra={INFRA_FILE: INFRA_HELD.replace("DBMS,PostgreSQL 16,ライセンスが要らない,なし,,", "DBMS,PostgreSQL 16,ライセンスが要らない,なし,N-001,"),
+                NFR_FILE: "x,y\n"}, post=nothing_written),
     Case("基盤要件: --provisional でも読めない表は判定しない", 2, "build/merged/shared/infra.csv: 空のファイル",
          args=("--provisional",), ir=cite_infra("Q-F-002"), qa=INFRA_QA_HELD, extra={INFRA_FILE: ""}, post=nothing_written),
     Case("基盤要件: --provisional でも根拠をどこからも指さなければ止める", 1,
@@ -5407,7 +5412,11 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     # #1998: --provisional の基盤要件の暫定の行
     ("--provisional でも暫定の行で止める", "    if code and not (provisional and only_tentative):", "    if code:",
      "基盤要件: --provisional なら暫定の行で止めずに作り、根拠を指す機能と名指しする"),
-    # 読めない表は暫定の行を読まず、表が無い（missing）は手前で返る——その 2 つの項を外す変異は等価なので置かない（試料は置く）
+    ("--provisional なら読めない表（2）も通す", "(report.unreadable or report.violations or report.missing or report.undecided)",
+     "(report.violations or report.missing or report.undecided)", "基盤要件: --provisional でも暫定の行の後に読めない表があれば判定しない"),
+    # 表が無い（missing）は `infra_gate` の手前で返る——その項を外す変異は等価なので置かない。
+    # 旗の項（`provisional and`）を外す変異も scaffold の経路では等価——旗が無ければ、暫定の行の根拠（`暫定反映`。違えば check-infra-csv.py の違反）を
+    # Q&A 表の関門（`read_whole`）が先に止める。旗の無い試料（陽性対照）が見ているのはその Q&A 表の関門である（#1998 の 2 パス目）
     ("--provisional なら未決定（3）も通す", "(report.unreadable or report.violations or report.missing or report.undecided)",
      "(report.unreadable or report.violations or report.missing)", "基盤要件: --provisional でも未決定が混ざれば止める"),
     ("--provisional なら違反（1）も通す", "(report.unreadable or report.violations or report.missing or report.undecided)",
