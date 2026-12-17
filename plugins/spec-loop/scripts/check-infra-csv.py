@@ -31,7 +31,8 @@ usage: python3 check-infra-csv.py <版のディレクトリ（docs/v<n>）か重
 - 2: 判定していない——引数の誤り・ディレクトリが無い・表が読めない・想定外の例外
 
 対象リポジトリ（正本リポジトリ）で単体で動くよう、**標準ライブラリだけ**を使う。`scaffold.py`・`build-proposal.py` はこれを読み込んで
-関門に当てる（`inspect`・`inspect_files`・`Report`・`is_python`）。
+関門に当てる（`inspect`・`inspect_files`・`Report`・`is_python`）。`Report` は決まった項目（`decided`）と、暫定の項目の決定と根拠（`tentative`。
+`scaffold.py --provisional` が暫定の行を止めずに名指しするのに使う——#1998）も持つ。判定と終了コードは旗に依らない。
 
 **この検査が守らないもの**:
 
@@ -114,6 +115,8 @@ class Report:
         self.rows = 0
         # 項目 → 決定（状態が `決定` で、決定の欄が決まっている行だけ）
         self.decided: dict[str, str] = {}
+        # 項目 → (決定, 根拠)（状態が `暫定` で、決定の欄が決まっている行だけ。`scaffold.py --provisional` が名指しする——#1998）
+        self.tentative: dict[str, tuple[str, str]] = {}
 
     def code(self) -> int:
         if self.unreadable:
@@ -263,6 +266,8 @@ def check_rows(read: Callable[[str], str | None], report: Report) -> None:
                    for column in ("決定", "理由", "費用への影響")}
         if decided["決定"] and state_known and state == DECIDED and item:
             report.decided.setdefault(item, row["決定"].strip())
+        if decided["決定"] and state_known and state == TENTATIVE and item:
+            report.tentative.setdefault(item, (row["決定"].strip(), row["根拠"].strip()))
         if state_known and state == UNDECIDED:
             report.undecided.append(f"{where}: {item or '(項目なし)'} が未決定（根拠 {row['根拠'].strip() or '(なし)'} の回答待ち）")
         if state_known and state == TENTATIVE:
