@@ -71,8 +71,26 @@ main へのマージでプラグインの配布と GitHub Pages の再ビルド�
 - 1 パス目: Verifier 1（opus・3d3ec3c6・反証 3）と /code-review 1（3d3ec3c6・指摘 4）を通した。報告: `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/9a2940f4-4765-4454-a792-83f1e2b42f2f/scratchpad/gate-2007-verifier-1-20261217T053202Z.md`・`.../gate-2007-code-review-1-20261217T054133Z.md`
 - 2 パス目: Verifier 2（opus・fcbdd81a・反証 3）と /code-review 2（fcbdd81a・指摘 6）を通した。報告: `.../gate-2007-verifier-2-20261217T054821Z.md`・`.../gate-2007-code-review-2-20261217T054821Z.md`（どちらも scratchpad）。
 - 2 パス目の指摘対応: 起点 `fcbdd81aab010d8a6f2988921bc9c14e68e0a015`・終点 `15727fc79022d31f0998d4bd936fd488533ba7f4`（試料と変異だけの追加）。狭いパスはこの範囲に当てる。
+- 狭いパス: Verifier（opus・範囲 fcbdd81a..15727fc7・反証 1）を通した。報告: `.../gate-2007-narrow-1-20261217T060200Z.md`（scratchpad）。
 
 ## 既知の限界・決着済みの論点
 
 - 穴のパスの見分けは判定役の記録の表の行の種類による。判定役の記録を残していない回（#1889 より前）の穴のパスは見分けられず、今までどおり `（記録なし）` に数える。決着の理由が誤っていると判断したなら、それは新しい反証である。
 - この周の起票: 1 件
+
+## 関門の記録
+
+```dev-loop-gates
+周の base: d5d1fcf8daf3b3828ccdd775dabb157a3b7a3e8b
+関門: Verifier 1 3d3ec3c693907643e3a3f942248547794d757354 反証=3
+関門: /code-review 1 3d3ec3c693907643e3a3f942248547794d757354 指摘=4
+関門: Verifier 2 fcbdd81aab010d8a6f2988921bc9c14e68e0a015 反証=3
+関門: /code-review 2 fcbdd81aab010d8a6f2988921bc9c14e68e0a015 指摘=6
+関門: 狭いパス fcbdd81aab010d8a6f2988921bc9c14e68e0a015 15727fc79022d31f0998d4bd936fd488533ba7f4 反証=1
+受入基準: 1 満たす
+受入基準: 2 満たす
+受入基準: 3 満たす
+受入基準: 4 満たす
+受入基準: 5 未証明
+マージの反映: ドキュメントとプラグインの配布
+```
