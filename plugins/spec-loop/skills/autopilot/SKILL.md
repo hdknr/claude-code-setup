@@ -217,7 +217,7 @@ python3 <このスキルの base ディレクトリ>/../../scripts/check-tlc.py 
   **`commit` の段をやり直すときは、先に周のブランチと PR が在るかを見る**（`git branch --list`・`gh pr list --head <ブランチ>`）——在れば作らずに続きから行い、PR がマージ済みなら台帳を書くだけにする。
 - **`triage`・`held` は正本のメインの作業ツリーからの相対パス**（台帳がそう決めている）。**commit に含めない**——周の記録で、仕様ではない。
 - **判定役は 1 段の中で起動して報告を受け取りきる**（spec-review の手順 3）。報告を待たずに段を進めない。
-  **Formal Checker の作業場所もその段の中で片付ける**——`round1`・`round2`・`narrow` の段は、spec-review の「モデルを残す」の 5（届かなかったレビューの `cleanup --build` を含む）を済ませてから段を進める。置き場所は渡さない（同じ手順 3 の「Formal Checker には、モデルの置き場所を渡さない」。#2012）。起動のしかたは spec-review・feasibility の本文に従う——spec-review の判定役は背景で同時に起こし、報告のファイルを `judge-runs.py wait` で前景で待つ（`../spec-review/SKILL.md` の「判定役を同時に起こす」。#1980）。
+  **Formal Checker の作業場所もその段の中で片付ける**——`round1`・`round2`・`narrow` の段は、spec-review の「モデルを残す」の 5（届かなかったレビューの `cleanup --build` を含む）を済ませてから段を進める。置き場所は渡さない（`../spec-review/SKILL.md` の「Formal Checker には、モデルの置き場所を渡さない」。#2012）。起動のしかたは spec-review・feasibility の本文に従う——spec-review の判定役は背景で同時に起こし、報告のファイルを `judge-runs.py wait` で前景で待つ（`../spec-review/SKILL.md` の「判定役を同時に起こす」。#1980）。
 
 ### 上限で続ける
 

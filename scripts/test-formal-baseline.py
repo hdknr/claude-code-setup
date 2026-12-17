@@ -23,11 +23,11 @@
    `build/` の中を読めなくても、渡した一時ディレクトリの下のパスは消して 1。`build/` を辿れなければ子を `消せなかった:` で名指しして 1（「無かった」と言わない）。
    大文字小文字だけ違う綴りで渡された追跡されたディレクトリも消さない。
 6. **想定外の例外は 2 で、トレースバックの 1 にしない。`-OO`（docstring が無い）で引数なしに呼んでも 2**（#286 と同じ形）。
+7. **リポジトリの外で単体で動く**——プラグインの `scripts/` を一時ディレクトリに写し、`python3 -I` で走らせる（全部の試料がこの形で走る）。
 8. **書く側が Formal Checker の作業場所を名指さない**（#2012）: spec-review・formal-baseline・autopilot の `SKILL.md` と `agents/*.md` に `build/formal-c<…`・`build/formal-c<数字>` の形が無く、
    置き場所を渡さない行・届かなかったレビューも掃く行・判定役が名指しに従わない行が在る。名指しを植える・行を消すと赤になる（陽性対照）。
    `cleanup --build` に掃く `build/formal-*` の子を渡すと 0 で全部消え、`--build` なしなら今までどおり 1、親が消えなければ 1、symlink の候補の子は受け持たない。
    既定の `$TMPDIR` の場所と、書けないときの `build/formal-<対象>-XXXXXX` を `--build` で渡すと 0。
-7. **リポジトリの外で単体で動く**——プラグインの `scripts/` を一時ディレクトリに写し、`python3 -I` で走らせる（全部の試料がこの形で走る）。
 
 **このテストは実環境を触らない。** 試料はすべて一時ディレクトリに作り、`HOME` と `GIT_CONFIG_GLOBAL` を差し替えて利用者の git 設定を読まない。
 
@@ -816,7 +816,8 @@ def timeout_problems(scripts: Path, work: Path, env: dict[str, str]) -> list[str
 NAMING_DOCS = ("skills/spec-review/SKILL.md", "skills/formal-baseline/SKILL.md", "skills/autopilot/SKILL.md")
 NAMING = re.compile(r"build/formal-c(?:<|\d|\{)")
 REQUIRED = {
-    "skills/spec-review/SKILL.md": ("**Formal Checker には、モデルの置き場所を渡さない**", "**5 を走らせないままレビューを終えるなら**"),
+    "skills/spec-review/SKILL.md": ("**Formal Checker には、モデルの置き場所を渡さない**", "**5 を走らせないままレビューを終えるなら**",
+                                    "**受け取れなかったなら、判定役が終わったと分かってから掃く**"),
     "skills/formal-baseline/SKILL.md": ("「Formal Checker には、モデルの置き場所を渡さない」",),
     "skills/autopilot/SKILL.md": ("「Formal Checker には、モデルの置き場所を渡さない」", "**Formal Checker の作業場所もその段の中で片付ける**"),
     "agents/formal-checker.md": ("ほかに作らない（呼び出し元が名指した場所にも）",),
