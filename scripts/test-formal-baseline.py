@@ -24,6 +24,10 @@
    大文字小文字だけ違う綴りで渡された追跡されたディレクトリも消さない。
 6. **想定外の例外は 2 で、トレースバックの 1 にしない。`-OO`（docstring が無い）で引数なしに呼んでも 2**（#286 と同じ形）。
 7. **リポジトリの外で単体で動く**——プラグインの `scripts/` を一時ディレクトリに写し、`python3 -I` で走らせる（全部の試料がこの形で走る）。
+8. **書く側が Formal Checker の作業場所を名指さない**（#2012）: spec-review・formal-baseline・autopilot の `SKILL.md` と `agents/*.md` に `build/formal-c<…`・`build/formal-c<数字>` の形が無く、
+   置き場所を渡さない行・届かなかったレビューも掃く行・判定役が名指しに従わない行が在る。名指しを植える・行を消すと赤になる（陽性対照）。
+   `cleanup --build` に掃く `build/formal-*` の子を渡すと 0 で全部消え、`--build` なしなら今までどおり 1、親が消えなければ 1、symlink の候補の子と、子を指す symlink そのものは受け持たない。
+   既定の `$TMPDIR` の場所と、書けないときの `build/formal-<対象>-XXXXXX` を `--build` で渡すと 0。
 
 **このテストは実環境を触らない。** 試料はすべて一時ディレクトリに作り、`HOME` と `GIT_CONFIG_GLOBAL` を差し替えて利用者の git 設定を読まない。
 
@@ -360,6 +364,33 @@ CLEANUP_CASES: list[tuple[str, dict, int, tuple[str, ...]]] = [
      ("消せなかった: {K}/repo/build/formal-c（辿れない: ", "[在る] repo/build/formal-c")),
     ("git でない根", {"files": ["out/build/formal-q/f"], "cwd": "out", "args": ["--build"], "watch": ["out/build/formal-q"]}, 1,
      ("消さなかった: {K}/out/build/formal-q（git で追跡を確かめられない）", "[在る] out/build/formal-q")),
+    # 掃きが受け持つ build/formal-* の子（#2012。#2003 の観測の形——書く側が作った場所の下に対象ごとのディレクトリ）
+    ("build の子を --build で渡す", {"files": ["repo/build/formal-w/cloud-flow/states/x.st", "repo/build/formal-w/pc-flow/m.tla"],
+                                  "args": ["--build", "{K}/repo/build/formal-w/cloud-flow", "{K}/repo/build/formal-w/pc-flow"],
+                                  "watch": ["repo/build/formal-w"]}, 0,
+     ("消した: {K}/repo/build/formal-w/cloud-flow（掃きで {K}/repo/build/formal-w ごと）",
+      "消した: {K}/repo/build/formal-w/pc-flow（掃きで {K}/repo/build/formal-w ごと）", "消した: {K}/repo/build/formal-w", "[在る] なし")),
+    ("build の子を --build なしで渡す", {"files": ["repo/build/formal-w/cloud-flow/states/x.st"], "args": ["{K}/repo/build/formal-w/cloud-flow"],
+                                    "watch": ["repo/build/formal-w/cloud-flow"]}, 1,
+     ("消さなかった: {K}/repo/build/formal-w/cloud-flow（一時ディレクトリ（", "[在る] repo/build/formal-w/cloud-flow")),
+    ("build の子の親が追跡されている", {"files": ["repo/build/formal-t/x", "repo/build/formal-t/sub/y"], "tracked": ["build/formal-t/x"],
+                                    "args": ["--build", "{K}/repo/build/formal-t/sub"], "watch": ["repo/build/formal-t/sub"]}, 1,
+     ("消さなかった: {K}/repo/build/formal-t（追跡されたファイルを含む）", "消せなかった: {K}/repo/build/formal-t/sub（掃きの {K}/repo/build/formal-t が消えていない）",
+      "[在る] repo/build/formal-t/sub")),
+    ("build の symlink の子は受け持たない", {"make": ["out/o/sub", "repo/build"], "links": [("repo/build/formal-l", "out/o")],
+                                      "args": ["--build", "{K}/repo/build/formal-l/sub"], "watch": ["out/o/sub"]}, 1,
+     ("消さなかった: {K}/repo/build/formal-l（symlink である）", "消さなかった: {K}/repo/build/formal-l/sub（一時ディレクトリ（", "[在る] out/o/sub")),
+    ("build の子を指す symlink は受け持たない", {"files": ["repo/build/formal-w/sub/x"], "links": [("tmp/link", "repo/build/formal-w/sub")],
+                                           "args": ["--build", "{K}/tmp/link"], "watch": ["tmp/link", "repo/build/formal-w"]}, 1,
+     ("消した: {K}/repo/build/formal-w\n", "消さなかった: {K}/tmp/link（symlink である）", "[在る] tmp/link")),
+    # 判定役の既定の形（$TMPDIR に書ける）——正本の build/ に formal-* は無く、0 で消える（#2012）
+    ("既定の TMPDIR の場所を --build で渡す", {"files": ["tmp/formal-pc-flow-Ab12Cd/states/x.st", "repo/build/spec-review/r1.md"],
+                                         "args": ["--build", "{K}/tmp/formal-pc-flow-Ab12Cd"], "watch": ["tmp/formal-pc-flow-Ab12Cd", "repo/build/spec-review"]}, 0,
+     ("消した: {K}/tmp/formal-pc-flow-Ab12Cd", "無かった: {K}/repo/build/formal-*", "[在る] repo/build/spec-review")),
+    # 書けないときの判定役の形（#1981）を報告の場所として --build で渡す
+    ("書けないときの場所を --build で渡す", {"files": ["repo/build/formal-pc-flow-Ab12Cd/states/x.st"],
+                                       "args": ["--build", "{K}/repo/build/formal-pc-flow-Ab12Cd"], "watch": ["repo/build/formal-pc-flow-Ab12Cd"]}, 0,
+     ("消した: {K}/repo/build/formal-pc-flow-Ab12Cd", "[在る] なし")),
 ]
 
 # (名前, 壊す前, 壊した後, 殺すはずの試料の名前)
@@ -504,6 +535,15 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
      "サブディレクトリから呼んでも根の build を掃く"),
     ("build を読めないと止まる", "            except OSError as e:\n", "            except FileNotFoundError as e:\n", "build を読めなくても渡したパスは消す"),
     ("パスも --build も無くても通す", "        if not args.paths and not args.build:\n", "        if False:\n", "パスが無い"),
+    # 掃きが受け持つ子（#2012）
+    ("掃きの子を受け持たない", "            owner = swept_owner(path, swept)\n", "            owner = None\n", "build の子を --build で渡す"),
+    ("--build なしでも子を受け持つ", "    swept: set[str] = set()\n",
+     "    swept: set[str] = {str(build / n) for n in os.listdir(build)} if build_real else set()\n", "build の子を --build なしで渡す"),
+    ("掃いた後を確かめない", "        if gone:\n            lines.append(f\"消した: {raw}（掃きで {owner} ごと）\")",
+     "        if True:\n            lines.append(f\"消した: {raw}（掃きで {owner} ごと）\")", "build の子の親が追跡されている"),
+    ("symlink の候補も受け持つ", "        if not top.is_symlink() and Path(os.path.realpath(top)) in inner.parents:",
+     "        if Path(os.path.realpath(top)) in inner.parents:", "build の symlink の子は受け持たない"),
+    ("渡した symlink を受け持つ", "    if path.is_symlink():\n        return None\n    inner", "    inner", "build の子を指す symlink は受け持たない"),
     ("消さないパスで打ち切る", '            lines.append(f"消さなかった: {raw}（{reason}）")\n            continue\n',
      '            lines.append(f"消さなかった: {raw}（{reason}）")\n            break\n', "混ざる"),
 ]
@@ -776,6 +816,53 @@ def timeout_problems(scripts: Path, work: Path, env: dict[str, str]) -> list[str
     return problems
 
 
+# 書く側が Formal Checker の作業場所を名指さない（#2012）。見る文書と、文書ごとに在るべき文言
+NAMING_DOCS = ("skills/spec-review/SKILL.md", "skills/formal-baseline/SKILL.md", "skills/autopilot/SKILL.md")
+NAMING = re.compile(r"build/formal-c(?:<|\d|\{)")
+REQUIRED = {
+    "skills/spec-review/SKILL.md": ("**Formal Checker には、モデルの置き場所を渡さない**", "**5 を走らせないままレビューを終えるなら**",
+                                    "**受け取れなかったなら、判定役が終わったと分かってから掃く**"),
+    "skills/formal-baseline/SKILL.md": ("「Formal Checker には、モデルの置き場所を渡さない」",),
+    "skills/autopilot/SKILL.md": ("「Formal Checker には、モデルの置き場所を渡さない」", "**Formal Checker の作業場所もその段の中で片付ける**"),
+    "agents/formal-checker.md": ("ほかに作らない（呼び出し元が名指した場所にも）",),
+}
+
+
+def naming_docs() -> dict[str, str]:
+    names = [*NAMING_DOCS, *(f"agents/{p.name}" for p in sorted((PLUGIN / "agents").glob("*.md")))]
+    return {name: (PLUGIN / name).read_text(encoding="utf-8") for name in names}
+
+
+def naming_problems(docs: dict[str, str]) -> list[str]:
+    """spec-review・formal-baseline・autopilot の本文と判定役の定義が、作業場所を `build/formal-c…` と名指さず、
+    置き場所を渡さない・届かなかったレビューも掃く・判定役が名指しに従わない、の文言を持つか（#2012）。"""
+    problems = []
+    for name, text in docs.items():
+        for match in NAMING.finditer(text):
+            line = text.count("\n", 0, match.start()) + 1
+            problems.append(f"{name}:{line} が作業場所を `{match.group(0)}…` と名指す")
+    for name, phrases in REQUIRED.items():
+        for phrase in phrases:
+            if phrase not in docs.get(name, ""):
+                problems.append(f"{name} に {phrase!r} が無い")
+    return problems
+
+
+# (名前, 文書, 壊す前, 壊した後)。壊す前の文字列が無い・2 回以上なら、変異が届いていない
+NAMING_MUTATIONS = [
+    ("spec-review に経緯の名前を戻す", "skills/spec-review/SKILL.md", "#1980 では判定役の外で手で作った作業場所が残り",
+     "#1980 では手で作った `build/formal-c<周>r<回>/` が残り"),
+    ("autopilot で名指す", "skills/autopilot/SKILL.md", "**Formal Checker の作業場所もその段の中で片付ける**",
+     "**Formal Checker の作業場所もその段の中で片付ける**（`build/formal-c20r1/` に作らせる）"),
+    ("判定役の定義で名指す", "agents/formal-checker.md", "ほかに作らない（呼び出し元が名指した場所にも）。",
+     "ほかに作らない（呼び出し元が名指した場所にも）。spec-review の回は `build/formal-c{周}r{回}` を使う。"),
+    ("置き場所を渡さない行を消す", "skills/spec-review/SKILL.md", "**Formal Checker には、モデルの置き場所を渡さない**", "**Formal Checker には**"),
+    ("届かなかったレビューの掃きを消す", "skills/spec-review/SKILL.md", "**5 を走らせないままレビューを終えるなら**", "**5 を走らせないままなら**"),
+    ("formal-baseline が指さない", "skills/formal-baseline/SKILL.md", "「Formal Checker には、モデルの置き場所を渡さない」", "上の決まり"),
+    ("判定役が名指しに従う", "agents/formal-checker.md", "ほかに作らない（呼び出し元が名指した場所にも）。", "ほかに作らない。"),
+]
+
+
 def copy_scripts(dest: Path) -> Path:
     assert_in_tmp(dest)
     shutil.copytree(SCRIPTS, dest, ignore=shutil.ignore_patterns("__pycache__"))
@@ -818,6 +905,17 @@ def main() -> int:
                 check(f"崩すと不一致になる: {name}", False, f"崩す箇所が {reference.count(before)} 回現れる")
                 continue
             check(f"崩すと不一致になる: {name}", bool(reference_mismatches(source, reference.replace(before, after))))
+
+        # 8: 書く側が作業場所を名指さない（#2012）
+        docs = naming_docs()
+        for problem in naming_problems(docs):
+            check("作業場所を名指さない", False, problem)
+        for name, doc, before, after in NAMING_MUTATIONS:
+            text = docs.get(doc, "")
+            if text.count(before) != 1:
+                check(f"名指しの変異が届いていない: {name}", False, f"壊す箇所が {text.count(before)} 回現れる")
+                continue
+            check(f"名指しを植えると赤になる: {name}", bool(naming_problems({**docs, doc: text.replace(before, after)})))
 
         # 4: 記録の表の行
         for problem in findings_problems():
@@ -872,7 +970,7 @@ def main() -> int:
             print(f"NG: {failure}", file=sys.stderr)
         print(f"失敗 {len(failures)} 件", file=sys.stderr)
         return 1
-    print(f"OK: 試料 {len(all_cases()) + len(TIMEOUT_CASES)} 件・変異 {len(MUTATIONS) + len(OO_MUTATIONS) + len(REFERENCE_MUTATIONS) + len(TIMEOUT_MUTATIONS)} 件")
+    print(f"OK: 試料 {len(all_cases()) + len(TIMEOUT_CASES)} 件・変異 {len(MUTATIONS) + len(OO_MUTATIONS) + len(REFERENCE_MUTATIONS) + len(TIMEOUT_MUTATIONS) + len(NAMING_MUTATIONS)} 件")
     return 0
 
 
