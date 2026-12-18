@@ -62,7 +62,7 @@
 | 12 | 既存の振る舞い（ロック・7・終わりの記録・`--tick` の判定・保険の張り直し・外し・状態・`--switch` の張り直し・置いた起動口）を壊さない | 全部 | `scripts/test-autopilot-start.py` の既存の試料と変異が全部緑（`--no-timer` を付けて既存の観測を保つ） |
 | 13 | docstring・autopilot の `SKILL.md`・README・公開ページ（2 つ）・`CLAUDE.md`・台帳の docstring が振る舞いと合う（「`--resume` は張り直さない」「`--timer-install` を打ち直す」の古い文が残らない） | 文書 | 読み合わせ（関門）と `git grep` |
 | 14 | 版が 3 か所で揃い、生成ブロックが新しい | 版 | `check-plugin-versions.py`・`skill-metrics.py --check`・`check-all.py` |
-| 15 | 保険を張れない OS では、既定の起動は 4 でループを起こさず（台帳も戻さない）、`--no-timer` なら止まらずに起こす | 素の起動・`--no-timer` | テスト（`SPEC_LOOP_TIMER_PLATFORM=win32`） |
+| 15 | 保険を張れない OS・道具（`launchctl`・`crontab`）が PATH に無い環境では、既定の起動は 4 でループを起こさず（台帳も戻さない）、`--no-timer` なら止まらずに起こす | 素の起動・`--resume`・`--no-timer` | テスト（`SPEC_LOOP_TIMER_PLATFORM=win32`・PATH を git・bash・python3・cat だけにした Linux・macOS） |
 
 - 必須要件の掛け算: 受入基準を Verifier と `/code-review` の両方に渡す × 1・2 パス目（2 パス目が「該当なし」なら初回の 2 つ）。
 - 証明できないもの（未証明）: なし。**本物の launchd・cron が張った保険で起こし直すこと**は #1948 の実機確認の範囲で、この周の基準は起動口が何を書き呼ぶか（偽の `launchctl`・`crontab` と plist）で決める。
@@ -78,7 +78,7 @@
    - (B) 全部をこの周で直す。
    - **推奨: (A)**。理由: 追記 2 は spec-review の記録の表（`利用者の判断` の行）の書き手を起動口に足すもので、並行の #2061 が触る spec-review を触る見込み。追記 1・5 はそれぞれ別の機構（回答の有無の判定・settings の許可の形）で、1 周に混ぜると関門が経路を見切れない。本文の題と受け入れの条件は (A) で全部満たす。
 2. **`--switch` で保険が張られていないとき、張るか。**
-   - (A) ふだんの起動と同じく既定で張る。ただし前のループを `--no-timer` で起こしていれば（`-run.json` の `no_timer`）引き継いで張らない（cruise の `--switch` の #2049 と同じ形）。
+   - (A) ふだんの起動と同じく既定で張る。ただし前のループを `--no-timer` で起こしていれば（`-run.json` の `no_timer`）引き継いで張らない（cruise の `--switch` の #2049 と同じ考え。ただし cruise は引数を置けば何も引き継がないが、autopilot は引数を置いても `no_timer` を引き継ぐ——autopilot の `--switch` が引き継ぐのは保険の形だけなので）。
    - (B) 今までどおり張らない。
    - **推奨: (A)**。理由: `--switch` は stopped の台帳も戻す（`--resume` と同じ再開の口）ので、張らないと本文の困りごと（戻したのに保険が無い）が `--switch` の経路に残る。cruise とそろう。
 3. **autopilot の `SKILL.md` の起動時の問い（再開の保険）をどうするか。**
@@ -99,6 +99,18 @@
 | 張る前の確かめ（5a）は OS と置いた起動口だけ | 採った | `launchctl`・`crontab` の失敗は張るまで分からない。そのとき stopped だった台帳は running のままで、ループは起こさない（docstring の守らない） |
 | 本物の launchd・cron での確かめ | この周の範囲の外 | #1948 の実機確認の範囲 |
 
+## 関門の採否（1 パス目）
+
+| # | 出所 | 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
+| --- | --- | --- | --- | --- | --- |
+| V1 | Verifier 1 | 反証 0 件。ただし動的な検証（テストの実行・変異 6 件）は、同じリポジトリの別の周の `check-all.py` と自分の `check-all.py` で順番待ちが空かず、1 回も走らせられなかった（静的読解だけ） | — | — | 2 パス目の Verifier は順番待ちが空いた時点で起こす（自分の `check-all.py` を待たせない） |
+| C1-1 | /code-review 1 | cron の無い Linux（`crontab` が PATH に無い）で `--no-timer` がループを起こせない（`remove_timer` が `crontab -l` を起こせずに 4）。既定の起動も 5a を通って台帳を戻してから 4 | 示せる（道具だけの PATH の試料。直す前の本体で `--no-timer` が 4） | #3・#15（この周が持ち込んだ後退——前は素の起動が crontab に触れなかった） | 直す——`timer_tool_missing()` を足し、5a で道具も見る（4）・`--no-timer` は道具が無ければ外さずに起こす。試料を足した |
+| C1-2 | /code-review 1 | 公開ページの切り替えの手順（pid に SIGTERM → `--switch`）が、保険が既定になって競合する（殺した終わりを `--tick` が前のアカウントで起こし直す） | 示せる（コードの読み: `tick_refusal` は負の終わりで起こす） | #13（文書が振る舞いと合う——この周で保険が全員の既定になり、手順が偽になる） | 直す——`--switch` の 7 の出力と公開ページに「SIGTERM の前に `--timer-remove`」を足した。試料は 7 の出力に `--timer-remove` が在るかを見る |
+| C1-3 | /code-review 1 | 「cruise の #2049 と同じ」と書くが、cruise は引数を置けば何も引き継がず、autopilot は引数を置いても `no_timer` を引き継ぐ | 示せる（`cruise-start.py` 82〜83 行） | #13 | 直す——振る舞いは変えず（autopilot の `--switch` が引き継ぐのは保険の形だけ）、違いを docstring・公開ページ・計画に書いた |
+| C1-4 | /code-review 1 | `--resume --timer-install --dry-run` が 2 で、`--resume --dry-run` と食い違う。動いているループには `--resume --timer-install` が 7 で張らない | 示せる | #6（`--resume` と同じ） | 直す——`--resume` があれば `--dry-run` を許す。7 で張らないのは `--resume` と同じなので docstring に書いた |
+| C1-5 | /code-review 1 | 素の起動・`--resume` が、張ってあった保険を今回の引数で黙って置き換える（`--max-total-usd`・`--restart-on-cost` が落ちる） | 示せる | 無し（#4 は「起動に渡した引数を引き継ぐ」——Issue の本文のとおり） | 記録だけ——docstring の「守らない」に書いた（張ってあった保険の引数を引き継ぐのは `--switch` だけ） |
+| C1-6 | /code-review 1 | `--no-timer` で起こした後に `--timer-install` で張った保険を、記録の `no_timer` が反映しない（後の `--switch` が張らない） | 示せる（筋書き） | 無し | 記録だけ——docstring の「守らない」に書いた（直すと `run_loop` の終わりの書き込みと競合する） |
+
 ## 未解決の判断・確認待ち
 
 - 仕様の穴 1・2・3（上）——推奨で進めた。確認の Issue は親が立てる。
@@ -107,6 +119,11 @@
 
 - 周の在り処: ブランチ `issue/2050-autopilot-default-timer`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-2050`・起点 `51cadc77`・base の参照 `origin/main`（`refs/remotes/origin/HEAD`）・base の SHA `51cadc774412e7d1ca9b2efdccfbd29734d6677e`
 - 割り目（手順 4）: 割らない（cruise の周）
+- 周の途中の main の取り込み: `b6608647`（#2061 の `5a611276`。衝突なし。両側が 0.184.0 に上げていたので 0.185.0 に上げ直した——`a8cefeaa`）。関門の差分は `git diff 5a611276`（取り込んだ main の先端から）
+- Verifier 1 パス目: 報告のファイル `/private/tmp/claude-503/s/321959324180/scratchpad/gate-2050-verifier-1-20261218T102800Z.md`（dev-loop:dev-loop-verifier・sonnet。HEAD `a8cefeaa`）
+- /code-review 1 パス目: 報告のファイル `/private/tmp/claude-503/s/321959324180/scratchpad/gate-2050-code-review-1-20261218T104700Z.md`（HEAD `a8cefeaa`）
+- Verifier 1 パス目: 反証 0 件（動的な検証は順番待ちで走らせられず）。/code-review 1 パス目: 指摘 6 件（C1-1〜C1-6）。直すは C1-1〜C1-4
+- 2 つ目の割り目（2 パス目の前）: 割らない（cruise の周）
 
 ## 経験の還元
 

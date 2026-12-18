@@ -629,7 +629,7 @@ def switch_scenario(w, o):
     fcntl.flock(fd, fcntl.LOCK_EX)
     rc, out, err = start(w, "2", "--account", "new2", "--switch")
     os.close(fd)
-    o["切り替え: 動いている"] = rc, "424242" in err and "止めない" in err, args() == o["切り替え: --no-long-token の保険"], log(w)
+    o["切り替え: 動いている"] = rc, "424242" in err and "止めない" in err and "--timer-remove" in err, args() == o["切り替え: --no-long-token の保険"], log(w)
     # 張り直せない（置いた起動口が無い）: 保険は外れたまま、ループは起こさない
     placed = w["base"] / "home" / ".local" / "bin" / "spec-loop-autopilot"
     hidden = placed.with_name("hidden")
@@ -752,6 +752,32 @@ def default_scenario(w, o):
     w["env"]["SPEC_LOOP_TIMER_PLATFORM"] = "win32"
     o["既定: 張れない OS"] = start(w, "2")[0], seq(), start(w, "2", "--no-timer")[0], seq()
     w["env"]["SPEC_LOOP_TIMER_PLATFORM"] = "darwin"
+    # 道具（crontab・launchctl）が PATH に無い環境: 既定の起動は 4 で起こさない。--no-timer なら起こす（/code-review 1 の指摘 1）。
+    # PATH は git・bash・python3・cat の symlink だけ——本物の /usr/bin/crontab・launchctl に届かない
+    tools = w["base"] / "tools-only"
+    tools.mkdir(exist_ok=True)
+    for name in ("git", "bash", "python3", "cat"):
+        if not (tools / name).exists():
+            (tools / name).symlink_to(shutil.which(name, path=w["env"]["PATH"]))
+    saved_path = w["env"]["PATH"]
+    got = {}
+    for platform in ("linux", "darwin"):
+        w["env"].update(PATH=str(tools), SPEC_LOOP_TIMER_PLATFORM=platform)
+        rc_default = start(w, "2")[0]
+        default_seq = seq()
+        rc_no = start(w, "2", "--no-timer")[0]
+        no_seq = seq()
+        ledger(w, "set", "2", "status=stopped", "reason=判断が要る", "next=答える")
+        rc_resume = start(w, "2", "--resume")[0]
+        got[platform] = rc_default, default_seq, rc_no, no_seq, rc_resume, ledger(w, "status", "2"), seq()
+        ledger(w, "set", "2", "status=running", "reason=", "next=")
+    w["env"].update(PATH=saved_path, SPEC_LOOP_TIMER_PLATFORM="darwin")
+    o["既定: 道具が無い"] = got
+    # --resume --timer-install --dry-run は --resume --dry-run と同じ（/code-review 1 の指摘 4）
+    ledger(w, "set", "2", "status=stopped", "reason=判断が要る", "next=答える")
+    rc, out, err = start(w, "2", "--resume", "--timer-install", "--dry-run")
+    o["既定: --resume --timer-install --dry-run"] = rc, ledger(w, "status", "2"), len(ours()), [e for e in seq() if e not in ("print", "token")]
+    ledger(w, "set", "2", "status=running", "reason=", "next=")
     # 組み合わせ
     o["既定: 組み合わせ"] = [start(w, "2", *f)[0] for f in (("--no-timer", "--tick"), ("--no-timer", "--restart-on-cost"), ("--no-timer", "--interval", "10"),
                                                            ("--no-timer", "--timer-install"), ("--tick", "--interval", "10"),
@@ -793,6 +819,10 @@ def check_default(o):
     check("既定: 置いた起動口が無ければ、素の起動も 3 でループを起こさない", o["既定: 置いた起動口が無い（素の起動）"] == (3, ["token"]))
     check("既定: 保険を張れない OS では、素の起動は 4 でループを起こさず、--no-timer なら起こす",
           o["既定: 張れない OS"] == (4, ["token"], 0, ["token", "loop"]))
+    check("既定: 道具（crontab・launchctl）が PATH に無ければ、素の起動は 4 でループを起こさず、--no-timer なら起こし、--resume は台帳を stopped のまま 4（Linux・macOS）",
+          o["既定: 道具が無い"] == {p: (4, ["token"], 0, ["token", "loop"], 4, 3, ["token"]) for p in ("linux", "darwin")})
+    check("既定: --resume --timer-install --dry-run は 2 で拒まず、張らず・台帳も戻さない",
+          o["既定: --resume --timer-install --dry-run"] == (0, 3, 0, []))
     check("既定: --no-timer と --tick・--restart-on-cost・--interval・--timer-install、--interval と --tick・--switch は 2",
           o["既定: 組み合わせ"] == ([2, 2, 2, 2, 2, 2], []))
     check("--switch: 前のループが --no-timer なら（記録の no_timer）張らずに起こし、引き継いだ no_timer を記録に残す",
