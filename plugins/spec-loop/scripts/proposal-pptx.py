@@ -9,7 +9,7 @@
   内部の番号だけの根拠は出さず（`—`）、式が長すぎる行は根拠を出さずに「全文は proposal.md」と書く。
 - **期間**: ガントチャートを図形で描く（工程名の列・棒の横に日付・月の見出し・休みの網掛け・節目の ◆）。**工程の表の枚は作らない**（日付が図に載る）。
 - **利用者と決めたこと**: 全件は別紙の表（`decisions.xlsx`）に出し、提案書には**概要の 1 枚**（件数・推奨どおりか・起票元・テーマごとの件数）と、
-  **範囲を決めた質問の 1 枚**（質問と選んだ選択肢の中身を大きく）だけを載せる。
+  **範囲を決めた質問の 1 枚**（質問と選んだ選択肢の中身を大きく。下位の選択肢を持つ選択肢は、親の文と回答が選んだ下位だけ——`chosen_sub`）だけを載せる。
 - **図**（仕様書）: SVG を PNG にして載せる（`rsvg-convert`。環境変数 `SPEC_LOOP_RSVG` で別の道具に差し替えられる）。drawio の代わりの文字
   （`Text is not SVG - cannot display`）は PNG にするときに消す（正本の SVG は変えない）。**見出しはファイル名ではなく、図の中の名前か読める名前**にする。
   道具が無ければ図を載せず、その旨を 1 枚に書き、呼び出し元が標準エラーに知らせる（確かめられていないことを隠さない）。
@@ -819,8 +819,29 @@ def option_text(row: dict[str, str]) -> str:
         option = option.strip()
         m = qa.OPTION.fullmatch(option)
         if m and m["label"] == label:
-            return option
+            return chosen_sub(option, label, row["回答"].strip())
     return row["回答"].strip()
+
+
+def chosen_sub(option: str, label: str, answer: str) -> str:
+    """下位の選択肢（`references/qa-csv.md` の「選んだ後に決めることが残る選択肢」）を持つ選択肢を、親の文と決まった下位だけにする（#2068）。
+
+    選択肢が `C: <親の文>（<何を決めるか>: C1: … ／ C2: …）` の形で終わり、回答が下位のラベルをちょうど 1 種類挙げ（`C（業務部長が回答。C2）`）、
+    その下位が選択肢にあるときだけ `C: <親の文>（<何を決めるか>: C2: …）` を返す。下位の区切りは、後ろに `C<数字>: ` が続く `／` だけ
+    （下位の文の中の `／` では切らない）。**下位を一意に読めない回答（下位のラベルが無い・2 つ挙げる・無い下位を挙げる）と、
+    下位を持たない選択肢は、選択肢の全文をそのまま返す**——決まっていない下位を選んだように見せない。
+    """
+    subs = set(re.findall(rf"(?<![0-9A-Za-z]){label}([0-9]+)(?![0-9])", answer))
+    if len(subs) != 1:
+        return option
+    m = re.fullmatch(rf"(?P<head>.*?（(?:[^（）]*?: )?)(?P<subs>{label}1: .*)）", option)
+    if not m:
+        return option
+    chosen = f"{label}{subs.pop()}: "
+    for part in re.split(rf"\s*／\s*(?={label}[0-9]+: )", m["subs"]):
+        if part.startswith(chosen):
+            return m["head"] + part.rstrip() + "）"
+    return option
 
 
 SCOPE_MAX = 6  # 既定の選び方のとき、範囲の 1 枚に載せる質問の上限（残りは別紙の表を見る）
