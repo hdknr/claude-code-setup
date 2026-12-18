@@ -207,11 +207,13 @@ def property_unchanged(pp) -> bool:
             answer = pick + rng.choice(["", "（業務部が回答）", "（" + junk(rng, 8) + "）"])
         elif kind == 1:
             answer = rng.choice([f"{pick}（業務部が回答）", f"{pick}（業務部が回答。{pick}1 は不可）", f"{pick}（{pick}2 か別案かは持ち帰り）",
-                                 f"{pick}（X{pick}2 担当が回答）", f"{pick}（{pick}20 以外）", f"{pick}（業務{pick}2）", f"{pick}（業務部が回答。モック m/{pick}1.html）"])
+                                 f"{pick}（X{pick}2 担当が回答）", f"{pick}（{pick}20 以外）", f"{pick}（業務{pick}2）", f"{pick}（業務部が回答。モック m/{pick}1.html）",
+                                 f"{pick}（業務部が回答。{pick}2。{pick}1 は不可（モック））"])
         elif kind == 3:
             answer = rng.choice([f"{pick}（{pick}1）", f"{pick}（業務部長が回答。{pick}2）", f"{pick}（業務部長が回答。{pick}2。モック m/x.html）"])
         else:
-            answer = rng.choice([f"{pick}（{pick}1 か {pick}2）", f"{pick}（{pick}9）", f"{pick}（{pick}1 は不可。{pick}2）", f"{pick}（A{pick}1）"])
+            answer = rng.choice([f"{pick}（{pick}1 か {pick}2）", f"{pick}（{pick}9）", f"{pick}（{pick}1 は不可。{pick}2）", f"{pick}（A{pick}1）",
+                                 f"{pick}（業務部が回答。{pick}1。{pick}2）", f"{pick}（{pick}2）ただし {pick}1 も検討"])
         row = {"選択肢": " / ".join(options), "回答": answer}
         if pp.option_text(row) != old_option_text(row):
             if VERBOSE[0]:
@@ -237,7 +239,8 @@ def property_chosen(pp) -> bool:
         option = f"{lab}: {head}（{what}" + " ／ ".join(f"{lab}{j}: {t}" for j, t in enumerate(texts, 1)) + "）"
         other = "Z: ほか" if lab != "Z" else "Y: ほか"
         answer = rng.choice([f"{lab}（業務部長が回答。{lab}{k}）", f"{lab}（{lab}{k}）", f"{lab}（X{lab}9 担当が回答、{lab}{k}）",
-                             f"{lab}（{lab}{k}。業務部長が回答）", f"{lab}（業務部長が回答。{lab}{k}。モック m/{lab}1.html）"])
+                             f"{lab}（{lab}{k}。業務部長が回答）", f"{lab}（業務部長が回答。{lab}{k}。モック m/{lab}1.html）",
+                             f"{lab}（業務部長が回答。 {lab}{k} ）", f"{lab}（業務部長が回答。{lab}{k}。{lab}{k} で確定）"])
         row = {"選択肢": f"{other} / {option}", "回答": answer}
         expect = f"{lab}: {head}（{what}{lab}{k}: {texts[k - 1].rstrip()}）"
         got = pp.option_text(row)
@@ -610,6 +613,10 @@ MUTATIONS: list[tuple[str, str, str]] = [
     ("下位のラベルの句が無い回答で最初の下位に決める", "    if len(picked) != 1 or named != picked:\n        return option\n", "    if len(picked) > 1:\n        return option\n    picked = picked or {\"1\"}\n"),
     ("句でない下位のラベルも読む", "    picked = {m[1] for p in phrases if (m := re.fullmatch(rf\"{label}([0-9]+)\", p))}", "    picked = set(re.findall(rf\"(?<![0-9A-Za-z]){label}([0-9]+)(?![0-9])\", said[\"inner\"]))"),
     ("モックの句の下位のラベルも数える", "    named = {n for p in phrases if not p.startswith(\"モック\")", "    named = {n for p in phrases"),
+    ("下位のラベルの句が 2 つでも最小の下位に決める", "    if len(picked) != 1 or named != picked:\n        return option\n", "    if not picked or not named <= picked:\n        return option\n    picked = {min(picked, key=int)}\n"),
+    ("回答の閉じ括弧の後ろの文を読まない", "    said = re.fullmatch(rf\"{label}\\s*（(?P<inner>.*)）\\s*\", answer)", "    said = re.match(rf\"{label}\\s*（(?P<inner>.*)）\", answer)"),
+    ("モックを含む句の下位のラベルを数えない", "if not p.startswith(\"モック\")", "if \"モック\" not in p"),
+    ("句の前後の空白を外さない", "    phrases = [p.strip() for p in", "    phrases = [p for p in"),
     ("下位の括弧の後ろの文を見ない", "    if not groups or groups[-1][1] != len(option) - 1 or option[groups[-1][0]] != \"（\":", "    if not groups:"),
     ("親の文の括弧の C1: も下位の括弧と読む", "    if len(re.findall(rf\"(?<![0-9A-Za-z]){label}1: \", option)) != 1:\n        return option\n", ""),
     ("同じ下位のラベルの並びでも読む", "    if len(set(numbers)) != len(numbers):\n        return option\n", ""),
