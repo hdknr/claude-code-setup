@@ -185,7 +185,7 @@ python3 <spec-loop の base ディレクトリ>/scripts/green-list.py {record|ch
 
 外側のループは、同梱の起動口で長期トークンで起こします（#1944）——1 度だけ `python3 <spec-loop の根>/scripts/autopilot-start.py --install-launcher` で版を含まない `spec-loop-autopilot` を置き、
 `spec-loop-autopilot --account <名前> --store-token` でトークンを入れたら、正本リポジトリで `spec-loop-autopilot <版> --account <名前>` を打ちます
-（止まった後は `--resume`）。settings は起動のたびに作り直すので手で書かず、プラグインを更新しても打つコマンドは変わりません。
+（止まった後は `--resume`）。起こすときに再開の保険（OS のジョブ）も既定で張ります（#2050。張らないなら `--no-timer`）。settings は起動のたびに作り直すので手で書かず、プラグインを更新しても打つコマンドは変わりません。
 
 手順と守ることは [`skills/autopilot/SKILL.md`](skills/autopilot/SKILL.md) を、台帳の形と線の一覧は `scripts/autopilot-ledger.py`・`scripts/autopilot-check.py` の docstring を、起動口は `scripts/autopilot-start.py` の docstring を正とします。
 

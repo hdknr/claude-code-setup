@@ -54,7 +54,7 @@ r"""spec-loop の autopilot（#789）の台帳を、ファイルに持って読�
 | `held` | 狭いパスの前に控えた本文を指すパス（同上） |
 | `updated` | 最後に書いた時刻（UTC）。**`progress` には出さない** |
 | `lines` | 起動時に利用者が確かめた線（無くてもよい）。**項目と値の一覧は持たない**——中身は入口のスキル（#849）で決める |
-| `timer` | 再開の保険（OS のジョブ。#1948）を張った・外した記録の文字列（無くてもよい）。書くのは起動口（`autopilot-start.py` の `--timer-install`・`--timer-remove`・`--tick`）で、中身の形は持たない |
+| `timer` | 再開の保険（OS のジョブ。#1948）を張った・外した記録の文字列（無くてもよい）。書くのは起動口（`autopilot-start.py` の起動（既定で張る・`--no-timer` で外す。#2050）・`--timer-install`・`--timer-remove`・`--tick`・`--switch`）で、中身の形は持たない |
 
 **`status` の整合**（`set` でも、手で直した台帳でも）:
 
