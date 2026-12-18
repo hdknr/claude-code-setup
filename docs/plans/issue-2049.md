@@ -19,10 +19,12 @@
 - `.claude-plugin/marketplace.json` — 版
 - `plugins/dev-loop/skills/*/SKILL.md` — 版の 2 行
 - `docs/plans/issue-2049.md` — この計画ファイル
+- `plugins/dev-loop/skills/dev-loop/scripts/launch-with-long-token.sh` — 冒頭のコメントの `--switch` の 3 だけ（1 パス目の /code-review の指摘 3 で広げた。振る舞いは変えない）
+- `plugins/dev-loop/skills/cruise/references/usage-limit.md` — 「アカウントを替えて起こし直す」の 1 文（同じ指摘 3 で広げた）
 
 触らない:
 
-- `launch-with-long-token.sh`（本体の `--switch` は `--no-timer` を含む残りの引数をそのまま `cruise-start.py --switch` に渡す——変えない）
+- `launch-with-long-token.sh` の振る舞い（本体の `--switch` は `--no-timer` を含む残りの引数をそのまま `cruise-start.py --switch` に渡す——変えない。コメントだけ直す）
 - `outer-loop.py`・`ledger.py`・ほかの cruise のスクリプト
 - PR #2030 の記録だけの残り 3 件（切り離した子の setsid・ログの失敗／保険の張り直しの出力の順／起動口の `--switch` の単独の `--absent`）
 
@@ -47,7 +49,7 @@
 | 6 | 起こし直しを外した台帳（`launch.choice`）で張らなかったことは `no_timer` として残さない——作り直して既定に戻った台帳の `--switch` は張る | 既定の起動 → `--switch` | 既存のテスト（`--switch: 作り直して既定に戻った台帳では…保険を張る`）と変異 |
 | 7 | `--tick` が起こしたループの記録は `no_timer` を偽にする（保険が張ってある） | `--tick` | コードの読み（`--tick` は保険が打つ形なので、保険が在る） |
 | 8 | 既存の振る舞い（引数・claude の引数・間隔の引き継ぎ、`--no-timer` を置いた `--switch`、ロック・7・3）を壊さない | 全部 | `scripts/test-cruise-start.py` の既存の試料と変異が全部緑 |
-| 9 | docstring と公開ページ（`docs/usage/switch-account.md`）が振る舞いと合う | 文書 | 読み合わせ（関門） |
+| 9 | docstring と公開ページ（`docs/usage/switch-account.md`）が振る舞いと合う | 文書（1 パス目の指摘対応で広げた: 本体 `launch-with-long-token.sh` の冒頭のコメントの `--switch`・cruise の `references/usage-limit.md` の切り替えの 1 文も） | 読み合わせ（関門） |
 | 10 | 版が 3 か所で揃い、生成ブロックが新しい | 版 | `check-plugin-versions.py`・`skill-metrics.py --check`・`check-all.py` |
 
 - 証明できないもの（未証明）: なし。**本物の launchd で保険が張られないこと**は #2013 の実機確認（Refs）の範囲で、この周の基準は起動口が何を書き呼ぶか（偽の `launchctl` と plist）で決める。
@@ -73,6 +75,17 @@
 | 本物の launchd での確かめ | この周の範囲の外 | #2013 の実機確認（Refs でマージ）の範囲 |
 | PR #2030 の記録だけの残り 3 件 | 触らない | Issue の本文が記録だけとした |
 
+## 関門の採否（1 パス目）
+
+| # | 出所 | 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
+| --- | --- | --- | --- | --- | --- |
+| V1-1 | Verifier 1 | `--tick` が記録に書く `no_timer: False` を守る試料が無い（変異 2 本が素通り） | 示せる（Verifier の変異の観測） | 無し（#7 は「コードの読み」で、コードは正しい） | 残課題（試料の穴——記録だけ） |
+| C1-1 | /code-review 1 | 引き継ぎの行が、置いた `--no-timer` でも「--no-timer で起こしたループ」と出し、起こし直しを外した台帳では「30 分おき」と出す | 示せる（レビューの probe） | 無し（張るかは正しい。表示だけ） | 残課題（found-lines: 受入基準を破らず、表示の言い回しの誤り。起こし直しを外した台帳の表示は #2014 からある） |
+| C1-2 | /code-review 1 | 公開ページが `--no-timer` のループの切り替えで保険を張り直す方法を書いていない | 示せない（書いてないことの指摘。書いた文は事実と合う） | 無し | 残課題 |
+| C1-3 | /code-review 1 | 本体のコメントと usage-limit.md が「保険を新しいアカウントで張り直す」と無条件に言う——この周で偽になった | 示せる（`launch-with-long-token.sh` 26 行・`usage-limit.md` 85 行） | #9（文書が振る舞いと合う。この周が偽にした文） | 直す（範囲を広げた——変更範囲と #9 に書いた） |
+| C1-4 | /code-review 1 | `--timer-remove` で外した選択は記録に残らず、`--switch` が張り直す（pre_existing） | 示せる（レビューのシナリオ） | 無し（この周の前から。Issue の範囲外） | 残課題（記録だけ） |
+| C1-5 | /code-review 1 | 試料の「陽性対照」の名前の行は前提を見ているだけ（判別は後ろの行） | 示せない（いまは判別している） | 無し | 残課題（試料の名前——記録だけ） |
+
 ## 未解決の判断・確認待ち
 
 - 仕様の穴 1（上）——推奨 (A) で進めた。確認の Issue は親が立てる。
@@ -82,6 +95,9 @@
 - 周の在り処: ブランチ `issue/2049-switch-keeps-no-timer`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-2049`・起点 `ffb8b8d2`・base の参照 `origin/main`（`refs/remotes/origin/HEAD`）・base の SHA `ffb8b8d222e8e079236dad227798a4d0d974d41b`
 - 割り目（手順 4）: 割らない（cruise の周）
 - 交絡を潰した手順: 陽性対照——#2049 の試料を直す前の `cruise-start.py`（`ffb8b8d2` の版）に当てて 6 件が赤、直した後は 0 件（同じ `suite`）。
+- 1 パス目の指摘対応の起点: `03372cfb`（1 パス目の関門に渡した時点の HEAD）
+- Verifier 1 パス目: 報告のファイル `/private/tmp/claude-503/s/321959324180/scratchpad/gate-2049-verifier-1-20261218T005601Z.md`（dev-loop:dev-loop-verifier・sonnet）
+- /code-review 1 パス目: 報告のファイル `/private/tmp/claude-503/s/321959324180/scratchpad/gate-2049-code-review-1-20261218T005601Z.md`
 
 ## 経験の還元
 
