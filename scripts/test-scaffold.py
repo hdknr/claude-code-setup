@@ -5740,7 +5740,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
      "基盤要件: Python で作った後に生成器の無い言語で作ると、__pycache__ だけの tests/ も消す"),
     ("ほかのファイルがあっても __pycache__ を消す", "if (list(path.iterdir()) == [cache] and cache.is_dir()", "if (cache in list(path.iterdir()) and cache.is_dir()",
      "基盤要件: tests/ に利用者のファイルがあれば __pycache__ も tests/ も消さない"),
-    ("書く生成に生成器の無い言語を渡さない", "    write(repo, contract, issues, loaded.generator is None)\n", "    write(repo, contract, issues)\n",
+    ("書く生成に生成器の無い言語を渡さない", "    write(repo, contract, issues, loaded.generator is None,\n", "    write(repo, contract, issues, False,\n",
      "基盤要件: Python で作った後に生成器の無い言語で作ると、__pycache__ だけの tests/ も消す"),
     ("生成器の無い言語でも impl_module の違いを変化に数える",
      "    if loaded.generator is None:\n        # 生成器の無い言語では impl_module は",

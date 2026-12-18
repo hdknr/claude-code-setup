@@ -5456,10 +5456,10 @@ def write(repo: Path, contract: dict[str, str | bytes], issues: dict[str, str], 
     if drop_pycache and not neutral:
         # Python でない生成器（#2016。TypeScript）——前の言語（Python）の Red テストを走らせた跡の `__pycache__` を消す（中身がファイルだけのとき）
         for folder in ("tests", PERF_DIR):
-            cache = out / folder / "__pycache__"
-            if (cache.is_dir() and not cache.is_symlink() and not (out / folder).is_symlink()
-                    and all(child.is_file() and not child.is_symlink() for child in cache.iterdir())):
-                shutil.rmtree(cache)
+            stale_cache = out / folder / "__pycache__"
+            if (stale_cache.is_dir() and not stale_cache.is_symlink() and not (out / folder).is_symlink()
+                    and not any(child.is_symlink() or not child.is_file() for child in stale_cache.iterdir())):
+                shutil.rmtree(stale_cache)
     if neutral:
         # 生成器の無い言語（#2015）——前に作った Red テスト・性能テストを消して空になったディレクトリも消す（言語のファイルを作っていないと見て分かるように）。
         # 中身が Python の `__pycache__`（前に Red テストを走らせた跡。ディレクトリを含まない）だけなら、それごと消す。ほかのものがあれば何も消さない。
@@ -5708,7 +5708,8 @@ def run(repo: Path, args, writing: bool) -> int:
         for line in infra_lines(loaded, bodies):
             print(line)
         return 0
-    write(repo, contract, issues, loaded.generator is None, loaded.generator is not PYTHON)
+    write(repo, contract, issues, loaded.generator is None,
+          drop_pycache=loaded.generator is not PYTHON)
     print(f"作った: {OUT_DIR}/ と {ISSUES_DIR}/（{summary}）")
     for line in infra_lines(loaded, bodies):
         # 決まった基盤要件の受け渡し（#950）と暫定の行の名指し（#1998）——開発のリポジトリの `CLAUDE.md` に写すのは利用者
