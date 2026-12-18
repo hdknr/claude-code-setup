@@ -10,7 +10,11 @@ usage: python3 qa-to-pptx.py <qa.csv> <出力.pptx> [--title <表紙の題>] [--
 表紙・（`--focus` を渡したときだけ）今回の会で決めたい問・一覧・1 問 1 枚の順に並べる。**表紙の件数と各問の回答の見出しは、未反映と暫定で分ける**
 （暫定の行を「未反映」と書かない——仕様には反映済みなので）。
 **推奨を目立たせる**——一覧の各行に推奨のラベル、各問の頁で推奨の選択肢を太字にして「（推奨）」を添え、推奨の理由を載せる
-（推奨しない質問は「推奨なし」と理由。#267）。
+（推奨しない質問は「推奨なし」と理由。#267）。**推奨の選択肢が下位の選択肢（`C: <親の文>（<何を決めるか>: C1: … ／ C2: …）`。
+`references/qa-csv.md` の「選んだ後に決めることが残る選択肢」）を持つなら、「（推奨）」は親の文の直後・下位の括弧の前に置く**——
+末尾に置くと最後の下位を推しているように読める（#2069）。下位と読むのは、全角の括弧の対応を数えた外側の 1 組で、中身が
+`<何を決めるか>: <親のラベル>1: `（`<何を決めるか>: ` は無くてもよい）で始まり ` ／ <親のラベル>2: ` を含むものだけ——形に合わなければ今までどおり末尾に置く
+（下位の形は書く側が守る。検査も見ない）。
 
 **`--focus` で、表紙の次に「今回の会で決めたい問」の 1 枚を足す**（#1042）——渡した番号を**渡した順に**、番号・質問の 1 行目・推奨のラベルで載せる。
 **どれを選びどう並べるかはこのスクリプトでは決めない**（req-loop の `SKILL.md` の手順 4 を正とする）。守るのは次だけ:
@@ -295,6 +299,36 @@ def recommendation_label(row: dict[str, str]) -> str:
     return "推奨なし" if label is None else f"推奨 {label}"
 
 
+SUB_OPTIONS_OPEN, SUB_OPTIONS_CLOSE = "（", "）"
+SUB_OPTIONS_SEPARATOR = " ／ "  # 下位の区切り（`references/qa-csv.md` の「選んだ後に決めることが残る選択肢」）
+
+
+def sub_options_start(option: str, label: str) -> int | None:
+    """選択肢の文の中の下位の選択肢の括弧の開きの位置。下位の形が無ければ None（#2069）。
+
+    全角の括弧の対応を数え、外側の 1 組ごとに中身を見る——中身が `<何を決めるか>: <label>1: `（`<何を決めるか>: ` は無くてもよい。
+    括弧を含まない）で始まり、` ／ <label>2: ` を含む最初の組。対応の取れない閉じは数えず、開いたまま終わる組は見ない。"""
+    head = re.compile(rf"(?:[^{SUB_OPTIONS_OPEN}{SUB_OPTIONS_CLOSE}]*?: )?{re.escape(label)}1: ")
+    depth, start = 0, 0
+    for i, ch in enumerate(option):
+        if ch == SUB_OPTIONS_OPEN:
+            if depth == 0:
+                start = i
+            depth += 1
+        elif ch == SUB_OPTIONS_CLOSE and depth:
+            depth -= 1
+            inner = option[start + 1:i]
+            if depth == 0 and head.match(inner) and f"{SUB_OPTIONS_SEPARATOR}{label}2: " in inner:
+                return start
+    return None
+
+
+def marked_option(option: str, label: str) -> str:
+    """推奨の印を付けた選択肢の文。下位の選択肢を持つなら、印を親の文の直後・下位の括弧の前に置く（#2069）。"""
+    start = sub_options_start(option, label)
+    return f"{option}（推奨）" if start is None else f"{option[:start]}（推奨）{option[start:]}"
+
+
 LINK_REL_ID = "rId2"  # 質問の頁の関係: rId1 がレイアウト、rId2 がリンク
 
 
@@ -306,8 +340,8 @@ def question_slide(row: dict[str, str], link: str | None = None, label: str = LI
     body = lines_of(row["質問"], 2200, bold=True) + [paragraph("", 1200)]
     for option in row["選択肢"].split(qa.OPTION_SEPARATOR):
         option = option.strip()
-        if qa.OPTION.fullmatch(option)["label"] == recommended(row):
-            body += lines_of(f"{option}（推奨）", 2000, bold=True, indent=342900)
+        if (option_label := qa.OPTION.fullmatch(option)["label"]) == recommended(row):
+            body += lines_of(marked_option(option, option_label), 2000, bold=True, indent=342900)
         else:
             body += lines_of(option, 2000, indent=342900)
     head = "推奨の理由" if recommended(row) else "推奨なし"
