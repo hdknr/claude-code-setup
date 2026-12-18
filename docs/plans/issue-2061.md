@@ -74,17 +74,37 @@
 - 周の在り処: ブランチ `issue/2061-nested-choices`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-2061`・起点 `51cadc77`・
   base `51cadc774412e7d1ca9b2efdccfbd29734d6677e`（参照 `origin/main`。`prepare-worktree.sh` の出力）
 - 割り目（手順 4）: 割らない（cruise の周）
-- 関門: まだ
-- 交絡を潰した手順: 実験なし
+- 1 パス目の起点（指摘対応の 0 行の判定）: `744dd94ca969f1f2495f4fbd00dc14cd4e3ebca6`
+- Verifier 1 パス目: 反証 0 件（終点 `744dd94c`。報告 `/private/tmp/claude-503/s/321959324180/scratchpad/gate-2061-verifier-1-20261218T073050Z.md`。軽微な所見 3 件は採否の表に載せた）
+- `/code-review` 1 パス目: 指摘 6 件（終点 `744dd94c`。報告 `/private/tmp/claude-503/s/321959324180/scratchpad/gate-2061-code-review-1-20261218T073445Z.md`）。直す 1 件（下の表の R3）、残課題 5 件。手順 4 への差し戻し: R3 の 1 件
+- 割り目（手順 6・2 パス目の前）: 割らない（cruise の周）
+- 2 パス目: まだ（指摘対応の差分は 0 行でない——R3 を直した）
+- 交絡を潰した手順: 実験なし（受入基準 5 の実走は対照つき——下位の区切りを ` / ` にした試料が落ちる・推奨に `C1` を書いた試料が落ちる）
 
 ```dev-loop-gates
 周の base: 51cadc774412e7d1ca9b2efdccfbd29734d6677e
+関門: Verifier 1 744dd94ca969f1f2495f4fbd00dc14cd4e3ebca6 反証=0
+関門: /code-review 1 744dd94ca969f1f2495f4fbd00dc14cd4e3ebca6 指摘=6
 ```
 
 ## 既知の限界・決着済みの論点
 
 - 列とラベルの形を変えない（上の「未解決の判断」の A）——機械は下位のラベルを検査せず、作り直しの数え方は同じ親で下位だけ変わった回答を数えない。原本に書いて受け入れる。
 - 資料（PPTX）は下位の選択肢を親の選択肢の 1 行に並べて描く（行を分けない）——読み手のスクリプトは変えない。
+
+### 1 パス目の採否の表（直す線: 既定）
+
+| # | 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
+| --- | --- | --- | --- | --- |
+| R1 | （/code-review）提案書の PPTX（`proposal-pptx.py` の `option_text`）が、回答 `C（…。C2）` の範囲の 1 枚に下位を全部並べ、どの下位に決まったかが資料から消える | 示せる（関門が `option_text` の戻り値を実走で確認） | 無し（原本は「機械は親のラベルだけを読む」と言い、`proposal-pptx.py` も親のラベルだけを読む——主張は事実。提案書に下位が出ないことは原本の列挙に無いだけ） | 残課題（`found-lines.md` の振り分けで直す——利用者に見える誤り。親へ報告） |
+| R2 | （/code-review）「機械はどれも親のラベルだけを読む」の 3 つの箇条は網羅でない（`spec_loop_pages.py`・screen-spec の `build-mock.py`・`proposal-pptx.py`・`build-proposal.py`・`intake-code.py`） | 示せない（関門も Verifier も、挙げた読み手はどれも親のラベルだけを読むと確かめた——「どれも」は事実） | 無し | 残課題 |
+| R3 | （/code-review）「下位に ` / ` を使うと親の選択肢が割れて検査が落とす」は常には成り立たない——割れた片が `C: …` で始まると通る | 示せる（`option_labels('A: x / B: y（形: B1: a / C: b）')` → `['A', 'B', 'C']`、エラーなし） | 5（原本の文面が主張する機械の振る舞いが事実である） | 直す（`qa-csv.md` の文を、落ちる形と通ってしまう形に分けて書き、書く側が守るとした） |
+| R4 | （/code-review）親のラベルを並びの順に振る口として `review-meeting.py rows` だけを名指し、`intake-code.py rows` が無い | 示せない（原本の記述は誤っていない。足りない経路の指摘） | 無し | 残課題 |
+| R5 | （/code-review）回答の下位のラベルの置き場所が、内部の表・暫定の回答・確かめた回答の形で決まっていない | 示せない（失敗の形は想定。実データ無し） | 無し | 残課題 |
+| R6 | （/code-review）「残る決めごとが利用者に見える結果を変えないなら決めた形で書く（開発者が決める）」は spec-scope の振り分け（見えない決めごとは内部の表）と噛み合って読めない | 示せない（文の読み方の指摘） | 無し | 残課題 |
+| V1 | （Verifier の所見）R1 と同じ | 同上 | 無し | 残課題（R1 にまとめる） |
+| V2 | （Verifier の所見）原本は feasibility が起票しても掛かると言うが、feasibility・mock-review の `SKILL.md` に新しい節への指し先が無い | 示せない（両方とも書式を `qa-csv.md` に指している） | 無し（受入基準 3 は req-loop と spec-review だけ） | 残課題 |
+| V3 | （Verifier の所見）`review-meeting.py rows` の options に `C:` を自分で書くと `C: C: …` になる | 示せない（原本は口がラベルを振ると書いている） | 無し | 残課題 |
 
 ## 手順 8 の記録
 
