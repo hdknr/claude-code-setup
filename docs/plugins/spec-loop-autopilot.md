@@ -86,9 +86,10 @@ spec-loop-autopilot --account <名前> --store-token
 spec-loop-autopilot --account <名前> --check
 
 cd <正本リポジトリ>
-spec-loop-autopilot <版> --account <名前> --max-total-usd 50   # autopilot-loop.py の引数はそのまま渡る
-spec-loop-autopilot <版> --account <名前> --resume             # stopped の next を済ませた後（点検が通ってから running に戻す）
-spec-loop-autopilot <版> --account <名前> --dry-run            # 起こすコマンドを見るだけ
+spec-loop-autopilot <版> --account <名前> --max-total-usd 50   # autopilot-loop.py の引数はそのまま渡る。再開の保険も既定で張る
+spec-loop-autopilot <版> --account <名前> --resume             # stopped の next を済ませた後（点検が通ってから running に戻し、保険も張る）
+spec-loop-autopilot <版> --account <名前> --no-timer           # 再開の保険を張らずに起こす（張ってあれば外す）
+spec-loop-autopilot <版> --account <名前> --dry-run            # 起こすコマンドと張る保険を見るだけ
 ```
 
 - **長期トークンの起動口は dev-loop の `launch-with-long-token.sh` です**（トークンの入れ方は [cruise を長期トークンで起動する](../usage/cruise-long-lived-token.md)）。
@@ -100,19 +101,21 @@ spec-loop-autopilot <版> --account <名前> --dry-run            # 起こすコ
   ループの終わり（終了コード）は台帳の隣の `.claude/plans/spec-autopilot-v<版>-run.json` に残ります。
 
 **再開の保険**（[#1948](https://github.com/hdknr/claude-code-setup/issues/1948)）——外側のループは起こした端末・セッションを閉じる、Mac を再起動する、のどれかで一緒に終わり、無人のあいだは誰も起こし直しません。
-起動時の確認で張るかを訊かれたら、起動口で OS のジョブ（macOS は launchd、Linux は cron）を張ります:
+**起動口は起こすとき（初回・`--resume`）に、OS のジョブ（macOS は launchd、Linux は cron）を既定で張ります**（[#2050](https://github.com/hdknr/claude-code-setup/issues/2050)）——30 分おきに起動口を `--tick` で打ち、
+起動に渡した `--account`・ループの引数・`--interval <分>`（5〜59）・`--restart-on-cost` を引き継ぎます。張らないなら `--no-timer` を付けます（張ってあれば外します）。
+置いた起動口（`--install-launcher`）が無いと張れないので、起動口はループを起こさずに止まります（`--no-timer` を付ければ起こします）。
 
 ```bash
-spec-loop-autopilot <版> --timer-install --account <名前> --max-total-usd 50   # 30 分おきに起動口を --tick で打つ（--interval <分>・--restart-on-cost）
 spec-loop-autopilot <版> --timer-status                                       # 張ったか・ループが動いているか・次の発火ですること
 spec-loop-autopilot <版> --timer-remove                                       # 外す
+spec-loop-autopilot <版> --timer-install --account <名前> --max-total-usd 50   # 起こさずに保険だけを張る（動いているループに後から張る・張る引数を替える）
 ```
 
-**利用上限で止まったループを別のアカウントに替えて起こし直す**（`spec-loop-autopilot <版> --account <名前> --switch`。保険が張られていれば新しいアカウントで張り直します）——手順は [利用上限で止まったとき、アカウントを替えて再開する](../usage/switch-account.md) を正とします。
+**利用上限で止まったループを別のアカウントに替えて起こし直す**（`spec-loop-autopilot <版> --account <名前> --switch`。保険が張られていれば新しいアカウントで張り直し、張られていなければ既定で張ります——前のループを `--no-timer` で起こしていれば張りません）——手順は [利用上限で止まったとき、アカウントを替えて再開する](../usage/switch-account.md) を正とします。
 
 - **起こし直すのは、台帳が `running` で、ループが動いておらず、前のループが自分で止まっていないとき（落ちた・中断・シグナルで殺された）だけです。**
   前進なし・起動の上限・`claude` の失敗・解除が遠い・週の上限・費用を取れないで止まったループは起こし直しません。費用の上限（11）は `--restart-on-cost` で張ったときだけ起こし直します（費用の合計はループ 1 本ごとに 0 から数えます）。
-- **台帳が `done`・`stopped` になったら、次の発火で保険を外します**——`stopped` を `--resume` で戻しても、起動口は保険を自分では張り直しません。張り直すなら `--timer-install` を打ち直します（外した記録と `--resume` の出力が張り直し方を言います）。張った・外したことは台帳の `timer` に残ります。
+- **台帳が `done`・`stopped` になったら、次の発火で保険を外します**——`stopped` を `--resume` で戻すと、起動口が保険も張り直します（`--no-timer` なら張りません）。張った・外したことは台帳の `timer` に残ります。
 - **ループを意図して止める（Ctrl-C など）なら、先に `--timer-remove` で保険を外します**——保険は、利用者の中断と端末を閉じた中断を区別せず（どちらも 130）、次の発火で起こし直します。
 - **本物の launchd・cron がジョブを間隔ごとに起こすこと・ジョブの環境でキーチェーンを読めることは確かめていません。** macOS の LaunchAgent はログインしているあいだだけ動き、スリープのあいだは起こしません。
   何をして何をしないかは `autopilot-start.py` の docstring の「再開の保険」を正とします。

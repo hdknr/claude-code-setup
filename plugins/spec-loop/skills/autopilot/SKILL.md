@@ -5,8 +5,8 @@ description: "spec-loop を利用者の不在のあいだに回す入口。1 回
 
 # autopilot スキル
 
-<!-- skill-version: 0.183.0 -->
-> **このスキルの版: 0.183.0**（プラグイン `spec-loop`）。
+<!-- skill-version: 0.184.0 -->
+> **このスキルの版: 0.184.0**（プラグイン `spec-loop`）。
 > 手元で読まれている版がリポジトリの最新より古いなら、
 > `/plugin marketplace update` → `/plugin update spec-loop@claude-code-setup` の順に実行し、
 > Claude Code を再起動する（[#63](https://github.com/hdknr/claude-code-setup/issues/63)）。
@@ -58,7 +58,7 @@ python3 <このスキルの base ディレクトリ>/../../scripts/autopilot-led
 | 2 | 版の番号が違う。何もせずに終える |
 
 **`stopped` から再開するのは利用者である**——頼むこと（`next`）を済ませたら、利用者が `autopilot-ledger.py set <版> status=running reason= next=` で戻す。このスキルは自分で戻さない。
-起動口（下の 5）を使うなら、利用者が `spec-loop-autopilot <版> --resume` を打つ——点検が通った後だけ `running` に戻して外側のループを起こす（#1944）。
+起動口（下の 5）を使うなら、利用者が `spec-loop-autopilot <版> --resume` を打つ——点検が通った後だけ `running` に戻し、再開の保険を既定で張って（#2050。`--no-timer` なら張らない）外側のループを起こす（#1944）。
 
 ## 2. 起動時の確認（台帳が無いとき・`--lines`）
 
@@ -160,23 +160,24 @@ python3 <このスキルの base ディレクトリ>/../../scripts/autopilot-che
 
 ### 再開の保険
 
-**線と権限の点検の後に、外側のループが落ちたときに起こし直す保険（OS のジョブ）を張るかを、`AskUserQuestion` で 1 度だけ訊く**（[#1948](https://github.com/hdknr/claude-code-setup/issues/1948)。
-dev-loop の cruise の再開タイマーに当たるもの）。選択肢は **「30 分おきに張る（推奨）」**・**「費用の上限で止まっても起こし直す形で張る」**・**「張らない」**。`--lines` の確かめ直しでは訊かない。
+**線と権限の点検の後に、外側のループが落ちたときに起こし直す保険（OS のジョブ）の張り方を、`AskUserQuestion` で 1 度だけ訊く**（[#1948](https://github.com/hdknr/claude-code-setup/issues/1948)。
+dev-loop の cruise の再開タイマーに当たるもの）。**起動口は起こすとき（初回・`--resume`）に保険を既定で張る**（[#2050](https://github.com/hdknr/claude-code-setup/issues/2050)）ので、訊くのは張り方である。
+選択肢は **「既定で張る（30 分おき。推奨）」**・**「費用の上限で止まっても起こし直す形で張る（`--restart-on-cost`）」**・**「張らない（`--no-timer`）」**。`--lines` の確かめ直しでは訊かない。
 **問いの画面に、張れる範囲の限界を出す**（利用者が「張れば何があっても戻る」と思ったまま離れないため）:
 
-- **張るのは利用者が端末で打つ**——`spec-loop-autopilot <版> --timer-install [--interval <分>] [--restart-on-cost] [--account <名前>] [外側のループの引数 …]`（下の 5 の起動口。置いていなければ先に `--install-launcher`）。
-  **このスキルは打たない**——OS のジョブ・キーチェーン・端末は利用者のもの（下の 5 と同じ）。台帳が `running` でないと張れない。
+- **張るのは利用者が端末で打つ起動口である**——下の 5 の 3 の起動（`spec-loop-autopilot <版> …`）が、ループを起こす前に張る（張る形を選んだら `--restart-on-cost`・`--interval <分>` を、張らないなら `--no-timer` を足す）。
+  置いた起動口が無いと張れず、起動口はループを起こさずに止まる——先に `--install-launcher`（下の 5 の 1）。**このスキルは打たない**——OS のジョブ・キーチェーン・端末は利用者のもの（下の 5 と同じ）。
 - **保険はセッションの外の OS のジョブ**（macOS は launchd の LaunchAgent、Linux は cron）で、間隔ごとに起動口を `--tick` で打つ。起こすのは、台帳が `running` で、
   同じリポジトリと版のループが動いておらず、**前のループが自分で止まっていない**とき——落ちた（起こした端末・セッションを閉じた・Mac を再起動した）・中断（130）・シグナルで殺された——だけである。
 - **ループが自分で止まったら起こし直さない**——前進なし・起動の上限・同じ状態の上限・`claude` の失敗・解除が遠い・週の上限（10）・費用を取れない（12）。理由を片づけて利用者が手で起こし直せば、保険はまた効く。
   **費用の上限（11）は、`--restart-on-cost` で張ったときだけ起こし直す**——起こし直すたびに費用の合計は 0 から数えるので、`--max-total-usd` はループ 1 本ごとの上限になる。
-- **台帳が `done`・`stopped` になったら、次の発火で保険を外す**——`stopped` を `--resume` で戻しても起動口は張り直さないので、利用者が `--timer-install` を打ち直す（外した記録の台帳の `timer` と、`--resume` の出力が張り直し方を言う）。
+- **台帳が `done`・`stopped` になったら、次の発火で保険を外す**——`stopped` を `--resume` で戻すと、起動口が保険も張り直す（`--no-timer` なら張らない）。
 - **ループを意図して止める（Ctrl-C など）なら、先に `--timer-remove` で外す**——保険は利用者の中断と端末を閉じた中断を区別せず（どちらも 130）、次の発火で起こし直す。
 - **ジョブが動くのは、OS がジョブを起こすときだけである**——macOS の LaunchAgent はログインしているあいだで、スリープのあいだは起こさない（スリープを止めるなら `caffeinate`）。
   ジョブの環境で長期トークンの起動口がキーチェーンを読めるかと、本物の launchd・cron が間隔ごとに起こすことは確かめていない（`../../scripts/autopilot-start.py` の docstring の「守らない」）。
 - **張ったもの（ジョブの名前・間隔・外し方）は台帳の `timer` に残る**。外すのは `spec-loop-autopilot <版> --timer-remove`、状態は `--timer-status`。
 
-**答えが返らなければ、張らずに終える**（台帳にも書かない）。張ると答えたら、打つコマンドを（線の `commit` と利用者の起動口の引数に合わせて）示す。
+**答えが返らなければ、既定（張る）のまま、打つコマンドを示して終える**（台帳にも書かない）。答えに合わせて、打つコマンドを（線の `commit` と利用者の起動口の引数に合わせて）示す。
 
 **これで確認は終わりである。** 次を利用者に伝えて終える: 台帳のパス・確かめた線・点検の要対処と選んだもの・再開の保険の答えと打つコマンド・
 外側のループ（#850。起こし方は下の 5）か、同じ引数の `claude -p "/spec-loop:autopilot <版>"` の起動し直しで 1 単位ずつ進むこと・止まったら台帳の `next` を済ませて `status=running` に戻す（起動口なら `--resume`）こと。
@@ -323,16 +324,16 @@ python3 <このスキルの base ディレクトリ>/../../scripts/autopilot-led
    spec-loop-autopilot <版> --account <名前> --resume                    # stopped の next を済ませた後
    spec-loop-autopilot <版> --account <名前> --dry-run                   # 起こすコマンドを見るだけ
    ```
-   起動口は台帳と線を見て、settings を作り直して点検し（要対処なら起こさない）、長期トークンの `--check` が通ったときだけ外側のループを起こす。
+   起動口は台帳と線を見て、settings を作り直して点検し（要対処なら起こさない）、長期トークンの `--check` が通ったときだけ、**再開の保険を張って**（#2050。下の 4）外側のループを起こす。
    **同じリポジトリと版のループが動いていれば、2 本目を起こさずに 7 で止まる**（ロック。#1948）——ループは起動口の子として走り、終わりは台帳の隣の `spec-autopilot-v<版>-run.json` に残る。
    **何をして何をしないか・終了コードは `../../scripts/autopilot-start.py` の docstring を正とする。**
-4. **再開の保険を張る**（上の 2 の「再開の保険」で張ると答えたとき）——同じ正本の中で:
+4. **再開の保険**——上の 3 の起動（`--resume` を含む）が、ループを起こす前に張る（30 分おき。`--interval <分>`（5〜59）・`--restart-on-cost` を起動に足せば保険に渡る）。張らないなら起動に `--no-timer`（張ってあれば外す）。同じ正本の中で:
    ```bash
-   spec-loop-autopilot <版> --timer-install --account <名前> --max-total-usd <上限>   # 30 分おき。--interval <分>（5〜59）・--restart-on-cost
    spec-loop-autopilot <版> --timer-status                                              # 張ったか・ループが動いているか・次の発火ですること
    spec-loop-autopilot <版> --timer-remove                                              # 外す
+   spec-loop-autopilot <版> --timer-install --account <名前> --max-total-usd <上限>   # 起こさずに保険だけを張る（動いているループに後から張る・張る引数を替える）
    ```
-   張るときに渡した外側のループの引数は、ジョブが起こすたびにそのまま渡る（変えるなら張り直す——張り直しは置き換え）。
+   起動に渡した外側のループの引数は、ジョブが起こすたびにそのまま渡る（変えるなら打ち直す——張り直しは置き換え）。
 5. **利用上限で止まったループを別のアカウントに替えて起こし直す**（`spec-loop-autopilot <版> --account <名前> --switch …`。#1982）——**手順の原本は公開ページ「利用上限で止まったとき、アカウントを替えて再開する」（https://hdknr.github.io/claude-code-setup/usage/switch-account/）を正とする**。
 
 ## 守らないもの

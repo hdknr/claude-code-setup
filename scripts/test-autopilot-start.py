@@ -141,7 +141,7 @@ MUTATIONS = {
     # #1948
     "ロックが取れなくても起こす": [("    except BlockingIOError:\n        os.close(fd)\n        return None\n", "    except BlockingIOError:\n        return fd\n")],
     "子にロックを持たせない": [("pass_fds=(lock,), ", "")],
-    "終わりを記録しない": [('    write_record(project, version, {"pid": os.getpid(), "started": started, "exit": code, "ended": now()})\n', "")],
+    "終わりを記録しない": [('    write_record(project, version, {"pid": os.getpid(), "started": started, "exit": code, "ended": now(), "no_timer": no_timer})\n', "")],
     "--tick が stopped で外さない": [('        if tick:\n            dry_or_remove(project, version, "台帳が stopped", dry)\n', "        if tick:\n")],
     "--tick が自分で止まったループを起こす": [("    if code == INTERRUPTED or code < 0:\n", "    if True:\n")],
     "--tick が --restart-on-cost なしで 11 を起こす": [("    if code == COST_LIMIT and restart_on_cost:\n", "    if code == COST_LIMIT:\n")],
@@ -160,14 +160,21 @@ MUTATIONS = {
     "動いているループの pid を名指さない": [("{holder if holder else '不明'}", "不明")],
     "--switch が stopped を戻さない": [('if "--resume" not in flags and "--switch" not in flags:', 'if "--resume" not in flags:')],
     "--switch が前のアカウントで張り直す": [("code = timer_install(version, account, flags", "code = timer_install(version, _old_account, flags")],
-    "--switch が張っていない保険を張る": [("    if old is not None:\n        rearm(old, version, account, cwd)",
-                                  '    if "--switch" in flags:\n        rearm(old or (["/bin/bash", "x", version, "--tick"], 30), version, account, cwd)')],
+    "--switch が --no-timer の記録を引き継がない": [('and (read_record(project, version) or {}).get("no_timer") is True', "and False")],
     "--switch が --check の前に保険を外す": [("    if tick:\n        refusal = tick_refusal(",
                                       '    if "--switch" in flags and timer_command(project, version):\n        remove_timer(project, version, "x")\n'
                                       "    if tick:\n        refusal = tick_refusal(")],
     "--switch --dry-run が張り直す": [("        return EXIT_OK\n    if old is not None:\n        remove_timer",
                                 "        if old is None:\n            return EXIT_OK\n    if old is not None:\n        remove_timer")],
     "--switch が前の保険の --no-long-token を残す": [('    flags = set(flags) - {"--no-long-token"}\n', '')],
+    # #2050
+    "起動が既定で張らない": [("    arm = not tick and not no_timer and old is None", "    arm = False")],
+    "既定で張る保険が起動の引数を引き継がない": [("code = timer_install(version, account, keep, loop_args, extra, cwd, minutes, managed=managed)",
+                                     "code = timer_install(version, account, keep, [], [], cwd, INTERVAL_DEFAULT, managed=managed)")],
+    "張れなくても台帳を戻して起こしに行く": [("        if refusal:\n            say(refusal, err=True)", "        if False:\n            say(refusal, err=True)")],
+    "--no-timer で外さない": [('            remove_timer(project, version, "--no-timer で起動した")\n', "            pass\n")],
+    "--resume --timer-install を保険だけにする": [('if "--timer-install" in flags and "--resume" not in flags:', 'if "--timer-install" in flags:')],
+    "--tick が張り直す": [("    arm = not tick and not no_timer and old is None", "    arm = not no_timer and old is None")],
     "--switch が張り直せなくても起こす": [('    if code != EXIT_OK:\n        raise Stop(code, "保険を新しいアカウントで', '    if False:\n        raise Stop(code, "保険を新しいアカウントで')],
 }
 
@@ -213,6 +220,14 @@ def build(base: Path, body: str) -> dict:
     repo = base / "repo"
     repo.mkdir()
     env = env_for(base)
+    # 偽の launchctl・crontab を最初から PATH の先頭に置き、OS は darwin にする——保険を既定で張る起動（#2050）・--no-timer の外しが
+    # どの試料でも本物の launchd・cron に届かない（変異を当てた本体でも）
+    fakebin = base / "fakebin"
+    fakebin.mkdir()
+    for name, text in (("launchctl", FAKE_LAUNCHCTL), ("crontab", FAKE_CRONTAB)):
+        (fakebin / name).write_text(text, encoding="utf-8")
+        (fakebin / name).chmod(0o755)
+    env.update(PATH=f"{fakebin}:{env['PATH']}", SPEC_LOOP_TIMER_PLATFORM="darwin")
     subprocess.run(["git", "init", "-q"], cwd=repo, env=env, check=True)
     (repo / "CLAUDE.md").write_text("業務フローの形式検査: しない\n", encoding="utf-8")
     subprocess.run(["git", "add", "."], cwd=repo, env=env, check=True)
@@ -220,9 +235,15 @@ def build(base: Path, body: str) -> dict:
     return {"plugin": plugin, "repo": repo, "env": env, "base": base, "cache": cache}
 
 
+NO_TIMER_CLASH = ("--tick", "--switch", "--interval", "--restart-on-cost", "--no-timer", "--timer-install", "--timer-remove", "--timer-status")
+
+
 def start(w, *args, cwd=None):
     if args and args[0].isdigit():  # managed の層は一時のパス（`--` の前に置く）
-        args = (args[0], "--managed-settings", str(w["base"] / "no-managed.json"), *args[1:])
+        # 保険の試料より前（w["no_timer"]）は --no-timer を足して、#1944 の観測を保険の有無から切り離す
+        mine = args[1:args.index("--")] if "--" in args else args[1:]
+        no_timer = ("--no-timer",) if w.get("no_timer") and not any(a in NO_TIMER_CLASH for a in mine) else ()
+        args = (args[0], "--managed-settings", str(w["base"] / "no-managed.json"), *no_timer, *args[1:])
     proc = subprocess.run([sys.executable, "-I", str(w["plugin"] / "autopilot-start.py"), *args],
                           cwd=cwd or w["repo"], env=w["env"], capture_output=True, text=True)
     return proc.returncode, proc.stdout, proc.stderr
@@ -246,6 +267,8 @@ def log(w) -> list:
         return []
     entries = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
     path.unlink()
+    if w.get("hide_launchctl"):  # --no-timer の外し（張っていなければ print だけ）を保険の試料より前の観測に混ぜない
+        entries = [e for e in entries if e["who"] != "launchctl"]
     return entries
 
 
@@ -263,6 +286,7 @@ def norm(w, value):
 
 def scenario(base: Path, body: str) -> dict:
     w = build(base, body)
+    w["no_timer"] = w["hide_launchctl"] = True
     o = {}
     o["台帳が無い"] = start(w, "2")[0], log(w)
     ledger(w, "init", "2")
@@ -348,6 +372,7 @@ def scenario(base: Path, body: str) -> dict:
     o["worktree の中から"] = rc, [e["cwd"] for e in norm(w, log(w)) if e["who"] == "loop"]
     timer_scenario(w, o)
     switch_scenario(w, o)
+    default_scenario(w, o)
     # 置いた起動口
     bindir = w["base"] / "bin"
     rc, out, err = start(w, "--install-launcher", str(bindir))
@@ -463,14 +488,9 @@ def timer_scenario(w, o):
     o["--tick は切り離す"] = rc, running_at_return, loops(log(w)), (record() or {}).get("exit")
     (w["base"] / "loop-sleep").unlink()
 
-    # 再開の保険（macOS の形）
-    fakebin = w["base"] / "fakebin"
-    fakebin.mkdir()
-    for name, body in (("launchctl", FAKE_LAUNCHCTL), ("crontab", FAKE_CRONTAB)):
-        (fakebin / name).write_text(body, encoding="utf-8")
-        (fakebin / name).chmod(0o755)
-    saved_path = w["env"]["PATH"]
-    w["env"].update(PATH=f"{fakebin}:{saved_path}", SPEC_LOOP_TIMER_PLATFORM="darwin")
+    # 再開の保険（macOS の形）。ここから先は --no-timer を足さず、launchctl も観測する
+    w["no_timer"] = w["hide_launchctl"] = False
+    log(w)
     o["保険: 置いた起動口が無い"] = start(w, "2", "--timer-install")[0], log(w)
     start(w, "--install-launcher")
     log(w)
@@ -492,7 +512,7 @@ def timer_scenario(w, o):
     o["保険: 張り直す（launchd）"] = rc, len(ours()), [e["argv"][0] for e in log(w) if e["who"] == "launchctl"], timer_field()
     o["保険: 間隔の範囲"] = start(w, "2", "--timer-install", "--interval", "4")[0], start(w, "2", "--timer-install", "--interval", "60")[0], log(w)
     o["保険: 組み合わせ"] = start(w, "2", "--timer-install", "--dry-run")[0], start_raw(w, "2", "--timer-remove", "--tick")[0], \
-        start(w, "2", "--restart-on-cost")[0], start(w, "2", "--tick", "--resume")[0], log(w)
+        start(w, "2", "--no-timer", "--restart-on-cost")[0], start(w, "2", "--tick", "--resume")[0], log(w)
     # --timer-status は何も書かない（ロックのファイルも作らない）
     lockf.unlink(missing_ok=True)
     rec.unlink(missing_ok=True)
@@ -508,8 +528,9 @@ def timer_scenario(w, o):
         timer_field(), other.read_bytes()
     o["保険: stopped では張らない"] = start(w, "2", "--timer-install")[0], len(ours()), log(w)
     rc, out, err = start(w, "2", "--resume")
-    o["保険: --resume は張り直し方を出す"] = rc, "再開の保険は外れている" in err and "--timer-install" in err, len(ours())
-    log(w)
+    seq = [e["argv"][0] if e["who"] == "launchctl" else e["who"] for e in log(w)]
+    o["保険: --resume で張り直す"] = rc, len(ours()), timer_field(), ledger(w, "status", "2"), \
+        "bootstrap" in seq and "loop" in seq and seq.index("bootstrap") < seq.index("loop")
     start(w, "2", "--timer-install")
     log(w)
     ledger(w, "set", "2", "phase=done", "status=done")
@@ -545,17 +566,14 @@ def timer_scenario(w, o):
         start_raw(w, "2", "--timer-status")[0], timer_field()
     w["env"]["SPEC_LOOP_TIMER_PLATFORM"] = "win32"
     o["保険: 張れない OS"] = start(w, "2", "--timer-install")[0]
-    del w["env"]["SPEC_LOOP_TIMER_PLATFORM"]
-    w["env"]["PATH"] = saved_path
+    w["env"]["SPEC_LOOP_TIMER_PLATFORM"] = "darwin"
     log(w)
 
 
 def switch_scenario(w, o):
     """アカウントを替えて起こし直す（#1982）。timer_scenario の後で、置いた起動口と偽の launchctl・crontab があり、台帳は running で入る。"""
     plans = w["repo"] / ".claude" / "plans"
-    fakebin = w["base"] / "fakebin"
-    saved_path = w["env"]["PATH"]
-    w["env"].update(PATH=f"{fakebin}:{saved_path}", SPEC_LOOP_TIMER_PLATFORM="darwin")
+    w["env"]["SPEC_LOOP_TIMER_PLATFORM"] = "darwin"
     agents = w["base"] / "home" / "Library" / "LaunchAgents"
     other = agents / "io.github.hdknr.spec-loop-autopilot.0123456789ab.v9.plist"
 
@@ -578,7 +596,13 @@ def switch_scenario(w, o):
     start_raw(w, "2", "--timer-remove")
     log(w)
     token = "bash <base>/config/plugins/cache/claude-code-setup/dev-loop/2.10.0/skills/dev-loop/scripts/launch-with-long-token.sh"
-    o["切り替え: 保険なし"] = start(w, "2", "--account", "new", "--switch")[0], summary(log(w)), len(ours())
+    # 前のループは保険を張って起こした（記録の no_timer は偽）——張っていない保険を既定で張る（#2050）
+    rec = plans / "spec-autopilot-v2-run.json"
+    rec.write_text(json.dumps({"pid": 1, "started": "x", "exit": 0, "ended": "y", "no_timer": False}), encoding="utf-8")
+    rc = start(w, "2", "--account", "new", "--switch")[0]
+    o["切り替え: 保険なし"] = rc, [x for x in summary(log(w)) if x[0] != "launchctl"], args()
+    start_raw(w, "2", "--timer-remove")
+    log(w)
     o["切り替え: token"] = token
     start(w, "2", "--timer-install", "--interval", "10", "--restart-on-cost", "--account", "old", "--max-total-usd", "5")
     log(w)
@@ -624,17 +648,167 @@ def switch_scenario(w, o):
     o["切り替え: 張り直す（cron）"] = len(lines), lines[0], sum(" --account new " in f" {line} " and line.startswith("*/15 ") for line in lines), \
         sum("--account old" in line for line in lines)
     start_raw(w, "2", "--timer-remove")
-    del w["env"]["SPEC_LOOP_TIMER_PLATFORM"]
-    w["env"]["PATH"] = saved_path
+    w["env"]["SPEC_LOOP_TIMER_PLATFORM"] = "darwin"
     log(w)
+
+
+def default_scenario(w, o):
+    """起動が既定で再開の保険を張る（#2050）。switch_scenario の後で、置いた起動口と偽の launchctl があり、保険は外れている。"""
+    plans = w["repo"] / ".claude" / "plans"
+    rec = plans / "spec-autopilot-v2-run.json"
+    data = plans / "spec-autopilot-v2.json"
+    agents = w["base"] / "home" / "Library" / "LaunchAgents"
+    other = agents / "io.github.hdknr.spec-loop-autopilot.0123456789ab.v9.plist"
+    managed = ["--managed-settings", "<base>/no-managed.json"]
+    placed = w["base"] / "home" / ".local" / "bin" / "spec-loop-autopilot"
+    hidden = placed.with_name("hidden")
+
+    def ours():
+        return sorted(p for p in agents.glob("*.plist") if p != other)
+
+    def args():
+        found = ours()
+        if len(found) != 1:
+            return len(found)
+        body = plistlib.loads(found[0].read_bytes())
+        return norm(w, body["ProgramArguments"][2:]), body["StartInterval"]
+
+    def seq():
+        return [e["argv"][0] if e["who"] == "launchctl" else e["who"] for e in log(w)]
+
+    def before(entries, a, b):
+        return a in entries and b in entries and entries.index(a) < entries.index(b)
+
+    def no_timer():
+        try:
+            return json.loads(rec.read_text(encoding="utf-8")).get("no_timer", "無い")
+        except (OSError, ValueError):
+            return "記録なし"
+
+    def timer_field():
+        return json.loads(data.read_text(encoding="utf-8")).get("timer", "").split(" ")[0]
+
+    for name in ("loop-code", "loop-sleep", "token-code"):
+        (w["base"] / name).unlink(missing_ok=True)
+    ledger(w, "set", "2", "phase=spec-review", "status=running", "reason=", "next=")
+    start_raw(w, "2", "--timer-remove")
+    log(w)
+    # 素の起動（台帳が running）: 張ってからループを起こし、引数を引き継ぐ
+    rc, out, err = start(w, "2", "--account", "alt", "--interval", "10", "--restart-on-cost", "--max-total-usd", "5", "--", "--verbose")
+    entries = seq()
+    o["既定: 素の起動で張る"] = rc, args(), before(entries, "bootstrap", "loop"), no_timer(), timer_field(), "30 分" not in out and "10 分" in out
+    # --no-timer: 張ってある保険を外し、張らずに起こす。ほかの plist は残す
+    rc, out, err = start(w, "2", "--no-timer")
+    entries = seq()
+    o["既定: --no-timer で外す"] = rc, len(ours()), other.read_bytes(), "bootstrap" in entries, "loop" in entries, no_timer(), timer_field()
+    # stopped を --resume の 1 コマンドで戻して、張って、起こす（既定の間隔 30 分）
+    ledger(w, "set", "2", "status=stopped", "reason=判断が要る", "next=答える")
+    rc, out, err = start(w, "2", "--resume")
+    entries = seq()
+    o["既定: --resume で戻して張る"] = rc, ledger(w, "status", "2"), args(), before(entries, "bootstrap", "loop"), no_timer()
+    # --resume --timer-install は --resume と同じ（2 で拒まない）
+    start_raw(w, "2", "--timer-remove")
+    ledger(w, "set", "2", "status=stopped", "reason=判断が要る", "next=答える")
+    log(w)
+    rc, out, err = start(w, "2", "--resume", "--timer-install", "--interval", "15")
+    entries = seq()
+    o["既定: --resume --timer-install"] = rc, ledger(w, "status", "2"), args(), "loop" in entries
+    # --tick は張り直さない（張ってあるジョブのまま、bootstrap を打たない）
+    rec.write_text(json.dumps({"pid": 1, "started": "x", "exit": 130, "ended": "y"}), encoding="utf-8")
+    body_before = ours()[0].read_bytes() if ours() else b""
+    rc = start(w, "2", "--tick")[0]
+    end = time.time() + 30
+    while time.time() < end and json.loads(rec.read_text(encoding="utf-8")).get("exit") is None:
+        time.sleep(0.2)
+    entries = seq()
+    o["既定: --tick は張り直さない"] = rc, "bootstrap" in entries, "bootout" in entries, "loop" in entries, \
+        bool(ours()) and ours()[0].read_bytes() == body_before
+    # --dry-run は張らず・外さず、張る（張らない）ことを言う
+    start_raw(w, "2", "--timer-remove")
+    log(w)
+    rc, out, err = start(w, "2", "--dry-run")
+    entries = seq()
+    o["既定: --dry-run は張らない"] = rc, len(ours()), [e for e in entries if e not in ("print", "token")], "再開の保険を 30 分おきで張る" in out
+    start(w, "2", "--timer-install")
+    log(w)
+    rc, out, err = start(w, "2", "--dry-run", "--no-timer")
+    entries = seq()
+    o["既定: --no-timer --dry-run は外さない"] = rc, len(ours()), [e for e in entries if e not in ("print", "token")], "張らない" in out
+    # 張れない（置いた起動口が無い）: 3 で台帳を戻さず、ループも起こさない。--no-timer なら起こせる（陽性対照）
+    start_raw(w, "2", "--timer-remove")
+    ledger(w, "set", "2", "status=stopped", "reason=判断が要る", "next=答える")
+    log(w)
+    placed.rename(hidden)
+    rc, out, err = start(w, "2", "--resume")
+    o["既定: 置いた起動口が無い（--resume）"] = rc, ledger(w, "status", "2"), [e for e in seq() if e != "print"], "--no-timer" in err
+    rc, out, err = start(w, "2", "--resume", "--dry-run")
+    o["既定: 置いた起動口が無い（--dry-run）"] = rc, ledger(w, "status", "2"), [e for e in seq() if e != "print"]
+    rc = start(w, "2", "--resume", "--no-timer")[0]
+    o["既定: 置いた起動口が無くても --no-timer なら起こす"] = rc, ledger(w, "status", "2"), [e for e in seq() if e != "print"], len(ours())
+    rc = start(w, "2")[0]
+    o["既定: 置いた起動口が無い（素の起動）"] = rc, [e for e in seq() if e != "print"]
+    hidden.rename(placed)
+    # 保険を張れない OS: 既定の起動は 4 で起こさない。--no-timer なら起こす
+    w["env"]["SPEC_LOOP_TIMER_PLATFORM"] = "win32"
+    o["既定: 張れない OS"] = start(w, "2")[0], seq(), start(w, "2", "--no-timer")[0], seq()
+    w["env"]["SPEC_LOOP_TIMER_PLATFORM"] = "darwin"
+    # 組み合わせ
+    o["既定: 組み合わせ"] = [start(w, "2", *f)[0] for f in (("--no-timer", "--tick"), ("--no-timer", "--restart-on-cost"), ("--no-timer", "--interval", "10"),
+                                                           ("--no-timer", "--timer-install"), ("--tick", "--interval", "10"),
+                                                           ("--switch", "--interval", "10"))], log(w)
+    # --switch: 前のループを --no-timer で起こしていれば引き継いで張らない。記録が偽なら張る（陽性対照）。--switch --no-timer は外す
+    rec.write_text(json.dumps({"pid": 1, "started": "x", "exit": 0, "ended": "y", "no_timer": True}), encoding="utf-8")
+    rc, out, err = start(w, "2", "--account", "new", "--switch")
+    o["切り替え: --no-timer を引き継ぐ"] = rc, len(ours()), "loop" in seq(), no_timer()
+    rec.write_text(json.dumps({"pid": 1, "started": "x", "exit": 0, "ended": "y"}), encoding="utf-8")
+    rc = start(w, "2", "--account", "new", "--switch")[0]
+    o["切り替え: no_timer の無い記録は張る"] = rc, args(), "loop" in seq()
+    rc = start(w, "2", "--account", "new", "--switch", "--no-timer")[0]
+    o["切り替え: --switch --no-timer は外す"] = rc, len(ours()), "loop" in seq(), no_timer(), other.read_bytes()
+    start_raw(w, "2", "--timer-remove")
+    log(w)
+
+
+def check_default(o):
+    """起動が既定で再開の保険を張る（#2050）の観測。"""
+    managed = ["--managed-settings", "<base>/no-managed.json"]
+    check("既定: 素の起動は、ループを起こす前に保険を張り、--account・ループの引数・claude の引数・--interval・--restart-on-cost を引き継ぐ。記録の no_timer は偽",
+          o["既定: 素の起動で張る"] == (0, (["2", "--tick", "--restart-on-cost", "--account", "alt", *managed, "--max-total-usd", "5", "--", "--verbose"], 600),
+                                    True, False, "張った", True))
+    check("既定: --no-timer は張ってある保険（この版）を外し、張らずに起こす。ほかの plist は残り、記録の no_timer は真",
+          o["既定: --no-timer で外す"] == (0, 0, b"other", False, True, True, "外した"))
+    check("既定: stopped の --resume 1 コマンドで、running に戻し、30 分の保険を張ってから起こす",
+          o["既定: --resume で戻して張る"] == (0, 0, (["2", "--tick", *managed], 1800), True, False))
+    check("既定: --resume --timer-install は 2 で拒まず --resume と同じ（戻して、15 分で張って、起こす）",
+          o["既定: --resume --timer-install"] == (0, 0, (["2", "--tick", *managed], 900), True))
+    check("既定: --tick は保険を張り直さない（bootstrap も bootout も打たず、plist は同じバイト）",
+          o["既定: --tick は張り直さない"] == (0, False, False, True, True))
+    check("既定: --dry-run は張らず（bootstrap もループも無い）、張ることを言う", o["既定: --dry-run は張らない"] == (0, 0, [], True))
+    check("既定: --no-timer --dry-run は張ってある保険を外さず、張らないことを言う", o["既定: --no-timer --dry-run は外さない"] == (0, 1, [], True))
+    check("既定: 置いた起動口が無ければ、--resume は 3 で台帳を stopped のまま、ループを起こさず、--no-timer を名指す",
+          o["既定: 置いた起動口が無い（--resume）"] == (3, 3, ["token"], True))
+    check("既定: 置いた起動口が無ければ、--resume --dry-run も 3", o["既定: 置いた起動口が無い（--dry-run）"] == (3, 3, ["token"]))
+    check("既定（陽性対照）: 置いた起動口が無くても --no-timer なら戻して起こす",
+          o["既定: 置いた起動口が無くても --no-timer なら起こす"] == (0, 0, ["token", "loop"], 0))
+    check("既定: 置いた起動口が無ければ、素の起動も 3 でループを起こさない", o["既定: 置いた起動口が無い（素の起動）"] == (3, ["token"]))
+    check("既定: 保険を張れない OS では、素の起動は 4 でループを起こさず、--no-timer なら起こす",
+          o["既定: 張れない OS"] == (4, ["token"], 0, ["token", "loop"]))
+    check("既定: --no-timer と --tick・--restart-on-cost・--interval・--timer-install、--interval と --tick・--switch は 2",
+          o["既定: 組み合わせ"] == ([2, 2, 2, 2, 2, 2], []))
+    check("--switch: 前のループが --no-timer なら（記録の no_timer）張らずに起こし、引き継いだ no_timer を記録に残す",
+          o["切り替え: --no-timer を引き継ぐ"] == (0, 0, True, True))
+    check("--switch（陽性対照）: no_timer の無い記録なら張る", o["切り替え: no_timer の無い記録は張る"] == (0, (["2", "--tick", "--account", "new", *managed], 1800), True))
+    check("--switch --no-timer: 張ってある保険を張り直さずに外して起こし、ほかの plist は残す",
+          o["切り替え: --switch --no-timer は外す"] == (0, 0, True, True, b"other"))
 
 
 def check_switch(o):
     """アカウントを替えて起こし直す（#1982）の観測。"""
     token = o["切り替え: token"]
     managed = ["--managed-settings", "<base>/no-managed.json"]
-    check("--switch: 保険が無ければ張らず、--account の項目で --check を当てて起こす",
-          o["切り替え: 保険なし"] == (0, [("token", ["--account", "new", "--check"]), ("loop", ["2", "--claude", f"{token} --account new"])], 0))
+    check("--switch: 保険が無ければ（前のループが --no-timer でなければ）今回の引数・30 分で張り、--account の項目で --check を当てて起こす（#2050）",
+          o["切り替え: 保険なし"] == (0, [("token", ["--account", "new", "--check"]), ("loop", ["2", "--claude", f"{token} --account new"])],
+                                       (["2", "--tick", "--account", "new", *managed], 1800)))
     check("--switch: --check が 0 でなければ 6 で、保険も台帳（stopped のまま）も触らない",
           o["切り替え: --check が 0 でない"] == (6, True, 3, ["token"]))
     check("--switch --dry-run: 0 で、保険を張り直さず台帳も書かず、ループを起こさない",
@@ -690,13 +864,13 @@ def check_timer(o):
           entries == ["print", "bootstrap"] and field == ("張った", True, False) and other == b"other")
     check("保険（launchd）: 張り直しは前を外してから張り、plist は 1 つのまま", o["保険: 張り直す（launchd）"] == (0, 1, ["print", "bootout", "bootstrap"], ("張った", True, False)))
     check("保険: --interval は 5〜59（4・60 は 2）", o["保険: 間隔の範囲"] == (2, 2, []))
-    check("保険: 組み合わせられない引数は 2", o["保険: 組み合わせ"] == (2, 2, 2, 2, []))
+    check("保険: 組み合わせられない引数は 2（--no-timer と --restart-on-cost も）", o["保険: 組み合わせ"] == (2, 2, 2, 2, []))
     check("保険: --timer-status は 0 で、台帳・plans・plist を変えず（ロックのファイルも作らず）、次の --tick が起こすと言う",
           o["保険: 状態"] == (0, True, True, ["print"]))
     check("保険: stopped の --tick で外し（plist を消して bootout）、台帳の timer に外したと書き、ほかの plist は残る",
           o["保険: stopped の --tick で外す"] == (0, 0, ["print", "bootout"], ("外した", False, True), b"other"))
-    check("保険: --resume で戻すと、外れた保険の張り直し方を出し、自分では張らない",
-          o["保険: --resume は張り直し方を出す"] == (0, True, 0))
+    check("保険: --resume で戻すと、外れた保険を張り直してからループを起こし、台帳の timer に張ったと書く（#2050）",
+          o["保険: --resume で張り直す"] == (0, 1, ("張った", True, False), 0, True))
     check("保険: --tick --dry-run は stopped でも保険を外さず、台帳も書かない", o["保険: stopped の --tick --dry-run は外さない"] == (0, 1, ("張った", True, False), []))
     check("保険: stopped の台帳には張らない（3）", o["保険: stopped では張らない"] == (3, 0, []))
     check("保険: done の --tick でも外す", o["保険: done の --tick で外す"] == (0, 0, ("外した", False, True)))
@@ -783,6 +957,7 @@ def main() -> int:
 
         check_timer(o)
         check_switch(o)
+        check_default(o)
 
         print("\n変異テスト（壊したのに観測がそろったままなら失格）")
         for i, (name, pairs) in enumerate(MUTATIONS.items()):
