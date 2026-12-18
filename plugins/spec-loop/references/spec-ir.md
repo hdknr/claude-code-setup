@@ -27,11 +27,11 @@ python3 <spec-loop の base ディレクトリ>/scripts/scaffold.py --repo <正�
 | Red テスト | `scaffold/tests/test_<機能>.py`（`unittest`）。テストの名前は `test_<ケース>` | `scaffold/tests/<機能>.test.mts`（`node:test`。Node 22.18 以上——型を剥がして走らせる）。テストの名前はケースの id |
 | 性能テスト | `scaffold/perf/perf_<機能>.py` | `scaffold/perf/<機能>.perf.mts`（テストの名前は性能の要求の行の No） |
 | 走らせ方（正本リポジトリの根で） | `python3 -m unittest discover -s scaffold/tests` | `node --test --test-concurrency=1 "scaffold/tests/*.test.mts"` |
-| `impl_module` | Python のモジュール名（`app.core`）。省けば `spec_impl` | 正本リポジトリの根からの ES モジュールのパス（`src/core.ts`。拡張子は `.ts`・`.mts`・`.js`・`.mjs`。`..` で上に出ない）。省けば `spec_impl.ts` |
+| `impl_module` | Python のモジュール名（`app.core`）。省けば `spec_impl` | 正本リポジトリの根からの ES モジュールのパス（`src/core.ts`。拡張子は `.ts`・`.mts`・`.js`・`.mjs`。`..` で上に出ない）。省けば `spec_impl.ts`（省くのと `spec_impl.ts` と書くのは同じ——版の間で書き足しても変化に数えない） |
 | 入口の関数 | `calc_discount(rank, amount)`——項目をキーワード引数で受ける | `export function calc_discount(input)`——項目を 1 つのオブジェクトで受ける。`async` でもよい |
 | トレースの口 | キーワード引数 `checkpoint`（呼び出しをスレッドで同時に走らせる） | 2 つ目の引数のオブジェクトの `checkpoint`。**`await checkpoint("<段の名前>")` で待つ**（JavaScript は 1 本のスレッドなので、待たなければ止められない） |
 | 前提を作る口 | `seed(<名前>, /, **値)` | `seed(<名前>, 値)`——値は 1 つのオブジェクト |
-| 入口の名前（`operation.id`）に使えない語 | Python の予約語 | JavaScript の予約語（`delete`・`new`・`eval` など） |
+| 入口の名前（`operation.id`）に使えない語 | Python の予約語 | JavaScript の予約語（`delete`・`new`・`eval` など）と `then`（予約語ではないが、export するとモジュールが thenable になり `import()` が解決しない） |
 | 項目の名前に使えない語 | Python の予約語 | なし（オブジェクトのキーなので） |
 | 項目の名前の型 `integer` | `int`（真偽値を除く）で見る | `Number.isInteger` で見る——**`1` と `1.0` は分けられない**（JavaScript は分けない）。2^53 を超える整数は比べられない |
 | 状態の残り方 | 全部のテストを 1 つのプロセスで走らせる（前のファイルの状態が次のファイルに残りうる——前提のあるケースは状態を空に戻してから当てる） | テストのファイルごとに別のプロセスで走らせる（前のファイルの状態は残らない） |
