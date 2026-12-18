@@ -31,6 +31,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -696,19 +697,24 @@ def c_leaked_handle(work: Path) -> str | None:
     code, out = scaffold(repo)
     if code != 0:
         return f"生成が 0 でない: {out[-300:]}"
-    put_impl(repo, GOOD + "\nsetInterval(() => {}, 1000);\n")
+    # 残す handle は 90 秒で自分から外れる（--test-force-exit を外した変異でも、走らせた子が残り続けない）
+    put_impl(repo, GOOD + "\nconst leak = setInterval(() => {}, 1000);\nsetTimeout(() => clearInterval(leak), 90000).unref();\n")
     found = re.search(r'^NODE_TEST = f"\{NODE\} (.*)"$', (work / "scripts" / TARGET).read_text(encoding="utf-8"), re.M)
     if found is None:
         return "本体に NODE_TEST の行が無い"
     command = ["node", *found.group(1).split()]
     files = sorted(str(p.relative_to(repo)) for p in (repo / "scaffold" / "tests").glob("*.test.mts"))
+    # 自分のプロセスグループで起こし、時間切れならグループごと止める（ファイルごとの子が残らない）
+    proc = subprocess.Popen([shutil.which("node"), *command[1:], "--test-reporter=tap", *files], stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, text=True, cwd=repo, start_new_session=True)
     try:
-        proc = subprocess.run([shutil.which("node"), *command[1:], "--test-reporter=tap", *files],
-                              capture_output=True, text=True, cwd=repo, timeout=60)
+        stdout, _ = proc.communicate(timeout=60)
     except subprocess.TimeoutExpired:
+        os.killpg(proc.pid, signal.SIGKILL)
+        proc.communicate()
         return "タイマーを残す実装で、本文の回し方が 60 秒で終わらない"
-    passed = set(re.findall(r"^ok \d+ - (\S+)", proc.stdout, re.M))
-    return None if passed == BASE_IDS else f"タイマーを残す正しい実装で緑にならない: {proc.stdout[-400:]}"
+    passed = set(re.findall(r"^ok \d+ - (\S+)", stdout, re.M))
+    return None if passed == BASE_IDS else f"タイマーを残す正しい実装で緑にならない: {stdout[-400:]}"
 
 
 def c_red_check_moved(work: Path) -> str | None:
