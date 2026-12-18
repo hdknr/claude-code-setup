@@ -70,7 +70,7 @@ spec-loop-autopilot <版> --account <名前> --switch --dry-run            # 何
 起動口は、ふだんの起動（台帳・線・settings・点検・長期トークンの `--check`）と同じ順で、違うのは次だけです:
 
 - ループが動いていれば（ロックを持っていれば）、起動口の pid を名指して**止めずに** 7 で終わります。止めるなら、その pid に SIGTERM を送るか（ループにも渡ります）、終わりを待ってから打ち直してください。
-  **再開の保険が張ってあれば、SIGTERM の前に `spec-loop-autopilot <版> --timer-remove` で外してください**——シグナルで殺したループは、保険の次の発火が前のアカウントで起こし直し、`--switch` はまた 7 になります（保険は起動で既定で張られます。外した後の `--switch` は今回の引数で既定で張ります）。
+  **再開の保険が張ってあれば、SIGTERM の前に `spec-loop-autopilot <版> --timer-remove` で外してください**——シグナルで殺したループは、保険の次の発火が前のアカウントで起こし直し、`--switch` はまた 7 になります（保険は起動で既定で張られます）。外した後の `--switch` は今回の引数・30 分おきで張ります——前の間隔・`--restart-on-cost` に戻すなら、`--switch` の後に `spec-loop-autopilot <版> --timer-install --interval <分> --restart-on-cost …` を打ってください（`--switch` は `--interval`・`--restart-on-cost` を受けません）。
 - `--check` が通らなければ 6 で終わり、保険にも台帳にも触れません。
 - **再開の保険（OS のジョブ）が張られていれば、外して、`--account` だけ替えて張り直します**——間隔・`--restart-on-cost`・ループの引数は張ってあったもののままです
   （前の保険が `--no-long-token` で張られていても、張り直した保険は長期トークンで起こします）。

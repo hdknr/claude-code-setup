@@ -40,6 +40,7 @@ r"""spec-loop の autopilot の外側のループ（`autopilot-loop.py`。#850�
    `--restart-on-cost`・`--interval`（無ければ 30 分）・`--managed-settings`・ループの引数・claude の引数。張れなければ（`launchctl`・`crontab` の失敗など）その終了コードで止まり、
    ループは起こさない（台帳は running に戻したまま）。**`--no-timer` なら張らず、張ってあれば外す**（このリポジトリと版のものだけ）。`--tick` は張らない（保険そのものが打っている）。
    **ループの終わりの記録（`-run.json`）に `no_timer`（`--no-timer` で起こしたか）を残す**——下の `--switch` が引き継ぐ。
+   ループが中断（130）・シグナルで終わり、保険が張ってあれば、次の発火で起こし直すことと止め方（`--timer-remove`）を出す。
 7. メインの作業ツリーを cwd にして、`autopilot-loop.py <版> --claude "bash <起動口> [--account <名前>]" [<渡す引数> …] -- --settings <作った settings> [<claude に足す引数> …]` を
    **子として起こし、終わるまで待つ**（#1948。前は exec で置き換わっていた）。起動口の終了コードはループの終了コード（シグナルで殺されたら 128 + その番号）。
    `--dry-run` なら 6・6a・7 をせずに、起こすコマンドと保険を張る（張らない）ことを出して 0（5a が通らなければ 3）。
@@ -157,7 +158,7 @@ https://hdknr.github.io/claude-code-setup/usage/switch-account/ を正とする*
 - **起動（初回・素の起動・`--resume`）は、`--no-timer` が無ければ、ループを起こす前に再開の保険を張る**（#2050）。
 - **既定で張る保険は、起動に渡した引数（`--account`・ループの引数・`--interval`・`--restart-on-cost`）を引き継ぐ。**
 - **既定で張れない（置いた起動口が無い）なら、台帳を戻さず、ループも起こさない**（3）。
-- **`--no-timer` なら保険を張らず、張ってあれば外す**——保険を張れない OS・道具（`launchctl`・`crontab`）の無い環境でも止まらずに起こす。
+- **`--no-timer` なら保険を張らず、張ってあれば外す**——保険を張れない OS・道具（`launchctl`・`crontab`）の無い環境でも、外せなくても（警告して）止まらずに起こす。
 - **`--resume --timer-install` を受け付け、`--resume` と同じ（戻して、張って、起こす）にする。**
 - **`--resume` でも、戻すのは点検と `--check` が通った後だけ**——要対処なら `stopped` のまま（5）。
 - **台帳が無い・線がそろっていなければ起こさない**（3）——線は対話の起動時の確認でだけ書く。
@@ -212,6 +213,8 @@ https://hdknr.github.io/claude-code-setup/usage/switch-account/ を正とする*
 - **`--no-timer` で起こした後に `--timer-install` で張った保険は、記録の `no_timer` に反映しない**——その後の `--switch` は、保険が外れていれば張らない（張ってあれば張り直す）。
 - **起動が既定で張る保険は、張ってあった保険の引数を引き継がず、今回の起動の引数で置き換える**（`--interval`・`--restart-on-cost`・`--max-total-usd` も）——引き継ぐのは `--switch` だけ。
 - **既定で張る前の確かめ（5a）は OS・道具（`launchctl`・`crontab` が PATH に在るか）・置いた起動口だけ**——`launchctl`・`crontab` が張るときに失敗すると、`stopped` だった台帳は running に戻したまま、ループは起こさずに止まる（打ち直せば張り直す）。
+- **`--switch` が保険の張られていないときに張る形は、今回の引数と 30 分**——`--switch` は `--interval`・`--restart-on-cost` を受けないので、前の形に戻すなら後から `--timer-install`。
+- **`--switch` の 7 の案内どおりにループが動いているあいだに `--timer-remove` を打つと、台帳の `timer` の書き込みがループの台帳の書き込みと重なりうる**（#1948 の残課題と同じ競合）。
 - **`--switch` が引き継ぐ `no_timer` は前のループの記録だけ**——`--timer-remove` で外した保険・記録の無いループ（起動口を通さずに起こしたもの）は引き継がない（張る側に読む）。
 - **保険を張った後に線・設定・プラグインが変わること**——`--tick` は起こすたびに「1 回の起動」の 2〜5 を当て直すが、張ったときの引数（ループの引数・`--account`）は張り直すまで変わらない。
 - **`--switch` が外してから張り直すまでのあいだ**——保険は外れている（`--tick` が起きない）。張り直しの途中で止められたら外れたまま。
@@ -410,7 +413,7 @@ def check_combination(flags, account, loop_args, extra, managed, interval=None):
     if "--no-timer" in flags and (flags & {"--tick", "--restart-on-cost"} or interval is not None):
         raise Stop(EXIT_USAGE, "--no-timer は --tick・--restart-on-cost・--interval と一緒に渡さない（保険を張らないので間隔も起こし直しの形も要らない）")
     if interval is not None and flags & {"--tick", "--switch"}:
-        raise Stop(EXIT_USAGE, "--interval は --tick・--switch と一緒に渡さない（--tick は張ってある保険が打つ形・--switch は張ってあった間隔のまま張り直す）")
+        raise Stop(EXIT_USAGE, "--interval は --tick・--switch と一緒に渡さない（--tick は張ってある保険が打つ形・--switch は張ってあった間隔のまま張り直し、張られていなければ 30 分で張る——間隔を変えるなら --switch の後に --timer-install）")
     if "--tick" in flags and "--resume" in flags:
         raise Stop(EXIT_USAGE, "--tick は --resume と一緒に渡さない——stopped は利用者が --resume で戻す")
     if "--switch" in flags and flags & {"--tick", "--resume", "--restart-on-cost", "--no-long-token", *TIMER_MODES}:
@@ -508,8 +511,10 @@ def start(version, account, flags, loop_args, extra, cwd, managed=None, interval
         if "--switch" in flags:
             say("  --switch は動いているループを止めない——止めるかは利用者が決める（止めるなら上の pid に SIGTERM を送る——ループにも渡る——"
                 f"か、ループの終わりを待ってから `{LAUNCHER_NAME} {version} --account <名前> --switch` を打ち直す）", err=True)
-            say(f"  再開の保険が張ってあれば、SIGTERM の前に `{LAUNCHER_NAME} {version} --timer-remove` で外す——シグナルで殺したループは"
-                "保険の次の発火が前のアカウントで起こし直し、--switch はまた 7 になる（外した後の --switch は今回の引数で既定で張る）", err=True)
+            if timer_installed(project, version):
+                say(f"  再開の保険が張ってある——SIGTERM の前に `{LAUNCHER_NAME} {version} --timer-remove` で外す（シグナルで殺したループは"
+                    "保険の次の発火が前のアカウントで起こし直し、--switch はまた 7 になる）。外した後の --switch は今回の引数・30 分で張る——"
+                    f"前の間隔・--restart-on-cost に戻すなら、--switch の後に `{LAUNCHER_NAME} {version} --timer-install --interval <分> --restart-on-cost …`", err=True)
         return EXIT_OK if tick else EXIT_RUNNING
     if tick:
         refusal = tick_refusal(read_record(project, version), "--restart-on-cost" in flags)
@@ -564,7 +569,8 @@ def start(version, account, flags, loop_args, extra, cwd, managed=None, interval
 
     command = [sys.executable, str(LOOP), version, "--claude", shlex.join(claude), *loop_args, "--", "--settings", str(settings), *extra]
     no_timer = "--no-timer" in flags
-    old = timer_command(project, version) if "--switch" in flags and not no_timer else None
+    # 道具の無い環境では張ってある保険も読めない——張ってないと読み、下の 5a が --no-timer を名指して止める（#2050 の /code-review 2）
+    old = timer_command(project, version) if "--switch" in flags and not no_timer and timer_tool_missing() is None else None
     inherited = "--switch" in flags and old is None and not no_timer and (read_record(project, version) or {}).get("no_timer") is True
     if inherited:
         no_timer = True  # 利用者が選んだ「保険を張らない」を切り替えで覆さない（cruise の #2049 と同じ考え。引数を置いても引き継ぐ点は違う）
@@ -584,14 +590,19 @@ def start(version, account, flags, loop_args, extra, cwd, managed=None, interval
         elif arm:
             say(f"再開の保険を {minutes} 分おきで張る（--dry-run——張っていない）")
         elif not tick:
+            missing = timer_tool_missing()
             say("再開の保険は張らない" + ("（前のループを --no-timer で起こした）" if inherited else "（--no-timer）")
-                + "——張ってあれば外す（--dry-run——外していない）")
+                + (f"——外すものは無い（{'張れない OS' if missing == 'OS' else missing + ' が PATH に無い'}）" if missing
+                   else "——張ってあれば外す（--dry-run——外していない）"))
         return EXIT_OK
     if old is not None:
         remove_timer(project, version, "--switch でアカウントを替える")
     elif not tick and no_timer:
         if timer_tool_missing() is None:  # 張れない OS・道具（launchctl・crontab）の無い環境には外すものも無い——--no-timer で起こす口を塞がない
-            remove_timer(project, version, "--no-timer で起動した")
+            try:
+                remove_timer(project, version, "--no-timer で起動した")
+            except Stop as exc:  # crontab -l が拒まれる・bootout の失敗——張らずに回す口は塞がない（#2050 の /code-review 2）
+                say(f"再開の保険を外せなかった（{exc}）——張ってあれば残っている。外すなら `{LAUNCHER_NAME} {version} --timer-remove`", err=True)
         say("再開の保険: 張らない" + ("（前のループを --no-timer で起こした——--switch が引き継ぐ）" if inherited else "（--no-timer）"))
     if stopped:
         code, out, err = run([sys.executable, str(LEDGER), "set", version, "status=running", "reason=", "next="], project)
@@ -731,6 +742,9 @@ def run_loop(command, project, version, lock, no_timer=False):
     code = child.wait()
     write_record(project, version, {"pid": os.getpid(), "started": started, "exit": code, "ended": now(), "no_timer": no_timer})
     say(f"外側のループが終わった（{code}）")
+    if (code == INTERRUPTED or code < 0) and timer_installed(project, version):
+        # 保険が既定になったので、Ctrl-C で止めたつもりのループを次の発火が起こし直すことを、止めた時点で言う（#2050 の /code-review 2）
+        say(f"再開の保険が張ってある——中断（{code}）は落ちたと見なされ、次の発火で起こし直す。止めておくなら `{LAUNCHER_NAME} {version} --timer-remove`", err=True)
     return code if code >= 0 else 128 - code
 
 
@@ -775,6 +789,16 @@ def timer_kind():
     if name.startswith("linux"):
         return "cron"
     raise Stop(EXIT_UNKNOWN, f"保険を張れる OS ではない（{name}）——macOS（launchd）と Linux（cron）だけ。張らずに回すなら --no-timer")
+
+
+def timer_installed(project, version):
+    """このリポジトリと版の保険が張ってあるか（道具が無い・読めなければ偽）。案内を出し分けるだけに使う。"""
+    if timer_tool_missing() is not None:
+        return False
+    try:
+        return timer_command(project, version) is not None
+    except Stop:
+        return False
 
 
 def timer_tool_missing():

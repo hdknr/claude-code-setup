@@ -98,6 +98,7 @@ PY
 """
 FAKE_CRONTAB = """#!/bin/bash
 f="$FAKE_CRONTAB"
+if [ -f "$f-deny" ]; then echo "You (t) are not allowed to use this program (crontab)" >&2; exit 1; fi
 if [ "$1" = "-l" ]; then
     if [ -f "$f" ]; then cat "$f"; exit 0; fi
     echo "no crontab for t" >&2
@@ -773,6 +774,40 @@ def default_scenario(w, o):
         ledger(w, "set", "2", "status=running", "reason=", "next=")
     w["env"].update(PATH=saved_path, SPEC_LOOP_TIMER_PLATFORM="darwin")
     o["既定: 道具が無い"] = got
+    # /code-review 2: 道具の無い環境の --no-timer --dry-run と --switch
+    w["env"].update(PATH=str(tools), SPEC_LOOP_TIMER_PLATFORM="linux")
+    rc, out, err = start(w, "2", "--no-timer", "--dry-run")
+    o["既定: 道具が無い・--no-timer --dry-run"] = rc, "外すものは無い" in out
+    log(w)
+    # 前のループは --no-timer でない（引き継いで張らない形にしない）
+    (plans / "spec-autopilot-v2-run.json").write_text(json.dumps({"pid": 1, "started": "x", "exit": 0, "ended": "y", "no_timer": False}), encoding="utf-8")
+    rc, out, err = start(w, "2", "--account", "new", "--switch")
+    o["切り替え: 道具が無い"] = rc, "--no-timer" in err, seq()
+    w["env"].update(PATH=saved_path, SPEC_LOOP_TIMER_PLATFORM="darwin")
+    # crontab -l が拒まれる Linux: --no-timer は警告して起こす（/code-review 2 の指摘 2）
+    deny = Path(w["env"]["FAKE_CRONTAB"] + "-deny")
+    deny.write_text("", encoding="utf-8")
+    w["env"]["SPEC_LOOP_TIMER_PLATFORM"] = "linux"
+    rc, out, err = start(w, "2", "--no-timer")
+    o["既定: crontab -l が拒まれる・--no-timer"] = rc, "外せなかった" in err, seq()
+    w["env"]["SPEC_LOOP_TIMER_PLATFORM"] = "darwin"
+    deny.unlink()
+    # 中断（130）で終わったループ: 保険が張ってあれば起こし直すことと止め方を言う。張っていなければ言わない（/code-review 2 の指摘 3）
+    (w["base"] / "loop-code").write_text("130", encoding="utf-8")
+    rc, out, err = start(w, "2")
+    o["既定: 中断の案内（張ってある）"] = rc, len(ours()), "次の発火で起こし直す" in err and "--timer-remove" in err
+    log(w)
+    rc, out, err = start(w, "2", "--no-timer")
+    o["既定: 中断の案内（張っていない）"] = rc, len(ours()), "次の発火で起こし直す" in err
+    log(w)
+    (w["base"] / "loop-code").unlink()
+    # --switch の 7: 保険が張っていなければ --timer-remove を勧めない（/code-review 2 の指摘 6）
+    lockf = plans / "spec-autopilot-v2-run.lock"
+    fd = os.open(lockf, os.O_RDWR | os.O_CREAT)
+    fcntl.flock(fd, fcntl.LOCK_EX)
+    rc, out, err = start(w, "2", "--account", "new", "--switch")
+    os.close(fd)
+    o["切り替え: 動いている（保険なし）"] = rc, "--timer-remove" in err, log(w)
     # --resume --timer-install --dry-run は --resume --dry-run と同じ（/code-review 1 の指摘 4）
     ledger(w, "set", "2", "status=stopped", "reason=判断が要る", "next=答える")
     rc, out, err = start(w, "2", "--resume", "--timer-install", "--dry-run")
@@ -821,6 +856,12 @@ def check_default(o):
           o["既定: 張れない OS"] == (4, ["token"], 0, ["token", "loop"]))
     check("既定: 道具（crontab・launchctl）が PATH に無ければ、素の起動は 4 でループを起こさず、--no-timer なら起こし、--resume は台帳を stopped のまま 4（Linux・macOS）",
           o["既定: 道具が無い"] == {p: (4, ["token"], 0, ["token", "loop"], 4, 3, ["token"]) for p in ("linux", "darwin")})
+    check("既定: 道具が無い環境の --no-timer --dry-run は「外すものは無い」と言う", o["既定: 道具が無い・--no-timer --dry-run"] == (0, True))
+    check("--switch: 道具が無い環境では 4 で --no-timer を名指し、ループを起こさない", o["切り替え: 道具が無い"] == (4, True, ["token"]))
+    check("既定: crontab -l が拒まれる Linux でも、--no-timer は警告して起こす", o["既定: crontab -l が拒まれる・--no-timer"] == (0, True, ["token", "loop"]))
+    check("既定: 中断（130）で終わり保険が張ってあれば、起こし直すことと --timer-remove を言う", o["既定: 中断の案内（張ってある）"] == (130, 1, True))
+    check("既定: 保険を張っていなければ、中断の案内を出さない", o["既定: 中断の案内（張っていない）"] == (130, 0, False))
+    check("--switch: 保険が張っていなければ、7 の出力で --timer-remove を勧めない", o["切り替え: 動いている（保険なし）"] == (7, False, []))
     check("既定: --resume --timer-install --dry-run は 2 で拒まず、張らず・台帳も戻さない",
           o["既定: --resume --timer-install --dry-run"] == (0, 3, 0, []))
     check("既定: --no-timer と --tick・--restart-on-cost・--interval・--timer-install、--interval と --tick・--switch は 2",
