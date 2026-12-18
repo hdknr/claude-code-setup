@@ -96,6 +96,16 @@
 | C1-3 | /code-review 1 | readiness の `SKILL.md` の TypeScript の回し方が素の `node --test` で、scaffold が本文に書く回し方（`--test-concurrency=1 --test-force-exit`）と違う。`<機能>` の名前も実物と違う | 示せる（`scaffold.py` の `NODE_TEST`） | 5 | 直す（scaffold が本文に書いた回し方を指す文にした） |
 | C1-x | /code-review 1（範囲の外） | `code-review` のスキルがメインの作業ツリー（main の #2016）の差分を読み、`scaffold.py` に 5 件を挙げた（U+2028 の逃がし・TMPDIR の記号・`structuredClone`・空の JSON の理由・削除の本文） | 確かめていない | 無し（この周の差分の外） | 記録だけ（#2016 への指摘として親に報告する。2 パス目からは対象を worktree のブランチに名指して渡す） |
 
+## 関門の採否（2 パス目）
+
+| # | 出所 | 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
+| --- | --- | --- | --- | --- | --- |
+| V2-o1 | Verifier 2（観察） | V1-o1 と同じ（受入基準 6 の文面に「Python の案件」の限定が無い） | 示せない（反証ではない） | 無し | 退ける（受入基準は手順 3 で固定した。6 の「同じ」は受入基準 3 の Python の案件を指す——TypeScript の変更は受入基準 1・2 の試料が直に見る） |
+| C2-1 | /code-review 2 | ref はファイル単位で、そのケースのテストを含むかは見ない（Python も同じ粒度。docstring の「守らないもの」に無い） | 示せる（中間表現に足したケースと古いファイル——読みで） | 5（文書が守らないことを書かない） | 直す（「守らないもの」に書いた。振る舞いは変えない——Python と同じ粒度） |
+| C2-2 | /code-review 2 | 言語は正本から読み、scaffold が作ったときの言語は見ない（言語を変えた版で回し直す前は穴が出る） | 示せる（読みで。穴が出る側） | 5 | 直す（「守らないもの」に書いた） |
+| C2-3 | /code-review 2 | `load_spec_loop` の `needs` に、もう使わないモジュールの `test_file` が残る | 示せない（今の spec-loop は持つ） | 無し | 直す（`needs` から外した。生成器の `test_file` は別に確かめている） |
+| C2-x | /code-review 2（スキルの 2 件） | 古い spec-loop の 2 の文言・spec-loop の言語の関数が例外を出す形 | 前者は決着済み 2、後者は再現しない（レビューが壊れた表を当てて None） | 無し | 退ける |
+
 ## 未解決の判断・確認待ち
 
 1. **仕様の穴（不在の線 `仕様の穴 = 推奨で決めて起票` で推奨により決めた）: ref は Red テストのファイルが在ることを求めるか。**
@@ -117,6 +127,10 @@
 - /code-review 1 パス目: 報告のファイル `/private/tmp/claude-503/s/321959324180/scratchpad/gate-2017-code-review-1-20261218T045535Z.md`。指摘 3 件（C1-1〜C1-3）と範囲の外 5 件。直すは C1-1〜C1-3。手順 4 への差し戻し: なし
 - 1 パス目の指摘対応: C1-1〜C1-3 を直した。足した `docs/_spec-loop` の試料が共有の組（`TS_SUITE`）を書き換え、後ろの試料が落ちた（`check-all.py` の 1 回目で `test-readiness.py` が FAIL）——試料ごとに組を写すように直し、`check-all.py` 19/138 本・失敗 0（119 本 CACHED）
 - 2 つ目の割り目（2 パス目の前）: 割らない（cruise の周）
+- 2 パス目の関門に渡した時点の HEAD: `c8c33a19`（1 パス目の指摘対応の起点 `a92b5477`）
+- Verifier 2 パス目: 報告のファイル `/private/tmp/claude-503/s/321959324180/scratchpad/gate-2017-verifier-2-20261218T052216Z.md`（dev-loop:dev-loop-verifier・sonnet）。反証 0 件・観察 1 件
+- /code-review 2 パス目: 報告のファイル `/private/tmp/claude-503/s/321959324180/scratchpad/gate-2017-code-review-2-20261218T052216Z.md`（引数 `high issue/2017-readiness-ts-ref`——スキルが読んだ差分は指定の差分と一致）。指摘 3 件（C2-1〜C2-3）。直すは C2-1〜C2-3
+- 2 パス目の指摘対応の起点（狭いパスの起点）: `c8c33a19`
 
 ## 既知の限界・決着済みの論点
 

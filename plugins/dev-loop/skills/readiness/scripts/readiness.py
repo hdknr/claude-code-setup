@@ -106,6 +106,8 @@ usage: python3 readiness.py scan   --spec-loop <dir> --judgments <判断のフ�
 
 - **判断が正しいか**——振り分け・見た目の比較・流れの途中のエラーの有無は、スキルが判断して書く。機械は形と網羅だけを見る。
 - **Python の Red テストのファイルが在るか**——Python の案件は、ファイルが無くても中間表現の `ref` を数える（#2017 より前のまま。結果は「結果が無い」で穴になる）。
+- **Red テストのファイルがそのケースのテストを含むか**——ref はケースの機能の Red テストのファイル（Python は名前、ほかの言語は在ること）で結ぶ。scaffold を回した後に中間表現へ足したケースは、古いファイルが残って組が通っていれば「確かめた」になる（どの言語も同じ）。
+- **scaffold が作ったときの言語**——言語は作業中の版まで重ねた正本から読む。言語を変えた版で scaffold を回し直す前に readiness を回すと、前の言語の Red テストは数えず、ref のケースは「テストが無い」の穴になる（穴が出る側）。
 - **基盤要件の表の言語の行が暫定のときの言語**——決まった言語だけを読む（spec-loop の `decided_language`）。暫定なら言語が決まっていない正本として Python で読む。
 - **引用が確かめていること**——番号がテストのファイルに出ても、そのテストがその性質を確かめているかは見ない（だから `ref` と分けて数える）。
 - **`suites` の結果が本当にいまのものか**——スキルがローカルで回した結果を書く。このスクリプトはテストを走らせない。
@@ -172,7 +174,7 @@ def load_spec_loop(directory: Path):
         spec.loader.exec_module(module)
     except Exception as exc:  # 読み込めない spec-loop は判定しない
         raise Unjudged(f"{script}: 読み込めない（{type(exc).__name__}: {exc}）")
-    needs = {"scaffold.py": (module, ("set_root", "spec_case_rows", "test_file", "versions", "qa", "IR_PATH", "EXCLUDED", "QA_PATH", "OUT_DIR", "OUT_NAME", "HANDOFF_MARKER",
+    needs = {"scaffold.py": (module, ("set_root", "spec_case_rows", "versions", "qa", "IR_PATH", "EXCLUDED", "QA_PATH", "OUT_DIR", "OUT_NAME", "HANDOFF_MARKER",
                                       "decided_language", "generator_for", "PYTHON")),
              "check-qa-csv.py": (getattr(module, "qa", None), ("INTERNAL_NUMBER", "is_internal_number", "is_provisional", "DONE")),
              "merge-versions.py": (getattr(module, "versions", None), ("INTERNAL_QA_PATH", "SCREENS_DATA", "merge", "find_versions", "is_formal", "Unreadable", "spec_loop_dir", "spec_loop_join", "CanonDirError"))}
