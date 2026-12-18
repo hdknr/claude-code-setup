@@ -26,7 +26,7 @@ python3 <spec-loop の base ディレクトリ>/scripts/scaffold.py --repo <正�
 | 型 | `scaffold/types.py`（`TypedDict`） | `scaffold/types.ts`（`export type`。`integer` も `number`） |
 | Red テスト | `scaffold/tests/test_<機能>.py`（`unittest`）。テストの名前は `test_<ケース>` | `scaffold/tests/<機能>.test.mts`（`node:test`。Node 22.18 以上——型を剥がして走らせる）。テストの名前はケースの id |
 | 性能テスト | `scaffold/perf/perf_<機能>.py` | `scaffold/perf/<機能>.perf.mts`（テストの名前は性能の要求の行の No） |
-| 走らせ方（正本リポジトリの根で） | `python3 -m unittest discover -s scaffold/tests` | `node --test --test-concurrency=1 "scaffold/tests/*.test.mts"` |
+| 走らせ方（正本リポジトリの根で） | `python3 -m unittest discover -s scaffold/tests` | `node --test --test-concurrency=1 --test-force-exit "scaffold/tests/*.test.mts"` |
 | `impl_module` | Python のモジュール名（`app.core`）。省けば `spec_impl` | 正本リポジトリの根からの ES モジュールのパス（`src/core.ts`。拡張子は `.ts`・`.mts`・`.js`・`.mjs`。`..` で上に出ない）。省けば `spec_impl.ts`（省くのと `spec_impl.ts` と書くのは同じ——版の間で書き足しても変化に数えない） |
 | 入口の関数 | `calc_discount(rank, amount)`——項目をキーワード引数で受ける | `export function calc_discount(input)`——項目を 1 つのオブジェクトで受ける。`async` でもよい |
 | トレースの口 | キーワード引数 `checkpoint`（呼び出しをスレッドで同時に走らせる） | 2 つ目の引数のオブジェクトの `checkpoint`。**`await checkpoint("<段の名前>")` で待つ**（JavaScript は 1 本のスレッドなので、待たなければ止められない） |

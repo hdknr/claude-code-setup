@@ -1387,7 +1387,7 @@ INFRA_MISSING = "基盤要件の表（build/merged/shared/infra.csv）が無い"
 INFRA_SETTLED = "基盤要件（build/merged/shared/infra.csv）: 言語=Python 3.12・DBMS=PostgreSQL 16・ホスティング環境=AWS"
 
 
-def plant_typescript(repo: Path) -> None:
+def plant_go(repo: Path) -> None:
     """生成した後で、言語が Go に決まった基盤要件の表を置く（Python で作った `scaffold/` が生成器の無い言語の正本に残る。#2015）。"""
     (repo / INFRA_FILE).write_text(INFRA_DECIDED.replace("Python 3.12", "Go"), encoding="utf-8")
     (repo / V1 / "shared" / "qa.csv").write_text(INFRA_QA, encoding="utf-8")
@@ -1490,7 +1490,7 @@ def plant_python_perf_left(repo: Path) -> None:
 
 def plant_go_cached(repo: Path) -> None:
     """Python で作って Red テストを走らせた跡（`tests/__pycache__`）を残したまま、言語を Go に替える（#2015 の /code-review）。"""
-    plant_typescript(repo)
+    plant_go(repo)
     cache = repo / "scaffold" / "tests" / "__pycache__"
     cache.mkdir(parents=True, exist_ok=True)
     (cache / "test_f_001.cpython-312.pyc").write_bytes(b"\x00")
@@ -1556,7 +1556,7 @@ def neutral_env(repo: Path) -> str | None:
 
 def plant_symlinked_cache(repo: Path) -> None:
     """Python で作った後に言語を Go に替え、`tests/__pycache__` を正本の外のディレクトリへのシンボリックリンクにする。"""
-    plant_typescript(repo)
+    plant_go(repo)
     outside = repo.parent / "outside-cache"
     outside.mkdir(exist_ok=True)
     (outside / "keep.pyc").write_bytes(b"\x00")
@@ -1586,7 +1586,7 @@ def cache_link_kept(repo: Path) -> str | None:
 
 def plant_tests_link(repo: Path) -> None:
     """Python で作った後に言語を Go に替え、`scaffold/tests` そのものを正本の外のディレクトリへのシンボリックリンクにする（中身は `__pycache__` だけ）。"""
-    plant_typescript(repo)
+    plant_go(repo)
     outside = repo.parent / "outside-tests"
     shutil.rmtree(repo / "scaffold" / "tests")
     (outside / "__pycache__").mkdir(parents=True, exist_ok=True)
@@ -4599,11 +4599,11 @@ CASES: list[Case] = [
     Case("基盤要件: 生成器の無い言語の --check は言語に依らない契約で新しいと言う", 0, "は新しい", args=("--check",), generate_first=True,
          extra={INFRA_FILE: INFRA_GO}),
     Case("基盤要件: Python で作った後に生成器の無い言語にすると --check は残った型を古いと言う", 1, "scaffold/types.py: 生成器の無い言語の正本に、前に作った型が残っている",
-         args=("--check",), generate_first=True, pre=plant_typescript),
+         args=("--check",), generate_first=True, pre=plant_go),
     Case("基盤要件: 生成器の無い言語の --check は残った Red テストを古いと言う", 1,
          "scaffold/tests/test_f_001.py: 生成器の無い言語の正本に、前に作った Red テストが残っている",
          args=("--check",), generate_first=True, extra={INFRA_FILE: INFRA_GO}, pre=plant_python_tests_left),
-    Case("基盤要件: Python で作った後に生成器の無い言語で作ると、型と Red テストを消す", 0, NO_GEN, generate_first=True, pre=plant_typescript,
+    Case("基盤要件: Python で作った後に生成器の無い言語で作ると、型と Red テストを消す", 0, NO_GEN, generate_first=True, pre=plant_go,
          post=neutral_written),
     Case("基盤要件: 生成器の無い言語の --red-check は判定しない", 2, "--red-check は Red テストを走らせる——基盤要件の言語 'Go' の生成器が無く",
          args=("--red-check",), generate_first=True, extra={INFRA_FILE: INFRA_GO}),

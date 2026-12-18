@@ -283,7 +283,7 @@ profile を使っているとは何か・platform-spec の見つけ方・終了�
 | **生成器の無い言語の型・テスト**（#2015） | 作らない——本文に作っていないと書き、実装の周が受入基準の表のケースをその言語のテストに書き起こす。型は OpenAPI から対象リポジトリの道具で作る |
 | **基盤要件の言語の値が、本当にその生成器の言語か** | `Python` で始まる値を Python に（`check-infra-csv.py` の `is_python`）、`TypeScript` で始まる値を TypeScript に当てる。版（`Python 2`・`TypeScript 3`）は見分けない |
 | **TypeScript の Red テストの型の検査が TypeScript の型と同じか**（#2016） | 型は実行のときに値で見る（`tsc` は走らせない）。`integer` は `Number.isInteger` で、`1` と `1.0` は分けられない・2^53 を超える整数は比べられない。テストのファイルは `// @ts-nocheck` |
-| **TypeScript の Red テストを走らせる Node の版** | 型を剥がして走らせる Node（22.18 以上）を前提にする。`--red-check` は Node が無ければ 2 で判定しない。古い Node で `.ts` の実装を読めないのは見分けない（読み込みの失敗はエラーに数える） |
+| **TypeScript の Red テストを走らせる Node の版** | 型を剥がして走らせる Node（22.18 以上）を前提にする。`--red-check` は Node が無い・22.18 より古い（`node --version` で見る）・テストのパスが `node --test` の glob の記号を含むなら 2 で判定しない（テストのファイルは正本リポジトリの根からの相対のパスで渡すので、根のパスの記号は効かない）。`--test-force-exit` で、実装が残した handle があってもテストを終えたら抜ける。22.18 以上で型を剥がせない書き方（`enum` など）の実装を読めないのは見分けない（読み込みの失敗はエラーに数える） |
 | **TypeScript の正本の緑のケースの一覧** | `green-list.py` は Python の Red テストだけを読む——TypeScript の正本では使わない（`references/tree.md` の「基盤要件」） |
 | **Issue を登録したか・登録した本文が同じか** | 登録はスクリプトの外（`gh issue create --body-file` に、生成した本文をそのまま渡す） |
 | **変わった API（メソッド・パス）を Red テストが捕まえるか** | Red テストは関数を呼ぶ。メソッド・パスだけの変更は本文に前の版の API を書くが、ケースの変化には数えない |
@@ -4151,7 +4151,12 @@ TS_TEST_SUFFIX = ".test.mts"
 TS_PERF_SUFFIX = ".perf.mts"
 # Node で走らせる（`--red-check`）——ファイルごとに順に（`reset_state` が同じ状態を触るので並べない）
 NODE = "node"
-NODE_TEST = f"{NODE} --test --test-concurrency=1"
+# `--test-force-exit`: 実装が終わらない handle（タイマー・開いたままの接続）を残しても、テストを終えたら抜ける（Node 22 から）
+NODE_TEST = f"{NODE} --test --test-concurrency=1 --test-force-exit"
+# 型を剥がして .ts・.mts を走らせる Node の版（これより古い Node では `--red-check` は判定しない）
+NODE_MIN = (22, 18)
+# `node --test` は引数を glob として読む——この記号を含むパスはそのファイルに当たらない
+GLOB_CHARS = frozenset("*?[]{}()!+@\\")
 
 
 def ts_type(field: dict) -> str:
@@ -4650,13 +4655,21 @@ def run_node_tests(repo: Path, tests: Path) -> dict:
     """`tests` の TypeScript の Red テスト（`*.test.mts`）を正本リポジトリの根で Node で走らせ、{テストの名前: 結果} を返す（#2016）。
     走らせられなければ OSError（Node が無い）・ValueError など。テストのファイルが無ければ空——`node --test` に何も渡さないと、
     走らせた場所の既定の名前のファイルを探して走らせてしまうので、呼ばない。"""
-    files = sorted(str(path.resolve()) for path in (repo / tests if not tests.is_absolute() else tests).glob(f"*{TS_TEST_SUFFIX}"))
-    if not files:
+    found = sorted((repo / tests if not tests.is_absolute() else tests).glob(f"*{TS_TEST_SUFFIX}"))
+    if not found:
         return {}
+    # 引数は正本リポジトリの根（走らせる場所）からの相対のパス——`node --test` が glob として読むので、根のパスの記号に当てない
+    files = [os.path.relpath(path.resolve(), repo.resolve()) for path in found]
+    odd = [name for name in files if GLOB_CHARS & set(name)]
+    if odd:
+        raise ValueError(f"node --test が glob として読む記号を含むパスがある（{odd[0]}）")
+    version = node_version()
+    if version < NODE_MIN:
+        raise OSError(f"Node {'.'.join(map(str, version))} は TypeScript の型を剥がして走らせない（{'.'.join(map(str, NODE_MIN))} 以上が要る）")
     with tempfile.TemporaryDirectory(prefix="scaffold-node-") as tmp:
         reporter = Path(tmp) / "reporter.mjs"
         reporter.write_text(NODE_REPORTER, encoding="utf-8")
-        proc = subprocess.run([NODE, "--test", "--test-concurrency=1", f"--test-reporter={reporter}",
+        proc = subprocess.run([*NODE_TEST.split(), f"--test-reporter={reporter}",
                                "--test-reporter-destination=stdout", *files], cwd=repo, capture_output=True, text=True,
                               timeout=RED_TIMEOUT, env={**os.environ, "SCAFFOLD_MISSING": MISSING})
     outcomes = json.loads(proc.stdout.rstrip("\n").rsplit("\n", 1)[-1])
@@ -4665,13 +4678,22 @@ def run_node_tests(repo: Path, tests: Path) -> dict:
     return outcomes
 
 
+def node_version() -> tuple[int, ...]:
+    """`node --version` の版（v22.18.0 → (22, 18)）。走らせられなければ OSError、読めなければ ValueError。"""
+    out = subprocess.run([NODE, "--version"], capture_output=True, text=True, timeout=60).stdout.strip()
+    match = re.fullmatch(r"v(\d+)\.(\d+)\.\d+.*", out)
+    if match is None:
+        raise ValueError(f"Node の版を読めない（{out[:80]!r}）")
+    return int(match.group(1)), int(match.group(2))
+
+
 class TypeScriptGenerator(Generator):
     """TypeScript（Node.js）の生成器（#2016。`references/spec-ir.md` の「言語ごとの違い」）。"""
 
     default_impl = TS_DEFAULT_IMPL
     impl_shape = "正本リポジトリの根からの ES モジュールのパス（拡張子 .ts・.mts・.js・.mjs）の形"
     reserved_note = "JavaScript の予約語でない"
-    field_note = "英小文字で始まる（予約語の制約は無い）"
+    field_note = "予約語の制約は無い"
     types_file = TS_TYPES_FILE
     patterns = (("tests", f"*{TS_TEST_SUFFIX}"), (PERF_DIR, f"*{TS_PERF_SUFFIX}"))
     seed_signature = f"{SEED}(<名前>, 値)"
@@ -4744,6 +4766,8 @@ TYPESCRIPT = TypeScriptGenerator("TypeScript", lambda value: re.match(r"\s*types
                                  typescript_files)
 # 言語 → 生成器の表（#2015）。どの行にも当たらない言語の正本は、言語に依らない生成物（中間表現の検査・Issue の本文・`openapi.json`・参考資料の写し）だけを作る
 GENERATORS = (PYTHON, TYPESCRIPT)
+# 検査の関数を `check_ir` を通らずに呼んでも決まりがあるように（`check_ir` が正本の言語のものに置き換える）
+NAMING = PYTHON
 
 
 def generator_for(language: str) -> Generator | None:
@@ -5404,7 +5428,7 @@ def clear_issues(repo: Path) -> None:
         path.unlink()
 
 
-def write(repo: Path, contract: dict[str, str | bytes], issues: dict[str, str], neutral: bool = False) -> None:
+def write(repo: Path, contract: dict[str, str | bytes], issues: dict[str, str], neutral: bool = False, foreign: bool = False) -> None:
     # **1 つ目のファイルに触る前に、全部をバイトにする**——符号化で落ちるなら、何も書かないうちに落ちる
     contract_bytes = {rel: text if isinstance(text, bytes) else text.encode("utf-8") for rel, text in contract.items()}
     issue_bytes = {name: text.encode("utf-8") for name, text in issues.items()}
@@ -5419,6 +5443,13 @@ def write(repo: Path, contract: dict[str, str | bytes], issues: dict[str, str], 
             while parent != out and parent.is_dir() and not any(parent.iterdir()):
                 parent.rmdir()
                 parent = parent.parent
+    if foreign and not neutral:
+        # Python でない生成器（#2016。TypeScript）——前の言語（Python）の Red テストを走らせた跡の `__pycache__` を消す（中身がファイルだけのとき）
+        for folder in ("tests", PERF_DIR):
+            cache = out / folder / "__pycache__"
+            if (cache.is_dir() and not cache.is_symlink() and not (out / folder).is_symlink()
+                    and all(child.is_file() and not child.is_symlink() for child in cache.iterdir())):
+                shutil.rmtree(cache)
     if neutral:
         # 生成器の無い言語（#2015）——前に作った Red テスト・性能テストを消して空になったディレクトリも消す（言語のファイルを作っていないと見て分かるように）。
         # 中身が Python の `__pycache__`（前に Red テストを走らせた跡。ディレクトリを含まない）だけなら、それごと消す。ほかのものがあれば何も消さない。
@@ -5667,7 +5698,7 @@ def run(repo: Path, args, writing: bool) -> int:
         for line in infra_lines(loaded, bodies):
             print(line)
         return 0
-    write(repo, contract, issues, loaded.generator is None)
+    write(repo, contract, issues, loaded.generator is None, loaded.generator is not PYTHON)
     print(f"作った: {OUT_DIR}/ と {ISSUES_DIR}/（{summary}）")
     for line in infra_lines(loaded, bodies):
         # 決まった基盤要件の受け渡し（#950）と暫定の行の名指し（#1998）——開発のリポジトリの `CLAUDE.md` に写すのは利用者

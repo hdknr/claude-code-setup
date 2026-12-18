@@ -176,7 +176,7 @@ Red テスト（`scaffold/tests/test_<機能>.py`）は**リポジトリの根�
    **実装がまだ 1 つも無いあいだは、この形でも見分けられない**——1 の行と、コマンドに `PYTHONPATH` があることを目で見て確かめる。
 
 **実装が Python でないなら、この節の形（`PYTHONPATH` で Red テストを走らせる）は使えない。** TypeScript なら Red テストは `impl_module` を正本リポジトリの根からのパス（`backend/src/spec_impl.ts` など）で読むので、
-`node --test --test-concurrency=1 "scaffold/tests/*.test.mts"` を正本リポジトリの根で走らせる（`spec-ir.md` の「言語ごとの違い」。**モノレポの形では確かめていない**）。
+`node --test --test-concurrency=1 --test-force-exit "scaffold/tests/*.test.mts"` を正本リポジトリの根で走らせる（`spec-ir.md` の「言語ごとの違い」。**モノレポの形では確かめていない**）。
 基盤要件の言語の生成器が `scaffold.py` に無ければ（いまは Python と TypeScript のほか）、
 scaffold は Red テスト・型・性能テストを作らず、言語に依らない生成物（中間表現の検査・Issue の本文・`scaffold/openapi.json`）だけを作る——
 実装の周が受入基準の表のケースをその言語のテストに書き起こす（`tree.md` の「基盤要件」の「ゲート」・`handoff-issue.md` の「Red テストを作っていない本文」）。

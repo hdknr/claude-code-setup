@@ -351,7 +351,7 @@ def c_body(work: Path) -> str | None:
     body = found["F-003"]
     for needle in ("- ファイル: `scaffold/tests/f_003.test.mts`",
                    "モジュール `spec_impl.ts`（正本リポジトリの根からのパス）が export する関数 `reserve(input)`",
-                   "node --test --test-concurrency=1 scaffold/tests/f_003.test.mts",
+                   "node --test --test-concurrency=1 --test-force-exit scaffold/tests/f_003.test.mts",
                    "`await checkpoint(\"<段の名前>\")` を呼ぶ"):
         if needle not in body:
             return f"F-003 の本文に {needle!r} が無い"
@@ -368,7 +368,7 @@ def c_body_seed(work: Path) -> str | None:
         return f"生成が 0 でない: {out[-400:]}"
     text = (repo / base.ISSUES / base.FOUNDATION_FILE_NAME).read_text(encoding="utf-8")
     for needle in ("`scaffold/types.ts`", "| `reset_state()`（`spec_impl.ts` が export する） |",
-                   "| `seed(<名前>, 値)`（`spec_impl.ts` が export する） |", '`node --test --test-concurrency=1 "scaffold/tests/*.test.mts"`',
+                   "| `seed(<名前>, 値)`（`spec_impl.ts` が export する） |", '`node --test --test-concurrency=1 --test-force-exit "scaffold/tests/*.test.mts"`',
                    "未実装: spec_impl.ts の <入口> が無い"):
         if needle not in text:
             return f"土台の本文に {needle!r} が無い"
@@ -385,7 +385,7 @@ def c_perf_files(work: Path) -> str | None:
     if not (repo / "scaffold" / "perf" / "f_001.perf.mts").is_file() or (repo / "scaffold" / "perf" / "perf_f_001.py").exists():
         return f"性能テストの名前が違う: {sorted(p.name for p in (repo / 'scaffold' / 'perf').glob('*'))}"
     body = base.bodies(repo)["F-001"]
-    if "node --test --test-concurrency=1 scaffold/perf/f_001.perf.mts" not in body:
+    if "node --test --test-concurrency=1 --test-force-exit scaffold/perf/f_001.perf.mts" not in body:
         return "本文の性能テストの走らせ方が node でない"
     return None
 
@@ -478,7 +478,7 @@ def c_remove_bundle(work: Path) -> str | None:
     if code != 0:
         return f"撤去の v2 の生成が 0 でない: {out[-300:]}"
     body = base.bodies(repo).get("F-002", "")
-    for needle in ("モジュール `spec_impl.ts` が export する関数 `can_cancel`", 'node --test --test-concurrency=1 "scaffold/tests/*.test.mts"'):
+    for needle in ("モジュール `spec_impl.ts` が export する関数 `can_cancel`", 'node --test --test-concurrency=1 --test-force-exit "scaffold/tests/*.test.mts"'):
         if needle not in body:
             return f"撤去の本文に {needle!r} が無い: {body[:300]}"
     if "python3" in body or "spec_impl.can_cancel" in body:
@@ -543,6 +543,37 @@ def c_no_node(work: Path) -> str | None:
     empty.mkdir()
     code, out = scaffold(repo, "--red-check", env={"PATH": str(empty)})
     return None if code == 2 and "node" in out else f"node の無い --red-check が 2 で判定しないと言わない（exit={code}）: {out[-300:]}"
+
+
+def c_old_node(work: Path) -> str | None:
+    """22.18 より古い Node（偽物）では --red-check が 2 で判定せず、要る版を言う（/code-review 1 パス目の 2）。"""
+    repo = new_repo(work)
+    code, out = scaffold(repo)
+    if code != 0:
+        return f"生成が 0 でない: {out[-300:]}"
+    fake = work / "old-bin"
+    fake.mkdir()
+    (fake / "node").write_text('#!/bin/sh\nif [ "$1" = "--version" ]; then echo v20.11.0; exit 0; fi\n'
+                               'echo "Unknown file extension .mts" >&2\nexit 1\n', encoding="utf-8")
+    (fake / "node").chmod(0o755)
+    code, out = scaffold(repo, "--red-check", env={"PATH": f"{fake}:/usr/bin:/bin"})
+    return None if code == 2 and "22.18" in out else f"古い Node の --red-check が 2 で要る版を言わない（exit={code}）: {out[-300:]}"
+
+
+def c_python_cache(work: Path) -> str | None:
+    """v1 を Python で作って Red テストを走らせた跡（`__pycache__`）は、v2 で TypeScript にした書く生成が消す（/code-review 1 パス目の 4）。"""
+    repo = new_repo(work, extra={base.INFRA_FILE: base.INFRA_DECIDED})
+    code, out = scaffold(repo)
+    if code != 0:
+        return f"v1 の生成が 0 でない: {out[-300:]}"
+    cache = repo / "scaffold" / "tests" / "__pycache__"
+    cache.mkdir()
+    (cache / "test_f_001.cpython-312.pyc").write_bytes(b"\0")
+    write_files(repo, {str(base.V2 / "shared" / "infra.csv"): INFRA_TS, **base.v2([])})
+    code, out = scaffold(repo)
+    if code != 0:
+        return f"v2 の生成が 0 でない: {out[-300:]}"
+    return f"TypeScript にした v2 の書く生成が {cache.relative_to(repo)} を残す" if cache.exists() else None
 
 
 # ---- Node で走らせる検査
@@ -621,6 +652,37 @@ def c_red_check(work: Path) -> str | None:
     return None if code == 1 and "f_001.test.mts F-001-C1" in out else f"回帰が赤の --red-check が 1 で名指さない（exit={code}）: {out[-500:]}"
 
 
+def c_glob_path(work: Path) -> str | None:
+    """正本リポジトリのパスが glob の記号（`[` `]`）を含んでも、--red-check がテストのファイルを走らせる（/code-review 1 パス目の 3）。"""
+    repo = new_repo(work / "p[1]")
+    code, out = scaffold(repo)
+    if code != 0:
+        return f"生成が 0 でない: {out[-300:]}"
+    code, out = scaffold(repo, "--red-check")
+    return None if code == 0 and "失敗 3 件" in out else f"[ ] を含むパスの --red-check が失敗 3 件で 0 でない（exit={code}）: {out[-400:]}"
+
+
+def c_leaked_handle(work: Path) -> str | None:
+    """実装がタイマーを残しても、本文の回し方（NODE_TEST）はテストを終えたら抜ける（/code-review 1 パス目の 1）。"""
+    repo = new_repo(work)
+    code, out = scaffold(repo)
+    if code != 0:
+        return f"生成が 0 でない: {out[-300:]}"
+    put_impl(repo, GOOD + "\nsetInterval(() => {}, 1000);\n")
+    found = re.search(r'^NODE_TEST = f"\{NODE\} (.*)"$', (work / "scripts" / TARGET).read_text(encoding="utf-8"), re.M)
+    if found is None:
+        return "本体に NODE_TEST の行が無い"
+    command = ["node", *found.group(1).split()]
+    files = sorted(str(p.relative_to(repo)) for p in (repo / "scaffold" / "tests").glob("*.test.mts"))
+    try:
+        proc = subprocess.run([shutil.which("node"), *command[1:], "--test-reporter=tap", *files],
+                              capture_output=True, text=True, cwd=repo, timeout=60)
+    except subprocess.TimeoutExpired:
+        return "タイマーを残す実装で、本文の回し方が 60 秒で終わらない"
+    passed = set(re.findall(r"^ok \d+ - (\S+)", proc.stdout, re.M))
+    return None if passed == BASE_IDS else f"タイマーを残す正しい実装で緑にならない: {proc.stdout[-400:]}"
+
+
 def c_red_check_moved(work: Path) -> str | None:
     """v1 を Python で作り、v2 で言語を TypeScript にし、F-001-C1 の入力を変えた（期待は同じ）——`--red-check` は前の版の Red テストも TypeScript で作って
     同じ実装に当てる。両方の期待を満たす TypeScript の実装なら、変えたケースは前の版の実装がもう満たす（もう緑）と読める。
@@ -695,6 +757,8 @@ NODE_CHECKS: dict[str, Callable[[Path], str | None]] = {
     "--red-check": c_red_check,
     "言語を替えた --red-check": c_red_check_moved,
     "行の終わりの文字（Node）": c_line_separator_node,
+    "glob の記号を含むパス": c_glob_path,
+    "残った handle": c_leaked_handle,
 }
 PLAIN_CHECKS: dict[str, Callable[[Path], str | None]] = {
     "生成物": c_outputs,
@@ -709,6 +773,8 @@ PLAIN_CHECKS: dict[str, Callable[[Path], str | None]] = {
     "impl_module の既定": c_impl_default,
     "行の終わりの文字": c_line_separator,
     "決定表のケースの id": c_table_ids,
+    "古い Node の --red-check": c_old_node,
+    "前の言語の __pycache__": c_python_cache,
 }
 
 # 本体を 1 箇所ずつ壊す（壊す箇所、置き換え、赤になるはずの検査）
@@ -724,6 +790,8 @@ MUTATIONS = [
     ("省いた impl_module を言語の既定に読まない", '    return shown_impl(ir.get("impl_module", DEFAULT_IMPL_MODULE), generator or PYTHON)',
      '    return ir.get("impl_module", DEFAULT_IMPL_MODULE)', "impl_module の既定"),
     ("行の終わりの文字を書き換えない", '    return {rel: ts_safe(text) for rel, text in files.items()}', "    return files", "行の終わりの文字"),
+    ("古い Node でも走らせる", "    if version < NODE_MIN:", "    if False:", "古い Node の --red-check"),
+    ("前の言語の __pycache__ を消さない", "    if foreign and not neutral:", "    if False:", "前の言語の __pycache__"),
     ("前の言語の生成物を名指さない", "        other = foreign(rel, generator)", "        other = None", "言語を替えた v2"),
     ("前の言語の型を数えない", "    for types in [g.types_file for g in GENERATORS]:", '    for types in ["types.py"]:', "言語を戻した v2"),
     ("土台の口を Python の形で書く", "        return f\"`{signature}`（`{impl}` が export する）\"", "        return f\"`{impl}.{signature}`\"", "土台の本文"),
@@ -731,6 +799,10 @@ MUTATIONS = [
      '    return "perf_" + feature["id"].lower().replace("-", "_") + ".py"', "性能テストの名前"),
 ]
 NODE_MUTATIONS = [
+    ("テストのファイルを絶対パスで渡す", "    files = [os.path.relpath(path.resolve(), repo.resolve()) for path in found]",
+     "    files = [str(path.resolve()) for path in found]", "glob の記号を含むパス"),
+    ("--test-force-exit を付けない", 'NODE_TEST = f"{NODE} --test --test-concurrency=1 --test-force-exit"',
+     'NODE_TEST = f"{NODE} --test --test-concurrency=1"', "残った handle"),
     ("前の版の Red テストを Python で作る", "    generator = generator or PYTHON\n    features = features_of(before.ir)",
      "    generator = PYTHON\n    features = features_of(before.ir)", "言語を替えた --red-check"),
     ("integer を Number.isInteger で見ない", r'if (kind === \"integer\") return Number.isInteger(value);',

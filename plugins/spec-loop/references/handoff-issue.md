@@ -108,9 +108,9 @@ dev-loop は 3 つとも読む。
 
 **基盤要件の言語が TypeScript の正本では、本文の節と印は Python の正本と同じで、Red テストのファイル・走らせ方・実装の口の文言だけが TypeScript の生成器のものになる**（生成物の違いの原本は `spec-ir.md` の「言語ごとの違い」）:
 
-- `## Red テスト` のファイルは `scaffold/tests/<機能>.test.mts`、回し方は `node --test --test-concurrency=1 scaffold/tests/<機能>.test.mts`、実装を置く場所は「モジュール `<impl_module>`（正本リポジトリの根からのパス）が export する関数 `<入口>(input)`」。
+- `## Red テスト` のファイルは `scaffold/tests/<機能>.test.mts`、回し方は `node --test --test-concurrency=1 --test-force-exit scaffold/tests/<機能>.test.mts`、実装を置く場所は「モジュール `<impl_module>`（正本リポジトリの根からのパス）が export する関数 `<入口>(input)`」。
 - 受入基準の表の `Red テスト` の列はテストの名前（ケースの id）。型の行は `scaffold/types.ts` を指す。トレースのケースの口は「2 つ目の引数のオブジェクトの `checkpoint` を受け取る async の関数にして、`await checkpoint("<段の名前>")` を呼ぶ」と書く。
-- 土台の本文の口の表は `` `reset_state()`（`<impl_module>` が export する） ``・`` `seed(<名前>, 値)`（同） `` と書き、走らせ方は `node --test --test-concurrency=1 "scaffold/tests/*.test.mts"`。
+- 土台の本文の口の表は `` `reset_state()`（`<impl_module>` が export する） ``・`` `seed(<名前>, 値)`（同） `` と書き、走らせ方は `node --test --test-concurrency=1 --test-force-exit "scaffold/tests/*.test.mts"`。
 - 性能テストは `scaffold/perf/<機能>.perf.mts`。
 - **Python の正本の本文は #2016 の前と同じバイト**である。
 
