@@ -102,10 +102,10 @@
 
 1. Red テストの道具——推奨: `node:test`（Node に入っていて依存を足さない。Issue の推奨のとおり）。
 2. TypeScript の `impl_module` の形——推奨: 正本リポジトリの根からの ES モジュールのパス（拡張子つき。`.ts`・`.mts`・`.js`・`.mjs`）で、省けば `spec_impl.ts`。Red テストは走らせた場所（正本リポジトリの根）から解決する（Python の `python3 -m unittest` が根を読み込みの起点にするのと同じ）。
-3. Red テストのファイルの拡張子——推奨: `.test.mts`（`package.json` の `type` に依らず ES モジュールとして読まれる）。型は `types.ts`。Node 22.18 以上（型を外して `.ts`・`.mts` を走らせる）を前提にする。
+3. Red テストのファイルの拡張子——推奨: `.test.mts`（`package.json` の `type` に依らず ES モジュールとして読まれる）。型は `types.ts`。Node 22.18 以上（型を外して `.ts`・`.mts` を走らせる）を前提にし、`--red-check` は古い Node では 2（判定していない。/code-review 1 パス目の 2）。
 4. 実装の口の形——推奨: 入口は `export function <id>(input)`（オブジェクトを返す。`async` でもよい）・`reset_state()`・`seed(<名前>, 値)`（値はオブジェクト）・トレースの口は 2 つ目の引数のオブジェクトの `checkpoint`（`await checkpoint("<段>")`。JavaScript は 1 本のスレッドなので、トレースの入口は `async` にして口を待つ）。
 5. `integer` と `number` を JavaScript では区別できない——推奨: `integer` は `Number.isInteger` で見る（`1.0` は整数と読む）。既知の限界として `spec-ir.md` に書く。
-6. 予約語——推奨: TypeScript の正本では入口の名前に JavaScript の予約語（と `eval`・`arguments`）を使えず、項目名には予約語の制約を置かない（オブジェクトのキーは予約語でよい）。生成器の無い言語は今のまま Python の予約語で見る（#2015 のまま）。
+6. 予約語——推奨: TypeScript の正本では入口の名前に JavaScript の予約語（と `eval`・`arguments`、export するとモジュールが thenable になる `then`——Verifier 1 パス目の反証 1）を使えず、項目名には予約語の制約を置かない（オブジェクトのキーは予約語でよい）。生成器の無い言語は今のまま Python の予約語で見る（#2015 のまま）。
 7. `--provisional` で暫定の言語が TypeScript の表——推奨: 止めるまま（#2031 の推奨。TypeScript に生成器ができても、暫定の値で生成物の言語を決めない理由は変わらない）。
 
 ## 関門の進捗（再開点）
@@ -113,6 +113,26 @@
 - 周の在り処: ブランチ `issue/2016-scaffold-typescript`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-2016`・
   起点 `e2bb741a`・base `e2bb741a7152ce26a10a490118ee7be66adb7712`（`origin/main`。`prepare-worktree.sh` の出力）。
 - 割り目（手順 4）: 割らない（cruise の周）。
+- `check-all.py`（実装のコミットの後。2026-12-17T23:18Z〜）: 順番待ちの上限（3600 秒）で止まり走りきっていない。落ちたのは `check-plan-counts.py`・`check-plan-scope.py`（計画ファイルの件数の行と変更範囲の行の形——`6a2b315d` で直した）と `test-cruise-start.py`（1878 秒。この周は dev-loop の版の行しか触らない——走り直しで見る）。
+- Verifier 1 パス目（`dev-loop:dev-loop-verifier`・sonnet。木 `6a2b315d`）: 反証 3 件。報告 `/private/tmp/claude-503/s/321959324180/scratchpad/gate-2016-verifier-1-20261217T235810Z.md`。直しは `59e261c0`・`12da3075`。
+- `/code-review` 1 パス目（high。木 `12da3075`）: 指摘 8 件（important 3・nit 4・pre_existing 1）。報告 `/private/tmp/claude-503/s/321959324180/scratchpad/gate-2016-code-review-1-20261218T002953Z.md`。直しは `f0bda39f`。
+- 割り目（2 パス目の前）: 割らない（cruise の周）。
+
+### 1 パス目の採否
+
+| # | 関門 | 指摘 | 採否 | 直し方 |
+| --- | --- | --- | --- | --- |
+| V1 | Verifier | 入口の名前 `then` は export するとモジュールの名前空間が thenable になり、Red テストの `import()` が解決しない（固まる） | 採る（直す） | TypeScript の入口の名前に使えない語に `then` を足す。試料「入口の名前 then」と変異。`spec-ir.md` に書く |
+| V2 | Verifier | TypeScript の正本で `impl_module` を省くのと `spec_impl.ts` と書くのが版の間で違う値になり、変更が出る | 採る（直す） | 版の間で比べる値を `impl_of`（省けば言語の既定）で読む。試料「impl_module の既定」（別のパスなら全部が変更の陽性対照つき）と変異 |
+| V3 | Verifier | 題などの U+2028・U+2029 が `//` のコメントを抜けてコードになる | 採る（直す） | 生成した TypeScript の全部で `\u2028`・`\u2029` と書く（`ts_safe`）。試料 2 件（生の文字が残らない・Node で 3 件とも落ちる）と変異 |
+| C1 | /code-review | 実装が handle を残すと `node --test` が抜けず、`--red-check` が 600 秒待って 2 | 採る（直す） | `NODE_TEST` に `--test-force-exit`（本文の回し方と `--red-check` の両方）。試料「残った handle」（60 秒で抜けて緑）と変異 |
+| C2 | /code-review | 22.18 より古い Node では `--red-check` が 2 でなく 1 | 採る（直す） | `node --version` を読み、古ければ 2。試料「古い Node の --red-check」（偽の node）と変異。docstring の表を直す |
+| C3 | /code-review | 正本のパスに glob の記号があると `node --test` がテストのファイルに当たらない | 採る（直す） | テストのファイルを正本リポジトリの根からの相対のパスで渡す（相対のパスに記号があれば 2）。試料「glob の記号を含むパス」と変異 |
+| C4 | /code-review | Python から TypeScript に替えた書く生成が `tests/__pycache__` を残す | 採る（直す） | Python でない生成器の書く生成が `tests/`・`perf/` の `__pycache__`（中身がファイルだけ）を消す。試料と変異 |
+| C5 | /code-review | 入出力のケースを持たない機能の性能テストが空の入力で落ちる（Python も前から同じ） | 記録だけ（pre_existing） | 前からある Python の形を写したもの。この周の範囲の外——親に報告する |
+| C6 | /code-review | `NAMING` の初めの値が `None` で、`check_ir` を通らずに検査の関数を呼ぶと落ちる | 採る（直す） | 初めの値を `PYTHON` にする |
+| C7 | /code-review | TypeScript の項目名の違反の文言が条件を 2 度言う | 採る（直す） | `field_note` を「予約語の制約は無い」にする |
+| C8 | /code-review | 試料の関数 `plant_typescript` が Go の表を置く | 採る（直す） | `plant_go` に改名 |
 
 ## 既知の限界・決着済みの論点
 
