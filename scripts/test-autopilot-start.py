@@ -766,8 +766,8 @@ def default_scenario(w, o):
         w["env"].update(PATH=str(tools), SPEC_LOOP_TIMER_PLATFORM=platform)
         rc_default = start(w, "2")[0]
         default_seq = seq()
-        rc_no = start(w, "2", "--no-timer")[0]
-        no_seq = seq()
+        rc_no, _, no_err = start(w, "2", "--no-timer")
+        no_seq = seq() + (["外せなかった"] if "外せなかった" in no_err else [])  # 道具が無ければ外しに行かない（警告も出ない）
         ledger(w, "set", "2", "status=stopped", "reason=判断が要る", "next=答える")
         rc_resume = start(w, "2", "--resume")[0]
         got[platform] = rc_default, default_seq, rc_no, no_seq, rc_resume, ledger(w, "status", "2"), seq()
