@@ -115,7 +115,7 @@
 - 割り目（手順 4）: 割らない（cruise の周）。
 - `check-all.py`（実装のコミットの後。2026-12-17T23:18Z〜）: 順番待ちの上限（3600 秒）で止まり走りきっていない。落ちたのは `check-plan-counts.py`・`check-plan-scope.py`（計画ファイルの件数の行と変更範囲の行の形——`6a2b315d` で直した）と `test-cruise-start.py`（1878 秒。この周は dev-loop の版の行しか触らない——走り直しで見る）。
 - Verifier 1 パス目（`dev-loop:dev-loop-verifier`・sonnet。木 `6a2b315d`）: 反証 3 件。報告 `/private/tmp/claude-503/s/321959324180/scratchpad/gate-2016-verifier-1-20261217T235810Z.md`。直しは `59e261c0`・`12da3075`。
-- `/code-review` 1 パス目（high。木 `12da3075`）: 指摘 8 件（important 3・nit 4・pre_existing 1）。報告 `/private/tmp/claude-503/s/321959324180/scratchpad/gate-2016-code-review-1-20261218T002953Z.md`。直しは `f0bda39f`。
+- `/code-review` 1 パス目（high。木 `59e261c0`——起こした後に文面だけのコミット `12da3075` を足した。見たかは分からないので 2 パス目が覆う範囲に数える）: 指摘 8 件（important 3・nit 4・pre_existing 1）。報告 `/private/tmp/claude-503/s/321959324180/scratchpad/gate-2016-code-review-1-20261218T002953Z.md`。直しは `f0bda39f`。
 - 割り目（2 パス目の前）: 割らない（cruise の周）。
 
 ### 1 パス目の採否
@@ -150,6 +150,35 @@
 | C2-5 | /code-review | `generated_tests` の docstring が Python の名前だけを言う | 採る（直す） | 全部の生成器の名前を数えると書く |
 | C2-6 | /code-review | `write` の引数 `foreign` が同じ名前の関数を隠す | 採る（直す） | `drop_pycache` に改名 |
 | 著者 | — | 試料「残った handle」の変異（`--test-force-exit` を外す）が、時間切れで止めた後にファイルごとの Node の子を残す（手元で 8 個見つけて止めた） | 採る（直す） | プロセスグループで起こして時間切れならグループごと止め、残す handle は 90 秒で外れる（`e8866e28`） |
+
+- 狭いパス（Verifier・sonnet。`341316aa..e8866e28`——直しの差分は `341316aa..29dabbde` と `af4e4205..e8866e28`）: 反証 1 件（F1——文面が Node の版を「22.18 以上」のまま言い、23.0〜23.5 を除く判定と食い違う。試料の `HAS_NODE` も同じ）。報告 `/private/tmp/claude-503/s/321959324180/scratchpad/gate-2016-narrow-1-20261218T012221Z.md`。Verifier が設計した変異 2 件（`made = gen`・`before_generator = loaded.generator`）はどちらも赤。
+- F1 は受入基準 11（文面が主張する事実が真）を満たさないので、マージの前に直した（直す前の `grep -rn "22\.18"` で 6 ファイルが「22.18 以上」と言った——赤。直した後は「22.18 以上の 22 系か 23.6 以上」——緑）: `a380c05f`。当て直し（Verifier・sonnet。`b2e35380..a380c05f`）: 反証 1 件（F2——`plugins.yml` のコメントが古い線のまま）。報告 `/private/tmp/claude-503/s/321959324180/scratchpad/gate-2016-redo-1-20261218T013222Z.md`。境（22.17・22.18・23.0・23.5・23.6・24.0）で本体と試料の式が一致することを Verifier が確かめた。
+- F2 を直した（`fb5461c4`。コメント 1 行）。当て直し（Verifier・sonnet。`a380c05f..fb5461c4`）: 反証 0 件（`docs/plans/` を除く全体に古い線が残らない）。報告 `/private/tmp/claude-503/s/321959324180/scratchpad/gate-2016-redo-2-20261218T013842Z.md`。
+
+```dev-loop-gates
+周の base: e2bb741a7152ce26a10a490118ee7be66adb7712
+関門: Verifier 1 6a2b315da2912cb394d4abf8615ee53a84b9b4fe 反証=3
+関門: /code-review 1 59e261c0d0242dd0f88f937a58cfb0849690cf15 指摘=8
+関門: Verifier 2 4cb21a03487c79ff3eb487ec38b1180db170215c 反証=1
+関門: /code-review 2 4cb21a03487c79ff3eb487ec38b1180db170215c 指摘=6
+関門: 狭いパス 341316aa8c2a82c8d19e2269cdb00cdf3e11b842 e8866e28d11daa70c33134784c661930bf0adb70 反証=1
+関門: 当て直し b2e35380 a380c05f605b07b10fee838443b768f2190f9579 反証=1
+関門: 当て直し a380c05f605b07b10fee838443b768f2190f9579 fb5461c4e7aa40bcebd16b856bbe4dd08e8d4bb6 反証=0
+受入基準: 1 満たす
+受入基準: 2 満たす
+受入基準: 3 満たす
+受入基準: 4 満たす
+受入基準: 5 満たす
+受入基準: 6 満たす
+受入基準: 7 満たす
+受入基準: 8 満たす
+受入基準: 9 満たす
+受入基準: 10 満たす
+受入基準: 11 満たす
+受入基準: 12 満たす
+受入基準: 13 満たす
+マージの反映: ドキュメントとプラグインの配布
+```
 
 ## 既知の限界・決着済みの論点
 
