@@ -22,6 +22,10 @@
 11. **方向づけの文書**——4 つの節・テスト環境の構築を範囲の外とする行・開いた穴が残れば下書き・内部の Q&A の番号（`D-`）を出さない。
 12. **書く場所**——書くのは `--out` の 3 つだけ（正本・製品・spec-loop と dev-loop の写しが 1 バイトも変わらず `__pycache__` も書かない）、印の無い空でないディレクトリは 5、印があれば作り直す。
 13. **0 にしない**——`suites` の無い判断のファイル・読めない入力・無い `--issues`・違う `--spec-loop` は 2。
+14. **ref の Red テストの言語**（#2017）——**本物の `scaffold.py` で作った**正本と Red テスト（`scripts/test-scaffold.py` の試料を読み込み、基盤要件の言語だけを替える）で、
+    TypeScript の Red テスト（`<機能>.test.mts`）のケースに ref が数えられて「確かめた」になり、**Red テストのファイルを外すと ref が 0 になる（陽性対照）**。
+    言語 Python の正本も ref を数え、Python の案件はファイルが無くても ref を数える（前のまま）。生成器の無い言語（Go）は、置かれたファイルがあっても ref を数えない。
+    言語の読み方を持たない古い spec-loop は 2。
 
 **一時ディレクトリに dev-loop の `readiness` と本物の spec-loop の写しを並べ、`python3 -I` で走らせる。** 試料はすべて一時ディレクトリに書く。
 
@@ -46,6 +50,7 @@ SKILL = DEV_LOOP / "skills" / "readiness"
 TARGET = SKILL / "scripts" / "readiness.py"
 SPEC_LOOP = REAL_REPO / "plugins" / "spec-loop"
 PARENT_ISSUE = DEV_LOOP / "skills" / "cruise" / "scripts" / "parent-issue.py"
+TEST_SCAFFOLD = REAL_REPO / "scripts" / "test-scaffold.py"
 
 QA_HEAD = "No,起票元,質問,選択肢,推奨,推奨の理由,回答,反映先,状態,費用への影響\n"
 
@@ -91,6 +96,60 @@ def edit(fn):
         fn(p)
         return p
     return build
+
+
+# ---- 本物の scaffold で作った正本と Red テスト（#2017）。`test-scaffold.py` の試料（仕様のケース F1-1〜F1-4・F1-1 と F1-2 に ref）を読み込み、
+# 基盤要件の言語だけを替えて写した本物の `scaffold.py` で作る——試料の形と生成物を写さない
+_REAL: dict[str, dict[str, str]] = {}
+TS_SUITE = {"name": "Red テスト", "command": "node --test \"scaffold/tests/*.test.mts\"", "paths": ["scaffold/tests/"], "result": "pass"}
+PY_SUITE = {"name": "Red テスト", "command": "python3 -m unittest discover scaffold/tests", "paths": ["scaffold/tests/"], "result": "pass"}
+
+
+def real_scaffold(language: str) -> dict[str, str]:
+    if language not in _REAL:
+        sys.dont_write_bytecode = True  # リポジトリの scripts/ に __pycache__ を書かない
+        spec = importlib.util.spec_from_file_location("test_scaffold_for_readiness", TEST_SCAFFOLD)
+        tsb = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = tsb
+        spec.loader.exec_module(tsb)
+        infra = tsb.INFRA_DECIDED.replace("Python 3.12", language)
+        check(f"試料の言語を替えた: {language}", language == "Python 3.12" or infra != tsb.INFRA_DECIDED)
+        case = tsb.Case("readiness", 0, ir=tsb.accepting(("F1-1", "F1-2"), [tsb.ACC_ROWS[2], tsb.ACC_ROWS[3]]), spec=tsb.ACC_FILES,
+                        extra={tsb.INFRA_FILE: infra})
+        with tempfile.TemporaryDirectory(prefix="readiness-real-") as tmp:
+            work = Path(tmp)
+            repo = tsb.build(work / "repo", case)
+            shutil.copytree(tsb.SCRIPTS, work / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
+            proc = subprocess.run([sys.executable, "-I", str(work / "scripts" / "scaffold.py"), "--repo", str(repo)],
+                                  capture_output=True, text=True, env=tsb.hermetic_env())
+            check(f"本物の scaffold が通る: {language}", proc.returncode == 0, (proc.stdout + proc.stderr)[-800:])
+            _REAL[language] = {f.relative_to(repo).as_posix(): f.read_text(encoding="utf-8") for f in sorted(repo.rglob("*"))
+                               if f.is_file() and ".git" not in f.relative_to(repo).parts}
+    return dict(_REAL[language])
+
+
+def real(language: str, *fns, cmd: str = "scan", suite: dict | None = None):
+    """本物の scaffold の正本と Red テストを files にした試料。`scan` は suites だけを読む。"""
+    def build():
+        p = base()
+        p["files"] = real_scaffold(language)
+        p["judgments"] = {"suites": [suite or TS_SUITE]} if cmd == "scan" else {**p["judgments"], "suites": [suite or TS_SUITE],
+                                                                                  "qa": {n: {"class": "非機能・基盤", "reason": "基盤要件"} for n in ("Q-F-001", "Q-F-002", "Q-F-003")}}
+        p["cmd"] = cmd
+        for fn in fns:
+            fn(p)
+        return p
+    return build
+
+
+def drop_matching(suffix):
+    def run(p):
+        found = [k for k in p["files"] if k.startswith("scaffold/tests/") and k.endswith(suffix)]
+        check(f"外す Red テストがある: {suffix}", bool(found))
+        for k in found:
+            del p["files"][k]
+        p["files"]["scaffold/tests/.keep"] = ""  # 組の paths（scaffold/tests/）は残す——外すのは Red テストだけ
+    return run
 
 
 def put(path, body):
@@ -287,6 +346,22 @@ CASES: dict[str, tuple] = {
     "判定しない: scan でも suites が無い": (edit(many(lambda p: p["judgments"].pop("suites"), lambda p: p.__setitem__("cmd", "scan"))), 2, ["判定していない: 判断のファイルに suites"], []),
     "判定しない: --issues が無い": (edit(lambda p: p.__setitem__("issues", None)), 2, ["判定していない:", "Issue の一覧"], ["書いた:"]),
     "判定しない: 読めない判断のファイル": (edit(lambda p: p.__setitem__("judgments", "{")), 2, ["判定していない:", "JSON として読めない"], ["書いた:"]),
+    "TypeScript: 本物の scaffold の Red テストで ref を数える": (real("TypeScript 5"), 0, ["ref（Red テスト）あり 2 件・引用あり 0 件"], ["case:F1-1", "case:F1-2"]),
+    "TypeScript: Red テストを外すと ref が 0（陽性対照）": (real("TypeScript 5", drop_matching(".test.mts")), 0,
+                                                    ["ref（Red テスト）あり 0 件", "case:F1-1  仕様のケース F1-1（spec/order.md:7）: テストが無い",
+                                                     "case:F1-2  仕様のケース F1-2（spec/order.md:8）: テストが無い"], []),
+    "TypeScript: 確認表で Red テストのケースを確かめた": (real("TypeScript 5", cmd="report"), 3,
+                                                ["| F1-1 | spec/order.md:7 | 1 | 0 | 確かめた |", "| F1-2 | spec/order.md:8 | 1 | 0 | 確かめた |",
+                                                 "`case:F1-3`", "`case:F1-4`"], ["`case:F1-1`", "`case:F1-2`"]),
+    "Python: 本物の scaffold（言語 Python）の Red テストで ref を数える": (real("Python 3.12", suite=PY_SUITE), 0, ["ref（Red テスト）あり 2 件・引用あり 0 件"], ["case:F1-1", "case:F1-2"]),
+    "Python: Red テストのファイルが無くても ref を数える（前のまま）": (real("Python 3.12", drop_matching(".py"), suite=PY_SUITE), 0,
+                                                       ["ref（Red テスト）あり 2 件", "case:F1-1  仕様のケース F1-1（spec/order.md:7）: 結果が無い"], []),
+    "生成器の無い言語: 置かれたファイルがあっても ref を数えない": (real("Go 1.22", put("scaffold/tests/test_f_001.py", "# 古い\n"), put("scaffold/tests/f_001.test.mts", "// 古い\n")), 0,
+                                                     ["ref（Red テスト）あり 0 件", "case:F1-1  仕様のケース F1-1（spec/order.md:7）: テストが無い"], []),
+    "判定しない: 言語の読み方を持たない spec-loop": (edit(lambda p: p.__setitem__("spec_edits", [("\ndef generator_for(", "\ndef generator_for_gone(")])), 2,
+                                         ["spec-loop が古い（scaffold.py に generator_for が無い）"], ["書いた:"]),
+    "判定しない: 生成器の test_file を持たない spec-loop": (edit(lambda p: p.__setitem__("spec_edits", [("\nGENERATORS = (PYTHON, TYPESCRIPT)\n", "\nGENERATORS = (PYTHON, TYPESCRIPT)\nPYTHON.test_file = None\n")])), 2,
+                                                  ["scaffold.py の PYTHON に test_file が無い"], ["書いた:"]),
     "判定しない: 違う --spec-loop": (edit(lambda p: p.__setitem__("args", ["--spec-loop", "@nowhere"])), 2, ["判定していない:", "scripts/scaffold.py"], ["書いた:"]),
     "判定しない: 版が無い": (edit(lambda p: [p["files"].pop(k) for k in [k for k in p["files"] if k.startswith("docs/")]] and p["files"].__setitem__("docs/README.md", "x")), 2,
                        ["判定していない:", "版（v1 など）が 1 つも無い"], ["書いた:"]),
@@ -340,14 +415,19 @@ def run_one(plugins: Path, work: Path, build) -> tuple[int, str, bool, list[str]
         (out / rel).parent.mkdir(parents=True, exist_ok=True)
         (out / rel).write_text(body, encoding="utf-8")
     spec_loop = plugins / "spec-loop"
-    if p.get("spec_marker") is not None:
-        # spec-loop の印の形だけを変えた写し（作業のディレクトリの中。共有の写しは変えない）
+    if p.get("spec_marker") is not None or p.get("spec_edits"):
+        # spec-loop の印の形・言語の読み方だけを変えた写し（作業のディレクトリの中。共有の写しは変えない）
         spec_loop = work / "alt-spec-loop"
         shutil.copytree(plugins / "spec-loop", spec_loop)
         source = spec_loop / "scripts" / "scaffold.py"
         text = source.read_text(encoding="utf-8")
-        line = next(l for l in text.splitlines() if l.startswith("HANDOFF_MARKER = "))
-        source.write_text(text.replace(line, f"HANDOFF_MARKER = {p['spec_marker']!r}"), encoding="utf-8")
+        if p.get("spec_marker") is not None:
+            line = next(l for l in text.splitlines() if l.startswith("HANDOFF_MARKER = "))
+            text = text.replace(line, f"HANDOFF_MARKER = {p['spec_marker']!r}")
+        for old, new in p.get("spec_edits") or []:
+            check(f"spec-loop の写しの直す箇所がちょうど 1 回: {old!r}", text.count(old) == 1)
+            text = text.replace(old, new)
+        source.write_text(text, encoding="utf-8")
     extra = [str(work / a[1:]) if a.startswith("@") else a for a in p["args"]]
     argv = [p["cmd"], "--judgments", str(judgments), "--repo", str(repo)]
     if "--spec-loop" not in extra:
@@ -487,6 +567,18 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("正本に書く（読むだけの陽性対照）", "        rendered = merged(scaffold, canon, repo)\n", "        rendered = merged(scaffold, canon, repo)\n        (canon / 'written.out').write_text('x')\n", "完了: 開いた穴が無い（陽性対照）"),
     ("scan が振る舞いの候補を全部穴に出す", "    holes, _ = holes_of(facts, [], {}, None, None, None)\n",
      "    holes, _ = holes_of(facts, [], {n: {\"class\": BEHAVIOR} for n in facts.unreferenced}, None, None, None)\n", "scan: 振り分ける決定と穴の候補を出す"),
+    ("言語の生成器で Red テストの名前を引かない", "        path = f\"{scaffold.OUT_DIR}/tests/{generator.test_file(feature)}\"\n",
+     "        path = f\"{scaffold.OUT_DIR}/tests/{scaffold.test_file(feature)}\"\n", "TypeScript: 本物の scaffold の Red テストで ref を数える"),
+    ("基盤要件の言語を読まない", "            language = scaffold.decided_language(rendered)\n", "            language = None\n", "TypeScript: 本物の scaffold の Red テストで ref を数える"),
+    ("Python のほかの言語もファイルの有無を見ない", "                if generator is not scaffold.PYTHON and not (repo / path).is_file():\n", "                if False:\n",
+     "TypeScript: Red テストを外すと ref が 0（陽性対照）"),
+    ("Python もファイルの有無を見る", "                if generator is not scaffold.PYTHON and not (repo / path).is_file():\n", "                if not (repo / path).is_file():\n",
+     "Python: Red テストのファイルが無くても ref を数える（前のまま）"),
+    ("生成器の無い言語を Python で数える", " else scaffold.generator_for(language)\n", " else (scaffold.generator_for(language) or scaffold.PYTHON)\n",
+     "生成器の無い言語: 置かれたファイルがあっても ref を数えない"),
+    ("古い spec-loop の言語の読み方を確かめない", ",\n                                      \"decided_language\", \"generator_for\", \"PYTHON\")),", ")),",
+     "判定しない: 言語の読み方を持たない spec-loop"),
+    ("生成器の test_file を確かめない", "    if not callable(getattr(module.PYTHON, \"test_file\", None)):\n", "    if False:\n", "判定しない: 生成器の test_file を持たない spec-loop"),
     ("--canon を見ない", "    canon = (args.canon or args.repo).resolve()\n", "    canon = args.repo.resolve()\n", "正本を別に渡す（--canon）"),
 ]
 

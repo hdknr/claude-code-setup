@@ -11,7 +11,7 @@ usage: python3 readiness.py scan   --spec-loop <dir> --judgments <判断のフ�
 立てない・正本を書き換えない。**
 
 - `--spec-loop`: spec-loop プラグインの base ディレクトリ（`scripts/scaffold.py` を持つ）。**版の重ね合わせ・仕様のテストケースの数え方・
-  Q&A 表の列と状態・Red テストのファイル名は spec-loop のものを読み込む——写さない**（`formal-sync.py` と同じ形）。
+  Q&A 表の列と状態・Red テストのファイル名と、それを決める基盤要件の言語の読み方（`decided_language`・`generator_for`）は spec-loop のものを読み込む——写さない**（`formal-sync.py` と同じ形）。
 - `--canon`: spec-loop の正本の根（既定は `--repo`）。正本のディレクトリ（既定 `docs`。正本の `CLAUDE.md` の `正本のディレクトリ:` の行）の版を
   **メモリ上で**重ね合わせた全体を見る。
 - `--repo`: 製品のリポジトリの根（既定は cwd）。判断のファイルの `suites` の `paths` と、Red テスト（`scaffold/tests/`。`scaffold/` は製品のリポジトリの spec-loop の置き場所の下——spec-loop の `merge-versions.py` の `spec_loop_dir` で読む。#1945）はここから読む。
@@ -24,7 +24,11 @@ usage: python3 readiness.py scan   --spec-loop <dir> --judgments <判断のフ�
 | --- | --- |
 | 共有の Q&A の決定（`shared/qa.csv` の状態 `反映済み`） | 番号が重ね合わせた全体の `spec/` の文書（内部の Q&A 表 `spec/qa-dev.csv` と形式検査のモデルを除く）に出るか |
 | 画面（`requirements/screens/data/screens.csv` の `画面ID`。表が無ければ行も無い） | 画面ID が `suites` の `paths` の下のファイルに出るか（引用） |
-| 仕様のテストケース（`spec/` の表の番号。spec-loop の `case_rows`） | **`ref`**——中間表現（`spec/spec_ir.json`）のケースの `ref` がその番号の Red テスト（`scaffold/tests/test_<機能>.py`）。**引用**——番号が `suites` の `paths` の下のファイルに出る。**2 つを別の列で数える**（ID が出ることと確かめていることは別） |
+| 仕様のテストケース（`spec/` の表の番号。spec-loop の `case_rows`） | **`ref`**——中間表現（`spec/spec_ir.json`）のケースの `ref` がその番号の Red テスト（`scaffold/tests/` の、基盤要件の言語の生成器が決める名前——Python は `test_<機能>.py`、TypeScript は `<機能>.test.mts`）。**引用**——番号が `suites` の `paths` の下のファイルに出る。**2 つを別の列で数える**（ID が出ることと確かめていることは別） |
+
+**ref の Red テストの言語**（#2017）: spec-loop の scaffold と同じ決め方で読む——重ね合わせた全体の基盤要件の表（`shared/infra.csv`）の決まった言語の生成器（`generator_for`）で、
+表が無い・言語が決まっていない正本は Python（#2015 より前の正本は Python の Red テストしか作られていない）。**生成器の無い言語（Go など）は Red テストを作らないので、ref を数えない。**
+**Python のほかの言語（TypeScript）は、そのファイルが `scaffold/tests/` に在るケースだけを ref に数える。Python はファイルの有無を見ない**（#2017 より前のまま——無ければ「結果が無い」で穴になる）。
 
 番号・画面ID が「出る」は、前後が英数字・`_`・`-` に続かないこと（`F1-3` は `F1-30`・`F1-3-1`・`XF1-3` に当たらない）。ファイルは UTF-8 で読み、読めないファイルは飛ばして件数を出す。
 
@@ -82,6 +86,8 @@ usage: python3 readiness.py scan   --spec-loop <dir> --judgments <判断のフ�
 **守ること**:
 
 - 仕様のケースの `ref` と引用を別の列で数え、片方だけのケースはもう片方を 0 と出す
+- ref の Red テストのファイル名を基盤要件の言語の生成器で引き（言語が決まっていなければ Python）、生成器の無い言語では ref を数えず、Python のほかの言語は在るファイルだけを ref に数え、Python はファイルの有無を見ない
+- spec-loop の言語の読み方（`decided_language`・`generator_for`・`PYTHON` と生成器の `test_file`）を持たない古い spec-loop は 2
 - つながるテストが無い・結果が無い・全部落ちたケースと画面を穴にし、中間表現の `excluded` に挙げたケースは穴にしない
 - 番号・画面ID は前後が英数字・`_`・`-` に続く箇所を引用に数えない
 - 仕様に引かれていない共有の決定を全部振り分けていなければ 1、振り分けの外の番号・決まりの外の `class`・理由の無い `範囲の外`・`非機能・基盤` も 1
@@ -99,6 +105,8 @@ usage: python3 readiness.py scan   --spec-loop <dir> --judgments <判断のフ�
 **守らないもの**:
 
 - **判断が正しいか**——振り分け・見た目の比較・流れの途中のエラーの有無は、スキルが判断して書く。機械は形と網羅だけを見る。
+- **Python の Red テストのファイルが在るか**——Python の案件は、ファイルが無くても中間表現の `ref` を数える（#2017 より前のまま。結果は「結果が無い」で穴になる）。
+- **基盤要件の表の言語の行が暫定のときの言語**——決まった言語だけを読む（spec-loop の `decided_language`）。暫定なら言語が決まっていない正本として Python で読む。
 - **引用が確かめていること**——番号がテストのファイルに出ても、そのテストがその性質を確かめているかは見ない（だから `ref` と分けて数える）。
 - **`suites` の結果が本当にいまのものか**——スキルがローカルで回した結果を書く。このスクリプトはテストを走らせない。
 - **`suites` の `paths` の下の、`.` で始まる場所と `__pycache__`**——引用を探さない（`paths` そのものが `.` で始まる場所なら、その下は探す）。
@@ -164,13 +172,16 @@ def load_spec_loop(directory: Path):
         spec.loader.exec_module(module)
     except Exception as exc:  # 読み込めない spec-loop は判定しない
         raise Unjudged(f"{script}: 読み込めない（{type(exc).__name__}: {exc}）")
-    needs = {"scaffold.py": (module, ("set_root", "spec_case_rows", "test_file", "versions", "qa", "IR_PATH", "EXCLUDED", "QA_PATH", "OUT_DIR", "OUT_NAME", "HANDOFF_MARKER")),
+    needs = {"scaffold.py": (module, ("set_root", "spec_case_rows", "test_file", "versions", "qa", "IR_PATH", "EXCLUDED", "QA_PATH", "OUT_DIR", "OUT_NAME", "HANDOFF_MARKER",
+                                      "decided_language", "generator_for", "PYTHON")),
              "check-qa-csv.py": (getattr(module, "qa", None), ("INTERNAL_NUMBER", "is_internal_number", "is_provisional", "DONE")),
              "merge-versions.py": (getattr(module, "versions", None), ("INTERNAL_QA_PATH", "SCREENS_DATA", "merge", "find_versions", "is_formal", "Unreadable", "spec_loop_dir", "spec_loop_join", "CanonDirError"))}
     for where, (mod, names) in needs.items():
         for name in names:
             if mod is None or not hasattr(mod, name):
                 raise Unjudged(f"{directory}: spec-loop が古い（{where} に {name} が無い）")
+    if not callable(getattr(module.PYTHON, "test_file", None)):
+        raise Unjudged(f"{directory}: spec-loop が古い（scaffold.py の PYTHON に test_file が無い——言語ごとの Red テストのファイル名を引けない）")
     return module
 
 
@@ -285,10 +296,16 @@ class Facts:
             if not isinstance(features, list) or not isinstance(excluded, list) or any(
                     isinstance(f, dict) and not isinstance(f.get("cases") or [], list) for f in features):
                 raise Unjudged(f"{scaffold.IR_PATH}: features・features[].cases・{scaffold.EXCLUDED} が配列でない（spec-loop の references/spec-ir.md）")
+            # Red テストのファイル名は基盤要件の言語の生成器が決める（#2017。spec-loop の scaffold と同じ決め方——表が無い・言語が決まっていなければ Python、
+            # 生成器の無い言語は Red テストを作らない）。Python のほかの言語は在るファイルだけを数え、Python はファイルの有無を見ない（前のまま）
+            language = scaffold.decided_language(rendered)
+            generator = scaffold.PYTHON if language is None else scaffold.generator_for(language)
             for feature in features:
-                if not isinstance(feature, dict) or not isinstance(feature.get("id"), str):
+                if generator is None or not isinstance(feature, dict) or not isinstance(feature.get("id"), str):
                     continue
-                path = f"{scaffold.OUT_DIR}/tests/{scaffold.test_file(feature)}"
+                path = f"{scaffold.OUT_DIR}/tests/{generator.test_file(feature)}"
+                if generator is not scaffold.PYTHON and not (repo / path).is_file():
+                    continue
                 for case in feature.get("cases") or []:
                     if isinstance(case, dict) and isinstance(case.get("ref"), str):
                         self.refs.setdefault(normalize(case["ref"]), set()).add(path)
