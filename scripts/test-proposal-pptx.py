@@ -426,6 +426,14 @@ def observe(mod, tool_dir: Path) -> dict:
     seen("下位: 字に続く下位のラベルは句でない", lambda: pp.option_text(dict(sub_row, 回答="C（業務C2）")) == whole)
     seen("下位: 下位の括弧の後ろに文が続けば全文", lambda: pp.option_text(dict(sub_row, 選択肢="A: x / C: 親（印: C1: a ／ C2: b）（停止中の業者だけ）", 回答="C（C1）")) == "C: 親（印: C1: a ／ C2: b）（停止中の業者だけ）")
     seen("下位: 何を決めるかの括弧を残して決まる", lambda: pp.option_text(dict(sub_row, 選択肢="A: x / C: 親（印の形（文字と置き方）: C1: a ／ C2: b）", 回答="C（C2）")) == "C: 親（印の形（文字と置き方）: C2: b）")
+    # 性質のテストは乱数の seed しだいで当たらない形がある（当て直しの Verifier: 1〜3% の seed で変異が生き残る）——決まった形を例で持つ
+    seen("下位: 下位のラベルだけの句が 2 つなら全文", lambda: pp.option_text(dict(sub_row, 回答="C（業務部長が回答。C1。C2）")) == whole)
+    seen("下位: 回答の閉じ括弧の後ろに文が続けば全文", lambda: pp.option_text(dict(sub_row, 回答="C（C2）。C1 は不可")) == whole)
+    seen("下位: モックを含むが始まらない句の下位のラベルも数える", lambda: pp.option_text(dict(sub_row, 回答="C（C2。C1 は不可（モック））")) == whole)
+    seen("下位: 句の前後の空白は読まない", lambda: pp.option_text(dict(sub_row, 回答="C（業務部長が回答。 C2 ）")) == chosen2)
+    seen("下位: 回答の前後とラベルの後ろの空白は読まない", lambda: pp.option_text(dict(sub_row, 回答=" C （C2） ")) == chosen2)
+    seen("下位: 回答の句の中の括弧は読み飛ばす", lambda: pp.option_text(dict(sub_row, 回答="C（業務部（営業）が回答。C2）")) == chosen2)
+    seen("下位: 何を決めるかが `: ` で終わらなければ全文", lambda: pp.option_text(dict(sub_row, 選択肢="A: x / C: 親（形を C1: 前に ／ C2: 後ろに）", 回答="C（C2）")) == "C: 親（形を C1: 前に ／ C2: 後ろに）")
     seen("下位: 親の文の括弧に C1: があれば全文", lambda: pp.option_text(dict(sub_row, 選択肢="A: x / C: 親（注: C1: とは別） と（形: C1: a ／ C2: b）", 回答="C（C2）")) == "C: 親（注: C1: とは別） と（形: C1: a ／ C2: b）")
     seen("下位: 同じ下位のラベルが 2 度並べば全文", lambda: pp.option_text(dict(sub_row, 選択肢="A: x / C: 親（形: C1: a ／ C2: b ／ C2: c）", 回答="C（C2）")) == "C: 親（形: C1: a ／ C2: b ／ C2: c）")
     seen("下位: 下位の文の中の区切りでないラベルで選び違えない", lambda: pp.option_text(dict(sub_row, 選択肢="A: x / C: 親（形: C1: 甲 C2: 注 ／ C2: 乙）", 回答="C（C2）")) == "C: 親（形: C2: 乙）")
@@ -617,6 +625,10 @@ MUTATIONS: list[tuple[str, str, str]] = [
     ("回答の閉じ括弧の後ろの文を読まない", "    said = re.fullmatch(rf\"{label}\\s*（(?P<inner>.*)）\\s*\", answer)", "    said = re.match(rf\"{label}\\s*（(?P<inner>.*)）\", answer)"),
     ("モックを含む句の下位のラベルを数えない", "if not p.startswith(\"モック\")", "if \"モック\" not in p"),
     ("句の前後の空白を外さない", "    phrases = [p.strip() for p in", "    phrases = [p for p in"),
+    ("回答の句の中の括弧で読むのをやめる", "    said = re.fullmatch(rf\"{label}\\s*（(?P<inner>.*)）\\s*\", answer)", "    said = re.fullmatch(rf\"{label}\\s*（(?P<inner>[^（）]*)）\\s*\", answer)"),
+    ("何を決めるかの終わりを見ない", "    if not first or not (first.start() == 0 or inner[:first.start()].endswith(\": \")):", "    if not first:"),
+    ("回答の前後の空白を外さない", "            return chosen_sub(option, label, row[\"回答\"].strip()) if sub else option", "            return chosen_sub(option, label, row[\"回答\"]) if sub else option"),
+    ("ラベルと括弧の間の空白を許さない", "    said = re.fullmatch(rf\"{label}\\s*（(?P<inner>.*)）\\s*\", answer)", "    said = re.fullmatch(rf\"{label}（(?P<inner>.*)）\\s*\", answer)"),
     ("下位の括弧の後ろの文を見ない", "    if not groups or groups[-1][1] != len(option) - 1 or option[groups[-1][0]] != \"（\":", "    if not groups:"),
     ("親の文の括弧の C1: も下位の括弧と読む", "    if len(re.findall(rf\"(?<![0-9A-Za-z]){label}1: \", option)) != 1:\n        return option\n", ""),
     ("同じ下位のラベルの並びでも読む", "    if len(set(numbers)) != len(numbers):\n        return option\n", ""),
