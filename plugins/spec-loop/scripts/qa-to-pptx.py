@@ -13,7 +13,7 @@ usage: python3 qa-to-pptx.py <qa.csv> <出力.pptx> [--title <表紙の題>] [--
 （推奨しない質問は「推奨なし」と理由。#267）。**推奨の選択肢が下位の選択肢（`C: <親の文>（<何を決めるか>: C1: … ／ C2: …）`。
 `references/qa-csv.md` の「選んだ後に決めることが残る選択肢」）を持つなら、「（推奨）」は親の文の直後・下位の括弧の前に置く**——
 末尾に置くと最後の下位を推しているように読める（#2069）。下位と読むのは、全角の括弧の対応を数えた外側の 1 組で、中身（中の入れ子の括弧の中は伏せて読む）が
-`<何を決めるか>: <親のラベル>1: `（`<何を決めるか>: ` は無くてもよい）で始まり ` ／ <親のラベル>2: ` を含むものだけ——形に合わなければ今までどおり末尾に置く
+`<何を決めるか>: <親のラベル>1: `（`<何を決めるか>: ` は無くてもよい）で始まり、その後ろの入れ子の括弧の外に ` ／ <親のラベル>2: ` を含む最初の 1 組だけ——形に合わなければ今までどおり末尾に置く
 （下位の形は書く側が守る。検査も見ない）。
 
 **`--focus` で、表紙の次に「今回の会で決めたい問」の 1 枚を足す**（#1042）——渡した番号を**渡した順に**、番号・質問の 1 行目・推奨のラベルで載せる。
@@ -300,7 +300,7 @@ def recommendation_label(row: dict[str, str]) -> str:
 
 
 SUB_OPTIONS_OPEN, SUB_OPTIONS_CLOSE = "（", "）"
-MASKED = "\0"  # 下位の括弧の中身を読むときに、入れ子の括弧の中を伏せる文字（選択肢の文には現れない——CSV の文字に NUL は無い）
+MASKED = "\0"  # 下位の括弧の中身を読むときに、入れ子の括弧の中を伏せる文字（NUL が選択肢の文に在っても、`head`・`second` のどちらにも当たらないので判定は変わらない）
 SUB_OPTIONS_SEPARATOR = " ／ "  # 下位の区切り（`references/qa-csv.md` の「選んだ後に決めることが残る選択肢」）
 
 
@@ -309,7 +309,7 @@ def sub_options_start(option: str, label: str) -> int | None:
 
     全角の括弧の対応を数え、外側の 1 組ごとに中身を見る。中身の中の入れ子の括弧（対応の取れた 1 組ずつ）は中を伏せて読み、
     伏せた中身が `<何を決めるか>: <label>1: `（`<何を決めるか>: ` は無くてもよい。何を決めるかの中の入れ子の括弧は伏せたまま通す）で始まり、
-    ` ／ <label>2: ` を含む（入れ子の括弧の中の ` ／ <label>2: ` は数えない）最初の組。対応の取れない閉じは数えず、開いたまま終わる組は見ない。"""
+    その後ろに ` ／ <label>2: ` を含む（入れ子の括弧の中の ` ／ <label>2: ` は数えない）最初の組。対応の取れない閉じは数えず、開いたまま終わる組は見ない。"""
     head = re.compile(rf"(?:[^{SUB_OPTIONS_OPEN}{SUB_OPTIONS_CLOSE}]*?: )?{re.escape(label)}1: ")
     second = f"{SUB_OPTIONS_SEPARATOR}{label}2: "
     depth, start, masked = 0, 0, []
@@ -326,7 +326,7 @@ def sub_options_start(option: str, label: str) -> int | None:
                 masked.append(MASKED)
                 continue
             top = "".join(masked)
-            if head.match(top) and second in top:
+            if (m := head.match(top)) and second in top[m.end():]:
                 return start
         elif depth:
             masked.append(ch if depth == 1 else MASKED)

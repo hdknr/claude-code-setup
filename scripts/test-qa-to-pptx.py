@@ -40,9 +40,9 @@
    文の写しが `references/spec-scope.md` の「見た目」と一致する（screen-spec の生成器の写しは test-build-mock-design.py が突き合わせる）。
 13. **下位の選択肢を持つ選択肢の推奨の印**（#2069）——推奨の選択肢が下位の選択肢（`C: <親の文>（<何を決めるか>: C1: … ／ C2: …）`）を持つなら、
    「（推奨）」は親の文の直後・下位の括弧の前に 1 つだけ付く。原本（`references/qa-csv.md`）の「例」の行（本文から読む）・親の文と下位の文の入れ子の括弧・
-   推奨でない選択肢の下位（印も太字も付かない）・形に合わない括弧（末尾に付く）を試料で当てる。
+   推奨でない選択肢の下位（印も太字も付かない）・形に合わない括弧（末尾に付く）・下位の形の組が 2 つ（最初の組の前）を試料で当てる。
    **性質のテスト**（標準ライブラリの `random`。seed は出力の 1 行目に出す）: I4——下位の形（`<ラベル>1: `）を含まない選択肢では印を付けた文が `<選択肢>（推奨）`（前と同じ式）、
-   I1——下位の括弧を組んだ選択肢では印が親の文の直後に入る、I4 の近い形——下位の形に近いが合わない括弧（`NEAR_MISSES`。下位が 1 つ・ラベルの違い・区切りや空白の違い・半角の括弧・入れ子の中だけ・閉じが無い）を足した選択肢では印が末尾に付く。
+   I1——下位の括弧を組んだ選択肢では印が親の文の直後に入る、I4 の近い形——下位の形に近いが合わない括弧（`NEAR_MISSES`。下位が 1 つ・ラベルの違い・区切りや空白の違い・半角の括弧・入れ子の中だけ・閉じが無い・2 つ目が 1 つ目より前だけ）を足した選択肢では印が末尾に付く。
    落ちた seed は環境変数 `QA_PPTX_PROPERTY_SEED` に渡して走らせ直す。原本の例の行が読めなければ、名前のついた check（`原本の例の行を読める`）で落ちる。**下位を書かない行の資料が前と同じバイト**は、周の差分テスト（周の base の版との比べ。計画ファイル）が当てる。
 
 **見ないもの**: PowerPoint・LibreOffice で開けること（CI に無い。周の検証で手で当てる）、
@@ -107,7 +107,8 @@ UNSETTLED = [r for r in PENDING if r not in PROVISIONAL]
 DONE = [r for r in ROWS if r[8] == "反映済み"]
 
 # 下位の選択肢を持つ行（#2069）——推奨の印は親の選択肢の文の直後・下位の括弧の前。原本（`references/qa-csv.md`）の「例」の行は
-# 本文から読む（Issue が示した失敗の行。原本の例を変えたら期待も変わる——`SUB_EXAMPLE_MARKED` は原本の行から作る）
+# 本文から読む（Issue が示した失敗の行）。期待の文は原本の行から作るが、下位の括弧の何を決めるかの語 `印の形` は決め打ち——
+# 原本の例の語を変えたら、ここも変える（変えなければ名前のついた check `原本の例の行を読める` が落ちる）
 QA_CSV_MD = REAL_REPO / "plugins" / "spec-loop" / "references" / "qa-csv.md"
 
 
@@ -148,6 +149,9 @@ SUB_ROWS = ([SUB_EXAMPLE[0]] if isinstance(SUB_EXAMPLE, tuple) else []) + [
      "C", "理由", "未回答", "—", "確認中", ""],
     ["Q-S-016", "仕様レビュー（Red Team）", "ラベルの違う下位の質問", "A: 出さない / C: 親（形: A1: a ／ C2: b）",
      "C", "理由", "未回答", "—", "確認中", ""],
+    # 下位の形の組が 2 つ——印は最初の組の前に 1 つだけ（#2069 の Verifier 2 パス目の指摘）
+    ["Q-S-017", "仕様レビュー（Red Team）", "下位の形が 2 組の質問", "A: 出さない / C: 親（補足: C1: の場合 ／ C2: の場合）（印の形: C1: a ／ C2: b）",
+     "C", "理由", "未回答", "—", "確認中", ""],
 ]
 SUB_EXPECTED = ([SUB_EXAMPLE[1]] if isinstance(SUB_EXAMPLE, tuple) else []) + [
     "B: 名前の後ろに「（停止）」を添える（推奨）（置き場所: B1: 一覧（左） ／ B2: 詳細（右（下）））",
@@ -157,6 +161,7 @@ SUB_EXPECTED = ([SUB_EXAMPLE[1]] if isinstance(SUB_EXAMPLE, tuple) else []) + [
     "C: 出す（推奨）（印の形（文字）: C1: 後ろ ／ C2: 前）",
     "C: 親（印の形: C1: x（y ／ C2: z））（推奨）",
     "C: 親（形: A1: a ／ C2: b）（推奨）",
+    "C: 親（推奨）（補足: C1: の場合 ／ C2: の場合）（印の形: C1: a ／ C2: b）",
 ]
 # `--focus` の試料（#1042）——2 行の質問・推奨なし・暫定の行を混ぜ、番号の順と違う順に渡す
 FOCUS = ["Q-005", "Q-002", "Q-006"]
@@ -544,6 +549,7 @@ NEAR_MISSES = [
     lambda L, o: f"（形: {L}1: a（b ／ {L}2: c））",              # 2 つ目が入れ子の括弧の中だけ
     lambda L, o: f"（形: {L}1: a ／ {L}2: b",                     # 閉じが無い
     lambda L, o: f"（形（{L}1: a ／ {L}2: b））",                 # 下位の形が入れ子の括弧の中だけ
+    lambda L, o: f"（x ／ {L}2: y: {L}1: a）",                    # 2 つ目が 1 つ目より前（何を決めるかの中）だけ
 ]
 
 
@@ -910,12 +916,16 @@ MUTATIONS: list[tuple[str, str, str]] = [
     ("推奨の印をいつも末尾に付ける", "lines_of(marked_option(option, option_label), 2000", 'lines_of(f"{option}（推奨）", 2000'),
     ("入れ子の括弧を数えない", "            if depth == 0:\n                start, masked = i, []\n            else:\n                masked.append(MASKED)\n",
      "            start, masked = i, []\n"),
-    ("下位の 2 つ目を求めない", "            if head.match(top) and second in top:", "            if head.match(top):"),
-    ("外側のどの括弧も下位と読む", "            if head.match(top) and second in top:", "            if True:"),
+    ("下位の 2 つ目を求めない", "            if (m := head.match(top)) and second in top[m.end():]:", "            if head.match(top):"),
+    ("外側のどの括弧も下位と読む", "            if (m := head.match(top)) and second in top[m.end():]:", "            if True:"),
     ("親のラベルを見ない", 'head = re.compile(rf"(?:[^{SUB_OPTIONS_OPEN}{SUB_OPTIONS_CLOSE}]*?: )?{re.escape(label)}1: ")',
      'head = re.compile(rf"(?:[^{SUB_OPTIONS_OPEN}{SUB_OPTIONS_CLOSE}]*?: )?[A-Z]1: ")'),
     ("2 つ目のラベルを見ない", 'second = f"{SUB_OPTIONS_SEPARATOR}{label}2: "', 'second = SUB_OPTIONS_SEPARATOR'),
-    ("下位の形をどこからでも探す", "            if head.match(top) and second in top:", "            if head.search(top) and second in top:"),
+    ("2 つ目を 1 つ目の前でも数える", "            if (m := head.match(top)) and second in top[m.end():]:",
+     "            if (m := head.match(top)) and second in top:"),
+    ("最後の組を返す", "                return start\n        elif depth:\n            masked.append(ch if depth == 1 else MASKED)\n    return None\n",
+     "                found = start\n        elif depth:\n            masked.append(ch if depth == 1 else MASKED)\n    return locals().get(\"found\")\n"),
+    ("下位の形をどこからでも探す", "            if (m := head.match(top)) and second in top[m.end():]:", "            if (m := head.search(top)) and second in top[m.end():]:"),
     ("入れ子の括弧の中を伏せない", "            masked.append(ch if depth == 1 else MASKED)", "            masked.append(ch)"),
     ("入れ子の括弧そのものを伏せない", "            if depth:\n                masked.append(MASKED)\n                continue\n",
      "            if depth:\n                masked.append(ch)\n                continue\n"),
