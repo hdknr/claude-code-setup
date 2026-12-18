@@ -21,14 +21,17 @@
 """
 from __future__ import annotations
 
+import csv
 import importlib.util
 import io
 import os
+import random
 import re
 import shutil
 import struct
 import sys
 import tempfile
+import time
 import zipfile
 from pathlib import Path
 from xml.etree import ElementTree as ET
@@ -140,6 +143,112 @@ def pp_title(text: str) -> str:
     slide = LOADED[0].Slide()
     slide.title(text)
     return slide.render()
+
+
+QA_DOC = REAL_REPO / "plugins" / "spec-loop" / "references" / "qa-csv.md"
+
+
+def qa_example() -> dict:
+    """原本の「例」の下位の選択肢を持つ行（`Q-S-002`）。原本から読む——写さない。"""
+    lines = QA_DOC.read_text(encoding="utf-8").splitlines()
+    head = next(l for l in lines if l.startswith("No,起票元,"))
+    row = next(l for l in lines if l.startswith("Q-S-002,"))
+    return next(csv.DictReader(io.StringIO(head + "\n" + row + "\n")))
+
+
+QA_EXAMPLE = qa_example()
+SEED = int(os.environ.get("PROPOSAL_PPTX_SEED") or time.time_ns() % 1_000_000_007)
+VERBOSE = [True]
+LETTERS = list("あいうえおかきくけこ停止名前印形甲乙") + list("ABCDXYZ0123456789") + ["（", "）", "「", "」", "／", "/", ":", "：", " ", "。", "、"]
+
+
+def old_option_text(row: dict[str, str]) -> str:
+    """周の base（5a611276）の `option_text` を式どおりに写した参照（#2068 の性質 P1）。"""
+    m = re.match(r"^([A-Z])(?:[\s（(:：]|$)", row["回答"].strip())
+    label = m.group(1) if m else None
+    for option in row["選択肢"].split(" / "):
+        option = option.strip()
+        o = re.fullmatch(r"(?P<label>[A-Z]): \S.*", option)
+        if o and o["label"] == label:
+            return option
+    return row["回答"].strip()
+
+
+def junk(rng, n: int) -> str:
+    return "".join(rng.choice(LETTERS) for _ in range(rng.randint(1, n)))
+
+
+def no_labels(text: str) -> str:
+    """`L<数字>:` の形を消す（消した後に繋がってできた形も消す）。"""
+    while (cut := re.sub(r"[A-Z][0-9]+[:：]", "", text)) != text:
+        text = cut
+    return text
+
+
+def property_unchanged(pp) -> bool:
+    """下位を書かない行（選択肢に `L<数字>: ` を含めない行・下位を書いた選択肢に一意に読めない回答）で、旧い実装と同じ値を返す。"""
+    rng = random.Random(SEED)
+    for i in range(300):
+        labels = rng.sample("ABCD", rng.randint(1, 4))
+        kind = i % 4
+        options = []
+        for lab in labels:
+            text = junk(rng, 12)
+            text = re.sub(r"[A-Z][0-9]+[:：]", "", text) or "文"
+            if kind == 3:  # 下位の括弧の後ろに文が続く選択肢（下位の括弧が選択肢の終わりでない）に、読める形の回答を当てる
+                subs = " ／ ".join(f"{lab}{k}: {re.sub(r'[/（）]', '', no_labels(junk(rng, 6)))}" for k in range(1, rng.randint(2, 4) + 1))
+                text = f"{text.replace('/', '')}（形: {subs}）" + rng.choice(["（停止中の業者だけ）", "を添える", "を添える（注）", "。"])
+            elif kind and rng.random() < 0.6:  # 下位を書いた選択肢に、一意に読めない回答を当てる
+                subs = " ／ ".join(f"{lab}{k}: {junk(rng, 6)}" for k in range(1, rng.randint(2, 4) + 1))
+                text = f"{text}（形: {subs}）"
+            options.append(f"{lab}: {text}")
+        pick = rng.choice(labels)
+        if kind == 0:
+            answer = pick + rng.choice(["", "（業務部が回答）", "（" + junk(rng, 8) + "）"])
+        elif kind == 1:
+            answer = rng.choice([f"{pick}（業務部が回答）", f"{pick}（業務部が回答。{pick}1 は不可）", f"{pick}（{pick}2 か別案かは持ち帰り）",
+                                 f"{pick}（X{pick}2 担当が回答）", f"{pick}（{pick}20 以外）", f"{pick}（業務{pick}2）", f"{pick}（業務部が回答。モック m/{pick}1.html）",
+                                 f"{pick}（業務部が回答。{pick}2。{pick}1 は不可（モック））"])
+        elif kind == 3:
+            answer = rng.choice([f"{pick}（{pick}1）", f"{pick}（業務部長が回答。{pick}2）", f"{pick}（業務部長が回答。{pick}2。モック m/x.html）"])
+        else:
+            answer = rng.choice([f"{pick}（{pick}1 か {pick}2）", f"{pick}（{pick}9）", f"{pick}（{pick}1 は不可。{pick}2）", f"{pick}（A{pick}1）",
+                                 f"{pick}（業務部が回答。{pick}1。{pick}2）", f"{pick}（{pick}2）ただし {pick}1 も検討"])
+        row = {"選択肢": " / ".join(options), "回答": answer}
+        if pp.option_text(row) != old_option_text(row):
+            if VERBOSE[0]:
+                print(f"  性質 P1 の反例（seed {SEED}）: {row!r} → {pp.option_text(row)!r}（旧 {old_option_text(row)!r}）")
+            return False
+    return True
+
+
+def property_chosen(pp) -> bool:
+    """下位を書く行で、作った部品から組んだ期待と等しく、選ばなかった下位の文を含まない。"""
+    rng = random.Random(SEED + 1)
+    for i in range(300):
+        lab = rng.choice("ABCD")
+        head = "親" + no_labels(junk(rng, 10)).replace("（", "").replace("）", "").replace("/", "") + rng.choice(["", "（停止中）"])
+        what = rng.choice(["", "印の形: ", "印の形（文字と置き方）: ", re.sub(r"[（）:：/A-Z0-9]", "", "決め" + junk(rng, 4)) + ": "])  # 何を決めるかの末尾に `L<数字>` を作らない（`: ` と合わさって下位のラベルになる）
+        n = rng.choice([2, 3, 4, 11])  # 11 は 2 桁のラベル（C1 と C10・C11）を作る
+        # 下位の文と親の文には半角の `/` を置かない（qa-csv.md——` / ` は親の選択肢の区切りで、隣の区切りの空白と合わさっても ` / ` になる）。
+        # 下位の文の中に `／L<数字>: `（下位の区切りの形）を作らない——作るとその文は 2 つの下位になる。区切りでない `L<数字>: ` は混ぜる（`／` を前に置かない）
+        # 下位の文の括弧は釣り合わせる（片方だけの括弧は選択肢の形を崩す——下位の括弧を一意に読めない）
+        texts = [no_labels(f"下位{k}番の{junk(rng, 6)}".replace("/", "").replace("（", "").replace("）", "")) + rng.choice(["", "", "（注）"]) for k in range(1, n + 1)]
+        texts = [t.replace("／", "") + f" 注 {lab}{rng.randint(2, n)}: 参照" if rng.random() < 0.3 else t for t in texts]
+        k = rng.randint(1, n)
+        option = f"{lab}: {head}（{what}" + " ／ ".join(f"{lab}{j}: {t}" for j, t in enumerate(texts, 1)) + "）"
+        other = "Z: ほか" if lab != "Z" else "Y: ほか"
+        answer = rng.choice([f"{lab}（業務部長が回答。{lab}{k}）", f"{lab}（{lab}{k}）", f"{lab}（X{lab}9 担当が回答、{lab}{k}）",
+                             f"{lab}（{lab}{k}。業務部長が回答）", f"{lab}（業務部長が回答。{lab}{k}。モック m/{lab}1.html）",
+                             f"{lab}（業務部長が回答。 {lab}{k} ）", f"{lab}（業務部長が回答。{lab}{k}。{lab}{k} で確定）"])
+        row = {"選択肢": f"{other} / {option}", "回答": answer}
+        expect = f"{lab}: {head}（{what}{lab}{k}: {texts[k - 1].rstrip()}）"
+        got = pp.option_text(row)
+        if got != expect or any(f"下位{j}番の" in got for j in range(1, n + 1) if j != k):
+            if VERBOSE[0]:
+                print(f"  性質 P2 の反例（seed {SEED + 1}）: {row!r} → {got!r}（期待 {expect!r}）")
+            return False
+    return True
 
 
 LOADED: list = []
@@ -297,6 +406,47 @@ def observe(mod, tool_dir: Path) -> dict:
         note = int(re.search(r'name="Note \d+"/>.*?<a:off x="\d+" y="(\d+)"', x)[1])
         return bool(bottoms) and max(bottoms) <= note
     seen("範囲の枚の注記はカードと重ならない", card_bottoms_above_note)
+    # 5b. 下位の選択肢（#2068）。例の行は原本（`references/qa-csv.md` の「例」）から読む
+    sub_row = dict(QA_EXAMPLE, 回答="C（業務部長が回答。C2）", 状態="反映済み", 反映先="spec/scope.md")
+    chosen2 = "C: 停止と分かる印を名前に添えて出す（印の形: C2: 名前の前に「【停止】」）"
+    seen("下位: 決まった下位だけを出す", lambda: pp.option_text(sub_row) == chosen2)
+    seen("下位: 範囲の 1 枚に決まった下位だけが載る（既定の選び方）", lambda: (lambda t: "名前の前に「【停止】」" in t and "名前の後ろに" not in t
+         and "別の札" not in t)(slide_list_texts(pp.scope_slides([sub_row], None, None, []))[0]))
+    seen("下位: 範囲の 1 枚に決まった下位だけが載る（番号で選ぶ）", lambda: (lambda t: "名前の前に「【停止】」" in t and "名前の後ろに" not in t
+         and "別の札" not in t)(slide_list_texts(pp.scope_slides([sub_row], [QA_EXAMPLE["No"]], None, []))[0]))
+    whole = QA_EXAMPLE["選択肢"].split(" / ")[2]
+    seen("下位: 下位のラベルの無い回答は全文", lambda: pp.option_text(dict(sub_row, 回答="C（業務部長が回答）")) == whole)
+    seen("下位: 下位を 2 つ挙げる回答は全文", lambda: pp.option_text(dict(sub_row, 回答="C（C1 か C2 で迷う）")) == whole)
+    seen("下位: 同じ下位を 2 度挙げる回答は決まる", lambda: pp.option_text(dict(sub_row, 回答="C（業務部長が C2 と回答。C2）")) == chosen2)
+    seen("下位: 下位のラベルだけの句でない下位のラベルは読まない（退けた下位）", lambda: pp.option_text(dict(sub_row, 回答="C（業務部長が回答。C1 は不可）")) == whole)
+    seen("下位: 下位のラベルだけの句でない下位のラベルは読まない（持ち帰り）", lambda: pp.option_text(dict(sub_row, 回答="C（C2 か別案かは持ち帰り）")) == whole)
+    seen("下位: 退けた下位と選んだ下位を両方挙げる回答は全文", lambda: pp.option_text(dict(sub_row, 回答="C（C1 は不可。C2）")) == whole)
+    seen("下位: モックのパスが後ろに続く回答も決まる", lambda: pp.option_text(dict(sub_row, 回答="C（業務部長が回答。C2。モック requirements/mocks/C1.html）")) == chosen2)
+    seen("下位: 下位のラベルの句が先でも決まる", lambda: pp.option_text(dict(sub_row, 回答="C（C2。業務部長が回答）")) == chosen2)
+    seen("下位: 字に続く下位のラベルは句でない", lambda: pp.option_text(dict(sub_row, 回答="C（業務C2）")) == whole)
+    seen("下位: 下位の括弧の後ろに文が続けば全文", lambda: pp.option_text(dict(sub_row, 選択肢="A: x / C: 親（印: C1: a ／ C2: b）（停止中の業者だけ）", 回答="C（C1）")) == "C: 親（印: C1: a ／ C2: b）（停止中の業者だけ）")
+    seen("下位: 何を決めるかの括弧を残して決まる", lambda: pp.option_text(dict(sub_row, 選択肢="A: x / C: 親（印の形（文字と置き方）: C1: a ／ C2: b）", 回答="C（C2）")) == "C: 親（印の形（文字と置き方）: C2: b）")
+    # 性質のテストは乱数の seed しだいで当たらない形がある（当て直しの Verifier: 1〜3% の seed で変異が生き残る）——決まった形を例で持つ
+    seen("下位: 下位のラベルだけの句が 2 つなら全文", lambda: pp.option_text(dict(sub_row, 回答="C（業務部長が回答。C1。C2）")) == whole)
+    seen("下位: 回答の閉じ括弧の後ろに文が続けば全文", lambda: pp.option_text(dict(sub_row, 回答="C（C2）。C1 は不可")) == whole)
+    seen("下位: モックを含むが始まらない句の下位のラベルも数える", lambda: pp.option_text(dict(sub_row, 回答="C（C2。C1 は不可（モック））")) == whole)
+    seen("下位: 句の前後の空白は読まない", lambda: pp.option_text(dict(sub_row, 回答="C（業務部長が回答。 C2 ）")) == chosen2)
+    seen("下位: 回答の前後とラベルの後ろの空白は読まない", lambda: pp.option_text(dict(sub_row, 回答=" C （C2） ")) == chosen2)
+    seen("下位: 回答の句の中の括弧は読み飛ばす", lambda: pp.option_text(dict(sub_row, 回答="C（業務部（営業）が回答。C2）")) == chosen2)
+    seen("下位: 何を決めるかが `: ` で終わらなければ全文", lambda: pp.option_text(dict(sub_row, 選択肢="A: x / C: 親（形を C1: 前に ／ C2: 後ろに）", 回答="C（C2）")) == "C: 親（形を C1: 前に ／ C2: 後ろに）")
+    seen("下位: 親の文の括弧に C1: があれば全文", lambda: pp.option_text(dict(sub_row, 選択肢="A: x / C: 親（注: C1: とは別） と（形: C1: a ／ C2: b）", 回答="C（C2）")) == "C: 親（注: C1: とは別） と（形: C1: a ／ C2: b）")
+    seen("下位: 同じ下位のラベルが 2 度並べば全文", lambda: pp.option_text(dict(sub_row, 選択肢="A: x / C: 親（形: C1: a ／ C2: b ／ C2: c）", 回答="C（C2）")) == "C: 親（形: C1: a ／ C2: b ／ C2: c）")
+    seen("下位: 下位の文の中の区切りでないラベルで選び違えない", lambda: pp.option_text(dict(sub_row, 選択肢="A: x / C: 親（形: C1: 甲 C2: 注 ／ C2: 乙）", 回答="C（C2）")) == "C: 親（形: C2: 乙）")
+    seen("下位: 下位を出した枚の推奨の印は親の選択肢だけを言う", lambda: "（親の選択肢は推奨どおり）" in slide_list_texts(pp.scope_slides([sub_row], None, None, []))[0])
+    seen("下位: 下位を出さない枚の推奨の印は変わらない", lambda: (lambda t: "（推奨どおり）" in t and "親の選択肢" not in t)(slide_list_texts(pp.scope_slides([dict(sub_row, 回答="C（業務部長が回答）")], None, None, []))[0]))
+    seen("下位: 無い下位を挙げる回答は全文", lambda: pp.option_text(dict(sub_row, 回答="C（業務部長が回答。C5）")) == whole)
+    seen("下位: C10 と C100 を取り違えない", lambda: pp.option_text(dict(sub_row, 選択肢="A: x / C: 親（形: C1: 一 ／ C100: 百 ／ C10: 十）", 回答="C（C10）")) == "C: 親（形: C10: 十）")
+    seen("下位: 語の中のラベルに似た字は下位のラベルに数えない", lambda: pp.option_text(dict(sub_row, 回答="C（AC2 担当が回答。C1）")) == "C: 停止と分かる印を名前に添えて出す（印の形: C1: 名前の後ろに「（停止）」）")
+    seen("下位: 下位の文の中の ／ で切らない", lambda: pp.option_text(dict(sub_row, 選択肢="A: x / C: 親（形: C1: 甲／乙の両方 ／ C2: 丙）", 回答="C（C1）")) == "C: 親（形: C1: 甲／乙の両方）")
+    seen("下位: 別の親の下位のラベルは読まない", lambda: pp.option_text(dict(sub_row, 回答="A（業務部長が回答。C2）")) == "A: いまのまま出す")
+    seen("下位: 下位を持たない選択肢は全文", lambda: pp.option_text(dict(sub_row, 選択肢="A: x / C: 親の文（停止中）", 回答="C（C2）")) == "C: 親の文（停止中）")
+    seen("性質 P1（下位を書かない行は変わらない）", lambda: property_unchanged(pp))
+    seen("性質 P2（決まった下位だけを出す）", lambda: property_chosen(pp))
     huge = "A: " + "範囲の決めごとの説明です。" * 110 + " / B: しない"
     huge_row = {**qa_row(mod, 60, target="spec/scope.md", question="範囲の長い質問"), "選択肢": huge}
     mixed = pp.scope_slides([huge_row] + [qa_row(mod, 61 + i, target="spec/scope.md", question=f"範囲の短い質問{i}") for i in range(5)], None, None, [], True)
@@ -380,6 +530,7 @@ def main() -> int:
         if not ok:
             failures.append(label)
 
+    print(f"性質のテストの seed: {SEED}（再現は PROPOSAL_PPTX_SEED={SEED}）")
     with tempfile.TemporaryDirectory(prefix="proposal-pptx-test-") as tmp:
         base = Path(tmp)
         tool_dir = base / "tools"
@@ -399,6 +550,7 @@ def main() -> int:
         check("3 つのファイルだけの場所で読み込める", callable(getattr(m, "proposal_deck", None)))
 
         print("\n変異（1 箇所ずつ壊して、観測のどれかが期待と違うこと）")
+        VERBOSE[0] = False  # 変異では反例を出さない（殺せたかだけを見る）
         source = (SCRIPTS / TARGET).read_text(encoding="utf-8")
         for number, (name, needle, replacement) in enumerate(MUTATIONS):
             if source.count(needle) != 1:
@@ -464,6 +616,28 @@ MUTATIONS: list[tuple[str, str, str]] = [
     ("別紙の暫定を状態にしない", '        state = "暫定" if qa.is_provisional(row) else row["状態"].strip()', '        state = row["状態"].strip()'),
     ("概要の推奨どおりを数えない", "        same = sum(1 for r in done if answer_label(r) is not None and answer_label(r) == qa_recommended(r))", "        same = 0"),
     ("概要の別紙の案内を常に出す", "    if out and appendix:", "    if out:"),
+    ("下位を選ばない", "            return chosen_sub(option, label, row[\"回答\"].strip()) if sub else option", "            return option"),
+    ("ほかの句が別の下位を挙げても決める", "    if len(picked) != 1 or named != picked:", "    if len(picked) != 1:"),
+    ("下位のラベルの句が無い回答で最初の下位に決める", "    if len(picked) != 1 or named != picked:\n        return option\n", "    if len(picked) > 1:\n        return option\n    picked = picked or {\"1\"}\n"),
+    ("句でない下位のラベルも読む", "    picked = {m[1] for p in phrases if (m := re.fullmatch(rf\"{label}([0-9]+)\", p))}", "    picked = set(re.findall(rf\"(?<![0-9A-Za-z]){label}([0-9]+)(?![0-9])\", said[\"inner\"]))"),
+    ("モックの句の下位のラベルも数える", "    named = {n for p in phrases if not p.startswith(\"モック\")", "    named = {n for p in phrases"),
+    ("下位のラベルの句が 2 つでも最小の下位に決める", "    if len(picked) != 1 or named != picked:\n        return option\n", "    if not picked or not named <= picked:\n        return option\n    picked = {min(picked, key=int)}\n"),
+    ("回答の閉じ括弧の後ろの文を読まない", "    said = re.fullmatch(rf\"{label}\\s*（(?P<inner>.*)）\\s*\", answer)", "    said = re.match(rf\"{label}\\s*（(?P<inner>.*)）\", answer)"),
+    ("モックを含む句の下位のラベルを数えない", "if not p.startswith(\"モック\")", "if \"モック\" not in p"),
+    ("句の前後の空白を外さない", "    phrases = [p.strip() for p in", "    phrases = [p for p in"),
+    ("回答の句の中の括弧で読むのをやめる", "    said = re.fullmatch(rf\"{label}\\s*（(?P<inner>.*)）\\s*\", answer)", "    said = re.fullmatch(rf\"{label}\\s*（(?P<inner>[^（）]*)）\\s*\", answer)"),
+    ("何を決めるかの終わりを見ない", "    if not first or not (first.start() == 0 or inner[:first.start()].endswith(\": \")):", "    if not first:"),
+    ("回答の前後の空白を外さない", "            return chosen_sub(option, label, row[\"回答\"].strip()) if sub else option", "            return chosen_sub(option, label, row[\"回答\"]) if sub else option"),
+    ("ラベルと括弧の間の空白を許さない", "    said = re.fullmatch(rf\"{label}\\s*（(?P<inner>.*)）\\s*\", answer)", "    said = re.fullmatch(rf\"{label}（(?P<inner>.*)）\\s*\", answer)"),
+    ("下位の括弧の後ろの文を見ない", "    if not groups or groups[-1][1] != len(option) - 1 or option[groups[-1][0]] != \"（\":", "    if not groups:"),
+    ("親の文の括弧の C1: も下位の括弧と読む", "    if len(re.findall(rf\"(?<![0-9A-Za-z]){label}1: \", option)) != 1:\n        return option\n", ""),
+    ("同じ下位のラベルの並びでも読む", "    if len(set(numbers)) != len(numbers):\n        return option\n", ""),
+    ("下位の文の中の ／ でも切る", "    parts = re.split(rf\"\\s*／\\s*(?={label}[0-9]+: )\", inner[first.start():])", "    parts = re.split(r\"\\s*／\\s*\", inner[first.start():])"),
+    ("C10 と C1 を取り違える", "        if number == want:", "        if want.startswith(number):"),
+    ("ラベルの前の境を見ない", "             for n in re.findall(rf\"(?<![0-9A-Za-z]){label}([0-9]+)(?![0-9])\", p)}", "             for n in re.findall(rf\"{label}([0-9]+)(?![0-9])\", p)}"),
+    ("下位を出した枚の推奨の印を分けない", "            mark = \"親の選択肢は推奨どおり\"", "            pass"),
+    ("何を決めるかを外す", "            return head + part.rstrip() + \"）\"", "            return option.split(\"（\")[0] + \"（\" + part.rstrip() + \"）\""),
+    ("無い下位で空の括弧を返す", "    return option\n\n\nSCOPE_MAX", "    return head + \"）\"\n\n\nSCOPE_MAX"),
     ("範囲の質問を選ばない", '    return [r for r in done if "scope.md" in r["反映先"] or pattern.search(r["質問"])]', "    return []"),
     ("範囲の質問の番号を無視する", "        return [by_no[n] for n in numbers if n in by_no]", "        return list(by_no.values())"),
     ("drawio の代わりの文字を消さない", 'return DRAWIO_TEXT.sub("", DRAWIO_LINK.sub("", svg))', "return svg"),

@@ -9,7 +9,7 @@
   内部の番号だけの根拠は出さず（`—`）、式が長すぎる行は根拠を出さずに「全文は proposal.md」と書く。
 - **期間**: ガントチャートを図形で描く（工程名の列・棒の横に日付・月の見出し・休みの網掛け・節目の ◆）。**工程の表の枚は作らない**（日付が図に載る）。
 - **利用者と決めたこと**: 全件は別紙の表（`decisions.xlsx`）に出し、提案書には**概要の 1 枚**（件数・推奨どおりか・起票元・テーマごとの件数）と、
-  **範囲を決めた質問の 1 枚**（質問と選んだ選択肢の中身を大きく）だけを載せる。
+  **範囲を決めた質問の 1 枚**（質問と選んだ選択肢の中身を大きく。下位の選択肢を持つ選択肢は、親の文と回答が選んだ下位だけ——`chosen_sub`）だけを載せる。
 - **図**（仕様書）: SVG を PNG にして載せる（`rsvg-convert`。環境変数 `SPEC_LOOP_RSVG` で別の道具に差し替えられる）。drawio の代わりの文字
   （`Text is not SVG - cannot display`）は PNG にするときに消す（正本の SVG は変えない）。**見出しはファイル名ではなく、図の中の名前か読める名前**にする。
   道具が無ければ図を載せず、その旨を 1 枚に書き、呼び出し元が標準エラーに知らせる（確かめられていないことを隠さない）。
@@ -813,14 +813,57 @@ def scope_rows(rows: list[dict[str, str]], numbers: list[str] | None, match: str
     return [r for r in done if "scope.md" in r["反映先"] or pattern.search(r["質問"])]
 
 
-def option_text(row: dict[str, str]) -> str:
+def option_text(row: dict[str, str], sub: bool = True) -> str:
+    """回答のラベルの選択肢の文。`sub` なら下位の選択肢を決まった下位だけにする（`chosen_sub`）。"""
     label = answer_label(row)
     for option in row["選択肢"].split(qa.OPTION_SEPARATOR):
         option = option.strip()
         m = qa.OPTION.fullmatch(option)
         if m and m["label"] == label:
-            return option
+            return chosen_sub(option, label, row["回答"].strip()) if sub else option
     return row["回答"].strip()
+
+
+def chosen_sub(option: str, label: str, answer: str) -> str:
+    """下位の選択肢（`references/qa-csv.md` の「選んだ後に決めることが残る選択肢」）を持つ選択肢を、親の文と決まった下位だけにする（#2068）。
+
+    選択肢が `C: <親の文>（<何を決めるか>: C1: … ／ C2: …）` の形で終わり（下位の括弧は選択肢の最後の外側の括弧で、選択肢の終わりで閉じる）、
+    回答が `references/qa-csv.md` の形——親のラベルの括弧の中の、`。`・`、` で区切った句の 1 つが下位のラベルだけ
+    （`C（業務部長が回答。C2）`・`C（業務部長が回答。C2。モック …）`）——で、ほかの句（`モック` で始まる句を除く）が別の下位のラベルを挙げず、
+    その下位が選択肢にあるときだけ `C: <親の文>（<何を決めるか>: C2: …）` を返す。下位の区切りは、後ろに `C<数字>: ` が続く `／` だけ
+    （下位の文の中の `／` では切らない）。**下位を一意に読めない回答（下位のラベルの句が無い・2 つある・別の下位を挙げる——`C1 は不可`・
+    `C2 か別案かは持ち帰り`・無い下位を挙げる）と、下位を持たない選択肢と、下位の括弧を一意に読めない選択肢（`C1: ` が 2 度現れる・
+    同じ下位のラベルが 2 度並ぶ・下位の括弧の後ろに文が続く）は、選択肢の全文をそのまま返す**——決まっていない下位を選んだように見せない。
+    """
+    said = re.fullmatch(rf"{label}\s*（(?P<inner>.*)）\s*", answer)
+    if not said:
+        return option
+    phrases = [p.strip() for p in re.split(r"[。、]", said["inner"])]
+    picked = {m[1] for p in phrases if (m := re.fullmatch(rf"{label}([0-9]+)", p))}
+    named = {n for p in phrases if not p.startswith("モック")
+             for n in re.findall(rf"(?<![0-9A-Za-z]){label}([0-9]+)(?![0-9])", p)}
+    if len(picked) != 1 or named != picked:
+        return option
+    if len(re.findall(rf"(?<![0-9A-Za-z]){label}1: ", option)) != 1:
+        return option
+    groups = list(balanced_groups(option))
+    if not groups or groups[-1][1] != len(option) - 1 or option[groups[-1][0]] != "（":
+        return option
+    start = groups[-1][0] + 1
+    inner = option[start:-1]
+    first = re.search(rf"(?<![0-9A-Za-z]){label}1: ", inner)
+    if not first or not (first.start() == 0 or inner[:first.start()].endswith(": ")):
+        return option
+    head = option[:start] + inner[:first.start()]
+    parts = re.split(rf"\s*／\s*(?={label}[0-9]+: )", inner[first.start():])
+    numbers = [re.match(rf"{label}([0-9]+):", part)[1] for part in parts]  # 文の空の下位（`C1: ／ C2: …`）は区切りが後ろの空白まで取る
+    if len(set(numbers)) != len(numbers):
+        return option
+    (want,) = picked
+    for number, part in zip(numbers, parts):
+        if number == want:
+            return head + part.rstrip() + "）"
+    return option
 
 
 SCOPE_MAX = 6  # 既定の選び方のとき、範囲の 1 枚に載せる質問の上限（残りは別紙の表を見る）
@@ -836,7 +879,10 @@ def scope_slides(rows: list[dict[str, str]], numbers: list[str] | None, match: s
         question = plain(pptx.split_lines(r["質問"])[0], extra)
         rec = qa_recommended(r)
         mark = "推奨なし" if rec is None else ("推奨どおり" if answer_label(r) == rec else "推奨と違う")
-        cards.append({"heading": question, "lines": [(0, "決めたこと: " + plain(option_text(r), extra), False), (0, f"（{mark}）", False)]})
+        text = option_text(r)
+        if mark == "推奨どおり" and text != option_text(r, sub=False):  # 推奨は親のラベルで比べる——下位の推奨は比べていない（#2068）
+            mark = "親の選択肢は推奨どおり"
+        cards.append({"heading": question, "lines": [(0, "決めたこと: " + plain(text, extra), False), (0, f"（{mark}）", False)]})
     rest = 0
     area_h = CY1 - CY0
     note_h = CY1 - CY0 - 420000
