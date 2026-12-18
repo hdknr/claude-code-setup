@@ -77,7 +77,7 @@
 | --- | --- |
 | 旧 | 周の base `b402cb94334839e8ce8f82aff08085bef8652ad8`（`git archive` でリポジトリの外に取り出す） |
 | 新 | `2b3355884f18f80d591f78f70ce58f17c2796904`（回したのはコミットの直前の作業ツリーで、中身はこのコミットと同じ——回した後に変えたのは index だけ） |
-| 入力の出どころ | 生成——`scripts/test-readiness.py` の試料（`CASES` の全部。言語の表を持たない Python の正本）と、本物の scaffold で作った言語 Python の正本（Red テストあり・Red テストのファイルを外した・言語の表を外した）。**74 件**（`CASES` 80 件から、言語を Python のほかにした試料と spec-loop の写しを変えた試料の 6 件を除く——旧は言語を読まないので比べる意味が無い。本物の scaffold の Python の試料 2 件を含む） |
+| 入力の出どころ | 生成——`scripts/test-readiness.py` の試料（`CASES` の全部。言語の表を持たない Python の正本）と、本物の scaffold で作った言語 Python の正本（Red テストあり・Red テストのファイルを外した）。言語の表が無い正本は `CASES` の合成の試料（`infra.csv` を持たない）が受ける。**74 件**（`CASES` 80 件から、言語を Python のほかにした試料と spec-loop の写しを変えた試料の 6 件を除く——旧は言語を読まないので比べる意味が無い。本物の scaffold の Python の試料 2 件を含む） |
 | 正規化した項目 | 一時ディレクトリのパス（試料ごとに違う） |
 | 結果 | 比べた 74 件・差分 0 件・一覧に無い差分 0 件（比べたもの: 終了コード・標準出力と書いた `table.md`・`guide.md`・読むだけを守ったか・書いた出力のファイルの一覧） |
 | 回した場所 | リポジトリの外——旧は `git archive b402cb94… plugins/dev-loop/skills/readiness` を scratchpad の `c2017/old/` に取り出し、両方を一時ディレクトリに写して `scripts/test-readiness.py` の `run_one` で走らせた（台本は scratchpad の `c2017/diff.py`。リポジトリに残さない） |
@@ -85,6 +85,16 @@
 ### 承認済みの変更の一覧
 
 承認済みの変更: なし
+
+## 関門の採否（1 パス目）
+
+| # | 出所 | 指摘 | 実物で失敗を示せるか | 破る受入基準 | 採否 |
+| --- | --- | --- | --- | --- | --- |
+| V1-o1 | Verifier 1（観察） | 差分テストの入力から TypeScript・生成器の無い言語・spec-loop を変えた 6 件を外し、意図した変更は一覧でなく入力の除外で扱っている | 示せない（反証ではない） | 無し（受入基準 6 の「同じ」は Python の案件——受入基準 3——の範囲） | 退ける（旧は言語を読まないので、Python のほかの言語の試料は比べる相手が無い。承認済みの変更の一覧は「Python の案件で同じ」を崩す行を持たない） |
+| C1-1 | /code-review 1 | TypeScript の試料が `--canon` と `docs/_spec-loop` の経路を当てていない（Red テストの有無の根が読みでしか確かめられていない） | 示せる（有無の根を正本にする変異が、どの試料でも赤にならなかった） | 1（経路 `--canon`・`docs/_spec-loop`） | 直す（試料 2 件と変異 2 件を足した。変異は新しい試料で落ちることを当てた） |
+| C1-2 | /code-review 1 | 計画の差分テストの「入力の出どころ」が、回していない「言語の表を外した本物の scaffold の試料」を挙げる | 示せる（台本の入力に無い） | 5（記録が事実と合う） | 直す（記録を回したものに合わせた） |
+| C1-3 | /code-review 1 | readiness の `SKILL.md` の TypeScript の回し方が素の `node --test` で、scaffold が本文に書く回し方（`--test-concurrency=1 --test-force-exit`）と違う。`<機能>` の名前も実物と違う | 示せる（`scaffold.py` の `NODE_TEST`） | 5 | 直す（scaffold が本文に書いた回し方を指す文にした） |
+| C1-x | /code-review 1（範囲の外） | `code-review` のスキルがメインの作業ツリー（main の #2016）の差分を読み、`scaffold.py` に 5 件を挙げた（U+2028 の逃がし・TMPDIR の記号・`structuredClone`・空の JSON の理由・削除の本文） | 確かめていない | 無し（この周の差分の外） | 記録だけ（#2016 への指摘として親に報告する。2 パス目からは対象を worktree のブランチに名指して渡す） |
 
 ## 未解決の判断・確認待ち
 
@@ -102,6 +112,11 @@
   起点 `b402cb94`・base `b402cb94334839e8ce8f82aff08085bef8652ad8`（`origin/main`。`prepare-worktree.sh` の出力）。
 - 計画の確定: `482c8886`（計画ファイルだけ）。実装: `2b335588`（`check-all.py` を順番待ち越しに 37/138 本・失敗 0・101 本 CACHED）。
 - 手順 4 の割り目: 割らない（cruise の周）。
+- 1 パス目の関門に渡した時点の HEAD: `a92b5477`
+- Verifier 1 パス目: 報告のファイル `/private/tmp/claude-503/s/321959324180/scratchpad/gate-2017-verifier-1-20261218T045535Z.md`（dev-loop:dev-loop-verifier・sonnet）。反証 0 件・観察 2 件
+- /code-review 1 パス目: 報告のファイル `/private/tmp/claude-503/s/321959324180/scratchpad/gate-2017-code-review-1-20261218T045535Z.md`。指摘 3 件（C1-1〜C1-3）と範囲の外 5 件。直すは C1-1〜C1-3。手順 4 への差し戻し: なし
+- 1 パス目の指摘対応: C1-1〜C1-3 を直した。足した `docs/_spec-loop` の試料が共有の組（`TS_SUITE`）を書き換え、後ろの試料が落ちた（`check-all.py` の 1 回目で `test-readiness.py` が FAIL）——試料ごとに組を写すように直し、`check-all.py` 19/138 本・失敗 0（119 本 CACHED）
+- 2 つ目の割り目（2 パス目の前）: 割らない（cruise の周）
 
 ## 既知の限界・決着済みの論点
 

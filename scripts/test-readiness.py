@@ -101,7 +101,7 @@ def edit(fn):
 # ---- 本物の scaffold で作った正本と Red テスト（#2017）。`test-scaffold.py` の試料（仕様のケース F1-1〜F1-4・F1-1 と F1-2 に ref）を読み込み、
 # 基盤要件の言語だけを替えて写した本物の `scaffold.py` で作る——試料の形と生成物を写さない
 _REAL: dict[str, dict[str, str]] = {}
-TS_SUITE = {"name": "Red テスト", "command": "node --test \"scaffold/tests/*.test.mts\"", "paths": ["scaffold/tests/"], "result": "pass"}
+TS_SUITE = {"name": "Red テスト", "command": "node --test --test-concurrency=1 --test-force-exit \"scaffold/tests/*.test.mts\"", "paths": ["scaffold/tests/"], "result": "pass"}
 PY_SUITE = {"name": "Red テスト", "command": "python3 -m unittest discover scaffold/tests", "paths": ["scaffold/tests/"], "result": "pass"}
 
 
@@ -133,13 +133,28 @@ def real(language: str, *fns, cmd: str = "scan", suite: dict | None = None):
     def build():
         p = base()
         p["files"] = real_scaffold(language)
-        p["judgments"] = {"suites": [suite or TS_SUITE]} if cmd == "scan" else {**p["judgments"], "suites": [suite or TS_SUITE],
+        chosen = copy.deepcopy(suite or TS_SUITE)  # 試料が組を書き換えても（under_spec_loop_dir）、ほかの試料の組は変わらない
+        p["judgments"] = {"suites": [chosen]} if cmd == "scan" else {**p["judgments"], "suites": [chosen],
                                                                                   "qa": {n: {"class": "非機能・基盤", "reason": "基盤要件"} for n in ("Q-F-001", "Q-F-002", "Q-F-003")}}
         p["cmd"] = cmd
         for fn in fns:
             fn(p)
         return p
     return build
+
+
+LEGACY = ("spec-review/", "reviews/", "mock-review/", "scaffold/", "hooks/")
+
+
+def under_spec_loop_dir(p):
+    """spec-loop の置き場所を正本のディレクトリの下（`docs/_spec-loop`）に移す——直下に旧のフォルダが無ければ spec-loop がそこを読む（#1945）。"""
+    moved = {k: v for k, v in p["files"].items() if k.startswith(LEGACY)}
+    check("移す spec-loop のフォルダがある", any(k.startswith("scaffold/tests/") for k in moved))
+    for k, v in moved.items():
+        del p["files"][k]
+        p["files"]["docs/_spec-loop/" + k] = v
+    for suite in p["judgments"]["suites"]:
+        suite["paths"] = ["docs/_spec-loop/" + x for x in suite["paths"]]
 
 
 def drop_matching(suffix):
@@ -353,6 +368,10 @@ CASES: dict[str, tuple] = {
     "TypeScript: 確認表で Red テストのケースを確かめた": (real("TypeScript 5", cmd="report"), 3,
                                                 ["| F1-1 | spec/order.md:7 | 1 | 0 | 確かめた |", "| F1-2 | spec/order.md:8 | 1 | 0 | 確かめた |",
                                                  "`case:F1-3`", "`case:F1-4`"], ["`case:F1-1`", "`case:F1-2`"]),
+    "TypeScript: 正本を別に渡しても（--canon）Red テストは製品のリポジトリで見る": (real("TypeScript 5", lambda p: p.__setitem__("canon", True)), 0,
+                                                                ["ref（Red テスト）あり 2 件・引用あり 0 件"], ["case:F1-1", "case:F1-2"]),
+    "TypeScript: spec-loop の置き場所が docs/_spec-loop でも ref を数える": (real("TypeScript 5", under_spec_loop_dir), 0,
+                                                                ["ref（Red テスト）あり 2 件・引用あり 0 件"], ["case:F1-1", "case:F1-2"]),
     "Python: 本物の scaffold（言語 Python）の Red テストで ref を数える": (real("Python 3.12", suite=PY_SUITE), 0, ["ref（Red テスト）あり 2 件・引用あり 0 件"], ["case:F1-1", "case:F1-2"]),
     "Python: Red テストのファイルが無くても ref を数える（前のまま）": (real("Python 3.12", drop_matching(".py"), suite=PY_SUITE), 0,
                                                        ["ref（Red テスト）あり 2 件", "case:F1-1  仕様のケース F1-1（spec/order.md:7）: 結果が無い"], []),
@@ -574,6 +593,10 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
      "TypeScript: Red テストを外すと ref が 0（陽性対照）"),
     ("Python もファイルの有無を見る", "                if generator is not scaffold.PYTHON and not (repo / path).is_file():\n", "                if not (repo / path).is_file():\n",
      "Python: Red テストのファイルが無くても ref を数える（前のまま）"),
+    ("Red テストの有無を正本の根で見る", "                if generator is not scaffold.PYTHON and not (repo / path).is_file():\n",
+     "                if generator is not scaffold.PYTHON and not (canon / path).is_file():\n", "TypeScript: 正本を別に渡しても（--canon）Red テストは製品のリポジトリで見る"),
+    ("Red テストを spec-loop の置き場所で引かない", "        path = f\"{scaffold.OUT_DIR}/tests/{generator.test_file(feature)}\"\n",
+     "        path = f\"scaffold/tests/{generator.test_file(feature)}\"\n", "TypeScript: spec-loop の置き場所が docs/_spec-loop でも ref を数える"),
     ("生成器の無い言語を Python で数える", " else scaffold.generator_for(language)\n", " else (scaffold.generator_for(language) or scaffold.PYTHON)\n",
      "生成器の無い言語: 置かれたファイルがあっても ref を数えない"),
     ("古い spec-loop の言語の読み方を確かめない", ",\n                                      \"decided_language\", \"generator_for\", \"PYTHON\")),", ")),",
