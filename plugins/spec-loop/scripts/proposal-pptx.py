@@ -813,33 +813,43 @@ def scope_rows(rows: list[dict[str, str]], numbers: list[str] | None, match: str
     return [r for r in done if "scope.md" in r["反映先"] or pattern.search(r["質問"])]
 
 
-def option_text(row: dict[str, str]) -> str:
+def option_text(row: dict[str, str], sub: bool = True) -> str:
+    """回答のラベルの選択肢の文。`sub` なら下位の選択肢を決まった下位だけにする（`chosen_sub`）。"""
     label = answer_label(row)
     for option in row["選択肢"].split(qa.OPTION_SEPARATOR):
         option = option.strip()
         m = qa.OPTION.fullmatch(option)
         if m and m["label"] == label:
-            return chosen_sub(option, label, row["回答"].strip())
+            return chosen_sub(option, label, row["回答"].strip()) if sub else option
     return row["回答"].strip()
 
 
 def chosen_sub(option: str, label: str, answer: str) -> str:
     """下位の選択肢（`references/qa-csv.md` の「選んだ後に決めることが残る選択肢」）を持つ選択肢を、親の文と決まった下位だけにする（#2068）。
 
-    選択肢が `C: <親の文>（<何を決めるか>: C1: … ／ C2: …）` の形で終わり、回答が下位のラベルをちょうど 1 種類挙げ（`C（業務部長が回答。C2）`）、
-    その下位が選択肢にあるときだけ `C: <親の文>（<何を決めるか>: C2: …）` を返す。下位の区切りは、後ろに `C<数字>: ` が続く `／` だけ
-    （下位の文の中の `／` では切らない）。**下位を一意に読めない回答（下位のラベルが無い・2 つ挙げる・無い下位を挙げる）と、
-    下位を持たない選択肢は、選択肢の全文をそのまま返す**——決まっていない下位を選んだように見せない。
+    選択肢が `C: <親の文>（<何を決めるか>: C1: … ／ C2: …）` の形で終わり、回答が `references/qa-csv.md` の形
+    （`C（業務部長が回答。C2）`——親のラベルの括弧の最後に下位のラベル。前は括弧の始めか `。`・`、`・空白）で、
+    回答がほかに下位のラベルを挙げず、その下位が選択肢にあるときだけ `C: <親の文>（<何を決めるか>: C2: …）` を返す。
+    下位の区切りは、後ろに `C<数字>: ` が続く `／` だけ（下位の文の中の `／` では切らない）。
+    **下位を一意に読めない回答（下位のラベルが無い・2 つ挙げる・無い下位を挙げる・括弧の最後でない——`C1 は不可`・`C2 か別案かは持ち帰り`）と、
+    下位を持たない選択肢と、下位の括弧を一意に読めない選択肢（`C1: ` が 2 度現れる・同じ下位のラベルが 2 度並ぶ）は、
+    選択肢の全文をそのまま返す**——決まっていない下位を選んだように見せない。
     """
-    subs = set(re.findall(rf"(?<![0-9A-Za-z]){label}([0-9]+)(?![0-9])", answer))
-    if len(subs) != 1:
+    named = set(re.findall(rf"(?<![0-9A-Za-z]){label}([0-9]+)(?![0-9])", answer))
+    last = re.fullmatch(rf"{label}\s*（(?:.*[。、\s])?{label}([0-9]+)\s*）", answer)
+    if len(named) != 1 or not last:
+        return option
+    if len(re.findall(rf"(?<![0-9A-Za-z]){label}1: ", option)) != 1:
         return option
     m = re.fullmatch(rf"(?P<head>.*?（(?:[^（）]*?: )?)(?P<subs>{label}1: .*)）", option)
     if not m:
         return option
-    chosen = f"{label}{subs.pop()}: "
-    for part in re.split(rf"\s*／\s*(?={label}[0-9]+: )", m["subs"]):
-        if part.startswith(chosen):
+    parts = re.split(rf"\s*／\s*(?={label}[0-9]+: )", m["subs"])
+    numbers = [re.match(rf"{label}([0-9]+):", part)[1] for part in parts]  # 文の空の下位（`C1: ／ C2: …`）は区切りが後ろの空白まで取る
+    if len(set(numbers)) != len(numbers):
+        return option
+    for number, part in zip(numbers, parts):
+        if number == last[1]:
             return m["head"] + part.rstrip() + "）"
     return option
 
@@ -857,7 +867,10 @@ def scope_slides(rows: list[dict[str, str]], numbers: list[str] | None, match: s
         question = plain(pptx.split_lines(r["質問"])[0], extra)
         rec = qa_recommended(r)
         mark = "推奨なし" if rec is None else ("推奨どおり" if answer_label(r) == rec else "推奨と違う")
-        cards.append({"heading": question, "lines": [(0, "決めたこと: " + plain(option_text(r), extra), False), (0, f"（{mark}）", False)]})
+        text = option_text(r)
+        if mark == "推奨どおり" and text != option_text(r, sub=False):  # 推奨は親のラベルで比べる——下位の推奨は比べていない（#2068）
+            mark = "親の選択肢は推奨どおり"
+        cards.append({"heading": question, "lines": [(0, "決めたこと: " + plain(text, extra), False), (0, f"（{mark}）", False)]})
     rest = 0
     area_h = CY1 - CY0
     note_h = CY1 - CY0 - 420000
