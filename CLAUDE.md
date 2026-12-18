@@ -59,7 +59,8 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
       （#1043。`SKILL.md` 手順 7 がマージの前に素の 1 行で呼び、`merge-pr.py` は `gh pr merge` の前に通して 0 でなければ 13 で止まる。**記録の形の原本と、守る／守らないは docstring を正とする**。判定を足す口は `CHECKS`。**`--absent` では影響範囲（既定ブランチの `.claude/dev-loop.md` の `不在で止める範囲:` と、既定ブランチで revert したコミットが触ったファイル）に触れる差分も通さない**——#1047。テストは `scripts/test-check-gates.py`）
     - `skills/cruise/` - **オートクルーズの入口**（#446。`/dev-loop:cruise <親 Issue> [--absent]`）。親 Issue のチェックリストから
       `scripts/parent-issue.py` が台帳を作る（**`show` の結果を利用者が確かめ、`apply` は本文を取り直して指紋を比べる**。
-      親 Issue の `cruise:` の行（線）も確かめてから台帳に残す——#458。線の項目と値は `ledger.py` の `LINES` を読む）。
+      親 Issue の `cruise:` の行（線）も確かめてから台帳に残す——#458。線の項目と値は `ledger.py` の `LINES` を読む。
+      **`--unattended` は起動口の確かめ（`--launch`）だけで、行の無い線に無人の既定（自律マージ・周の途中の課題を台帳に足す）を書き、外した起こし直しを台帳の隣の `-launch.choice` に残す。既定のブランチに必須のレビュー・マージキューがあれば（判定できなくても）自律マージを書かない**——#2014）。
       **親はメインの作業ツリーから worktree に入らずに起動し、起動時に周で使う操作の権限を点検する**（#466）。
       **dev-loop スキルを `../dev-loop/` で指す**ので、**素のスキルとしては張れない**。書式と守る／守らないは docstring を正とする。
       テストは `scripts/test-parent-issue.py`
@@ -76,7 +77,7 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
         守る／守らないは docstring を正とする。テストは `scripts/test-cleanup-cycle.py`）
       - `skills/cruise/scripts/cruise-start.py` - **置いた起動口 `dev-loop-cruise <親>` の既定の本体**（#2013。起動口の `--cruise`・`--switch` が渡す）——台帳が無ければ対話の `claude "/dev-loop:cruise <親> --absent --launch"`（スキルは確かめだけをして周を始めない）を起こし、
         台帳とトークンを見てから下の `outer-loop.py` を **fork と setsid で端末から切り離して**起こして返る。**ロック（台帳の隣の `-run.lock`）で同じ親のループを 2 本起こさず（7）、再開の保険（macOS の launchd のジョブ。`--tick`・`--status`・`--timer-remove`）を張り、済んだ・人待ちで外す**。
-        `--interactive` は今の対話の形。**台帳の隣のファイルを `.json` で終えず（`merge-pr.py` の台帳の列挙）、台帳の `timer` に書かない**。守る／守らないは docstring を正とする。テストは `scripts/test-cruise-start.py`（偽の `launchctl`・外側のループ・本体））
+        `--interactive` は今の対話の形。**確かめで起こし直しを外した台帳（`-launch.choice`）では保険を張らず、ループに `--max-limit-wait 0` を渡す**（#2014）。**台帳の隣のファイルを `.json` で終えず（`merge-pr.py` の台帳の列挙）、台帳の `timer` に書かない**。守る／守らないは docstring を正とする。テストは `scripts/test-cruise-start.py`（偽の `launchctl`・外側のループ・本体））
       - `skills/cruise/scripts/outer-loop.py` - cruise を `claude -p` で**外から繰り返し起動するループ**（#791。**任意**）。`ledger.py status` が 0 のときだけ起こし、
         1 回の起動で台帳が進んだかを `ledger.py progress`（`updated`・`note` を含まない要約）で比べ、前進なしが続く・起動の上限・`claude` の失敗・費用の合計の上限（`--max-total-usd`。#992）で止まって通知する。
         **使用量の上限は出力から読み、解除の時刻まで待って起こし直す——解除が遠い・時刻の読めない週の上限では待たずに 10 で止まる**（#1872。**読み方の原本はここで、spec-loop の `autopilot-loop.py` は写しを持つ**。本物の `claude` の上限の出力の形は測っていない）。
