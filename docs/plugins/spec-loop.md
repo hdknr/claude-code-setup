@@ -237,7 +237,8 @@ Red テストは値を中まで——要素の型・オブジェクトの項目�
   ケースの入力で呼んで、返したものが期待（正常なら `expected`、失敗するケースなら `{"error": …}`）と等しいことと、出力の各項目の型を見ます。
   **モジュールか関数が無ければ `未実装:` で失敗します**——これが「実装が無いと失敗する（赤）」の正体です。
 - **どの言語で作るか**（#2015）: 正本の基盤要件（`shared/infra.csv`）の言語で決まります。**表が無ければ、言語が決まっていないとして `scaffold` は止まります**（Python を仮定しません）。
-  Red テスト・型・性能テストを作る生成器があるのはいま Python だけで、**ほかの言語に決まっていれば止まらずに、中間表現の検査・Issue の本文・`scaffold/openapi.json`（と参考資料の写し）だけを作り**、
+  Red テスト・型・性能テストを作る生成器があるのはいま Python と TypeScript（#2016。`node:test` の `scaffold/tests/<機能>.test.mts` と `scaffold/types.ts`。Node 22.18 以上の 22 系か 23.6 以上で走らせます。
+  実装は `impl_module`（省けば `spec_impl.ts`）が export する関数で、入力を 1 つのオブジェクトで受けます。違いは [`spec-ir.md`](https://github.com/hdknr/claude-code-setup/blob/main/plugins/spec-loop/references/spec-ir.md) の「言語ごとの違い」を正とします）で、**ほかの言語に決まっていれば止まらずに、中間表現の検査・Issue の本文・`scaffold/openapi.json`（と参考資料の写し）だけを作り**、
   Red テストを作っていないことを出力と本文に書きます——そのときは実装の周が受入基準の表のケースをその言語のテストに書き起こします
   （決まりは [`tree.md`](https://github.com/hdknr/claude-code-setup/blob/main/plugins/spec-loop/references/tree.md) の「基盤要件」の「ゲート」を正とします）。
 - **反例のトレースのケース**（#923）は形が違います——`input`・`expected`・`error` の代わりに、同時に走らせる呼び出し・段の順・結果の期待（呼び出しの結果か、後の状態）を持ち、実装の口で順を強制します（上の「[Red テストとの違い](#formal-vs-red)」）。

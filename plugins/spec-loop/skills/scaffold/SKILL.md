@@ -5,8 +5,8 @@ description: "確定した仕様を dev-loop の入力（Issue）に変える引
 
 # scaffold スキル
 
-<!-- skill-version: 0.182.0 -->
-> **このスキルの版: 0.182.0**（プラグイン `spec-loop`）。
+<!-- skill-version: 0.183.0 -->
+> **このスキルの版: 0.183.0**（プラグイン `spec-loop`）。
 > 手元で読まれている版がリポジトリの最新より古いなら、
 > `/plugin marketplace update` → `/plugin update spec-loop@claude-code-setup` の順に実行し、
 > Claude Code を再起動する（[#63](https://github.com/hdknr/claude-code-setup/issues/63)）。
@@ -219,6 +219,7 @@ python3 <このスキルの base ディレクトリ>/../../scripts/scaffold.py -
 未決定・暫定（と表が無い——言語が決まっていない）は利用者と予算の責任者の判断なので `/spec-loop:feasibility`（質問の起票）と `/spec-loop:req-loop`（回答の反映）を案内する。
 **言語を推測で Python にして表を作らない**（表が無ければ Python を仮定せずに止まるのが #2015 の決まりである）。
 **暫定だけなら、下の `--provisional`（利用者が仮回答のまま渡すと決めたとき）で止まらない——ただし暫定の言語が Python で始まらなければ、旗があっても止まる**（#1998）。暫定の行の根拠の Q&A も `暫定反映` の行なので、それを効く機能の `qa` から指す。
+**言語が TypeScript なら、Red テストは `node:test`（`scaffold/tests/<機能>.test.mts`）で、`--red-check` は Node（22.18 以上の 22 系か 23.6 以上）で走らせる**（#2016。違いは `../../references/spec-ir.md` の「言語ごとの違い」）——Node が無ければ `--red-check` は 2 で判定しない。
 **言語の生成器が無い（出力に `Red テスト・型・性能テストを作らない——基盤要件の言語 … の生成器が scaffold に無い`）なら、止まらずに言語に依らない生成物（Issue の本文・`scaffold/openapi.json`）だけができる**（#2015）——
 言語を変えずに、6 の登録の前に、Red テスト・型・性能テストを作っていないこと（本文の `## Red テスト` もそう書く）を利用者に示す。
 `--red-check` と `--foundation` は、生成器の無い言語では使えない（2）——`--red-check` は飛ばして判定していないと示し、`--foundation` は利用者と土台の作り方を決める。

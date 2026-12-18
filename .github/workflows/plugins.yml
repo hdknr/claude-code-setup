@@ -523,6 +523,10 @@ jobs:
       - name: spec-loop の scaffold の画面の表の参考資料のテスト（#1099）
         run: python3 scripts/test-scaffold-screens.py
 
+      # 本体は plugins/spec-loop/scripts/scaffold.py（TypeScript の生成器）。Node（22.18 以上の 22 系か 23.6 以上）が無ければ Node で走らせる部分を走らせず、そう言う——その部分の結果は PR に貼る。
+      - name: spec-loop の scaffold の TypeScript の生成器のテスト（#2016）
+        run: python3 scripts/test-scaffold-typescript.py
+
   # spec-loop のテストのうち、ガントチャート・図の書き出し・保存した TLC のモデルの走らせ直しと状態遷移図と、
   # Q&A 表・スケジュールと見積りの表の検査と仕様レビューを抜ける条件の判定（#1465。ジョブの名前より広い）
   spec-loop-render:

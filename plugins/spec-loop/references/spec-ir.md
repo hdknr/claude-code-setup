@@ -4,7 +4,8 @@
 `scaffold` がこれを書き、同梱のスクリプトがここから OpenAPI・型・Red テスト・Issue の本文を作る。
 
 **中間表現は言語に依らない**（#2015）——実装の言語は基盤要件（`shared/infra.csv`。`tree.md` の「基盤要件」）が決め、生成のスクリプトは言語ごとの生成器で型・Red テストを作る。
-生成器があるのはいま Python だけで、生成器の無い言語では OpenAPI と Issue の本文（と参考資料の写し）だけを作る（`impl_module` は Python の生成器が読む）。
+生成器があるのはいま Python と TypeScript（#2016）で、生成器の無い言語では OpenAPI と Issue の本文（と参考資料の写し）だけを作る（`impl_module` は生成器が読む）。
+生成器ごとの違いは下の「言語ごとの違い」——**ここから下の決まりと例は Python の生成器の言葉で書き、TypeScript でも同じ意味で確かめる**。
 
 **書き起こすのは判断、そこから先は答えが一意に決まる。** 仕様を JSON にするのは `scaffold`（LLM）の仕事で、
 生成はスクリプトが行う。だから**この JSON に書いていないことは、生成物にも Issue にも現れない**。
@@ -14,6 +15,30 @@
 ```bash
 python3 <spec-loop の base ディレクトリ>/scripts/scaffold.py --repo <正本リポジトリ> --dry-run
 ```
+
+## 言語ごとの違い（#2016）
+
+基盤要件の言語の値が `Python` で始まれば Python の生成器、`TypeScript` で始まれば（大文字小文字を問わない。`TypeScript 5`・`TypeScript（Node.js 22）`）TypeScript の生成器が作る。
+中間表現は同じで、Red テストが確かめることも同じ。違うのは次だけである。
+
+| | Python | TypeScript |
+| --- | --- | --- |
+| 型 | `scaffold/types.py`（`TypedDict`） | `scaffold/types.ts`（`export type`。`integer` も `number`） |
+| Red テスト | `scaffold/tests/test_<機能>.py`（`unittest`）。テストの名前は `test_<ケース>` | `scaffold/tests/<機能>.test.mts`（`node:test`。Node 22.18 以上の 22 系か 23.6 以上——型を剥がして走らせる）。テストの名前はケースの id |
+| 性能テスト | `scaffold/perf/perf_<機能>.py` | `scaffold/perf/<機能>.perf.mts`（テストの名前は性能の要求の行の No） |
+| 走らせ方（正本リポジトリの根で） | `python3 -m unittest discover -s scaffold/tests` | `node --test --test-concurrency=1 --test-force-exit "scaffold/tests/*.test.mts"` |
+| `impl_module` | Python のモジュール名（`app.core`）。省けば `spec_impl` | 正本リポジトリの根からの ES モジュールのパス（`src/core.ts`。拡張子は `.ts`・`.mts`・`.js`・`.mjs`。`..` で上に出ない）。省けば `spec_impl.ts`（省くのと `spec_impl.ts` と書くのは同じ——版の間で書き足しても変化に数えない） |
+| 入口の関数 | `calc_discount(rank, amount)`——項目をキーワード引数で受ける | `export function calc_discount(input)`——項目を 1 つのオブジェクトで受ける。`async` でもよい |
+| トレースの口 | キーワード引数 `checkpoint`（呼び出しをスレッドで同時に走らせる） | 2 つ目の引数のオブジェクトの `checkpoint`。**`await checkpoint("<段の名前>")` で待つ**（JavaScript は 1 本のスレッドなので、待たなければ止められない） |
+| 前提を作る口 | `seed(<名前>, /, **値)` | `seed(<名前>, 値)`——値は 1 つのオブジェクト |
+| 入口の名前（`operation.id`）に使えない語 | Python の予約語 | JavaScript の予約語（`delete`・`new`・`eval` など）と `then`（予約語ではないが、export するとモジュールが thenable になり `import()` が解決しない） |
+| 項目の名前に使えない語 | Python の予約語 | なし（オブジェクトのキーなので） |
+| 項目の名前の型 `integer` | `int`（真偽値を除く）で見る | `Number.isInteger` で見る——**`1` と `1.0` は分けられない**（JavaScript は分けない）。2^53 を超える整数は比べられない |
+| 状態の残り方 | 全部のテストを 1 つのプロセスで走らせる（前のファイルの状態が次のファイルに残りうる——前提のあるケースは状態を空に戻してから当てる） | テストのファイルごとに別のプロセスで走らせる（前のファイルの状態は残らない） |
+
+**基盤要件の言語を替えると**（v2 で Python から TypeScript など）、契約の全部のファイルが変わるので、v2 の scaffold は全部の機能を変更にする（#2015 の決まり）。
+前の言語の生成物（`types.py`・`test_*.py` など）は前の言語のものとして `--check` が名指し、書く生成が消す。**`--red-check` は前の版の Red テストも今の言語で作って同じ実装に当てる**。
+緑のケースの一覧（`green-list.py`）は Python の Red テストだけを読む（#2016 では TypeScript に広げていない）。
 
 ## ファイル
 
@@ -29,7 +54,7 @@ python3 <spec-loop の base ディレクトリ>/scripts/scaffold.py --repo <正�
 | `spec_ir_version` | `1`（整数。`1.0` は不可） |
 | `title` | 仕様の題（空にしない・1 行で） |
 | `features` | 機能の配列（1 つ以上） |
-| `impl_module` | （任意）実装を置く Python のモジュール名（`app.core` の形）。省けば `spec_impl`。Python の生成器が読む——生成器の無い言語の正本の生成物と本文には現れず、版の間の違いも変化に数えない。**Red テストと Issue の本文はこれを指す**——引数ではなくここに書くので、作り直しても変わらず、`--check` もこれで比べる |
+| `impl_module` | （任意）実装を置く場所。Python ならモジュール名（`app.core` の形。省けば `spec_impl`）、TypeScript なら正本リポジトリの根からのパス（`src/core.ts` の形。省けば `spec_impl.ts`。上の「言語ごとの違い」）。生成器が読む——生成器の無い言語の正本の生成物と本文には現れず、版の間の違いも変化に数えない。**Red テストと Issue の本文はこれを指す**——引数ではなくここに書くので、作り直しても変わらず、`--check` もこれで比べる |
 | `excluded` | （任意）**Red テストにも受入基準にもしないと利用者と決めた仕様のケース**の配列。要素は `{"ref": "<仕様のケースの番号>", "reason": "<外す理由を 1 行>"}`。下の「決めて外すケース」 |
 | `provisional_unaffecting` | （任意）**どの機能の振る舞いにも効かないと利用者と決めた `暫定反映` の Q&A の行**の配列。要素は `{"qa": "<Q&A の No>", "reason": "<効かない理由を 1 行>"}`。下の「Issue に効かない暫定の行」 |
 
@@ -305,7 +330,7 @@ Issue の本文の `## 参考資料` にパスが載り、写しが契約 `scaff
 
 | キー | 書くもの |
 | --- | --- |
-| `id` | 関数名にもなる名前。英小文字で始まり、英小文字・数字・`_` だけ（`calc_discount`）。Python の予約語（`class`・`from` など）は使わない。全機能で重複させない。**`_` を外して語頭を大文字にした名前（型の名前。`calc_discount` → `CalcDiscount`）も重複させない**（`a_1` と `a1`） |
+| `id` | 関数名にもなる名前。英小文字で始まり、英小文字・数字・`_` だけ（`calc_discount`）。Python の予約語（`class`・`from` など）は使わない（TypeScript の正本では JavaScript の予約語。上の「言語ごとの違い」）。全機能で重複させない。**`_` を外して語頭を大文字にした名前（型の名前。`calc_discount` → `CalcDiscount`）も重複させない**（`a_1` と `a1`） |
 | `method` | 下の「メソッド」のどれか |
 | `path` | `/` で始まる 1 行。**パスの変数**（`/orders/{order_id}`）は `{` と `}` で項目名を 1 つ囲み、**その名前は `input` の項目でなければならない**（下の「パスの変数」） |
 | `input` | 入力の項目（下の「項目」）。空のオブジェクトでもよい |
@@ -779,6 +804,7 @@ def get_document(title):
 **口の約束を守る正しい実装を失敗にすることは無い**——ただし、テストは呼び出しを段で止めたまま（排他を持ったまま）ほかを最大 1 段の時間待たせるので、
 **排他を待つ時間に上限を持ち、待てなければ段を呼ばずに返す実装**は、その間に待ちを打ち切って失敗になる（段を呼ばずに終わる——3）。
 Red テストは Python の `unittest` で、スレッドで走らせる——プロセスの外の状態（データベースなど）で競合する実装も、`checkpoint` を呼べば同じ形で順を強制できる。
+TypeScript の Red テストは呼び出しを同時に走らせた `async` の関数で、`await checkpoint(...)` の約束で止める（排他は `Promise` で待つ形でよい。上の「言語ごとの違い」）。
 
 ## 書き起こすときの決まり
 
