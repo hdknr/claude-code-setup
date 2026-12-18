@@ -38,6 +38,12 @@
 12. **`--appearance-from <出どころ>`**（#1614）——`--links`・`--groups` と一緒に渡すと、表紙の注記だけが出どころを名指す文（前後の空白を外した出どころ）に変わり、ほかの段落・枚は同じ。
    対の口が無い・`--no-appearance-note` と一緒・空の出どころ（XML に書けない文字を外した後で）・2 度書いた・値が無いは 2 で、既存の出力に触らない。
    文の写しが `references/spec-scope.md` の「見た目」と一致する（screen-spec の生成器の写しは test-build-mock-design.py が突き合わせる）。
+13. **下位の選択肢を持つ選択肢の推奨の印**（#2069）——推奨の選択肢が下位の選択肢（`C: <親の文>（<何を決めるか>: C1: … ／ C2: …）`）を持つなら、
+   「（推奨）」は親の文の直後・下位の括弧の前に 1 つだけ付く。原本（`references/qa-csv.md`）の「例」の行（本文から読む）・親の文と下位の文の入れ子の括弧・
+   推奨でない選択肢の下位（印も太字も付かない）・形に合わない括弧（末尾に付く）・下位の形の組が 2 つ（最初の組の前）を試料で当てる。
+   **性質のテスト**（標準ライブラリの `random`。seed は出力の 1 行目に出す）: I4——下位の形（`<ラベル>1: `）を含まない選択肢では印を付けた文が `<選択肢>（推奨）`（前と同じ式）、
+   I1——下位の括弧を組んだ選択肢では印が親の文の直後に入る、I4 の近い形——下位の形に近いが合わない括弧（`NEAR_MISSES`。下位が 1 つ・ラベルの違い・区切りや空白の違い・半角の括弧・入れ子の中だけ・閉じが無い・2 つ目が 1 つ目より前だけ）を足した選択肢では印が末尾に付く。
+   落ちた seed は環境変数 `QA_PPTX_PROPERTY_SEED` に渡して走らせ直す。原本の例の行が読めなければ、名前のついた check（`原本の例の行を読める`）で落ちる。**下位を書かない行の資料が前と同じバイト**は、周の差分テスト（周の base の版との比べ。計画ファイル）が当てる。
 
 **見ないもの**: PowerPoint・LibreOffice で開けること（CI に無い。周の検証で手で当てる）、
 文字がはみ出さないこと（本体の docstring の「守らないもの」）。
@@ -55,6 +61,7 @@ import importlib.util
 import io
 import json
 import os
+import random
 import shutil
 import subprocess
 import sys
@@ -98,6 +105,64 @@ PENDING = [r for r in ROWS if r[8] != "反映済み"]
 PROVISIONAL = [r for r in ROWS if r[8] == "暫定反映"]
 UNSETTLED = [r for r in PENDING if r not in PROVISIONAL]
 DONE = [r for r in ROWS if r[8] == "反映済み"]
+
+# 下位の選択肢を持つ行（#2069）——推奨の印は親の選択肢の文の直後・下位の括弧の前。原本（`references/qa-csv.md`）の「例」の行は
+# 本文から読む（Issue が示した失敗の行）。期待の文は原本の行から作るが、下位の括弧の何を決めるかの語 `印の形` は決め打ち——
+# 原本の例の語を変えたら、ここも変える（変えなければ名前のついた check `原本の例の行を読める` が落ちる）
+QA_CSV_MD = REAL_REPO / "plugins" / "spec-loop" / "references" / "qa-csv.md"
+
+
+def read_sub_example() -> tuple[list[str], str] | str:
+    """原本の「例」の下位を持つ行と、その行の推奨の印を付けた期待の文。読めなければ理由の文字列（main が名前のついた check で落とす）。"""
+    try:
+        lines = [line for line in QA_CSV_MD.read_text(encoding="utf-8").splitlines() if line.startswith("Q-S-002,")]
+        if len(lines) != 1:
+            return f"原本に `Q-S-002,` で始まる行が {len(lines)} 行"
+        row = next(csv.reader([lines[0] + "\n"]))
+        option = next((o for o in row[3].split(" / ") if o.startswith(f"{row[4]}: ")), None)
+        if option is None or "（印の形: " not in option:
+            return f"推奨 {row[4]!r} の選択肢に下位の括弧 `（印の形: ` が無い: {row[3]!r}"
+        parent, subs = option.split("（印の形: ", 1)
+        return row, f"{parent}（推奨）（印の形: {subs}"
+    except (OSError, IndexError, StopIteration, csv.Error) as e:
+        return f"例外: {type(e).__name__}: {e}"
+
+
+SUB_EXAMPLE = read_sub_example()
+SUB_ROWS = ([SUB_EXAMPLE[0]] if isinstance(SUB_EXAMPLE, tuple) else []) + [
+    # 親の文と下位の文に全角の括弧（入れ子）——親の文の括弧の前には付けない
+    ["Q-S-010", "仕様レビュー（Red Team）", "入れ子の括弧の質問", "A: いまのまま / B: 名前の後ろに「（停止）」を添える（置き場所: B1: 一覧（左） ／ B2: 詳細（右（下）））",
+     "B", "理由。B を選ぶなら B1: 目に入る", "未回答", "—", "確認中", ""],
+    # 推奨が A で、下位を持つ C には印も太字も付かない
+    ["Q-S-011", "仕様レビュー（Red Team）", "推奨でない下位の質問", "A: 出さない / C: 印を添えて出す（印の形: C1: 後ろ ／ C2: 前）",
+     "A", "理由。C を選ぶなら C1: 崩れない", "未回答", "—", "確認中", ""],
+    # 下位の形に合わない（下位が 1 つだけ・何を決めるかの後ろが下位のラベルでない）——末尾に付ける
+    ["Q-S-012", "仕様レビュー（Red Team）", "形に合わない括弧の質問", "A: 印を添える（形: A1: 後ろ） / B: 棚（旧名: X1: の棚 ／ X2: も可）",
+     "A", "理由", "未回答", "—", "確認中", ""],
+    ["Q-S-013", "仕様レビュー（Red Team）", "形に合わない括弧の質問 2", "A: 印を添える（形: A1: 後ろ） / B: 棚（旧名: X1: の棚 ／ X2: も可）",
+     "B", "理由", "未回答", "—", "確認中", ""],
+    # 何を決めるかの文に全角の括弧——下位の括弧の前に付ける（#2069 の /code-review 1 パス目）
+    ["Q-S-014", "仕様レビュー（Red Team）", "何を決めるかに括弧の質問", "A: 出さない / C: 出す（印の形（文字）: C1: 後ろ ／ C2: 前）",
+     "C", "理由。C を選ぶなら C1: 崩れない", "未回答", "—", "確認中", ""],
+    # 2 つ目の下位が入れ子の括弧の中にしか無い・下位のラベルが親のラベルでない——下位と読まずに末尾に付ける
+    ["Q-S-015", "仕様レビュー（Red Team）", "入れ子の中の 2 つ目の質問", "A: 出さない / C: 親（印の形: C1: x（y ／ C2: z））",
+     "C", "理由", "未回答", "—", "確認中", ""],
+    ["Q-S-016", "仕様レビュー（Red Team）", "ラベルの違う下位の質問", "A: 出さない / C: 親（形: A1: a ／ C2: b）",
+     "C", "理由", "未回答", "—", "確認中", ""],
+    # 下位の形の組が 2 つ——印は最初の組の前に 1 つだけ（#2069 の Verifier 2 パス目の指摘）
+    ["Q-S-017", "仕様レビュー（Red Team）", "下位の形が 2 組の質問", "A: 出さない / C: 親（補足: C1: の場合 ／ C2: の場合）（印の形: C1: a ／ C2: b）",
+     "C", "理由", "未回答", "—", "確認中", ""],
+]
+SUB_EXPECTED = ([SUB_EXAMPLE[1]] if isinstance(SUB_EXAMPLE, tuple) else []) + [
+    "B: 名前の後ろに「（停止）」を添える（推奨）（置き場所: B1: 一覧（左） ／ B2: 詳細（右（下）））",
+    "A: 出さない（推奨）",
+    "A: 印を添える（形: A1: 後ろ）（推奨）",
+    "B: 棚（旧名: X1: の棚 ／ X2: も可）（推奨）",
+    "C: 出す（推奨）（印の形（文字）: C1: 後ろ ／ C2: 前）",
+    "C: 親（印の形: C1: x（y ／ C2: z））（推奨）",
+    "C: 親（形: A1: a ／ C2: b）（推奨）",
+    "C: 親（推奨）（補足: C1: の場合 ／ C2: の場合）（印の形: C1: a ／ C2: b）",
+]
 # `--focus` の試料（#1042）——2 行の質問・推奨なし・暫定の行を混ぜ、番号の順と違う順に渡す
 FOCUS = ["Q-005", "Q-002", "Q-006"]
 FOCUS_EXPECTED = ["今回の会で決めたい問",
@@ -415,6 +480,102 @@ def output_follows_clock(script: Path, base: Path) -> bool:
     return outputs[0] == outputs[1] and outputs[0] != outputs[2]
 
 
+# 落ちた seed で走らせ直すときは環境変数 `QA_PPTX_PROPERTY_SEED` に渡す（既定は実行ごとに変える）
+PROPERTY_SEED = int(os.environ.get("QA_PPTX_PROPERTY_SEED") or random.randrange(2 ** 32))
+PROPERTY_CASES = 300
+# 選択肢の文の材料——全角の括弧（対応の取れないものも）・鉤括弧・下位の区切り・ラベルの形・数字・非 ASCII・空白
+PROPERTY_TOKENS = ["（", "）", "「", "」", "【", "】", " ／ ", "／", " ", ": ", "A", "B", "C", "1", "2", "C1", "C2", "A1",
+                   "停止", "形", "é", "x", "0%", "（停止）", "「（停止）」", "（0%）"]
+# 親の文の材料——括弧は対応の取れた組だけ（開いたままの括弧は下位の括弧を外側でなくする）。閉じだけは混ぜる
+PARENT_TOKENS = [t for t in PROPERTY_TOKENS if t not in ("（", "C1", "A1")] + ["（停止）", "（左（右））"]
+
+
+def property_I4(mod) -> object:
+    """I4（等価性）: 下位の形（`<ラベル>1: `）を含まない任意の選択肢の文 x で、印を付けた文 == `x + "（推奨）"`（旧い式）。
+    反例があれば最初の 1 件を返す。"""
+    rng = random.Random(PROPERTY_SEED)
+    tried = 0
+    while tried < PROPERTY_CASES:
+        label = rng.choice("ABC")
+        text = f"{label}: " + "".join(rng.choice(PROPERTY_TOKENS) for _ in range(rng.randint(1, 14)))
+        if f"{label}1: " in text:
+            continue
+        tried += 1
+        try:
+            got = mod.marked_option(text, label)
+        except Exception as e:  # noqa: BLE001
+            return (text, f"例外: {type(e).__name__}")
+        if got != f"{text}（推奨）":
+            return (text, got)
+    return True
+
+
+def property_I1(mod) -> object:
+    """I1（位置）: 親の文 p（下位の形を含まず、開きの括弧は対応が取れる）と下位の括弧 s を組んだ `p + s` で、
+    印を付けた文 == `p + "（推奨）" + s`。反例があれば最初の 1 件を返す。"""
+    rng = random.Random(PROPERTY_SEED + 1)
+    tried = 0
+    while tried < PROPERTY_CASES:
+        label = rng.choice("ABC")
+        parent = f"{label}: " + "".join(rng.choice(PARENT_TOKENS) for _ in range(rng.randint(1, 10)))
+        if f"{label}1: " in parent:
+            continue
+        what = rng.choice(["", "印の形: ", "置き場所: ", "x: y: ", "印の形（文字）: ", "（左（右））: "])
+        subs = " ／ ".join(f"{label}{i}: " + "".join(rng.choice(["a", "停止", "（左）", "「（停止）」", "（右（下））", " ", "é"])
+                                                     for _ in range(rng.randint(1, 5)))
+                          for i in range(1, rng.randint(2, 4) + 1))
+        sub = f"（{what}{subs}）"
+        tried += 1
+        try:
+            got = mod.marked_option(parent + sub, label)
+        except Exception as e:  # noqa: BLE001
+            return (parent + sub, f"例外: {type(e).__name__}")
+        if got != f"{parent}（推奨）{sub}":
+            return (parent + sub, got)
+    return True
+
+
+# 下位の形に近いが合わない括弧（I4 の近い形）——どれも下位と読まず、印は末尾に付く
+NEAR_MISSES = [
+    lambda L, o: f"（形: {L}1: a）",                              # 下位が 1 つ
+    lambda L, o: f"（形: {L}1: a ／ {o}2: b）",                   # 2 つ目のラベルが親のラベルでない
+    lambda L, o: f"（形: {o}1: a ／ {o}2: b）",                   # 下位のラベルが親のラベルでない
+    lambda L, o: f"（形: {o}1: a ／ {L}2: b）",                   # 1 つ目のラベルが親のラベルでない
+    lambda L, o: f"（置き場所 {L}1: a ／ {L}2: b）",              # 何を決めるかの後ろに `: ` が無い
+    lambda L, o: f"（形: {L}1:a ／ {L}2: b）",                    # `<ラベル>1:` の後ろに空白が無い
+    lambda L, o: f"（形: {L}1: a / {L}2: b）",                    # 区切りが半角の ` / `
+    lambda L, o: f"（形: {L}1: a ／{L}2: b）",                    # 区切りの後ろに空白が無い
+    lambda L, o: f"(形: {L}1: a ／ {L}2: b)",                     # 半角の括弧
+    lambda L, o: f"（形: {L}1: a（b ／ {L}2: c））",              # 2 つ目が入れ子の括弧の中だけ
+    lambda L, o: f"（形: {L}1: a ／ {L}2: b",                     # 閉じが無い
+    lambda L, o: f"（形（{L}1: a ／ {L}2: b））",                 # 下位の形が入れ子の括弧の中だけ
+    lambda L, o: f"（x ／ {L}2: y: {L}1: a）",                    # 2 つ目が 1 つ目より前（何を決めるかの中）だけ
+]
+
+
+def property_I4_near(mod) -> object:
+    """I4（等価性・近い形）: 親の文 p（下位の形を含まず、開きの括弧は対応が取れる）に、下位の形に近いが合わない括弧 g（`NEAR_MISSES`）と
+    任意の後ろの文 t を足した x = p + g + t で、印を付けた文 == `x + "（推奨）"`（旧い式）。反例があれば最初の 1 件を返す。"""
+    rng = random.Random(PROPERTY_SEED + 2)
+    tried = 0
+    while tried < PROPERTY_CASES:
+        label = rng.choice("ABC")
+        other = rng.choice([c for c in "ABCD" if c != label])
+        parent = f"{label}: " + "".join(rng.choice(PARENT_TOKENS) for _ in range(rng.randint(1, 10)))
+        tail = "".join(rng.choice(["", "後", "（停止）", " "]) for _ in range(rng.randint(0, 2)))
+        if f"{label}1" in parent:
+            continue
+        text = parent + rng.choice(NEAR_MISSES)(label, other) + tail
+        tried += 1
+        try:
+            got = mod.marked_option(text, label)
+        except Exception as e:  # noqa: BLE001
+            return (text, f"例外: {type(e).__name__}")
+        if got != f"{text}（推奨）":
+            return (text, got)
+    return True
+
+
 def observe(mod, base: Path, *, cross_clock: bool = True) -> dict:
     """1 つの本体に対する観測を全部まとめる（変異テストでも同じ観測を使う）。
 
@@ -426,6 +587,25 @@ def observe(mod, base: Path, *, cross_clock: bool = True) -> dict:
         obs["bold_lines"] = [runs_of(x) for x in mod.markdown_slides(BOLD_MARKDOWN, "載せていない")]
     except Exception as e:  # noqa: BLE001
         obs["bold_lines"] = f"例外: {type(e).__name__}"
+    # 下位の選択肢を持つ行の推奨の印（#2069）——印の付いた段落と、太字の段落（推奨の選択肢の 1 行だけ）
+    sub_out = base / "sub.pptx"
+    try:
+        sub_rc = run(mod, str(write_csv(base / "sub.csv", SUB_ROWS)), str(sub_out))
+    except Exception as e:  # noqa: BLE001
+        sub_rc = f"例外: {type(e).__name__}"
+    if sub_rc == 0 and sub_out.exists():
+        with zipfile.ZipFile(sub_out) as z:
+            runs = [r for name in sorted(z.namelist(), key=lambda n: (len(n), n))
+                    if name.startswith("ppt/slides/slide") and name.endswith(".xml")
+                    for r in runs_of(z.read(name).decode("utf-8"))]
+        obs["sub_marked"] = [t for t, _ in runs if "（推奨）" in t]
+        obs["sub_bold_options"] = sorted(t for t, b in runs if b and t[:3] in ("A: ", "B: ", "C: "))
+    else:
+        obs["sub_marked"] = f"作られない（{sub_rc}）"
+    # 性質のテスト（#2069。標準ライブラリの random。seed は `PROPERTY_SEED`——main が出力に出す）
+    obs["property_I4"] = property_I4(mod)
+    obs["property_I1"] = property_I1(mod)
+    obs["property_I4_near"] = property_I4_near(mod)
     good = write_csv(base / "good.csv", ROWS)
     out = base / "out.pptx"
     obs["rc"] = run(mod, str(good), str(out), "--subtitle", "2026-10-13")
@@ -723,6 +903,7 @@ EXPECTED = {
     "label_rc": 0, "label_last": sorted(f"サイトの頁: {v.replace(chr(1), '')}" for v in LINKS.values()), "label_rest_same": True,
     "label_targets": True, "nonote_rc": 0, "nonote_same_but_cover": True, "from_rc": 0, "from_same_but_cover": True, "groups_nonote_rc": 0, "groups_nonote_absent": True,
     "option_rejected": [(tuple(e), 2, True) for e in OPTION_REJECTED], "bad_option_rc": (2, 2, True),
+    "sub_marked": SUB_EXPECTED, "sub_bold_options": sorted(SUB_EXPECTED), "property_I4": True, "property_I1": True, "property_I4_near": True,
 }
 
 # 判別の本体を壊す（資料の側には写しが無いので、本体を壊せば資料が変わる）
@@ -731,6 +912,24 @@ CHECKER_MUTATIONS: list[tuple[str, str, str]] = [
 ]
 
 MUTATIONS: list[tuple[str, str, str]] = [
+    # 推奨の印の位置（#2069）
+    ("推奨の印をいつも末尾に付ける", "lines_of(marked_option(option, option_label), 2000", 'lines_of(f"{option}（推奨）", 2000'),
+    ("入れ子の括弧を数えない", "            if depth == 0:\n                start, masked = i, []\n            else:\n                masked.append(MASKED)\n",
+     "            start, masked = i, []\n"),
+    ("下位の 2 つ目を求めない", "            if (m := head.match(top)) and second in top[m.end():]:", "            if head.match(top):"),
+    ("外側のどの括弧も下位と読む", "            if (m := head.match(top)) and second in top[m.end():]:", "            if True:"),
+    ("親のラベルを見ない", 'head = re.compile(rf"(?:[^{SUB_OPTIONS_OPEN}{SUB_OPTIONS_CLOSE}]*?: )?{re.escape(label)}1: ")',
+     'head = re.compile(rf"(?:[^{SUB_OPTIONS_OPEN}{SUB_OPTIONS_CLOSE}]*?: )?[A-Z]1: ")'),
+    ("2 つ目のラベルを見ない", 'second = f"{SUB_OPTIONS_SEPARATOR}{label}2: "', 'second = SUB_OPTIONS_SEPARATOR'),
+    ("2 つ目を 1 つ目の前でも数える", "            if (m := head.match(top)) and second in top[m.end():]:",
+     "            if (m := head.match(top)) and second in top:"),
+    ("最後の組を返す", "                return start\n        elif depth:\n            masked.append(ch if depth == 1 else MASKED)\n    return None\n",
+     "                found = start\n        elif depth:\n            masked.append(ch if depth == 1 else MASKED)\n    return locals().get(\"found\")\n"),
+    ("下位の形をどこからでも探す", "            if (m := head.match(top)) and second in top[m.end():]:", "            if (m := head.search(top)) and second in top[m.end():]:"),
+    ("入れ子の括弧の中を伏せない", "            masked.append(ch if depth == 1 else MASKED)", "            masked.append(ch)"),
+    ("入れ子の括弧そのものを伏せない", "            if depth:\n                masked.append(MASKED)\n                continue\n",
+     "            if depth:\n                masked.append(ch)\n                continue\n"),
+    ("下位の括弧の後ろに印を付ける", 'f"{option[:start]}（推奨）{option[start:]}"', 'f"{option}（推奨）"'),
     ("反映済みで絞らない", 'return code, lines, [row for row in rows if row["状態"].strip() != qa.DONE]',
      "return code, lines, rows"),
     ("一覧で暫定を見分けない", 'mark = "（暫定）" if qa.is_provisional(row) else ""', 'mark = ""'),
@@ -756,7 +955,7 @@ MUTATIONS: list[tuple[str, str, str]] = [
     ("一時ファイルを消さない", "        Path(tmp).unlink(missing_ok=True)\n", ""),
     ("入力と同じ出力先を拒まない", "    if out.exists() and src.exists() and out.samefile(src):",
      "    if False:"),
-    ("推奨を目立たせない", '        if qa.OPTION.fullmatch(option)["label"] == recommended(row):', "        if False:"),
+    ("推奨を目立たせない", '        if (option_label := qa.OPTION.fullmatch(option)["label"]) == recommended(row):', "        if False:"),
     ("推奨の理由を載せない", '    body += [paragraph("", 1200)] + lines_of(f"{head}: {row[\'推奨の理由\']}", 1600)\n', ""),
     ("推奨しないのを推奨と書く", 'return "推奨なし" if label is None else f"推奨 {label}"', 'return f"推奨 {label}"'),
     ("内部の表も載せる", "    if qa.is_internal(src):", "    if False:"),
@@ -921,7 +1120,9 @@ def main() -> int:
         base = Path(tmp)
         assert_in_tmp(base)
 
-        print("本物の本体")
+        print(f"本物の本体（性質のテストの seed: {PROPERTY_SEED}）")
+        check(f"原本の例の行を読める（{QA_CSV_MD.name} の Q-S-002。実際: {SUB_EXAMPLE if isinstance(SUB_EXAMPLE, str) else 'OK'}）",
+              isinstance(SUB_EXAMPLE, tuple))
         (base / "real").mkdir()
         obs = observe(load(SCRIPT), base / "real")
         for key, want in EXPECTED.items():
