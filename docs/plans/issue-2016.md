@@ -154,6 +154,8 @@
 - 狭いパス（Verifier・sonnet。`341316aa..e8866e28`——直しの差分は `341316aa..29dabbde` と `af4e4205..e8866e28`）: 反証 1 件（F1——文面が Node の版を「22.18 以上」のまま言い、23.0〜23.5 を除く判定と食い違う。試料の `HAS_NODE` も同じ）。報告 `/private/tmp/claude-503/s/321959324180/scratchpad/gate-2016-narrow-1-20261218T012221Z.md`。Verifier が設計した変異 2 件（`made = gen`・`before_generator = loaded.generator`）はどちらも赤。
 - F1 は受入基準 11（文面が主張する事実が真）を満たさないので、マージの前に直した（直す前の `grep -rn "22\.18"` で 6 ファイルが「22.18 以上」と言った——赤。直した後は「22.18 以上の 22 系か 23.6 以上」——緑）: `a380c05f`。当て直し（Verifier・sonnet。`b2e35380..a380c05f`）: 反証 1 件（F2——`plugins.yml` のコメントが古い線のまま）。報告 `/private/tmp/claude-503/s/321959324180/scratchpad/gate-2016-redo-1-20261218T013222Z.md`。境（22.17・22.18・23.0・23.5・23.6・24.0）で本体と試料の式が一致することを Verifier が確かめた。
 - F2 を直した（`fb5461c4`。コメント 1 行）。当て直し（Verifier・sonnet。`a380c05f..fb5461c4`）: 反証 0 件（`docs/plans/` を除く全体に古い線が残らない）。報告 `/private/tmp/claude-503/s/321959324180/scratchpad/gate-2016-redo-2-20261218T013842Z.md`。
+- `check-all.py`（2026-12-18T01:22Z〜。木は走らせている間に `a380c05f`・`fb5461c4` の文面の直しが入った）: `test-scaffold.py` が赤——変異 3 件（`__pycache__` の片付けと `write` の引数）が、2 パス目で足した TypeScript の片付け（C4）の同じ文面にも当たって届かなかった。`test-cruise-start.py` も赤（変異「ロックを取り直さない」が素通り。#2014 の試料で、この周は `cruise-start.py` とその試料に触れない——`git diff origin/main` が空。実装のコミットの後の 1 回目の `check-all.py` でも 1878 秒で落ちた。負荷の下の揺れの疑い——親に報告する）。ほかは全部緑か CACHED。
+- 歯止めの赤の直し（`14a004a5`。挙動を変えずに文面を分け、変異の 1 件の文字列を新しい呼び出しに合わせた）: `test-scaffold.py` → `OK: 試料 851 件・変異 678 件`、`test-scaffold-typescript.py` → `OK: 検査 29 件・変異 23 件`。当て直し（Verifier・sonnet。`8f9b063e..14a004a5`）: 反証 0 件。報告 `/private/tmp/claude-503/s/321959324180/scratchpad/gate-2016-redo-3-20261218T025131Z.md`。弱い所見 1 件（TypeScript の片付けの「消さない」側——サブディレクトリ・シンボリックリンクを含む `__pycache__`——に試料が無く、条件を外す変異が生き残る）は記録だけ（受入基準 5 は残りを消すことを言い、消さない側の守りは生成器の無い言語の片付けの試料が押さえている。親に報告する）。
 
 ```dev-loop-gates
 周の base: e2bb741a7152ce26a10a490118ee7be66adb7712
@@ -164,6 +166,7 @@
 関門: 狭いパス 341316aa8c2a82c8d19e2269cdb00cdf3e11b842 e8866e28d11daa70c33134784c661930bf0adb70 反証=1
 関門: 当て直し b2e35380 a380c05f605b07b10fee838443b768f2190f9579 反証=1
 関門: 当て直し a380c05f605b07b10fee838443b768f2190f9579 fb5461c4e7aa40bcebd16b856bbe4dd08e8d4bb6 反証=0
+関門: 当て直し 8f9b063e3b424b9a80aba5eeee8246fbd10e2967 14a004a58b6df9dfd4b198c31da10612045d3d2b 反証=0
 受入基準: 1 満たす
 受入基準: 2 満たす
 受入基準: 3 満たす
