@@ -190,12 +190,15 @@ def property_unchanged(pp) -> bool:
     rng = random.Random(SEED)
     for i in range(300):
         labels = rng.sample("ABCD", rng.randint(1, 4))
-        kind = i % 3
+        kind = i % 4
         options = []
         for lab in labels:
             text = junk(rng, 12)
             text = re.sub(r"[A-Z][0-9]+[:：]", "", text) or "文"
-            if kind and rng.random() < 0.6:  # 下位を書いた選択肢に、一意に読めない回答を当てる
+            if kind == 3:  # 下位の括弧の後ろに文が続く選択肢（下位の括弧が選択肢の終わりでない）に、読める形の回答を当てる
+                subs = " ／ ".join(f"{lab}{k}: {re.sub(r'[/（）]', '', no_labels(junk(rng, 6)))}" for k in range(1, rng.randint(2, 4) + 1))
+                text = f"{text.replace('/', '')}（形: {subs}）" + rng.choice(["（停止中の業者だけ）", "を添える", "を添える（注）", "。"])
+            elif kind and rng.random() < 0.6:  # 下位を書いた選択肢に、一意に読めない回答を当てる
                 subs = " ／ ".join(f"{lab}{k}: {junk(rng, 6)}" for k in range(1, rng.randint(2, 4) + 1))
                 text = f"{text}（形: {subs}）"
             options.append(f"{lab}: {text}")
@@ -204,7 +207,9 @@ def property_unchanged(pp) -> bool:
             answer = pick + rng.choice(["", "（業務部が回答）", "（" + junk(rng, 8) + "）"])
         elif kind == 1:
             answer = rng.choice([f"{pick}（業務部が回答）", f"{pick}（業務部が回答。{pick}1 は不可）", f"{pick}（{pick}2 か別案かは持ち帰り）",
-                                 f"{pick}（X{pick}2 担当が回答）", f"{pick}（{pick}20 以外）"])
+                                 f"{pick}（X{pick}2 担当が回答）", f"{pick}（{pick}20 以外）", f"{pick}（業務{pick}2）", f"{pick}（業務部が回答。モック m/{pick}1.html）"])
+        elif kind == 3:
+            answer = rng.choice([f"{pick}（{pick}1）", f"{pick}（業務部長が回答。{pick}2）", f"{pick}（業務部長が回答。{pick}2。モック m/x.html）"])
         else:
             answer = rng.choice([f"{pick}（{pick}1 か {pick}2）", f"{pick}（{pick}9）", f"{pick}（{pick}1 は不可。{pick}2）", f"{pick}（A{pick}1）"])
         row = {"選択肢": " / ".join(options), "回答": answer}
@@ -221,16 +226,18 @@ def property_chosen(pp) -> bool:
     for i in range(300):
         lab = rng.choice("ABCD")
         head = "親" + no_labels(junk(rng, 10)).replace("（", "").replace("）", "").replace("/", "") + rng.choice(["", "（停止中）"])
-        what = rng.choice(["", "印の形: ", re.sub(r"[（）:：/A-Z0-9]", "", "決め" + junk(rng, 4)) + ": "])  # 何を決めるかの末尾に `L<数字>` を作らない（`: ` と合わさって下位のラベルになる）
+        what = rng.choice(["", "印の形: ", "印の形（文字と置き方）: ", re.sub(r"[（）:：/A-Z0-9]", "", "決め" + junk(rng, 4)) + ": "])  # 何を決めるかの末尾に `L<数字>` を作らない（`: ` と合わさって下位のラベルになる）
         n = rng.choice([2, 3, 4, 11])  # 11 は 2 桁のラベル（C1 と C10・C11）を作る
         # 下位の文と親の文には半角の `/` を置かない（qa-csv.md——` / ` は親の選択肢の区切りで、隣の区切りの空白と合わさっても ` / ` になる）。
         # 下位の文の中に `／L<数字>: `（下位の区切りの形）を作らない——作るとその文は 2 つの下位になる。区切りでない `L<数字>: ` は混ぜる（`／` を前に置かない）
-        texts = [no_labels(f"下位{k}番の{junk(rng, 6)}".replace("/", "")) for k in range(1, n + 1)]
+        # 下位の文の括弧は釣り合わせる（片方だけの括弧は選択肢の形を崩す——下位の括弧を一意に読めない）
+        texts = [no_labels(f"下位{k}番の{junk(rng, 6)}".replace("/", "").replace("（", "").replace("）", "")) + rng.choice(["", "", "（注）"]) for k in range(1, n + 1)]
         texts = [t.replace("／", "") + f" 注 {lab}{rng.randint(2, n)}: 参照" if rng.random() < 0.3 else t for t in texts]
         k = rng.randint(1, n)
         option = f"{lab}: {head}（{what}" + " ／ ".join(f"{lab}{j}: {t}" for j, t in enumerate(texts, 1)) + "）"
         other = "Z: ほか" if lab != "Z" else "Y: ほか"
-        answer = rng.choice([f"{lab}（業務部長が回答。{lab}{k}）", f"{lab}（{lab}{k}）", f"{lab}（X{lab}9 担当が回答、{lab}{k}）"])
+        answer = rng.choice([f"{lab}（業務部長が回答。{lab}{k}）", f"{lab}（{lab}{k}）", f"{lab}（X{lab}9 担当が回答、{lab}{k}）",
+                             f"{lab}（{lab}{k}。業務部長が回答）", f"{lab}（業務部長が回答。{lab}{k}。モック m/{lab}1.html）"])
         row = {"選択肢": f"{other} / {option}", "回答": answer}
         expect = f"{lab}: {head}（{what}{lab}{k}: {texts[k - 1].rstrip()}）"
         got = pp.option_text(row)
@@ -408,9 +415,14 @@ def observe(mod, tool_dir: Path) -> dict:
     seen("下位: 下位のラベルの無い回答は全文", lambda: pp.option_text(dict(sub_row, 回答="C（業務部長が回答）")) == whole)
     seen("下位: 下位を 2 つ挙げる回答は全文", lambda: pp.option_text(dict(sub_row, 回答="C（C1 か C2 で迷う）")) == whole)
     seen("下位: 同じ下位を 2 度挙げる回答は決まる", lambda: pp.option_text(dict(sub_row, 回答="C（業務部長が C2 と回答。C2）")) == chosen2)
-    seen("下位: 括弧の最後でない下位のラベルは読まない（退けた下位）", lambda: pp.option_text(dict(sub_row, 回答="C（業務部長が回答。C1 は不可）")) == whole)
-    seen("下位: 括弧の最後でない下位のラベルは読まない（持ち帰り）", lambda: pp.option_text(dict(sub_row, 回答="C（C2 か別案かは持ち帰り）")) == whole)
+    seen("下位: 下位のラベルだけの句でない下位のラベルは読まない（退けた下位）", lambda: pp.option_text(dict(sub_row, 回答="C（業務部長が回答。C1 は不可）")) == whole)
+    seen("下位: 下位のラベルだけの句でない下位のラベルは読まない（持ち帰り）", lambda: pp.option_text(dict(sub_row, 回答="C（C2 か別案かは持ち帰り）")) == whole)
     seen("下位: 退けた下位と選んだ下位を両方挙げる回答は全文", lambda: pp.option_text(dict(sub_row, 回答="C（C1 は不可。C2）")) == whole)
+    seen("下位: モックのパスが後ろに続く回答も決まる", lambda: pp.option_text(dict(sub_row, 回答="C（業務部長が回答。C2。モック requirements/mocks/C1.html）")) == chosen2)
+    seen("下位: 下位のラベルの句が先でも決まる", lambda: pp.option_text(dict(sub_row, 回答="C（C2。業務部長が回答）")) == chosen2)
+    seen("下位: 字に続く下位のラベルは句でない", lambda: pp.option_text(dict(sub_row, 回答="C（業務C2）")) == whole)
+    seen("下位: 下位の括弧の後ろに文が続けば全文", lambda: pp.option_text(dict(sub_row, 選択肢="A: x / C: 親（印: C1: a ／ C2: b）（停止中の業者だけ）", 回答="C（C1）")) == "C: 親（印: C1: a ／ C2: b）（停止中の業者だけ）")
+    seen("下位: 何を決めるかの括弧を残して決まる", lambda: pp.option_text(dict(sub_row, 選択肢="A: x / C: 親（印の形（文字と置き方）: C1: a ／ C2: b）", 回答="C（C2）")) == "C: 親（印の形（文字と置き方）: C2: b）")
     seen("下位: 親の文の括弧に C1: があれば全文", lambda: pp.option_text(dict(sub_row, 選択肢="A: x / C: 親（注: C1: とは別） と（形: C1: a ／ C2: b）", 回答="C（C2）")) == "C: 親（注: C1: とは別） と（形: C1: a ／ C2: b）")
     seen("下位: 同じ下位のラベルが 2 度並べば全文", lambda: pp.option_text(dict(sub_row, 選択肢="A: x / C: 親（形: C1: a ／ C2: b ／ C2: c）", 回答="C（C2）")) == "C: 親（形: C1: a ／ C2: b ／ C2: c）")
     seen("下位: 下位の文の中の区切りでないラベルで選び違えない", lambda: pp.option_text(dict(sub_row, 選択肢="A: x / C: 親（形: C1: 甲 C2: 注 ／ C2: 乙）", 回答="C（C2）")) == "C: 親（形: C2: 乙）")
@@ -594,17 +606,19 @@ MUTATIONS: list[tuple[str, str, str]] = [
     ("概要の推奨どおりを数えない", "        same = sum(1 for r in done if answer_label(r) is not None and answer_label(r) == qa_recommended(r))", "        same = 0"),
     ("概要の別紙の案内を常に出す", "    if out and appendix:", "    if out:"),
     ("下位を選ばない", "            return chosen_sub(option, label, row[\"回答\"].strip()) if sub else option", "            return option"),
-    ("下位のラベルが 2 つでも括弧の最後の下位に決める", "    if len(named) != 1 or not last:", "    if not last:"),
-    ("下位のラベルの無い回答で最初の下位に決める", "    if len(named) != 1 or not last:\n        return option\n", "    if len(named) > 1:\n        return option\n    last = last or (None, \"1\")\n"),
-    ("括弧の最後でない下位のラベルも読む", "    if len(named) != 1 or not last:\n        return option\n", "    if len(named) != 1:\n        return option\n    last = (None, next(iter(named)))\n"),
+    ("ほかの句が別の下位を挙げても決める", "    if len(picked) != 1 or named != picked:", "    if len(picked) != 1:"),
+    ("下位のラベルの句が無い回答で最初の下位に決める", "    if len(picked) != 1 or named != picked:\n        return option\n", "    if len(picked) > 1:\n        return option\n    picked = picked or {\"1\"}\n"),
+    ("句でない下位のラベルも読む", "    picked = {m[1] for p in phrases if (m := re.fullmatch(rf\"{label}([0-9]+)\", p))}", "    picked = set(re.findall(rf\"(?<![0-9A-Za-z]){label}([0-9]+)(?![0-9])\", said[\"inner\"]))"),
+    ("モックの句の下位のラベルも数える", "    named = {n for p in phrases if not p.startswith(\"モック\")", "    named = {n for p in phrases"),
+    ("下位の括弧の後ろの文を見ない", "    if not groups or groups[-1][1] != len(option) - 1 or option[groups[-1][0]] != \"（\":", "    if not groups:"),
     ("親の文の括弧の C1: も下位の括弧と読む", "    if len(re.findall(rf\"(?<![0-9A-Za-z]){label}1: \", option)) != 1:\n        return option\n", ""),
     ("同じ下位のラベルの並びでも読む", "    if len(set(numbers)) != len(numbers):\n        return option\n", ""),
-    ("下位の文の中の ／ でも切る", "    parts = re.split(rf\"\\s*／\\s*(?={label}[0-9]+: )\", m[\"subs\"])", "    parts = re.split(r\"\\s*／\\s*\", m[\"subs\"])"),
-    ("C10 と C1 を取り違える", "        if number == last[1]:", "        if last[1].startswith(number):"),
-    ("ラベルの前の境を見ない", "    named = set(re.findall(rf\"(?<![0-9A-Za-z]){label}([0-9]+)", "    named = set(re.findall(rf\"{label}([0-9]+)"),
+    ("下位の文の中の ／ でも切る", "    parts = re.split(rf\"\\s*／\\s*(?={label}[0-9]+: )\", inner[first.start():])", "    parts = re.split(r\"\\s*／\\s*\", inner[first.start():])"),
+    ("C10 と C1 を取り違える", "        if number == want:", "        if want.startswith(number):"),
+    ("ラベルの前の境を見ない", "             for n in re.findall(rf\"(?<![0-9A-Za-z]){label}([0-9]+)(?![0-9])\", p)}", "             for n in re.findall(rf\"{label}([0-9]+)(?![0-9])\", p)}"),
     ("下位を出した枚の推奨の印を分けない", "            mark = \"親の選択肢は推奨どおり\"", "            pass"),
-    ("何を決めるかを外す", "            return m[\"head\"] + part.rstrip() + \"）\"", "            return option.split(\"（\")[0] + \"（\" + part.rstrip() + \"）\""),
-    ("無い下位で空の括弧を返す", "    return option\n\n\nSCOPE_MAX", "    return m[\"head\"] + \"）\"\n\n\nSCOPE_MAX"),
+    ("何を決めるかを外す", "            return head + part.rstrip() + \"）\"", "            return option.split(\"（\")[0] + \"（\" + part.rstrip() + \"）\""),
+    ("無い下位で空の括弧を返す", "    return option\n\n\nSCOPE_MAX", "    return head + \"）\"\n\n\nSCOPE_MAX"),
     ("範囲の質問を選ばない", '    return [r for r in done if "scope.md" in r["反映先"] or pattern.search(r["質問"])]', "    return []"),
     ("範囲の質問の番号を無視する", "        return [by_no[n] for n in numbers if n in by_no]", "        return list(by_no.values())"),
     ("drawio の代わりの文字を消さない", 'return DRAWIO_TEXT.sub("", DRAWIO_LINK.sub("", svg))', "return svg"),

@@ -827,30 +827,42 @@ def option_text(row: dict[str, str], sub: bool = True) -> str:
 def chosen_sub(option: str, label: str, answer: str) -> str:
     """下位の選択肢（`references/qa-csv.md` の「選んだ後に決めることが残る選択肢」）を持つ選択肢を、親の文と決まった下位だけにする（#2068）。
 
-    選択肢が `C: <親の文>（<何を決めるか>: C1: … ／ C2: …）` の形で終わり、回答が `references/qa-csv.md` の形
-    （`C（業務部長が回答。C2）`——親のラベルの括弧の最後に下位のラベル。前は括弧の始めか `。`・`、`・空白）で、
-    回答がほかに下位のラベルを挙げず、その下位が選択肢にあるときだけ `C: <親の文>（<何を決めるか>: C2: …）` を返す。
-    下位の区切りは、後ろに `C<数字>: ` が続く `／` だけ（下位の文の中の `／` では切らない）。
-    **下位を一意に読めない回答（下位のラベルが無い・2 つ挙げる・無い下位を挙げる・括弧の最後でない——`C1 は不可`・`C2 か別案かは持ち帰り`）と、
-    下位を持たない選択肢と、下位の括弧を一意に読めない選択肢（`C1: ` が 2 度現れる・同じ下位のラベルが 2 度並ぶ）は、
-    選択肢の全文をそのまま返す**——決まっていない下位を選んだように見せない。
+    選択肢が `C: <親の文>（<何を決めるか>: C1: … ／ C2: …）` の形で終わり（下位の括弧は選択肢の最後の外側の括弧で、選択肢の終わりで閉じる）、
+    回答が `references/qa-csv.md` の形——親のラベルの括弧の中の、`。`・`、` で区切った句の 1 つが下位のラベルだけ
+    （`C（業務部長が回答。C2）`・`C（業務部長が回答。C2。モック …）`）——で、ほかの句（`モック` で始まる句を除く）が別の下位のラベルを挙げず、
+    その下位が選択肢にあるときだけ `C: <親の文>（<何を決めるか>: C2: …）` を返す。下位の区切りは、後ろに `C<数字>: ` が続く `／` だけ
+    （下位の文の中の `／` では切らない）。**下位を一意に読めない回答（下位のラベルの句が無い・2 つある・別の下位を挙げる——`C1 は不可`・
+    `C2 か別案かは持ち帰り`・無い下位を挙げる）と、下位を持たない選択肢と、下位の括弧を一意に読めない選択肢（`C1: ` が 2 度現れる・
+    同じ下位のラベルが 2 度並ぶ・下位の括弧の後ろに文が続く）は、選択肢の全文をそのまま返す**——決まっていない下位を選んだように見せない。
     """
-    named = set(re.findall(rf"(?<![0-9A-Za-z]){label}([0-9]+)(?![0-9])", answer))
-    last = re.fullmatch(rf"{label}\s*（(?:.*[。、\s])?{label}([0-9]+)\s*）", answer)
-    if len(named) != 1 or not last:
+    said = re.fullmatch(rf"{label}\s*（(?P<inner>.*)）\s*", answer)
+    if not said:
+        return option
+    phrases = [p.strip() for p in re.split(r"[。、]", said["inner"])]
+    picked = {m[1] for p in phrases if (m := re.fullmatch(rf"{label}([0-9]+)", p))}
+    named = {n for p in phrases if not p.startswith("モック")
+             for n in re.findall(rf"(?<![0-9A-Za-z]){label}([0-9]+)(?![0-9])", p)}
+    if len(picked) != 1 or named != picked:
         return option
     if len(re.findall(rf"(?<![0-9A-Za-z]){label}1: ", option)) != 1:
         return option
-    m = re.fullmatch(rf"(?P<head>.*?（(?:[^（）]*?: )?)(?P<subs>{label}1: .*)）", option)
-    if not m:
+    groups = list(balanced_groups(option))
+    if not groups or groups[-1][1] != len(option) - 1 or option[groups[-1][0]] != "（":
         return option
-    parts = re.split(rf"\s*／\s*(?={label}[0-9]+: )", m["subs"])
+    start = groups[-1][0] + 1
+    inner = option[start:-1]
+    first = re.search(rf"(?<![0-9A-Za-z]){label}1: ", inner)
+    if not first or not (first.start() == 0 or inner[:first.start()].endswith(": ")):
+        return option
+    head = option[:start] + inner[:first.start()]
+    parts = re.split(rf"\s*／\s*(?={label}[0-9]+: )", inner[first.start():])
     numbers = [re.match(rf"{label}([0-9]+):", part)[1] for part in parts]  # 文の空の下位（`C1: ／ C2: …`）は区切りが後ろの空白まで取る
     if len(set(numbers)) != len(numbers):
         return option
+    (want,) = picked
     for number, part in zip(numbers, parts):
-        if number == last[1]:
-            return m["head"] + part.rstrip() + "）"
+        if number == want:
+            return head + part.rstrip() + "）"
     return option
 
 
