@@ -134,10 +134,29 @@
 | C7 | /code-review | TypeScript の項目名の違反の文言が条件を 2 度言う | 採る（直す） | `field_note` を「予約語の制約は無い」にする |
 | C8 | /code-review | 試料の関数 `plant_typescript` が Go の表を置く | 採る（直す） | `plant_go` に改名 |
 
+- Verifier 2 パス目（sonnet。木 `4cb21a03`。その後は計画だけ）: 反証 1 件（弱い——Node 23.0〜23.5 を通す版判定）。報告 `/private/tmp/claude-503/s/321959324180/scratchpad/gate-2016-verifier-2-20261218T005430Z.md`。`test-scaffold-typescript.py` を Node 26.8.2 と 22.22.3 で緑、Node 22.15.1 で `--red-check` が 2 を自分で確かめた。差分テストの陽性対照（`behavior()` から入力を落とす）は差分を検出した。
+- `/code-review` 2 パス目（high。木 `4cb21a03`）: 指摘 6 件（important 3・nit 3）。報告 `/private/tmp/claude-503/s/321959324180/scratchpad/gate-2016-code-review-2-20261218T004231Z.md`。
+- 2 パス目の指摘対応: 起点 `341316aa`（対応を始める直前）・終点 `e8866e28`（最後のコミット）。間に main の取り込み `af4e4205`（#2014。dev-loop を 3.2.1 に上げ直した——版の行だけが衝突）が入る——直しの差分は `git diff 341316aa 29dabbde` と `git diff af4e4205 e8866e28`。
+- main の取り込み（`af4e4205`）: #2014 が足した名前・番号との衝突なし（main が足したのは `docs/plans/issue-2014.md` だけで、スクリプト・試料・定数の名前を足していない）。
+
+### 2 パス目の採否
+
+| # | 関門 | 指摘 | 採否 | 直し方 |
+| --- | --- | --- | --- | --- |
+| V2-1・C2-3 | Verifier・/code-review | 版の判定が Node 23.0〜23.5（型を剥がさない）を通す | 採る（直す） | 23 系は 23.6 以上を求める（`NODE_ODD`）。試料「古い Node の --red-check」に v22.17.1・v23.5.0 を足し、変異 2 件 |
+| C2-1 | /code-review | 言語を替えた v2 で、残る機能のケースが全部 `回帰` になり、本文が「回帰のケースは緑」と言う（前の版の `impl_module` を今の言語で読むため） | 採る（直す） | 前の版の `impl_module` を前の版の言語の生成器で読む（`Before.generator`）。試料「言語を替えた撤去」と変異。`--red-check` の試料の期待（もう緑 3 件）を直した |
+| C2-2 | /code-review | 言語を替えた v2 の撤去の本文が、前の版の実装・Red テスト・型を今の言語の名前で言う | 採る（直す） | 撤去の本文の実装・消したファイル・消えた型を前の版の言語の生成器で書く（`made`）。同じ試料と変異 |
+| C2-4 | /code-review | `language_moved` の docstring の例が古い | 採る（直す） | 例を Python ↔ TypeScript・`Go` → `Rust` にする |
+| C2-5 | /code-review | `generated_tests` の docstring が Python の名前だけを言う | 採る（直す） | 全部の生成器の名前を数えると書く |
+| C2-6 | /code-review | `write` の引数 `foreign` が同じ名前の関数を隠す | 採る（直す） | `drop_pycache` に改名 |
+| 著者 | — | 試料「残った handle」の変異（`--test-force-exit` を外す）が、時間切れで止めた後にファイルごとの Node の子を残す（手元で 8 個見つけて止めた） | 採る（直す） | プロセスグループで起こして時間切れならグループごと止め、残す handle は 90 秒で外れる（`e8866e28`） |
+
 ## 既知の限界・決着済みの論点
 
 - `green-list.py`（緑のケースの一覧）は Python の Red テストを走らせるまま——TypeScript の正本で緑のケースの一覧を使うのは範囲の外（`tree.md` に書く）。
 - JavaScript の数は 2^53 を超える整数を正確に持てない——中間表現の値は JSON のまま埋め込む。
+- 前の版が生成器の無い言語（Go など）で、今の版で TypeScript にして機能を撤去すると、撤去の本文は前の版に無かった TypeScript の Red テストを「消した」と言う（前の版の言語に生成器が無いので、今の言語の名前で書く）。
+- 入出力のケースを持たない機能の性能テストは空の入力で落ちる（Python の性能テストも前から同じ。/code-review 1 パス目の C5。範囲の外——親に報告する）。
 
 ## 経験の還元
 
