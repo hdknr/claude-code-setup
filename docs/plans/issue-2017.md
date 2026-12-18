@@ -108,7 +108,7 @@
 - **Python の案件は、Red テストのファイルが無くても ref を数える**——前のままにした（受入基準 3）。ファイルが無ければ組の結果が引けず「結果が無い」で穴になるので、穴が隠れることはない（未解決の判断 1。親が確認の Issue にする）。
 - **言語の読み方を持たない古い spec-loop（#2015 より前。`decided_language`・`generator_for`・`PYTHON` が無い）は 2 で止まる**——前は Python として動いた。readiness は `--spec-loop` に渡した spec-loop を読み込むので、利用者のキャッシュの spec-loop が古ければ上げる（`claude plugin update`）。写しを持たずに古い spec-loop でも動かすと、言語の決め方が 2 箇所になる。
 - **Node は使わない**——readiness はテストを走らせず、Red テストのファイルの名前と有無と、判断のファイルの組の結果だけを読む。試料の Red テストは本物の `scaffold.py` が作る（Node を要らない）。TypeScript の Red テストが本当に走って緑になるかは #2016 の `test-scaffold-typescript.py` の受け持ち。
-- **基盤要件の言語が暫定（`暫定`）の行は、言語が決まっていない正本として Python で読む**——spec-loop の `decided_language` がそう返す（scaffold も同じ時点で止まる——`scaffold.py` は暫定で止まるので、暫定の正本に Red テストは無い）。
+- **基盤要件の言語が暫定（`暫定`）の行は、言語が決まっていない正本として Python で読む**——spec-loop の `decided_language` がそう返す。scaffold は暫定の言語では止まり、`--provisional` でも暫定の言語が Python で始まるときだけ作る（`scaffold.py` の `infra_gate`）——作られるのは Python の Red テストなので、Python で読むのと合う。
 
 ## 経験の還元
 
