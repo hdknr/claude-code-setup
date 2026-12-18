@@ -3144,9 +3144,12 @@ class Change:
 class Before:
     """前の版（v<n-1>）の全体から読んだもの。v1 なら空。"""
 
-    def __init__(self, answered: dict | None = None, impl_module: str = DEFAULT_IMPL_MODULE, ir: dict | None = None) -> None:
+    def __init__(self, answered: dict | None = None, impl_module: str = DEFAULT_IMPL_MODULE, ir: dict | None = None,
+                 generator: "Generator | None" = None) -> None:
         self.answered = answered or {}
         self.impl_module = impl_module
+        # 前の版の時点の言語の生成器（#2016。生成器の無い言語なら None）——撤去の本文が前の版の生成物の名前を言う
+        self.generator = generator
         self.ir = ir or {"features": []}
         self.trusted = True  # 凍結した前の版が崩れていて信じなかったなら False（全部を追加にした。#357）
 
@@ -3323,14 +3326,17 @@ def classify(loaded: Loaded) -> tuple[int, list[str], list[Change], Before]:
         distrusted = Before()
         distrusted.trusted = False
         return 0, out, [Change(ADD, f) for _, f in sorted(now.items())], distrusted
-    before_ir, before = {"features": []}, Before()
+    before_language = decided_language(rendered)
+    # 前の版の言語の生成器（#2016）——前の版の impl_module はその言語の決まりで読む（言語を替えれば、省いた値どうしも違う実装の場所になる）
+    before_generator = PYTHON if before_language is None else generator_for(before_language)
+    before_ir, before = {"features": []}, Before(generator=before_generator)
     if IR_PATH in rendered:
         code, lines, before_ir, answered = read_whole(rendered, gate=False, provisional=loaded.provisional)
         if code:
             out = [f"v{number - 1} の時点の {line}" for line in lines[:-1]]
             out.append(f"前の版（v{number - 1}）の中間表現が決まりに反するので、機能を追加・変更・削除に分けない。生成しない")
             return 1, out, [], Before()
-        before = Before(answered, impl_of(before_ir, loaded.generator), before_ir)
+        before = Before(answered, impl_of(before_ir, before_generator), before_ir, before_generator)
     kinds = {diffs.ADDED: ADD, diffs.CHANGED: MODIFY, diffs.REMOVED: REMOVE}
     old = {f["id"]: f for f in features_of(before_ir)}
     changes = []
@@ -3342,7 +3348,6 @@ def classify(loaded: Loaded) -> tuple[int, list[str], list[Change], Before]:
     if loaded.generator is None:
         # 生成器の無い言語では impl_module は生成物にも本文にも現れない（#2015）——前の版と違っても、機能とケースの変化に数えない
         before.impl_module = loaded.ir.get("impl_module", DEFAULT_IMPL_MODULE)
-    before_language = decided_language(rendered)
     notes = []
     if language_moved(before_language, loaded):
         # 基盤要件の言語が前の版と違う（#2015）——機能が同じでも実装をし直すので、残る機能を全部変更にする（下の impl_module と同じ形）
@@ -3370,8 +3375,8 @@ def language_name(language: str | None) -> str:
 def language_moved(before_language: str | None, loaded: Loaded) -> bool:
     """前の版の時点と今とで、基盤要件の言語が変わったか（#2015）。
 
-    生成器が違えば変わった（Python ↔ 生成器の無い言語）。どちらも生成器が無ければ、版を外した名前で比べる（`TypeScript 5` → `Go 1.22`）。
-    同じ生成器の版だけの違い（`Python 3.11` → `Python 3.12`）・同じ名前の版だけの違い（`TypeScript 5` → `TypeScript 5.4`）は変えたことにしない。"""
+    生成器が違えば変わった（Python ↔ TypeScript・Python ↔ 生成器の無い言語）。どちらも生成器が無ければ、版を外した名前で比べる（`Go 1.22` → `Rust 1.80`）。
+    同じ生成器の版だけの違い（`Python 3.11` → `Python 3.12`・`TypeScript 5` → `TypeScript 5.4`）・同じ名前の版だけの違い（`Go 1.22` → `Go 1.23`）は変えたことにしない。"""
     before_generator = PYTHON if before_language is None else generator_for(before_language)
     if before_generator is not loaded.generator:
         return True
@@ -3517,11 +3522,13 @@ def issue_body(change: Change, loaded: Loaded, contract: dict[str, str], before:
     impl_now = impl_of(loaded.ir, loaded.generator)
     # 言語の生成器（#2016）——本文が指すファイル・回し方・実装の置き場所の書き方。生成器の無い言語では言語のファイルを指さない（下の `neutral`）
     gen = loaded.generator or PYTHON
-    impl = shown_impl(before.impl_module if change.kind == REMOVE else impl_now, gen)
+    # 撤去の本文が言う実装・消したファイル・消えた型は、前の版の言語の生成器の名前（#2016。言語を替えた版で撤去すると今の言語と違う）
+    made = (before.generator or gen) if change.kind == REMOVE else gen
+    impl = shown_impl(before.impl_module if change.kind == REMOVE else impl_now, made)
     op = feature["operation"]
     base = pascal(op["id"])
     names = [f"`{base}Input`", f"`{base}Output`"] + ([f"`{base}Error`"] if op.get("errors") else [])
-    tfile = f"{OUT_DIR}/tests/{gen.test_file(feature)}"
+    tfile = f"{OUT_DIR}/tests/{made.test_file(feature)}"
     # 生成器の無い言語の正本（#2015）——Red テスト・型・性能テストを作っていない本文。Python の正本は前と同じバイト
     neutral = loaded.generator is None
     kept_green = KEPT_GREEN_TESTS if neutral else KEPT_GREEN
@@ -3570,7 +3577,7 @@ def issue_body(change: Change, loaded: Loaded, contract: dict[str, str], before:
     if change.kind == REMOVE:
         lines += [f"- 撤去する API: `{op['method']} {op['path']}`（`operationId`: `{op['id']}`。`{OUT_DIR}/openapi.json` から消えた）",
                   "- 消えた型: " + "・".join(names) + (f"（`{OUT_DIR}/openapi.json` の `components.schemas` から消えた）" if neutral
-                                                    else f"（`{OUT_DIR}/{gen.types_file}` から消えた）")]
+                                                    else f"（`{OUT_DIR}/{made.types_file}` から消えた）")]
     else:
         lines += [f"- API: `{op['method']} {op['path']}`（`{OUT_DIR}/openapi.json` の `operationId`: `{op['id']}`）",
                   (f"- 型: `{OUT_DIR}/openapi.json` の `components.schemas` の " if neutral else f"- 型: `{OUT_DIR}/{gen.types_file}` の ")
@@ -3595,7 +3602,7 @@ def issue_body(change: Change, loaded: Loaded, contract: dict[str, str], before:
     if change.kind == REMOVE:
         lines += [
             (f"**この機能の実装（入口 `{op['id']}`）を撤去し、{kept_green}。**" if neutral
-             else f"**この機能の実装（{gen.function(impl, op['id'])}）を撤去し、{KEPT_GREEN}。**"),
+             else f"**この機能の実装（{made.function(impl, op['id'])}）を撤去し、{KEPT_GREEN}。**"),
             "撤去した関数を呼ぶ箇所を残さない。下のケースの振る舞いは、もう求めない。",
             "同じ版で足した・変えたほかの機能のケースは、まだ実装されずに失敗していてよい——撤去の周はそれを緑にしない。",
         ]
@@ -4155,6 +4162,8 @@ NODE = "node"
 NODE_TEST = f"{NODE} --test --test-concurrency=1 --test-force-exit"
 # 型を剥がして .ts・.mts を走らせる Node の版（これより古い Node では `--red-check` は判定しない）
 NODE_MIN = (22, 18)
+# 23 系は 23.6 から（23.0〜23.5 は 22.18 より後の版でも型を剥がさない）
+NODE_ODD = ((23, 0), (23, 6))
 # `node --test` は引数を glob として読む——この記号を含むパスはそのファイルに当たらない
 GLOB_CHARS = frozenset("*?[]{}()!+@\\")
 
@@ -4664,8 +4673,9 @@ def run_node_tests(repo: Path, tests: Path) -> dict:
     if odd:
         raise ValueError(f"node --test が glob として読む記号を含むパスがある（{odd[0]}）")
     version = node_version()
-    if version < NODE_MIN:
-        raise OSError(f"Node {'.'.join(map(str, version))} は TypeScript の型を剥がして走らせない（{'.'.join(map(str, NODE_MIN))} 以上が要る）")
+    if version < NODE_MIN or NODE_ODD[0] <= version < NODE_ODD[1]:
+        raise OSError(f"Node {'.'.join(map(str, version))} は TypeScript の型を剥がして走らせない"
+                      f"（{'.'.join(map(str, NODE_MIN))} 以上の 22 系か {'.'.join(map(str, NODE_ODD[1]))} 以上が要る）")
     with tempfile.TemporaryDirectory(prefix="scaffold-node-") as tmp:
         reporter = Path(tmp) / "reporter.mjs"
         reporter.write_text(NODE_REPORTER, encoding="utf-8")
@@ -5316,8 +5326,8 @@ def red_check(repo: Path, loaded: Loaded, changes: list[Change], before: Before,
 # ---------------------------------------------------------------- 書く・比べる
 
 def generated_tests(out: Path) -> set[str]:
-    """`scaffold/tests/` の Red テストと `scaffold/perf/` の性能テストと `scaffold/types.py` のうち、生成の印を持つもの
-    （`tests/<名前>`・`perf/<名前>`・`types.py`）。"""
+    """どの言語の生成器（`GENERATORS`）の名前でも、`scaffold/tests/` の Red テストと `scaffold/perf/` の性能テストと型（`types.py`・`types.ts`）のうち、
+    生成の印を持つもの（`tests/<名前>`・`perf/<名前>`・`types.py`・`types.ts`）。"""
     found = set()
     # どの言語の生成器の名前でも探す（#2016）——言語を替えた正本に、前の言語の生成物が残っていれば数える
     for folder, pattern in sorted({pair for g in GENERATORS for pair in g.patterns}):
@@ -5428,7 +5438,7 @@ def clear_issues(repo: Path) -> None:
         path.unlink()
 
 
-def write(repo: Path, contract: dict[str, str | bytes], issues: dict[str, str], neutral: bool = False, foreign: bool = False) -> None:
+def write(repo: Path, contract: dict[str, str | bytes], issues: dict[str, str], neutral: bool = False, drop_pycache: bool = False) -> None:
     # **1 つ目のファイルに触る前に、全部をバイトにする**——符号化で落ちるなら、何も書かないうちに落ちる
     contract_bytes = {rel: text if isinstance(text, bytes) else text.encode("utf-8") for rel, text in contract.items()}
     issue_bytes = {name: text.encode("utf-8") for name, text in issues.items()}
@@ -5443,7 +5453,7 @@ def write(repo: Path, contract: dict[str, str | bytes], issues: dict[str, str], 
             while parent != out and parent.is_dir() and not any(parent.iterdir()):
                 parent.rmdir()
                 parent = parent.parent
-    if foreign and not neutral:
+    if drop_pycache and not neutral:
         # Python でない生成器（#2016。TypeScript）——前の言語（Python）の Red テストを走らせた跡の `__pycache__` を消す（中身がファイルだけのとき）
         for folder in ("tests", PERF_DIR):
             cache = out / folder / "__pycache__"

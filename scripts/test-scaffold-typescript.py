@@ -467,6 +467,31 @@ def write_files(repo: Path, files: dict[str, str]) -> None:
         path.write_text(text, encoding="utf-8")
 
 
+def c_move_remove(work: Path) -> str | None:
+    """v1 を Python で作り、v2 で言語を TypeScript にして F-002 を撤去した（/code-review 2 パス目の 1・2）——
+    残る F-001 のケースは全部 `変更`（前の版の実装は Python で、TypeScript の Red テストを満たさない）、
+    撤去の本文は前の版の Python の実装・Red テスト・型を言う。"""
+    repo = new_repo(work, extra={base.INFRA_FILE: base.INFRA_DECIDED})
+    code, out = scaffold(repo)
+    if code != 0:
+        return f"v1 の生成が 0 でない: {out[-300:]}"
+    write_files(repo, {str(base.V2 / "shared" / "infra.csv"): INFRA_TS, **base.v2([], removed="機能,F-002,取り消しはやめる\n")})
+    code, out = scaffold(repo)
+    if code != 0:
+        return f"v2 の生成が 0 でない: {out[-300:]}"
+    found = base.bodies(repo)
+    kept = found.get("F-001", "")
+    if "| 回帰 |" in kept or kept.count("| 変更 |") != 2 or "のケース（2 件）だけで" not in kept:
+        return f"言語を替えた v2 で残る機能のケースが全部 変更 でない: {kept[-900:]}"
+    gone = found.get("F-002", "")
+    for needle in ("モジュール `spec_impl` の関数 `can_cancel`", "`scaffold/tests/test_f_002.py` ごと消した", "`scaffold/types.py` から消えた"):
+        if needle not in gone:
+            return f"言語を替えた v2 の撤去の本文に前の版の名前 {needle!r} が無い: {gone[:1500]}"
+    if "f_002.test.mts" in gone or "types.ts" in gone:
+        return "言語を替えた v2 の撤去の本文が、作っていない TypeScript のファイルを言う"
+    return None
+
+
 def c_remove_bundle(work: Path) -> str | None:
     """撤去の本文とまとめた本文も TypeScript の走らせ方と実装の場所を書く。"""
     repo = new_repo(work / "remove")
@@ -551,13 +576,16 @@ def c_old_node(work: Path) -> str | None:
     code, out = scaffold(repo)
     if code != 0:
         return f"生成が 0 でない: {out[-300:]}"
-    fake = work / "old-bin"
-    fake.mkdir()
-    (fake / "node").write_text('#!/bin/sh\nif [ "$1" = "--version" ]; then echo v20.11.0; exit 0; fi\n'
-                               'echo "Unknown file extension .mts" >&2\nexit 1\n', encoding="utf-8")
-    (fake / "node").chmod(0o755)
-    code, out = scaffold(repo, "--red-check", env={"PATH": f"{fake}:/usr/bin:/bin"})
-    return None if code == 2 and "22.18" in out else f"古い Node の --red-check が 2 で要る版を言わない（exit={code}）: {out[-300:]}"
+    for version in ("v20.11.0", "v22.17.1", "v23.5.0"):  # 23.0〜23.5 も型を剥がさない（Verifier・/code-review 2 パス目）
+        fake = work / f"bin-{version}"
+        fake.mkdir()
+        (fake / "node").write_text(f'#!/bin/sh\nif [ "$1" = "--version" ]; then echo {version}; exit 0; fi\n'
+                                   'echo "Unknown file extension .mts" >&2\nexit 1\n', encoding="utf-8")
+        (fake / "node").chmod(0o755)
+        code, out = scaffold(repo, "--red-check", env={"PATH": f"{fake}:/usr/bin:/bin"})
+        if code != 2 or "22.18" not in out:
+            return f"Node {version} の --red-check が 2 で要る版を言わない（exit={code}）: {out[-300:]}"
+    return None
 
 
 def c_python_cache(work: Path) -> str | None:
@@ -685,7 +713,7 @@ def c_leaked_handle(work: Path) -> str | None:
 
 def c_red_check_moved(work: Path) -> str | None:
     """v1 を Python で作り、v2 で言語を TypeScript にし、F-001-C1 の入力を変えた（期待は同じ）——`--red-check` は前の版の Red テストも TypeScript で作って
-    同じ実装に当てる。両方の期待を満たす TypeScript の実装なら、変えたケースは前の版の実装がもう満たす（もう緑）と読める。
+    同じ実装に当てる。言語を替えた版では残る機能のケースが全部 `変更` なので、両方の期待を満たす TypeScript の実装なら全部が前の版の実装がもう満たす（もう緑 3 件）と読める。
     前の版を Python で作ると、Python の実装が無いので「未実装」になり、変更をもう実装したと読む（1）。"""
     repo = new_repo(work, extra={base.INFRA_FILE: base.INFRA_DECIDED})
     code, out = scaffold(repo)
@@ -699,7 +727,7 @@ def c_red_check_moved(work: Path) -> str | None:
         return f"v2 の生成が 0 でない: {out[-300:]}"
     put_impl(repo, GOOD)
     code, out = scaffold(repo, "--red-check")
-    if code != 0 or "もう緑 1 件" not in out:
+    if code != 0 or "もう緑 3 件" not in out:
         return f"言語を替えた --red-check が、両方の版を満たす実装をもう緑と読まない（exit={code}）: {out[-500:]}"
     # 作業中の版だけを満たす実装（9999 では 1 を返す）——前の版の Red テストを TypeScript で当てれば前の版の期待を満たさないので、変更をもう実装したと読んで 1。
     # 前の版の Red テストを Python で作ると、TypeScript のテストの名前と合わず前の版の結果が無いと読み、もう緑で 0 になる
@@ -770,6 +798,7 @@ PLAIN_CHECKS: dict[str, Callable[[Path], str | None]] = {
     "言語を戻した v2": c_language_back,
     "node の無い --red-check": c_no_node,
     "撤去とまとめた本文": c_remove_bundle,
+    "言語を替えた撤去": c_move_remove,
     "impl_module の既定": c_impl_default,
     "行の終わりの文字": c_line_separator,
     "決定表のケースの id": c_table_ids,
@@ -790,8 +819,13 @@ MUTATIONS = [
     ("省いた impl_module を言語の既定に読まない", '    return shown_impl(ir.get("impl_module", DEFAULT_IMPL_MODULE), generator or PYTHON)',
      '    return ir.get("impl_module", DEFAULT_IMPL_MODULE)', "impl_module の既定"),
     ("行の終わりの文字を書き換えない", '    return {rel: ts_safe(text) for rel, text in files.items()}', "    return files", "行の終わりの文字"),
-    ("古い Node でも走らせる", "    if version < NODE_MIN:", "    if False:", "古い Node の --red-check"),
-    ("前の言語の __pycache__ を消さない", "    if foreign and not neutral:", "    if False:", "前の言語の __pycache__"),
+    ("古い Node でも走らせる", "    if version < NODE_MIN or NODE_ODD[0] <= version < NODE_ODD[1]:", "    if NODE_ODD[0] <= version < NODE_ODD[1]:",
+     "古い Node の --red-check"),
+    ("23.0〜23.5 を走らせる", "    if version < NODE_MIN or NODE_ODD[0] <= version < NODE_ODD[1]:", "    if version < NODE_MIN:", "古い Node の --red-check"),
+    ("前の言語の __pycache__ を消さない", "    if drop_pycache and not neutral:", "    if False:", "前の言語の __pycache__"),
+    ("前の版の impl_module を今の言語で読む", "        before = Before(answered, impl_of(before_ir, before_generator), before_ir, before_generator)",
+     "        before = Before(answered, impl_of(before_ir, loaded.generator), before_ir, before_generator)", "言語を替えた撤去"),
+    ("撤去の本文を今の言語の名前で書く", "    made = (before.generator or gen) if change.kind == REMOVE else gen", "    made = gen", "言語を替えた撤去"),
     ("前の言語の生成物を名指さない", "        other = foreign(rel, generator)", "        other = None", "言語を替えた v2"),
     ("前の言語の型を数えない", "    for types in [g.types_file for g in GENERATORS]:", '    for types in ["types.py"]:', "言語を戻した v2"),
     ("土台の口を Python の形で書く", "        return f\"`{signature}`（`{impl}` が export する）\"", "        return f\"`{impl}.{signature}`\"", "土台の本文"),
