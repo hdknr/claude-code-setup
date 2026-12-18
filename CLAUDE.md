@@ -250,7 +250,7 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
       機能のオブジェクトには入れず、`--check` はモックを生成し直さない**（#1099。決まりは `references/handoff-issue.md` の「画面の表から引く参考資料」）。
       **正本の根の `design/sources.csv`（版の外。デザインの正本の参照）があれば、画面を持つ機能の本文の `## 参考資料` にだけ載せ、形に反すれば作らない——無ければ前と同じバイト**
       （#1156。決まりは `references/tree.md` の「デザインの正本の参照」。dev-loop は段落があれば見た目を受入基準に足す——dev-loop の `spec-gap.md` の「デザインの正本」）。
-      **基盤要件の言語が TypeScript なら、`types.ts`・`node:test` の Red テスト（`tests/<機能>.test.mts`）・性能テスト（`perf/<機能>.perf.mts`）を作り、`--red-check` は Node（22.18 以上）で走らせる**——#2016。実装は `impl_module`（正本の根からのパス。省けば `spec_impl.ts`）が export する関数で入力を 1 つのオブジェクトで受け、トレースの口は `await checkpoint(…)`。言語を替えた正本は前の言語の生成物を名指して消す。Python の正本の生成物は同じバイト。違いは `references/spec-ir.md` の「言語ごとの違い」を正とする。
+      **基盤要件の言語が TypeScript なら、`types.ts`・`node:test` の Red テスト（`tests/<機能>.test.mts`）・性能テスト（`perf/<機能>.perf.mts`）を作り、`--red-check` は Node（22.18 以上の 22 系か 23.6 以上）で走らせる**——#2016。実装は `impl_module`（正本の根からのパス。省けば `spec_impl.ts`）が export する関数で入力を 1 つのオブジェクトで受け、トレースの口は `await checkpoint(…)`。言語を替えた正本は前の言語の生成物を名指して消す。Python の正本の生成物は同じバイト。違いは `references/spec-ir.md` の「言語ごとの違い」を正とする。
       テストは `scripts/test-scaffold.py`・`scripts/test-scaffold-screens.py`・`scripts/test-scaffold-typescript.py`）
     - `scripts/rebuild-scope.py` - **仮回答と推奨で決めた事項の台帳**から、利用者が確かめたときに作り直す範囲（Issue と受入基準のケース）を引く
       （#875。**台帳は登録した Issue の本文**——`scaffold.py --provisional` が付けた仮回答の印と、dev-loop の確認の Issue の `決めた値: `・`影響する Issue: ` の 2 行と閉じのコメントの `確認の結果: ` の行（#884）を、
@@ -714,7 +714,7 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
     照合（`check-signoff.py`）が画面の表だけの違いを拾うこと（陽性対照つき。一時の git リポジトリで、`HOME`・`GIT_CONFIG_GLOBAL` を差し替える）も見る
   - `test-scaffold-typescript.py` - spec-loop の scaffold の TypeScript の生成器（#2016）の回帰テスト（変異テストを含む）。**本体は `plugins/spec-loop/scripts/scaffold.py`**。
     正本の試料は `test-scaffold.py` を読み込み、基盤要件の言語だけを `TypeScript` にして写した本物の `scaffold.py` を走らせる。生成物の名前と中身・本文の走らせ方と口の文言・名前の決まり・言語を替えた v2（両向き）・Node の無い `--red-check` を見る。
-    **Node（22.18 以上）があれば、ケースの種類ごとに実装が無ければ「未実装: 」で失敗・TypeScript で書いた正しい実装で緑・壊した実装で名指したケースが赤になることを `node --test` の TAP の出力で見る**。
+    **Node（22.18 以上の 22 系か 23.6 以上）があれば、ケースの種類ごとに実装が無ければ「未実装: 」で失敗・TypeScript で書いた正しい実装で緑・壊した実装で名指したケースが赤になることを `node --test` の TAP の出力で見る**。
     **CI の Node が古いか無ければその部分を走らせず、そう言う**——その部分の結果は PR に貼る
   - `test-write-screens.py` - screen-spec の `init`・`add` の書き込みと雛形（#1093）の回帰テスト（変異テストを含む）。
     **本体は `plugins/screen-spec/scripts/` と `plugins/screen-spec/templates/` にある**。**一時ディレクトリに screen-spec と本物の spec-loop の写しを並べ、スキルの手順をスクリプトで再現する**

@@ -14,7 +14,7 @@
    拡張子の無い `impl_module` を止め、Python の予約語の項目と `src/impl.ts` を通す）、`impl_module` を書かない中間表現が `spec_impl.ts` を指すこと、
    言語を Python から TypeScript に替えた v2 で全部の機能が変更になること、`--check` が前の言語（Python）の生成物を前の言語のものと名指すこと、
    `node` の無い `PATH` の `--red-check` が 2 で判定しないこと。
-2. **Node で走らせる部分**（`node` が 22.18 以上のときだけ。無ければ「走らせていない」と言う）——ケースの種類ごと（素のケース・null を許す項目・
+2. **Node で走らせる部分**（`node` が 22.18 以上の 22 系か 23.6 以上のときだけ。無ければ「走らせていない」と言う）——ケースの種類ごと（素のケース・null を許す項目・
    前提と後の状態・seed・`$any` と `$ref`・配列と入れ子・トレース・決定表・性能）に、実装が無ければ「未実装: 」で始まる失敗、
    正しい実装（TypeScript で書いたもの）で緑、1 箇所ずつ壊した実装で名指したケースが赤になること。**判定は `node --test` の TAP の出力から読み、本体の reporter には頼らない**。
    `--red-check` が実装の無い正本で 0（Red の状態は期待どおり）を返すことも見る。
@@ -73,7 +73,7 @@ def node_version() -> tuple[int, int] | None:
 
 
 NODE = node_version()
-HAS_NODE = NODE is not None and NODE >= (22, 18)
+HAS_NODE = NODE is not None and NODE >= (22, 18) and not (23, 0) <= NODE < (23, 6)
 
 
 # ---- TypeScript の実装（正しいもの・壊したもの）。型注釈を書く——Node の型の剥がしで走ることも見る
@@ -882,7 +882,7 @@ def main() -> int:
             for name, problem in run_checks(NODE_CHECKS, tmp / "node").items():
                 ok(problem, failures, name)
         else:
-            print(f"Node で走らせる部分は走らせていない（node {'が無い' if NODE is None else '.'.join(map(str, NODE)) + ' が 22.18 より古い'}）")
+            print(f"Node で走らせる部分は走らせていない（node {'が無い' if NODE is None else '.'.join(map(str, NODE)) + ' が 22.18 以上の 22 系か 23.6 以上でない'}）")
         mutations = MUTATIONS + (NODE_MUTATIONS if HAS_NODE else [])
         for index, (name, old, new, check_name) in enumerate(mutations):
             if source.count(old) != 1:

@@ -24,7 +24,7 @@ python3 <spec-loop の base ディレクトリ>/scripts/scaffold.py --repo <正�
 | | Python | TypeScript |
 | --- | --- | --- |
 | 型 | `scaffold/types.py`（`TypedDict`） | `scaffold/types.ts`（`export type`。`integer` も `number`） |
-| Red テスト | `scaffold/tests/test_<機能>.py`（`unittest`）。テストの名前は `test_<ケース>` | `scaffold/tests/<機能>.test.mts`（`node:test`。Node 22.18 以上——型を剥がして走らせる）。テストの名前はケースの id |
+| Red テスト | `scaffold/tests/test_<機能>.py`（`unittest`）。テストの名前は `test_<ケース>` | `scaffold/tests/<機能>.test.mts`（`node:test`。Node 22.18 以上の 22 系か 23.6 以上——型を剥がして走らせる）。テストの名前はケースの id |
 | 性能テスト | `scaffold/perf/perf_<機能>.py` | `scaffold/perf/<機能>.perf.mts`（テストの名前は性能の要求の行の No） |
 | 走らせ方（正本リポジトリの根で） | `python3 -m unittest discover -s scaffold/tests` | `node --test --test-concurrency=1 --test-force-exit "scaffold/tests/*.test.mts"` |
 | `impl_module` | Python のモジュール名（`app.core`）。省けば `spec_impl` | 正本リポジトリの根からの ES モジュールのパス（`src/core.ts`。拡張子は `.ts`・`.mts`・`.js`・`.mjs`。`..` で上に出ない）。省けば `spec_impl.ts`（省くのと `spec_impl.ts` と書くのは同じ——版の間で書き足しても変化に数えない） |
