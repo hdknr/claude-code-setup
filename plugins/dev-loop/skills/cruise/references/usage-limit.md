@@ -82,7 +82,7 @@ cd <メインの作業ツリー>
 
 ## アカウントを替えて起こし直す
 
-解除を待たずに別のアカウントの長期トークンに替えて起こし直す手順（起動口の `dev-loop-cruise --account <名前> --switch <親> [--absent|--interactive]`。既定は切り離した外側のループで起こし直し、保険も新しいアカウントで張り直す——前のループを `--no-timer` で起こしていれば張らない）は、公開ページ
+解除を待たずに別のアカウントの長期トークンに替えて起こし直す手順（起動口の `dev-loop-cruise --account <名前> --switch <親> [--absent|--interactive]`。既定は切り離した外側のループで起こし直し、保険も新しいアカウントで張り直す——ループの引数を何も置かずに切り替え、前のループを `--no-timer` で起こしていれば張らない。細部は `scripts/cruise-start.py` の docstring の `--switch` を正とする）は、公開ページ
 「利用上限で止まったとき、アカウントを替えて再開する」（https://hdknr.github.io/claude-code-setup/usage/switch-account/。#1982）を正とする。
 
 ## 気をつけること
