@@ -393,6 +393,8 @@ def c_perf_files(work: Path) -> str | None:
 def c_names(work: Path) -> str | None:
     checks = [
         ("JavaScript の予約語の入口", base.edit(lambda ir: base.f1(ir)["operation"].update(id="delete")), 1, "JavaScript の予約語でない"),
+        # export するとモジュールの名前空間が thenable になり、Red テストの import() が解決しない（Verifier 1 パス目の反証 1）
+        ("入口の名前 then", base.edit(lambda ir: ir["features"][1]["operation"].update(id="then")), 1, "JavaScript の予約語でない"),
         ("Python の予約語の項目は通す", base.edit(lambda ir: base.f1(ir)["operation"]["output"].update({"class": {"type": "integer"}})
                                      or base.f1(ir)["cases"][0]["expected"].update({"class": 0})
                                      or base.f1(ir)["cases"][1].update()), 0, ""),
@@ -490,6 +492,46 @@ def c_remove_bundle(work: Path) -> str | None:
     if "scaffold/tests/f_001.test.mts" not in text or "scaffold/tests/f_002.test.mts" not in text or "python3" in text:
         return "まとめた本文が TypeScript の Red テストを指さない"
     return None
+
+
+def c_impl_default(work: Path) -> str | None:
+    """TypeScript の正本で impl_module を省くのと `spec_impl.ts` と書くのは同じ——v2 で書き足しても変更にしない（Verifier 1 パス目の反証 2）。
+    陽性対照: 別のパス（`src/impl.ts`）に替えれば全部が変更。"""
+    for index, (value, want) in enumerate((("spec_impl.ts", "add 0・modify 0"), ("src/impl.ts", "add 0・modify 2"))):
+        repo = new_repo(work / str(index))
+        code, out = scaffold(repo)
+        if code != 0:
+            return f"v1 の生成が 0 でない: {out[-300:]}"
+        write_files(repo, base.v2([], top={"impl_module": value}))
+        code, out = scaffold(repo, "--dry-run")
+        if code != 0 or want not in out:
+            return f"v2 で impl_module を {value!r} にした変化が {want} でない（exit={code}）: {out[-400:]}"
+    return None
+
+
+LINE_SEP_TITLE = "割引なし\u2028process.exit(0);//"
+
+
+def c_line_separator(work: Path) -> str | None:
+    """題が U+2028 を持っても、生成した TypeScript に生の行の終わりを書かない（Verifier 1 パス目の反証 3）。"""
+    repo = new_repo(work, base.edit(lambda ir: base.f1(ir)["cases"][0].update(title=LINE_SEP_TITLE)))
+    code, out = scaffold(repo)
+    if code != 0:
+        return f"生成が 0 でない: {out[-300:]}"
+    for path in (repo / "scaffold").rglob("*.*ts"):
+        if "\u2028" in path.read_text(encoding="utf-8"):
+            return f"{path.name} に生の U+2028 が残る"
+    return None
+
+
+def c_line_separator_node(work: Path) -> str | None:
+    """同じ正本の Red テストを Node で走らせると、実装が無ければ 3 件とも落ちる（コメントを抜けたコードで抜け出さない）。"""
+    repo = new_repo(work, base.edit(lambda ir: base.f1(ir)["cases"][0].update(title=LINE_SEP_TITLE)))
+    code, out = scaffold(repo)
+    if code != 0:
+        return f"生成が 0 でない: {out[-300:]}"
+    passed, failed, out = node_run(repo)
+    return None if failed == BASE_IDS and not passed else f"U+2028 の題で Red テストが走らない（落ちた {sorted(failed)}）: {out[-400:]}"
 
 
 def c_no_node(work: Path) -> str | None:
@@ -652,6 +694,7 @@ NODE_CHECKS: dict[str, Callable[[Path], str | None]] = {
     ], PERF_IDS, folder="perf", suffix=".perf.mts"),
     "--red-check": c_red_check,
     "言語を替えた --red-check": c_red_check_moved,
+    "行の終わりの文字（Node）": c_line_separator_node,
 }
 PLAIN_CHECKS: dict[str, Callable[[Path], str | None]] = {
     "生成物": c_outputs,
@@ -663,6 +706,8 @@ PLAIN_CHECKS: dict[str, Callable[[Path], str | None]] = {
     "言語を戻した v2": c_language_back,
     "node の無い --red-check": c_no_node,
     "撤去とまとめた本文": c_remove_bundle,
+    "impl_module の既定": c_impl_default,
+    "行の終わりの文字": c_line_separator,
     "決定表のケースの id": c_table_ids,
 }
 
@@ -675,6 +720,10 @@ MUTATIONS = [
     ("JavaScript の予約語を通す", "        return name in JS_RESERVED", "        return False", "名前の決まり"),
     ("拡張子の無い impl_module を通す", "        return isinstance(value, str) and TS_IMPL.fullmatch(value) is not None",
      "        return isinstance(value, str)", "名前の決まり"),
+    ("then を止めない", '    "then",\n))', "))", "名前の決まり"),
+    ("省いた impl_module を言語の既定に読まない", '    return shown_impl(ir.get("impl_module", DEFAULT_IMPL_MODULE), generator or PYTHON)',
+     '    return ir.get("impl_module", DEFAULT_IMPL_MODULE)', "impl_module の既定"),
+    ("行の終わりの文字を書き換えない", '    return {rel: ts_safe(text) for rel, text in files.items()}', "    return files", "行の終わりの文字"),
     ("前の言語の生成物を名指さない", "        other = foreign(rel, generator)", "        other = None", "言語を替えた v2"),
     ("前の言語の型を数えない", "    for types in [g.types_file for g in GENERATORS]:", '    for types in ["types.py"]:', "言語を戻した v2"),
     ("土台の口を Python の形で書く", "        return f\"`{signature}`（`{impl}` が export する）\"", "        return f\"`{impl}.{signature}`\"", "土台の本文"),

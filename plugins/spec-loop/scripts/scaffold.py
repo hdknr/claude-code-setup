@@ -3330,7 +3330,7 @@ def classify(loaded: Loaded) -> tuple[int, list[str], list[Change], Before]:
             out = [f"v{number - 1} の時点の {line}" for line in lines[:-1]]
             out.append(f"前の版（v{number - 1}）の中間表現が決まりに反するので、機能を追加・変更・削除に分けない。生成しない")
             return 1, out, [], Before()
-        before = Before(answered, before_ir.get("impl_module", DEFAULT_IMPL_MODULE), before_ir)
+        before = Before(answered, impl_of(before_ir, loaded.generator), before_ir)
     kinds = {diffs.ADDED: ADD, diffs.CHANGED: MODIFY, diffs.REMOVED: REMOVE}
     old = {f["id"]: f for f in features_of(before_ir)}
     changes = []
@@ -3350,7 +3350,7 @@ def classify(loaded: Loaded) -> tuple[int, list[str], list[Change], Before]:
                      f"前の版から残る機能も全部を {MODIFY} にする（実装をし直す）")
         moved = {c.feature["id"] for c in changes}
         changes += [Change(MODIFY, f, old[key]) for key, f in now.items() if key in old and key not in moved]
-    if before.impl_module != loaded.ir.get("impl_module", DEFAULT_IMPL_MODULE):
+    if before.impl_module != impl_of(loaded.ir, loaded.generator):
         # 実装のモジュールが変わると、機能が同じでも Red テストは全部、前の版の実装を探せずに失敗する
         moved = {c.feature["id"] for c in changes}
         changes += [Change(MODIFY, f, old[key]) for key, f in now.items() if key in old and key not in moved]
@@ -3500,15 +3500,21 @@ def issue_title(change: Change, number: int) -> str:
     return title
 
 
+def impl_of(ir: dict, generator: "Generator | None") -> str:
+    """中間表現の `impl_module`（省けば言語の生成器の既定。#2016——TypeScript の正本で省くのと `spec_impl.ts` と書くのを同じに読む）。
+    生成器の無い言語は Python と同じに読む（#2015——生成物にも本文にも現れない）。"""
+    return shown_impl(ir.get("impl_module", DEFAULT_IMPL_MODULE), generator or PYTHON)
+
+
 def shown_impl(value: str, generator: Generator) -> str:
-    """本文・Red テストが言う実装のモジュール（#2016）——中間表現が `impl_module` を省いた（比べるための値は `DEFAULT_IMPL_MODULE`）なら、
-    言語の生成器の省いたときの値（TypeScript は `spec_impl.ts`。TypeScript の形に `spec_impl` は当たらないので、省いたときだけこの値になる）。"""
+    """本文・Red テストが言う実装のモジュール（#2016）——中間表現が `impl_module` を省いた（読んだ値は `DEFAULT_IMPL_MODULE`）なら、
+    言語の生成器の省いたときの値（版の間で比べるときも `impl_of` でこの値に読む）（TypeScript は `spec_impl.ts`。TypeScript の形に `spec_impl` は当たらないので、省いたときだけこの値になる）。"""
     return generator.default_impl if value == DEFAULT_IMPL_MODULE else value
 
 
 def issue_body(change: Change, loaded: Loaded, contract: dict[str, str], before: Before, base_line: str) -> str:
     feature, number = change.feature, loaded.number
-    impl_now = loaded.ir.get("impl_module", DEFAULT_IMPL_MODULE)
+    impl_now = impl_of(loaded.ir, loaded.generator)
     # 言語の生成器（#2016）——本文が指すファイル・回し方・実装の置き場所の書き方。生成器の無い言語では言語のファイルを指さない（下の `neutral`）
     gen = loaded.generator or PYTHON
     impl = shown_impl(before.impl_module if change.kind == REMOVE else impl_now, gen)
@@ -4138,6 +4144,8 @@ JS_RESERVED = frozenset((
     "export", "extends", "false", "finally", "for", "function", "if", "implements", "import", "in", "instanceof", "interface",
     "let", "new", "null", "package", "private", "protected", "public", "return", "static", "super", "switch", "this", "throw",
     "true", "try", "typeof", "var", "void", "while", "with", "yield", "eval", "arguments",
+    # 予約語ではないが、export するとモジュールの名前空間が thenable になり、`import()` が解決しない（Red テストが固まる）
+    "then",
 ))
 TS_TEST_SUFFIX = ".test.mts"
 TS_PERF_SUFFIX = ".perf.mts"
@@ -4602,7 +4610,13 @@ def typescript_files(loaded: "Loaded") -> dict[str, str]:
         rows = performance(loaded, feature)
         if rows:
             files[PERF_DIR + "/" + ts_perf_file(feature)] = ts_perf_test(feature, rows, impl_module)
-    return files
+    return {rel: ts_safe(text) for rel, text in files.items()}
+
+
+def ts_safe(text: str) -> str:
+    """JavaScript の行の終わり（U+2028・U+2029）を `\\u2028`・`\\u2029` と書く——題・行の文字列がそれを持つと `//` のコメントを抜けてコードになる。
+    文字列のリテラルの中では同じ文字を指す書き方で、コメントの中では文字のまま読める（`one_line` は制御文字（Cc）しか止めない）。"""
+    return text.replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
 
 
 # `--red-check` が TypeScript の Red テストを走らせるときの報告の形（node:test の独自の reporter）。テストの名前を
@@ -5093,7 +5107,7 @@ def render_issues(changes: list[Change], groups: list[list[Change]], bodies: dic
     **`foundation`（`--foundation`。#1347）なら、先頭に土台の項目（`"foundation": true`）と本文を足し、ほかの全部の項目の `depends` に
     `foundation` を足す**——旗が無ければ前と同じバイト。
     """
-    impl_now = loaded.ir.get("impl_module", DEFAULT_IMPL_MODULE)
+    impl_now = impl_of(loaded.ir, loaded.generator)
     issues, index = {}, []
     if foundation:
         issues[FOUNDATION_FILE] = foundation_body(loaded)
@@ -5201,7 +5215,7 @@ def red_check(repo: Path, loaded: Loaded, changes: list[Change], before: Before,
     **実装が前の版の状態にあることを前提にしない**（`PREMISE`）——前の版の Red テストを同じ実装に当てて確かめる。
     `in_progress`: 作り直しの経路。追加・変更のケースは、前の版と作業中の版のどちらの期待を満たしてもよい。
     """
-    impl_now = loaded.ir.get("impl_module", DEFAULT_IMPL_MODULE)
+    impl_now = impl_of(loaded.ir, loaded.generator)
     # 言語の生成器（#2016）——テストの名前と走らせ方。`--red-check` は生成器の無い言語では受け付けない（`main`）
     generator = loaded.generator or PYTHON
     test_id = generator.test_id

@@ -6849,7 +6849,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("期待に無い項目の型も見る", "and not widened(was.get(name), now.get(name)) for name in expected)", "and not widened(was.get(name), now.get(name)) for name in now)",
      "Red の状態: v2 で出力の項目を足す"),
     ("型を広げたのを変化に数える", 'WIDENED = {("integer", "number")}', "WIDENED = set()", "Red の状態: v2 で型を広げる"),
-    ("impl_module の変化を見ない", "    if before.impl_module != loaded.ir.get(", "    if False and before.impl_module != loaded.ir.get(",
+    ("impl_module の変化を見ない", "    if before.impl_module != impl_of(", "    if False and before.impl_module != impl_of(",
      "v2 で impl_module だけ変える"),
     ("--upto で書くのを断らない", "        if not (args.check or args.dry_run):\n", "        if False:\n", "--upto で書く"),
     ("--upto を渡さない", "load(repo, args.upto, args.provisional)", "load(repo, None, args.provisional)", "前の版の時点の --check"),
