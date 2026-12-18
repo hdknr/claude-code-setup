@@ -23,7 +23,8 @@
 #   2. トークンを読む——**起動のときの登録には進まない**（対話の端末でも）。macOS でない・security が無い・先に使われる認証が環境にある・
 #      項目が無い・読めない・値が空なら、起こさずに止まる（6）。入れるのは --store-token。
 #   3. 既定（--absent も）は、cruise-start.py --switch に渡して切り離した外側のループで起こし直す（exec。#2013）——同じ親のループがロックを持っていれば 7、
-#      台帳が無ければ 3、再開の保険（launchd のジョブ）は新しいアカウントで張り直す。ループの引数はそのまま渡す（置かなければ張ってある保険のものを引き継ぐ）。
+#      台帳が無ければ 3、再開の保険（launchd のジョブ）は新しいアカウントで張り直す（ループの引数を何も置かずに切り替え、前のループを --no-timer で起こしていれば張らない——#2049）。ループの引数はそのまま渡す
+#      （置かなければ前のループの記録から引き継ぐ。細部は cruise-start.py の docstring の --switch を正とする）。
 #      --interactive なら cruise-start.py <親> --interactive に渡す——張ってある保険を外し、今の形の claude "/dev-loop:cruise <親>" を --account の項目のトークンで起こす。
 # --check: 起動したときに見るもの——macOS か・security があるか・キーチェーンの項目が在るか（値は読まない。-w を付けない）・
 #   先に使われる認証（ANTHROPIC_AUTH_TOKEN・ANTHROPIC_API_KEY）が環境に無いか・Claude Code のセッションの中か・起動口 dev-loop-cruise が PATH にあるか——を、
