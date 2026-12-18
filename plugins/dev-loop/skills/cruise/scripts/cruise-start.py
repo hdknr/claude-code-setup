@@ -79,7 +79,9 @@ dev-loop の `ledger.py path` が決める。使い方の案内は公開ペー�
 
 台帳が無ければ 3（切り替えは再開だけ）。ほかは既定の起動の 1・2・4〜7 と同じ——**保険は新しいアカウントで張り直す**（外してから張る）。
 **ループの引数・claude の引数・`--interval` を 1 つも置かなければ、記録に残した前のループのもの（`args`）を引き継ぐ**——最初に付けた `--max-total-usd` などの上限が切り替えで落ちない
-（`--no-timer` で起こしたループ・保険を外した後でも）。
+（`--no-timer` で起こしたループ・保険を外した後でも）。**前のループを `--no-timer` で起こしていれば（記録の `no_timer`）、それも引き継いで保険を張らない**（#2049）——
+利用者が選んだ「保険を張らない」を切り替えで黙って覆さない。どれか 1 つでも置けば何も引き継がない（引数と同じ——張らないなら `--no-timer` も置く）。
+記録に `no_timer` が無い（#2049 より前の起動口が書いた）なら張る側に読む。
 
 ## 終了コード
 
@@ -111,6 +113,7 @@ dev-loop の `ledger.py path` が決める。使い方の案内は公開ペー�
 - **`--stop` は保険を外し、印を書いてから、記録の pid がこの親の起動口と `ps` で見えるときだけ SIGTERM を送る。** 起こす途中の起動口は記録を書いた後に印を見て起こさない（印を書く・記録を読むの順と、記録を書く・印を見るの順で、どちらかが相手を見る）。
   印は打ち直すまで残る。`--interactive` は保険を外してから対話の cruise を起こす。
 - **`--switch` は台帳が無ければ 3、在れば保険を新しいアカウントで張り直して起こす。ループの引数を置かなければ、記録に残した前のループの引数と間隔を引き継ぐ。**
+  **前のループを `--no-timer` で起こしていれば、それも引き継いで保険を張らない（張ってあれば外す）**（#2049）。記録に残す `no_timer` は利用者が置いた（か引き継いだ）`--no-timer` だけ——起こし直しを外した台帳で張らなかったことは残さない。
 - **`--status` は何も書かない・キーチェーンに触れない。**
 - **確かめで起こし直しを外した台帳では保険を張らず、ループに `--max-limit-wait 0` を渡す**（#2014）——外した答えを、保険と上限の待ちで黙って覆さない。読めない選んだことでは起こさない（4）。
   足した待ちは記録の引数に残さない——作り直した台帳で `既定` に戻った後の `--switch` に、前の `外す` を引き継がせない。
@@ -641,9 +644,11 @@ def start(mode, parent, launcher, account, flags, interval, loop_args, extra, cw
     if mode == "--switch" and not loop_args and not extra and interval is None:
         prev = record_args(read_record(plans, parent))
         if prev:
-            loop_args, extra, interval = prev
+            loop_args, extra, interval, no_timer = prev
+            if no_timer:  # 利用者が選んだ「保険を張らない」を切り替えで覆さない（#2049）
+                flags = {*flags, "--no-timer"}
             say(f"前のループの引数を引き継ぐ: {shlex.join([*loop_args, *(['--', *extra] if extra else [])]) or '（無し）'}"
-                f"・保険は {interval or INTERVAL_DEFAULT} 分おき")
+                + ("・保険は張らない（--no-timer で起こしたループ）" if "--no-timer" in flags else f"・保険は {interval or INTERVAL_DEFAULT} 分おき"))
     check_loop_args(parent, loop_args, extra)
     # ロックは最初に取り、切り離した子に渡すまで持つ——確かめの対話・保険の張り直しを 2 本目と重ねない（記述子は子のプロセスに継がない）
     began = time.time_ns()  # これより前の --stop の印だけを外す（取った後に打たれた --stop は効かせる）
@@ -661,7 +666,8 @@ def start(mode, parent, launcher, account, flags, interval, loop_args, extra, cw
 
 
 def record_args(record):
-    """記録に残したループの引数 (ループの引数, claude の引数, 間隔か None)。読めなければ None。"""
+    """記録に残したループの引数 (ループの引数, claude の引数, 間隔か None, --no-timer で起こしたか)。読めなければ None。
+    --no-timer の印（`no_timer`）が無い・真偽でない記録（#2049 より前の起動口が書いたもの）は、張る側（False）に読む。"""
     args = (record or {}).get("args")
     if not isinstance(args, dict):
         return None
@@ -670,7 +676,7 @@ def record_args(record):
         return None
     if not (interval is None or (isinstance(interval, int) and not isinstance(interval, bool) and INTERVAL_MIN <= interval <= INTERVAL_MAX)):
         interval = None
-    return loop, extra, interval
+    return loop, extra, interval, args.get("no_timer") is True
 
 
 def start_locked(mode, parent, launcher, account, flags, interval, loop_args, extra, plans, lock, began):
@@ -726,7 +732,8 @@ def start_locked(mode, parent, launcher, account, flags, interval, loop_args, ex
         say("再開の保険: 張らない（--no-timer）")
     else:
         install_timer(plans, parent, account, interval or INTERVAL_DEFAULT, loop_args, extra)
-    args = {"loop": loop_args, "extra": extra, "interval": interval}
+    # --no-timer は利用者が置いた（か --switch が引き継いだ）ものだけを残す——起こし直しを外した台帳で張らないのは、そのときのファイルで決め直す
+    args = {"loop": loop_args, "extra": extra, "interval": interval, "no_timer": "--no-timer" in flags}
     return detach(loop_command(launcher, parent, account, run_args, extra), plans, parent, lock, args)
 
 
@@ -769,7 +776,7 @@ def tick(parent, launcher, account, loop_args, extra, cwd):
         os.close(lock)
         return EXIT_TOKEN
     prev = record_args(record)
-    args = {"loop": loop_args, "extra": extra, "interval": prev[2] if prev else None}
+    args = {"loop": loop_args, "extra": extra, "interval": prev[2] if prev else None, "no_timer": False}  # 保険が打った——張ってある
     return detach(loop_command(launcher, parent, account, loop_args, extra), plans, parent, lock, args)
 
 

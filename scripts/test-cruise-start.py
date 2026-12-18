@@ -557,6 +557,40 @@ def suite(script: Path) -> list[str]:
         finally:
             e.cleanup()
 
+    # --switch は --no-timer も引き継ぐ（#2049）——利用者が選んだ「保険を張らない」を切り替えで覆さない
+    tmp, e = scenario()
+    with tmp:
+        try:
+            e.make_ledger()
+            e.run(PARENT, "--no-timer", "--max-launches", "30")
+            e.wait_loops(1)
+            check("--no-timer: 記録に no_timer を残す", (e.record() or {}).get("args", {}).get("no_timer") is True)
+            e.release_and_wait()
+            check("陽性対照（--no-timer の引き継ぎ）: 保険は張っていない", e.plist() is None)
+            code, out = e.run("--account", "work", "--switch", PARENT)
+            check("--switch: --no-timer で起こしたループからは、何も置かなければ保険を張らずに起こす（#2049）",
+                  code == 0 and e.wait_loops(2) and e.plist() is None and e.loops()[1]["argv"][4:] == ["--max-launches", "30"])
+            check("--switch: 引き継いだ --no-timer を記録に残す（次の --switch も張らない）",
+                  (e.record() or {}).get("args", {}).get("no_timer") is True)
+            check("--switch: 引き継いだら、保険を張らないと言う", "保険は張らない" in out)
+            e.release_and_wait()
+            code, out = e.run("--account", "work", "--switch", PARENT)
+            check("--switch: 2 回続けても保険を張らない", code == 0 and e.wait_loops(3) and e.plist() is None)
+            e.release_and_wait()
+            code, out = e.run("--account", "work", "--switch", PARENT, "--max-launches", "5")
+            check("--switch: 引数を置けば何も引き継がない——--no-timer を置かなければ保険を張る",
+                  code == 0 and e.wait_loops(4) and e.plist() is not None and (e.record() or {}).get("args", {}).get("no_timer") is False)
+            e.release_and_wait()
+            rec = e.record() or {}
+            rec["args"] = {"loop": ["--max-launches", "7"], "extra": [], "interval": None}  # #2049 より前の起動口が書いた記録
+            e.plans.joinpath(f"cruise-issue-{PARENT}-run.record").write_text(json.dumps(rec), encoding="utf-8")
+            code, out = e.run(PARENT, "--timer-remove")
+            code, out = e.run("--account", "work", "--switch", PARENT)
+            check("--switch: no_timer の無い古い記録は張る側に読む",
+                  code == 0 and e.wait_loops(5) and e.plist() is not None and e.loops()[4]["argv"][4:] == ["--max-launches", "7"])
+        finally:
+            e.cleanup()
+
     # ロックを一瞬だけ持つほかの起動口と重なっても、取り直して起こす
     tmp, e = scenario()
     with tmp:
@@ -673,8 +707,12 @@ MUTATIONS = {
     "--stop がシグナルを送らない": ("        os.kill(pid, signal.SIGTERM)", "        pass"),
     "終わりの記録が --stop の印を落とす": ('        final["stop"] = stopped', '        pass'),
     "--tick が --stop の印を見ない": ('    if stopped:\n        return (f"利用者が --stop', '    if False:\n        return (f"利用者が --stop'),
-    "--switch が前のループの引数を引き継がない": ("        if prev:\n            loop_args, extra, interval = prev", "        if False:\n            loop_args, extra, interval = prev"),
-    "--switch が claude の引数を引き継がない": ("        if prev:\n            loop_args, extra, interval = prev", "        if prev:\n            loop_args, _x, interval = prev"),
+    "--switch が前のループの引数を引き継がない": ("        if prev:\n            loop_args, extra, interval, no_timer = prev", "        if False:\n            loop_args, extra, interval, no_timer = prev"),
+    "--switch が claude の引数を引き継がない": ("        if prev:\n            loop_args, extra, interval, no_timer = prev", "        if prev:\n            loop_args, _x, interval, no_timer = prev"),
+    "--switch が --no-timer を引き継がない": ('                flags = {*flags, "--no-timer"}', '                pass'),
+    "記録に --no-timer を残さない": ('"interval": interval, "no_timer": "--no-timer" in flags}', '"interval": interval}'),
+    "起こし直しを外した台帳の張らないを --no-timer として残す": ('"interval": interval, "no_timer": "--no-timer" in flags}', '"interval": interval, "no_timer": "--no-timer" in flags or bool(no_restart)}'),
+    "古い記録を張らない側に読む": ('    return loop, extra, interval, args.get("no_timer") is True', '    return loop, extra, interval, args.get("no_timer") is not False'),
     "記録にループの引数を残さない": ('    base = {"pid": os.getpid(), "started": started, "args": args}', '    base = {"pid": os.getpid(), "started": started}'),
     "--tick が読めない引数で保険を外さない": ("        if exc.code == EXIT_USAGE:  # プラグイン", "        if False:  # プラグイン"),
     "Ctrl-C を 130 にしない": ("    except KeyboardInterrupt:\n        say(", "    except ZeroDivisionError:\n        say("),
