@@ -321,11 +321,13 @@ def sub_options_start(option: str, label: str) -> int | None:
 
 def recommended_option(option: str, label: str) -> str:
     """推奨の選択肢のセル。太字にして「（推奨）」を添える——下位の選択肢を持つなら、印を親の文の直後・下位の括弧の前に置き、
-    下位の括弧も太字にする（最後の下位を推しているように読めないように。#2071）。下位の形に合わなければ今までどおり末尾。"""
+    下位の括弧も太字にする（最後の下位を推しているように読めないように。#2071）。下位の形に合わなければ今までどおり末尾。
+    下位を持つときは、選択肢の前の空白と後ろの空白（全角も）を太字の外に落とす——`** C: …**`・`**（…） **` は
+    Python-Markdown が太字に読まない（下位を持たない形は前と同じ文字列のまま）。"""
     start = sub_options_start(option, label)
     if start is None:
         return f"**{text(option)}**（推奨）"
-    return f"**{text(option[:start])}**（推奨）**{text(option[start:])}**"
+    return f"**{text(option[:start].lstrip())}**（推奨）**{text(option[start:].rstrip())}**"
 
 
 def qa_section(version: int, rows: list[dict[str, str]]) -> list[str]:

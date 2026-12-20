@@ -585,7 +585,11 @@ def hook_recommendation_sub(plugin: Path, work: Path) -> bool:
                  "Q-S-012,仕様レビュー,下位が 1 つ？,A: 印を添える（形: A1: 後ろ） / B: 棚,A,理由,未回答,—,確認中,\n"
                  "Q-S-013,仕様レビュー,ラベル違い？,A: 出さない / C: 親（形: A1: a ／ C2: b）,C,理由,未回答,—,確認中,\n"
                  "Q-S-014,仕様レビュー,入れ子の中？,A: 出さない / C: 親（印の形: C1: x（y ／ C2: z））,C,理由,未回答,—,確認中,\n"
-                 "Q-S-015,仕様レビュー,記号？,A: 出さない / C: *親* | x（印の形: C1: a_b ／ C2: [c]）,C,理由,未回答,—,確認中,\n"})
+                 "Q-S-015,仕様レビュー,記号？,A: 出さない / C: *親* | x（印の形: C1: a_b ／ C2: [c]）,C,理由,未回答,—,確認中,\n"
+                 # 後ろの空白（半角・全角）と前の空白——太字の `**` の内側に空白を残すと Python-Markdown が太字に読まない
+                 "Q-S-016,仕様レビュー,後ろの空白？,A: 出さない / C: 親2（印の形: C1: a ／ C2: b） ,C,理由,未回答,—,確認中,\n"
+                 "Q-S-017,仕様レビュー,全角の空白？,A: 出さない / C: 親3（印の形: C1: a ／ C2: b）\u3000,C,理由,未回答,—,確認中,\n"
+                 "Q-S-018,仕様レビュー,前の空白？,A: 出さない /  C: 親4（印の形: C1: a ／ C2: b）,C,理由,未回答,—,確認中,\n"})
     out, warnings = render(plugin, docs, "<!-- spec-loop: qa -->")
     expected = [example[1],
                 "**B: 名前の後ろに「（停止）」を添える**（推奨）**（置き場所: B1: 一覧（左） ／ B2: 詳細（右（下）））**",
@@ -593,8 +597,11 @@ def hook_recommendation_sub(plugin: Path, work: Path) -> bool:
                 "| 選択肢 | **A: 印を添える（形: A1: 後ろ）**（推奨）<br>B: 棚 |",
                 "**C: 親（形: A1: a ／ C2: b）**（推奨） |",
                 "**C: 親（印の形: C1: x（y ／ C2: z））**（推奨） |",
-                "**C: \\*親\\* \\| x**（推奨）**（印の形: C1: a\\_b ／ C2: \\[c\\]）** |"]
-    return not warnings and all(e in out for e in expected) and out.count("（推奨）") == 7
+                "**C: \\*親\\* \\| x**（推奨）**（印の形: C1: a\\_b ／ C2: \\[c\\]）** |",
+                "| 選択肢 | A: 出さない<br>**C: 親2**（推奨）**（印の形: C1: a ／ C2: b）** |",
+                "| 選択肢 | A: 出さない<br>**C: 親3**（推奨）**（印の形: C1: a ／ C2: b）** |",
+                "| 選択肢 | A: 出さない<br>**C: 親4**（推奨）**（印の形: C1: a ／ C2: b）** |"]
+    return not warnings and all(e in out for e in expected) and out.count("（推奨）") == 10
 
 
 def hook_old_header(plugin: Path, work: Path) -> bool:
@@ -1941,10 +1948,14 @@ MUTATIONS: list[tuple] = [
      "            present = present or", "UI モックの綴り違いも警告する"),
     ("推奨の印をいつも末尾に付ける（#2071 の前）", HOOK, "        options = \"<br>\".join(recommended_option(option, recommended) if",
      "        options = \"<br>\".join(f\"**{text(option)}**（推奨）\" if", "下位の選択肢を持つ推奨は下位の括弧の前に印"),
-    ("下位の括弧を太字にしない", HOOK, '    return f"**{text(option[:start])}**（推奨）**{text(option[start:])}**"',
-     '    return f"**{text(option[:start])}**（推奨）{text(option[start:])}"', "下位の選択肢を持つ推奨は下位の括弧の前に印"),
-    ("下位の括弧をエスケープしない", HOOK, '    return f"**{text(option[:start])}**（推奨）**{text(option[start:])}**"',
-     '    return f"**{text(option[:start])}**（推奨）**{option[start:]}**"', "下位の選択肢を持つ推奨は下位の括弧の前に印"),
+    ("下位の括弧を太字にしない", HOOK, '    return f"**{text(option[:start].lstrip())}**（推奨）**{text(option[start:].rstrip())}**"',
+     '    return f"**{text(option[:start].lstrip())}**（推奨）{text(option[start:].rstrip())}"', "下位の選択肢を持つ推奨は下位の括弧の前に印"),
+    ("下位の括弧をエスケープしない", HOOK, '    return f"**{text(option[:start].lstrip())}**（推奨）**{text(option[start:].rstrip())}**"',
+     '    return f"**{text(option[:start].lstrip())}**（推奨）**{option[start:].rstrip()}**"', "下位の選択肢を持つ推奨は下位の括弧の前に印"),
+    ("下位の括弧の後ろの空白を太字の中に残す", HOOK, '    return f"**{text(option[:start].lstrip())}**（推奨）**{text(option[start:].rstrip())}**"',
+     '    return f"**{text(option[:start].lstrip())}**（推奨）**{text(option[start:])}**"', "下位の選択肢を持つ推奨は下位の括弧の前に印"),
+    ("親の文の前の空白を太字の中に残す", HOOK, '    return f"**{text(option[:start].lstrip())}**（推奨）**{text(option[start:].rstrip())}**"',
+     '    return f"**{text(option[:start])}**（推奨）**{text(option[start:].rstrip())}**"', "下位の選択肢を持つ推奨は下位の括弧の前に印"),
     ("下位の 2 つ目を見ない", HOOK, "            if (m := head.match(top)) and second in top[m.end():]:\n",
      "            if head.match(top):\n", "下位の選択肢を持つ推奨は下位の括弧の前に印"),
     ("入れ子の括弧の中を伏せない", HOOK, "            masked.append(ch if depth == 1 else SUB_OPTIONS_MASKED)\n",
