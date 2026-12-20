@@ -2263,6 +2263,10 @@ def main() -> int:
                 survived = CASES[killer](mutated, tmp_path / f"mutwork{index}")
             except Exception:  # 壊した本体が例外で落ちるのも「期待どおりでない」
                 survived = False
+            finally:
+                # 変異ごとの写しを残さない——CI の大文字小文字を区別しない FS（512M）は、写しを全部残すと埋まる（#2071 で変異が 187 本になって埋まった）
+                shutil.rmtree(mutated, ignore_errors=True)
+                shutil.rmtree(tmp_path / f"mutwork{index}", ignore_errors=True)
             check(f"変異が生き残った: {name}（{killer} で殺せるはず）", not survived)
     check_copies()
     check_judge_copy()
