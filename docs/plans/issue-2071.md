@@ -81,11 +81,11 @@
 | 項目 | 書くもの |
 | --- | --- |
 | 旧 | 周の base `d9dad905b2847ae435d3b1ba5b080e1cf7daa7ad`（参照 `origin/main`）。`git archive` でリポジトリの外に取り出した `plugins/spec-loop/templates/mkdocs/hooks/spec_loop_pages.py` |
-| 新 | （差分テストを回した後に書く） |
-| 入力の出どころ | 生成（下位の形——選択肢の文にその親のラベルの `<ラベル>1: ` と ` ／ <ラベル>2: ` を共に含む——を持たない Q&A 表と、近い形を足した表）。件数と seed は回した後に書く |
+| 新 | `6cf7ff50`（`git archive` で取り出したフック。旧とバイトが違う——同じ実装を指していない。前に `c1761e02` にも当てて同じ結果） |
+| 入力の出どころ | 生成（下位の形を持たない Q&A 表。1 表 0〜6 行・選択肢 2〜4・推奨（`なし` を含む）・状態（確認中・暫定反映・反映済み）・回答・費用。選択肢の本体の部品は全角の括弧・鉤括弧・`／`・` ／ `・`: `・`*`・`|`・`_`・`[`・`&`・`<`・改行・`#`・バッククォート・数字・非 ASCII で、ラベルの英大文字を持たない——`<ラベル>1: ` は足した近い形の中にしか現れない。選択肢の 4 割の末尾に下位の形に近いが合わない括弧（`test-qa-to-pptx.py` の `NEAR_MISSES` のうち、区切りが半角の ` / ` の形を除いた 12 形）を足す）。seed `20712020`・`20712021` の 300 表ずつ（600 表）。生成器は scratchpad の `diff2071-tools/difftest.py`（残さない——結果をここに残す）。比べるのは `qa_section` が返す頁の行の並び（Markdown） |
 | 正規化した項目 | なし（頁の Markdown の文字列をそのまま比べる） |
 | 承認済みの変更の一覧 | 下の節 |
-| 結果 | （回した後に書く） |
+| 結果 | 比べた 600 表（どれも両方とも例外なし）・差分 0・一覧に無い差分 0。**陽性対照**: 新の写しの下位の判定を「外側のどの括弧も下位と読む」（`if (m := head.match(top)) and second in top[m.end():]:` を `if True:`）に変えると、seed `20712020` の 300 表で差分 137 |
 | 回した場所 | リポジトリの外（scratchpad） |
 
 #### 承認済みの変更の一覧
@@ -104,6 +104,9 @@
 - 周の在り処: ブランチ `issue/2071-mkdocs-recommend-before-sub`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-2071`・起点 `d9dad905`・
   base `d9dad905b2847ae435d3b1ba5b080e1cf7daa7ad`（参照 `origin/main`。`prepare-worktree.sh` の出力）
 - 割り目（手順 4）: 割らない（cruise の周）
+- 実装のコミット: `c1761e02`・`6cf7ff50`（指し先の直し）。`test-init-mkdocs.py`・`test-check-qa-csv.py`・`check-skill-pointers.py`・`check-plan-counts.py` は緑
+- 手元の `check-all.py`（1 パス目の前。順番待ち越し）: 1 回目（`c1761e02` の時点から走り始め、途中で `6cf7ff50` の直しを入れた）で `check-skill-pointers.py`・`check-plan-counts.py`・`test-check-qa-csv.py` が赤——`6cf7ff50` で直し、走らせ直す（出力 `/private/tmp/claude-503/s/321959324180/scratchpad/check-all-2071-1.txt`）
+- 1 パス目の起点（指摘対応の 0 行の判定）: `6cf7ff5096ddb2d5d2ed75914e5e5cbe340610da`
 
 ## 既知の限界・決着済みの論点
 
