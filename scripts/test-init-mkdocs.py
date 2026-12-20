@@ -589,7 +589,10 @@ def hook_recommendation_sub(plugin: Path, work: Path) -> bool:
                  # 後ろの空白（半角・全角）と前の空白——太字の `**` の内側に空白を残すと Python-Markdown が太字に読まない
                  "Q-S-016,仕様レビュー,後ろの空白？,A: 出さない / C: 親2（印の形: C1: a ／ C2: b） ,C,理由,未回答,—,確認中,\n"
                  "Q-S-017,仕様レビュー,全角の空白？,A: 出さない / C: 親3（印の形: C1: a ／ C2: b）\u3000,C,理由,未回答,—,確認中,\n"
-                 "Q-S-018,仕様レビュー,前の空白？,A: 出さない /  C: 親4（印の形: C1: a ／ C2: b）,C,理由,未回答,—,確認中,\n"})
+                 "Q-S-018,仕様レビュー,前の空白？,A: 出さない /  C: 親4（印の形: C1: a ／ C2: b）,C,理由,未回答,—,確認中,\n"
+                 "Q-S-019,仕様レビュー,前の全角の空白？,A: 出さない / \u3000C: 親5（印の形: C1: a ／ C2: b）,C,理由,未回答,—,確認中,\n"
+                 # 下位を持たない推奨は前と同じ文字列——後ろの空白を太字の中に残す（受入基準 4）
+                 "Q-S-020,仕様レビュー,下位なしの空白？,A: 出さない / C: 文6 ,C,理由,未回答,—,確認中,\n"})
     out, warnings = render(plugin, docs, "<!-- spec-loop: qa -->")
     expected = [example[1],
                 "**B: 名前の後ろに「（停止）」を添える**（推奨）**（置き場所: B1: 一覧（左） ／ B2: 詳細（右（下）））**",
@@ -600,8 +603,10 @@ def hook_recommendation_sub(plugin: Path, work: Path) -> bool:
                 "**C: \\*親\\* \\| x**（推奨）**（印の形: C1: a\\_b ／ C2: \\[c\\]）** |",
                 "| 選択肢 | A: 出さない<br>**C: 親2**（推奨）**（印の形: C1: a ／ C2: b）** |",
                 "| 選択肢 | A: 出さない<br>**C: 親3**（推奨）**（印の形: C1: a ／ C2: b）** |",
-                "| 選択肢 | A: 出さない<br>**C: 親4**（推奨）**（印の形: C1: a ／ C2: b）** |"]
-    return not warnings and all(e in out for e in expected) and out.count("（推奨）") == 10
+                "| 選択肢 | A: 出さない<br>**C: 親4**（推奨）**（印の形: C1: a ／ C2: b）** |",
+                "| 選択肢 | A: 出さない<br>**C: 親5**（推奨）**（印の形: C1: a ／ C2: b）** |",
+                "| 選択肢 | A: 出さない<br>**C: 文6 **（推奨） |"]
+    return not warnings and all(e in out for e in expected) and out.count("（推奨）") == 12
 
 
 def hook_old_header(plugin: Path, work: Path) -> bool:
@@ -1954,6 +1959,10 @@ MUTATIONS: list[tuple] = [
      '    return f"**{text(option[:start].lstrip())}**（推奨）**{option[start:].rstrip()}**"', "下位の選択肢を持つ推奨は下位の括弧の前に印"),
     ("下位の括弧の後ろの空白を太字の中に残す", HOOK, '    return f"**{text(option[:start].lstrip())}**（推奨）**{text(option[start:].rstrip())}**"',
      '    return f"**{text(option[:start].lstrip())}**（推奨）**{text(option[start:])}**"', "下位の選択肢を持つ推奨は下位の括弧の前に印"),
+    ("親の文の前の空白を半角だけ落とす", HOOK, '    return f"**{text(option[:start].lstrip())}**（推奨）**{text(option[start:].rstrip())}**"',
+     '    return f"**{text(option[:start].lstrip(\" \"))}**（推奨）**{text(option[start:].rstrip())}**"', "下位の選択肢を持つ推奨は下位の括弧の前に印"),
+    ("下位を持たない推奨の空白も落とす", HOOK, '        return f"**{text(option)}**（推奨）"',
+     '        return f"**{text(option.strip())}**（推奨）"', "下位の選択肢を持つ推奨は下位の括弧の前に印"),
     ("親の文の前の空白を太字の中に残す", HOOK, '    return f"**{text(option[:start].lstrip())}**（推奨）**{text(option[start:].rstrip())}**"',
      '    return f"**{text(option[:start])}**（推奨）**{text(option[start:].rstrip())}**"', "下位の選択肢を持つ推奨は下位の括弧の前に印"),
     ("下位の 2 つ目を見ない", HOOK, "            if (m := head.match(top)) and second in top[m.end():]:\n",
@@ -2091,11 +2100,23 @@ def sub_mismatches(hook, pptx, inputs) -> list[str]:
             for text, label in inputs if hook.sub_options_start(text, label) != pptx.sub_options_start(text, label)]
 
 
+# check_sub_options_copy が test-qa-to-pptx.py から読む名前
+SUB_TEST_NAMES = ("PROPERTY_SEED", "SUB_ROWS", "PROPERTY_TOKENS", "PARENT_TOKENS", "NEAR_MISSES",
+                  "property_I4", "property_I1", "property_I4_near")
+
+
 def check_sub_options_copy() -> None:
     """フックの下位の選択肢の見分け方の写しが、原本（qa-to-pptx.py）と同じ入力に同じ答えを出すか（#2071）。"""
     hook = load_hook(PLUGIN)
     pptx = load_module(PLUGIN / "scripts" / "qa-to-pptx.py", "qa_to_pptx_sub")
     tests = load_module(REAL_REPO / "scripts" / "test-qa-to-pptx.py", "test_qa_to_pptx_sub")
+    # 原本のテストの中の名前に依る——改名・削除されたら、トレースバックではなく名指しして突き合わせを飛ばす
+    missing = [name for name in SUB_TEST_NAMES if not hasattr(tests, name)]
+    if missing or not all(hasattr(pptx, name) for name in ("SUB_OPTIONS_OPEN", "SUB_OPTIONS_CLOSE", "SUB_OPTIONS_SEPARATOR",
+                                                           "MASKED", "sub_options_start")):
+        check("下位の見分け方の突き合わせが読む名前が原本・原本のテストに無い", False,
+              f"test-qa-to-pptx.py に無い: {missing}" if missing else "qa-to-pptx.py の定数か sub_options_start が無い")
+        return
     seed = f"seed {tests.PROPERTY_SEED}（QA_PPTX_PROPERTY_SEED で渡せる）"
     for name, theirs in (("SUB_OPTIONS_OPEN", pptx.SUB_OPTIONS_OPEN), ("SUB_OPTIONS_CLOSE", pptx.SUB_OPTIONS_CLOSE),
                          ("SUB_OPTIONS_SEPARATOR", pptx.SUB_OPTIONS_SEPARATOR), ("SUB_OPTIONS_MASKED", pptx.MASKED)):
