@@ -40,6 +40,9 @@
    `MKDOCS_TEST_REQUIRE_CASE_FOLD=1` で一時ディレクトリが区別する FS なら赤にする**（`test-merge-versions.py` と同じ形。#571）。
 3. **写しの突き合わせ**——フックの列名・状態・印は `check-qa-csv.py` の定数と同じ（フックは正本リポジトリへ写されて
    単独で動くので import できず、写しを持つ）。フックの `fold` は `merge-versions.py` の `fold` と同じ答えを返す（#514）。
+   フックの下位の選択肢の見分け方（`sub_options_start`）は `qa-to-pptx.py` の `sub_options_start` の写しで、`test-qa-to-pptx.py` の試料と性質のテストの部品で作った
+   同じ入力に同じ答えを返し、性質のテスト（I4・I1・I4 の近い形）を写しでも満たす（写しを崩す変異つき。seed は `QA_PPTX_PROPERTY_SEED`。#2071）。
+   推奨の選択肢が下位を持つなら、詳細の表の「（推奨）」は親の文の直後・下位の括弧の前に付く（原本 `qa-csv.md` の「例」の行を本文から読む）。
 4. **重ね合わせに混ざらない**——雛形を写した正本で `merge-versions.py` が通り、出力に表示用のファイルが入らない。
 5. **決まりの原本（`references/tree.md`）の「ドキュメントのツール」の節が、写し方のコマンドを載せている。**
 6. **ほかのプラグインのフックを登録する口**（#1098）——`--hook` は雛形を写してから登録し、設定が在る根でも登録だけをし、
@@ -66,12 +69,14 @@ dev-loop の検証で見る（#266 の計画ファイル）。
 from __future__ import annotations
 
 import contextlib
+import csv
 import errno
 import importlib.util
 import io
 import logging
 import os
 import posixpath
+import random
 import re
 import resource
 import shutil
@@ -546,6 +551,62 @@ def hook_recommendation(plugin: Path, work: Path) -> bool:
             and "| 選択肢 | A: 広報<br>B: 各部 |" in out and "| 推奨なし | 事実の確認 |" in out
             and "| No | 質問 | 推奨 | 回答 | 状態 |" in out and "| どちら？ | B | 未回答 |" in out
             and out.count("（推奨）") == 1)
+
+
+# 下位の選択肢を持つ推奨の選択肢（#2071）——原本（`references/qa-csv.md`）の「例」の下位を持つ行は本文から読む（Issue が示した失敗の行）。
+# 期待の文は原本の行から作るが、下位の括弧の何を決めるかの語 `印の形` は決め打ち——原本の例の語を変えたら、ここも変える
+# （変えなければこの試料が落ちる）
+QA_CSV_MD = PLUGIN / "references" / "qa-csv.md"
+
+
+def sub_example() -> tuple[str, str] | None:
+    """原本の「例」の行（Q-S-002）の CSV の 1 行と、その推奨の選択肢を描いたセル（期待）。読めなければ None。"""
+    lines = [line for line in QA_CSV_MD.read_text(encoding="utf-8").splitlines() if line.startswith("Q-S-002,")]
+    if len(lines) != 1:
+        return None
+    row = next(csv.reader([lines[0] + "\n"]))
+    option = next((o for o in row[3].split(" / ") if o.startswith(f"{row[4]}: ")), None)
+    if option is None or "（印の形: " not in option:
+        return None
+    parent, subs = option.split("（印の形: ", 1)
+    return lines[0], f"**{parent}**（推奨）**（印の形: {subs}**"
+
+
+def hook_recommendation_sub(plugin: Path, work: Path) -> bool:
+    """推奨の選択肢が下位の選択肢を持つなら、「（推奨）」は親の文の直後・下位の括弧の前に 1 つだけ付き、下位の括弧も太字（#2071）。
+    下位の形に合わない選択肢（下位が 1 つ・ラベルが親のラベルでない・入れ子の中だけ）は今までどおり末尾。推奨しない選択肢には付かない。"""
+    example = sub_example()
+    if example is None:
+        return False
+    docs = work / "docs"
+    write(docs, {"v1/shared/qa.csv": HEADER + example[0] + "\n"
+                 "Q-S-010,仕様レビュー,入れ子？,A: いまのまま / B: 名前の後ろに「（停止）」を添える（置き場所: B1: 一覧（左） ／ B2: 詳細（右（下）））,B,理由,未回答,—,確認中,\n"
+                 "Q-S-011,仕様レビュー,推奨でない？,A: 出さない / C: 印を添えて出す（印の形: C1: 後ろ ／ C2: 前）,A,理由,未回答,—,確認中,\n"
+                 "Q-S-012,仕様レビュー,下位が 1 つ？,A: 印を添える（形: A1: 後ろ） / B: 棚,A,理由,未回答,—,確認中,\n"
+                 "Q-S-013,仕様レビュー,ラベル違い？,A: 出さない / C: 親（形: A1: a ／ C2: b）,C,理由,未回答,—,確認中,\n"
+                 "Q-S-014,仕様レビュー,入れ子の中？,A: 出さない / C: 親（印の形: C1: x（y ／ C2: z））,C,理由,未回答,—,確認中,\n"
+                 "Q-S-015,仕様レビュー,記号？,A: 出さない / C: *親* | x（印の形: C1: a_b ／ C2: [c]）,C,理由,未回答,—,確認中,\n"
+                 # 後ろの空白（半角・全角）と前の空白——太字の `**` の内側に空白を残すと Python-Markdown が太字に読まない
+                 "Q-S-016,仕様レビュー,後ろの空白？,A: 出さない / C: 親2（印の形: C1: a ／ C2: b） ,C,理由,未回答,—,確認中,\n"
+                 "Q-S-017,仕様レビュー,全角の空白？,A: 出さない / C: 親3（印の形: C1: a ／ C2: b）\u3000,C,理由,未回答,—,確認中,\n"
+                 "Q-S-018,仕様レビュー,前の空白？,A: 出さない /  C: 親4（印の形: C1: a ／ C2: b）,C,理由,未回答,—,確認中,\n"
+                 "Q-S-019,仕様レビュー,前の全角の空白？,A: 出さない / \u3000C: 親5（印の形: C1: a ／ C2: b）,C,理由,未回答,—,確認中,\n"
+                 # 下位を持たない推奨は前と同じ文字列——後ろの空白を太字の中に残す（受入基準 4）
+                 "Q-S-020,仕様レビュー,下位なしの空白？,A: 出さない / C: 文6 ,C,理由,未回答,—,確認中,\n"})
+    out, warnings = render(plugin, docs, "<!-- spec-loop: qa -->")
+    expected = [example[1],
+                "**B: 名前の後ろに「（停止）」を添える**（推奨）**（置き場所: B1: 一覧（左） ／ B2: 詳細（右（下）））**",
+                "| 選択肢 | **A: 出さない**（推奨）<br>C: 印を添えて出す（印の形: C1: 後ろ ／ C2: 前） |",
+                "| 選択肢 | **A: 印を添える（形: A1: 後ろ）**（推奨）<br>B: 棚 |",
+                "**C: 親（形: A1: a ／ C2: b）**（推奨） |",
+                "**C: 親（印の形: C1: x（y ／ C2: z））**（推奨） |",
+                "**C: \\*親\\* \\| x**（推奨）**（印の形: C1: a\\_b ／ C2: \\[c\\]）** |",
+                "| 選択肢 | A: 出さない<br>**C: 親2**（推奨）**（印の形: C1: a ／ C2: b）** |",
+                "| 選択肢 | A: 出さない<br>**C: 親3**（推奨）**（印の形: C1: a ／ C2: b）** |",
+                "| 選択肢 | A: 出さない<br>**C: 親4**（推奨）**（印の形: C1: a ／ C2: b）** |",
+                "| 選択肢 | A: 出さない<br>**C: 親5**（推奨）**（印の形: C1: a ／ C2: b）** |",
+                "| 選択肢 | A: 出さない<br>**C: 文6 **（推奨） |"]
+    return not warnings and all(e in out for e in expected) and out.count("（推奨）") == 12
 
 
 def hook_old_header(plugin: Path, work: Path) -> bool:
@@ -1473,6 +1534,7 @@ CASES = {
     "回答の文言では暫定に数えない": hook_worded_rows,
     "見出しの違う表は警告": hook_bad_header,
     "推奨を目立たせる": hook_recommendation,
+    "下位の選択肢を持つ推奨は下位の括弧の前に印": hook_recommendation_sub,
     "前の形の表は移す手順を指す": hook_old_header,
     "読めない表は警告": hook_undecodable,
     "表が無ければそう書く": hook_no_table,
@@ -1608,7 +1670,8 @@ MUTATIONS: list[tuple] = [
      "読めない・見出しの無い決定表は警告"),
     ("URL を全角の句読点で終えない", HOOK, 'URL_STOP = set("。、，．：；！？「」『』【】〈〉《》")', 'URL_STOP = set()',
      "素の URL の中の番号は変えない"),
-    ("URL の全角の丸括弧を対で数えない", HOOK, "            depth += 1\n", "            pass\n", "素の URL の中の番号は変えない"),
+    ("URL の全角の丸括弧を対で数えない", HOOK, '        if char == "（":\n            depth += 1\n', '        if char == "（":\n            pass\n',
+     "素の URL の中の番号は変えない"),
     ("URL を対の無い閉じ丸括弧で終えない", HOOK, "            if depth == 0:\n                return index\n", "            if depth == 0:\n                continue\n",
      "素の URL の中の番号は変えない"),
     ("URL を引用符で終えない", HOOK, "(?=[\\s<>\\\"']|", "(?=[\\s<>]|", "素の URL の中の番号は変えない"),
@@ -1726,7 +1789,8 @@ MUTATIONS: list[tuple] = [
      r'MARKDOWN_SPECIAL = re.compile(r"([\\`*_\[\]#|])")', "CSV の文字をブロックの記法にしない"),
     ("質問を段落に置く", HOOK, "\"| 項目 | 内容 |\", \"| --- | --- |\", f\"| 質問 | {text(row['質問'])} |\"",
      "text(row['質問']), \"\", \"| 項目 | 内容 |\", \"| --- | --- |\"", "CSV の文字をブロックの記法にしない"),
-    ("推奨を太字にしない", HOOK, 'f"**{text(option)}**（推奨）" if', 'text(option) if', "推奨を目立たせる"),
+    ("推奨を太字にしない", HOOK, '    if start is None:\n        return f"**{text(option)}**（推奨）"\n', '    if start is None:\n        return text(option)\n',
+     "推奨を目立たせる"),
     ("推奨しないのを理由と書く", HOOK, 'reason = "推奨なし" if recommended == QA_NO_RECOMMENDATION else "推奨の理由"',
      'reason = "推奨の理由"', "推奨を目立たせる"),
     ("一覧に推奨を出さない", HOOK, "f\"| {text(row['推奨'])} | {text(row['回答'])} |", "f\"| {text(row['回答'])} |", "推奨を目立たせる"),
@@ -1887,6 +1951,24 @@ MUTATIONS: list[tuple] = [
     ("目次でモックの綴り違いを警告しない", HOOK,
      '            out += [line for warning in misspelled_problems(docs_dir, wrong, "/".join(parts), unverified) for line in (warning, "")]\n            present = present or',
      "            present = present or", "UI モックの綴り違いも警告する"),
+    ("推奨の印をいつも末尾に付ける（#2071 の前）", HOOK, "        options = \"<br>\".join(recommended_option(option, recommended) if",
+     "        options = \"<br>\".join(f\"**{text(option)}**（推奨）\" if", "下位の選択肢を持つ推奨は下位の括弧の前に印"),
+    ("下位の括弧を太字にしない", HOOK, '    return f"**{text(option[:start].lstrip())}**（推奨）**{text(option[start:].rstrip())}**"',
+     '    return f"**{text(option[:start].lstrip())}**（推奨）{text(option[start:].rstrip())}"', "下位の選択肢を持つ推奨は下位の括弧の前に印"),
+    ("下位の括弧をエスケープしない", HOOK, '    return f"**{text(option[:start].lstrip())}**（推奨）**{text(option[start:].rstrip())}**"',
+     '    return f"**{text(option[:start].lstrip())}**（推奨）**{option[start:].rstrip()}**"', "下位の選択肢を持つ推奨は下位の括弧の前に印"),
+    ("下位の括弧の後ろの空白を太字の中に残す", HOOK, '    return f"**{text(option[:start].lstrip())}**（推奨）**{text(option[start:].rstrip())}**"',
+     '    return f"**{text(option[:start].lstrip())}**（推奨）**{text(option[start:])}**"', "下位の選択肢を持つ推奨は下位の括弧の前に印"),
+    ("親の文の前の空白を半角だけ落とす", HOOK, '    return f"**{text(option[:start].lstrip())}**（推奨）**{text(option[start:].rstrip())}**"',
+     '    return f"**{text(option[:start].lstrip(\" \"))}**（推奨）**{text(option[start:].rstrip())}**"', "下位の選択肢を持つ推奨は下位の括弧の前に印"),
+    ("下位を持たない推奨の空白も落とす", HOOK, '        return f"**{text(option)}**（推奨）"',
+     '        return f"**{text(option.strip())}**（推奨）"', "下位の選択肢を持つ推奨は下位の括弧の前に印"),
+    ("親の文の前の空白を太字の中に残す", HOOK, '    return f"**{text(option[:start].lstrip())}**（推奨）**{text(option[start:].rstrip())}**"',
+     '    return f"**{text(option[:start])}**（推奨）**{text(option[start:].rstrip())}**"', "下位の選択肢を持つ推奨は下位の括弧の前に印"),
+    ("下位の 2 つ目を見ない", HOOK, "            if (m := head.match(top)) and second in top[m.end():]:\n",
+     "            if head.match(top):\n", "下位の選択肢を持つ推奨は下位の括弧の前に印"),
+    ("入れ子の括弧の中を伏せない", HOOK, "            masked.append(ch if depth == 1 else SUB_OPTIONS_MASKED)\n",
+     "            masked.append(ch)\n", "下位の選択肢を持つ推奨は下位の括弧の前に印"),
     ("雛形のレビューの目次のページに印が無い", "templates/mkdocs/docs/review.md", "<!-- spec-loop: review -->", "",
      "雛形のレビューの目次のページは印を持ち、空の根に写る"),
     ("表紙から目次へリンクしない", "templates/mkdocs/docs/index.md", "- [レビューの目次](review.md)", "- レビューの目次",
@@ -1965,6 +2047,102 @@ def check_judge_copy() -> None:
             mutated = copy_plugin(Path(tmp) / f"judge{index}")
             (mutated / HOOK).write_text(source.replace(before, after), encoding="utf-8")
             check(f"変異が生き残った: {name}（判別の突き合わせで殺せるはず）", bool(judge_mismatches(load_hook(mutated), checker)))
+
+
+# 下位の選択肢の見分け方の写し（フックの `sub_options_start`）と原本（`qa-to-pptx.py` の `sub_options_start`）を同じ入力に当てる（#2071）。
+# 入力は `test-qa-to-pptx.py` の性質のテストの生成器と試料から作る（読み込む——写さない）。seed はその `PROPERTY_SEED`
+# （環境変数 `QA_PPTX_PROPERTY_SEED` で渡せる）で、落ちたら出力に出す
+SUB_COPY_CASES = 2000
+SUB_COPY_MUTATIONS = [
+    ("写しで 2 つ目の下位を見ない", "            if (m := head.match(top)) and second in top[m.end():]:\n", "            if head.match(top):\n"),
+    ("写しで 2 つ目を 1 つ目の前でも数える", "            if (m := head.match(top)) and second in top[m.end():]:\n",
+     "            if (m := head.match(top)) and second in top:\n"),
+    ("写しで入れ子の括弧の中を伏せない", "            masked.append(ch if depth == 1 else SUB_OPTIONS_MASKED)\n", "            masked.append(ch)\n"),
+    ("写しで親のラベルを見ない", '    head = re.compile(rf"(?:[^{SUB_OPTIONS_OPEN}{SUB_OPTIONS_CLOSE}]*?: )?{re.escape(label)}1: ")\n',
+     '    head = re.compile(rf"(?:[^{SUB_OPTIONS_OPEN}{SUB_OPTIONS_CLOSE}]*?: )?[A-Z]1: ")\n'),
+    ("写しで何を決めるかを許さない", '    head = re.compile(rf"(?:[^{SUB_OPTIONS_OPEN}{SUB_OPTIONS_CLOSE}]*?: )?{re.escape(label)}1: ")\n',
+     '    head = re.compile(rf"{re.escape(label)}1: ")\n'),
+    ("写しで区切りの空白を見ない", 'SUB_OPTIONS_SEPARATOR = " ／ "\n', 'SUB_OPTIONS_SEPARATOR = "／"\n'),
+]
+
+
+def load_module(path: Path, name: str):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def sub_inputs(tests) -> list[tuple[str, str]]:
+    """突き合わせる (選択肢の文, ラベル) の並び——原本のテストの試料の選択肢と、性質のテストと同じ部品で作った文。"""
+    inputs = [(o.strip(), o.strip().split(":", 1)[0]) for row in tests.SUB_ROWS for o in row[3].split(" / ")]
+    rng = random.Random(tests.PROPERTY_SEED + 7)
+    subs = ["a", "停止", "（左）", "「（停止）」", "（右（下））", " ", "é"]
+    for _ in range(SUB_COPY_CASES):
+        label = rng.choice("ABC")
+        other = rng.choice([c for c in "ABCD" if c != label])
+        parent = f"{label}: " + "".join(rng.choice(tests.PROPERTY_TOKENS + tests.PARENT_TOKENS) for _ in range(rng.randint(1, 12)))
+        shape = rng.randrange(3)
+        if shape == 0:
+            what = rng.choice(["", "印の形: ", "x: y: ", "印の形（文字）: ", "（左（右））: "])
+            tail = f"（{what}" + " ／ ".join(f"{label}{i}: " + "".join(rng.choice(subs) for _ in range(rng.randint(0, 4)))
+                                           for i in range(1, rng.randint(1, 4) + 1)) + rng.choice(["）", "", "））"])
+        elif shape == 1:
+            tail = rng.choice(tests.NEAR_MISSES)(label, other)
+        else:
+            tail = ""
+        inputs.append((parent + tail + "".join(rng.choice(["", "後", "（停止）", " ", "）"]) for _ in range(rng.randint(0, 2))), label))
+    return inputs
+
+
+def sub_mismatches(hook, pptx, inputs) -> list[str]:
+    return [f"{text!r}（{label}）→ フック {hook.sub_options_start(text, label)}・原本 {pptx.sub_options_start(text, label)}"
+            for text, label in inputs if hook.sub_options_start(text, label) != pptx.sub_options_start(text, label)]
+
+
+# check_sub_options_copy が test-qa-to-pptx.py から読む名前
+SUB_TEST_NAMES = ("PROPERTY_SEED", "SUB_ROWS", "PROPERTY_TOKENS", "PARENT_TOKENS", "NEAR_MISSES",
+                  "property_I4", "property_I1", "property_I4_near")
+
+
+def check_sub_options_copy() -> None:
+    """フックの下位の選択肢の見分け方の写しが、原本（qa-to-pptx.py）と同じ入力に同じ答えを出すか（#2071）。"""
+    hook = load_hook(PLUGIN)
+    pptx = load_module(PLUGIN / "scripts" / "qa-to-pptx.py", "qa_to_pptx_sub")
+    tests = load_module(REAL_REPO / "scripts" / "test-qa-to-pptx.py", "test_qa_to_pptx_sub")
+    # 原本のテストの中の名前に依る——改名・削除されたら、トレースバックではなく名指しして突き合わせを飛ばす
+    missing = [name for name in SUB_TEST_NAMES if not hasattr(tests, name)]
+    if missing or not all(hasattr(pptx, name) for name in ("SUB_OPTIONS_OPEN", "SUB_OPTIONS_CLOSE", "SUB_OPTIONS_SEPARATOR",
+                                                           "MASKED", "sub_options_start")):
+        check("下位の見分け方の突き合わせが読む名前が原本・原本のテストに無い", False,
+              f"test-qa-to-pptx.py に無い: {missing}" if missing else "qa-to-pptx.py の定数か sub_options_start が無い")
+        return
+    seed = f"seed {tests.PROPERTY_SEED}（QA_PPTX_PROPERTY_SEED で渡せる）"
+    for name, theirs in (("SUB_OPTIONS_OPEN", pptx.SUB_OPTIONS_OPEN), ("SUB_OPTIONS_CLOSE", pptx.SUB_OPTIONS_CLOSE),
+                         ("SUB_OPTIONS_SEPARATOR", pptx.SUB_OPTIONS_SEPARATOR), ("SUB_OPTIONS_MASKED", pptx.MASKED)):
+        check(f"フックの {name} が qa-to-pptx.py と違う", getattr(hook, name) == theirs, f"{getattr(hook, name)!r} != {theirs!r}")
+    inputs = sub_inputs(tests)
+    found = sum(pptx.sub_options_start(text, label) is not None for text, label in inputs)
+    # 陽性対照: 入力に下位と読む文も読まない文も十分ある（片方だけなら、見分け方の違いが出ない）
+    check(f"突き合わせの入力に下位と読む文と読まない文が両方ない（{found}/{len(inputs)}。{seed}）", 100 <= found <= len(inputs) - 100)
+    problems = sub_mismatches(hook, pptx, inputs)
+    check(f"フックの sub_options_start が qa-to-pptx.py と違う（{seed}）", not problems, "; ".join(problems[:3]))
+    # 性質のテスト（原本のテストの I4・I1・I4 の近い形）を、フックの写しで描く印の位置に当てる
+    marked = SimpleNamespace(marked_option=lambda text, label: (
+        f"{text}（推奨）" if (start := hook.sub_options_start(text, label)) is None else f"{text[:start]}（推奨）{text[start:]}"))
+    for prop in (tests.property_I4, tests.property_I1, tests.property_I4_near):
+        result = prop(marked)
+        check(f"フックの写しが {prop.__name__} を破る（{seed}）", result is True, repr(result))
+    source = (PLUGIN / HOOK).read_text(encoding="utf-8")
+    with tempfile.TemporaryDirectory(prefix="init-mkdocs-sub-") as tmp:
+        for index, (name, before, after) in enumerate(SUB_COPY_MUTATIONS):
+            if source.count(before) != 1:
+                check(f"変異が届いていない: {name}", False, f"壊す箇所が {source.count(before)} 回現れる")
+                continue
+            mutated = copy_plugin(Path(tmp) / f"sub{index}")
+            (mutated / HOOK).write_text(source.replace(before, after), encoding="utf-8")
+            check(f"変異が生き残った: {name}（下位の見分け方の突き合わせで殺せるはず。{seed}）",
+                  bool(sub_mismatches(load_hook(mutated), pptx, inputs)))
 
 
 REVIEW_ROW = re.compile(r"^(\S+) `([^`]+)`(?:（`docs/([^`]+)`）)?$")
@@ -2046,7 +2224,8 @@ def check_reference() -> None:
                  "`hooks/spec_loop_plugins/<名前>.py`", "`init-mkdocs.py --hook <ファイル>`", "`spec_loop_mocks(docs_dir)`",
                  "どちらのプラグインも `mkdocs.yml` を書き換えない", "spec-loop 0.99.0 で、フックはほかのプラグインのフックを登録する口",
                  "docs/review.md", "`review` の印", "spec-loop 0.150.0 で、フックは `review` の印", "表が無い（未検討）",
-                 "spec-review の回の終わりの報告で、追従した成果物を挙げるときは"):
+                 "spec-review の回の終わりの報告で、追従した成果物を挙げるときは",
+                 "spec-loop 0.185.1 で、フックは推奨の選択肢が下位の選択肢"):
         check(f"references/tree.md の「ドキュメントのツール」に {word} が無い", word in section)
     qa = (PLUGIN / "references" / "qa-csv.md").read_text(encoding="utf-8")
     check("references/qa-csv.md に「本文での番号」の節が無い", "\n## 本文での番号\n" in qa)
@@ -2084,9 +2263,14 @@ def main() -> int:
                 survived = CASES[killer](mutated, tmp_path / f"mutwork{index}")
             except Exception:  # 壊した本体が例外で落ちるのも「期待どおりでない」
                 survived = False
+            finally:
+                # 変異ごとの写しを残さない——CI の大文字小文字を区別しない FS（512M）は、写しを全部残すと埋まる（#2071 で変異が 187 本になって埋まった）
+                shutil.rmtree(mutated, ignore_errors=True)
+                shutil.rmtree(tmp_path / f"mutwork{index}", ignore_errors=True)
             check(f"変異が生き残った: {name}（{killer} で殺せるはず）", not survived)
     check_copies()
     check_judge_copy()
+    check_sub_options_copy()
     check_review_copy()
     check_reference()
 
