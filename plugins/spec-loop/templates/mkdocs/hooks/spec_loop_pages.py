@@ -5,7 +5,7 @@
 
 | 印 | 描くもの |
 | --- | --- |
-| `qa` | 各版の `docs/v<n>/shared/qa.csv` を、版ごとの節に（件数・一覧・質問ごとの詳細。推奨の選択肢と理由も） |
+| `qa` | 各版の `docs/v<n>/shared/qa.csv` を、版ごとの節に（件数・一覧・質問ごとの詳細。推奨の選択肢と理由も——推奨の選択肢が下位の選択肢を持つなら、「（推奨）」は下位の括弧の前。#2071） |
 | `decision_table` | 各版の `docs/v<n>/shared/decision_table.csv` を、版ごとの節に（見出しの行どおりの表。#369） |
 | `infra` | 各版の `docs/v<n>/shared/infra.csv`（基盤要件）を、版ごとの節に（決定表と同じく見出しの行どおりの表。#950） |
 | `glossary` | 各版の `docs/v<n>/shared/glossary.csv`（用語集）を、版ごとの節に（決定表と同じく見出しの行どおりの表。#1164） |
@@ -106,6 +106,11 @@ QA_NO_ANSWER = "未回答"
 QA_NO_RECOMMENDATION = "なし"
 QA_MIGRATION = "spec-loop の references/tree.md の「Q&A 表を移す」"
 QA_OPTION_SEPARATOR = " / "
+# 下位の選択肢（spec-loop の references/qa-csv.md の「選んだ後に決めることが残る選択肢」）の括弧と区切り——qa-to-pptx.py の写し
+# （下の sub_options_start と一緒に、テストが突き合わせる。#2071）
+SUB_OPTIONS_OPEN, SUB_OPTIONS_CLOSE = "（", "）"
+SUB_OPTIONS_MASKED = "\0"  # 下位の括弧の中身を読むときに、入れ子の括弧の中を伏せる文字
+SUB_OPTIONS_SEPARATOR = " ／ "
 
 QA_PAGE = "qa.md"
 SHARED = "shared"
@@ -284,6 +289,45 @@ def qa_is_provisional(row: dict[str, str]) -> bool:
     return row["状態"].strip() == QA_PROVISIONAL
 
 
+def sub_options_start(option: str, label: str) -> int | None:
+    """選択肢の文の中の下位の選択肢の括弧の開きの位置。下位の形が無ければ None——qa-to-pptx.py の sub_options_start の写し
+    （フックは単独で動くので読み込まない。写しがずれていないかは、spec-loop のリポジトリの `scripts/test-init-mkdocs.py` が同じ入力で突き合わせる。#2071）。
+
+    全角の括弧の対応を数え、外側の 1 組ごとに中身を見る。中身の中の入れ子の括弧（対応の取れた 1 組ずつ）は中を伏せて読み、
+    伏せた中身が `<何を決めるか>: <label>1: `（`<何を決めるか>: ` は無くてもよい）で始まり、その後ろに ` ／ <label>2: ` を含む
+    （入れ子の括弧の中の ` ／ <label>2: ` は数えない）最初の組。対応の取れない閉じは数えず、開いたまま終わる組は見ない。"""
+    head = re.compile(rf"(?:[^{SUB_OPTIONS_OPEN}{SUB_OPTIONS_CLOSE}]*?: )?{re.escape(label)}1: ")
+    second = f"{SUB_OPTIONS_SEPARATOR}{label}2: "
+    depth, start, masked = 0, 0, []
+    for i, ch in enumerate(option):
+        if ch == SUB_OPTIONS_OPEN:
+            if depth == 0:
+                start, masked = i, []
+            else:
+                masked.append(SUB_OPTIONS_MASKED)
+            depth += 1
+        elif ch == SUB_OPTIONS_CLOSE and depth:
+            depth -= 1
+            if depth:
+                masked.append(SUB_OPTIONS_MASKED)
+                continue
+            top = "".join(masked)
+            if (m := head.match(top)) and second in top[m.end():]:
+                return start
+        elif depth:
+            masked.append(ch if depth == 1 else SUB_OPTIONS_MASKED)
+    return None
+
+
+def recommended_option(option: str, label: str) -> str:
+    """推奨の選択肢のセル。太字にして「（推奨）」を添える——下位の選択肢を持つなら、印を親の文の直後・下位の括弧の前に置き、
+    下位の括弧も太字にする（最後の下位を推しているように読めないように。#2071）。下位の形に合わなければ今までどおり末尾。"""
+    start = sub_options_start(option, label)
+    if start is None:
+        return f"**{text(option)}**（推奨）"
+    return f"**{text(option[:start])}**（推奨）**{text(option[start:])}**"
+
+
 def qa_section(version: int, rows: list[dict[str, str]]) -> list[str]:
     # 状態は前後の空白を落として比べる——qa_is_provisional と揃える（片方だけ落とすと 3 つの件数が食い違う）
     done = sum(row["状態"].strip() == QA_DONE for row in rows)
@@ -303,7 +347,7 @@ def qa_section(version: int, rows: list[dict[str, str]]) -> list[str]:
     out.append("")
     for row in rows:
         recommended = row["推奨"].strip()
-        options = "<br>".join(f"**{text(option)}**（推奨）" if option.split(":", 1)[0].strip() == recommended
+        options = "<br>".join(recommended_option(option, recommended) if option.split(":", 1)[0].strip() == recommended
                               else text(option) for option in row["選択肢"].split(QA_OPTION_SEPARATOR))
         reason = "推奨なし" if recommended == QA_NO_RECOMMENDATION else "推奨の理由"
         out += [f"### {text(row['No'])} {{#{anchor(version, row['No'])}}}", "",
