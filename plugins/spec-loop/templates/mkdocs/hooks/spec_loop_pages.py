@@ -106,7 +106,7 @@ QA_NO_ANSWER = "未回答"
 QA_NO_RECOMMENDATION = "なし"
 QA_MIGRATION = "spec-loop の references/tree.md の「Q&A 表を移す」"
 QA_OPTION_SEPARATOR = " / "
-# 下位の選択肢（spec-loop の references/qa-csv.md の「選んだ後に決めることが残る選択肢」）の括弧と区切り——qa-to-pptx.py の写し
+# 下位の選択肢（spec-loop の references/qa-csv.md の「選んだ後に決めることが残る選択肢（#2061）」）の括弧と区切り——qa-to-pptx.py の写し
 # （下の sub_options_start と一緒に、テストが突き合わせる。#2071）
 SUB_OPTIONS_OPEN, SUB_OPTIONS_CLOSE = "（", "）"
 SUB_OPTIONS_MASKED = "\0"  # 下位の括弧の中身を読むときに、入れ子の括弧の中を伏せる文字
