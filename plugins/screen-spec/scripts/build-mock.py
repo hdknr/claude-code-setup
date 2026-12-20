@@ -23,6 +23,8 @@ usage: python3 build-mock.py <docs ディレクトリ> [--upto <n>] [--since <�
   消したものを一覧に並べる。
 - **レビュー会の進め方・未回答・未反映**（#1096）: 共有の層の Q&A のうち `反映済み` でない行を並べて「質問 → 画面」の逆引きで飛ばし、
   未回答の質問に掛かる項目・遷移に「推奨案（X）で描いている」と出し、画面に掛かる行に回答の未反映が残っていれば警告する（モックは作る）。
+  推奨の選択肢に付ける印（`（推奨）`）は、下位の選択肢を持つ選択肢では親の文の直後・下位の括弧の前に置く（#2072。見分け方は spec-loop の `qa-to-pptx.py` の
+  `marked_option` を読み込む——写さない。印の位置が末尾でない選択肢の無い案件のモックは前と同じバイト。`marked_option` の無い spec-loop では末尾に付けて警告する）。
 - **デザインシステムで描く**（#1614）: `settings.csv` がデザインシステムを名指していれば、その描画キット（索引の層 `参照` の行 `kit-css`・`kit-js` が指す
   `kit/kit.css`・`kit/kit.js`）を手元の clone の名指したタグの時点から読んで埋め込み、`部品` のある項目をその部品の描き方で、無い項目を種類の部品の見た目（トークン）で描く。
   見出しの注記を見た目の出どころを名指す文にし、何で作ったかの印にデザインシステムを足し、書いたら標準出力に `見た目の出どころ: <出どころ>` を出す。
@@ -545,6 +547,39 @@ def load_diff(spec_loop: Path):
         raise screens_check.Stop(f"{spec_loop / 'scripts'}: spec-loop のスクリプトを読み込めない（{e}）") from None
 
 
+def load_qa_slides(spec_loop: Path):
+    """spec-loop の `qa-to-pptx.py`（レビュー会の資料。推奨の印の付け方 `marked_option` を写さずに使う——#2072）。"""
+    try:
+        return screens_check._load("spec_loop_qa_to_pptx", spec_loop / "scripts" / "qa-to-pptx.py")
+    except (OSError, SyntaxError, ImportError) as e:
+        raise screens_check.Stop(f"{spec_loop / 'scripts'}: spec-loop のスクリプトを読み込めない（{e}）") from None
+
+
+def agenda_marks(rows: list[dict], agenda: list[str], separator: str, spec_loop: Path, warnings: list[str]) -> dict[str, dict[str, str]]:
+    """レビュー会の進め方で、推奨の印を末尾でない位置に付ける選択肢（#2072）——{質問の番号: {選択肢の文: 印を付けた文}}。
+
+    選択肢の分け方と推奨の選び方は、描き方（`APP` の `agendaList`）と同じ——共有の層の値（`D-` を外した後）の `選択肢` を区切りで分け（前後を削らない）、
+    `推奨` の値に `:` を続けた文字で始まる選択肢。印の位置は spec-loop の `qa-to-pptx.py` の `marked_option` が決め（写さない）、
+    末尾（`<文>（推奨）`）と同じなら載せない——下位の選択肢を持たない案件は空で、埋め込みも描き方も足さない（前と同じバイト）。
+    `marked_option` を持たない spec-loop（0.184.1 より前）では、推奨の選択肢があるときだけ警告して空を返す（印は今までどおり末尾）。"""
+    by_no = {row["No"]: row for row in rows}
+    picked = [(no, option, by_no[no]["推奨"]) for no in agenda if no in by_no and by_no[no].get("推奨") and by_no[no].get("選択肢")
+              for option in by_no[no]["選択肢"].split(separator) if option.startswith(by_no[no]["推奨"] + ":")]
+    if not picked:
+        return {}
+    marked_option = getattr(load_qa_slides(spec_loop), "marked_option", None)
+    if marked_option is None:
+        warnings.append("spec-loop の qa-to-pptx.py に marked_option が無い（0.184.1 より前）——レビュー会の進め方の推奨の印を、"
+                        "下位の選択肢を持つ選択肢でも末尾に付けた（references/mock.md の「レビュー会の進め方」）")
+        return {}
+    marks: dict[str, dict[str, str]] = {}
+    for no, option, label in picked:
+        marked = marked_option(option, label)
+        if marked != option + AGENDA_MARK:
+            marks.setdefault(no, {})[option] = marked
+    return marks
+
+
 def baseline(docs: Path, ref: str, number: int, versions_module):
     """(基準の時点の名前, その時点の docs を重ねた全体, 重ねた版の番号)。`docs` の git で `ref` をコミットに解決し、その時点の `docs` を一時ディレクトリに
     取り出して（終わったら消す）、同じ版（その時点に無ければその時点の最大の版）まで重ねる。正本も git の index も書かない。"""
@@ -995,6 +1030,9 @@ def build(docs: Path, upto: int | None, spec_loop: Path, spec_loop_version: str,
             if row is not None and qa_class(row, qa) == UNREFLECTED:
                 warnings.append(f"画面 {key} に掛かる Q&A {no} は回答があるが未反映（回答を反映してからモックを作る——references/mock.md）")
 
+    marks = agenda_marks(data["qa"], agenda_numbers, qa.OPTION_SEPARATOR, spec_loop, warnings)  # 推奨の印の位置（#2072）——下位の選択肢を持つ推奨の選択肢がある案件だけ埋め込む。ほかの案件は前と同じバイト
+    if marks:
+        data["agendaMarks"] = marks
     repo = docs.resolve().parent
     out_dir = repo / OUT_DIR / f"v{number}"
     screens = {row["画面ID"]: row for row in screens_raw.values()}
@@ -1996,6 +2034,30 @@ FAILURE_STYLE = ("#stage .mock-error { margin: 4px 0; padding: 4px 8px; border: 
                  "#stage .mock-error[data-undecided] { border-style: dashed; }")
 
 
+# 推奨の印の位置（#2072）。汎用の描き方（`APP`）は推奨の選択肢の末尾に印（`AGENDA_MARK`）を付けて描く。下位の選択肢を持つ推奨の選択肢だけ、
+# 生成器が spec-loop の `marked_option` で決めた文（印を親の文の直後・下位の括弧の前に置いた文）に置き換える——見分け方を JS に写さない。
+# `APP` を変えないので、置き換える選択肢の無い案件のモックは前と同じバイトのまま。描き方の最後（外枠の描き方の後ろ）に置く——`APP` が読み込みのときに 1 度だけ描いた
+# レビュー会の進め方の一覧（`#stage` の外。ほかの描き方は触らない）に当てる
+AGENDA_MARK = "（推奨）"
+AGENDA_MARK_APP = r"""
+(function () {
+  "use strict";
+  var DATA = JSON.parse(document.getElementById("screen-spec-data").textContent);
+  var M = DATA.agendaMarks;
+  Object.keys(M).forEach(function (no) {
+    Array.prototype.forEach.call(document.querySelectorAll("#agenda-list > li"), function (li) {
+      if (li.getAttribute("data-agenda") !== no) return;
+      Array.prototype.forEach.call(li.querySelectorAll("ul.options > li"), function (o) {
+        Object.keys(M[no]).forEach(function (option) {
+          if (o.textContent === option + """ + '"' + AGENDA_MARK + '"' + r""") o.textContent = M[no][option];
+        });
+      });
+    });
+  });
+})();
+"""
+
+
 # 入力の形（#1811）。汎用の描き方（`APP`）は変えずに、`APP` が描いた入力欄（`input[type=text][data-item]`）を隠し、同じ行に選択肢のラジオボタンの組か
 # 選択（`<select>`）を置く——`APP` を変えないので、入力の形を持たない案件のモックは前と同じバイトのまま。最初の選びは入力欄の値（モックの中で覚えた値か `例`。
 # 見本の値を当てていればその値）。選ぶと入力欄の値を選んだ値にして `input` の出来事を送る（`APP` がモックの中の値として覚える）。
@@ -2392,6 +2454,8 @@ def render_html(number: int, data: dict, renderers: dict[str, str], kit: Kit | N
     input_script = f"<script>{INPUT_APP}</script>\n" if picked else ""
     revealed = "reveals" in data  # 押すと出すまとまりを持つ案件（#1812）。持たない案件は前と同じバイト
     reveal_script = f"<script>{REVEAL_APP}</script>\n" if revealed else ""
+    marked = "agendaMarks" in data  # 推奨の印を下位の括弧の前に置く選択肢がある案件（#2072）。ほかの案件は前と同じバイト
+    mark_script = f"<script>{AGENDA_MARK_APP}</script>\n" if marked else ""
     viewed = "viewers" in data  # 見ている利用者で隠すものがある案件（#1813）。ほかの案件は前と同じバイト
     viewer_script = f"<script>{VIEWER_APP}</script>\n" if viewed else ""
     if viewed and "samples" in data["viewers"]:  # 見ている利用者で外す見本の列がある案件（#1847）。ほかの案件は前と同じバイト
@@ -2430,7 +2494,7 @@ def render_html(number: int, data: dict, renderers: dict[str, str], kit: Kit | N
 <section id="chooser-panel" aria-label="遷移の分岐" hidden><div class="chooser-head"><strong>{html.escape(CHOOSER_HEADING)}</strong><button type="button" id="chooser-close">閉じる</button></div><div id="chooser-body"></div></section>
 <script type="application/json" id="screen-spec-data">{json_for_script(data)}</script>
 {viewer_script}{renderer_script}
-{kit_script}{sample_script}{failure_script}<script>{APP}</script>{input_script}{reveal_script}{frame_script}
+{kit_script}{sample_script}{failure_script}<script>{APP}</script>{input_script}{reveal_script}{frame_script}{mark_script}
 </body>
 </html>
 """

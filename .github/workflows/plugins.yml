@@ -693,6 +693,12 @@ jobs:
       - name: screen-spec の UI モックの見ている利用者のテスト（#1813）
         run: python3 scripts/test-build-mock-viewer.py
 
+      # 本体は plugins/screen-spec/scripts/build-mock.py。レビュー会の進め方の推奨の印を、下位の選択肢を持つ選択肢では下位の括弧の前に置く
+      # （見分け方は spec-loop の qa-to-pptx.py の marked_option を読み込む）。フックも当てる。
+      # ヘッドレスのブラウザで開く部分（--browser）は CI に Chrome が無いので手元で回し、結果を PR に貼る（#2072）。
+      - name: screen-spec の UI モックの推奨の印の位置のテスト（#2072）
+        run: python3 scripts/test-build-mock-agenda.py
+
       # 本体は plugins/screen-spec/scripts/mkdocs-pages.py と templates/mkdocs/screen_spec_pages.py（spec-loop の登録の口に置く。
       # 本物の spec-loop の雛形のフックと init-mkdocs.py と並べて回す。mkdocs build は CI に無いので、フックを直に呼ぶ）。
       - name: screen-spec の MkDocs のフックのテスト（#1098）
