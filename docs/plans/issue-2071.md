@@ -105,14 +105,15 @@
   base `d9dad905b2847ae435d3b1ba5b080e1cf7daa7ad`（参照 `origin/main`。`prepare-worktree.sh` の出力）
 - 割り目（手順 4）: 割らない（cruise の周）
 - 実装のコミット: `c1761e02`・`6cf7ff50`（指し先の直し）。`test-init-mkdocs.py`・`test-check-qa-csv.py`・`check-skill-pointers.py`・`check-plan-counts.py` は緑
-- 手元の `check-all.py`（1 パス目の前。順番待ち越し）: 1 回目（`c1761e02` の時点から走り始め、途中で `6cf7ff50` の直しを入れた）で `check-skill-pointers.py`・`check-plan-counts.py`・`test-check-qa-csv.py` が赤——`6cf7ff50` で直し、走らせ直す（出力 `/private/tmp/claude-503/s/321959324180/scratchpad/check-all-2071-1.txt`）
+- 手元の `check-all.py`（1 パス目の前。順番待ち越し）: 1 回目（`c1761e02` の時点から走り始め、途中で `6cf7ff50` の直しを入れた）で `check-skill-pointers.py`・`check-plan-counts.py`・`test-check-qa-csv.py` が赤——`6cf7ff50` で直し、走らせ直す（出力 `/private/tmp/claude-503/s/321959324180/scratchpad/check-all-2071-1.txt`）。その回は `test-intake-code.py` も「このリポジトリの作業ツリーを変えていない」で赤——回している間に周がコミットした（作業ツリーを変えた）ためで、単体で走らせ直すと緑（不安定なテストではない）
+- 手元の `check-all.py`（PR の前。順番待ち越し。作業ツリーを触らずに回す）: 2 回目（出力 `/private/tmp/claude-503/s/321959324180/scratchpad/check-all-2071-2.txt`）。結果は PR のコメントに書く
 - 1 パス目の起点（指摘対応の 0 行の判定）: `030c680c1927df4506b2c6b65e04bd6442bc314b`（1 パス目の関門に渡した HEAD）
 - 1 パス目: Verifier（`dev-loop:dev-loop-verifier`・sonnet。報告 `/private/tmp/claude-503/s/321959324180/scratchpad/gate-2071-verifier-1-20261220T041059Z.md`。呼び出しの結果は「報告を届けずに終わった」の形で、ファイルに終わりの印つきの報告）反証 1・
   `/code-review`（high。報告 `/private/tmp/claude-503/s/321959324180/scratchpad/gate-2071-code-review-1-20261220T041059Z.md`）指摘 4。指摘対応 `9b9347e1`（1 行以上——2 パス目は要る）
 - 割り目（2 パス目の前）: 割らない（cruise の周）
 - 2 パス目: Verifier（sonnet。報告 `/private/tmp/claude-503/s/321959324180/scratchpad/gate-2071-verifier-2-20261220T042214Z.md`）反証 2・`/code-review`（high。報告 `/private/tmp/claude-503/s/321959324180/scratchpad/gate-2071-code-review-2-20261220T042214Z.md`）指摘 3。どちらも HEAD `07c0c85dc4c0871da9109210845d7cdd853f18e7` に当てた
 - 2 パス目の起点（指摘対応を始める直前の SHA）: `07c0c85dc4c0871da9109210845d7cdd853f18e7`・終点（指摘対応の最後のコミット）: `9ec7d8592be06dc443df8d123672f7e85ec4ed49`
-- 狭いパス: （起点〜終点に当てた後に書く）
+- 狭いパス: Verifier（sonnet。報告 `/private/tmp/claude-503/s/321959324180/scratchpad/gate-2071-narrow-1-20261220T043318Z.md`）反証 0。素通りの変異 3 本（nit。下の「狭いパスの指摘」）——直さず PR コメントで人間に渡す
 
 ## 1 パス目の採否
 
@@ -134,6 +135,14 @@
 | /code-review 2（nit） | `check_sub_options_copy` が原本のテストの名前に依り、改名でトレースバックになる | 採る | 読む名前を `SUB_TEST_NAMES` に並べ、無ければ名指しして突き合わせを飛ばす（`check` で赤） |
 | /code-review 3（nit・項 2） | 下位の有無で空白の扱いが分かれることを既知の限界に書いていない | 採る | 既知の限界に 1 行足した |
 
+## 狭いパスの指摘（直さない——人間に渡す）
+
+| # | 指摘 | 振り分け | 理由 |
+| --- | --- | --- | --- |
+| N1 | 親の文の `.lstrip()` を `.strip()` にする変異が素通り（親の文の後ろの空白を固める試料が無い） | 記録だけ | Python-Markdown では両方とも太字に描かれ、利用者に見える差が無い（既知の限界の「親の文の後ろの空白」） |
+| N2 | 下位の括弧の後ろの `rstrip()` を半角・全角だけにする変異が素通り（タブ・NBSP の試料が無い） | 記録だけ | 末尾の NBSP は Python-Markdown が太字に描く（狭いパスが確かめた）。タブは `check-qa-csv.py` の検査で選択肢に入りにくい |
+| N3 | 親の文の前の `lstrip()` を半角・全角だけにする変異が素通り（NBSP の試料が無い） | 記録だけ | 前の空白は `check-qa-csv.py` が拒む。後退ではない（直す前は前の空白を全く落とさなかった） |
+
 ## 既知の限界・決着済みの論点
 
 - 下位を持つ推奨の選択肢は前後の空白を太字の外に落とし、下位を持たない推奨の選択肢は空白を残す（前と同じ文字列——受入基準 4）。見た目の差は無い（どちらも太字に描かれる。後ろの空白は Python-Markdown で確かめた）。
@@ -146,4 +155,28 @@
 
 ## 手順 8 の記録
 
-- この周の起票: 0 件（不在の cruise の周。起票はせず、直すの行は親に報告する——親が利用者に渡す）
+- この周の起票: 0 件（不在の cruise の周。起票はせず、直すの行は親に報告する——親が利用者に渡す。この周の直すの行は 0 件）
+- 効いた行: V-03（1 パス目の Verifier 反証 1。退けた）
+- 効いた行: R-02（/code-review 1 パス目の指摘 1・4、2 パス目の指摘 1・3）
+- 効いた行: R-04（/code-review 1 パス目の指摘 2）
+- 効いた行: V-05（2 パス目の Verifier 反証 1・2——試料の穴を変異で示した）
+- 効いた行: V-06（2 パス目の Verifier 反証 1・2——変異が届いていることを描画で示した）
+
+```dev-loop-gates
+周の base: d9dad905b2847ae435d3b1ba5b080e1cf7daa7ad
+関門: Verifier 1 030c680c1927df4506b2c6b65e04bd6442bc314b 反証=1
+関門: /code-review 1 030c680c1927df4506b2c6b65e04bd6442bc314b 指摘=4
+関門: Verifier 2 07c0c85dc4c0871da9109210845d7cdd853f18e7 反証=2
+関門: /code-review 2 07c0c85dc4c0871da9109210845d7cdd853f18e7 指摘=3
+関門: 狭いパス 07c0c85dc4c0871da9109210845d7cdd853f18e7 9ec7d8592be06dc443df8d123672f7e85ec4ed49 反証=0
+受入基準: 1 満たす
+受入基準: 2 満たす
+受入基準: 3 満たす
+受入基準: 4 満たす
+受入基準: 5 満たす
+受入基準: 6 満たす
+受入基準: 7 満たす
+受入基準: 8 満たす
+受入基準: 9 満たす
+マージの反映: ドキュメントとプラグインの配布
+```
