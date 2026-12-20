@@ -292,6 +292,7 @@ TESTS: list[str] = [
     "test-build-mock-inputs.py",
     "test-build-mock-reveal.py",
     "test-build-mock-viewer.py",
+    "test-build-mock-agenda.py",
     "test-screen-spec-pages.py",
     "test-survey-input-contract.py",
     "test-check-findings-csv.py",
