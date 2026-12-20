@@ -59,7 +59,7 @@
 | 9 | プロパティテストの行（下の表）: 表の各行について、代替（標準ライブラリの `random` で生成する性質のテスト）が、性質を破る変異で落ちる（Verifier が示す） | `test-init-mkdocs.py` の `check_sub_options_copy` |
 
 - 生成物: なし（フックは雛形で、生成物として commit していない。`skill-metrics.py` の生成ブロックは dev-loop の `SKILL.md` だけ——`--check` で確かめる。図の書き出しは無い）。
-- 未証明: 本物の MkDocs（Python-Markdown）で描いた HTML の太字の見た目（`**…**（推奨）**（…）**` の 2 つの太字）。CI に MkDocs が無い——今のテストの「`mkdocs build` は走らせない」のまま。手元に MkDocs があれば描いて確かめる（下の記録）。
+- 未証明: `mkdocs build`（Material のテーマ）で描いた頁。**Python-Markdown 3.10.2（main の `.venv`。`tables` 拡張）単体では確かめた**——原本の例の行・後ろの空白（半角・全角）・前の空白・親の文の後ろの空白の 4 形で、`<strong>親</strong>（推奨）<strong>（下位）</strong>` の 2 つの太字が出た（リポジトリの外で、フックの `recommended_option` のセルを描いた）。CI に MkDocs が無い——今のテストの「`mkdocs build` は走らせない」のまま。
 - BLOCKED: なし。
 - 必須要件の掛け算: 受入基準を Verifier と `/code-review` の両方に、1・2 パス目に渡す（4 つの受け渡し。2 パス目が該当なしなら初回の 2 つ）。
 
@@ -70,7 +70,7 @@
 | 不変条件の番号 | 型 | 性質（任意の x について） | テストの名前 | ライブラリ | 生成の設定 |
 | --- | --- | --- | --- | --- | --- |
 | 3 | 等価性 | 任意の選択肢の文 x とラベル L について、フックの `sub_options_start(x, L)` == `qa-to-pptx.py` の `sub_options_start(x, L)` | `check_sub_options_copy`（`sub_mismatches`） | 無い（下の行）——標準ライブラリの `random` | 2000 件＋原本のテストの試料の選択肢・seed は `test-qa-to-pptx.py` の `PROPERTY_SEED`（実行ごとに変わる。`QA_PPTX_PROPERTY_SEED` で渡せる）＋7。部品は原本のテストの `PROPERTY_TOKENS`・`PARENT_TOKENS`・`NEAR_MISSES`、下位の括弧（何を決めるかの有無・入れ子・下位 1〜4・閉じの欠け・余分な閉じ） |
-| 1・2 | 等価性・位置 | 原本のテストの I4・I1・I4（近い形）——フックの写しで印を置いた文が、下位を持たなければ `x + "（推奨）"`、持てば `p + "（推奨）" + s` | `check_sub_options_copy`（`tests.property_I4`・`property_I1`・`property_I4_near` を写しに当てる） | 同上 | 各 300 件・seed は原本のテストのまま |
+| 1・2 | 等価性・位置 | 原本のテストの I4・I1・I4（近い形）——フックの写しの見分け方（`sub_options_start`）で印を置いた文が、下位を持たなければ `x + "（推奨）"`、持てば `p + "（推奨）" + s`。**当てるのは写しの見分け方で、セルの組み立て（`recommended_option` の太字・空白・エスケープ）は例の試料 `hook_recommendation_sub` が見る**（/code-review 1 パス目の指摘 2 で弱めた） | `check_sub_options_copy`（`tests.property_I4`・`property_I1`・`property_I4_near` を写しに当てる） | 同上 | 各 300 件・seed は原本のテストのまま |
 
 ライブラリ: 無い（Python の Hypothesis が依存の定義（`pyproject.toml`）にも lockfile（`uv.lock`）にも無い。このリポジトリの歯止めは標準ライブラリだけ）／代替: 標準ライブラリの `random` で生成する性質のテスト（このリポジトリの既存の形）／理由: 依存を足さない（Issue も利用者も頼んでいない）
 
@@ -81,7 +81,7 @@
 | 項目 | 書くもの |
 | --- | --- |
 | 旧 | 周の base `d9dad905b2847ae435d3b1ba5b080e1cf7daa7ad`（参照 `origin/main`）。`git archive` でリポジトリの外に取り出した `plugins/spec-loop/templates/mkdocs/hooks/spec_loop_pages.py` |
-| 新 | `6cf7ff50`（`git archive` で取り出したフック。旧とバイトが違う——同じ実装を指していない。前に `c1761e02` にも当てて同じ結果） |
+| 新 | `9b9347e198dea8a1327eb6d3241fc3ad17d9d5ba`（1 パス目の指摘の直しの後。作業ツリーのフックを写して当て、同じ結果。前に `c1761e02`・`6cf7ff50` にも当てて同じ結果——旧とバイトが違い、同じ実装を指していない） |
 | 入力の出どころ | 生成（下位の形を持たない Q&A 表。1 表 0〜6 行・選択肢 2〜4・推奨（`なし` を含む）・状態（確認中・暫定反映・反映済み）・回答・費用。選択肢の本体の部品は全角の括弧・鉤括弧・`／`・` ／ `・`: `・`*`・`|`・`_`・`[`・`&`・`<`・改行・`#`・バッククォート・数字・非 ASCII で、ラベルの英大文字を持たない——`<ラベル>1: ` は足した近い形の中にしか現れない。選択肢の 4 割の末尾に下位の形に近いが合わない括弧（`test-qa-to-pptx.py` の `NEAR_MISSES` のうち、区切りが半角の ` / ` の形を除いた 12 形）を足す）。seed `20712020`・`20712021` の 300 表ずつ（600 表）。生成器は scratchpad の `diff2071-tools/difftest.py`（残さない——結果をここに残す）。比べるのは `qa_section` が返す頁の行の並び（Markdown） |
 | 正規化した項目 | なし（頁の Markdown の文字列をそのまま比べる） |
 | 承認済みの変更の一覧 | 下の節 |
@@ -106,9 +106,26 @@
 - 割り目（手順 4）: 割らない（cruise の周）
 - 実装のコミット: `c1761e02`・`6cf7ff50`（指し先の直し）。`test-init-mkdocs.py`・`test-check-qa-csv.py`・`check-skill-pointers.py`・`check-plan-counts.py` は緑
 - 手元の `check-all.py`（1 パス目の前。順番待ち越し）: 1 回目（`c1761e02` の時点から走り始め、途中で `6cf7ff50` の直しを入れた）で `check-skill-pointers.py`・`check-plan-counts.py`・`test-check-qa-csv.py` が赤——`6cf7ff50` で直し、走らせ直す（出力 `/private/tmp/claude-503/s/321959324180/scratchpad/check-all-2071-1.txt`）
-- 1 パス目の起点（指摘対応の 0 行の判定）: `6cf7ff5096ddb2d5d2ed75914e5e5cbe340610da`
+- 1 パス目の起点（指摘対応の 0 行の判定）: `030c680c1927df4506b2c6b65e04bd6442bc314b`（1 パス目の関門に渡した HEAD）
+- 1 パス目: Verifier（`dev-loop:dev-loop-verifier`・sonnet。報告 `/private/tmp/claude-503/s/321959324180/scratchpad/gate-2071-verifier-1-20261220T041059Z.md`。呼び出しの結果は「報告を届けずに終わった」の形で、ファイルに終わりの印つきの報告）反証 1・
+  `/code-review`（high。報告 `/private/tmp/claude-503/s/321959324180/scratchpad/gate-2071-code-review-1-20261220T041059Z.md`）指摘 4。指摘対応 `9b9347e1`（1 行以上——2 パス目は要る）
+- 割り目（2 パス目の前）: 割らない（cruise の周）
+- 2 パス目の起点（指摘対応を始める直前の SHA）: （2 パス目の関門の後に書く）
+
+## 1 パス目の採否
+
+| 出所 | 指摘 | 採否 | 理由・対応 |
+| --- | --- | --- | --- |
+| Verifier 反証 1（項 3） | 親の文が空白で終わり下位の括弧が続くと `**C: 文 **` で太字が描かれない（本物の MkDocs では未確認と自己申告） | 退ける | Python-Markdown 3.10.2 で描くと `<strong>C: 文 </strong>（推奨）<strong>（…）</strong>` で太字になる（MkDocs の描画は CommonMark ではない）。書式（`qa-csv.md`）も括弧の前に空白を置かない |
+| /code-review 1（重さ important・項 2） | 推奨の選択肢が下位を持ち後ろに空白があると `**（…） **` で下位の括弧が太字にならない——この周が入れた後退 | 採る | `9b9347e1`: 下位を持つときだけ親の文の前の空白と下位の後ろの空白を太字の外に落とす（下位を持たない形は前と同じ——差分テストで差 0）。試料 Q-S-016・Q-S-017（全角）と変異「下位の括弧の後ろの空白を太字の中に残す」（直す前の形。赤→緑） |
+| /code-review 2（nit・項 4） | 性質のテストはフックの `recommended_option` ではなく写しの見分け方に当たる | 採る（計画を弱める） | プロパティテストの表の 1・2 の行を「写しの見分け方を見る。セルの組み立ては例の試料」に書き直した |
+| /code-review 3（nit） | `sub_example` の期待が原本の例の行をエスケープせずに組むので、例の行に記号が入ると理由を言わずに落ちる | 記録だけ | 今の例の行は記号を持たず、落ちるのは偽の緑ではなく赤（気づける）。原本の例を変えた周が直す |
+| /code-review 4（pre_existing・項 2） | 推奨の選択肢が前に空白を持つと太字が開かない | 採る（下位を持つ形だけ） | `9b9347e1` で下位を持つ形は前の空白を落とす（試料 Q-S-018・変異「親の文の前の空白を太字の中に残す」）。下位を持たない形は前からの振る舞いで、受入基準 4（変えない）のため触らない——`check-qa-csv.py` が前の空白を拒む |
 
 ## 既知の限界・決着済みの論点
+
+- 下位を持たない推奨の選択肢が前後に空白を持つと太字が崩れうる（前からの振る舞い。`check-qa-csv.py` は前の空白を拒む）——受入基準 4（下位を持たない頁は変えない）のため、この周は触らない。
+- 親の文の後ろの空白（`C: 文 （…`）は太字の内側に残る——Python-Markdown は太字に描く（1 パス目の Verifier 反証 1 を退けた理由）。
 
 - 本物の MkDocs での描画はテストが見ない（上の未証明）。
 - フックの写しは `qa-to-pptx.py` の `sub_options_start` と同じ癖を持つ——#2069 の狭いパスの N1（区切りの前の空白を見ない変異が原本のテストを素通りする）はこの周のテストの写しの変異（`写しで区切りの空白を見ない`）では落ちるが、原本のテストの側は変えない（範囲の外）。
