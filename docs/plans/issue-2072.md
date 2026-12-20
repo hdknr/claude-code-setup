@@ -98,10 +98,43 @@
 - 周の在り処: ブランチ `issue/2072-mock-recommend-before-sub`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-2072`・起点 `d9dad905`・
   base `d9dad905b2847ae435d3b1ba5b080e1cf7daa7ad`（参照 `origin/main`。`prepare-worktree.sh` の出力）
 - 割り目（手順 4）: 割らない（cruise の周）
-- 交絡を潰した手順: （実装の後に書く）
+- 交絡を潰した手順: 差分テストの陽性対照（`--mutate` で 15 件とも違う）と、入力の誤りで止まる仕掛け（新の側で `agendaMarks` が埋め込まれる・どちらかの側が 0 以外で終わる入力は比べずに 2——最初の版の生成器は Q&A の番号の形を誤って表ごと止まり、両側とも 1 で「同じ」に見えていたのを、これで見つけて直した）。新しいテストの `--browser` の陽性対照 2 件
+- Verifier 1 パス目: 反証 0 件（終点 `637a3047`。モデル sonnet。報告 `/private/tmp/claude-503/s/321959324180/scratchpad/gate-2072-verifier-1-20261220T055950Z.md`。
+  最初の報告が独立の変異と承認済みの変更の一覧の 6 本を省いたので、同じ体に当てさせた追加の報告 `/private/tmp/claude-503/s/321959324180/scratchpad/gate-2072-verifier-1b-20261220T062000Z.md`——反証 0 件。独立の変異 4 件: 2 件が CI で赤、1 件が `--browser` だけで赤、1 件は等価変異）
+- `/code-review` 1 パス目: 指摘 0 件（終点 `637a3047`。報告 `/private/tmp/claude-503/s/321959324180/scratchpad/gate-2072-code-review-1-20261220T061236Z.md`。
+  Skill の `code-review` は背景に分かれて対象をこの worktree に向けられなかったので、関門の体が同じ観点で自分でレビューした——報告にそう書いてある）
+- 2 パス目: 該当なし（1 パス目の指摘対応が 0 行。起点 `637a3047`）。狭いパス: 該当なし
+- 割り目（手順 6 の 2 パス目の前）: 割らない（cruise の周）
+- 全部の歯止め（受入基準 8）: 順番待ち越しの `check-all.py` は機械の負荷（並行の周の検査）で 2 回とも期限切れ（124。3600 秒・5400 秒）。
+  1 回目で出た自分の起因の赤（既存のモックのテスト 3 本の変異が、描き方の並びの文字列を本体に見つけられない）は、印の描き方を描き方の最後に置き直して直した。
+  2 回目は 125 本が OK/CACHED（FAIL 0）、走りきらなかった 13 本を順番待ち越しに 1 本ずつ回して全部 exit=0。残った `test-autopilot-start.py`（spec-loop。この周は触らない）は手元で 40 分を超えても変異の途中だったので止め、PR 側の CI の緑を正とした
+- main の取り込み: `1128f59c`（#2071 の `728defcc`。spec-loop の MkDocs のフック。git の衝突なし・同じ名前のぶつかりなし——足した名前は screen-spec の `agendaMarks`・`AGENDA_MARK_APP`・`test-build-mock-agenda.py` で、#2071 は spec-loop のフックと `test-init-mkdocs.py`）。取り込み後は `check-plugin-versions.py`・`skill-metrics.py --check` の 2 本
+- PR: #2079。PR 側の CI: 全部 pass（head `1128f59c`。`deploy` は skipping）。外部レビュー: 該当なし（`external-reviews.py` が 3）
+
+## 採否の表
+
+| # | 出所 | 指摘 | 実物で失敗を示せるか | 採否 | 理由 |
+| --- | --- | --- | --- | --- | --- |
+| — | Verifier 1・`/code-review` 1 | 指摘なし | — | — | — |
+| 補足 1 | Verifier 1b | JS の置き換えの条件（`textContent === option + "（推奨）"`）を壊す変異は、CI の部分では素通りし、手元の `--browser` だけが捕まえる | 示せない（反証ではない。砦の置き場所の話） | 記録だけ | 描いた一覧の文字はブラウザでしか読めない。同じ形のモックのテスト（出すまとまり・見ている利用者など）も描き方の振る舞いは `--browser` で見て結果を PR に貼る |
+| 補足 2 | `/code-review` 1 | `qa-to-pptx.py` そのものを読み込めないと（推奨の選択肢があるとき）モックを作らずに止まる | 示せない（対応の版の下限 0.93.0 から `qa-to-pptx.py` はある） | 記録だけ | `diff-versions.py` の読み込みと同じ扱い（読み込めない spec-loop では止まる） |
 
 ```dev-loop-gates
 周の base: d9dad905b2847ae435d3b1ba5b080e1cf7daa7ad
+関門: Verifier 1 637a3047 反証=0
+関門: /code-review 1 637a3047 指摘=0
+関門: 2 パス目 該当なし 637a3047
+関門: 狭いパス 該当なし
+受入基準: 1 満たす
+受入基準: 2 満たす
+受入基準: 3 満たす
+受入基準: 4 満たす
+受入基準: 5 満たす
+受入基準: 6 満たす
+受入基準: 7 満たす
+受入基準: 8 満たす
+受入基準: 9 満たす
+マージの反映: ドキュメントとプラグインの配布
 ```
 
 ## 既知の限界・決着済みの論点
@@ -116,4 +149,4 @@
 
 ## 効いた行
 
-（関門の後に書く）
+- 効いた行: なし（関門の指摘は 0 件。Verifier の追加の当て直しは、委譲文の 5・6 と差し込み 11 を省いた最初の報告を親が読み直して頼んだもの）
