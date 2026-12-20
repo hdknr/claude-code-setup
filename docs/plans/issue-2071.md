@@ -106,7 +106,8 @@
 - 割り目（手順 4）: 割らない（cruise の周）
 - 実装のコミット: `c1761e02`・`6cf7ff50`（指し先の直し）。`test-init-mkdocs.py`・`test-check-qa-csv.py`・`check-skill-pointers.py`・`check-plan-counts.py` は緑
 - 手元の `check-all.py`（1 パス目の前。順番待ち越し）: 1 回目（`c1761e02` の時点から走り始め、途中で `6cf7ff50` の直しを入れた）で `check-skill-pointers.py`・`check-plan-counts.py`・`test-check-qa-csv.py` が赤——`6cf7ff50` で直し、走らせ直す（出力 `/private/tmp/claude-503/s/321959324180/scratchpad/check-all-2071-1.txt`）。その回は `test-intake-code.py` も「このリポジトリの作業ツリーを変えていない」で赤——回している間に周がコミットした（作業ツリーを変えた）ためで、単体で走らせ直すと緑（不安定なテストではない）
-- 手元の `check-all.py`（PR の前。順番待ち越し。作業ツリーを触らずに回す）: 2 回目（出力 `/private/tmp/claude-503/s/321959324180/scratchpad/check-all-2071-2.txt`）。結果は PR のコメントに書く
+- 手元の `check-all.py`（PR の前。順番待ち越し）: 2 回目は順番待ちのまま止めた（下の CI の直しで作業ツリーを変えるため）。3 回目（出力 `/private/tmp/claude-503/s/321959324180/scratchpad/check-all-2071-3.txt`）。結果は PR のコメントに書く
+- PR #2078 の CI（1 回目）: spec-loop のジョブの `test-init-mkdocs.py`（大文字小文字を区別しない 512M の ext4）が、変異 183 本目の写しで `No space left on device`——変異ごとの写しを残していたため（この周で変異が 187 本に増えた）。`68892976` で変異ごとの写しを消す。当て直しの Verifier（sonnet。報告 `/private/tmp/claude-503/s/321959324180/scratchpad/gate-2071-redo-1-20261220T050205Z.md`）反証 0——100MB の像で直す前の形が `mut36` で同じエラー・直した後は 187 本が通る（陽性対照）
 - 1 パス目の起点（指摘対応の 0 行の判定）: `030c680c1927df4506b2c6b65e04bd6442bc314b`（1 パス目の関門に渡した HEAD）
 - 1 パス目: Verifier（`dev-loop:dev-loop-verifier`・sonnet。報告 `/private/tmp/claude-503/s/321959324180/scratchpad/gate-2071-verifier-1-20261220T041059Z.md`。呼び出しの結果は「報告を届けずに終わった」の形で、ファイルに終わりの印つきの報告）反証 1・
   `/code-review`（high。報告 `/private/tmp/claude-503/s/321959324180/scratchpad/gate-2071-code-review-1-20261220T041059Z.md`）指摘 4。指摘対応 `9b9347e1`（1 行以上——2 パス目は要る）
@@ -169,6 +170,7 @@
 関門: Verifier 2 07c0c85dc4c0871da9109210845d7cdd853f18e7 反証=2
 関門: /code-review 2 07c0c85dc4c0871da9109210845d7cdd853f18e7 指摘=3
 関門: 狭いパス 07c0c85dc4c0871da9109210845d7cdd853f18e7 9ec7d8592be06dc443df8d123672f7e85ec4ed49 反証=0
+関門: 当て直し 2107e66e1e9c10826c2423c7f1712a87d3654898 688929764c2cd75cb3fc19e898c21e5e2e8cc322 反証=0
 受入基準: 1 満たす
 受入基準: 2 満たす
 受入基準: 3 満たす
