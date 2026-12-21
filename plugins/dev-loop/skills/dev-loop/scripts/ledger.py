@@ -187,6 +187,8 @@ r"""複数 Issue を回すときの台帳（依存グラフと状態）を、フ
 - **`origin` も文字列だけ**——手で直した台帳で文字列でなければ 4。`origin` を持たない台帳はこれまでどおり読む。
 - **`add --origin` に空を渡したら拒む**——空にすると「周の途中で足した行」の集計から外れる。
   **`--origin` を渡し忘れた `add` は見分けられない**——親 Issue から作る行と同じ形なので、足す手順（`references/found-lines.md`）が守る。
+- **`set` で、状態が `pr` なのに PR の列（`pr`）が空の行を作らない**（#2083）——PR の番号が `note` にしか無いと、PR から行を引く `merge-pr.py` と `cleanup-cycle.py` が行を見つけられない。
+  `state=pr` と `pr=#<番号>` は同じ呼び出しで渡す（既に列が入った行の `state=pr` はそのまま通る。同じ呼び出しで両方を渡したら、渡した後の値で見る）。
 - **`set origin=` で空にするのも拒む**——同じ理由。
 - **`add --origin` に `--deps` が無ければ拒む**——無いと元の周のマージより先に `next` に出る。
   **依存が*元の周*かどうかは見ない**——番号の意味を知らない。
@@ -260,6 +262,8 @@ r"""複数 Issue を回すときの台帳（依存グラフと状態）を、フ
 
 - **複数のセッションからの同時書き込み**——`os.replace` なので半端なファイルは残らないが、後勝ちで片方の更新が消えうる。
   台帳を書くのは親 1 体である（`references/ledger.md`）。
+- **既に `pr` で列の空の行と、`set` を通らない書き込み**（#2083）——手で直した台帳・`state` も `pr` も渡さない `set`（`note=` だけなど）は止めない。
+  読む側（`merge-pr.py`・`cleanup-cycle.py`）は列の空の行を引けない。直すのは `set pr=#<番号>`。
 - **状態の遷移の順序**——やり直し・取り下げで逆行が正当に起きるので縛らない。
 - **台帳と実物（PR・worktree・ブランチ）が一致しているか**——書いてある値を出すだけで、`gh` も `git worktree` も見ない。
   再開する側が実物で確かめる（`references/ledger.md`）。
@@ -714,6 +718,9 @@ def cmd_set(path, number, pairs):
     data = load(path)
     issue = find(data, number)
     after = {**issue, **changes}
+    if ("state" in changes or "pr" in changes) and after["state"] == "pr" and not after.get("pr", "").strip():
+        # PR 番号が note にしか無いと、PR から行を引く merge-pr.py・cleanup-cycle.py が行を見つけられない（#2083）
+        raise Refused(f"#{number} を PR の列が空の `pr` にしない——同じ呼び出しで `pr=#<PR の番号>` を渡す")
     if ("deps" in changes or "origin" in changes) and after.get("origin") and not after["deps"]:
         raise Refused(f"#{number} を出所があって依存の無い行にしない（元の周のマージより先に next に出る）")
     if "group" in changes and is_stranded(issue) and after["state"] in MERGED:

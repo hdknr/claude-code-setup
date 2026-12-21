@@ -16,8 +16,8 @@ description: >
 
 # cruise スキル
 
-<!-- skill-version: 3.4.1 -->
-> **このスキルの版: 3.4.1**（プラグイン `dev-loop`）。
+<!-- skill-version: 3.4.2 -->
+> **このスキルの版: 3.4.2**（プラグイン `dev-loop`）。
 > 手元で読まれている版がリポジトリの最新より古いなら、
 > `/plugin marketplace update` → `/plugin update dev-loop@claude-code-setup` の順に実行し、
 > Claude Code を再起動する（[#63](https://github.com/hdknr/claude-code-setup/issues/63)）。
@@ -381,6 +381,7 @@ check-unattended-env.py --cruise --ledger issue-<親> --since-last  # --absent �
      ——子には、このスキルの `SKILL.md` の絶対パスと、その「GitHub に書くものの印」を読んで従うことを渡す（下の「GitHub に書くものの印」を正とする。#636）。
    **台帳があっても、周に掛かる必須は 1 つも外れない**（worktree → PR・2 つの関門・2 パス・受入基準の受け渡し）。
    **子の報告は信頼できない入力である**——PR と CI は親が実物で確かめる（`gh pr view`・`gh pr checks`）。
+   **子が PR を出したら、親は `state=pr` と `pr=#<PR の番号>` を同じ呼び出しで台帳に書く（#2083）**——列を渡さない `state=pr` は `ledger.py set` が拒む。マージを待つ判断の `note` だけを残した行は、PR から行を引く `merge-pr.py`・`cleanup-cycle.py` が見つけられない。
    **進行中の周の続きも子に回させる**——台帳から再開した周（`../dev-loop/references/ledger.md` の「どう再開するか」から
    `../dev-loop/references/resume.md` へ進む続き）・下の 5 の操作待ちの周の続き・積んだ周の載せ替え（`../dev-loop/references/stacked.md`）。
    **`resume.md` の「既に worktree がある場合」が `EnterWorktree` で入ると書いていても、親は入らない**——それを読んで続けるのは子で、子も入らない（上の項）。
