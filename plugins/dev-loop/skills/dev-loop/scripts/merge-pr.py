@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """PR をマージする手続きを 1 本にする——CI を待ち、worktree を点検し、squash し、後を片付けて確かめる。
 
-    python3 <このスキルの base ディレクトリ>/scripts/merge-pr.py <PR 番号> [--plan 計画ファイル] [--absent] [--interval 秒] [--timeout 秒] [--settle 秒]
+    python3 <このスキルの base ディレクトリ>/scripts/merge-pr.py <PR 番号> [--plan 計画ファイル] [--absent] [--interval 秒] [--timeout 秒] [--no-checks-wait 秒] [--settle 秒]
 
 **マージすると決めた後の手続きだけ**を担う（#389）。**マージしてよいかは決めない**
 ——承認は人間か、人間が許した範囲の判断である（`SKILL.md` 手順 7）。
@@ -26,6 +26,10 @@ cwd のリポジトリに対して走る（`gh` も `git` も cwd から解決�
 - **`UNKNOWN` で止まらない**——`mergeable` が `UNKNOWN` の間は、期限まで待って読み直す。
 - **CI が全部通るまでマージしない**——走っている検査があれば待つ。**検査が 0 本なら通過と読まない**
   （`CONFLICTING` の PR は `no checks reported` で CI が 1 本も走っていなかった。`CLAUDE.md`）。
+- **検査が 0 本のまま `--no-checks-wait`（既定 300 秒）続いたら、`--timeout` を待たずに 5 で止まり、「検査が 0 本のまま」と名指す**——
+  CI の無いリポジトリで 1 時間待たせず、親が待ちかねて本スクリプトを止めて `gh pr merge` を直に打つ形（#2080）を作らないため。
+  **5 は親が利用者の判断待ちにする——このスクリプトを経ずにマージしない**（cruise の `SKILL.md` §4 の 4）。
+- **検査が現れたら、0 本の計時を数え直す**——遅れて登録された CI が走り始めたあと、一瞬 0 本に見えても、前の 0 本の分を足して打ち切らない。
 - **失敗した検査があれば、期限を待たずに止める**——`CheckRun` は `conclusion`、`StatusContext` は `state` で読む。
 - **衝突していればマージしない**——`CONFLICTING` は待っても直らない。
 - **下の周がマージされたのに、base が下のブランチのままの PR をマージしない**——積んだ周（stacked）の PR は
@@ -84,7 +88,7 @@ cwd のリポジトリに対して走る（`gh` も `git` も cwd から解決�
 - **2**: PR が `OPEN` でない・draft である（何もしていない）
 - **3**: 失敗した検査がある（マージしていない）
 - **4**: 衝突している（マージしていない）
-- **5**: 時間切れ——期限までに CI が通りきらない・`UNKNOWN` のまま・検査が 0 本（マージしていない）
+- **5**: 時間切れ——期限までに CI が通りきらない・`UNKNOWN` のまま・検査が 0 本のまま `--no-checks-wait` 続いた（マージしていない）
 - **6**: worktree が撤去できる状態にない——未コミット・push していない・cwd がその中（マージしていない）
 - **7**: 判定できなかった——`gh` や `git` が失敗した・出力が読めない（**どの段かと、マージ・撤去が
   済んだかは出力が言う**。`MERGED` を確かめられないまま 7 になったときは worktree を残している）
@@ -374,10 +378,12 @@ def classify_checks(rollup) -> tuple[str, list[str]]:
     return "pass", []
 
 
-def wait_until_ready(number: str, default: str, interval: float, timeout: float) -> tuple[int, dict]:
+def wait_until_ready(number: str, default: str, interval: float, timeout: float,
+                     no_checks_wait: float = float("inf")) -> tuple[int, dict]:
     """CI が全部通り、`MERGEABLE` になるまで待つ。(終了コード, 最後に読んだ PR)。0 なら進んでよい。"""
     deadline = time.monotonic() + timeout
     seen = None
+    none_since = None  # 検査が 0 本になった最初の時刻（検査が現れたら戻す）
     while True:
         pr = view_pr(number)
         if not isinstance(pr.get("state"), str) or not isinstance(pr.get("isDraft"), bool):
@@ -428,6 +434,13 @@ def wait_until_ready(number: str, default: str, interval: float, timeout: float)
             waiting.append(f"走っている検査: {', '.join(names)}")
         if checks == "none":
             waiting.append("検査が 0 本（まだ始まっていないか、走っていない）")
+            none_since = none_since if none_since is not None else time.monotonic()
+            if time.monotonic() - none_since >= no_checks_wait:
+                print(f"検査が 0 本のまま {no_checks_wait:g} 秒たった（CI が無いか、走っていない）。マージしない。"
+                      "このスクリプトを止めて gh pr merge を直に打たない——利用者の判断を待つ。", file=sys.stderr)
+                return 5, pr
+        else:
+            none_since = None
         if time.monotonic() >= deadline:
             print(f"時間切れ（{timeout:g} 秒）: {' / '.join(waiting)}。マージしない。", file=sys.stderr)
             return 5, pr
@@ -590,6 +603,8 @@ def main(argv: list[str]) -> int:
     p.add_argument("number", help="PR 番号")
     p.add_argument("--interval", type=float, default=30, help="読み直す間隔（秒）")
     p.add_argument("--timeout", type=float, default=3600, help="CI と mergeable を待つ期限（秒）")
+    p.add_argument("--no-checks-wait", type=float, default=300,
+                   help="検査が 0 本のまま続いたら 5 で止める秒数（--timeout より短いとき、それより前に止まる。CI の無い PR を待ち続けない）")
     p.add_argument("--settle", type=float, default=300, help="マージの後、MERGED と Issue の CLOSED を待つ期限（秒）")
     p.add_argument("--plan", help="関門の照合に渡す計画ファイル（既定は head ブランチの worktree から探す）")
     p.add_argument("--absent", action="store_true", help="不在の周のマージとして照合する（check-gates.py --absent）")
@@ -600,7 +615,7 @@ def main(argv: list[str]) -> int:
     done = []  # 判定できなかったときに、どこまで済んだかを言う
     problems = []  # 同じく、済んでいないことを言う
     try:
-        rc, pr = wait_until_ready(a.number, default_branch(), a.interval, a.timeout)
+        rc, pr = wait_until_ready(a.number, default_branch(), a.interval, a.timeout, a.no_checks_wait)
         if rc:
             return rc
         head_sha = pr.get("headRefOid") or ""
