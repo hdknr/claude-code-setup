@@ -340,11 +340,13 @@ CASES = {
         dict(make_view=lambda s: [pr(s, checks=[])], timeout="30", args=("--no-checks-wait", "0.2")),
         5, False, True, "検査が 0 本のまま", "gh pr merge を直に打たない"),
     "検査が現れたら 0 本の計時を数え直す（0 本・走行中・0 本の後に通る）": (
-        dict(make_view=lambda s: [pr(s, checks=[])] * 5 + [pr(s, checks=[
+        dict(make_view=lambda s: [pr(s, checks=[])] * 3 + [pr(s, checks=[
             {"__typename": "CheckRun", "name": "check", "status": "IN_PROGRESS", "conclusion": None}])]
-            + [pr(s, checks=[])] * 5 + [pr(s)], timeout="30",
-            args=("--interval", "0.2", "--no-checks-wait", "1.5")),
+            + [pr(s, checks=[])] * 3 + [pr(s)], timeout="30",
+            args=("--interval", "0.2", "--no-checks-wait", "1.0")),
         0, True, False),
+    "既定の --no-checks-wait は、遅れて登録された検査を打ち切らない（0 本の後に通る）": (
+        dict(make_view=lambda s: [pr(s, checks=[])] * 3 + [pr(s)], timeout="30"), 0, True, False),
     "CheckRun の失敗で止まる": (dict(make_view=lambda s: [pr(s, checks=[
         {"__typename": "CheckRun", "name": "check", "status": "COMPLETED", "conclusion": "FAILURE"}])]), 3, False, True),
     "StatusContext の失敗で止まる": (dict(make_view=lambda s: [pr(s, checks=[
