@@ -14,6 +14,7 @@
 
 - `plugins/spec-loop/scripts/scaffold.py` — 中間表現の最上位の任意のキー `partner_issues` の検査・連携先の Issue の本文と索引 `partners.json`・版の差分（追加・変更・撤去）・`--provisional`・docstring
 - `scripts/test-scaffold-partners.py`（新規）— 試料と変異
+- `scripts/test-check-qa-csv.py` — 暫定の判別を呼ぶ読む箇所の数（`scaffold.py` の 6 → 8。連携先の本文が暫定の回答を `is_provisional` で判別する）
 - `scripts/check-all.py` — 新しい回帰テストの登録
 - `.github/workflows/plugins.yml` — 新しい回帰テストの登録
 - `plugins/spec-loop/references/spec-ir.md` — `partner_issues` の形
