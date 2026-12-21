@@ -14,7 +14,9 @@
 - `plugins/dev-loop/skills/dev-loop/scripts/merge-pr.py` — 検査 0 本のままが続けば `--timeout` を待たず 5 で止める（`--no-checks-wait`）
 - `plugins/dev-loop/skills/cruise/SKILL.md` — 親が `gh pr merge` を直に打たない・0 以外は判断待ち・検査 0 本は不在でマージしない
 - `scripts/test-merge-pr.py` — 回帰テスト
-- `plugins/dev-loop/.claude-plugin/plugin.json`・`plugins/dev-loop/skills/*/SKILL.md`・`.claude-plugin/marketplace.json` — 版 3.3.0 → 3.4.0（新しい任意オプションを足すので minor）
+- `plugins/dev-loop/.claude-plugin/plugin.json` — 版 3.3.0 → 3.4.0（新しい任意オプションを足すので minor）
+- `plugins/dev-loop/skills/*/SKILL.md` — 版の 2 行
+- `.claude-plugin/marketplace.json` — 版
 - `docs/plans/issue-2080.md`
 触らない: `check-gates.py`・台帳（ledger.py）・他プラグイン。
 
