@@ -147,6 +147,11 @@ cruise: 仕様の穴 = 推奨で決めて起票
 - **`--drop` で外した項目の既定は書かない**——起動の確かめで外した答えを、黙って既定に戻さない。
 - **`show --unattended` は 3 つの既定（自律マージ・起こし直し・周の途中の課題）を全部出す**——利用者が知らない既定で離れない。
 - **マージが効かない・判定できないリポジトリでは `自律マージ` の既定を書かず、理由を出す**——必須のレビューを待つ PR の前で、マージに進めると思ったまま止まらせない。
+- **無料プランの非公開リポジトリの 403（HTTP 403 で本文が `Upgrade to GitHub Pro or make this repository public …`）は「保護なし」と読み、`自律マージ` の既定を書く**——この形の 403 は
+  ルールセットもブランチの保護も置けないという応答で、必須のレビューもマージキューも無い（#2082）。**文言に頼る判定**——#2014 の実機確認（無料プランの非公開リポジトリ）で観測した応答の形は、
+  stderr が `gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)`（本文の `message` も同じ）。GitHub が文言を変えれば「判定できなかった」に戻る（書かない側）。
+- **ほかの 403・失敗は今までどおり判定できないとして `自律マージ` の既定を書かない**——文言が違う 403（権限・レート制限）は読み替えない。
+  ブランチの保護の必須のレビューを取る先の 403 も読み替えない（保護があるという応答のあとなので、保護なしとは言えない）。
 - **`apply --unattended` は `起こし直し` の答えを台帳の隣のファイルに残す**（名前を `.json` で終えない——`merge-pr.py` は `cruise-*.json` を台帳として読む）——起動口が保険と待ちを決める。
 - **`--unattended` の無い `apply` は、前の台帳が残した答えのファイルを消す**——起動口は在れば読むので、台帳を消して対話の形で作り直した親に前の `外す` が効かない。
 - **台帳が既に在れば、本文の線が台帳の確かめた線と違うことも名指しする**——台帳は変えない（確かめ直すのは利用者）。
@@ -474,8 +479,15 @@ def show_origins(items, lines, cwd):
         print(f"  判定できなかった: {line}")
 
 
+PLAN_403 = "403-plan"
+PLAN_403_MESSAGE = "Upgrade to GitHub Pro or make this repository public"
+
+
 def gh_api(path, cwd):
-    """(状態, JSON)。状態は "ok"・"404"・理由の文字列（判定できなかった）。"""
+    """(状態, JSON)。状態は "ok"・"404"・`PLAN_403`・理由の文字列（判定できなかった）。
+
+    `PLAN_403` は、無料プランの非公開リポジトリが機能（ルールセット・ブランチの保護）を持てないときの 403
+    （HTTP 403 で本文が `Upgrade to GitHub Pro or make this repository public …`。#2082）だけ。ほかの 403 は理由の文字列。"""
     try:
         proc = subprocess.run(["gh", "api", path], cwd=cwd, capture_output=True, text=True, check=False)
     except OSError as exc:
@@ -487,6 +499,8 @@ def gh_api(path, cwd):
             except ValueError:
                 body = None
             return "404", body
+        if "HTTP 403" in proc.stderr and PLAN_403_MESSAGE in proc.stderr + proc.stdout:
+            return PLAN_403, None
         return f"gh api {path} が {proc.returncode} で終わった: {proc.stderr.strip()}", None
     try:
         return "ok", json.loads(proc.stdout)
@@ -506,7 +520,9 @@ def merge_block(cwd):
     if not isinstance(branch, str) or not branch:
         return f"判定できなかった（既定のブランチ: {state if state != 'ok' else '応答に default_branch が無い'}）"
     state, rules = gh_api(f"repos/{{owner}}/{{repo}}/rules/branches/{branch}", cwd)
-    if state != "ok" or not isinstance(rules, list):
+    if state == PLAN_403:
+        rules = []  # 無料プランの非公開リポジトリはルールセットを置けない（#2082）——規則は無い
+    elif state != "ok" or not isinstance(rules, list):
         return f"判定できなかった（ルールセット: {state if state != 'ok' else '応答が一覧でない'}）"
     for rule in rules:
         kind = rule.get("type") if isinstance(rule, dict) else None
@@ -516,6 +532,8 @@ def merge_block(cwd):
         if kind == "pull_request" and isinstance(params, dict) and count_of(params.get("required_approving_review_count")) > 0:
             return f"{branch} のルールセットが承認 {count_of(params['required_approving_review_count'])} 人のレビューを求める"
     state, info = gh_api(f"repos/{{owner}}/{{repo}}/branches/{branch}", cwd)
+    if state == PLAN_403:
+        return None  # 同上——ブランチの保護も置けない
     if state != "ok" or not isinstance(info, dict):
         return f"判定できなかった（ブランチ: {state if state != 'ok' else '応答が読めない'}）"
     if not info.get("protected"):

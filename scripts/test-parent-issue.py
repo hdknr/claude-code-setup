@@ -224,6 +224,7 @@ def api_name(path: str) -> str:
 
 # 偽の `gh api` の応答（#2014）。値が None のパスは 404（本文つき）、文字列 "失敗" のパスは 404 でない失敗
 REPO = "repos/{owner}/{repo}"
+PLAN_403 = "Upgrade to GitHub Pro or make this repository public to enable this feature."  # 無料プランの非公開リポジトリの 403（#2082）
 UNPROTECTED = {REPO: {"default_branch": "main"}, f"{REPO}/rules/branches/main": [],
                f"{REPO}/branches/main": {"protected": False}}
 
@@ -235,6 +236,10 @@ def api_set(home: Path, answers: dict) -> None:
     for path, value in answers.items():
         name = d / api_name(path)
         if value == "失敗":
+            continue
+        if isinstance(value, dict) and value.get("__403__"):  # HTTP 403（本文の message と、stderr に出す文言）
+            (d / (name.name + ".403")).write_text(json.dumps({"message": value["__403__"], "status": "403"}), encoding="utf-8")
+            (d / (name.name + ".403msg")).write_text(value["__403__"], encoding="utf-8")
             continue
         if isinstance(value, dict) and value.get("__404__"):
             (d / (name.name + ".404")).write_text(json.dumps({"message": value["__404__"], "status": "404"}), encoding="utf-8")
@@ -257,6 +262,7 @@ def fake_gh(home: Path, body: str | None) -> None:
         a = home / "gh-api"
         gh.write_text(f'#!/bin/sh\necho "$@" >> "{home}/gh-args"\n'
                       f'if [ "$1" = "api" ]; then f="{a}/$(printf %s "$2" | tr "/{{}}" "___")"\n'
+                      f'  if [ -f "$f.403" ]; then cat "$f.403"; echo "gh: $(cat "$f.403msg") (HTTP 403)" >&2; exit 1; fi\n'
                       f'  if [ -f "$f.404" ]; then cat "$f.404"; echo "gh: Not Found (HTTP 404)" >&2; exit 1; fi\n'
                       f'  if [ -f "$f" ]; then cat "$f"; exit 0; fi\n'
                       f'  echo "gh: 偽の api の失敗 $2" >&2; exit 1\nfi\n'
@@ -518,6 +524,11 @@ def scenario(mod, tmp: Path, tag: str, ref: dict | None = None) -> Observations:
                                   f"{REPO}/branches/main/protection/required_pull_request_reviews": {"__404__": "Not Found"}},
         "ルールセットを取れない": {**UNPROTECTED, f"{REPO}/rules/branches/main": "失敗"},
         "既定のブランチを取れない": {**UNPROTECTED, REPO: "失敗"},
+        "別の 403（権限）": {**UNPROTECTED, f"{REPO}/rules/branches/main": {"__403__": "Resource not accessible by integration"}},
+        "別の 403（ブランチ）": {**UNPROTECTED, f"{REPO}/rules/branches/main": {"__403__": PLAN_403},
+                              f"{REPO}/branches/main": {"__403__": "API rate limit exceeded"}},
+        "保護の必須のレビューがプランの 403": {**UNPROTECTED, f"{REPO}/branches/main": {"protected": True},
+                                  f"{REPO}/branches/main/protection/required_pull_request_reviews": {"__403__": PLAN_403}},
     }
     for i, (name, answers) in enumerate(blocked.items()):
         api_set(home, answers)
@@ -530,6 +541,9 @@ def scenario(mod, tmp: Path, tag: str, ref: dict | None = None) -> Observations:
                              f"{REPO}/branches/main/protection/required_pull_request_reviews": {"__404__": "Required pull request reviews not enabled."}},
         "承認 0 人": {**UNPROTECTED, f"{REPO}/rules/branches/main": [{"type": "pull_request", "parameters": {"required_approving_review_count": 0}}]},
         "ステータスチェックだけ": {**UNPROTECTED, f"{REPO}/rules/branches/main": [{"type": "required_status_checks", "parameters": {}}]},
+        "無料プランの 403（ルールセット）": {**UNPROTECTED, f"{REPO}/rules/branches/main": {"__403__": PLAN_403}},
+        "無料プランの 403（ルールセットとブランチ）": {**UNPROTECTED, f"{REPO}/rules/branches/main": {"__403__": PLAN_403},
+                                       f"{REPO}/branches/main": {"__403__": PLAN_403}},
     }
     for i, (name, answers) in enumerate(effective.items()):
         api_set(home, answers)
@@ -658,6 +672,10 @@ MUTATIONS = {
         ('        for line in shown:\n            print(f"  {line}")', "        pass")],
     "マージが効かなくても自律マージを書く": [
         ('        if name == "自律マージ" and blocked and len(written) < len(values):', "        if False:")],
+    "無料プランの 403 を保護なしと読まない": [
+        ('        if "HTTP 403" in proc.stderr and PLAN_403_MESSAGE in proc.stderr + proc.stdout:', "        if False:")],
+    "403 を文言で見分けず全部保護なしと読む": [
+        (" and PLAN_403_MESSAGE in proc.stderr + proc.stdout:", ":")],
     "起こし直しの答えを残さない": [
         ('            choice.write_text(f"{RESTART}={\'外す\' if RESTART in drop else \'既定\'}\\n", encoding="utf-8")', "            pass")],
     "作り直しで前の答えを残す": [
@@ -841,7 +859,8 @@ def main() -> int:
         check("--dist-confirmed は出所の最後の括弧に印を置き、ledger.py show が配布の確認ありと読む",
               o["配布の印"][:2] == (0, True) and o["配布の印の show"])
         check("マージの線の無い --dist-confirmed は 3 で、台帳も選んだことも残さない", o["マージの無い配布の印"] == (3, None, False, None))
-        for name in ("ルールセットのレビュー", "マージキュー", "保護のレビュー", "保護の 404（管理者でない）", "ルールセットを取れない", "既定のブランチを取れない"):
+        for name in ("ルールセットのレビュー", "マージキュー", "保護のレビュー", "保護の 404（管理者でない）", "ルールセットを取れない", "既定のブランチを取れない",
+                     "別の 403（権限）", "別の 403（ブランチ）", "保護の必須のレビューがプランの 403"):
             got = o[f"マージが効かない {name}"]
             check(f"マージが効かない（{name}）: show がそう出し、apply はマージの既定を書かず止まる線に落とす（周の途中の課題は書く）",
                   got[0] == 0 and got[1] is not None and got[1].startswith("自律マージ: このリポジトリではマージが効かない（")
@@ -852,7 +871,10 @@ def main() -> int:
               and "承認 2 人" in str(o["マージが効かない 保護のレビュー"][1])
               and "判定できなかった" in str(o["マージが効かない 保護の 404（管理者でない）"][1])
               and "判定できなかった" in str(o["マージが効かない 既定のブランチを取れない"][1]))
-        for name in ("保護のレビューが無い", "承認 0 人", "ステータスチェックだけ"):
+        check("プランの 403 以外の 403 と、保護の必須のレビューのプランの 403 は判定できなかったと名指しする（保護なしと読まない）",
+              all("判定できなかった" in str(o[f"マージが効かない {n}"][1])
+                  for n in ("別の 403（権限）", "別の 403（ブランチ）", "保護の必須のレビューがプランの 403")))
+        for name in ("保護のレビューが無い", "承認 0 人", "ステータスチェックだけ", "無料プランの 403（ルールセット）", "無料プランの 403（ルールセットとブランチ）"):
             check(f"マージが効く（{name}）なら既定を書く", o[f"マージが効く {name}"] == (0, "関門を通ればマージ"))
         got = o["行があるのに効かない"]
         check("親 Issue の行がマージを許すのに効かなければ、行のまま名指しする",
