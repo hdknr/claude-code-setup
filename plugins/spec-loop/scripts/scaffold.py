@@ -1563,7 +1563,7 @@ def check_partners(listed, features: list, whole: Path, answered: dict[str, dict
         sources = by_id[feature].get("source") if isinstance(feature, str) and feature in by_id else None
         problems += check_acceptance(f"{at}.lines", item["lines"], sources, whole, "連携先が守ること")
         problems += [f"{at}.lines[{n}]: 内部の層（開発者の決定。`D-`）の行——別のリポジトリの Issue に載せない"
-                     for n, row in enumerate(item["lines"]) if isinstance(row, str) and qa.is_internal_number(row.split(",")[0].strip())]
+                     for n, row in enumerate(item["lines"]) if isinstance(row, str) and qa.is_internal_number(re.split(r"[,|]", row.strip().lstrip("|"), maxsplit=1)[0].strip())]
         if "qa" in item:
             problems += check_qa_refs(f"{at}.qa", item["qa"], answered, provisional)
             problems += [f"{at}.qa: {no} は内部の層（開発者の決定）の行——別のリポジトリの Issue に載せない"
