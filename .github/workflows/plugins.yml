@@ -527,6 +527,10 @@ jobs:
       - name: spec-loop の scaffold の TypeScript の生成器のテスト（#2016）
         run: python3 scripts/test-scaffold-typescript.py
 
+      # 本体は plugins/spec-loop/scripts/scaffold.py の partner_issues（連携先のリポジトリの Issue の本文。#1979）。
+      - name: spec-loop の scaffold の連携先の Issue のテスト（#1979）
+        run: python3 scripts/test-scaffold-partners.py
+
   # spec-loop のテストのうち、ガントチャート・図の書き出し・保存した TLC のモデルの走らせ直しと状態遷移図と、
   # Q&A 表・スケジュールと見積りの表の検査と仕様レビューを抜ける条件の判定（#1465。ジョブの名前より広い）
   spec-loop-render:
