@@ -364,9 +364,10 @@ dev-loop の点検が日時での近似に落ちる。生成の出力が「基�
    - **登録の前に、`partners.json` の項目の `repo` ごとに、Issue を作れるかを確かめる**（`gh repo view <owner/repo> --json viewerPermission,hasIssuesEnabled`。作れない・見えないなら、その連携先を登録せずに名指しして利用者に示す）。
    - **同じ変化を 2 度登録しない。** 連携先のリポジトリごとに、印 `spec-loop-partner-of: F-001@wms` で探し（`gh issue list --repo <owner/repo> --state all --search '"spec-loop-partner-of: F-001@wms" in:body' --json number,title,state,body`）、
      本文の変化の印（`<!-- spec-loop-change: modify; base=v1 -->`）が同じものだけを登録済みと読む——`add` は当たったら登録しない、`modify`・`remove` は 1 の決まりと同じ。
-   - **登録する一覧は `repo` ごとに分けて利用者に示し、確かめてから登録する**（連携先は別の組織・別のチームのリポジトリで、公開されうる）。**`provisional` を持つ項目（暫定の回答に依存する）は、利用者が仮回答を確かめるか、
+   - **登録する一覧は `repo` ごとに分けて利用者に示し、確かめてから登録する**（連携先は別の組織・別のチームのリポジトリで、公開されうる）。**題だけでなく、本文の `## Q&A の回答` に載る質問と回答も示す**（連携先に見せてよい回答かは利用者が決める）。**`provisional` を持つ項目（暫定の回答に依存する）は、利用者が仮回答を確かめるか、
      その項目だけ見送ると言うまで登録しない**——連携先は合意の相手で、確かめていない回答が外に出る。
    - **生成した本文をそのまま渡す。** `gh issue create --repo <owner/repo> --title "<partners.json の title>" --body-file build/scaffold/issues/<partners.json の body>`。
+   - **`partners.json` の項目に `moved_from` があれば、登録先が替わっている**——新しい登録先に登録する前に、前の登録先（`moved_from`）の同じ印の Issue を利用者に示し、閉じるかを確かめる（スキルは閉じない）。
    - **連携先の Issue に `/dev-loop:dev-loop` を回すかは連携先のチームが決める**——この Issue の受入基準は連携先の言語のテストに書き起こして確かめるもので、正本の Red テストは連携先に無い。
 
 ### 7. 止まる

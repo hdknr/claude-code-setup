@@ -129,6 +129,8 @@ def provisional(repo: Path) -> str | None:
     if [e.get("provisional") for e in entries] != [["Q-004"]]:
         return f"provisional が違う: {entries}"
     body = read(repo, "partner-F-001-wms.md")
+    if "| Q-004 |" not in body or "`build/merged/docs/v1/shared/qa.csv`" in body or "build/merged/" not in body:
+        return f"本文の Q&A の節が Q-004 の行か写した元を欠く:\n{body}"
     if "- 仮回答: Q-004" not in body or "連携先は合意の相手" not in body:
         return f"本文に仮回答の行が無い:\n{body}"
     return None
@@ -141,6 +143,16 @@ def v2_modified(repo: Path) -> str | None:
     body = read(repo, "partner-F-001-wms.md")
     if "<!-- spec-loop-change: modify; base=v1 -->" not in body or PARTNER_ROWS[1] not in body or entries[0]["title"].endswith("（v2 で変更）") is False:
         return f"modify の本文が違う:\n{body}"
+    return None
+
+
+def v2_moved(repo: Path) -> str | None:
+    entries = index(repo)
+    if [(e["change"], e["repo"], e.get("moved_from")) for e in entries] != [("modify", "acme/wms2", "acme/wms")]:
+        return f"登録先だけが替わった項目は modify で moved_from を持つはず: {entries}"
+    body = read(repo, "partner-F-001-wms.md")
+    if "登録先が前の版の `acme/wms` から替わった" not in body:
+        return f"本文が前の登録先を名指さない:\n{body}"
     return None
 
 
@@ -184,6 +196,7 @@ CASES: list[base.Case] = [
     base.Case("行が原文に無い", 1, "partner_issues[0].lines: 機能の source の仕様の原文に、この行が原文のまま無い",
               ir=partnered([entry(lines=["| 9 | 書いていない |"])]), spec=FILES),
     base.Case("表の見出しの行は挙げられない", 1, "原文のまま無い", ir=partnered([entry(lines=["| 項 | 決まり |"])]), spec=FILES),
+    base.Case("題が空", 1, "partner_issues[0].title", ir=partnered([entry(title="")]), spec=FILES),
     base.Case("行が空", 1, "連携先が守ることの行の原文の 1 つ以上の配列でない", ir=partnered([entry(lines=[])]), spec=FILES),
     base.Case("機能が無い", 1, "partner_issues[0].feature: 中間表現の機能の id でない", ir=partnered([entry(feature="F-099")]), spec=FILES),
     base.Case("repo の形", 1, "partner_issues[0].repo: `owner/repo` の形に反する", ir=partnered([entry(repo="https://github.com/acme/wms")]), spec=FILES),
@@ -196,6 +209,9 @@ CASES: list[base.Case] = [
     base.Case("v2 で連携先が守ることを直した項目だけ modify", 0, "連携先の Issue の本文 1 件", ir=partnered(V1_ITEMS), spec=FILES,
               extra=base.v2(V2_FEATURES, spec=V2_SPEC, top={"partner_issues": [entry(lines=[PARTNER_ROWS[0], PARTNER_ROWS[1]]), V1_ITEMS[1]]}),
               post=v2_modified),
+    base.Case("内部の層の行は連携先に載せない", 1, "D-001 は内部の層（開発者の決定）の行", ir=partnered([entry(qa=["D-001"])]), spec=FILES),
+    base.Case("v2 で登録先だけが替わったら前の登録先を名指す", 0, "連携先の Issue の本文 1 件", ir=partnered(V1_ITEMS[:1]), spec=FILES,
+              extra=base.v2(V2_FEATURES, spec=V2_SPEC, top={"partner_issues": [entry(repo="acme/wms2")]}), post=v2_moved),
     base.Case("v2 で外した項目は remove", 0, "連携先の Issue の本文 1 件", ir=partnered(V1_ITEMS[:1]), spec=FILES,
               extra=base.v2(V2_FEATURES, spec=V2_SPEC, top={"partner_issues": []}), post=v2_removed),
     base.Case("v2 で変えなければ本文を作らない", 0, "作った", ir=partnered(V1_ITEMS), spec=FILES,
@@ -204,6 +220,13 @@ CASES: list[base.Case] = [
 
 # 本体を 1 箇所ずつ壊す（名前、壊す箇所、置き換え、赤になるはずの試料）
 MUTATIONS = [
+    ("題の形を見ない", '        if not one_line(item["title"]):', "        if False:", "題が空"),
+    ("Q&A の節を書かない", 'lines += ["", SECTIONS[3], ""] + qa_rows(refs, answered,', 'lines += ["", SECTIONS[3], ""]; qa_rows(refs, answered,',
+     "連携先だけが指す仮回答は --provisional で通す"),
+    ("内部の行を連携先に通す", "for no in item[\"qa\"] if isinstance(no, str) and qa.is_internal_number(no)]", "for no in item[\"qa\"] if False]",
+     "内部の層の行は連携先に載せない"),
+    ("登録先の変更を名指さない", "    return old[\"repo\"] if old and old[\"repo\"] != item[\"repo\"] else \"\"", "    return \"\"",
+     "v2 で登録先だけが替わったら前の登録先を名指す"),
     ("連携先の qa を根拠に数えない", "    return {no for f in features_of(ir) for no in feature_qa(f)} | partner_qa(ir)\n",
      "    return {no for f in features_of(ir) for no in feature_qa(f)}\n", "連携先だけが指す仮回答は --provisional で通す"),
     ("原文の照合をしない", '        problems += check_acceptance(f"{at}.lines", item["lines"], sources, whole, "連携先が守ること")\n',

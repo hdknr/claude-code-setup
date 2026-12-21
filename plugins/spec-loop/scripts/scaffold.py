@@ -454,7 +454,6 @@ EXCLUDED_KEYS = {"ref", "reason"}
 # `references/spec-ir.md` の「Issue に効かない暫定の行」。#1984）——`--provisional` で、挙げた行だけを「どこからも指されない」に数えない
 UNAFFECTING = "provisional_unaffecting"
 UNAFFECTING_KEYS = {"qa", "reason"}
-# 取りこぼしで止まるときの最後の行（#1562）
 # 連携先のリポジトリの Issue（#1979。`references/spec-ir.md` の「連携先の Issue」・`references/handoff-issue.md` の「連携先の Issue の本文」の写し）。
 # 中間表現の最上位のキーで、機能のオブジェクトの外に置く——機能の指紋・変化の分け方・開発のリポジトリの Issue の本文は 1 バイトも変わらない
 PARTNERS = "partner_issues"
@@ -467,6 +466,7 @@ PARTNER_OF_MARKER = "<!-- spec-loop-partner-of: {}@{} -->"
 PARTNER_FILE = "partner-{}-{}.md"
 PARTNERS_INDEX = "partners.json"
 
+# 取りこぼしで止まるときの最後の行（#1562）
 UNCOVERED_STOP = "仕様のテストケースが中間表現に揃っていない。生成しない（`references/spec-ir.md` の「Red テストにしない受入基準」）"
 # 機能に効く性能の要求の行の `No` の配列（任意。`references/spec-ir.md` の「性能の要求」。#852）
 NFR = "nfr"
@@ -1564,6 +1564,8 @@ def check_partners(listed, features: list, whole: Path, answered: dict[str, dict
         problems += check_acceptance(f"{at}.lines", item["lines"], sources, whole, "連携先が守ること")
         if "qa" in item:
             problems += check_qa_refs(f"{at}.qa", item["qa"], answered, provisional)
+            problems += [f"{at}.qa: {no} は内部の層（開発者の決定）の行——別のリポジトリの Issue に載せない"
+                         for no in item["qa"] if isinstance(no, str) and qa.is_internal_number(no)]
     return problems
 
 
@@ -1619,7 +1621,7 @@ def unaffecting_problems(ir: dict, answered: dict[str, dict[str, str]]) -> list[
                             "——利用者が確かめた行は挙げた行から消す")
         elif no in cited:
             problems.append(f"{at}: {no} を機能・ケースの qa が指している——Issue に効くなら挙げた行から消し、"
-                            "効かないなら指している qa から外す（どちらかを利用者に確かめる）")
+                            "効かないなら指している qa から外す（連携先の Issue の `partner_issues` の qa も指しに数える）（どちらかを利用者に確かめる）")
     return problems
 
 
@@ -5271,6 +5273,15 @@ def partner_changes(loaded: Loaded, before: Before) -> list[tuple[str, dict]]:
     return changes
 
 
+def moved_from(kind: str, item: dict, before: Before) -> str:
+    """変更で連携先のリポジトリ（`repo`）だけが替わったとき、前の版の `repo`（無ければ空）。前の版の Issue は前のリポジトリに登録済みなので、
+    本文と索引で名指して、前のリポジトリの Issue を閉じるか決めてもらう。"""
+    if kind != MODIFY:
+        return ""
+    old = next((i for i in before.ir.get(PARTNERS, []) if (i["feature"], i["partner"]) == (item["feature"], item["partner"])), None)
+    return old["repo"] if old and old["repo"] != item["repo"] else ""
+
+
 def partner_title(kind: str, item: dict, number: int) -> str:
     title = f"連携先 {item['partner']}: {item['feature']} {item['title']}"
     return title + {ADD: "", MODIFY: f"（v{number} で変更）", REMOVE: f"（v{number} で撤去）"}[kind]
@@ -5292,6 +5303,7 @@ def partner_body(kind: str, item: dict, loaded: Loaded, before: Before, base_lin
                  REMOVE: f"撤去（v{number} で連携先が守ることから外した）"}[kind]
     when = previous if kind == REMOVE else f"v{number}"
     spec_files = "・".join(f"`{when} までを重ねた全体の {s}`" for s in (feature["source"] if feature else []))
+    moved = moved_from(kind, item, before)
     lines = [
         PARTNER_MARKER,
         PARTNER_OF_MARKER.format(item["feature"], item["partner"]),
@@ -5302,7 +5314,8 @@ def partner_body(kind: str, item: dict, loaded: Loaded, before: Before, base_lin
         SECTIONS[0],
         "",
         f"- 機能: `{item['feature']}` {cell(title)}（正本の機能。入口の実装は正本側の Issue が持つ）",
-        f"- 連携先: `{item['partner']}`（登録先 `{item['repo']}`）",
+        f"- 連携先: `{item['partner']}`（登録先 `{item['repo']}`）" + (
+            f"。**登録先が前の版の `{moved}` から替わった**——前の版の Issue は `{moved}` に残っている（閉じるかは利用者が決める）" if moved else ""),
         f"- 変化: {kind_text}" + "\n" + base_line,
         f"- 連携先の指紋: `{sha256(json.dumps(item, ensure_ascii=False, sort_keys=True, separators=(',', ':')))}`",
         f"- 仕様の原文（正本のリポジトリ）: {spec_files}",
@@ -5319,7 +5332,7 @@ def partner_body(kind: str, item: dict, loaded: Loaded, before: Before, base_lin
                   "（正本の Red テストは連携先の言語では走らない）。行を書き換えて満たさない——食い違うと思ったら、仕様の穴である（下の「仕様の穴を見つけたら」）。"]
     lines += ["", "### 連携先が守ること（正本の仕様の原文のまま）", ""]
     lines += [f"- [ ] {row}" if kind != REMOVE else f"- {row}" for row in item["lines"]]  # 原文のまま（表の行の `|` も escape しない）
-    lines += ["", SECTIONS[3], ""] + qa_rows(refs, answered, f"生成した時点の `{DOCS}/v{number}/{QA_PATH}` " if kind != REMOVE else f"{previous} の時点の `{DOCS}/{previous}/{QA_PATH}` ")
+    lines += ["", SECTIONS[3], ""] + qa_rows(refs, answered, f"生成した時点の `{merged(QA_PATH)}` " if kind != REMOVE else f"{previous} の時点の `{merged(QA_PATH)}` ")
     lines += [
         "",
         SECTIONS[6],
@@ -5346,6 +5359,8 @@ def render_partners(loaded: Loaded, before: Before, base_line: str) -> dict[str,
         out[name] = partner_body(kind, item, loaded, before, base_line)
         entry = {"feature": item["feature"], "partner": item["partner"], "repo": item["repo"],
                  "title": partner_title(kind, item, loaded.number), "change": kind, "body": name}
+        if moved_from(kind, item, before):
+            entry["moved_from"] = moved_from(kind, item, before)
         held = [] if kind == REMOVE else sorted((no for no in item.get("qa", []) if qa.is_provisional(loaded.answered[no])), key=qa.number_order)
         if held:
             entry["provisional"] = held
