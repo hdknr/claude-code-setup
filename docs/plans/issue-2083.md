@@ -14,6 +14,7 @@
 触る:
 - `plugins/dev-loop/skills/dev-loop/scripts/ledger.py` — `set` が PR の列の空の `pr` の行を作る書き込みを 3 で拒む（docstring の守る・守らない）
 - `scripts/test-ledger.py` — 回帰テストと変異（既存の `state=pr` の試料に pr を足す）
+- `plugins/dev-loop/skills/dev-loop/references/absent-lines.md` — `state=pr` の例に、列が空なら `pr=` も渡すと足す（/code-review 1 パス目の指摘）
 - `plugins/dev-loop/skills/dev-loop/references/ledger.md` — いつ書くかに `state=pr pr=#<番号>` を同じ呼び出しで
 - `plugins/dev-loop/skills/cruise/SKILL.md` — 4-2 に親が PR を台帳に書く形を名指す
 - `plugins/dev-loop/.claude-plugin/plugin.json` — 版 3.4.1 → 3.4.2（不具合修正なので patch）
@@ -24,8 +25,10 @@
 触らない: `merge-pr.py`・`cleanup-cycle.py`（読む側）・`add`・`load` の検査（既存の台帳を読めなくしない）・他プラグイン。
 
 ## 受入基準（Issue 本文の案から）
-- A1 `ledger.py set` が、状態を `pr` にするのに PR の列が空のままの書き込みを拒む（3。台帳は変えない）。cruise の SKILL.md が `state=pr` と同じ呼び出しで `pr=<番号>` を渡すと名指す（どちらか。両方やる）。
-- A2 回帰テストで、PR の列の無い `pr` の行が通らないことを見る。
+| 番号 | 受入基準 |
+| --- | --- |
+| A1 | `ledger.py set` が、状態を `pr` にするのに PR の列が番号の形でない書き込みを拒む（3。台帳は変えない）。cruise の SKILL.md が `state=pr` と同じ呼び出しで `pr=<番号>` を渡すと名指す |
+| A2 | 回帰テスト（`scripts/test-ledger.py`）で、PR の列の無い `pr` の行が通らないことを見る |
 
 推奨で決めたこと（マージ前の判断）: 拒むのは `state` か `pr` を渡した `set` だけにし、既に `pr` で列の空の行（手で直した台帳・古い台帳）は `load` で読めなくせず、`note=` だけの `set` も止めない（全書き込みを拒むと、直すための `set pr=` が通らなくなる）。理由は docstring の「守らない」に書く。
 
@@ -51,5 +54,16 @@
 - Verifier 1 パス目（報告 /tmp/gate-2083/gate-2083-verifier-1-20261221T135528Z.md）: 反証 2 件。
 - 採否の表: (1) `pr=-`・`PR #6` のような番号でない値が通る → 直す（受入基準 A1 の目的を破る。示せる）。`#?[1-9][0-9]*` の形だけ通す。試料と docstring を足した。(2) cruise SKILL.md の `state=pr note=…` の例に pr が無い → 直す（同じ文書の食い違い）。例に「列が空なら `pr=#<番号>` も渡す」を足した。
 
+- /code-review 1 パス目（medium、PR #2093）: nit 2 件。(1) cruise の例と absent-lines の例に pr が無い → 直した（a7035a52）。(2) 列の空の古い行を note= だけの set で検出しない → 決着済み（既知の限界）。
+- 狭いパス（7f06eebb..a7035a52、報告 /tmp/gate-2083/gate-2083-narrow-1-20261221T140629Z.md）: 反証 2 件。R1 計画の変更範囲に absent-lines.md が無い → 直した（計画ファイルだけ）。R2 fullmatch の形（後ろのゴミ・Unicode 数字・`#` 無し・0）を固定する試料が無く変異 4 件が素通り → 直さない（実装は正しく受入基準を破らない。PR コメントの残課題）。
+
 ```dev-loop-gates
+周の base: ed2867c0cdfa8a2f167b175d268dff88cb07da7d
+関門: Verifier 1 7f06eebb017875044129e5b7b4f1b4b49a6fdb09 反証=2
+関門: /code-review 1 b361bb6f 指摘=2
+関門: 2 パス目 狭いパスのみ 7f06eebb
+関門: 狭いパス 7f06eebb017875044129e5b7b4f1b4b49a6fdb09 a7035a527339b2a9f766643ab2b9348beb9c231a 反証=2
+受入基準: A1 満たす
+受入基準: A2 満たす
+マージの反映: なし
 ```
