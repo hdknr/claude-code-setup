@@ -137,6 +137,12 @@ Red テストは `self.dynamic(…)` で、`setup` → 本体 → `after` の順
 `記録していない（理由）` と書き、出力でも知らせる（0）。生成の時刻は書かない（同じ HEAD から同じバイト）
 （決まりの正は `references/handoff-issue.md` の「基準コミット」）。
 
+**連携先のリポジトリの Issue（`partner_issues`。#1979）**: 仕様の節が、正本のリポジトリ以外のシステム（連携先）が守ることを決めているなら、中間表現の最上位の `partner_issues` に項目（`feature`・`partner`・`repo`・`title`・`lines`・任意の `qa`）を書く。
+`lines` は機能の `source` の仕様の原文のまま在る行だけ（`acceptance` と同じ読み方）。**`(feature, partner)` の組の重複・同じ `partner` が別の `repo` を指す・機能が無い・形の違反は 1**。
+書く生成は項目ごとの本文 `build/scaffold/issues/partner-<機能の id>-<連携先>.md` と索引 `partners.json`（登録先 `repo`・題・変化・仮回答に依存するときの `provisional`）を作る——**`issues.json` には載せず、機能のオブジェクトの外なので、
+開発のリポジトリの本文・機能の指紋・`scaffold/` は 1 バイトも変わらない**。前の版と項目ごとに比べ、中身が違えば `modify`、無くなれば `remove`、同じなら本文を作らない（`partner_issues` を書かなければ何も作らない）。
+`--provisional` で通した仮回答に依存する項目は、止めずに名指しする（連携先は合意の相手なので登録の前に利用者に確かめる。決まりの正は `references/spec-ir.md` の「連携先の Issue」と `references/handoff-issue.md` の「連携先の Issue の本文」）。
+
 **仮回答（`--provisional`。#875）**: 既定では Q&A 表に `暫定反映` の行が 1 つでも残れば止める（#325。下の守らないものの表）。
 **利用者が仮回答のまま開発へ渡すと決めたときだけ**、`--provisional` を付けて通す——中間表現の `qa`（機能・ケース）が `暫定反映` の行を
 指してよくなり、依存する本文の `## 仕様` に `- 仮回答: ` の行（依存する暫定の No）を、受入基準の表の Q&A の列で暫定の No に `（暫定）` を付ける
@@ -285,6 +291,9 @@ profile を使っているとは何か・platform-spec の見つけ方・終了�
 | **TypeScript の Red テストの型の検査が TypeScript の型と同じか**（#2016） | 型は実行のときに値で見る（`tsc` は走らせない）。`integer` は `Number.isInteger` で、`1` と `1.0` は分けられない・2^53 を超える整数は比べられない。テストのファイルは `// @ts-nocheck` |
 | **TypeScript の Red テストを走らせる Node の版** | 型を剥がして走らせる Node（22.18 以上の 22 系か 23.6 以上）を前提にする。`--red-check` は Node が無い・その版でない（22.18 より古い・23.0〜23.5。`node --version` で見る）・テストのパスが `node --test` の glob の記号を含むなら 2 で判定しない（テストのファイルは正本リポジトリの根からの相対のパスで渡すので、根のパスの記号は効かない）。`--test-force-exit` で、実装が残した handle があってもテストを終えたら抜ける。22.18 以上で型を剥がせない書き方（`enum` など）の実装を読めないのは見分けない（読み込みの失敗はエラーに数える） |
 | **TypeScript の正本の緑のケースの一覧** | `green-list.py` は Python の Red テストだけを読む——TypeScript の正本では使わない（`references/tree.md` の「基盤要件」） |
+| **連携先のリポジトリに Issue を作れるか・`repo` が実在するか**（#1979） | `gh` を呼ばない。作れるかの確かめと登録は scaffold の `SKILL.md` の 6 の 5。`partner_issues` の `repo` は形（`owner/repo`）しか見ない |
+| **`lines` が本当に「連携先が守ること」か・連携先の合意があるか**（#1979） | どの行が連携先の決まりかは書き起こしの判断で、機械は原文のまま在ることだけを見る。合意は共有の Q&A 表の行で取る（`qa`）——機械は回答の中身を見ない |
+| **連携先の Issue のリポジトリをまたぐ依存**（#1979） | 引かない（`parent-checklist.py`・cruise が別のリポジトリの Issue を依存先として読めない）。`partners.json` に `depends` を持たせない |
 | **Issue を登録したか・登録した本文が同じか** | 登録はスクリプトの外（`gh issue create --body-file` に、生成した本文をそのまま渡す） |
 | **変わった API（メソッド・パス）を Red テストが捕まえるか** | Red テストは関数を呼ぶ。メソッド・パスだけの変更は本文に前の版の API を書くが、ケースの変化には数えない |
 | **`--red-check` が回した実装が、開発のリポジトリの実装か** | 走らせるのは正本リポジトリの根で読み込める実装。開発のリポジトリが別なら、そこで回すかは `CLAUDE.md` が決める |
@@ -446,6 +455,18 @@ EXCLUDED_KEYS = {"ref", "reason"}
 UNAFFECTING = "provisional_unaffecting"
 UNAFFECTING_KEYS = {"qa", "reason"}
 # 取りこぼしで止まるときの最後の行（#1562）
+# 連携先のリポジトリの Issue（#1979。`references/spec-ir.md` の「連携先の Issue」・`references/handoff-issue.md` の「連携先の Issue の本文」の写し）。
+# 中間表現の最上位のキーで、機能のオブジェクトの外に置く——機能の指紋・変化の分け方・開発のリポジトリの Issue の本文は 1 バイトも変わらない
+PARTNERS = "partner_issues"
+PARTNER_KEYS = {"feature", "partner", "repo", "title", "lines"}
+PARTNER_OPTIONAL = {"qa"}
+PARTNER_NAME = re.compile(r"[a-z0-9][a-z0-9-]*")
+PARTNER_REPO = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*")
+PARTNER_MARKER = "<!-- spec-loop-partner: v1 -->"
+PARTNER_OF_MARKER = "<!-- spec-loop-partner-of: {}@{} -->"
+PARTNER_FILE = "partner-{}-{}.md"
+PARTNERS_INDEX = "partners.json"
+
 UNCOVERED_STOP = "仕様のテストケースが中間表現に揃っていない。生成しない（`references/spec-ir.md` の「Red テストにしない受入基準」）"
 # 機能に効く性能の要求の行の `No` の配列（任意。`references/spec-ir.md` の「性能の要求」。#852）
 NFR = "nfr"
@@ -977,7 +998,7 @@ def check_ir(ir, whole: Path, answered: dict[str, dict[str, str]], path_rules: b
     problems = surrogates(ir)
     if problems:
         return problems + ["孤立したサロゲートを含む中間表現は、ほかの規則を見ない"]
-    problems = keys_problem("spec_ir.json", ir, {"spec_ir_version", "title", "features"}, {"impl_module", EXCLUDED, UNAFFECTING})
+    problems = keys_problem("spec_ir.json", ir, {"spec_ir_version", "title", "features"}, ({"impl_module", EXCLUDED, UNAFFECTING}) | {PARTNERS})
     if problems and not isinstance(ir, dict):
         return problems
     # `1.0 == True == 1` なので、値ではなく型ごと見る
@@ -1161,6 +1182,8 @@ def check_ir(ir, whole: Path, answered: dict[str, dict[str, str]], path_rules: b
         for oid, op in sorted(ops.items()):
             if SEED in op_fields(op, "input"):
                 problems.append(f"spec_ir.json: 入口 {oid} の入力に項目 `{SEED}` がある（`{SETUP}`・`{AFTER}` の口の名前と重なる）")
+    if PARTNERS in ir:
+        problems += check_partners(ir[PARTNERS], features, whole, answered, provisional)
     return problems + check_called_by(features)
 
 
@@ -1502,6 +1525,53 @@ def check_excluded(listed) -> list[str]:
     return problems
 
 
+def check_partners(listed, features: list, whole: Path, answered: dict[str, dict[str, str]], provisional: bool = False) -> list[str]:
+    """中間表現の最上位の `partner_issues`（#1979。`references/spec-ir.md` の「連携先の Issue」）の形と照合。
+
+    要素は `feature`（中間表現の機能の id）・`partner`（連携先の名前。小文字・数字・`-`）・`repo`（`owner/repo`）・`title`・`lines`（連携先が守ることの原文の行。
+    その機能の `source` の仕様の原文に原文のまま在る行だけ——`acceptance` と同じ読み方）と、任意の `qa`（連携先の Issue の根拠にする Q&A の No）。
+    **`feature` と `partner` の組は 1 度だけ**、**同じ `partner` は 1 つの `repo` だけを指す**（連携先の名前が別のリポジトリを指すと、登録先が決まらない）。
+    **空の配列は許す**——v2 以降の版は前の版のキーを置き換えるので、連携先の Issue を要らなくするには `[]` を書く。
+    """
+    where = f"spec_ir.json.{PARTNERS}"
+    if not isinstance(listed, list):
+        return [f"{where}: 連携先の Issue の配列でない"]
+    by_id = {f.get("id"): f for f in features if isinstance(f, dict)}
+    problems, seen, repos = [], set(), {}
+    for i, item in enumerate(listed):
+        at = f"{where}[{i}]"
+        found = keys_problem(at, item, PARTNER_KEYS, PARTNER_OPTIONAL)
+        if found:
+            problems += found
+            continue
+        feature, partner, repo = item["feature"], item["partner"], item["repo"]
+        if not isinstance(feature, str) or feature not in by_id:
+            problems.append(f"{at}.feature: 中間表現の機能の id でない（{feature!r}）")
+        if not isinstance(partner, str) or not PARTNER_NAME.fullmatch(partner):
+            problems.append(f"{at}.partner: 連携先の名前の形（小文字・数字・`-`）に反する（{partner!r}）")
+        if not isinstance(repo, str) or not PARTNER_REPO.fullmatch(repo):
+            problems.append(f"{at}.repo: `owner/repo` の形に反する（{repo!r}）")
+        if isinstance(feature, str) and isinstance(partner, str):
+            if (feature, partner) in seen:
+                problems.append(f"{at}: 機能 {feature} と連携先 {partner} の組が重複している")
+            seen.add((feature, partner))
+        if isinstance(partner, str) and isinstance(repo, str):
+            if repos.setdefault(partner, repo) != repo:
+                problems.append(f"{at}.repo: 連携先 {partner} が別のリポジトリ（{repos[partner]}）も指している——登録先が決まらない")
+        if not one_line(item["title"]):
+            problems.append(f"{at}.title: 空か、1 行でない")
+        sources = by_id[feature].get("source") if isinstance(feature, str) and feature in by_id else None
+        problems += check_acceptance(f"{at}.lines", item["lines"], sources, whole, "連携先が守ること")
+        if "qa" in item:
+            problems += check_qa_refs(f"{at}.qa", item["qa"], answered, provisional)
+    return problems
+
+
+def partner_qa(ir: dict) -> set[str]:
+    """`partner_issues` の `qa` が指す No の全部（検査を通った後に呼ぶ）。"""
+    return {no for item in ir.get(PARTNERS, []) for no in item.get("qa", [])}
+
+
 def check_unaffecting(listed) -> list[str]:
     """中間表現の最上位の `provisional_unaffecting`（#1984。`references/spec-ir.md` の「Issue に効かない暫定の行」）の形——配列で、要素は `qa`（Q&A の No）と
     `reason`（Issue に効かない理由）だけを持つオブジェクト、どちらも空でない 1 行、`qa` は Q&A の No の形（共有の `Q-`・内部の `D-`）で重複させない。
@@ -1610,14 +1680,14 @@ def check_env_records(where: str, names: list[str], whole: Path) -> list[str]:
     return problems
 
 
-def check_acceptance(where: str, listed, sources, whole: Path) -> list[str]:
+def check_acceptance(where: str, listed, sources, whole: Path, what: str = "Red テストにしない受入基準") -> list[str]:
     """機能の `acceptance`（#1301。`references/spec-ir.md` の「Red テストにしない受入基準」）。
 
     **挙げた行が、機能の `source` の仕様の原文のどれかに原文のまま在ること**だけを見る——どの行が Red テストにしないケースかは書き起こす側の判断。
     表の見出しの行・区切りの行（`| --- |`）・見出しの行は挙げられない（`scope_rows` と同じ読み方で除く。本文には生成のスクリプトが表の見出しを付ける）。
     """
     if not isinstance(listed, list) or not listed:
-        return [f"{where}: Red テストにしない受入基準の行の原文の 1 つ以上の配列でない"]
+        return [f"{where}: {what}の行の原文の 1 つ以上の配列でない"]
     problems = []
     if any(not isinstance(row, str) or not one_line(row) or row != row.strip() for row in listed):
         problems.append(f"{where}: 前後に空白の無い 1 行の文字列でない行がある")
@@ -2327,7 +2397,7 @@ def feature_qa(feature: dict) -> set[str]:
 
 def cited_qa(ir: dict) -> set[str]:
     """中間表現の機能とケースの `qa` が指す No の全部（検査を通った後に呼ぶ）。"""
-    return {no for f in features_of(ir) for no in feature_qa(f)}
+    return {no for f in features_of(ir) for no in feature_qa(f)} | partner_qa(ir)
 
 
 def citing_features(ir: dict, no: str) -> list[str]:
@@ -3200,6 +3270,10 @@ def cited_loosely(raw: bytes | None) -> set[str]:
         for refs in [feature.get("qa")] + [c.get("qa") for c in cases + rules if isinstance(c, dict)]:
             if isinstance(refs, list):
                 found |= {no for no in refs if isinstance(no, str)}
+    for item in ir.get(PARTNERS, []) if isinstance(ir, dict) and isinstance(ir.get(PARTNERS), list) else []:
+        # 連携先の Issue の `qa`（#1979）も、機能・ケースの `qa` と同じく根拠に数える（`cited_qa` と揃える）
+        if isinstance(item, dict) and isinstance(item.get("qa"), list):
+            found |= {no for no in item["qa"] if isinstance(no, str)}
     return found
 
 
@@ -5176,6 +5250,110 @@ def render_issues(changes: list[Change], groups: list[list[Change]], bodies: dic
     return issues
 
 
+# ---------------------------------------------------------------- 連携先のリポジトリの Issue（#1979）
+
+def partner_changes(loaded: Loaded, before: Before) -> list[tuple[str, dict]]:
+    """[(ADD・MODIFY・REMOVE, 連携先の項目)]（`(feature, partner)` の順）。中間表現の最上位の `partner_issues` を前の版と項目ごとに比べる。
+
+    **機能のオブジェクトの外にあるので、機能の変化（`classify`）とは独立に決まる**——連携先が守ることを直しても、開発のリポジトリの機能の Issue は変わらない。
+    前の版を信じない（凍結して崩れていた）ときと v1 は、全部を追加にする（撤去の本文は作らない）。
+    """
+    now = {(i["feature"], i["partner"]): i for i in loaded.ir.get(PARTNERS, [])}
+    old = {(i["feature"], i["partner"]): i for i in before.ir.get(PARTNERS, [])} if before.trusted and loaded.number > 1 else {}
+    changes = []
+    for key in sorted(set(now) | set(old)):
+        if key not in old:
+            changes.append((ADD, now[key]))
+        elif key not in now:
+            changes.append((REMOVE, old[key]))
+        elif now[key] != old[key]:
+            changes.append((MODIFY, now[key]))
+    return changes
+
+
+def partner_title(kind: str, item: dict, number: int) -> str:
+    title = f"連携先 {item['partner']}: {item['feature']} {item['title']}"
+    return title + {ADD: "", MODIFY: f"（v{number} で変更）", REMOVE: f"（v{number} で撤去）"}[kind]
+
+
+def partner_body(kind: str, item: dict, loaded: Loaded, before: Before, base_line: str) -> str:
+    """連携先のリポジトリに登録する Issue の本文（`references/handoff-issue.md` の「連携先の Issue の本文」）。
+
+    **正本のファイル・Red テスト・OpenAPI は連携先のリポジトリに無いので、本文に原文の行を写す**——原文は正本の仕様の「連携先が守ること」の行（`lines`）のまま。
+    受入基準は、原文の行を連携先の実装が守ること（連携先の言語のテストに書き起こして確かめる）。仮回答の印は開発のリポジトリの本文と同じ形（`PROVISIONAL_LINE`）。
+    """
+    number, previous = loaded.number, f"v{loaded.number - 1}"
+    feature = next((f for f in features_of(before.ir if kind == REMOVE else loaded.ir) if f["id"] == item["feature"]), None)
+    title = feature["title"] if feature else item["feature"]
+    answered = before.answered if kind == REMOVE else loaded.answered
+    refs = set(item.get("qa", []))
+    held = [] if kind == REMOVE else sorted((no for no in refs if qa.is_provisional(answered[no])), key=qa.number_order)
+    kind_text = {ADD: f"追加（v{number} で連携先が守ることに足した）", MODIFY: f"変更（{previous} の時点から v{number} で変えた）",
+                 REMOVE: f"撤去（v{number} で連携先が守ることから外した）"}[kind]
+    when = previous if kind == REMOVE else f"v{number}"
+    spec_files = "・".join(f"`{when} までを重ねた全体の {s}`" for s in (feature["source"] if feature else []))
+    lines = [
+        PARTNER_MARKER,
+        PARTNER_OF_MARKER.format(item["feature"], item["partner"]),
+        CHANGE_MARKER.format(kind, previous if number > 1 else NO_BASE),
+        "",
+        "この Issue は spec-loop の `scaffold` が、正本の仕様の「連携先が守ること」から生成した（正本のリポジトリは、この連携先のリポジトリとは別）。**本文を手で直さない。**",
+        "",
+        SECTIONS[0],
+        "",
+        f"- 機能: `{item['feature']}` {cell(title)}（正本の機能。入口の実装は正本側の Issue が持つ）",
+        f"- 連携先: `{item['partner']}`（登録先 `{item['repo']}`）",
+        f"- 変化: {kind_text}" + "\n" + base_line,
+        f"- 連携先の指紋: `{sha256(json.dumps(item, ensure_ascii=False, sort_keys=True, separators=(',', ':')))}`",
+        f"- 仕様の原文（正本のリポジトリ）: {spec_files}",
+    ]
+    if held:
+        lines.append(PROVISIONAL_LINE + "・".join(held) + f"（状態 `{qa.PROVISIONAL}`——利用者がまだ確かめていない回答で作った。"
+                     "**連携先は合意の相手なので、確かめてから実装する**。いまの状態の正は正本の Q&A 表）")
+    lines += ["", SECTIONS[1], ""]
+    if kind == REMOVE:
+        lines += ["**下の行が求めていたことを、もう求めない。** 連携先の実装が、これらの行のためだけに作ったものは外してよい"
+                  "（正本側の振る舞いは変わっていないかを、正本の機能の Issue で確かめる）。"]
+    else:
+        lines += ["**下の「連携先が守ること」の各行を、連携先の実装が守ること。** 各行を連携先の言語のテストに書き起こして確かめる"
+                  "（正本の Red テストは連携先の言語では走らない）。行を書き換えて満たさない——食い違うと思ったら、仕様の穴である（下の「仕様の穴を見つけたら」）。"]
+    lines += ["", "### 連携先が守ること（正本の仕様の原文のまま）", ""]
+    lines += [f"- [ ] {row}" if kind != REMOVE else f"- {row}" for row in item["lines"]]  # 原文のまま（表の行の `|` も escape しない）
+    lines += ["", SECTIONS[3], ""] + qa_rows(refs, answered, f"生成した時点の `{DOCS}/v{number}/{QA_PATH}` " if kind != REMOVE else f"{previous} の時点の `{DOCS}/{previous}/{QA_PATH}` ")
+    lines += [
+        "",
+        SECTIONS[6],
+        "",
+        f"**実装で決めない。** 正本のリポジトリの作業中の版の Q&A 表（`{DOCS}/v<n>/{QA_PATH}`）に起票元 `開発` で起票して、要求側に差し戻す"
+        "（連携先の合意は共有の Q&A 表の行で取る）。手順は dev-loop の `references/spec-gap.md` にある。",
+        "**上の連携先の指紋と原文が、正本の手元の中間表現の同じ項目と違うなら、この Issue は手元の仕様と別の時点のもの**——実装に入らず、同じく差し戻す。",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def render_partners(loaded: Loaded, before: Before, base_line: str) -> dict[str, str]:
+    """{本文のファイル名: 中身}。連携先の項目が無い（`partner_issues` が無い・変化が無い）なら空——開発のリポジトリの本文と `issues.json` は変えない。
+
+    `partners.json` の項目は `feature`・`partner`・`repo`・`title`・`change`・`body` と、仮回答に依存するときだけ `provisional`（No の配列）を持つ。
+    **登録先は項目ごとの `repo`**——`issues.json`（開発のリポジトリ）とは別のファイルなので、`parent-checklist.py` などの読み手は変わらない。
+    """
+    changes = partner_changes(loaded, before)
+    if not changes:
+        return {}
+    out, index = {}, []
+    for kind, item in changes:
+        name = PARTNER_FILE.format(item["feature"], item["partner"])
+        out[name] = partner_body(kind, item, loaded, before, base_line)
+        entry = {"feature": item["feature"], "partner": item["partner"], "repo": item["repo"],
+                 "title": partner_title(kind, item, loaded.number), "change": kind, "body": name}
+        held = [] if kind == REMOVE else sorted((no for no in item.get("qa", []) if qa.is_provisional(loaded.answered[no])), key=qa.number_order)
+        if held:
+            entry["provisional"] = held
+        index.append(entry)
+    out[PARTNERS_INDEX] = json.dumps(index, ensure_ascii=False, indent=2) + "\n"
+    return out
+
+
 # ---------------------------------------------------------------- Red の状態を見る
 
 # 子のプロセスで走らせる——実装を読み込むのは正本リポジトリの根（`python3 -m unittest discover` と同じ）
@@ -5676,6 +5854,8 @@ def run(repo: Path, args, writing: bool) -> int:
     base, unrecorded = base_commit(repo)
     bodies = feature_bodies(changes, loaded, contract, before, base)
     issues = render_issues(changes, groups, bodies, loaded, contract, before, args.foundation)
+    partners = render_partners(loaded, before, base)
+    issues.update(partners)  # 連携先のリポジトリの Issue（#1979）——`partner_issues` が無ければ空で、前と同じバイト
     marked = sorted(fid for fid, body in bodies.items() if PROVISIONAL_LINE in body)
     if marked:
         # 止めない（#875）——`--provisional` で通した仮回答に依存する本文を名指しする
@@ -5699,6 +5879,19 @@ def run(repo: Path, args, writing: bool) -> int:
         merged_groups = [g for g in groups if len(g) > 1]
         summary += (f"。--bundle で {sum(len(g) for g in merged_groups)} 件の機能を {len(merged_groups)} 件の本文にまとめ、"
                     f"登録する本文は {len(groups)} 件")
+    if partners:
+        # 連携先のリポジトリの Issue（#1979）——件数は機能の変化とは別に数える（登録先が違う）
+        entries = json.loads(partners[PARTNERS_INDEX])
+        by_repo = {}
+        for entry in entries:
+            by_repo.setdefault(entry["repo"], []).append(entry)
+        summary += ("。連携先の Issue の本文 " + f"{len(entries)} 件（" + "・".join(f"{repo} {len(found)} 件" for repo, found in sorted(by_repo.items()))
+                    + "）——登録先は開発のリポジトリではなく項目の repo")
+        held_partners = sorted(f"{e['feature']}@{e['partner']}" for e in entries if e.get("provisional"))
+        if held_partners:
+            # 止めない——ただし連携先は合意の相手なので、登録の前に利用者に確かめる（`scaffold` の `SKILL.md` の手順 6）
+            print(f"仮回答（{qa.PROVISIONAL}）に依存する連携先の本文 {len(held_partners)} 件（{'・'.join(held_partners)}）——"
+                  "連携先は合意の相手なので、登録の前に利用者に確かめる（`partners.json` の `provisional`）")
     if args.foundation:
         # 土台の本文（#1347）——件数は機能の変化で数えたまま、足した 1 件を言う
         summary += f"。--foundation で土台の本文 1 件（{FOUNDATION_FILE}）を足し、ほかの本文はどれもそれに依存する"

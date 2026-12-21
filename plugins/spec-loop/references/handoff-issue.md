@@ -352,6 +352,23 @@ cruise の親 Issue（`parent-issue.py`）も循環を拒む。止まるとき�
 本文が生成した本文と同じ Issue を探し、dev-loop の cruise の親 Issue のチェックリスト（`- [ ] #12 F-001 (depends: #11)`。書式の正は
 cruise の `parent-issue.py` の docstring）の行にする。使い方と守らないものは `parent-checklist.py` の docstring を正とする。
 
+## 連携先の Issue の本文（#1979）
+
+**中間表現の最上位の `partner_issues`（`spec-ir.md` の「連携先の Issue」）の項目ごとに、連携先のリポジトリに登録する本文を 1 件作る**——`build/scaffold/issues/partner-<機能の id>-<連携先>.md` と、索引 `partners.json`。
+**`issues.json` には載せない**（登録先が違う。`parent-checklist.py` は開発のリポジトリの Issue だけを読む）。`partners.json` の項目は `feature`・`partner`・`repo`（登録先）・`title`・`change`（`add`・`modify`・`remove`）・`body`
+と、仮回答に依存するときだけ `provisional`（No の配列）を持つ。**`partner_issues` を書かなければ、どちらのファイルも作らない。**
+
+本文は開発のリポジトリの Issue と**印が違う**——1 行目は `<!-- spec-loop-partner: v1 -->`（`spec-loop-handoff` ではない。dev-loop の `spec-gap.md` の読み方を連携先の周が取り違えない）、
+次に `<!-- spec-loop-partner-of: <機能の id>@<連携先> -->`（重複検出の印）と変化の印（`<!-- spec-loop-change: <変化>; base=<前の版か none> -->`。形は開発のリポジトリの Issue と同じ）。
+節は `## 仕様`（機能・連携先と登録先・変化・基準コミット・連携先の項目の指紋・正本の仕様の原文のパス・仮回答）・`## 受入基準`・`## Q&A の回答`・`## 仕様の穴を見つけたら`。
+
+- **受入基準**は、`lines` の原文の行を**そのままチェックボックスにしたもの**——連携先の実装が各行を守ること。**正本の Red テスト・OpenAPI は連携先のリポジトリに無いので本文に写さず、作りもしない**
+  （連携先の言語に合わせた Red テストは #1962）。連携先は原文の行を自分の言語のテストに書き起こして確かめる。**撤去（`remove`）の本文は、行がもう求められないことを言い、チェックボックスにしない。**
+- **基準コミット**は開発のリポジトリの Issue と同じ決まり（上の「基準コミット」）。**連携先の項目の指紋**は項目のオブジェクトだけの sha256（機能の指紋ではない）で、手元の中間表現の同じ項目と一致するかを連携先の周が確かめる。
+- **仮回答の印**は開発のリポジトリの Issue と同じ行（`- 仮回答: Q-004`）。**連携先は合意の相手なので、確かめていない回答が外に出ることを止める線は `scaffold` の `SKILL.md` の 6**（スクリプトは止めず、`provisional` で名指す）。
+- **依存は引かない**——リポジトリをまたぐ依存（連携先の実装が正本側の機能を呼ぶ前後関係）は、`parent-checklist.py` も dev-loop の cruise も別のリポジトリの Issue を依存先として読めないので、この版では書かない（#1979 の残り）。
+- **版の差分は項目ごと**（`spec-ir.md` の「連携先の Issue」）。同じ連携先の Issue を探すのは連携先のリポジトリごとに印 `spec-loop-partner-of` で行う（`scaffold` の `SKILL.md` の 6 の 5）。
+
 ## 土台の本文
 
 **一から作る案件（既存のシステムの改修でない）の v1 では、`scaffold.py --foundation` で「土台」の本文を 1 件足す**（#1347）——Red テストが前提にする実装のモジュール・口（`reset_state`・`seed`）・
