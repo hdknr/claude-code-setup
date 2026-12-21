@@ -465,7 +465,9 @@ def scenario(mod, tmp: Path, tag: str, ref: dict | None = None) -> Observations:
     pc0 = snapshot(pcf)
     o["pr の列: 空のまま pr"] = (run(mod, ["set", "pc", "1", "state=pr"], root)[0],
                              run(mod, ["set", "pc", "1", "state=pr", "pr="], root)[0],
-                             run(mod, ["set", "pc", "1", "state=pr", "pr= ", "note=PR #5"], root)[0])
+                             run(mod, ["set", "pc", "1", "state=pr", "pr= ", "note=PR #5"], root)[0],
+                             run(mod, ["set", "pc", "1", "state=pr", "pr=-"], root)[0],
+                             run(mod, ["set", "pc", "1", "state=pr", "pr=PR #6"], root)[0])
     o["pr の列: 拒んで変えない"] = snapshot(pcf) == pc0
     o["pr の列: 同じ呼び出しで渡す"] = run(mod, ["set", "pc", "1", "state=pr", "pr=#5"], root)[0]
     # 列が入った行の state=pr・note だけの書き換えは通り、列を空にする書き換えは拒む
@@ -1093,7 +1095,7 @@ MUTATIONS = {
          "    if False:")],
     # 守る（#2083）: 状態が pr なのに PR の列が空の行を作らない
     "state=pr で PR の列が空でも通す": [
-        ('    if ("state" in changes or "pr" in changes) and after["state"] == "pr" and not after.get("pr", "").strip():',
+        ('    if ("state" in changes or "pr" in changes) and after["state"] == "pr" and not re.fullmatch(r"#?[1-9][0-9]*", after.get("pr", "").strip()):',
          "    if False:")],
     "user_ops の出所を見ない": [
         ('        raise Refused("出所が空（--source に、誰がいつ決めたかを書く）")',
@@ -1524,7 +1526,7 @@ def main() -> int:
                                                          / "absent-lines.md").read_text(encoding="utf-8"))
 
         print("\nPR の列が空の pr の行を作らない（#2083）")
-        check("state=pr だけ・pr= を渡す・空白だけの pr は 3 で台帳を変えない", o["pr の列: 空のまま pr"] == (3, 3, 3) and o["pr の列: 拒んで変えない"])
+        check("state=pr だけ・pr= を渡す・空白だけ・`-`・番号でない pr は 3 で台帳を変えない", o["pr の列: 空のまま pr"] == (3, 3, 3, 3, 3) and o["pr の列: 拒んで変えない"])
         check("同じ呼び出しで pr=#5 を渡せば通る", o["pr の列: 同じ呼び出しで渡す"] == 0)
         check("列の入った行の state=pr と note だけの書き換えは通り、pr を空にする書き換えは 3（state=merged で空にするのは通る）",
               o["pr の列: 入った行"] == (0, 0, 3, 0))

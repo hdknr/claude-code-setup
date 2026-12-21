@@ -188,7 +188,7 @@ r"""複数 Issue を回すときの台帳（依存グラフと状態）を、フ
 - **`add --origin` に空を渡したら拒む**——空にすると「周の途中で足した行」の集計から外れる。
   **`--origin` を渡し忘れた `add` は見分けられない**——親 Issue から作る行と同じ形なので、足す手順（`references/found-lines.md`）が守る。
 - **`set` で、状態が `pr` なのに PR の列（`pr`）が空の行を作らない**（#2083）——PR の番号が `note` にしか無いと、PR から行を引く `merge-pr.py` と `cleanup-cycle.py` が行を見つけられない。
-  `state=pr` と `pr=#<番号>` は同じ呼び出しで渡す（既に列が入った行の `state=pr` はそのまま通る。同じ呼び出しで両方を渡したら、渡した後の値で見る）。
+  PR の列は番号（`#12` か `12`）の形だけを通す（`-` は `show` が空の列に出す表示で、値ではない）。`state=pr` と `pr=#<番号>` は同じ呼び出しで渡す（既に列が入った行の `state=pr` はそのまま通る。同じ呼び出しで両方を渡したら、渡した後の値で見る）。
 - **`set origin=` で空にするのも拒む**——同じ理由。
 - **`add --origin` に `--deps` が無ければ拒む**——無いと元の周のマージより先に `next` に出る。
   **依存が*元の周*かどうかは見ない**——番号の意味を知らない。
@@ -718,9 +718,9 @@ def cmd_set(path, number, pairs):
     data = load(path)
     issue = find(data, number)
     after = {**issue, **changes}
-    if ("state" in changes or "pr" in changes) and after["state"] == "pr" and not after.get("pr", "").strip():
+    if ("state" in changes or "pr" in changes) and after["state"] == "pr" and not re.fullmatch(r"#?[1-9][0-9]*", after.get("pr", "").strip()):
         # PR 番号が note にしか無いと、PR から行を引く merge-pr.py・cleanup-cycle.py が行を見つけられない（#2083）
-        raise Refused(f"#{number} を PR の列が空の `pr` にしない——同じ呼び出しで `pr=#<PR の番号>` を渡す")
+        raise Refused(f"#{number} を PR の列が番号でない（空・`-` など）`pr` の行にしない——同じ呼び出しで `pr=#<PR の番号>` を渡す")
     if ("deps" in changes or "origin" in changes) and after.get("origin") and not after["deps"]:
         raise Refused(f"#{number} を出所があって依存の無い行にしない（元の周のマージより先に next に出る）")
     if "group" in changes and is_stranded(issue) and after["state"] in MERGED:
