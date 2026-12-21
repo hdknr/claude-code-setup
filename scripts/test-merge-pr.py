@@ -339,6 +339,12 @@ CASES = {
     "検査が 0 本のまま続けば、時間切れを待たずに止まる（#2080）": (
         dict(make_view=lambda s: [pr(s, checks=[])], timeout="30", args=("--no-checks-wait", "0.2")),
         5, False, True, "検査が 0 本のまま", "gh pr merge を直に打たない"),
+    "検査が現れたら 0 本の計時を数え直す（0 本・走行中・0 本の後に通る）": (
+        dict(make_view=lambda s: [pr(s, checks=[])] * 5 + [pr(s, checks=[
+            {"__typename": "CheckRun", "name": "check", "status": "IN_PROGRESS", "conclusion": None}])]
+            + [pr(s, checks=[])] * 5 + [pr(s)], timeout="30",
+            args=("--interval", "0.2", "--no-checks-wait", "1.5")),
+        0, True, False),
     "CheckRun の失敗で止まる": (dict(make_view=lambda s: [pr(s, checks=[
         {"__typename": "CheckRun", "name": "check", "status": "COMPLETED", "conclusion": "FAILURE"}])]), 3, False, True),
     "StatusContext の失敗で止まる": (dict(make_view=lambda s: [pr(s, checks=[
@@ -590,6 +596,11 @@ MUTATIONS = {
     "Issue が閉じたかを見ない": ('if wait_for(closed, a.interval, a.settle):', 'if True:'),
     # 守る 24: 判定できなかったことを時間切れと答えない
     "判定できなかったを時間切れと答える": ('        return 7\n', '        return 5\n'),
+    # 守る 26: 検査が 0 本のまま続けば --timeout を待たず止める（#2080）
+    "0 本のまま続いても早く止めない": ('if time.monotonic() - none_since >= no_checks_wait:', 'if False:'),
+    # 守る 27: 検査が現れたら 0 本の計時を数え直す
+    "検査が現れても 0 本の計時を数え直さない": (
+        '        else:\n            none_since = None\n', '        else:\n            pass\n'),
     # 守る 25: 7 でも済んでいないことを出す
     "7 で済んでいないことを出さない": ('        for pr_ in problems:\n            print(f"  済んでいないこと',
                                  '        for pr_ in []:\n            print(f"  済んでいないこと'),
@@ -635,6 +646,8 @@ KILLS = {
     "Issue が閉じたかを見ない": ["Issue が閉じなければ 9"],
     "判定できなかったを時間切れと答える": ["gh が失敗したら判定できなかった",
                             "マージの後に gh が失敗したら判定できなかった（worktree を残す）"],
+    "0 本のまま続いても早く止めない": ["検査が 0 本のまま続けば、時間切れを待たずに止まる（#2080）"],
+    "検査が現れても 0 本の計時を数え直さない": ["検査が現れたら 0 本の計時を数え直す（0 本・走行中・0 本の後に通る）"],
     "7 で済んでいないことを出さない": ["撤去が失敗して Issue が読めなければ 7・撤去の失敗を出す"],
 }
 

@@ -26,9 +26,10 @@ cwd のリポジトリに対して走る（`gh` も `git` も cwd から解決�
 - **`UNKNOWN` で止まらない**——`mergeable` が `UNKNOWN` の間は、期限まで待って読み直す。
 - **CI が全部通るまでマージしない**——走っている検査があれば待つ。**検査が 0 本なら通過と読まない**
   （`CONFLICTING` の PR は `no checks reported` で CI が 1 本も走っていなかった。`CLAUDE.md`）。
-  **検査が 0 本のまま `--no-checks-wait`（既定 300 秒）続いたら、`--timeout` を待たずに 5 で止まり、「検査が 0 本」と名指す**——
+- **検査が 0 本のまま `--no-checks-wait`（既定 300 秒）続いたら、`--timeout` を待たずに 5 で止まり、「検査が 0 本のまま」と名指す**——
   CI の無いリポジトリで 1 時間待たせず、親が待ちかねて本スクリプトを止めて `gh pr merge` を直に打つ形（#2080）を作らないため。
   **5 は親が利用者の判断待ちにする——このスクリプトを経ずにマージしない**（cruise の `SKILL.md` §4 の 4）。
+- **検査が現れたら、0 本の計時を数え直す**——遅れて登録された CI が走り始めたあと、一瞬 0 本に見えても、前の 0 本の分を足して打ち切らない。
 - **失敗した検査があれば、期限を待たずに止める**——`CheckRun` は `conclusion`、`StatusContext` は `state` で読む。
 - **衝突していればマージしない**——`CONFLICTING` は待っても直らない。
 - **下の周がマージされたのに、base が下のブランチのままの PR をマージしない**——積んだ周（stacked）の PR は
@@ -603,7 +604,7 @@ def main(argv: list[str]) -> int:
     p.add_argument("--interval", type=float, default=30, help="読み直す間隔（秒）")
     p.add_argument("--timeout", type=float, default=3600, help="CI と mergeable を待つ期限（秒）")
     p.add_argument("--no-checks-wait", type=float, default=300,
-                   help="検査が 0 本のまま続いたら 5 で止める秒数（--timeout より前に止まる。CI の無い PR を待ち続けない）")
+                   help="検査が 0 本のまま続いたら 5 で止める秒数（--timeout より短いとき、それより前に止まる。CI の無い PR を待ち続けない）")
     p.add_argument("--settle", type=float, default=300, help="マージの後、MERGED と Issue の CLOSED を待つ期限（秒）")
     p.add_argument("--plan", help="関門の照合に渡す計画ファイル（既定は head ブランチの worktree から探す）")
     p.add_argument("--absent", action="store_true", help="不在の周のマージとして照合する（check-gates.py --absent）")
