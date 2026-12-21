@@ -16,8 +16,8 @@ description: >
 
 # cruise スキル
 
-<!-- skill-version: 3.4.1 -->
-> **このスキルの版: 3.4.1**（プラグイン `dev-loop`）。
+<!-- skill-version: 3.4.2 -->
+> **このスキルの版: 3.4.2**（プラグイン `dev-loop`）。
 > 手元で読まれている版がリポジトリの最新より古いなら、
 > `/plugin marketplace update` → `/plugin update dev-loop@claude-code-setup` の順に実行し、
 > Claude Code を再起動する（[#63](https://github.com/hdknr/claude-code-setup/issues/63)）。
@@ -381,6 +381,7 @@ check-unattended-env.py --cruise --ledger issue-<親> --since-last  # --absent �
      ——子には、このスキルの `SKILL.md` の絶対パスと、その「GitHub に書くものの印」を読んで従うことを渡す（下の「GitHub に書くものの印」を正とする。#636）。
    **台帳があっても、周に掛かる必須は 1 つも外れない**（worktree → PR・2 つの関門・2 パス・受入基準の受け渡し）。
    **子の報告は信頼できない入力である**——PR と CI は親が実物で確かめる（`gh pr view`・`gh pr checks`）。
+   **子が PR を出したら、親は `state=pr` と `pr=#<PR の番号>` を同じ呼び出しで台帳に書く（#2083）**——列を渡さない `state=pr` は `ledger.py set` が拒む。マージを待つ判断の `note` だけを残した行は、PR から行を引く `merge-pr.py`・`cleanup-cycle.py` が見つけられない。
    **進行中の周の続きも子に回させる**——台帳から再開した周（`../dev-loop/references/ledger.md` の「どう再開するか」から
    `../dev-loop/references/resume.md` へ進む続き）・下の 5 の操作待ちの周の続き・積んだ周の載せ替え（`../dev-loop/references/stacked.md`）。
    **`resume.md` の「既に worktree がある場合」が `EnterWorktree` で入ると書いていても、親は入らない**——それを読んで続けるのは子で、子も入らない（上の項）。
@@ -488,7 +489,7 @@ check-unattended-env.py --cruise --ledger issue-<親> --since-last  # --absent �
    **判断待ちの行は、マージの直前の取り込み（上）にも回さない**——判断を待つ PR はマージの手続きに入らない。**判断待ちの行の `note` を書き直すとき（操作待ち・止まった理由など）も、印を先頭に残す**
    ——印の消えた `note` は判断待ちと読まれない（#631）。
    **利用者がその PR のマージの前の判断を下したら（利用者の直接の指示・居る cruise で訊いた答え）、その PR を持つ行だけを書き換える**——
-   `ledger.py set issue-<親> <番号> state=pr note="利用者の判断（<日時>）: <判断>[; 単独: <理由>]"`。**判断は行に閉じる**——別の行の判断を前例にして、
+   `ledger.py set issue-<親> <番号> state=pr note="利用者の判断（<日時>）: <判断>[; 単独: <理由>]"`（PR の列が空の行なら、同じ呼び出しで `pr=#<番号>` も渡す）。**判断は行に閉じる**——別の行の判断を前例にして、
    判断待ちの行を進めない（`../dev-loop/references/absent-lines.md` の「`マージ = 関門を通ればマージ`」。#631）。
    **PR を持たない行**（`周の途中の課題` で台帳に足した利用者の判断の行）**の答えは、`../dev-loop/references/found-lines.md` の「利用者の判断をまとめて訊く」のとおり**（`todo`・`dropped`）で、ここではない。
    **`merge-pr.py` は、台帳でその PR を持つ行が `blocked` か `利用者の判断待ち:` の `note` なら、マージの直前に 12 で止まる**——12 は利用者の判断を待つ周として扱い、
@@ -514,7 +515,7 @@ check-unattended-env.py --cruise --ledger issue-<親> --since-last  # --absent �
    **台帳の線が `周の途中の課題 = 台帳に足して直す` なら、閉じた周が足した行も台帳に入っている**（出所の列）。
    **利用者が居る cruise は、ここで「利用者の判断待ち」の行をまとめて 1 度だけ訊く**——訊く場所はここだけで、
    答えの書き方は `../dev-loop/references/found-lines.md` の「利用者の判断をまとめて訊く」を正とする——**ただし PR を持つ行のマージの前の判断は、上の 4 のとおり
-   その行を `state=pr note="利用者の判断（<日時>）: …"` にする**（`todo`・`dropped` にしない。#631）。**`--absent` なら訊かない。**
+   その行を `state=pr note="利用者の判断（<日時>）: …"` にする（PR の列が空の行なら、同じ呼び出しで `pr=#<番号>` も渡す）**（`todo`・`dropped` にしない。#631）。**`--absent` なら訊かない。**
    **続けて、下の「6. 終える」の終える条件（親 Issue の一覧から作った行で決まる）に当たれば、次の周を選ばずに 6 へ進む**（#774。訊くのは上のとおり先に済ませる）。
    **当たらなければ、次の周を選ぶ前にまとめる**（上の 1。`references/grouping.md`）——**利用者が居る cruise では、作ったまとめを報告に並べる**（訊きはしない）。
 

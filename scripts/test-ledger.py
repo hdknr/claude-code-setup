@@ -457,6 +457,39 @@ def scenario(mod, tmp: Path, tag: str, ref: dict | None = None) -> Observations:
         (plans / f"cruise-{name}.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
         o[f"線の形 {name}"] = run(mod, ["next", name], root)[:2]
 
+    # #2083: 状態が `pr` なのに PR の列が空の行を作らない（PR 番号が note にしか無いと、PR から行を引けない）
+    run(mod, ["init", "pc"], root)
+    for n in (1, 2, 3, 4):
+        run(mod, ["add", "pc", str(n)], root)
+    pcf = plans / "cruise-pc.json"
+    pc0 = snapshot(pcf)
+    o["pr の列: 空のまま pr"] = (run(mod, ["set", "pc", "1", "state=pr"], root)[0],
+                             run(mod, ["set", "pc", "1", "state=pr", "pr="], root)[0],
+                             run(mod, ["set", "pc", "1", "state=pr", "pr= ", "note=PR #5"], root)[0],
+                             run(mod, ["set", "pc", "1", "state=pr", "pr=-"], root)[0],
+                             run(mod, ["set", "pc", "1", "state=pr", "pr=PR #6"], root)[0])
+    o["pr の列: 拒んで変えない"] = snapshot(pcf) == pc0
+    o["pr の列: 同じ呼び出しで渡す"] = run(mod, ["set", "pc", "1", "state=pr", "pr=#5"], root)[0]
+    # 列が入った行の state=pr・note だけの書き換えは通り、列を空にする書き換えは拒む
+    o["pr の列: 入った行"] = (run(mod, ["set", "pc", "1", "state=pr", "note=利用者の判断（x）: y"], root)[0],
+                           run(mod, ["set", "pc", "1", "note=z"], root)[0],
+                           run(mod, ["set", "pc", "1", "pr="], root)[0],
+                           run(mod, ["set", "pc", "1", "state=merged", "pr="], root)[0])
+    # 既に pr で列の空の行（手で直した台帳）は、state も pr も渡さない set は止めず、pr= を渡せば直る
+    pcd = json.loads(pcf.read_text(encoding="utf-8"))
+    for i in pcd["issues"]:
+        if i["number"] == 2:
+            i["state"] = "pr"
+    pcf.write_text(json.dumps(pcd, ensure_ascii=False), encoding="utf-8")
+    o["pr の列: 古い行"] = (run(mod, ["set", "pc", "2", "note=古い"], root)[0],
+                         run(mod, ["set", "pc", "2", "pr=#8"], root)[0])
+    # まとめの行は代表に書いた周の在り処が全行に入る——列を渡さない state=pr は拒む
+    run(mod, ["group", "pc", "3", "4"], root)
+    o["pr の列: まとめ"] = (run(mod, ["set", "pc", "3", "state=pr"], root)[0],
+                         run(mod, ["set", "pc", "3", "state=pr", "pr=#9"], root)[0])
+    o["pr の列: まとめの値"] = [(i["number"], i["state"], i["pr"]) for i in json.loads(
+        pcf.read_text(encoding="utf-8"))["issues"] if i["number"] in (3, 4)]
+
     # L13（#464）: 周の途中で足した行の出所
     run(mod, ["init", "fo"], root)
     run(mod, ["add", "fo", "1"], root)
@@ -783,7 +816,8 @@ def scenario(mod, tmp: Path, tag: str, ref: dict | None = None) -> Observations:
                       *(["--origin", origin] if origin else [])], root)
         for n, state, _, _ in rows:
             if state != "todo":
-                run(mod, ["set", name, str(n), f"state={state}", *(["note=利用者の判断待ち: 選んでほしい"] if state == "blocked" else [])], root)
+                run(mod, ["set", name, str(n), f"state={state}", *(["note=利用者の判断待ち: 選んでほしい"] if state == "blocked" else []),
+                                  *([f"pr=#{100 + n}"] if state == "pr" else [])], root)
 
     # Issue の受入基準 1: merged ×3 ＋ blocked ×2（org-x/project-d#2427 の形）
     st_ledger("st", [(1, "merged", [], None), (2, "merged", [], None), (3, "merged", [], None),
@@ -794,7 +828,7 @@ def scenario(mod, tmp: Path, tag: str, ref: dict | None = None) -> Observations:
     o["status: 人待ちだけ"] = status("st")
     # Issue の受入基準 2: impl が 1 本でもあれば 0（gate・pr も）
     for state in ("impl", "gate", "pr"):
-        run(mod, ["set", "st", "3", f"state={state}"], root)
+        run(mod, ["set", "st", "3", f"state={state}", *(["pr=#103"] if state == "pr" else [])], root)
         o[f"status: {state}"] = status("st")[0]
     o["status: show 進行中(pr)"] = "進行中（実物で確かめてから続ける）: #3(pr)" in str(run(mod, ["show", "st"], root)[1])
     # 着手できる行があれば 0
@@ -836,7 +870,7 @@ def scenario(mod, tmp: Path, tag: str, ref: dict | None = None) -> Observations:
     o["status: PR の判断待ち"] = (status("sj"), [l for l in r.splitlines() if l.startswith(("進行中", "利用者の判断待ち"))])
     st_ledger("sg", [(1, "todo", [], None), (2, "todo", [], None)])
     run(mod, ["group", "sg", "1", "2"], root)
-    run(mod, ["set", "sg", "1", "state=pr"], root)
+    run(mod, ["set", "sg", "1", "state=pr", "pr=#7"], root)
     run(mod, ["set", "sg", "1", "note=利用者の判断待ち: マージしてよいか"], root)
     o["status: まとめの PR の判断待ち"] = status("sg")
     # 一覧の行がまとめの仲間（足した行）の着手を待つなら 0（まとめは全行が着手できるときだけ始まる）
@@ -908,7 +942,7 @@ def scenario(mod, tmp: Path, tag: str, ref: dict | None = None) -> Observations:
     run(mod, ["user-ops", "pg", "gh pr merge", "--source", "利用者の確認"], root)
     o["progress: note などだけの書き換え"] = (progress("pg") == before,
                                        snapshot(pg) != snap)  # ファイルは変わっている（陽性対照）
-    run(mod, ["set", "pg", "2", "state=pr"], root)
+    run(mod, ["set", "pg", "2", "state=pr", "pr=#11"], root)
     o["progress: state の遷移"] = progress("pg") != before
     after_state = progress("pg")
     run(mod, ["set", "pg", "2", "pr=#12"], root)
@@ -1058,6 +1092,10 @@ MUTATIONS = {
         ("    if origin is not None and not deps:", "    if False:")],
     "set で出所があって依存の無い行を作れる": [
         ('    if ("deps" in changes or "origin" in changes) and after.get("origin") and not after["deps"]:',
+         "    if False:")],
+    # 守る（#2083）: 状態が pr なのに PR の列が空の行を作らない
+    "state=pr で PR の列が空でも通す": [
+        ('    if ("state" in changes or "pr" in changes) and after["state"] == "pr" and not re.fullmatch(r"#?[1-9][0-9]*", after.get("pr", "").strip()):',
          "    if False:")],
     "user_ops の出所を見ない": [
         ('        raise Refused("出所が空（--source に、誰がいつ決めたかを書く）")',
@@ -1486,6 +1524,15 @@ def main() -> int:
               and rows.get("マージ前の判断") == ("止まる", "推奨で決めて起票", "推奨で決めて起票（後退・未達を含む）")
               and "## `マージ前の判断 = 推奨で決めて起票`" in (REAL_REPO / "plugins" / "dev-loop" / "skills" / "dev-loop" / "references"
                                                          / "absent-lines.md").read_text(encoding="utf-8"))
+
+        print("\nPR の列が空の pr の行を作らない（#2083）")
+        check("state=pr だけ・pr= を渡す・空白だけ・`-`・番号でない pr は 3 で台帳を変えない", o["pr の列: 空のまま pr"] == (3, 3, 3, 3, 3) and o["pr の列: 拒んで変えない"])
+        check("同じ呼び出しで pr=#5 を渡せば通る", o["pr の列: 同じ呼び出しで渡す"] == 0)
+        check("列の入った行の state=pr と note だけの書き換えは通り、pr を空にする書き換えは 3（state=merged で空にするのは通る）",
+              o["pr の列: 入った行"] == (0, 0, 3, 0))
+        check("既に pr で列の空の行は、state も pr も渡さない set を止めず、pr=#8 で直る", o["pr の列: 古い行"] == (0, 0))
+        check("まとめの行も列を渡さない state=pr は 3、渡せば全行に入る",
+              o["pr の列: まとめ"] == (3, 0) and o["pr の列: まとめの値"] == [(3, "pr", "#9"), (4, "pr", "#9")])
 
         print("\n周の途中で足した行の出所（L13・#464）")
         check("add --origin が出所を残す", o["origin の add"][0] == 0 and "出所: #1 狭いパス" in str(o["origin の add"][1]))
