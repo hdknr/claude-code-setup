@@ -148,7 +148,7 @@ cruise: 仕様の穴 = 推奨で決めて起票
 - **`show --unattended` は 3 つの既定（自律マージ・起こし直し・周の途中の課題）を全部出す**——利用者が知らない既定で離れない。
 - **マージが効かない・判定できないリポジトリでは `自律マージ` の既定を書かず、理由を出す**——必須のレビューを待つ PR の前で、マージに進めると思ったまま止まらせない。
 - **無料プランの非公開リポジトリの 403（HTTP 403 で本文が `Upgrade to GitHub Pro or make this repository public …`）は「保護なし」と読み、`自律マージ` の既定を書く**——この形の 403 は
-  ルールセットもブランチの保護も置けないという応答で、必須のレビューもマージキューも無い（#2082）。**文言に頼る判定**——確かめた日: 2026-12-21（#2082 の Issue 本文に記録された、#2014 の実機確認＝無料プランの非公開リポジトリでの応答。この周では本物には当てていない）。応答の形は、
+  ルールセットを置けないという応答で、必須のレビューもマージキューも無い（#2082）。読み替えるのはルールセットを取る先だけ（ブランチ・保護の先の 403 は観測していないので読み替えない）。**文言に頼る判定**——観測: #2014 の実機確認（無料プランの非公開リポジトリ。#2082 の Issue 本文に記録。日付は記録に無い）。2026-12-21 の #2082 の周は偽の `gh` でだけ確かめ、本物には当てていない。応答の形は、
   stderr が `gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)`（本文の `message` も同じ）。GitHub が文言を変えれば「判定できなかった」に戻る（書かない側）。
 - **ほかの 403・失敗は今までどおり判定できないとして `自律マージ` の既定を書かない**——文言が違う 403（権限・レート制限）は読み替えない。
   ブランチの保護の必須のレビューを取る先の 403 も読み替えない（保護があるという応答のあとなので、保護なしとは言えない）。
@@ -486,7 +486,7 @@ PLAN_403_MESSAGE = "Upgrade to GitHub Pro or make this repository public"
 def gh_api(path, cwd):
     """(状態, JSON)。状態は "ok"・"404"・`PLAN_403`・理由の文字列（判定できなかった）。
 
-    `PLAN_403` は、無料プランの非公開リポジトリが機能（ルールセット・ブランチの保護）を持てないときの 403
+    `PLAN_403` は、無料プランの非公開リポジトリが機能（ルールセット）を持てないときの 403
     （HTTP 403 で本文が `Upgrade to GitHub Pro or make this repository public …`。#2082）だけ。ほかの 403 は理由の文字列。"""
     try:
         proc = subprocess.run(["gh", "api", path], cwd=cwd, capture_output=True, text=True, check=False)
@@ -532,8 +532,6 @@ def merge_block(cwd):
         if kind == "pull_request" and isinstance(params, dict) and count_of(params.get("required_approving_review_count")) > 0:
             return f"{branch} のルールセットが承認 {count_of(params['required_approving_review_count'])} 人のレビューを求める"
     state, info = gh_api(f"repos/{{owner}}/{{repo}}/branches/{branch}", cwd)
-    if state == PLAN_403:
-        return None  # 同上——ブランチの保護も置けない
     if state != "ok" or not isinstance(info, dict):
         return f"判定できなかった（ブランチ: {state if state != 'ok' else '応答が読めない'}）"
     if not info.get("protected"):

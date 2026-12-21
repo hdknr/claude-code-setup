@@ -527,6 +527,8 @@ def scenario(mod, tmp: Path, tag: str, ref: dict | None = None) -> Observations:
         "別の 403（権限）": {**UNPROTECTED, f"{REPO}/rules/branches/main": {"__403__": "Resource not accessible by integration"}},
         "別の 403（ブランチ）": {**UNPROTECTED, f"{REPO}/rules/branches/main": {"__403__": PLAN_403},
                               f"{REPO}/branches/main": {"__403__": "API rate limit exceeded"}},
+        "ブランチがプランの 403": {**UNPROTECTED, f"{REPO}/rules/branches/main": {"__403__": PLAN_403},
+                            f"{REPO}/branches/main": {"__403__": PLAN_403}},
         "保護の必須のレビューがプランの 403": {**UNPROTECTED, f"{REPO}/branches/main": {"protected": True},
                                   f"{REPO}/branches/main/protection/required_pull_request_reviews": {"__403__": PLAN_403}},
     }
@@ -542,8 +544,6 @@ def scenario(mod, tmp: Path, tag: str, ref: dict | None = None) -> Observations:
         "承認 0 人": {**UNPROTECTED, f"{REPO}/rules/branches/main": [{"type": "pull_request", "parameters": {"required_approving_review_count": 0}}]},
         "ステータスチェックだけ": {**UNPROTECTED, f"{REPO}/rules/branches/main": [{"type": "required_status_checks", "parameters": {}}]},
         "無料プランの 403（ルールセット）": {**UNPROTECTED, f"{REPO}/rules/branches/main": {"__403__": PLAN_403}},
-        "無料プランの 403（ルールセットとブランチ）": {**UNPROTECTED, f"{REPO}/rules/branches/main": {"__403__": PLAN_403},
-                                       f"{REPO}/branches/main": {"__403__": PLAN_403}},
     }
     for i, (name, answers) in enumerate(effective.items()):
         api_set(home, answers)
@@ -860,7 +860,7 @@ def main() -> int:
               o["配布の印"][:2] == (0, True) and o["配布の印の show"])
         check("マージの線の無い --dist-confirmed は 3 で、台帳も選んだことも残さない", o["マージの無い配布の印"] == (3, None, False, None))
         for name in ("ルールセットのレビュー", "マージキュー", "保護のレビュー", "保護の 404（管理者でない）", "ルールセットを取れない", "既定のブランチを取れない",
-                     "別の 403（権限）", "別の 403（ブランチ）", "保護の必須のレビューがプランの 403"):
+                     "別の 403（権限）", "別の 403（ブランチ）", "ブランチがプランの 403", "保護の必須のレビューがプランの 403"):
             got = o[f"マージが効かない {name}"]
             check(f"マージが効かない（{name}）: show がそう出し、apply はマージの既定を書かず止まる線に落とす（周の途中の課題は書く）",
                   got[0] == 0 and got[1] is not None and got[1].startswith("自律マージ: このリポジトリではマージが効かない（")
@@ -873,8 +873,8 @@ def main() -> int:
               and "判定できなかった" in str(o["マージが効かない 既定のブランチを取れない"][1]))
         check("プランの 403 以外の 403 と、保護の必須のレビューのプランの 403 は判定できなかったと名指しする（保護なしと読まない）",
               all("判定できなかった" in str(o[f"マージが効かない {n}"][1])
-                  for n in ("別の 403（権限）", "別の 403（ブランチ）", "保護の必須のレビューがプランの 403")))
-        for name in ("保護のレビューが無い", "承認 0 人", "ステータスチェックだけ", "無料プランの 403（ルールセット）", "無料プランの 403（ルールセットとブランチ）"):
+                  for n in ("別の 403（権限）", "別の 403（ブランチ）", "ブランチがプランの 403", "保護の必須のレビューがプランの 403")))
+        for name in ("保護のレビューが無い", "承認 0 人", "ステータスチェックだけ", "無料プランの 403（ルールセット）"):
             check(f"マージが効く（{name}）なら既定を書く", o[f"マージが効く {name}"] == (0, "関門を通ればマージ"))
         got = o["行があるのに効かない"]
         check("親 Issue の行がマージを許すのに効かなければ、行のまま名指しする",
