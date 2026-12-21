@@ -356,7 +356,7 @@ cruise の `parent-issue.py` の docstring）の行にする。使い方と守�
 
 **中間表現の最上位の `partner_issues`（`spec-ir.md` の「連携先の Issue」）の項目ごとに、連携先のリポジトリに登録する本文を 1 件作る**——`build/scaffold/issues/partner-<機能の id>-<連携先>.md` と、索引 `partners.json`。
 **`issues.json` には載せない**（登録先が違う。`parent-checklist.py` は開発のリポジトリの Issue だけを読む）。`partners.json` の項目は `feature`・`partner`・`repo`（登録先）・`title`・`change`（`add`・`modify`・`remove`）・`body`
-と、仮回答に依存するときだけ `provisional`（No の配列）、登録先だけが替わった `modify` のときだけ `moved_from`（前の登録先）を持つ。**`partner_issues` を書かなければ、どちらのファイルも作らない。**
+と、仮回答に依存するときだけ `provisional`（No の配列）、登録先が前の版から替わった `modify` のときだけ `moved_from`（前の登録先）を持つ。**`partner_issues` を書かなければ、どちらのファイルも作らない。**
 
 本文は開発のリポジトリの Issue と**印が違う**——1 行目は `<!-- spec-loop-partner: v1 -->`（`spec-loop-handoff` ではない。dev-loop の `spec-gap.md` の読み方を連携先の周が取り違えない）、
 次に `<!-- spec-loop-partner-of: <機能の id>@<連携先> -->`（重複検出の印）と変化の印（`<!-- spec-loop-change: <変化>; base=<前の版か none> -->`。形は開発のリポジトリの Issue と同じ）。

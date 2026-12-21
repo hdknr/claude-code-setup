@@ -138,8 +138,8 @@ Red テストは `self.dynamic(…)` で、`setup` → 本体 → `after` の順
 （決まりの正は `references/handoff-issue.md` の「基準コミット」）。
 
 **連携先のリポジトリの Issue（`partner_issues`。#1979）**: 仕様の節が、正本のリポジトリ以外のシステム（連携先）が守ることを決めているなら、中間表現の最上位の `partner_issues` に項目（`feature`・`partner`・`repo`・`title`・`lines`・任意の `qa`）を書く。
-`lines` は機能の `source` の仕様の原文のまま在る行だけ（`acceptance` と同じ読み方）。**`(feature, partner)` の組の重複・同じ `partner` が別の `repo` を指す・機能が無い・形の違反は 1**。
-書く生成は項目ごとの本文 `build/scaffold/issues/partner-<機能の id>-<連携先>.md` と索引 `partners.json`（登録先 `repo`・題・変化・仮回答に依存するときの `provisional`）を作る——**`issues.json` には載せず、機能のオブジェクトの外なので、
+`lines` は機能の `source` の仕様の原文のまま在る行だけ（`acceptance` と同じ読み方。**内部の層 `D-` の行は `qa` にも `lines` にも挙げられず 1**）。**`(feature, partner)` の組の重複・同じ `partner` が別の `repo` を指す・機能が無い・形の違反は 1**。
+書く生成は項目ごとの本文 `build/scaffold/issues/partner-<機能の id>-<連携先>.md` と索引 `partners.json`（登録先 `repo`・題・変化・仮回答に依存するときの `provisional`・登録先が前の版から替わった `modify` の `moved_from`）を作る——**`issues.json` には載せず、機能のオブジェクトの外なので、
 開発のリポジトリの本文・機能の指紋・`scaffold/` は 1 バイトも変わらない**。前の版と項目ごとに比べ、中身が違えば `modify`、無くなれば `remove`、同じなら本文を作らない（`partner_issues` を書かなければ何も作らない）。
 `--provisional` で通した仮回答に依存する項目は、止めずに名指しする（連携先は合意の相手なので登録の前に利用者に確かめる。決まりの正は `references/spec-ir.md` の「連携先の Issue」と `references/handoff-issue.md` の「連携先の Issue の本文」）。
 
@@ -1536,7 +1536,7 @@ def check_partners(listed, features: list, whole: Path, answered: dict[str, dict
     where = f"spec_ir.json.{PARTNERS}"
     if not isinstance(listed, list):
         return [f"{where}: 連携先の Issue の配列でない"]
-    by_id = {f.get("id"): f for f in features if isinstance(f, dict)}
+    by_id = {f["id"]: f for f in features if isinstance(f, dict) and isinstance(f.get("id"), str)}
     problems, seen, repos = [], set(), {}
     for i, item in enumerate(listed):
         at = f"{where}[{i}]"
@@ -1562,6 +1562,8 @@ def check_partners(listed, features: list, whole: Path, answered: dict[str, dict
             problems.append(f"{at}.title: 空か、1 行でない")
         sources = by_id[feature].get("source") if isinstance(feature, str) and feature in by_id else None
         problems += check_acceptance(f"{at}.lines", item["lines"], sources, whole, "連携先が守ること")
+        problems += [f"{at}.lines[{n}]: 内部の層（開発者の決定。`D-`）の行——別のリポジトリの Issue に載せない"
+                     for n, row in enumerate(item["lines"]) if isinstance(row, str) and qa.is_internal_number(row.split(",")[0].strip())]
         if "qa" in item:
             problems += check_qa_refs(f"{at}.qa", item["qa"], answered, provisional)
             problems += [f"{at}.qa: {no} は内部の層（開発者の決定）の行——別のリポジトリの Issue に載せない"
@@ -1621,7 +1623,7 @@ def unaffecting_problems(ir: dict, answered: dict[str, dict[str, str]]) -> list[
                             "——利用者が確かめた行は挙げた行から消す")
         elif no in cited:
             problems.append(f"{at}: {no} を機能・ケースの qa が指している——Issue に効くなら挙げた行から消し、"
-                            "効かないなら指している qa から外す（連携先の Issue の `partner_issues` の qa も指しに数える）（どちらかを利用者に確かめる）")
+                            "効かないなら指している qa から外す（どちらかを利用者に確かめる。連携先の Issue の `partner_issues` の qa も、指している qa に数える）")
     return problems
 
 
@@ -5274,7 +5276,7 @@ def partner_changes(loaded: Loaded, before: Before) -> list[tuple[str, dict]]:
 
 
 def moved_from(kind: str, item: dict, before: Before) -> str:
-    """変更で連携先のリポジトリ（`repo`）だけが替わったとき、前の版の `repo`（無ければ空）。前の版の Issue は前のリポジトリに登録済みなので、
+    """変更で連携先のリポジトリ（`repo`）が前の版から替わったとき（ほかの項目も変わっていてよい）、前の版の `repo`（無ければ空）。前の版の Issue は前のリポジトリに登録済みなので、
     本文と索引で名指して、前のリポジトリの Issue を閉じるか決めてもらう。"""
     if kind != MODIFY:
         return ""
@@ -5347,7 +5349,7 @@ def partner_body(kind: str, item: dict, loaded: Loaded, before: Before, base_lin
 def render_partners(loaded: Loaded, before: Before, base_line: str) -> dict[str, str]:
     """{本文のファイル名: 中身}。連携先の項目が無い（`partner_issues` が無い・変化が無い）なら空——開発のリポジトリの本文と `issues.json` は変えない。
 
-    `partners.json` の項目は `feature`・`partner`・`repo`・`title`・`change`・`body` と、仮回答に依存するときだけ `provisional`（No の配列）を持つ。
+    `partners.json` の項目は `feature`・`partner`・`repo`・`title`・`change`・`body`、登録先が前の版から替わった `modify` のときだけ `moved_from` と、仮回答に依存するときだけ `provisional`（No の配列）を持つ。
     **登録先は項目ごとの `repo`**——`issues.json`（開発のリポジトリ）とは別のファイルなので、`parent-checklist.py` などの読み手は変わらない。
     """
     changes = partner_changes(loaded, before)

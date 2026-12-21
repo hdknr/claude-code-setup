@@ -210,6 +210,8 @@ CASES: list[base.Case] = [
               extra=base.v2(V2_FEATURES, spec=V2_SPEC, top={"partner_issues": [entry(lines=[PARTNER_ROWS[0], PARTNER_ROWS[1]]), V1_ITEMS[1]]}),
               post=v2_modified),
     base.Case("内部の層の行は連携先に載せない", 1, "D-001 は内部の層（開発者の決定）の行", ir=partnered([entry(qa=["D-001"])]), spec=FILES),
+    base.Case("内部の層の行は lines にも載せない", 1, "lines[0]: 内部の層（開発者の決定。`D-`）の行", ir=partnered([entry(lines=["D-001,保存先は,B"])]),
+              spec={"order.md": PARTNER_SPEC + "\nD-001,保存先は,B\n"}),
     base.Case("v2 で登録先だけが替わったら前の登録先を名指す", 0, "連携先の Issue の本文 1 件", ir=partnered(V1_ITEMS[:1]), spec=FILES,
               extra=base.v2(V2_FEATURES, spec=V2_SPEC, top={"partner_issues": [entry(repo="acme/wms2")]}), post=v2_moved),
     base.Case("v2 で外した項目は remove", 0, "連携先の Issue の本文 1 件", ir=partnered(V1_ITEMS[:1]), spec=FILES,
@@ -220,6 +222,8 @@ CASES: list[base.Case] = [
 
 # 本体を 1 箇所ずつ壊す（名前、壊す箇所、置き換え、赤になるはずの試料）
 MUTATIONS = [
+    ("lines の内部の行を通す", "for n, row in enumerate(item[\"lines\"]) if isinstance(row, str) and qa.is_internal_number(", "for n, row in enumerate(item[\"lines\"]) if False and qa.is_internal_number(",
+     "内部の層の行は lines にも載せない"),
     ("題の形を見ない", '        if not one_line(item["title"]):', "        if False:", "題が空"),
     ("Q&A の節を書かない", 'lines += ["", SECTIONS[3], ""] + qa_rows(refs, answered,', 'lines += ["", SECTIONS[3], ""]; qa_rows(refs, answered,',
      "連携先だけが指す仮回答は --provisional で通す"),
