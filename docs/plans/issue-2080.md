@@ -1,0 +1,30 @@
+# Issue #2080 計画
+
+不在の周（cruise 親 #2090、`/dev-loop:cruise 2090 --absent`、2026-12-21）。出所: 利用者の確認（台帳の確かめた線）。
+線: 直す線 = 既定 ／ 仕様の穴 = 推奨で決めて起票 ／ 実機確認 = Refs でマージ ／ マージ = 関門を通ればマージ ／ マージ前の判断 = 推奨で決めて起票 ／ 周の途中の課題 = 台帳に足して直す。
+割り目: 割らない（cruise の周）。
+
+## 周の在り処
+- ブランチ: issue/2080-cruise-parent-direct-merge
+- worktree: /Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-2080
+- base: origin/main = 173c7206408ab896806ea2d07b289489518036e6
+
+## 変更範囲
+触る:
+- `plugins/dev-loop/skills/dev-loop/scripts/merge-pr.py` — 検査 0 本のままが続けば `--timeout` を待たず 5 で止める（`--no-checks-wait`）
+- `plugins/dev-loop/skills/cruise/SKILL.md` — 親が `gh pr merge` を直に打たない・0 以外は判断待ち・検査 0 本は不在でマージしない
+- `scripts/test-merge-pr.py` — 回帰テスト
+- `plugins/dev-loop/.claude-plugin/plugin.json`・`plugins/dev-loop/skills/*/SKILL.md`・`.claude-plugin/marketplace.json` — 版 3.3.0 → 3.4.0（新しい任意オプションを足すので minor）
+- `docs/plans/issue-2080.md`
+触らない: `check-gates.py`・台帳（ledger.py）・他プラグイン。
+
+## 受入基準（Issue 本文の案から）
+- A1 cruise の親が `merge-pr.py` を経ずに `gh pr merge` を打たない（止めて直に打つ形を含む）。0 以外（5・3 など）で戻ったら `利用者の判断待ち:` にして止める。経路: 親の手順（cruise SKILL.md §4 の 4）だけ。親の挙動は散文の規定でしか縛れない（未証明: 実際の親が従うか。人間レビューに回す）。
+- A2 検査が 0 本の PR は、不在の cruise ではマージしない（止まって名指す）。経路: `merge-pr.py` 直（`--no-checks-wait` 経過で 5）・親の手順（判断待ちにする）。
+- A3 偽の `gh` で再現できる部分は回帰テスト。`scripts/test-merge-pr.py` に 0 本のまま続く試料を足し、既存の変異「検査 0 本を通過と読む」の KILLS に載せる。
+
+生成物: なし。プロパティテスト: なし（入力空間の広い不変条件が無い）。差分テスト: なし（振る舞いを変えない周ではない。既定 300 秒で既存の挙動を短縮するが受入基準でない）。依存の追加・更新: なし。仕様の振る舞い: 変えない（正本なし）。
+複製の数: 規範は cruise SKILL.md 1 箇所と merge-pr.py の docstring 1 箇所。分けない。
+増やす変更/減らす変更: 増やすだけ。
+
+## 関門の進捗（再開点）

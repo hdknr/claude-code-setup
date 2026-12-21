@@ -336,6 +336,9 @@ CASES = {
     "検査が走り続けて時間切れ": (dict(make_view=lambda s: [pr(s, checks=[
         {"__typename": "StatusContext", "context": "ci", "state": "PENDING"}])], timeout="0.3"), 5, False, True),
     "検査が 0 本なら時間切れ": (dict(make_view=lambda s: [pr(s, checks=[])], timeout="0.3"), 5, False, True),
+    "検査が 0 本のまま続けば、時間切れを待たずに止まる（#2080）": (
+        dict(make_view=lambda s: [pr(s, checks=[])], timeout="30", args=("--no-checks-wait", "0.2")),
+        5, False, True, "検査が 0 本のまま", "gh pr merge を直に打たない"),
     "CheckRun の失敗で止まる": (dict(make_view=lambda s: [pr(s, checks=[
         {"__typename": "CheckRun", "name": "check", "status": "COMPLETED", "conclusion": "FAILURE"}])]), 3, False, True),
     "StatusContext の失敗で止まる": (dict(make_view=lambda s: [pr(s, checks=[
@@ -595,7 +598,7 @@ MUTATIONS = {
 # 変異ごとに、赤になるはずの試料（陽性対照で緑だったものに限って読む）
 KILLS = {
     "UNKNOWN を読めない値として扱う": ["UNKNOWN の後に MERGEABLE（ロック済み worktree）"],
-    "検査 0 本を通過と読む": ["検査が 0 本なら時間切れ"],
+    "検査 0 本を通過と読む": ["検査が 0 本なら時間切れ", "検査が 0 本のまま続けば、時間切れを待たずに止まる（#2080）"],
     "CheckRun の失敗を見ない": ["CheckRun の失敗で止まる"],
     "CONFLICTING を見ない": ["衝突していれば止まる"],
     "下の PR の head がその base に入っているかを見ない": ["下がマージされたのに base が下のブランチのままならマージしない（積んだ周）"],
