@@ -357,7 +357,7 @@ CASES = {
         5, False, True, "時間切れ"),
     "ワークフローが 0 本でも、外部の CI が遅れて付けば待って通す（最初の読みで止めない）": (
         dict(make_view=lambda s: [pr(s, checks=[])] * 2 + [pr(s)], workflows=0,
-             args=("--interval", "0.2", "--no-workflow-wait", "5")), 0, True, False),
+             args=("--interval", "0.2")), 0, True, False),  # 既定の --no-workflow-wait（60 秒）を明示しない——0 に戻すと赤
     "ワークフローが 0 本でも、PR のファイルが 100 件なら全部を見たと言えず待つ（時間切れ）": (
         dict(make_view=lambda s: [pr(s, checks=[])], timeout="0.3", workflows=0,
              pr_files=[f"f{i}.txt" for i in range(100)], args=("--no-workflow-wait", "0")), 5, False, True, "時間切れ"),
