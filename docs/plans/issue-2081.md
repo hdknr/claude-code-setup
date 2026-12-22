@@ -43,7 +43,7 @@
 ## 不変条件と、それを破りうる経路
 | 不変条件 | 破りうる経路 | 守り方 |
 | --- | --- | --- |
-| I1 ワークフローが 0 本と判定できれば 0 本が --no-workflow-wait 続いた後に 5 | merge-pr.py 直 | workflowless・試料 |
+| I1 ワークフローが無いと判定できれば 0 本が --no-workflow-wait 続いた後に 5 | merge-pr.py 直 | workflowless・試料 |
 | I2 判定できなければ待つ（gh 失敗・API 不正・PR のファイル不明・100 件で切れた） | 同上 | None を返す・試料 |
 | I3 この PR が workflows を足すなら「無い」と言わない | 同上 | startswith 判定・試料 |
 | I4 検査が走っていれば（pending）待って通す | 同上 | 既存の分岐・試料 |
