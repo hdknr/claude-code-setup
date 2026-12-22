@@ -54,6 +54,11 @@ if args[:2] == ["pr", "view"]:
     fields = args[args.index("--json") + 1]
     if fields == "state":
         print(json.dumps({"state": nxt("after", scn.get("after", ["MERGED"]))}))
+    elif fields == "files":
+        rows = scn.get("pr_files", [])
+        if rows == "FAIL":
+            print("gh: something went wrong", file=sys.stderr); sys.exit(1)
+        print(json.dumps({"files": [{"path": p} for p in rows]}))
     elif fields == "commits":
         print(json.dumps({"commits": scn.get("commits", [{"oid": "c" * 40}])}))
     else:
@@ -80,6 +85,11 @@ elif args[:2] == ["pr", "list"]:
     if out == "FAIL":
         print("gh: something went wrong", file=sys.stderr); sys.exit(1)
     print(json.dumps(out))
+elif args[0] == "api" and args[1].endswith("/actions/workflows?per_page=1"):
+    total = scn.get("workflows", 1)  # 既定は定義がある（0 本のリポジトリだけ試料で指す）
+    if total == "FAIL":
+        print("gh: something went wrong", file=sys.stderr); sys.exit(1)
+    print(json.dumps({"total_count": total, "workflows": []}))
 elif args[0] == "api" and "/compare/" in args[1]:
     ahead = scn.get("compare", {}).get(args[1].split("/compare/")[1], scn.get("ahead", 0))
     if ahead == "FAIL":
@@ -339,6 +349,20 @@ CASES = {
     "検査が 0 本のまま続けば、時間切れを待たずに止まる（#2080）": (
         dict(make_view=lambda s: [pr(s, checks=[])], timeout="30", args=("--no-checks-wait", "0.2")),
         5, False, True, "検査が 0 本のまま", "gh pr merge を直に打たない"),
+    "ワークフローが 1 本も無ければ、待たずに止まる（#2081。--no-checks-wait の既定 300 秒も待たない）": (
+        dict(make_view=lambda s: [pr(s, checks=[])], timeout="30", workflows=0),
+        5, False, True, "ワークフローが 1 本も定義されていない", "PR 側の CI が無い", "gh pr merge を直に打たない"),
+    "ワークフローが 0 本でも、この PR が .github/workflows を足すなら待つ（時間切れ）": (
+        dict(make_view=lambda s: [pr(s, checks=[])], timeout="0.3", workflows=0, pr_files=[".github/workflows/ci.yml"]),
+        5, False, True, "時間切れ"),
+    "ワークフローの数を読めなければ待つ（時間切れ）": (
+        dict(make_view=lambda s: [pr(s, checks=[])], timeout="0.3", workflows="FAIL"), 5, False, True, "時間切れ"),
+    "PR のファイルを読めなければ待つ（時間切れ）": (
+        dict(make_view=lambda s: [pr(s, checks=[])], timeout="0.3", workflows=0, pr_files="FAIL"), 5, False, True, "時間切れ"),
+    "ワークフローが 0 本でも、検査が走っていれば待って通す": (
+        dict(make_view=lambda s: [pr(s, checks=[
+            {"__typename": "CheckRun", "name": "check", "status": "IN_PROGRESS", "conclusion": None}]), pr(s)], workflows=0),
+        0, True, False),
     "検査が現れたら 0 本の計時を数え直す（0 本・走行中・0 本の後に通る）": (
         dict(make_view=lambda s: [pr(s, checks=[])] * 3 + [pr(s, checks=[
             {"__typename": "CheckRun", "name": "check", "status": "IN_PROGRESS", "conclusion": None}])]
@@ -603,6 +627,8 @@ MUTATIONS = {
     # 守る 27: 検査が現れたら 0 本の計時を数え直す
     "検査が現れても 0 本の計時を数え直さない": (
         '        else:\n            none_since = None\n', '        else:\n            pass\n'),
+    # 守る 28: ワークフローが 1 本も無いと判定できれば待たずに止める（#2081）
+    "ワークフローが無くても待つ": ('                if nowf:\n', '                if False:\n'),
     # 守る 25: 7 でも済んでいないことを出す
     "7 で済んでいないことを出さない": ('        for pr_ in problems:\n            print(f"  済んでいないこと',
                                  '        for pr_ in []:\n            print(f"  済んでいないこと'),
@@ -612,6 +638,7 @@ MUTATIONS = {
 KILLS = {
     "UNKNOWN を読めない値として扱う": ["UNKNOWN の後に MERGEABLE（ロック済み worktree）"],
     "検査 0 本を通過と読む": ["検査が 0 本なら時間切れ", "検査が 0 本のまま続けば、時間切れを待たずに止まる（#2080）"],
+    "ワークフローが無くても待つ": ["ワークフローが 1 本も無ければ、待たずに止まる（#2081。--no-checks-wait の既定 300 秒も待たない）"],
     "CheckRun の失敗を見ない": ["CheckRun の失敗で止まる"],
     "CONFLICTING を見ない": ["衝突していれば止まる"],
     "下の PR の head がその base に入っているかを見ない": ["下がマージされたのに base が下のブランチのままならマージしない（積んだ周）"],

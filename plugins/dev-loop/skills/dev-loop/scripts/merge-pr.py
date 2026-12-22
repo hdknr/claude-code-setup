@@ -29,6 +29,10 @@ cwd のリポジトリに対して走る（`gh` も `git` も cwd から解決�
 - **検査が 0 本のまま `--no-checks-wait`（既定 300 秒）続いたら、`--timeout` を待たずに 5 で止まり、「検査が 0 本のまま」と名指す**——
   CI の無いリポジトリで 1 時間待たせず、親が待ちかねて本スクリプトを止めて `gh pr merge` を直に打つ形（#2080）を作らないため。
   **5 は親が利用者の判断待ちにする——このスクリプトを経ずにマージしない**（cruise の `SKILL.md` §4 の 4）。
+- **ワークフローが 1 本も定義されていないと判定できれば、検査が 0 本の最初の読みで待たずに 5 で止まり、「PR 側の CI が無い」と名指す**（#2081）——
+  `gh api repos/{owner}/{repo}/actions/workflows` の `total_count` が 0 で、この PR が `.github/workflows/` を触らない（最初のワークフローを足す PR は
+  「無い」と言わない）ときだけ。**判定できなければ（`gh` の失敗・100 件で切れた PR の差分など）今までどおり待つ**——`--no-checks-wait` が止める。
+  起動時の点検（`check-unattended-env.py --cruise`）がこの形を前もって名指す。
 - **検査が現れたら、0 本の計時を数え直す**——遅れて登録された CI が走り始めたあと、一瞬 0 本に見えても、前の 0 本の分を足して打ち切らない。
 - **失敗した検査があれば、期限を待たずに止める**——`CheckRun` は `conclusion`、`StatusContext` は `state` で読む。
 - **衝突していればマージしない**——`CONFLICTING` は待っても直らない。
@@ -88,7 +92,7 @@ cwd のリポジトリに対して走る（`gh` も `git` も cwd から解決�
 - **2**: PR が `OPEN` でない・draft である（何もしていない）
 - **3**: 失敗した検査がある（マージしていない）
 - **4**: 衝突している（マージしていない）
-- **5**: 時間切れ——期限までに CI が通りきらない・`UNKNOWN` のまま・検査が 0 本のまま `--no-checks-wait` 続いた（マージしていない）
+- **5**: 時間切れ——期限までに CI が通りきらない・`UNKNOWN` のまま・検査が 0 本のまま `--no-checks-wait` 続いた・ワークフローが 1 本も無い（マージしていない）
 - **6**: worktree が撤去できる状態にない——未コミット・push していない・cwd がその中（マージしていない）
 - **7**: 判定できなかった——`gh` や `git` が失敗した・出力が読めない（**どの段かと、マージ・撤去が
   済んだかは出力が言う**。`MERGED` を確かめられないまま 7 になったときは worktree を残している）
@@ -378,12 +382,34 @@ def classify_checks(rollup) -> tuple[str, list[str]]:
     return "pass", []
 
 
+def workflowless(number: str) -> str | None:
+    """リポジトリにワークフローが 1 本も定義されておらず、この PR も足さないと判定できるなら、その理由。判定できなければ None。
+
+    **失敗は例外にしない**——判定できなければ今までどおり待つ（#2081）。API の一覧は既定ブランチの定義なので、
+    この PR が `.github/workflows/` を触る（最初のワークフローを足す）ときは「無い」と言わない。"""
+    try:
+        total = gh_json(["api", "repos/{owner}/{repo}/actions/workflows?per_page=1"]).get("total_count")
+        if not isinstance(total, int) or isinstance(total, bool) or total != 0:
+            return None
+        files = gh_json(["pr", "view", number, "--json", "files"]).get("files")
+    except Undetermined:
+        return None
+    if not isinstance(files, list) or len(files) >= 100:  # 100 件で切れるので、全部を見たと言えない
+        return None
+    for f in files:
+        path = f.get("path") if isinstance(f, dict) else None
+        if not isinstance(path, str) or path.startswith(".github/workflows/"):
+            return None
+    return "リポジトリにワークフローが 1 本も定義されていない（PR 側の CI が無い）"
+
+
 def wait_until_ready(number: str, default: str, interval: float, timeout: float,
                      no_checks_wait: float = float("inf")) -> tuple[int, dict]:
     """CI が全部通り、`MERGEABLE` になるまで待つ。(終了コード, 最後に読んだ PR)。0 なら進んでよい。"""
     deadline = time.monotonic() + timeout
     seen = None
     none_since = None  # 検査が 0 本になった最初の時刻（検査が現れたら戻す）
+    wf_checked = None  # ワークフローの有無を見た head（同じ head では 1 度だけ。push があれば見直す）
     while True:
         pr = view_pr(number)
         if not isinstance(pr.get("state"), str) or not isinstance(pr.get("isDraft"), bool):
@@ -435,6 +461,13 @@ def wait_until_ready(number: str, default: str, interval: float, timeout: float,
         if checks == "none":
             waiting.append("検査が 0 本（まだ始まっていないか、走っていない）")
             none_since = none_since if none_since is not None else time.monotonic()
+            if wf_checked != pr.get("headRefOid"):
+                wf_checked = pr.get("headRefOid")
+                nowf = workflowless(number)
+                if nowf:
+                    print(f"{nowf}。待っても検査は現れない。マージしない。"
+                          "このスクリプトを止めて gh pr merge を直に打たない——利用者の判断を待つ。", file=sys.stderr)
+                    return 5, pr
             if time.monotonic() - none_since >= no_checks_wait:
                 print(f"検査が 0 本のまま {no_checks_wait:g} 秒たった（CI が無いか、走っていない）。マージしない。"
                       "このスクリプトを止めて gh pr merge を直に打たない——利用者の判断を待つ。", file=sys.stderr)

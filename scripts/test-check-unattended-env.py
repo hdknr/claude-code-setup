@@ -23,6 +23,7 @@ import importlib.util
 import io
 import json
 import multiprocessing
+import shutil
 import os
 import subprocess
 import sys
@@ -953,6 +954,37 @@ def suite(script: Path, first_failure: bool = False) -> list[str]:
         check("起動場所: git の外は判定できない",
               status_of(run_cruise(mod, env, cwd=outside)[1], "親の起動場所") == [mod.UNKNOWN], bad)
 
+    # cruise の起動時（#2081）: PR 側の CI
+    with scenario(script) as env:
+        env.all_good()
+        wf = env.project / ".github" / "workflows"
+
+        def ci(files, present=False):
+            shutil.rmtree(env.project / ".github", ignore_errors=True)
+            if files is not None:
+                wf.mkdir(parents=True)
+                for name, body in files.items():
+                    (wf / name).write_bytes(body if isinstance(body, bytes) else body.encode("utf-8"))
+            return status_of(run_cruise(mod, env, present=present)[1], "PR 側の CI"), run_cruise(mod, env, present=present)[1]
+
+        check("PR 側の CI: ワークフローが 1 本も無ければ要対処（不在）・人が見る（居る cruise）",
+              ci(None)[0] == [mod.ACTION] and ci({}, present=True)[0] == [mod.HUMAN], bad)
+        st, items = ci(None)
+        check("PR 側の CI: 名指しは「PR 側の CI が無いのでマージまで進めない」と直し方",
+              "PR 側の CI が無いので" in detail_of(items, "PR 側の CI") and "マージ" in fix_of(items, "PR 側の CI"), bad)
+        check("PR 側の CI: pull_request を書いたワークフローがあれば良い（yaml 拡張子も）",
+              ci({"ci.yml": "on:\n  pull_request:\n    branches: [main]\n"})[0] == [mod.GOOD]
+              and ci({"a.yaml": "on: [push, pull_request_target]\n"})[0] == [mod.GOOD], bad)
+        check("PR 側の CI: push だけ・コメントの中の pull_request・yml でないファイルは PR で走るとは言わない",
+              ci({"push.yml": "on: push\n"})[0] == [mod.ACTION]
+              and ci({"c.yml": "on: push  # pull_request は使わない\n"})[0] == [mod.ACTION]
+              and ci({"README.md": "pull_request\n"})[0] == [mod.ACTION], bad)
+        check("PR 側の CI: 読めなければ判定できない（良いとも無いとも言わない）",
+              ci({"bad.yml": b"\xff\xfe\x00"})[0] == [mod.UNKNOWN], bad)
+        shutil.rmtree(env.project / ".github", ignore_errors=True)
+        code, items, out = run(mod, env)
+        check("PR 側の CI: cruise でなければ出さない", not status_of(items, "PR 側の CI"), bad)
+
     # ---- 到達できる範囲（#490）----
     def at(items, label):
         """ラベルが一致する項目の (状態, 詳細)。無ければ (None, "")。"""
@@ -1551,6 +1583,8 @@ def since_last_scenarios(mod, script, bad):
     with scenario(SCRIPT) as env:
         env.all_good()
         env.global_config({})  # 要対処の項目を作る（終了コードを縮めた出力から決めないかを見る）
+        (env.project / ".github" / "workflows").mkdir(parents=True)  # PR 側の CI（#2081）が要対処を増やさないように
+        (env.project / ".github" / "workflows" / "ci.yml").write_text("on: pull_request\n", encoding="utf-8")
         ledger = cruise_ledger(env, [row(1, "todo")])
         record = ledger.with_name("cruise-issue-1.env-check")
         before = ledger.read_bytes()
@@ -1733,6 +1767,11 @@ def since_last_scenarios(mod, script, bad):
 
 
 MUTATIONS = {
+    # PR 側の CI（#2081）
+    "PR 側の CI: ワークフローが無くても出さない": (
+        "    if not files:\n        return [(kind, PR_CI,", "    if not files:\n        return [(GOOD, PR_CI,"),
+    "PR 側の CI: コメントの中の pull_request を数える": (
+        "PR_TRIGGER.search(line.split(\"#\", 1)[0])", "PR_TRIGGER.search(line)"),
     # マージ前の判断の線の古い値の名指し（#1242）
     "マージ前の判断の線: 名指しを出さない": (
         "    items = [merge_item] + decision_items(data, present, merge_kind, lg)\n",

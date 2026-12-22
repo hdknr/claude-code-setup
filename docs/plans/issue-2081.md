@@ -1,0 +1,49 @@
+# Issue #2081 計画
+
+不在の周（cruise 親 #2090、`/dev-loop:cruise 2090 --absent`、2026-12-21）。出所: 利用者の確認（台帳の確かめた線）。
+線: 直す線 = 既定 ／ 仕様の穴 = 推奨で決めて起票 ／ 実機確認 = Refs でマージ ／ マージ = 関門を通ればマージ ／ マージ前の判断 = 推奨で決めて起票（後退・未達を含む） ／ 周の途中の課題 = 台帳に足して直す。
+割り目: 割らない（cruise の周）。
+
+## 周の在り処
+- ブランチ: issue/2081-workflow-less-repo-merge-wait
+- worktree: /Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-2081
+- base: origin/main = c095d72d8db746ca7761f8193547ab9850e1f4d3
+
+## 変更範囲
+触る:
+- `plugins/dev-loop/skills/dev-loop/scripts/merge-pr.py` — ワークフローが 1 本も無いと判定できれば検査 0 本の最初の読みで 5
+- `plugins/dev-loop/skills/dev-loop/scripts/check-unattended-env.py` — `--cruise` に `PR 側の CI` の点検
+- `plugins/dev-loop/skills/cruise/SKILL.md` — 点検と 5 の文面の追記
+- `scripts/test-merge-pr.py` — 回帰テスト
+- `scripts/test-check-unattended-env.py` — 回帰テスト
+- `plugins/dev-loop/.claude-plugin/plugin.json` — 版 3.4.2 → 3.5.0（新しい点検と止め方を足すので minor）
+- `plugins/dev-loop/skills/*/SKILL.md` — 版の 2 行
+- `.claude-plugin/marketplace.json` — 版
+- `docs/plans/issue-2081.md`
+触らない: `check-gates.py`・台帳（ledger.py）・他プラグイン。
+
+## 受入基準（Issue 本文の案から）
+- A1 起動時の点検（`check-unattended-env.py --cruise`）が、既定ブランチへの PR で走るワークフローが無い（判定できない）リポジトリで「PR 側の CI が無いのでマージまで進めない」と名指す。
+- A2 `merge-pr.py` は、ワークフローが 1 本も定義されていないと判定できるとき 1 時間（`--timeout`）も `--no-checks-wait` も待たず名指して止まる。判定できなければ今までどおり待つ。
+
+推奨で決めた値（仕様の穴。確認の Issue に起票）:
+- 点検の「無い」の判定はファイルだけ（`.github/workflows` の `.yml/.yaml` が無い・`pull_request` を書いたものが無い）。組織の必須のワークフロー・`on:` の細部は見ない。不在は要対処、居る cruise は人が見る。
+- `merge-pr.py` の判定は `gh api repos/{owner}/{repo}/actions/workflows` の `total_count == 0` かつ PR が `.github/workflows/` を触らない。止め方は終了コード 5（親は 0 以外を判断待ちにする既存の規定）。
+
+生成物: なし。プロパティテスト: なし（入力空間の広い不変条件が無い）。差分テスト: なし（振る舞いを変えない周ではない）。依存の追加・更新: なし。仕様の振る舞い: 変えない（正本なし）。
+複製の数: 規範は merge-pr.py の docstring・check-unattended-env.py の docstring・cruise SKILL.md の 3 箇所。#2080 の `--no-checks-wait` の隣に置く。分けない（小さい追記）。
+増やす変更/減らす変更: 増やすだけ。
+
+## 不変条件と、それを破りうる経路
+| 不変条件 | 破りうる経路 | 守り方 |
+| --- | --- | --- |
+| I1 ワークフローが 0 本と判定できれば待たず 5 | merge-pr.py 直 | workflowless・試料 |
+| I2 判定できなければ待つ（gh 失敗・API 不正・PR のファイル不明・100 件で切れた） | 同上 | None を返す・試料 |
+| I3 この PR が workflows を足すなら「無い」と言わない | 同上 | startswith 判定・試料 |
+| I4 検査が走っていれば（pending）待って通す | 同上 | 既存の分岐・試料 |
+| I5 起動時の点検が無い・PR で走らないを名指し、あれば良い、読めなければ判定できない | `--cruise` の点検 | pr_ci_items・試料 |
+| I6 `--cruise` でなければ出さない | 点検 | gather の分岐・試料 |
+
+## 既知の限界・決着済みの論点
+- 組織の必須ワークフロー・Rulesets 由来の検査は、リポジトリの定義に現れないので点検は「無い」と言いうる（名指しは人が見る）。
+- `workflows` API は既定ブランチの定義。PR が最初のワークフローを足す形だけ、PR のファイルで救っている。
