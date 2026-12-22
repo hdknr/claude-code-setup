@@ -28,7 +28,7 @@
 
 推奨で決めた値（仕様の穴。確認の Issue に起票）:
 - 点検の「無い」の判定はファイルだけ（`.github/workflows` の `.yml/.yaml` が無い・`pull_request` を書いたものが無い）。組織の必須のワークフロー・`on:` の細部は見ない。不在は要対処、居る cruise は人が見る。
-- `merge-pr.py` の判定は `gh api repos/{owner}/{repo}/actions/workflows` の `total_count == 0` かつ PR が `.github/workflows/` を触らない。止め方は終了コード 5（親は 0 以外を判断待ちにする既存の規定）。
+- `merge-pr.py` は最初の読みでは止めず、0 本のまま `--no-workflow-wait`（既定 60 秒）続いたら止める（Verifier R1: Actions 以外の CI は遅れて付く）。判定は `gh api repos/{owner}/{repo}/actions/workflows` の `total_count == 0` かつ PR が `.github/workflows/` を触らない。止め方は終了コード 5（親は 0 以外を判断待ちにする既存の規定）。
 
 生成物: なし。プロパティテスト: なし（入力空間の広い不変条件が無い）。差分テスト: なし（振る舞いを変えない周ではない）。依存の追加・更新: なし。仕様の振る舞い: 変えない（正本なし）。
 複製の数: 規範は merge-pr.py の docstring・check-unattended-env.py の docstring・cruise SKILL.md の 3 箇所。#2080 の `--no-checks-wait` の隣に置く。分けない（小さい追記）。
@@ -47,3 +47,11 @@
 ## 既知の限界・決着済みの論点
 - 組織の必須ワークフロー・Rulesets 由来の検査は、リポジトリの定義に現れないので点検は「無い」と言いうる（名指しは人が見る）。
 - `workflows` API は既定ブランチの定義。PR が最初のワークフローを足す形だけ、PR のファイルで救っている。
+
+## 関門の記録・1 パス目の採否
+- Verifier 1 パス目（起点 2e714052）: 反証 3 件。報告 /tmp/claude-503/g2081/gate-2081-verifier-1-20261222.md
+| 指摘 | 示せるか | 受入基準 | 採否 |
+| --- | --- | --- | --- |
+| R1 外部 CI が遅れて付くと最初の読みで止めて後退 | 示せる（P1） | A2（判定できなければ待つ） | 直す（--no-workflow-wait 60 秒） |
+| R2 100 件の試料が無い | 示せる（変異） | A2 | 直す（試料を足した） |
+| R3 on: の外の pull_request で偽の良い・.YML | 示せる | A1 | 残課題（docstring が「走る保証ではない」と書く） |

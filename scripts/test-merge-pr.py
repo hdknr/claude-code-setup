@@ -350,15 +350,21 @@ CASES = {
         dict(make_view=lambda s: [pr(s, checks=[])], timeout="30", args=("--no-checks-wait", "0.2")),
         5, False, True, "検査が 0 本のまま", "gh pr merge を直に打たない"),
     "ワークフローが 1 本も無ければ、待たずに止まる（#2081。--no-checks-wait の既定 300 秒も待たない）": (
-        dict(make_view=lambda s: [pr(s, checks=[])], timeout="30", workflows=0),
+        dict(make_view=lambda s: [pr(s, checks=[])], timeout="30", workflows=0, args=("--interval", "0.2", "--no-workflow-wait", "0.5")),
         5, False, True, "ワークフローが 1 本も定義されていない", "PR 側の CI が無い", "gh pr merge を直に打たない"),
     "ワークフローが 0 本でも、この PR が .github/workflows を足すなら待つ（時間切れ）": (
-        dict(make_view=lambda s: [pr(s, checks=[])], timeout="0.3", workflows=0, pr_files=[".github/workflows/ci.yml"]),
+        dict(make_view=lambda s: [pr(s, checks=[])], timeout="0.3", workflows=0, pr_files=[".github/workflows/ci.yml"], args=("--no-workflow-wait", "0")),
         5, False, True, "時間切れ"),
+    "ワークフローが 0 本でも、外部の CI が遅れて付けば待って通す（最初の読みで止めない）": (
+        dict(make_view=lambda s: [pr(s, checks=[])] * 2 + [pr(s)], workflows=0,
+             args=("--interval", "0.2", "--no-workflow-wait", "5")), 0, True, False),
+    "ワークフローが 0 本でも、PR のファイルが 100 件なら全部を見たと言えず待つ（時間切れ）": (
+        dict(make_view=lambda s: [pr(s, checks=[])], timeout="0.3", workflows=0,
+             pr_files=[f"f{i}.txt" for i in range(100)], args=("--no-workflow-wait", "0")), 5, False, True, "時間切れ"),
     "ワークフローの数を読めなければ待つ（時間切れ）": (
         dict(make_view=lambda s: [pr(s, checks=[])], timeout="0.3", workflows="FAIL"), 5, False, True, "時間切れ"),
     "PR のファイルを読めなければ待つ（時間切れ）": (
-        dict(make_view=lambda s: [pr(s, checks=[])], timeout="0.3", workflows=0, pr_files="FAIL"), 5, False, True, "時間切れ"),
+        dict(make_view=lambda s: [pr(s, checks=[])], timeout="0.3", workflows=0, pr_files="FAIL", args=("--no-workflow-wait", "0")), 5, False, True, "時間切れ"),
     "ワークフローが 0 本でも、検査が走っていれば待って通す": (
         dict(make_view=lambda s: [pr(s, checks=[
             {"__typename": "CheckRun", "name": "check", "status": "IN_PROGRESS", "conclusion": None}]), pr(s)], workflows=0),
@@ -628,7 +634,7 @@ MUTATIONS = {
     "検査が現れても 0 本の計時を数え直さない": (
         '        else:\n            none_since = None\n', '        else:\n            pass\n'),
     # 守る 28: ワークフローが 1 本も無いと判定できれば待たずに止める（#2081）
-    "ワークフローが無くても待つ": ('                if nowf:\n', '                if False:\n'),
+    "ワークフローが無くても待つ": ('            if nowf and time.monotonic()', '            if False and time.monotonic()'),
     # 守る 25: 7 でも済んでいないことを出す
     "7 で済んでいないことを出さない": ('        for pr_ in problems:\n            print(f"  済んでいないこと',
                                  '        for pr_ in []:\n            print(f"  済んでいないこと'),

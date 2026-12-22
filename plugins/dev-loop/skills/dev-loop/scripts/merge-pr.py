@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """PR をマージする手続きを 1 本にする——CI を待ち、worktree を点検し、squash し、後を片付けて確かめる。
 
-    python3 <このスキルの base ディレクトリ>/scripts/merge-pr.py <PR 番号> [--plan 計画ファイル] [--absent] [--interval 秒] [--timeout 秒] [--no-checks-wait 秒] [--settle 秒]
+    python3 <このスキルの base ディレクトリ>/scripts/merge-pr.py <PR 番号> [--plan 計画ファイル] [--absent] [--interval 秒] [--timeout 秒] [--no-checks-wait 秒] [--no-workflow-wait 秒] [--settle 秒]
 
 **マージすると決めた後の手続きだけ**を担う（#389）。**マージしてよいかは決めない**
 ——承認は人間か、人間が許した範囲の判断である（`SKILL.md` 手順 7）。
@@ -29,7 +29,7 @@ cwd のリポジトリに対して走る（`gh` も `git` も cwd から解決�
 - **検査が 0 本のまま `--no-checks-wait`（既定 300 秒）続いたら、`--timeout` を待たずに 5 で止まり、「検査が 0 本のまま」と名指す**——
   CI の無いリポジトリで 1 時間待たせず、親が待ちかねて本スクリプトを止めて `gh pr merge` を直に打つ形（#2080）を作らないため。
   **5 は親が利用者の判断待ちにする——このスクリプトを経ずにマージしない**（cruise の `SKILL.md` §4 の 4）。
-- **ワークフローが 1 本も定義されていないと判定できれば、検査が 0 本の最初の読みで待たずに 5 で止まり、「PR 側の CI が無い」と名指す**（#2081）——
+- **ワークフローが 1 本も定義されていないと判定できれば、検査が 0 本のまま `--no-workflow-wait`（既定 60 秒）続けば、`--no-checks-wait` を待たずに 5 で止まり、「PR 側の CI が無い」と名指す**（#2081。最初の読みでは止めない——Actions 以外の CI は少し遅れて付く）——
   `gh api repos/{owner}/{repo}/actions/workflows` の `total_count` が 0 で、この PR が `.github/workflows/` を触らない（最初のワークフローを足す PR は
   「無い」と言わない）ときだけ。**判定できなければ（`gh` の失敗・100 件で切れた PR の差分など）今までどおり待つ**——`--no-checks-wait` が止める。
   起動時の点検（`check-unattended-env.py --cruise`）がこの形を前もって名指す。
@@ -404,11 +404,12 @@ def workflowless(number: str) -> str | None:
 
 
 def wait_until_ready(number: str, default: str, interval: float, timeout: float,
-                     no_checks_wait: float = float("inf")) -> tuple[int, dict]:
+                     no_checks_wait: float = float("inf"), no_workflow_wait: float = float("inf")) -> tuple[int, dict]:
     """CI が全部通り、`MERGEABLE` になるまで待つ。(終了コード, 最後に読んだ PR)。0 なら進んでよい。"""
     deadline = time.monotonic() + timeout
     seen = None
     none_since = None  # 検査が 0 本になった最初の時刻（検査が現れたら戻す）
+    nowf = None  # ワークフローが無いと判定できたときの理由
     wf_checked = None  # ワークフローの有無を見た head（同じ head では 1 度だけ。push があれば見直す）
     while True:
         pr = view_pr(number)
@@ -464,10 +465,11 @@ def wait_until_ready(number: str, default: str, interval: float, timeout: float,
             if wf_checked != pr.get("headRefOid"):
                 wf_checked = pr.get("headRefOid")
                 nowf = workflowless(number)
-                if nowf:
-                    print(f"{nowf}。待っても検査は現れない。マージしない。"
-                          "このスクリプトを止めて gh pr merge を直に打たない——利用者の判断を待つ。", file=sys.stderr)
-                    return 5, pr
+            if nowf and time.monotonic() - none_since >= no_workflow_wait:
+                # Actions 以外の CI（外部の check・status）は少し遅れて付くことがあるので、最初の読みでは止めず、短く待つ
+                print(f"{nowf}。検査が 0 本のまま {no_workflow_wait:g} 秒たった。マージしない。"
+                      "このスクリプトを止めて gh pr merge を直に打たない——利用者の判断を待つ。", file=sys.stderr)
+                return 5, pr
             if time.monotonic() - none_since >= no_checks_wait:
                 print(f"検査が 0 本のまま {no_checks_wait:g} 秒たった（CI が無いか、走っていない）。マージしない。"
                       "このスクリプトを止めて gh pr merge を直に打たない——利用者の判断を待つ。", file=sys.stderr)
@@ -638,6 +640,8 @@ def main(argv: list[str]) -> int:
     p.add_argument("--timeout", type=float, default=3600, help="CI と mergeable を待つ期限（秒）")
     p.add_argument("--no-checks-wait", type=float, default=300,
                    help="検査が 0 本のまま続いたら 5 で止める秒数（--timeout より短いとき、それより前に止まる。CI の無い PR を待ち続けない）")
+    p.add_argument("--no-workflow-wait", type=float, default=60,
+                   help="ワークフローが 1 本も無く、検査が 0 本のまま続いたら 5 で止める秒数（外部の CI が遅れて付くのを少し待つ）")
     p.add_argument("--settle", type=float, default=300, help="マージの後、MERGED と Issue の CLOSED を待つ期限（秒）")
     p.add_argument("--plan", help="関門の照合に渡す計画ファイル（既定は head ブランチの worktree から探す）")
     p.add_argument("--absent", action="store_true", help="不在の周のマージとして照合する（check-gates.py --absent）")
@@ -648,7 +652,7 @@ def main(argv: list[str]) -> int:
     done = []  # 判定できなかったときに、どこまで済んだかを言う
     problems = []  # 同じく、済んでいないことを言う
     try:
-        rc, pr = wait_until_ready(a.number, default_branch(), a.interval, a.timeout, a.no_checks_wait)
+        rc, pr = wait_until_ready(a.number, default_branch(), a.interval, a.timeout, a.no_checks_wait, a.no_workflow_wait)
         if rc:
             return rc
         head_sha = pr.get("headRefOid") or ""
