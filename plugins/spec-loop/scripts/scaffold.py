@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """確定した仕様の中間表現（`spec_ir.json`）から、dev-loop に渡すものを作る。
 
-usage: python3 scaffold.py [--repo <正本リポジトリ>] [--check [--upto <n>] | --dry-run [--upto <n>] | --red-check [--in-progress]] [--provisional]
+usage: python3 scaffold.py [--repo <正本リポジトリ>] [--check [--upto <n>] | --dry-run [--upto <n>] | --red-check [--in-progress]] [--provisional] [--draft]
                            [--bundle F-001,F-002]... [--foundation]
 
 作るもの（置き場所の正は `references/tree.md`）:
@@ -154,6 +154,17 @@ Red テストは `self.dynamic(…)` で、`setup` → 本体 → `after` の順
 **基盤要件の表（`shared/infra.csv`）の `暫定` の行も、旗があれば止めない——暫定の言語が Python で始まらないときを除く**（下の「基盤要件」。#1998）。
 旗は全部のモード（`--check`・`--dry-run`・`--red-check`）で受け付ける。作り直す範囲は、登録した本文から同梱の `rebuild-scope.py` で引く
 （決まりの正は `references/handoff-issue.md` の「仮回答の印」）。
+
+**草案（`--draft`。#2085）**: 既定では、仕様レビューの記録の最後の実行の行が `抜けた` でなければ止める（下の関門）。
+**利用者が、仕様レビューを抜けていない仕様から開発を始めると決めたときだけ**、`--draft` を付けて通す（`--provisional` と同じ考え方——旗は利用者の指示があるときだけ付ける）。
+**ゆるめるのは仕様レビューの記録の関門（最後の実行の行が `抜けた` でない・抜けた後の変更の指紋）だけ**——条件 1（仕様に反映していない Q&A・未決定の印）・基盤要件・画面の表・
+外部の profile・仕様のテストケースの取りこぼしの関門は今のまま止める（暫定の回答は `--provisional` を併せる）。記録が無い・実行の行が無い場合も通す。
+**記録が読めない・指紋の形が崩れている（2）は、旗があっても止める**。**仕様レビューを抜けていて、抜けた後の変更も無いなら、旗があっても草案にしない**（印を付けず、出力でそう言う）。
+草案にしたとき、**全部の Issue の本文**（機能・連携先・土台。まとめた本文の部分も）の `## 仕様` の `基準コミット` の行の直後（土台の本文には基準コミットの行が無いので、契約の行の後ろ）に `- 草案: ` の行を 1 本付ける——
+`仕様レビューを抜けていない仕様から作った（--draft）。仕様レビューの周: 回 <N>`（記録の最後の実行の行の `回`。実行の行が無ければ `なし（実行の行が無い）`）と、
+抜けたら基準コミットと収束した仕様を比べてこの Issue を作り直すこと。`issues.json`・`partners.json` の項目にも `"draft": {"round": <N か null>}` を持たせる。
+**旗が無い周の本文・索引は 1 バイトも変わらない**。抜けたら作り直す範囲は、登録した本文から `rebuild-scope.py --drafts` で引く
+（決まりの正は `references/handoff-issue.md` の「草案の印」）。`--check`・`--red-check`・`--upto` には付けられない（本文を作らず、記録を読まない。2）。
 
 **まとめた本文（`--bundle`。#876）**: 既定は **1 機能の変化 = Issue 1 件**。`--bundle F-001,F-002`（繰り返せる）で名指しした機能を 1 件の本文にまとめる——
 1 行目は同じ handoff の印、2 行目にまとめた印、機能の一覧（素の箇条書き。タスクリストにしない）に続けて、**機能 1 件の本文から 1 行目を外した部分**を `---` の行で区切って並べる
@@ -407,6 +418,11 @@ BASE_UNRECORDED = "記録していない"
 # （`scripts/test-scaffold.py`・`scripts/test-rebuild-scope.py` が突き合わせる）
 PROVISIONAL_LINE = "- 仮回答: "
 PROVISIONAL_CELL = "（暫定）"
+# 草案の印（#2085。`references/handoff-issue.md` の「草案の印」の写し）——`--draft` で、仕様レビューを抜けていない仕様から作った本文の `## 仕様` の行の頭と、
+# その行の中の周の番号の頭・周が無いときの文言。`rebuild-scope.py` もこの定数を読む（`scripts/test-scaffold-draft.py` が文書と突き合わせる）
+DRAFT_LINE = "- 草案: "
+DRAFT_ROUND = "仕様レビューの周: "
+DRAFT_NO_ROUND = "なし（実行の行が無い）"
 # まとめた本文（#876。`references/handoff-issue.md` の「まとめた本文」の写し）——2 行目の印・ファイル名・部分の区切り。
 # dev-loop の `spec-gap.md` も印をそのまま持つ（`scripts/test-scaffold.py` が突き合わせる）
 BUNDLE_MARKER = "<!-- spec-loop-bundle: {} -->"
@@ -1910,6 +1926,7 @@ class Loaded:
     def __init__(self, ir: dict, raw: bytes, answered: dict, number: int, docs: Path, scope: bytes | None = None,
                  nfr: bytes | None = None) -> None:
         self.ir = ir
+        self.draft: dict | None = None  # `--draft`（#2085）で仕様レビューを抜けていない仕様から作るとき `{"round": <回か None>}`。旗が無い・抜けているなら None
         self.provisional = False  # `--provisional`（#875）——前の版の時点の判定にも同じ旗を当てる（`classify`）
         self.notes: list[str] = []  # 止めずに標準エラーで知らせる行（生成器の無い言語で作らなかったもの。#2015）
         # 決まった基盤要件の 1 行（書く生成と --dry-run で出す。#950）と、`--provisional` で通した暫定の行
@@ -3595,6 +3612,37 @@ def shown_impl(value: str, generator: Generator) -> str:
     return generator.default_impl if value == DEFAULT_IMPL_MODULE else value
 
 
+def draft_line(draft: dict) -> str:
+    """草案の印の行（#2085。`references/handoff-issue.md` の「草案の印」）——`## 仕様` の基準コミットの行の直後に置く（土台の本文には基準コミットの行が無いので、契約の行の後ろ）。
+    `draft` は `{"round": <仕様レビューの記録の最後の実行の行の回か、実行の行が無ければ None>}`。"""
+    shown = f"回 {draft['round']}" if draft["round"] is not None else DRAFT_NO_ROUND
+    return (f"{DRAFT_LINE}仕様レビューを抜けていない仕様から作った（`--draft`。利用者の指示）。{DRAFT_ROUND}{shown}。"
+            "抜けたら、収束した仕様と比べて、この Issue と受入基準を作り直す（基準があるのは機能・連携先の本文の基準コミット。いまの状態の正は仕様レビューの記録）")
+
+
+def draft_lines(loaded: "Loaded") -> list[str]:
+    """機能の本文の基準コミットの行に続ける草案の行（草案でなければ空）。"""
+    return [draft_line(loaded.draft)] if loaded.draft else []
+
+
+def draft_suffix(loaded: "Loaded") -> str:
+    """基準コミットの行に続ける草案の行（草案でなければ空——旗が無い周の本文は 1 バイトも変わらない）。"""
+    return "\n" + draft_line(loaded.draft) if loaded.draft else ""
+
+
+def draft_round(repo: Path, number: int) -> int | None:
+    """作業中の版の仕様レビューの記録の最後の実行の行の `回`（#2085）。記録が無い・実行の行が無い・読めない・回が数字でないなら None。
+    記録を読めないときは先に `review_gate` が 2 で止めている（ここまで来ない）。"""
+    path = repo / REVIEW_DIR / f"v{number}.csv"
+    if not path.exists():
+        return None
+    try:
+        last = review.last_run(path)
+    except review.Unreadable:
+        return None
+    return int(last["回"]) if last is not None and last["回"].strip().isdigit() else None
+
+
 def issue_body(change: Change, loaded: Loaded, contract: dict[str, str], before: Before, base_line: str) -> str:
     feature, number = change.feature, loaded.number
     impl_now = impl_of(loaded.ir, loaded.generator)
@@ -3632,6 +3680,7 @@ def issue_body(change: Change, loaded: Loaded, contract: dict[str, str], before:
         f"- 機能: `{feature['id']}` {feature['title']}",
         f"- 変化: {kind_text}",
         base_line,
+        *draft_lines(loaded),
     ]
     if neutral:
         lines.append(f"{NO_GENERATOR_LINE}基盤要件の言語 `{loaded.language}` の生成器が spec-loop の scaffold に無い——"
@@ -5147,6 +5196,7 @@ def foundation_body(loaded: Loaded) -> str:
         f"- 題: {cell(ir['title'])}",
         f"- 中間表現: `{merged(IR_PATH)}`（機能 {len(features)} 件・Red テストのケース {total} 件）",
         f"- 契約: `{OUT_DIR}/openapi.json`・`{OUT_DIR}/{gen.types_file}`・`{OUT_DIR}/tests/`（Red テスト）",
+        *([draft_line(loaded.draft)] if loaded.draft else []),
         "",
         "## 作るもの",
         "",
@@ -5224,6 +5274,8 @@ def render_issues(changes: list[Change], groups: list[list[Change]], bodies: dic
     if foundation:
         issues[FOUNDATION_FILE] = foundation_body(loaded)
         index.append({"foundation": True, "title": foundation_title(loaded), "change": ADD, "body": FOUNDATION_FILE, "red": []})
+        if loaded.draft:
+            index[-1]["draft"] = loaded.draft
 
     def red(change: Change) -> list[str]:
         rows, _ = case_changes(change, impl_now, before.impl_module, operations(loaded.ir), operations(before.ir))
@@ -5244,6 +5296,8 @@ def render_issues(changes: list[Change], groups: list[list[Change]], bodies: dic
             issues[name] = bundle_body(group, bodies, loaded.generator is None)
             entry = {"features": ids, "title": bundle_title(group, loaded.number), "change": group[0].kind,
                      "body": name, "red": [test for c in group for test in red(c)]}
+        if loaded.draft:
+            entry["draft"] = loaded.draft  # 草案（#2085）——旗が無い周の索引は変えない
         if foundation:
             depends = sorted(depends + [FOUNDATION_ID])
         if depends:
@@ -5318,7 +5372,7 @@ def partner_body(kind: str, item: dict, loaded: Loaded, before: Before, base_lin
         f"- 機能: `{item['feature']}` {cell(title)}（正本の機能。入口の実装は正本側の Issue が持つ）",
         f"- 連携先: `{item['partner']}`（登録先 `{item['repo']}`）" + (
             f"。**登録先が前の版の `{moved}` から替わった**——前の版の Issue は `{moved}` に残っている（閉じるかは利用者が決める）" if moved else ""),
-        f"- 変化: {kind_text}" + "\n" + base_line,
+        f"- 変化: {kind_text}" + "\n" + base_line + draft_suffix(loaded),
         f"- 連携先の指紋: `{sha256(json.dumps(item, ensure_ascii=False, sort_keys=True, separators=(',', ':')))}`",
         f"- 仕様の原文（正本のリポジトリ）: {spec_files}",
     ]
@@ -5366,6 +5420,8 @@ def render_partners(loaded: Loaded, before: Before, base_line: str) -> dict[str,
         held = [] if kind == REMOVE else sorted((no for no in item.get("qa", []) if qa.is_provisional(loaded.answered[no])), key=qa.number_order)
         if held:
             entry["provisional"] = held
+        if loaded.draft:
+            entry["draft"] = loaded.draft  # 草案（#2085）
         index.append(entry)
     out[PARTNERS_INDEX] = json.dumps(index, ensure_ascii=False, indent=2) + "\n"
     return out
@@ -5689,6 +5745,7 @@ def main(argv: list[str]) -> int:
     mode.add_argument("--red-check", action="store_true")
     parser.add_argument("--in-progress", action="store_true")
     parser.add_argument("--provisional", action="store_true")
+    parser.add_argument("--draft", action="store_true")
     parser.add_argument("--bundle", action="append", default=[])
     parser.add_argument("--foundation", action="store_true")
     try:
@@ -5702,6 +5759,10 @@ def main(argv: list[str]) -> int:
     if args.foundation and (args.check or args.red_check):
         # 土台の本文も Issue の本文——作らないモードで受け付けると、何も確かめていないのに通ったと読める（#1347）
         print("--foundation は書く生成か --dry-run と一緒にだけ使う（--check・--red-check は Issue の本文を作らない）", file=sys.stderr)
+        return 2
+    if args.draft and (args.check or args.red_check or args.upto is not None):
+        # 草案は仕様レビューの記録の関門をゆるめる旗——記録を読むのは本文を作る作業中の版だけ。受け付けると、何も通していないのに通ったと読める（#2085）
+        print("--draft は書く生成か --dry-run（--upto なし）と一緒にだけ使う（--check・--red-check・--upto は仕様レビューの記録を読まない）", file=sys.stderr)
         return 2
     repo = Path(args.repo)
     writing = not (args.check or args.dry_run or args.red_check)
@@ -5789,8 +5850,14 @@ def run(repo: Path, args, writing: bool) -> int:
         # `--upto` は前の版の時点を見る（システム設計書の関門と同じ）
         code, lines = review_gate(repo, loaded.number, loaded.fingerprint)
         if code:
-            return fail(repo, writing, code, lines)
+            if code != 1 or not args.draft:
+                return fail(repo, writing, code, lines)
+            # 草案（#2085）——利用者の指示で、仕様レビューを抜けていない仕様から作る。ゆるめるのは「抜けていない」の 1 だけ（2 は旗があっても止める）
+            loaded.draft = {"round": draft_round(repo, loaded.number)}
+            lines = [f"仕様レビューの記録: 抜けていない——--draft で通した（通常は止める理由: {lines[0]}）"]
         passed = lines[0]
+        if args.draft and not loaded.draft:
+            print("--draft: 仕様レビューを抜けていて、抜けた後の変更も無い——草案にしない（草案の印を付けない）", file=sys.stderr)
         for line in lines[1:]:
             # 止めずに知らせる（指紋の無い `抜けた` の行。#1707）
             print(line, file=sys.stderr)
@@ -5879,6 +5946,12 @@ def run(repo: Path, args, writing: bool) -> int:
         print(f"仮回答（{qa.PROVISIONAL}）に依存する本文 {len(marked)} 件（{'・'.join(marked)}）——本文の `## 仕様` の"
               f" `{PROVISIONAL_LINE.strip()}` の行と、受入基準の表の `{PROVISIONAL_CELL}` で印を付けた。"
               "利用者が確かめたら rebuild-scope.py で作り直す範囲を引く")
+    if loaded.draft:
+        # 止めない（#2085）——全部の本文に草案の印を付けた。抜けたら基準コミットと収束した仕様を比べて作り直す
+        shown = f"回 {loaded.draft['round']}" if loaded.draft["round"] is not None else DRAFT_NO_ROUND
+        print(f"草案（--draft。{DRAFT_ROUND}{shown}）——全部の Issue の本文の `## 仕様` の `{DRAFT_LINE.strip()}` の行と、"
+              "issues.json・partners.json の `draft` で印を付けた。仕様レビューを抜けたら、基準コミットと収束した仕様を比べて作り直す"
+              "（rebuild-scope.py --drafts で引く）")
     unaffected = sorted((no for no in unaffecting(loaded.ir) if no in loaded.answered and qa.is_provisional(loaded.answered[no])), key=qa.number_order)
     if unaffected:
         # 止めない（#1984）——Issue に効かないと決めた暫定の行を名指しする（どの本文にも印を付けていない）
