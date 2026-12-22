@@ -24,7 +24,9 @@ usage: python3 check-case-reuse.py <正本の根> [--since <基準コミット>]
 - **同じ commit の中で、番号を消して別の中身を足した**のは「変更」と区別できず、見ない（その commit の前後で番号が在り続けるため）。
   **squash でマージした履歴は、1 つの PR の中の消して使い回しを 1 commit にまとめる**ので、PR の CI（`--since` に PR の基準）で見る。
 - **`--first-parent` の線だけを歩く**——枝の中の commit は見ない（枝を main に取り込んだ merge commit の前後で比べる）。
-- **途中の commit で版を重ねられなかったもの（決まりに反する正本）は飛ばして数を出す**——最後の時点（作業ツリー）を重ねられなければ 2。
+- **途中の commit で版を重ねられなかったもの（決まりに反する正本）は飛ばす**——飛ばした commit の前後を直に比べるので、その commit で消した番号が見えず、使い回しを見逃しうる（出力に飛ばした数を出す）。最後の時点（作業ツリー）を重ねられなければ 2。
+- **同じ番号を 2 つのファイルに置いてから片方を消す**ように番号が全体から消えない経路は見ない（番号の重複は条件 1 が最後の時点で言う）。
+- **浅い clone（履歴が切れている）で `--since` が無いときは 2**——見えない履歴の使い回しを 0 と言わない。
 - **番号の形に当たらない識別子と、テストケースの表の外の番号は見ない**（`check-spec-exit.py` の「読まないもの」と同じ）。
 - **何も書かない**（正本・履歴・一時ディレクトリの外）。
 """
@@ -143,6 +145,8 @@ def check(root: Path, since: str | None) -> tuple[int, list[str]]:
     if not docs.is_dir():
         raise Stop(f"{docs}: 正本の {name}/ が無い")
     top = Path(git_text(root, "rev-parse", "--show-toplevel").strip())
+    if since is None and git_text(top, "rev-parse", "--is-shallow-repository").strip() == "true":
+        raise Stop("浅い clone で履歴が切れている（--since を渡すか、履歴を取り直す）")
     path = git_text(root, "rev-parse", "--show-prefix").strip() + name
     states: list[tuple[str, dict[str, str]]] = []
     skipped = 0

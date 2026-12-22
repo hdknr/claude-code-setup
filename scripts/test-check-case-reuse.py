@@ -127,7 +127,50 @@ def scenarios(scripts: Path) -> dict[str, bool]:
         shutil.rmtree(r.root / "docs")
         r.commit("正本を消す")
         out["正本のディレクトリが無ければ 2"] = r.run()[0] == 2
-        out["--since が無い commit なら 2"] = fresh("nosince").run("--since", "deadbeef")[0] == 2
+        out["--since が無い commit なら 2"] = r.run("--since", "deadbeef")[0] == 2
+
+        r = fresh("ws")
+        r.write(SPEC, table(("F1-1", "a  b")))
+        r.write("docs/v1/spec/g.md", table(("F1-2", "x y")))
+        r.commit("v1")
+        r.write("docs/v1/spec/g.md", table(("F1-9", "z")))
+        r.commit("F1-2 を消す")
+        r.write("docs/v1/spec/g.md", table(("F1-9", "z"), ("F1-2", "x    y")))
+        r.commit("空白だけ違う行で戻す")
+        out["空白だけ違う行で戻すのは使い回しでない"] = r.run()[0] == 0
+
+        r = fresh("arc")
+        r.write(SPEC, table(("F1-1", "a"), ("F1-2", "b")))
+        r.commit("v1")
+        shutil.rmtree(r.root / "docs")
+        r.commit("正本のディレクトリごと消す")
+        r.write(SPEC, table(("F1-1", "a"), ("F1-2", "別の中身")))
+        r.commit("置き直す")
+        out["正本の版が無い時点を空として扱い、使い回しを見る"] = r.run()[0] == 1
+
+        r = fresh("skip")
+        r.write(SPEC, table(("F1-1", "a"), ("F1-2", "b")))
+        r.commit("v1")
+        r.write(SPEC, table(("F1-1", "a")))
+        r.write("docs/v01/spec/f.md", "x")
+        r.commit("消す（同時に重ねられない版を置く）")
+        r.git("rm", "-rq", "docs/v01")
+        r.write(SPEC, table(("F1-1", "a"), ("F1-2", "別")))
+        r.commit("使い回す")
+        code, text = r.run()
+        out["重ねられない commit を飛ばした数を出す"] = "飛ばした commit 1 件" in text
+
+        r = fresh("firstparent")
+        r.write(SPEC, table(("F1-1", "a"), ("F1-2", "b")))
+        r.commit("v1")
+        r.git("checkout", "-q", "-b", "side")
+        r.write(SPEC, table(("F1-1", "a")))
+        r.commit("枝で消す")
+        r.write(SPEC, table(("F1-1", "a"), ("F1-2", "別")))
+        r.commit("枝で使い回す")
+        r.git("checkout", "-q", "main")
+        r.git("merge", "-q", "--no-ff", "-m", "取り込む", "side")
+        out["--first-parent は枝の中を歩かない"] = r.run()[0] == 0
 
         plain = t / "nogit"
         plain.mkdir()
@@ -144,6 +187,9 @@ MUTATIONS = [
     ("中身の比べを外す", "if row != old:", "if True:"),
     ("消した後の中身が同じでも落とす", "if row != old:", "if row == row:"),
     ("基準の時点を出発点にしない", "states.append((f\"{sha[:8]}（基準）\", first))", "states.append((f\"{sha[:8]}（基準）\", {}))"),
+    ("空白を畳まない", "return \" \".join(row.split())", "return row"),
+    ("--first-parent を外す", "\"--first-parent\", ", ""),
+    ("archive の失敗を重ねられないに読む", "        return {}\n    work", "        return None\n    work"),
     ("作業ツリーを見ない", "states.append((WORKTREE, cases_of(whole)))", "pass"),
 ]
 
