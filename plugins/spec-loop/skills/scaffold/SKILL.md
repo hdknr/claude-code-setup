@@ -5,8 +5,8 @@ description: "確定した仕様を dev-loop の入力（Issue）に変える引
 
 # scaffold スキル
 
-<!-- skill-version: 0.189.0 -->
-> **このスキルの版: 0.189.0**（プラグイン `spec-loop`）。
+<!-- skill-version: 0.190.0 -->
+> **このスキルの版: 0.190.0**（プラグイン `spec-loop`）。
 > 手元で読まれている版がリポジトリの最新より古いなら、
 > `/plugin marketplace update` → `/plugin update spec-loop@claude-code-setup` の順に実行し、
 > Claude Code を再起動する（[#63](https://github.com/hdknr/claude-code-setup/issues/63)）。
@@ -255,6 +255,8 @@ python3 <このスキルの base ディレクトリ>/../../scripts/scaffold.py -
 利用者が「抜ける前に開発の足場を作る」と直接指示したなら、指示の日時と出所を示したうえで 3 の生成（`--dry-run` を含む）に `--draft` を付ける。**スキルが自分で付けない。**
 旗が緩めるのは記録の関門だけで、条件 1・基盤要件・画面・ケースの網羅は変わらない（`--check`・`--red-check`・`--upto` とは併せられない）。
 本文には草案の印（`- 草案: `。`../../references/handoff-issue.md` の「草案の印」）が付く——抜けたら作り直す。登録した草案は `rebuild-scope.py --drafts` で引ける。
+**草案で渡した後、仕様が収束したら**、基準コミット（草案の本文の `- 基準コミット: ` の行）と比べるのは `scaffold.py --since <基準コミット> [--to <commit>]`（読むだけ。#2086）——
+機能ごとのテストケースの追加・変更・撤去と、回答が変わった Q&A の行を出し、機能の節が組み替わったものは自動で分けずに名指しして 3 で終わる（人が決める。`../../references/handoff-issue.md` の「版の中の差分（--since）」）。
 
 ### 4. 生成して、Red の状態を見る
 
