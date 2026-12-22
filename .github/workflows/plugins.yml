@@ -465,6 +465,11 @@ jobs:
       - name: spec-loop のテストケースの番号の使い回しのテスト（#2084）
         run: python3 scripts/test-check-case-reuse.py
 
+      # 本体は plugins/spec-loop/scripts/merge-qa.py（Q&A 表の 3 者マージ。開発の起票と仕様レビューの書き換えが並行してもぶつからない）。
+      # 試料は一時ディレクトリの本物の git リポジトリで、本物の git merge の衝突から解く。
+      - name: spec-loop の Q&A 表の 3 者マージのテスト（#2089）
+        run: python3 scripts/test-merge-qa.py
+
       # 本体は plugins/spec-loop/scripts/ にある（ある版が前の版から何を足し・変え・消したか）。
       - name: spec-loop の版の差分のテスト（#263）
         run: python3 scripts/test-diff-versions.py
