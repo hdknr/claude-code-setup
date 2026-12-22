@@ -56,3 +56,14 @@
 - /code-review 1 パス目（PR #2100）: 3 件。直した: archive の別の失敗は飛ばす・tar の例外・PR の先端の checkout を明記。
 - Verifier 2 パス目（1 パス目の指摘対応 8142aa2a..4b009594。報告 /tmp/gate-2084/gate-2084-verifier-2-20261222T010500Z.md）: 反証 2 件（R1 spec-exit.md の「浅い clone は 2」は `--since` ありで偽・R2 浅い clone と TarError の試料なし）。直さず PR コメントの残課題。
 - /code-review 2 パス目: nit 4 件（merge-base・飛ばした commit・cat-file の別の失敗・CI の雛形なし）。直さず PR コメントの残課題。
+
+```dev-loop-gates
+周の base: 5c4be13efaa851bc504e5512894610f887069df3
+関門: Verifier 1 8142aa2a76ccadda4432cbe5ccc877bdc0966288 反証=6
+関門: /code-review 1 e6b214b39cca5e1b7556a5c8e1005c602ff7b3cd 指摘=3
+関門: Verifier 2 4b009594cdaf4287bcd4a80c0123692294e5b116 反証=2
+関門: /code-review 2 4b009594cdaf4287bcd4a80c0123692294e5b116 指摘=4
+関門: 狭いパス 該当なし
+受入基準: A1 満たす
+マージの反映: ドキュメントとプラグインの配布
+```
