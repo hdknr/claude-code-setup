@@ -279,6 +279,9 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
     - `scripts/check-case-reuse.py` - **消したテストケースの番号を別の中身で使い回していないかを、正本の履歴で確かめる**（#2084。親 #1963 の 3。`<正本の根> [--since <基準コミット>]`。
       正本のディレクトリを変えた commit（`--first-parent`）の時点ごとの重ねた全体のケースを比べ、消えた番号が後で違う行で現れたら 1・同じ行で戻したのは 0・判定できなければ 2。**書かない**。
       `merge-versions.py` の `merge`・`check-spec-exit.py` の `case_rows` を読み込む——写さない。決まりは `references/spec-exit.md` の「テストケースの番号を使い回さない」、守る／守らないは docstring を正とする。テストは `scripts/test-check-case-reuse.py`）
+    - `scripts/merge-qa.py` - **Q&A 表（`shared/qa.csv`・`spec/qa-dev.csv`）の 3 者マージ**（#2089。親 #1963 の 6。dev-loop の起票と spec-review・autopilot の書き換えが並行しても、マージが止まらないようにする）。
+      `merge <base> <ours> <theirs>`・`driver %O %A %B`（git のマージドライバ）・`resolve <qa.csv>`（衝突の後に index の 3 つの版から解く）。**行は `No` が鍵で、別のセルはセルごとに合わせ、開発の印の番号の取り合いだけ ours の行を振り直し（標準エラーに出す）、同じセル・消した行と変えた行・開発でない番号の取り合いは名指して 1 で止まり何も書かない**。
+      置き方は変えない（別のファイルに分けない）。番号の順は `check-qa-csv.py` の `number_order` を読み込む——写さない。決まりは `references/qa-csv.md` の「並行して書くとき」、守る／守らないは docstring を正とする。テストは `scripts/test-merge-qa.py`
     - `scripts/merge-versions.py` - バージョンアップの版（`docs/v<n>/`。v2 以降は差分だけ）を重ねて、ある版の時点の全体を作る
       （#261。決まりは `references/versions.md`。**印 `.merged-versions` の無い出力先は消さない**。
       **正本のディレクトリの名前（既定 `docs`。正本の `CLAUDE.md` の `正本のディレクトリ: <名前>`）を読む `canon_dir` もここに 1 つだけ置き、正本のディレクトリを自分で決めるスクリプトはそれを読む**——#1620。
@@ -813,6 +816,8 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
     割合が低くても 0・どちらにもできないを番号と場所で名指し・走らせた前後で正本が変わらないこと・形と網羅の違反が 1、見積もりのファイルが無いか読めなければ 2、ケースの表が無ければ 3。**変異の数は本体の docstring の「守ること」の行の数以上**
   - `test-check-case-reuse.py` - spec-loop のテストケースの番号の使い回しの検査（#2084）の回帰テスト（変異テストを含む）。**本体は `plugins/spec-loop/scripts/check-case-reuse.py`**。
     一時ディレクトリの本物の git リポジトリ（`HOME`・`GIT_CONFIG_GLOBAL` を差し替える）で、使い回し 1・同じ行で戻す 0・基準の前後・作業ツリー・後の版の置き換え・止まり方（2）を見る
+  - `test-merge-qa.py` - spec-loop の Q&A 表の 3 者マージ（#2089）の回帰テスト（変異テストを含む）。**本体は `plugins/spec-loop/scripts/merge-qa.py`**。
+    **一時ディレクトリの本物の git リポジトリで、2 つの枝が同じ表へ追記・書き換えして `git merge` が衝突する試料**（陽性対照: 何も設定しないと衝突する）を、`resolve` と `driver` が解くことと、振り直し・衝突（1）・読めない（2）・元のままの行・BOM と CRLF・並びを見る
   - `test-merge-versions.py` - spec-loop の段 5a（#261）の回帰テスト（変異テストを含む）。
     **本体の定数が `references/versions.md` と一致することも見る**
   - `test-diff-versions.py` - spec-loop の段 5c（#263）の版の差分の回帰テスト（変異テストを含む）。
