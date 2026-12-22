@@ -244,6 +244,67 @@ def scenarios(scripts: Path) -> dict[str, bool]:
         out["rebase の最中は main にある番号を振り直さず、当て直す側の行を振り直す"] = (
             proc.returncode == 0  and text.split("Q-D-001")[1].startswith(",開発（#1）,MAINROW") and "DEVROW" in text.split("Q-D-002")[1])
 
+        # 5c. ドライバの印（読めない表・行のマージでは衝突しない意味の衝突）
+        bf.write_text(base, encoding="utf-8")
+        of.write_text(base + row("Q-S-002", "ours側"), encoding="utf-8")
+        tf.write_text(HEADER.replace("質問", "問い") + row("Q-R-001") + row("Q-S-001", "theirs側"), encoding="utf-8")
+        res = r.tool("driver", str(bf), str(of), str(tf))
+        mixed = of.read_text(encoding="utf-8")
+        out["driver は読めない表（見出しが違う）でも 1 で終わり、印と両方の行を残す"] = res.returncode == 1 and "<<<<<<<" in mixed and "ours側" in mixed and "theirs側" in mixed
+        mid = HEADER + row("Q-R-001") + row("Q-S-001") + row("Q-F-001")
+        bf.write_text(mid, encoding="utf-8")
+        of.write_text(HEADER + row("Q-R-001") + row("Q-S-001") + row("Q-S-002", "ours側") + row("Q-F-001"), encoding="utf-8")
+        tf.write_text(mid + row("Q-S-002", "theirs側"), encoding="utf-8")
+        text_merge = subprocess.run(["git", "merge-file", "-p", str(of), str(bf), str(tf)], capture_output=True, text=True)
+        res = r.tool("driver", str(bf), str(of), str(tf))
+        mixed = of.read_text(encoding="utf-8")
+        out["陽性対照: 行のマージだけでは、この試料は衝突せずに同じ番号が 2 行になる"] = text_merge.returncode == 0 and text_merge.stdout.count("Q-S-002") == 2
+        out["driver は行のマージで衝突しない意味の衝突にも印を入れる"] = res.returncode == 1 and "<<<<<<<" in mixed and "ours側" in mixed and "theirs側" in mixed
+
+        # 5d. cherry-pick・rebase（--apply）・止まった rebase の resolve・サブディレクトリ
+        for kind in ("cherry-pick", "rebase-apply", "rebase-resolve"):
+            rb = fresh(driver=kind == "rebase-apply")
+            rb.write(QA, base)
+            rb.commit("base")
+            rb.git("checkout", "-q", "-b", "dev")
+            rb.write(QA, base + row("Q-D-001", "DEVROW"))
+            rb.commit("dev")
+            rb.git("checkout", "-q", "main")
+            rb.write(QA, base + row("Q-D-001", "MAINROW"))
+            rb.commit("main")
+            if kind == "cherry-pick":
+                rb.git("cherry-pick", "dev", check=False)
+            else:
+                rb.git("checkout", "-q", "dev")
+                rb.git("rebase", *(["--apply"] if kind == "rebase-apply" else []), "main", check=False)
+                if kind == "rebase-resolve":
+                    sub = rb.root / "docs" / "v1" / "shared"
+                    res = sh([sys.executable, "-I", str(scripts / "merge-qa.py"), "resolve", "qa.csv"], rb.env, cwd=sub)
+                    out["止まった rebase でも、サブディレクトリから resolve が当て直す側を振り直す"] = res.returncode == 0
+            if kind == "cherry-pick":
+                out["cherry-pick が衝突で止まる（ドライバ無し）"] = rb.git("ls-files", "-u").stdout.strip() != ""
+                out["cherry-pick の resolve が成功する"] = rb.tool("resolve", QA).returncode == 0
+            text = rb.read()
+            out[f"{kind}: 先に入っている main の番号を振り直さず、取る側の行を振り直す"] = (
+                text.split("Q-D-001")[1].startswith(",開発（#1）,MAINROW") and "DEVROW" in text.split("Q-D-002")[1])
+
+        # 5e. 番号の順でない表で --later theirs でも相手の行が消えない
+        un = HEADER + row("Q-S-001") + row("Q-R-001")
+        bf.write_text(un, encoding="utf-8")
+        of.write_text(un + row("Q-D-001", "OURS"), encoding="utf-8")
+        tf.write_text(un + row("Q-D-001", "THEIRS"), encoding="utf-8")
+        res = r.tool("--later", "theirs", "merge", str(bf), str(of), str(tf))
+        out["番号の順でない表で --later theirs でも、振り直した行が残る"] = res.returncode == 0 and "OURS" in res.stdout and "THEIRS" in res.stdout and nos(res.stdout).count("Q-D-002") == 1
+
+        # 5f. LF の表の引用の中の CRLF
+        lf = HEADER + '"Q-R-001",要求確定,"一行目\r\n二行目",A: はい / B: いいえ,A,理由,未回答,—,確認中,\n' + row("Q-S-001")
+        bf.write_text(lf, encoding="utf-8", newline="")
+        of.write_text(lf + row("Q-D-001"), encoding="utf-8", newline="")
+        tf.write_text(lf + row("Q-S-002"), encoding="utf-8", newline="")
+        res = r.tool("merge", str(bf), str(of), str(tf), "-o", str(r.root / "out3.csv"))
+        data = (r.root / "out3.csv").read_bytes()
+        out["LF の表の引用の中の CRLF で、表全体を CRLF にしない"] = res.returncode == 0 and data.splitlines(True)[0].endswith(b"\n") and not data.splitlines(True)[0].endswith(b"\r\n")
+
         # 6. 変えていない行は元のまま（不要な引用も残す）、BOM と CRLF
         quoted = HEADER + '"Q-R-001",要求確定,"質問",A: はい / B: いいえ,A,理由,未回答,—,確認中,\n' + row("Q-S-001")
         bf.write_text(quoted, encoding="utf-8")
@@ -309,6 +370,12 @@ MUTATIONS = [
     ("theirs が消した行の衝突を落とす", "conflicts.append(f\"{key}: theirs が消した行を ours が変えた\")", "pass"),
     ("theirs の改行を揃えない", "return theirs.raw[key] if theirs.crlf == ours.crlf else fmt(theirs.rows[key])", "return theirs.raw[key]"),
     ("later を無視する", "if later == \"ours\":\n                    rows[new]", "if True:\n                    rows[new]"),
+    ("読めない表では印を入れない", "            mark_conflict(base, ours, theirs)\n            return 1\n        return 2", "            return 1\n        return 2"),
+    ("cherry-pick を見分けない", '"CHERRY_PICK_HEAD", ', ""),
+    ("rebase-apply を見分けない", '"rebase-apply", ', ""),
+    ("振り直した行を theirs の並びに入れない", 'his = renumbered if later == "theirs" else {}', "his = {}"),
+    ("予備の印を入れない", '    t = theirs.read_bytes()\n    ours.write_bytes(b"<<<<<<< ours', '    return\n    t = theirs.read_bytes()\n    ours.write_bytes(b"<<<<<<< ours'),
+    ("行の終わりを全文の CRLF の有無で決める", 'self.crlf = text.split("\\n", 1)[0].endswith("\\r")', 'self.crlf = "\\r\\n" in text'),
     ("衝突があっても書く", "    if conflicts:\n        return None, conflicts, notes\n", "    if conflicts and False:\n        return None, conflicts, notes\n"),
     ("衝突中でなくても解く", "    if not {2, 3} <= stages:", "    if False:"),
 ]

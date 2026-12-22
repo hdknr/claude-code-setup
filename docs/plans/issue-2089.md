@@ -55,4 +55,6 @@
 ## 関門の進捗（再開点）
 割らない（cruise の周）。実装済み・ローカルの test-merge-qa.py は緑。- Verifier 1 パス目（報告 /tmp/gate-2089/gate-2089-verifier-1-20261222T043000Z.md）: 反証 5 件。直した: 単独の CR（行の境を csv と揃える）・rebase／向きが逆のマージ（rebase の最中は theirs を振り直す・`--later`）・theirs が消した行の衝突と同じ行の足しの試料・ドライバが衝突の印を入れる・theirs だけの CRLF を揃える。
 - /code-review 1 パス目（PR #2102。報告 /tmp/gate-2089/gate-2089-code-review-1-20261222T043500Z.md）: 4 件。直した: ドライバの印・rebase・単独の CR・パスの引用と更新後の再設定。
-- 次: check-all.py → push → 2 パス目（Verifier は 1 パス目の指摘対応の差分だけ）。
+- Verifier 2 パス目（先端 16b9abe8。報告 /tmp/gate-2089/gate-2089-verifier-2-20261222T052000Z.md）: 反証 6 件。直した: ドライバが読めない表でも印を入れる（F1）・rebase の `--apply`／resolve／サブディレクトリの試料・cherry-pick は resolve（ドライバからは見えない限界を明記。F2）・行の終わりを見出し行で決める（F4）・予備の印・順でない表の試料と変異（F5）・並びの限界を明記（F6）。直さず限界: CR だけの表（F3）。
+- /code-review 2 パス目（報告 /tmp/gate-2089/gate-2089-code-review-2-20261222T053000Z.md）: 3 件。直した: ドライバの読めない表（1）・rebase 中の普通のマージは `--later ours`（3）。直さず: 振り直した番号と相手の既存行の参照（2。標準エラーに出す既定の限界）。
+- 2 パス目の指摘対応: 16b9abe8..<次のコミット>。次: 狭いパス（Verifier）・check-all.py・CI。

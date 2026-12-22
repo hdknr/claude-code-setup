@@ -9,7 +9,7 @@ usage:
 **決まりの正は `references/qa-csv.md` の「並行して書くとき」である**（このプラグインの中にある）。ここは、そのうち機械で決まる部分だけをする。
 
 **ours は、マージを受け取る側（いまのブランチ）、theirs は取り込む側**である。同じ番号の行が両方で別々に足されていたら、**後からマージする側の行を振り直す**
-（既定は ours——ブランチに main を取り込むとき。**`git rebase` の最中は `driver`・`resolve` が自動で theirs（当て直す側）にする**。main の上で枝を取り込むなど向きが逆なら `--later theirs`）
+（既定は ours——ブランチに main を取り込むとき。**`git rebase`・`git am` の最中は `driver`・`resolve` が、`git cherry-pick` で止まった後は `resolve` が自動で theirs（当て直す側）にする**。main の上で枝を取り込むなど向きが逆なら `--later theirs`）
 （`qa-csv.md` の「番号の振り方」と同じ。**振り直した番号は標準エラーに出す**——その番号を書いた Issue・PR のコメント・中間表現の `qa`・見積りの `根拠` は人が直す）。
 
 守ること（`scripts/test-merge-qa.py` が試料と変異で当てる）:
@@ -20,7 +20,8 @@ usage:
 - 片側が消した行を、もう片側が変えていたら衝突（1）。**どちらかの行を黙って捨てない**。
 - 合わせられないものがあれば、**全部を名指して 1 で終わり、合わせた結果は書かない**。**`driver` は <%A> に衝突の印（`<<<<<<<`）を入れる**（git は、ドライバが 1 で終わったファイルに印を入れない。入れなければ `git add` で相手の行が黙って消える）。
 - 行の中身（改行・引用符・CRLF・BOM）は、変えていない行では元のまま写す（theirs だけの行は、改行の種類が ours と違えば ours に揃える。引用の中の単独の CR も行の境にしない）（引用の付け方が変わった差分を作らない）。
-- 見出し行が 3 つで違う・読めない・UTF-8 でない・同じ番号が 1 つの表に 2 度あるときは 2（合わせていない）。
+- 見出し行が 3 つで違う・読めない・UTF-8 でない・同じ番号が 1 つの表に 2 度あるときは 2（合わせていない）。**`driver` だけは、そのときも <%A> に印を入れて 1 で終わる**。
+- 行の終わりは見出し行で決める（LF か CRLF。CR だけの表は扱わない）。**番号の順でない表で振り直した行は、番号の順の位置に入らないことがある**（並べ直さないので）。
 - 並びは、base が番号の順（`check-qa-csv.py` の `number_order`）なら、結果も番号の順に並べ直す。そうでなければ ours の並びに、theirs が足した行を theirs での直前の行の後ろへ入れる。
 
 **守らないもの**: 質問・回答の中身の妥当性（検査は `check-qa-csv.py`）。**マージした後の表は `check-qa-csv.py` に当てる**（このスクリプトは当てない）。
@@ -61,7 +62,7 @@ class Table:
     def __init__(self, text: str):
         self.bom = text.startswith("\ufeff")
         text = text.lstrip("\ufeff")
-        self.crlf = "\r\n" in text
+        self.crlf = text.split("\n", 1)[0].endswith("\r")  # 見出し行の終わりで決める（引用の中の CRLF で表全体を CRLF と読まない）
         self.header: list[str] | None = None
         self.rows: dict[str, list[str]] = {}
         self.raw: dict[str, str] = {}
@@ -254,8 +255,10 @@ def render(table: Table) -> str:
 
 
 def in_rebase(cwd: Path) -> bool:
-    """`git rebase`（と `git am`）の最中か。そのとき ours は土台（先に入っている側）で、theirs が当て直す側になる——後からマージする側は theirs。"""
-    for name in ("rebase-merge", "rebase-apply"):
+    """`git rebase`・`git am`・`git cherry-pick` の最中か。そのとき ours は土台（先に入っている側）で、theirs が当て直す・取る側になる——後からマージする側は theirs。
+    **rebase で止まったままの普通の `git merge` も真になる**（そのときは `--later ours` を付ける）。
+    **cherry-pick の最中の `driver` は見分けられない**（実測: ドライバが走る間は `CHERRY_PICK_HEAD` も環境変数も無い）——cherry-pick が衝突したら `resolve` で解く（止まった後は `CHERRY_PICK_HEAD` がある）。"""
+    for name in ("rebase-merge", "rebase-apply", "CHERRY_PICK_HEAD", "sequencer"):
         proc = subprocess.run(["git", "-C", str(cwd), "rev-parse", "--git-path", name], capture_output=True, text=True)
         if proc.returncode == 0 and (cwd / proc.stdout.strip()).exists():
             return True
@@ -279,6 +282,9 @@ def run_merge(base: Path, ours: Path, theirs: Path, out: Path | None, later: str
         result, conflicts, notes = merge(b, o, t, later)
     except Unreadable as e:
         print(f"merge-qa.py: {e}。合わせていない", file=sys.stderr)
+        if driver:  # 読めない表でも、印を入れずに 2 で終わると git add で相手の行が消える。git には 1（衝突）で返す
+            mark_conflict(base, ours, theirs)
+            return 1
         return 2
     for note in notes:
         print(f"振り直し: {note}", file=sys.stderr)
