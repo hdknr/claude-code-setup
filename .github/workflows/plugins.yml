@@ -541,6 +541,10 @@ jobs:
       - name: spec-loop の scaffold の連携先の Issue のテスト（#1979）
         run: python3 scripts/test-scaffold-partners.py
 
+      # 本体は plugins/spec-loop/scripts/scaffold.py の --draft（仕様レビューを抜けていない仕様から草案の Issue の本文を作る。#2085）と rebuild-scope.py の --drafts。
+      - name: spec-loop の scaffold の草案（--draft）のテスト（#2085）
+        run: python3 scripts/test-scaffold-draft.py
+
   # spec-loop のテストのうち、ガントチャート・図の書き出し・保存した TLC のモデルの走らせ直しと状態遷移図と、
   # Q&A 表・スケジュールと見積りの表の検査と仕様レビューを抜ける条件の判定（#1465。ジョブの名前より広い）
   spec-loop-render:

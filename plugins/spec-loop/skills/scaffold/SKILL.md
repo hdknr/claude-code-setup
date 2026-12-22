@@ -5,8 +5,8 @@ description: "確定した仕様を dev-loop の入力（Issue）に変える引
 
 # scaffold スキル
 
-<!-- skill-version: 0.188.0 -->
-> **このスキルの版: 0.188.0**（プラグイン `spec-loop`）。
+<!-- skill-version: 0.189.0 -->
+> **このスキルの版: 0.189.0**（プラグイン `spec-loop`）。
 > 手元で読まれている版がリポジトリの最新より古いなら、
 > `/plugin marketplace update` → `/plugin update spec-loop@claude-code-setup` の順に実行し、
 > Claude Code を再起動する（[#63](https://github.com/hdknr/claude-code-setup/issues/63)）。
@@ -250,6 +250,11 @@ python3 <このスキルの base ディレクトリ>/../../scripts/scaffold.py -
 関係の無い機能の `qa` に入れて指さない——**行ごとに利用者に「どの機能にも効かない」と確かめてから**、中間表現の最上位の `provisional_unaffecting` に No と理由を挙げる
 （`../../references/spec-ir.md` の「Issue に効かない暫定の行」。#1984）。**`反映先` の文字列から推して挙げない。**
 生成は仮回答に依存する本文を名指しし、本文に印を付ける（`../../references/handoff-issue.md` の「仮回答の印」）。
+
+**仕様レビューを抜ける前に渡すのも、利用者がそう決めたときだけ**（#2085）——記録の最後の実行の行が `抜けた` でない（か、抜けた後に入力が変わった）ために止まったとき、
+利用者が「抜ける前に開発の足場を作る」と直接指示したなら、指示の日時と出所を示したうえで 3 の生成（`--dry-run` を含む）に `--draft` を付ける。**スキルが自分で付けない。**
+旗が緩めるのは記録の関門だけで、条件 1・基盤要件・画面・ケースの網羅は変わらない（`--check`・`--red-check`・`--upto` とは併せられない）。
+本文には草案の印（`- 草案: `。`../../references/handoff-issue.md` の「草案の印」）が付く——抜けたら作り直す。登録した草案は `rebuild-scope.py --drafts` で引ける。
 
 ### 4. 生成して、Red の状態を見る
 

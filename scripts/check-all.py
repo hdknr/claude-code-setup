@@ -284,6 +284,7 @@ TESTS: list[str] = [
     "test-scaffold-screens.py",
     "test-scaffold-typescript.py",
     "test-scaffold-partners.py",
+    "test-scaffold-draft.py",
     "test-write-screens.py",
     "test-build-mock.py",
     "test-build-mock-design.py",

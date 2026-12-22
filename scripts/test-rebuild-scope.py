@@ -30,6 +30,7 @@
 - `--changed` は結果が `変えた` の確認の Issue だけを出し、結果を読めない・閉じたのに結果の行が無い確認の Issue と、台帳の行が無い／形に反する／影響する Issue が入力に無い変えた確認の Issue を名指しして 1。No・番号と一緒なら 2
 - `--draft` は先頭の行に作り直しの元の印（`作り直しの元: <No>`・`作り直しの元: #<番号>`）を付けた下書きを出す——No なら引いた Issue とケース（撤去の Issue は数えない・まとめた本文は部分ごと）、確認の Issue なら推奨で決めた値・新しい値（無ければ「まだ無い」）・影響する Issue（無ければ「なし」）。値は箇条書きにし、行頭を台帳の行・結果の行の頭にしない（#885）
 - `--draft` は範囲が空の No・推奨のまま確かめた確認の Issue・推奨のままかを読めない確認の Issue（`comments` が無い・開いていると読めないのに結果の行が無い——閉じた・`state` が無い）・`#N` の引きが 1 になる確認の Issue では下書きを出さずに 1。No・番号・`--changed` と一緒・2 回渡したら 2
+- `--drafts` は草案の印（`- 草案: `。`scaffold.py --draft` が `## 仕様` に付ける。#2085）を持つ Issue（まとめた本文は部分ごと）を、番号・機能・仕様レビューの周・基準コミットと一緒に出す。無ければ「草案の Issue は無い」で 0。番号・`--changed`・`--draft` と一緒なら 2
 
 **変異テストを含む。** 写した本体を 1 箇所ずつ壊し、**名指しした試料が期待どおりでなくなること**を確かめる。変異ごとに、
 **壊す箇所が本体にちょうど 1 回現れること**を先に確かめる（届いていない変異は、穴が無くても緑になるので）。
@@ -261,10 +262,18 @@ CASES = [
     Case("本文が文字列でない", (), 2, ("0 番目が Issue の形でない",), data=json.dumps([{"number": 1, "title": "t", "body": 1}])),
     Case("comments の形が違う", (), 2, ("0 番目の comments が",),
          data=json.dumps([{"number": 1, "title": "t", "body": "b", "comments": [{"body": 1}]}])),
+    Case("草案の Issue を挙げる", ("--drafts",), 0, ("草案の Issue", "仕様レビューの周: 回 2", "基準コミット 記録していない", "F-001"), bundle="drafted"),
+    Case("草案でない Issue だけなら挙げない", ("--drafts",), 0, ("草案の Issue は無い",), ("F-001（",)),
+    Case("--drafts と番号", ("--drafts", "Q-001"), 2, ("--drafts",)),
+    Case("--drafts と --changed", ("--drafts", "--changed"), 2, ("--drafts",)),
 ]
 
 # (名前, 壊す箇所, 置き換え, 落ちるはずの試料)
 MUTATIONS = [
+    ("草案の行の無い本文を飛ばさない", "            if line is None:\n                continue\n", "            if line is None:\n                pass\n",
+     "草案でない Issue だけなら挙げない"),
+    ("草案の周を読まない", "{found.group(1) if found else '読めない'}", "{'読めない'}", "草案の Issue を挙げる"),
+    ("--drafts と番号を一緒に受ける", "    if args.drafts and (", "    if False and (", "--drafts と番号"),
     ("受入基準の節を小見出しの手前で切らない", "    return lines[:lines.index(scaffold.ACCEPTANCE_HEADING)] if scaffold.ACCEPTANCE_HEADING in lines else lines",
      "    return lines", "Red テストにしない受入基準の行をケースに数えない"),
     ("表の暫定の印を外さない", "                    text = text[: -len(scaffold.PROVISIONAL_CELL)]\n", "                    pass\n",
@@ -444,6 +453,25 @@ def unaffecting_bodies(work: Path, scripts: Path) -> tuple[dict[str, str], str]:
     return {p.stem: p.read_text(encoding="utf-8") for p in sorted(issues.glob("F-*.md"))}, proc.stdout + proc.stderr
 
 
+def draft_body(work: Path, scripts: Path) -> str:
+    """仕様レビューを抜けていない（最後の実行の行が `抜けていない`・周 2）正本から、本物の `scaffold.py --draft` で F-001 の本文を作る（#2085）。"""
+    repo = work / "repo-draft"
+    base = repo / "docs" / "v1"
+    (base / "shared").mkdir(parents=True)
+    (base / "spec").mkdir(parents=True)
+    (base / "shared" / "qa.csv").write_text(QA + INFRA_QA_ROWS, encoding="utf-8")
+    (base / "shared" / "infra.csv").write_text(INFRA_CSV, encoding="utf-8")
+    (base / "spec" / "order.md").write_text(SPEC, encoding="utf-8")
+    (base / "spec" / "spec_ir.json").write_text(json.dumps(IR, ensure_ascii=False, indent=2), encoding="utf-8")
+    (repo / "spec-review").mkdir()
+    (repo / "spec-review" / "v1.csv").write_text(PASSED_RECORD.replace("抜けた", "抜けていない") + "2,2026-11-02,抜けていない,満たさない,1,1,1,1,-,-\n",
+                                                 encoding="utf-8")
+    proc = subprocess.run([sys.executable, "-I", str(scripts / "scaffold.py"), "--repo", str(repo), "--provisional", "--draft"],
+                          capture_output=True, text=True)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    return (repo / "build" / "scaffold" / "issues" / "F-001.md").read_text(encoding="utf-8")
+
+
 def run_case(scripts: Path, data: Path, case: Case) -> str | None:
     target = data.parent / f"{case.bundle}.json" if case.bundle else data
     if case.data is not None:
@@ -487,6 +515,10 @@ def main() -> int:
                                           encoding="utf-8")
         (work / "acceptance.json").write_text(json.dumps([{"number": 50, "title": "F-003: 入力を残す", "state": "OPEN",
                                                             "body": bodies["acceptance"]}], ensure_ascii=False), encoding="utf-8")
+        drafted = draft_body(work, scripts)
+        check("陽性対照: 草案の本文に草案の行がある", "\n- 草案: " in drafted and "仕様レビューの周: 回 2" in drafted, drafted[:400])
+        (work / "drafted.json").write_text(json.dumps([{"number": 60, "title": "F-001: 割引額を計算する", "state": "OPEN", "body": drafted}],
+                                                       ensure_ascii=False), encoding="utf-8")
         decided = [i for i in issues_json(bodies) if i["number"] in (11, 23, 29)]
         (work / "decided.json").write_text(json.dumps(decided, ensure_ascii=False), encoding="utf-8")
         changed_comment = [{"body": "確認の結果: 変えた: Z"}]

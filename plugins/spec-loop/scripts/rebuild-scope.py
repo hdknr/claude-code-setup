@@ -4,6 +4,7 @@
 usage: python3 rebuild-scope.py --issues <Issue の一覧の JSON> [<Q&A の No> | #<Issue の番号>]...
        python3 rebuild-scope.py --issues <Issue の一覧の JSON> --changed
        python3 rebuild-scope.py --issues <Issue の一覧の JSON> --draft <Q&A の No | #<確認の Issue の番号>>
+       python3 rebuild-scope.py --issues <Issue の一覧の JSON> --drafts
 
 **台帳は、登録した Issue の本文そのものである**（新しいファイルを持たない）。入力は開発のリポジトリ（Issue を登録した先）の
 Issue の一覧で、決まった 1 行で取る（**このスクリプトは `gh` を呼ばない**）:
@@ -42,6 +43,11 @@ gh issue list --repo <開発のリポジトリ> --state all --limit 1000 --json 
   **引けなければ下書きを出さない**——範囲が空の No・推奨のまま確かめた確認の Issue（作り直すものが無い）・推奨のままかを読めない確認の Issue
   （入力に `comments` が無い・開いている（`state` が `OPEN`）と読めないのに結果の行が無い。開いていて結果の行がまだ無いものは下書きを出す）と、上の `#<番号>` の引きが 1 になる確認の Issue。
   `--draft` は 1 回だけ渡す（2 回なら 2）。
+- **`--drafts`**（No・番号・`--changed`・`--draft` とは一緒に渡せない。#2085）: **草案の Issue**——`scaffold.py --draft` で、仕様レビューを抜けていない仕様から作った本文——を並べる。
+  本文の `## 仕様` の `- 草案: ` の行（形の正は `references/handoff-issue.md` の「草案の印」。定数は `scaffold.py` のものを読む）を持つ Issue（機能・連携先・土台の本文。
+  まとめた本文は機能ごとの部分）を、Issue の番号・題・状態・機能・仕様レビューの周（`回 <N>` か `なし`）・基準コミットで出す。**仕様レビューを抜けたら、ここに挙がった Issue が作り直す範囲である**
+  （基準コミットと収束した仕様を比べて、作り直すか変更の Issue を足すか決める）。**撤去の本文も挙げる**（草案で消した機能も、収束した仕様で消えるとは限らない）。
+  草案の Issue が無ければ「草案の Issue は無い」と出して 0（引けないものを名指す 1 は無い）。
 
 終了コード:
 
@@ -409,11 +415,35 @@ def draft_issue(number: int, issues: dict[int, dict]) -> tuple[bool, list[str]]:
     return True, out
 
 
+SPEC_LOOP_PREFIX = "<!-- spec-loop-"  # 機能・連携先・土台の本文の 1 行目の印の頭（`scaffold.py` の `*_MARKER`）
+ROUND = re.compile(re.escape(scaffold.DRAFT_ROUND) + r"(回 [0-9]+|" + re.escape(scaffold.DRAFT_NO_ROUND) + ")")
+BASE = re.compile("^" + re.escape(scaffold.BASE_COMMIT) + r"(`[0-9a-f]{40}`|" + re.escape(scaffold.BASE_UNRECORDED) + ")", re.M)
+
+
+def drafts(issues: list[dict]) -> list[str]:
+    """草案の Issue（#2085）の一覧の行。`## 仕様` の草案の行を持つ本文（まとめた本文は部分ごと）を、番号の順に。"""
+    out = []
+    for issue in sorted(issues, key=lambda i: i["number"]):
+        if not issue["body"].startswith(SPEC_LOOP_PREFIX):
+            continue
+        for part in parts(issue["body"]):
+            spec = section(part, scaffold.SECTIONS[0])
+            line = next((l for l in spec.splitlines() if l.startswith(scaffold.DRAFT_LINE)), None)
+            if line is None:
+                continue
+            found, base = ROUND.search(line), BASE.search(spec)
+            what = FEATURE.search(part)
+            out.append(f"- {label(issue)}（{what.group(1) if what else '機能の印なし'}）——{scaffold.DRAFT_ROUND}{found.group(1) if found else '読めない'}"
+                       f"・基準コミット {base.group(1).strip('`') if base else '読めない'}")
+    return out
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(add_help=True)
     parser.add_argument("--issues", required=True)
     parser.add_argument("--changed", action="store_true")
     parser.add_argument("--draft", action="append")  # 2 回渡したら黙って後を採らず 2（1 パス目の指摘）
+    parser.add_argument("--drafts", action="store_true")
     parser.add_argument("keys", nargs="*")
     try:
         args = parser.parse_args(argv)
@@ -437,11 +467,21 @@ def main(argv: list[str]) -> int:
     if args.draft is not None and (args.keys or args.changed):
         print("--draft は Q&A の No・Issue の番号・--changed と一緒には渡せない（下書きは元 1 つごと）。判定していない", file=sys.stderr)
         return 2
+    if args.drafts and (args.keys or args.changed or args.draft is not None):
+        print("--drafts は Q&A の No・Issue の番号・--changed・--draft と一緒には渡せない。判定していない", file=sys.stderr)
+        return 2
     try:
         issues = read_issues(Path(args.issues))
     except Bad as exc:
         print(f"{exc}。判定していない", file=sys.stderr)
         return 2
+    if args.drafts:
+        found = drafts(issues)
+        print("草案の Issue（`scaffold.py --draft` で、仕様レビューを抜けていない仕様から作った。抜けたら、基準コミットと収束した仕様を比べて作り直す）:"
+              if found else "草案の Issue は無い")
+        for line in found:
+            print(line)
+        return 0
     # 撤去の Issue は作り直す範囲に数えない——作るものが無い（2 パス目の指摘）
     handoffs = [Handoff(i, part) for i in issues if i["body"].startswith(HANDOFF_PREFIX) and not REMOVAL.search(i["body"])
                 for part in parts(i["body"])]
