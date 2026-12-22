@@ -262,7 +262,12 @@ CASES = [
     Case("本文が文字列でない", (), 2, ("0 番目が Issue の形でない",), data=json.dumps([{"number": 1, "title": "t", "body": 1}])),
     Case("comments の形が違う", (), 2, ("0 番目の comments が",),
          data=json.dumps([{"number": 1, "title": "t", "body": "b", "comments": [{"body": 1}]}])),
-    Case("草案の Issue を挙げる", ("--drafts",), 0, ("草案の Issue", "仕様レビューの周: 回 2", "基準コミット 記録していない", "F-001"), bundle="drafted"),
+    Case("草案の Issue を挙げる", ("--drafts",), 0, (
+        "草案の Issue", "#60 T-plain [OPEN]（F-001）——仕様レビューの周: 回 2・基準コミット 記録していない",
+        "#61 T-sha [OPEN]（F-001）——仕様レビューの周: 回 2・基準コミット 0123456789abcdef0123456789abcdef01234567",
+        "#62 T-partner [OPEN]（F-001）", "#63 T-found [OPEN]（機能の印なし）——仕様レビューの周: 回 2・基準コミット なし（土台",
+        "#64 T-noround [OPEN]（F-001）——仕様レビューの周: なし（実行の行が無い）"), bundle="drafted"),
+    Case("--drafts と --draft", ("--drafts", "--draft", "Q-001"), 2, ("--drafts",), bundle="drafted"),
     Case("草案でない Issue だけなら挙げない", ("--drafts",), 0, ("草案の Issue は無い",), ("F-001（",)),
     Case("--drafts と番号", ("--drafts", "Q-001"), 2, ("--drafts",)),
     Case("--drafts と --changed", ("--drafts", "--changed"), 2, ("--drafts",)),
@@ -270,6 +275,14 @@ CASES = [
 
 # (名前, 壊す箇所, 置き換え, 落ちるはずの試料)
 MUTATIONS = [
+    ("--drafts が連携先・土台を飛ばす", 'if not issue["body"].startswith(SPEC_LOOP_PREFIX):', 'if not issue["body"].startswith(HANDOFF_PREFIX):', "草案の Issue を挙げる"),
+    ("--drafts が周なしを読まない", r'ROUND = re.compile(re.escape(scaffold.DRAFT_ROUND) + r"(回 [0-9]+|" + re.escape(scaffold.DRAFT_NO_ROUND) + ")")',
+     r'ROUND = re.compile(re.escape(scaffold.DRAFT_ROUND) + r"(回 [0-9]+)")', "草案の Issue を挙げる"),
+    ("--drafts が基準コミットの SHA を読まない", r'r"(`[0-9a-f]{40}`|" + re.escape(scaffold.BASE_UNRECORDED) + ")", re.M)', r'r"(" + re.escape(scaffold.BASE_UNRECORDED) + ")", re.M)',
+     "草案の Issue を挙げる"),
+    ("--drafts が連携先の機能を読まない", " or SPEC_FEATURE.search(spec)", "", "草案の Issue を挙げる"),
+    ("--drafts が土台の基準コミットの無さを言う", "if has_base else", "if True else", "草案の Issue を挙げる"),
+    ("--drafts と --draft を一緒に受ける", " or args.draft is not None):\n        print", "):\n        print", "--drafts と --draft"),
     ("草案の行の無い本文を飛ばさない", "            if line is None:\n                continue\n", "            if line is None:\n                pass\n",
      "草案でない Issue だけなら挙げない"),
     ("草案の周を読まない", "{found.group(1) if found else '読めない'}", "{'読めない'}", "草案の Issue を挙げる"),
@@ -472,6 +485,10 @@ def draft_body(work: Path, scripts: Path) -> str:
     return (repo / "build" / "scaffold" / "issues" / "F-001.md").read_text(encoding="utf-8")
 
 
+def scaffold_draft_no_round(scripts: Path) -> str:
+    return constant((scripts / "scaffold.py").read_text(encoding="utf-8"), "DRAFT_NO_ROUND") or ""
+
+
 def run_case(scripts: Path, data: Path, case: Case) -> str | None:
     target = data.parent / f"{case.bundle}.json" if case.bundle else data
     if case.data is not None:
@@ -517,7 +534,18 @@ def main() -> int:
                                                             "body": bodies["acceptance"]}], ensure_ascii=False), encoding="utf-8")
         drafted = draft_body(work, scripts)
         check("陽性対照: 草案の本文に草案の行がある", "\n- 草案: " in drafted and "仕様レビューの周: 回 2" in drafted, drafted[:400])
-        (work / "drafted.json").write_text(json.dumps([{"number": 60, "title": "F-001: 割引額を計算する", "state": "OPEN", "body": drafted}],
+        sha = "0123456789abcdef0123456789abcdef01234567"
+        base_re = re.compile(r"^- 基準コミット: .*$", re.M)
+        feature_re = re.compile(r"^<!-- spec-loop-feature: F-001 -->$", re.M)
+        variants = [
+            (60, "T-plain", drafted),
+            (61, "T-sha", base_re.sub(f"- 基準コミット: `{sha}`（HEAD）", drafted)),
+            (62, "T-partner", "<!-- spec-loop-partner-of: F-001@wms -->\n" + feature_re.sub("", drafted.split("\n", 1)[1])),
+            (63, "T-found", "<!-- spec-loop-foundation: v1 -->\n"
+             + base_re.sub("", feature_re.sub("", drafted.split("\n", 1)[1])).replace("- 機能: `F-001` 割引額を計算する\n", "")),
+            (64, "T-noround", drafted.replace("仕様レビューの周: 回 2", "仕様レビューの周: " + scaffold_draft_no_round(scripts))),
+        ]
+        (work / "drafted.json").write_text(json.dumps([{"number": n, "title": t, "state": "OPEN", "body": b} for n, t, b in variants],
                                                        ensure_ascii=False), encoding="utf-8")
         decided = [i for i in issues_json(bodies) if i["number"] in (11, 23, 29)]
         (work / "decided.json").write_text(json.dumps(decided, ensure_ascii=False), encoding="utf-8")

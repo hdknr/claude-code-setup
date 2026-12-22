@@ -420,6 +420,9 @@ ROUND = re.compile(re.escape(scaffold.DRAFT_ROUND) + r"(回 [0-9]+|" + re.escape
 BASE = re.compile("^" + re.escape(scaffold.BASE_COMMIT) + r"(`[0-9a-f]{40}`|" + re.escape(scaffold.BASE_UNRECORDED) + ")", re.M)
 
 
+SPEC_FEATURE = re.compile(r"^- 機能: `(F-[0-9]+)`", re.M)
+
+
 def drafts(issues: list[dict]) -> list[str]:
     """草案の Issue（#2085）の一覧の行。`## 仕様` の草案の行を持つ本文（まとめた本文は部分ごと）を、番号の順に。"""
     out = []
@@ -432,9 +435,11 @@ def drafts(issues: list[dict]) -> list[str]:
             if line is None:
                 continue
             found, base = ROUND.search(line), BASE.search(spec)
-            what = FEATURE.search(part)
+            what = FEATURE.search(part) or SPEC_FEATURE.search(spec)  # 連携先の本文は機能の印を持たず、`- 機能: ` の行で名指す
+            has_base = any(l.startswith(scaffold.BASE_COMMIT) for l in spec.splitlines())
+            base_text = base.group(1).strip("`") if base else ("読めない" if has_base else "なし（土台の本文には基準コミットの行が無い）")
             out.append(f"- {label(issue)}（{what.group(1) if what else '機能の印なし'}）——{scaffold.DRAFT_ROUND}{found.group(1) if found else '読めない'}"
-                       f"・基準コミット {base.group(1).strip('`') if base else '読めない'}")
+                       f"・基準コミット {base_text}")
     return out
 
 

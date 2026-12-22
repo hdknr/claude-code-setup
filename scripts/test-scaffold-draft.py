@@ -157,6 +157,15 @@ def v2_record(repo: Path) -> None:
         base.RECORD_HEAD + "4,2026-11-03,抜けていない,満たさない,10,5,9,44,-,注文\n5,2026-11-04,抜けていない,満たさない,10,5,9,44,-,注文\n", encoding="utf-8")
 
 
+def removed_drafted(repo: Path) -> str | None:
+    body = feature_bodies(repo).get("F-002", "")
+    lines = body.splitlines()
+    at = next((i for i, line in enumerate(lines) if line.startswith("- 基準コミット: ")), None)
+    if at is None or not lines[at + 1].startswith(LINE + "回 5。"):
+        return f"撤去の本文の基準コミットの行の直後が草案の行でない:\n{body[:900]}"
+    return None
+
+
 V2_FEATURES = [{**copy.deepcopy(base.IR["features"][0]), "title": "割引額を計算する（v2）"}]
 
 CASES: list[base.Case] = [
@@ -184,6 +193,8 @@ CASES: list[base.Case] = [
               post=partner_drafted),
     base.Case("土台の本文にも付く", 0, "草案（--draft。", record=NOT_PASSED, args=DRAFT + ("--foundation",), ir=base.doc_ir(), post=foundation_drafted),
     base.Case("まとめた本文の部分ごとに付く", 0, "草案（--draft。", record=NOT_PASSED, args=DRAFT + ("--bundle", "F-001,F-002"), ir=base.THREE, post=bundled),
+    base.Case("撤去の本文にも付く", 0, "草案（--draft。仕様レビューの周: 回 5）", args=DRAFT, extra=base.v2([], removed="機能,F-002,取り消しはやめる\n"),
+              pre=v2_record, post=removed_drafted),
     base.Case("v2 は作業中の版の記録の回", 0, "草案（--draft。仕様レビューの周: 回 5）", args=DRAFT, extra=base.v2(V2_FEATURES), pre=v2_record, post=v2_round),
 ]
 
@@ -191,7 +202,8 @@ CASES: list[base.Case] = [
 MUTATIONS = [
     ("旗が無くても通す", "            if code != 1 or not args.draft:\n", "            if code != 1:\n", "既定は止める（旗なし）"),
     ("記録が読めなくても通す", "            if code != 1 or not args.draft:\n", "            if not args.draft:\n", "記録が読めなければ旗があっても止める"),
-    ("草案の行を付けない", '    return "\\n" + draft_line(loaded.draft) if loaded.draft else ""\n', '    return ""\n', "旗で通す: 抜けていない"),
+    ("機能の本文に付けない", "        *draft_lines(loaded),\n", "", "旗で通す: 抜けていない"),
+    ("連携先の草案の行を付けない", '    return "\\n" + draft_line(loaded.draft) if loaded.draft else ""\n', '    return ""\n', "連携先の本文と索引にも付く"),
     ("連携先の本文に付けない", '"\\n" + base_line + draft_suffix(loaded),', '"\\n" + base_line,', "連携先の本文と索引にも付く"),
     ("土台の本文に付けない", "        *([draft_line(loaded.draft)] if loaded.draft else []),\n", "", "土台の本文にも付く"),
     ("機能の索引に draft を書かない", '            entry["draft"] = loaded.draft  # 草案（#2085）——旗が無い周の索引は変えない\n', "            pass\n", "旗で通す: 抜けていない"),
@@ -202,6 +214,7 @@ MUTATIONS = [
      '    shown = DRAFT_NO_ROUND\n    return (f"{DRAFT_LINE}', "旗で通す: 抜けていない"),
     ("実行の行が無い周の番号を 0 にする", "    if not path.exists():\n        return None\n    try:\n        last = review.last_run(path)",
      "    if not path.exists():\n        return 0\n    try:\n        last = review.last_run(path)", "旗で通す: 記録が無い"),
+    ("撤去の本文に付けない", "        *draft_lines(loaded),\n    ]\n    if neutral:", "    ]\n    if neutral:", "撤去の本文にも付く"),
     ("--check に付けられる", "    if args.draft and (args.check or args.red_check or args.upto is not None):", "    if args.draft and (args.red_check or args.upto is not None):",
      "--check と一緒には使えない"),
     ("--red-check に付けられる", "    if args.draft and (args.check or args.red_check or args.upto is not None):", "    if args.draft and (args.check or args.upto is not None):",

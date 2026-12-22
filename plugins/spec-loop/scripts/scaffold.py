@@ -160,7 +160,7 @@ Red テストは `self.dynamic(…)` で、`setup` → 本体 → `after` の順
 **ゆるめるのは仕様レビューの記録の関門（最後の実行の行が `抜けた` でない・抜けた後の変更の指紋）だけ**——条件 1（仕様に反映していない Q&A・未決定の印）・基盤要件・画面の表・
 外部の profile・仕様のテストケースの取りこぼしの関門は今のまま止める（暫定の回答は `--provisional` を併せる）。記録が無い・実行の行が無い場合も通す。
 **記録が読めない・指紋の形が崩れている（2）は、旗があっても止める**。**仕様レビューを抜けていて、抜けた後の変更も無いなら、旗があっても草案にしない**（印を付けず、出力でそう言う）。
-草案にしたとき、**全部の Issue の本文**（機能・連携先・土台。まとめた本文の部分も）の `## 仕様` の `基準コミット` の行の直後に `- 草案: ` の行を 1 本付ける——
+草案にしたとき、**全部の Issue の本文**（機能・連携先・土台。まとめた本文の部分も）の `## 仕様` の `基準コミット` の行の直後（土台の本文には基準コミットの行が無いので、契約の行の後ろ）に `- 草案: ` の行を 1 本付ける——
 `仕様レビューを抜けていない仕様から作った（--draft）。仕様レビューの周: 回 <N>`（記録の最後の実行の行の `回`。実行の行が無ければ `なし（実行の行が無い）`）と、
 抜けたら基準コミットと収束した仕様を比べてこの Issue を作り直すこと。`issues.json`・`partners.json` の項目にも `"draft": {"round": <N か null>}` を持たせる。
 **旗が無い周の本文・索引は 1 バイトも変わらない**。抜けたら作り直す範囲は、登録した本文から `rebuild-scope.py --drafts` で引く
@@ -3613,11 +3613,16 @@ def shown_impl(value: str, generator: Generator) -> str:
 
 
 def draft_line(draft: dict) -> str:
-    """草案の印の行（#2085。`references/handoff-issue.md` の「草案の印」）——`## 仕様` の基準コミットの行の直後に置く。
+    """草案の印の行（#2085。`references/handoff-issue.md` の「草案の印」）——`## 仕様` の基準コミットの行の直後に置く（土台の本文には基準コミットの行が無いので、契約の行の後ろ）。
     `draft` は `{"round": <仕様レビューの記録の最後の実行の行の回か、実行の行が無ければ None>}`。"""
     shown = f"回 {draft['round']}" if draft["round"] is not None else DRAFT_NO_ROUND
     return (f"{DRAFT_LINE}仕様レビューを抜けていない仕様から作った（`--draft`。利用者の指示）。{DRAFT_ROUND}{shown}。"
             "抜けたら、基準コミットと収束した仕様を比べて、この Issue と受入基準を作り直す（いまの状態の正は仕様レビューの記録）")
+
+
+def draft_lines(loaded: "Loaded") -> list[str]:
+    """機能の本文の基準コミットの行に続ける草案の行（草案でなければ空）。"""
+    return [draft_line(loaded.draft)] if loaded.draft else []
 
 
 def draft_suffix(loaded: "Loaded") -> str:
@@ -3674,7 +3679,8 @@ def issue_body(change: Change, loaded: Loaded, contract: dict[str, str], before:
         "",
         f"- 機能: `{feature['id']}` {feature['title']}",
         f"- 変化: {kind_text}",
-        base_line + draft_suffix(loaded),
+        base_line,
+        *draft_lines(loaded),
     ]
     if neutral:
         lines.append(f"{NO_GENERATOR_LINE}基盤要件の言語 `{loaded.language}` の生成器が spec-loop の scaffold に無い——"
