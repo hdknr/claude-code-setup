@@ -253,7 +253,8 @@ SPEC_REVIEW_SCRIPTS = ("autopilot-ledger.py", "autopilot-check.py", "check-tlc.p
                        # spec-review の本文と判定役の定義が名指すのに、一覧に無く周の途中で拒まれていた（#1944）
                        "check-design-csv.py", "formal-baseline.py", "formal-statechart.py", "judge-runs.py", "scaffold-estimate.py",
                        "tlc-cache.py", "tlc-trace.py", "decision-table.py",
-                       "findings-by-feature.py")  # spec-review が読む references/spec-exit.md が打たせる（#1944）
+                       "findings-by-feature.py",
+                       "check-case-reuse.py")  # spec-review が読む references/spec-exit.md が打たせる（#1944）
 FEASIBILITY_SCRIPTS = ("check-feasibility-csv.py", "schedule-to-gantt.py", "check-infra-csv.py",  # 基盤要件のゲート（#950）
                        "profile-gate.py")  # 外部の profile の関門（#1457。feasibility の本文が名指す——#1944）
 # 画面の表のある正本で見つけた screen-spec から、周で使うスクリプト（#1097）。spec-review が直に打つ——検査（手順 1・6）とモックの作り直し（手順 6 の回の終わり。#1793・#1953）

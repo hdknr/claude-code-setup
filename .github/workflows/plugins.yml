@@ -460,6 +460,11 @@ jobs:
       - name: spec-loop の書き起こし前の見積もりのテスト（#1302）
         run: python3 scripts/test-scaffold-estimate.py
 
+      # 本体は plugins/spec-loop/scripts/check-case-reuse.py（消したテストケースの番号を別の中身で使い回していないかを正本の履歴で確かめる）。
+      # 試料は一時ディレクトリの本物の git リポジトリで、本物の merge-versions.py・check-spec-exit.py を読み込んで走らせる。
+      - name: spec-loop のテストケースの番号の使い回しのテスト（#2084）
+        run: python3 scripts/test-check-case-reuse.py
+
       # 本体は plugins/spec-loop/scripts/ にある（ある版が前の版から何を足し・変え・消したか）。
       - name: spec-loop の版の差分のテスト（#263）
         run: python3 scripts/test-diff-versions.py
