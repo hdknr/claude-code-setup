@@ -11,7 +11,7 @@
 
 ## 変更範囲
 触る:
-- `plugins/dev-loop/skills/dev-loop/scripts/merge-pr.py` — ワークフローが 1 本も無いと判定できれば検査 0 本の最初の読みで 5
+- `plugins/dev-loop/skills/dev-loop/scripts/merge-pr.py` — ワークフローが 1 本も無いと判定できれば検査 0 本が 60 秒続いた後に 5
 - `plugins/dev-loop/skills/dev-loop/scripts/check-unattended-env.py` — `--cruise` に `PR 側の CI` の点検
 - `plugins/dev-loop/skills/cruise/SKILL.md` — 点検と 5 の文面の追記
 - `scripts/test-merge-pr.py` — 回帰テスト
@@ -37,7 +37,7 @@
 ## 不変条件と、それを破りうる経路
 | 不変条件 | 破りうる経路 | 守り方 |
 | --- | --- | --- |
-| I1 ワークフローが 0 本と判定できれば待たず 5 | merge-pr.py 直 | workflowless・試料 |
+| I1 ワークフローが 0 本と判定できれば 0 本が --no-workflow-wait 続いた後に 5 | merge-pr.py 直 | workflowless・試料 |
 | I2 判定できなければ待つ（gh 失敗・API 不正・PR のファイル不明・100 件で切れた） | 同上 | None を返す・試料 |
 | I3 この PR が workflows を足すなら「無い」と言わない | 同上 | startswith 判定・試料 |
 | I4 検査が走っていれば（pending）待って通す | 同上 | 既存の分岐・試料 |
@@ -57,3 +57,11 @@
 | R3 on: の外の pull_request で偽の良い・.YML | 示せる | A1 | 残課題（docstring が「走る保証ではない」と書く） |
 - /code-review 1 パス目（起点 2e714052 の後の ab12e956）: 指摘 1 件（F1 既定 60 秒を押さえる試料が無い）。直した（試料から明示を外した）。報告 /tmp/claude-503/g2081/gate-2081-code-review-1-20261222.md
 - 1 パス目の指摘対応の起点: ab12e956。
+- Verifier 2 パス目（6e6d2dc8）: 反証 4 件。/code-review 2 パス目: 指摘 2 件（C1=V2 試料に引数、C2=V3 head が変わったら計時を戻す）。報告 gate-2081-verifier-2-20261222.md・gate-2081-code-review-2-20261222.md
+| 指摘 | 示せるか | 受入基準 | 採否 |
+| --- | --- | --- | --- |
+| V1 既定を上げても赤にならない | 示せる（60 秒を実時間で待つ試料が要る） | A2 | 残課題（試料が 1 分以上かかる。--no-workflow-wait の配線と既定 60 は読めば分かる） |
+| V2/C1 試料に引数の付け忘れ | 示せる | A2 | 直す |
+| V3/C2 head が変わっても計時を戻さない | 示せる | A2 | 直す（試料を足した） |
+| V4 docstring・計画の文言が古い | 示せる | 無し（文言） | 直す |
+- 2 パス目の指摘対応の起点: 6e6d2dc8。

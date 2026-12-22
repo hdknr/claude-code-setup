@@ -349,7 +349,7 @@ CASES = {
     "検査が 0 本のまま続けば、時間切れを待たずに止まる（#2080）": (
         dict(make_view=lambda s: [pr(s, checks=[])], timeout="30", args=("--no-checks-wait", "0.2")),
         5, False, True, "検査が 0 本のまま", "gh pr merge を直に打たない"),
-    "ワークフローが 1 本も無ければ、待たずに止まる（#2081。--no-checks-wait の既定 300 秒も待たない）": (
+    "ワークフローが 1 本も無ければ、0 本が続いた後に止まる（#2081。--no-checks-wait の既定 300 秒は待たない）": (
         dict(make_view=lambda s: [pr(s, checks=[])], timeout="30", workflows=0, args=("--interval", "0.2", "--no-workflow-wait", "0.5")),
         5, False, True, "ワークフローが 1 本も定義されていない", "PR 側の CI が無い", "gh pr merge を直に打たない"),
     "ワークフローが 0 本でも、この PR が .github/workflows を足すなら待つ（時間切れ）": (
@@ -361,8 +361,11 @@ CASES = {
     "ワークフローが 0 本でも、PR のファイルが 100 件なら全部を見たと言えず待つ（時間切れ）": (
         dict(make_view=lambda s: [pr(s, checks=[])], timeout="0.3", workflows=0,
              pr_files=[f"f{i}.txt" for i in range(100)], args=("--no-workflow-wait", "0")), 5, False, True, "時間切れ"),
+    "push があれば 0 本の計時を数え直す（head が変わった直後は止めない）": (
+        dict(make_view=lambda s: [pr("e" * 40, checks=[])] * 2 + [pr(s, checks=[])] + [pr(s)], workflows=0,
+             args=("--interval", "0.5", "--no-workflow-wait", "1.0")), 0, True, False),
     "ワークフローの数を読めなければ待つ（時間切れ）": (
-        dict(make_view=lambda s: [pr(s, checks=[])], timeout="0.3", workflows="FAIL"), 5, False, True, "時間切れ"),
+        dict(make_view=lambda s: [pr(s, checks=[])], timeout="0.3", workflows="FAIL", args=("--no-workflow-wait", "0")), 5, False, True, "時間切れ"),
     "PR のファイルを読めなければ待つ（時間切れ）": (
         dict(make_view=lambda s: [pr(s, checks=[])], timeout="0.3", workflows=0, pr_files="FAIL", args=("--no-workflow-wait", "0")), 5, False, True, "時間切れ"),
     "ワークフローが 0 本でも、検査が走っていれば待って通す": (
@@ -644,7 +647,7 @@ MUTATIONS = {
 KILLS = {
     "UNKNOWN を読めない値として扱う": ["UNKNOWN の後に MERGEABLE（ロック済み worktree）"],
     "検査 0 本を通過と読む": ["検査が 0 本なら時間切れ", "検査が 0 本のまま続けば、時間切れを待たずに止まる（#2080）"],
-    "ワークフローが無くても待つ": ["ワークフローが 1 本も無ければ、待たずに止まる（#2081。--no-checks-wait の既定 300 秒も待たない）"],
+    "ワークフローが無くても待つ": ["ワークフローが 1 本も無ければ、0 本が続いた後に止まる（#2081。--no-checks-wait の既定 300 秒は待たない）"],
     "CheckRun の失敗を見ない": ["CheckRun の失敗で止まる"],
     "CONFLICTING を見ない": ["衝突していれば止まる"],
     "下の PR の head がその base に入っているかを見ない": ["下がマージされたのに base が下のブランチのままならマージしない（積んだ周）"],

@@ -409,6 +409,7 @@ def wait_until_ready(number: str, default: str, interval: float, timeout: float,
     deadline = time.monotonic() + timeout
     seen = None
     none_since = None  # 検査が 0 本になった最初の時刻（検査が現れたら戻す）
+    none_head = None  # 0 本の計時を数えている head
     nowf = None  # ワークフローが無いと判定できたときの理由
     wf_checked = None  # ワークフローの有無を見た head（同じ head では 1 度だけ。push があれば見直す）
     while True:
@@ -461,6 +462,8 @@ def wait_until_ready(number: str, default: str, interval: float, timeout: float,
             waiting.append(f"走っている検査: {', '.join(names)}")
         if checks == "none":
             waiting.append("検査が 0 本（まだ始まっていないか、走っていない）")
+            if pr.get("headRefOid") != none_head:  # push があれば、新しい head の 0 本は数え直す（外部の CI は head ごとに遅れて付く）
+                none_head, none_since = pr.get("headRefOid"), None
             none_since = none_since if none_since is not None else time.monotonic()
             if wf_checked != pr.get("headRefOid"):
                 wf_checked = pr.get("headRefOid")
