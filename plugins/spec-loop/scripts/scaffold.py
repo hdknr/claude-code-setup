@@ -3617,7 +3617,7 @@ def draft_line(draft: dict) -> str:
     `draft` は `{"round": <仕様レビューの記録の最後の実行の行の回か、実行の行が無ければ None>}`。"""
     shown = f"回 {draft['round']}" if draft["round"] is not None else DRAFT_NO_ROUND
     return (f"{DRAFT_LINE}仕様レビューを抜けていない仕様から作った（`--draft`。利用者の指示）。{DRAFT_ROUND}{shown}。"
-            "抜けたら、基準コミットと収束した仕様を比べて、この Issue と受入基準を作り直す（いまの状態の正は仕様レビューの記録）")
+            "抜けたら、収束した仕様と比べて、この Issue と受入基準を作り直す（基準があるのは機能・連携先の本文の基準コミット。いまの状態の正は仕様レビューの記録）")
 
 
 def draft_lines(loaded: "Loaded") -> list[str]:

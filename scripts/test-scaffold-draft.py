@@ -139,7 +139,10 @@ def bundled(repo: Path) -> str | None:
     if len(names) != 1:
         return f"まとめた本文が 1 件でない: {names}"
     body = read(repo, names[0])
-    return None if body.count(LINE + "回 2。") == 2 else f"まとめた本文の部分ごとに草案の行が無い（{body.count('- 草案: ')} 本）"
+    if body.count(LINE + "回 2。") != 2:
+        return f"まとめた本文の部分ごとに草案の行が無い（{body.count('- 草案: ')} 本）"
+    entry = next((e for e in index(repo) if e.get("features") == ["F-001", "F-002"]), None)
+    return None if entry and entry.get("draft") == {"round": 2} else f"まとめた本文の索引の項目に draft が無い: {entry}"
 
 
 def v2_round(repo: Path) -> str | None:
@@ -155,6 +158,14 @@ def stamped_then_changed(repo: Path) -> None:
 def v2_record(repo: Path) -> None:
     (repo / "spec-review" / "v2.csv").write_text(
         base.RECORD_HEAD + "4,2026-11-03,抜けていない,満たさない,10,5,9,44,-,注文\n5,2026-11-04,抜けていない,満たさない,10,5,9,44,-,注文\n", encoding="utf-8")
+
+
+def doc_matches(repo: Path) -> str | None:
+    """文書（handoff-issue.md の「草案の印」）が実装の草案の行と同じ文言を持つ（受入基準 5）。"""
+    doc = (REAL_REPO / "plugins" / "spec-loop" / "references" / "handoff-issue.md").read_text(encoding="utf-8")
+    section = doc.split("## 草案の印\n", 1)[1].split("\n## ", 1)[0]
+    line = load(SCRIPTS / "scaffold.py", "scaffold_under_test").draft_line({"round": 0}).replace("回 0。", "回 <N>。")
+    return None if f"``{line}``" in section else f"文書の草案の行が実装の文言と違う:\n{line}"
 
 
 def removed_drafted(repo: Path) -> str | None:
@@ -193,6 +204,7 @@ CASES: list[base.Case] = [
               post=partner_drafted),
     base.Case("土台の本文にも付く", 0, "草案（--draft。", record=NOT_PASSED, args=DRAFT + ("--foundation",), ir=base.doc_ir(), post=foundation_drafted),
     base.Case("まとめた本文の部分ごとに付く", 0, "草案（--draft。", record=NOT_PASSED, args=DRAFT + ("--bundle", "F-001,F-002"), ir=base.THREE, post=bundled),
+    base.Case("文書の草案の行が実装と同じ", 0, "草案（--draft。", record=NOT_PASSED, args=DRAFT, post=doc_matches),
     base.Case("撤去の本文にも付く", 0, "草案（--draft。仕様レビューの周: 回 5）", args=DRAFT, extra=base.v2([], removed="機能,F-002,取り消しはやめる\n"),
               pre=v2_record, post=removed_drafted),
     base.Case("v2 は作業中の版の記録の回", 0, "草案（--draft。仕様レビューの周: 回 5）", args=DRAFT, extra=base.v2(V2_FEATURES), pre=v2_record, post=v2_round),
@@ -215,6 +227,7 @@ MUTATIONS = [
     ("実行の行が無い周の番号を 0 にする", "    if not path.exists():\n        return None\n    try:\n        last = review.last_run(path)",
      "    if not path.exists():\n        return 0\n    try:\n        last = review.last_run(path)", "旗で通す: 記録が無い"),
     ("撤去の本文に付けない", "        *draft_lines(loaded),\n    ]\n    if neutral:", "    ]\n    if neutral:", "撤去の本文にも付く"),
+    ("まとめた本文の索引に draft を書かない", '            entry["draft"] = loaded.draft  # 草案（#2085）——旗が無い周の索引は変えない\n', '            if not entry.get("features"):\n                entry["draft"] = loaded.draft\n', "まとめた本文の部分ごとに付く"),
     ("--check に付けられる", "    if args.draft and (args.check or args.red_check or args.upto is not None):", "    if args.draft and (args.red_check or args.upto is not None):",
      "--check と一緒には使えない"),
     ("--red-check に付けられる", "    if args.draft and (args.check or args.red_check or args.upto is not None):", "    if args.draft and (args.check or args.upto is not None):",

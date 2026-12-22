@@ -266,7 +266,8 @@ CASES = [
         "草案の Issue", "#60 T-plain [OPEN]（F-001）——仕様レビューの周: 回 2・基準コミット 記録していない",
         "#61 T-sha [OPEN]（F-001）——仕様レビューの周: 回 2・基準コミット 0123456789abcdef0123456789abcdef01234567",
         "#62 T-partner [OPEN]（F-001）", "#63 T-found [OPEN]（機能の印なし）——仕様レビューの周: 回 2・基準コミット なし（土台",
-        "#64 T-noround [OPEN]（F-001）——仕様レビューの周: なし（実行の行が無い）"), bundle="drafted"),
+        "#64 T-noround [OPEN]（F-001）——仕様レビューの周: なし（実行の行が無い）",
+        "#65 T-bundle [OPEN]（F-001）", "#65 T-bundle [OPEN]（F-002）"), bundle="drafted"),
     Case("--drafts と --draft", ("--drafts", "--draft", "Q-001"), 2, ("--drafts",), bundle="drafted"),
     Case("草案でない Issue だけなら挙げない", ("--drafts",), 0, ("草案の Issue は無い",), ("F-001（",)),
     Case("--drafts と番号", ("--drafts", "Q-001"), 2, ("--drafts",)),
@@ -282,6 +283,7 @@ MUTATIONS = [
      "草案の Issue を挙げる"),
     ("--drafts が連携先の機能を読まない", " or SPEC_FEATURE.search(spec)", "", "草案の Issue を挙げる"),
     ("--drafts が土台の基準コミットの無さを言う", "if has_base else", "if True else", "草案の Issue を挙げる"),
+    ("--drafts がまとめた本文を部分に分けない", "        for part in parts(issue[\"body\"]):\n            spec = section(part, scaffold.SECTIONS[0])", "        for part in [issue[\"body\"]]:\n            spec = section(part, scaffold.SECTIONS[0])", "草案の Issue を挙げる"),
     ("--drafts と --draft を一緒に受ける", " or args.draft is not None):\n        print", "):\n        print", "--drafts と --draft"),
     ("草案の行の無い本文を飛ばさない", "            if line is None:\n                continue\n", "            if line is None:\n                pass\n",
      "草案でない Issue だけなら挙げない"),
@@ -543,6 +545,8 @@ def main() -> int:
             (62, "T-partner", "<!-- spec-loop-partner-of: F-001@wms -->\n" + feature_re.sub("", drafted.split("\n", 1)[1])),
             (63, "T-found", "<!-- spec-loop-foundation: v1 -->\n"
              + base_re.sub("", feature_re.sub("", drafted.split("\n", 1)[1])).replace("- 機能: `F-001` 割引額を計算する\n", "")),
+            (65, "T-bundle", drafted.split("\n", 1)[0] + "\n<!-- spec-loop-bundle: F-001・F-002 -->\n" + drafted.split("\n", 1)[1] + "\n"
+             + feature_re.sub("<!-- spec-loop-feature: F-002 -->", drafted).split("\n", 1)[1]),
             (64, "T-noround", drafted.replace("仕様レビューの周: 回 2", "仕様レビューの周: " + scaffold_draft_no_round(scripts))),
         ]
         (work / "drafted.json").write_text(json.dumps([{"number": n, "title": t, "state": "OPEN", "body": b} for n, t, b in variants],

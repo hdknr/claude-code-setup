@@ -82,6 +82,20 @@
 | X1 | 周の途中 | `test-scaffold.py` の既存の変異「基準コミットの行を本文に書かない」が `base_line,` の行を名指しするので、`base_line + draft_suffix(...)` にすると届かなくなった（check-all で発見） | 採る（直す） | `base_line,` を戻し、次の要素 `*draft_lines(loaded)` に分けた |
 | X2 | Verifier（細部） | `--dry-run --draft` の標準出力が「印を付けた」と言う | 記録だけ | 書かないのは出力の文面の細部。範囲外 |
 
+### 2 パス目の採否
+
+| # | 関門 | 指摘 | 採否 | 直し方 |
+| --- | --- | --- | --- | --- |
+| R1 | /code-review 2 | 草案の行の文が土台にも「基準コミットと…比べて」と言う | 採る（直す） | 文を「収束した仕様と比べて（基準があるのは機能・連携先の本文の基準コミット）」にした（実装・文書） |
+| R2 | /code-review 2 | `--drafts` の連携先・土台の試料が本物の本文でなく加工した本文 | 記録だけ | Verifier 2 が本物の scaffold の本文で一気通貫を確かめた（同じ結果）。形が変われば試料が追従しない限界 |
+| R3 | /code-review 2 | 変異「撤去の本文に付けない」が機能の本文と同じ編集 | 記録だけ | 撤去も `issue_body` を通るので別の経路は無い。害は無い |
+| R4 | /code-review 2 | `rebuild-scope.py` の docstring の書き漏れ | 採る（直す） | 土台の「なし」と連携先の引き方を書いた |
+| W1 | Verifier 2 | 文書と実装の草案の行を突き合わせるという主張が偽（テストが文書を読まない） | 採る（直す） | `test-scaffold-draft.py` が文書の行を実装の `draft_line` と照合（文書を言い換える陽性対照つき） |
+| W2 | Verifier 2 | まとめた本文の索引の `draft` を見ていない | 採る（直す） | 索引の項目を見る。変異を足した |
+| W3 | Verifier 2 | `--drafts` のまとめた本文の試料が無い | 採る（直す） | まとめた本文の試料（2 機能）と変異を足した |
+| W4 | Verifier 2 | 連携先の撤去の草案の試料が無い | 記録だけ | 連携先の本文は 1 つの関数で作り、撤去も同じ草案の行の付け方（変異で連携先の本文全体を見ている）。稀な形 |
+| W5 | Verifier 2 | 差分テストが「なし」 | 記録だけ | V5 と同じ |
+
 ## 関門の進捗（再開点）
 
 - 周の在り処: ブランチ `issue/2085-scaffold-draft-flag`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-2085`・起点 `origin/main`・base `65f34c5d8d63f9dc7e98264e91c031bcf670c348`。
