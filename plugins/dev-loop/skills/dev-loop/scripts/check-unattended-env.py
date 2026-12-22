@@ -312,6 +312,9 @@ r"""利用者が不在になる前に 1 度だけ回す、環境の点検（#394
 - **flag の層と認証は、同じ最寄りの祖先の `claude` を見る**——外側の `claude` は、このセッションのものではない
 - **`--cruise` で台帳を渡さない・読めない（無い・名前の形が違う・壊れている）ときに、到達を通過と読まない**——判定できない。
   `--ledger` は `--cruise` と一緒にだけ受ける（2）
+- **`--cruise` で、既定ブランチへの PR で走るワークフローが無い（`.github/workflows` に `.yml`・`.yaml` が 1 本も無い・`pull_request` を書いたものが無い）リポジトリを黙って通さない**（#2081）——
+  「PR 側の CI が無いので、`merge-pr.py` はマージまで進めない」と名指す（不在は要対処・居る cruise は人が見る。読めなければ判定できない）。
+  **コメントの中の `pull_request` は数えない。`on:` の細部（ブランチの絞り込み・`paths`）と組織の必須のワークフローは見ない**（「良い」と言うのは `pull_request` を書いたファイルがあるときだけで、走ることの保証ではない）
 - **到達で、衝突・閉じた PR・判断待ちの印・`await`・`blocked`・取り下げ・取り残された行を「進む」にしない**——止まる。
   **`gh` が失敗した・`mergeable` が `MERGEABLE` でない・PR の番号が読めないときも「進む」にしない**——判定できない
 - **到達で、止まる・判定できない依存先を辿る**——依存の依存が止まっても「始まらない」と言い、止まる元の番号を出す。
@@ -1114,6 +1117,33 @@ def parent_location(cwd=None):
     return [(GOOD, label, "worktree の外（メインの作業ツリー）", "")]
 
 
+PR_CI = "PR 側の CI"
+PR_TRIGGER = re.compile(r"\bpull_request(?:_target)?\b")
+
+
+def pr_ci_items(project, present=False):
+    """既定ブランチへの PR で走るワークフローがあるか（#2081）。**ファイルを読むだけ**で、`on:` の条件の細部（ブランチの絞り込み・`paths`）や
+    組織の必須のワークフローは見ない——見つからない・読めないときに、「PR 側の CI が無いのでマージまで進めない」と名指す。
+
+    `merge-pr.py` は検査が 0 本の PR を通過と読まず、ワークフローが 1 本も定義されていなければ、0 本のまま 60 秒で 5 で止まる。居る cruise でも同じ（マージは利用者が決める）。"""
+    wf = Path(project) / ".github" / "workflows"
+    why = "PR 側の CI が無いので、merge-pr.py はマージまで進めず 5 で止まる（検査が 0 本の PR を通過と読まない）"
+    fix = "CI を足すか、マージを利用者が決める周として回す（CI の無いリポジトリでマージしてよいかは線に書かれていない）"
+    try:
+        files = sorted(f for f in wf.iterdir() if f.suffix in (".yml", ".yaml")) if wf.is_dir() else []
+        texts = [(f.name, f.read_text(encoding="utf-8")) for f in files]
+    except (OSError, UnicodeDecodeError) as exc:
+        return [(UNKNOWN, PR_CI, f".github/workflows を読めなかった（{exc}）——PR で走るワークフローがあるか見ていない", "")]
+    kind = HUMAN if present else ACTION
+    if not files:
+        return [(kind, PR_CI, f"ワークフローが 1 本も無い（.github/workflows）——{why}", fix)]
+    hits = [n for n, t in texts if any(PR_TRIGGER.search(line.split("#", 1)[0]) for line in t.splitlines())]
+    if not hits:
+        return [(kind, PR_CI, f"既定ブランチへの PR で走るワークフローが見つからない（pull_request を書いたものが無い。{len(files)} 本を見た）——{why}", fix)]
+    return [(GOOD, PR_CI, f"pull_request を書いたワークフローがある: {', '.join(hits[:3])}"
+             "（走る条件・ブランチの絞り込みは見ていない）", "")]
+
+
 # ---- cruise の到達できる範囲（#490）----
 REACH = "到達"
 REACH_SUMMARY = "到達できる範囲"
@@ -1486,6 +1516,7 @@ def gather(project, commands, flag_path, managed_path, home, platform, flag_note
     if cruise:
         items += stoppable_items(commands)
         items += parent_location(cwd)
+        items += pr_ci_items(project, present)
         items += (reach_items(project, ledger, present, pr_view) if ledger else
                   [(UNKNOWN, REACH_SUMMARY, "台帳を渡していない——不在の間にどこまで進めるかを見ていない",
                     "`--ledger issue-<親>` を付けて回し直す（cruise SKILL.md §3）")])
