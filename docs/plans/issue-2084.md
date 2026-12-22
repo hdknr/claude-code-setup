@@ -12,7 +12,7 @@
 
 ## 変更範囲
 触る:
-- `plugins/spec-loop/scripts/autopilot-check.py` — spec-review が読む spec-exit.md が打たせる check-case-reuse.py を点検の一覧に足す
+- `scripts/test-autopilot-check.py` — spec-exit.md が名指す check-case-reuse.py を、正本の CI が打つものとして `outside` に理由つきで足す（点検の一覧には足さない）
 - `plugins/spec-loop/scripts/check-case-reuse.py` — 履歴でテストケースの番号の使い回しを見る検査（新規）
 - `scripts/test-check-case-reuse.py` — 回帰テストと変異（新規）
 - `scripts/check-all.py` — テストの収録
@@ -49,3 +49,10 @@
 
 ## 起票
 - この周の起票: 0 件
+
+## 関門の進捗（再開点）
+割らない（cruise の周）。
+- Verifier 1 パス目（報告 /tmp/gate-2084/gate-2084-verifier-1-20261222T004018Z.md）: 反証 6 件。直した: 浅い clone は 2（6）・試料と変異の追加（3・4）・限界の明記（1・2）・autopilot の一覧から外す（5）。
+- /code-review 1 パス目（PR #2100）: 3 件。直した: archive の別の失敗は飛ばす・tar の例外・PR の先端の checkout を明記。
+- Verifier 2 パス目（1 パス目の指摘対応 8142aa2a..4b009594。報告 /tmp/gate-2084/gate-2084-verifier-2-20261222T010500Z.md）: 反証 2 件（R1 spec-exit.md の「浅い clone は 2」は `--since` ありで偽・R2 浅い clone と TarError の試料なし）。直さず PR コメントの残課題。
+- /code-review 2 パス目: nit 4 件（merge-base・飛ばした commit・cat-file の別の失敗・CI の雛形なし）。直さず PR コメントの残課題。
