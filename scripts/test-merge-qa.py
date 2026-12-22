@@ -174,16 +174,17 @@ def scenarios(scripts: Path) -> dict[str, bool]:
         same = fresh(driver=True)
         proc = same.fork(base, HEADER + row("Q-R-001") + row("Q-S-001", answer="A（甲が回答）", target="x", state="反映済み"),
                          HEADER + row("Q-R-001") + row("Q-S-001", answer="B（乙が回答）", target="x", state="反映済み"))
-        out["同じセルを別の値に変えたら git の衝突のまま残る（表は ours のまま・index は未解決）"] = (
-            proc.returncode != 0 and same.git("ls-files", "-u").stdout.strip() != "" and "B（乙が回答）" in same.read())
+        out["同じセルを別の値に変えたら、ドライバが衝突の印を入れ、両方の値が残る（git add で相手の値が黙って消えない）"] = (
+            proc.returncode != 0 and same.git("ls-files", "-u").stdout.strip() != "" and "<<<<<<<" in same.read()
+            and "A（甲が回答）" in same.read() and "B（乙が回答）" in same.read() and same.check() != 0)
         bf.write_text(base, encoding="utf-8")
         of.write_text(HEADER + row("Q-R-001") + row("Q-S-001", answer="A（甲が回答）", target="x", state="反映済み"), encoding="utf-8")
         tf.write_text(HEADER + row("Q-R-001") + row("Q-S-001", answer="B（乙が回答）", target="x", state="反映済み"), encoding="utf-8")
         res = r.tool("merge", str(bf), str(of), str(tf))
         out["同じセルの衝突は列を名指して 1 で、標準出力に何も出さない"] = res.returncode == 1 and "回答" in res.stderr and res.stdout == ""
-        before = of.read_text(encoding="utf-8")
         res = r.tool("driver", str(bf), str(of), str(tf))
-        out["driver は衝突なら <%A> を変えない"] = res.returncode == 1 and of.read_text(encoding="utf-8") == before
+        mixed = of.read_text(encoding="utf-8")
+        out["driver は衝突なら <%A> に印を入れ、両方の値を残す"] = res.returncode == 1 and "<<<<<<<" in mixed and "甲" in mixed and "乙" in mixed
 
         # 5. 消した行と変えた行
         two = base + row("Q-S-002")
@@ -195,6 +196,53 @@ def scenarios(scripts: Path) -> dict[str, bool]:
         tf.write_text(two, encoding="utf-8")
         res = r.tool("merge", str(bf), str(of), str(tf))
         out["消した行を相手が変えていなければ消える"] = res.returncode == 0 and nos(res.stdout) == ["Q-R-001", "Q-S-001"]
+
+        # 5b. 消した向きの逆・同じ行を両方が足した・単独の CR
+        bf.write_text(two, encoding="utf-8")
+        of.write_text(two.replace("決定", "決定"), encoding="utf-8")
+        of.write_text(base + row("Q-S-002", answer="A（甲が回答）", target="x", state="反映済み"), encoding="utf-8")
+        tf.write_text(base, encoding="utf-8")  # theirs が消す
+        res = r.tool("merge", str(bf), str(of), str(tf))
+        out["theirs が消した行を ours が変えていたら衝突（1）"] = res.returncode == 1 and "Q-S-002" in res.stderr
+        bf.write_text(base, encoding="utf-8")
+        of.write_text(base + row("Q-D-001"), encoding="utf-8")
+        tf.write_text(base + row("Q-D-001"), encoding="utf-8")
+        res = r.tool("merge", str(bf), str(of), str(tf))
+        out["両方が同じ行を足したら 1 つにする（振り直さない）"] = res.returncode == 0 and nos(res.stdout) == ["Q-R-001", "Q-S-001", "Q-D-001"] and res.stderr == ""
+        cr = HEADER + '"Q-R-001",要求確定,"行1\r続き",A: はい / B: いいえ,A,理由,未回答,—,確認中,\n' + row("Q-S-001")
+        bf.write_text(cr, encoding="utf-8", newline="")
+        of.write_text(cr + row("Q-D-001"), encoding="utf-8", newline="")
+        tf.write_text(cr + row("Q-S-002"), encoding="utf-8", newline="")
+        res = r.tool("merge", str(bf), str(of), str(tf))
+        out["引用の中の単独の CR で行の切り出しがずれず、相手の行が消えない"] = res.returncode == 0 and [n.strip('"') for n in nos(res.stdout.replace("\n続き", ""))] == ["Q-R-001", "Q-S-001", "Q-S-002", "Q-D-001"]
+        # theirs だけが CRLF
+        bf.write_text(base, encoding="utf-8")
+        of.write_text(base + row("Q-D-001"), encoding="utf-8")
+        tf.write_bytes((base + row("Q-S-002")).replace("\n", "\r\n").encode("utf-8"))
+        res = r.tool("merge", str(bf), str(of), str(tf), "-o", str(r.root / "out2.csv"))
+        out["theirs だけが CRLF でも、出力の行の終わりが混ざらない"] = res.returncode == 0 and b"\r" not in (r.root / "out2.csv").read_bytes()
+        # --later theirs
+        bf.write_text(base, encoding="utf-8")
+        of.write_text(base + row("Q-D-001", "ours"), encoding="utf-8")
+        tf.write_text(base + row("Q-D-001", "theirs"), encoding="utf-8")
+        res = r.tool("--later", "theirs", "merge", str(bf), str(of), str(tf))
+        out["--later theirs は theirs の行を振り直す"] = res.returncode == 0 and nos(res.stdout) == ["Q-R-001", "Q-S-001", "Q-D-001", "Q-D-002"] and res.stdout.index("ours") < res.stdout.index("theirs")
+        out["--later に変な値は 2"] = r.tool("--later", "x", "merge", str(bf), str(of), str(tf)).returncode == 2
+        # rebase の最中は、先に入っている main の行を振り直さない
+        rb = fresh(driver=True)
+        rb.write(QA, base)
+        rb.commit("base")
+        rb.git("checkout", "-q", "-b", "dev")
+        rb.write(QA, base + row("Q-D-001", "DEVROW"))
+        rb.commit("dev")
+        rb.git("checkout", "-q", "main")
+        rb.write(QA, base + row("Q-D-001", "MAINROW"))
+        rb.commit("main")
+        rb.git("checkout", "-q", "dev")
+        proc = rb.git("rebase", "main", check=False)
+        text = rb.read()
+        out["rebase の最中は main にある番号を振り直さず、当て直す側の行を振り直す"] = (
+            proc.returncode == 0  and text.split("Q-D-001")[1].startswith(",開発（#1）,MAINROW") and "DEVROW" in text.split("Q-D-002")[1])
 
         # 6. 変えていない行は元のまま（不要な引用も残す）、BOM と CRLF
         quoted = HEADER + '"Q-R-001",要求確定,"質問",A: はい / B: いいえ,A,理由,未回答,—,確認中,\n' + row("Q-S-001")
@@ -248,12 +296,19 @@ MUTATIONS = [
     ("どの番号も振り直す", "            if is_dev_number(key):\n", "            if True:\n"),
     ("同じセルの衝突を ours で黙らせる", "            if bad:\n", "            if False:\n"),
     ("消した行と変えた行の衝突を黙って落とす", "conflicts.append(f\"{key}: ours が消した行を theirs が変えた\")", "pass"),
-    ("theirs だけの変更を採らない", "rows[key], raw[key] = t, theirs.raw[key]\n        else:", "rows[key], raw[key] = o, ours.raw[key]\n        else:"),
+    ("theirs だけの変更を採らない", "rows[key], raw[key] = t, traw(key)\n        else:", "rows[key], raw[key] = o, ours.raw[key]\n        else:"),
     ("番号の順に並べ直さない", "order = sorted(rows, key=qa.number_order)", "order = _anchored(theirs, ours, rows, renumbered)"),
     ("振り直しの番号が theirs を見ない", "taken = set(base.rows) | set(ours.rows) | set(theirs.rows)", "taken = set(base.rows) | set(ours.rows)"),
     ("変えていない行も書き直す", "rows[key], raw[key] = b, ours.raw[key]", "rows[key], raw[key] = b, fmt(b)"),
     ("BOM を落とす", "header, ours.bom, ours.crlf", "header, False, ours.crlf"),
     ("見出しの違いを許す", "if len(headers) > 1:", "if False:"),
+    ("衝突の印を入れない", "            mark_conflict(base, ours, theirs)\n", "            pass\n"),
+    ("rebase を見分けない", "later or (\"theirs\" if in_rebase(Path.cwd()) else \"ours\")", "later or \"ours\""),
+    ("単独の CR で行を割らない", "[^\\r\\n]*(?:\\r\\n|\\r|\\n)|[^\\r\\n]+", "[^\\n]*\\n|[^\\n]+"),
+    ("同じ行の足しも振り直す", "if b is None and o is not None and t is not None and o != t:", "if b is None and o is not None and t is not None:"),
+    ("theirs が消した行の衝突を落とす", "conflicts.append(f\"{key}: theirs が消した行を ours が変えた\")", "pass"),
+    ("theirs の改行を揃えない", "return theirs.raw[key] if theirs.crlf == ours.crlf else fmt(theirs.rows[key])", "return theirs.raw[key]"),
+    ("later を無視する", "if later == \"ours\":\n                    rows[new]", "if True:\n                    rows[new]"),
     ("衝突があっても書く", "    if conflicts:\n        return None, conflicts, notes\n", "    if conflicts and False:\n        return None, conflicts, notes\n"),
     ("衝突中でなくても解く", "    if not {2, 3} <= stages:", "    if False:"),
 ]
