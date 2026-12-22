@@ -49,6 +49,8 @@
 - 振り直した番号を指す本文・コメント・中間表現の `qa`・見積りの `根拠` は人が直す（標準エラーに出す）。
 - 並べ直しは base が番号の順のときだけ。順でない表は ours の並びに theirs の行を直前の行の後ろへ入れる。
 
+- cherry-pick: 1 件ならドライバから向きが見えず先に入った番号が振り直されうる（`resolve` で解く）。範囲の cherry-pick は sequencer で theirs と読む。止まった操作が残ったままの普通のマージは `--later ours`。
+
 ## 起票
 - この周の起票: 1 件
 
@@ -57,4 +59,16 @@
 - /code-review 1 パス目（PR #2102。報告 /tmp/gate-2089/gate-2089-code-review-1-20261222T043500Z.md）: 4 件。直した: ドライバの印・rebase・単独の CR・パスの引用と更新後の再設定。
 - Verifier 2 パス目（先端 16b9abe8。報告 /tmp/gate-2089/gate-2089-verifier-2-20261222T052000Z.md）: 反証 6 件。直した: ドライバが読めない表でも印を入れる（F1）・rebase の `--apply`／resolve／サブディレクトリの試料・cherry-pick は resolve（ドライバからは見えない限界を明記。F2）・行の終わりを見出し行で決める（F4）・予備の印・順でない表の試料と変異（F5）・並びの限界を明記（F6）。直さず限界: CR だけの表（F3）。
 - /code-review 2 パス目（報告 /tmp/gate-2089/gate-2089-code-review-2-20261222T053000Z.md）: 3 件。直した: ドライバの読めない表（1）・rebase 中の普通のマージは `--later ours`（3）。直さず: 振り直した番号と相手の既存行の参照（2。標準エラーに出す既定の限界）。
-- 2 パス目の指摘対応: 16b9abe8..<次のコミット>。次: 狭いパス（Verifier）・check-all.py・CI。
+- 2 パス目の指摘対応: 16b9abe8..98308a19。狭いパス（報告 /tmp/gate-2089/gate-2089-narrow-1-20261222T054500Z.md）: 反証 7 件。直さず PR コメントで振り分け（試料の穴 4・説明の強すぎ 2 は記録だけ。F7 は下の限界に追記）。
+- 次: check-all.py の結果と PR 側の CI。
+
+```dev-loop-gates
+周の base: 96a5dbe4728b1b30a093fbc7c4536e38010129c2
+関門: Verifier 1 649455fca7d99fada3df78eef4b0bd5391f47ece 反証=5
+関門: /code-review 1 649455fca7d99fada3df78eef4b0bd5391f47ece 指摘=4
+関門: Verifier 2 16b9abe88f4f5cd30487031c222a2c6159a99c2c 反証=6
+関門: /code-review 2 16b9abe88f4f5cd30487031c222a2c6159a99c2c 指摘=3
+関門: 狭いパス 16b9abe88f4f5cd30487031c222a2c6159a99c2c 98308a19bcf9df77e4d7116a0619ea6356d6f6c8 反証=7
+受入基準: A1 満たす
+マージの反映: ドキュメントとプラグインの配布
+```
