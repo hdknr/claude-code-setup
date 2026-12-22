@@ -10,7 +10,7 @@ usage: python3 check-case-reuse.py <正本の根> [--since <基準コミット>]
 
 - **見る範囲**: `<基準コミット>`（`--since`。含まない）から HEAD までの、正本のディレクトリ（`merge-versions.py` の `canon_dir`）を変えた commit
   （`git log --first-parent`）と、最後に作業ツリー。**基準コミットの時点の全体が出発点**（そこに既に在る番号は、消されるまで生きている）。
-  `--since` を渡さなければ履歴の最初から（出発点は空）。PR の CI では `--since origin/main` のように渡す。
+  `--since` を渡さなければ履歴の最初から（出発点は空）。PR の CI では `--since origin/main` のように渡し、**PR の先端の commit を checkout する**（merge ref の checkout では HEAD が merge commit で、`--first-parent` が PR の中の commit を歩かない）。
 - **各時点の全体**は、その commit の正本のディレクトリを一時ディレクトリに取り出して `merge-versions.py` の `merge` で重ねたもの
   （後の版が同じファイルで置き換えた・`removed.csv` で消したケースも版の決まりのとおりに数える。`mock-review.py` の `merged_spec` と同じ）。
   **テストケースの数え方は `check-spec-exit.py` の `case_rows` と同じ**——読み込む、写さない。
@@ -95,18 +95,23 @@ def cases_of(whole: dict[str, bytes]) -> dict[str, str]:
 
 def state_at(top: Path, tree: str) -> dict[str, str] | None:
     """`tree`（`<commit>:<正本のディレクトリのパス>`）の時点の全体のテストケース。正本のディレクトリが無ければ空。重ねられなければ None。"""
+    if git(top, "cat-file", "-e", tree).returncode != 0:
+        return {}  # その commit に正本のディレクトリが無い（git の別の失敗は下の archive で None＝飛ばす）
     proc = git(top, "archive", "--format=tar", tree)
     if proc.returncode != 0:
-        return {}
+        return None
     work = Path(tempfile.mkdtemp(prefix="check-case-reuse-"))
     try:
         docs = work / "docs"
         docs.mkdir()
-        with tarfile.open(fileobj=io.BytesIO(proc.stdout)) as tar:
-            try:
-                tar.extractall(docs, filter="data")
-            except TypeError:  # filter を持たない古い Python（git archive の出力なので中身は信頼できる）
-                tar.extractall(docs)
+        try:
+            with tarfile.open(fileobj=io.BytesIO(proc.stdout)) as tar:
+                try:
+                    tar.extractall(docs, filter="data")
+                except TypeError:  # filter を持たない古い Python（git archive の出力なので中身は信頼できる）
+                    tar.extractall(docs)
+        except tarfile.TarError:
+            return None  # 外を指す symlink など。この commit は飛ばす
         try:
             problems, _, _, whole = mv.merge(docs)
         except mv.Unreadable:

@@ -189,7 +189,7 @@ MUTATIONS = [
     ("基準の時点を出発点にしない", "states.append((f\"{sha[:8]}（基準）\", first))", "states.append((f\"{sha[:8]}（基準）\", {}))"),
     ("空白を畳まない", "return \" \".join(row.split())", "return row"),
     ("--first-parent を外す", "\"--first-parent\", ", ""),
-    ("archive の失敗を重ねられないに読む", "        return {}\n    work", "        return None\n    work"),
+    ("正本が無い時点を重ねられないに読む", "return {}  # その commit", "return None  # その commit"),
     ("作業ツリーを見ない", "states.append((WORKTREE, cases_of(whole)))", "pass"),
 ]
 

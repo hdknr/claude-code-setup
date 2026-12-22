@@ -208,7 +208,7 @@ python3 <spec-loop の base ディレクトリ>/scripts/check-case-reuse.py <正
 
 - **見るもの**: 正本のディレクトリを変えた commit（`git log --first-parent`）を順に、各時点の重ねた全体の仕様のテストケース（数え方は条件 1 の重複と同じ `case_rows`）を比べ、
   ある時点で消えた番号が後の時点（最後に作業ツリー）で**消す前と違う行**で現れたら 1。**同じ行で戻したのは使い回しでない**（revert）。`--since` は基準コミット（含まない）で、その時点の全体が出発点——
-  PR の CI では `--since origin/main` のように渡す。
+  PR の CI では `--since origin/main` のように渡し、**PR の先端の commit を checkout する**（merge ref の checkout は HEAD が merge commit で、`--first-parent` が PR の中の commit を歩かず、PR の中の使い回しを見逃す）。履歴は `fetch-depth: 0` で取る（浅い clone は 2）。
 - **見ないもの**: 同じ commit の中で消して別の中身を足した番号（変更と区別できない）・`--first-parent` の線の外の枝の中・基準より前に起きた使い回し。**終了コード**: 0 なし／1 あり／2 判定していない。
   条件 1 には数えない（履歴を見るので、抜ける条件の機械の判定とは別に回す）。
 
