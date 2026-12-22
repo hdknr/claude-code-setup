@@ -276,6 +276,9 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
     - `scripts/scaffold-estimate.py` - **scaffold の書き起こしの前に、仕様のテストケースのうち開発に渡る（Red テストか受入基準になる）割合の見積もり**の機械で決まる部分（#1302。`list` は重ね合わせた全体の `spec/` のケースを番号・場所・原文で出し、
       `check` はスキルが書いた分け方（`build/scaffold-estimate.json`。`red`・`acceptance`・`neither`）の形と網羅を確かめて件数と割合を数え、どちらにもできないケースを名指しする。**どれに分けるかは判断でスキルが決め、機械は決めない。
       止める割合の線は決めていない**（理由は `references/spec-ir.md` の「書き起こす前の見積もり」）。ケースの数え方は `scaffold.py` の `spec_case_rows` を読み込む——写さない。何も書かない。守る／守らないは docstring を正とする。テストは `scripts/test-scaffold-estimate.py`）
+    - `scripts/check-case-reuse.py` - **消したテストケースの番号を別の中身で使い回していないかを、正本の履歴で確かめる**（#2084。親 #1963 の 3。`<正本の根> [--since <基準コミット>]`。
+      正本のディレクトリを変えた commit（`--first-parent`）の時点ごとの重ねた全体のケースを比べ、消えた番号が後で違う行で現れたら 1・同じ行で戻したのは 0・判定できなければ 2。**書かない**。
+      `merge-versions.py` の `merge`・`check-spec-exit.py` の `case_rows` を読み込む——写さない。決まりは `references/spec-exit.md` の「テストケースの番号を使い回さない」、守る／守らないは docstring を正とする。テストは `scripts/test-check-case-reuse.py`）
     - `scripts/merge-versions.py` - バージョンアップの版（`docs/v<n>/`。v2 以降は差分だけ）を重ねて、ある版の時点の全体を作る
       （#261。決まりは `references/versions.md`。**印 `.merged-versions` の無い出力先は消さない**。
       **正本のディレクトリの名前（既定 `docs`。正本の `CLAUDE.md` の `正本のディレクトリ: <名前>`）を読む `canon_dir` もここに 1 つだけ置き、正本のディレクトリを自分で決めるスクリプトはそれを読む**——#1620。
@@ -808,6 +811,8 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
   - `test-scaffold-estimate.py` - spec-loop の scaffold の書き起こし前の見積もり（#1302）の回帰テスト（変異テストを含む）。
     **本体は `plugins/spec-loop/scripts/` にある**。**一時ディレクトリの正本（v1・v2 の版・数えない表と `.txt`）に、写した本物の `scaffold.py`・`check-spec-exit.py`・`merge-versions.py` で走らせる**。
     割合が低くても 0・どちらにもできないを番号と場所で名指し・走らせた前後で正本が変わらないこと・形と網羅の違反が 1、見積もりのファイルが無いか読めなければ 2、ケースの表が無ければ 3。**変異の数は本体の docstring の「守ること」の行の数以上**
+  - `test-check-case-reuse.py` - spec-loop のテストケースの番号の使い回しの検査（#2084）の回帰テスト（変異テストを含む）。**本体は `plugins/spec-loop/scripts/check-case-reuse.py`**。
+    一時ディレクトリの本物の git リポジトリ（`HOME`・`GIT_CONFIG_GLOBAL` を差し替える）で、使い回し 1・同じ行で戻す 0・基準の前後・作業ツリー・後の版の置き換え・止まり方（2）を見る
   - `test-merge-versions.py` - spec-loop の段 5a（#261）の回帰テスト（変異テストを含む）。
     **本体の定数が `references/versions.md` と一致することも見る**
   - `test-diff-versions.py` - spec-loop の段 5c（#263）の版の差分の回帰テスト（変異テストを含む）。

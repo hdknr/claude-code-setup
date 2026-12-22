@@ -321,6 +321,7 @@ TESTS: list[str] = [
     "test-parent-checklist.py",
     "test-green-list.py",
     "test-scaffold-estimate.py",
+    "test-check-case-reuse.py",
     "test-merge-versions.py",
     "test-diff-versions.py",
     "test-check-frozen.py",

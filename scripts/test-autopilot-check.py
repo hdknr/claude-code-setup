@@ -897,6 +897,7 @@ def main() -> int:
                    "design-gate.py": "サインオフの前の確かめと req-loop——autopilot の周では打たない（signoff-tags.md）",
                    "green-list.py": "製品のリポジトリの CI が打つ（tree.md）",
                    "check-frozen.py": "正本の CI が打つ（versions.md）",
+                   "check-case-reuse.py": "正本の CI が打つ（spec-exit.md の「テストケースの番号を使い回さない」。PR の基準を渡す）",
                    "init-mkdocs.py": "正本の初期設定で利用者が打つ（tree.md）",
                    # ほかのプラグインのスクリプト（#1953）
                    "launch-with-long-token.sh": "dev-loop の長期トークンの起動口——外側のループの起動口が使い、利用者が端末から起こす（autopilot の SKILL.md の 5）"}
