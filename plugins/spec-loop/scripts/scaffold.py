@@ -4,6 +4,7 @@
 usage: python3 scaffold.py [--repo <正本リポジトリ>] [--check [--upto <n>] | --dry-run [--upto <n>] | --red-check [--in-progress]] [--provisional] [--draft]
                            [--bundle F-001,F-002]... [--foundation]
        python3 scaffold.py [--repo <正本リポジトリ>] --since <基準コミット> [--to <commit>] [--json]
+                           [--issues <gh issue list の出力> [--prs <gh pr list の出力>] [--ledger <cruise の台帳>]]
 
 作るもの（置き場所の正は `references/tree.md`）:
 
@@ -175,6 +176,9 @@ Red テストは `self.dynamic(…)` で、`setup` → 本体 → `after` の順
 **同じ版の 2 つの時点**（基準コミットと、`--to` の commit か作業ツリー）の仕様を、機能ごとのテストケースの追加・変更・撤去と、回答が変わった Q&A の行に分けて出す
 （機能の節が分かれた・まとまった・題が変わったときは、自動で分けずに名指しして 3。本体は `spec-since.py`——`--check`・`--dry-run`・`--red-check`・`--upto`・`--in-progress`・`--provisional`・`--draft`・`--bundle`・`--foundation` と
 一緒には使えない（2）。`--to`・`--json` は `--since` と一緒にだけ使う。**旗が無い周は変わらない**。決まりの正は `references/handoff-issue.md` の「版の中の差分（--since）」）。
+**差分の振り分け（`--since` に `--issues <gh issue list の出力>` を足す。`--prs`・`--ledger` は任意。#2088。#1963 の 5）**: 同じ機能の Issue の状態（まだ着手していない・周の途中・マージ済み・無い）で、
+「本文の作り直し」か「変更の Issue」の案に振り分ける（本体は `spec-triage.py`。読むだけ——Issue も本文も台帳も書かず、`gh` も呼ばない）。`--issues` は `--since` と、`--prs`・`--ledger` は `--issues` と一緒にだけ使う（2）。
+決まりの正は `references/handoff-issue.md` の「差分の振り分け（--since と --issues）」。
 
 **まとめた本文（`--bundle`。#876）**: 既定は **1 機能の変化 = Issue 1 件**。`--bundle F-001,F-002`（繰り返せる）で名指しした機能を 1 件の本文にまとめる——
 1 行目は同じ handoff の印、2 行目にまとめた印、機能の一覧（素の箇条書き。タスクリストにしない）に続けて、**機能 1 件の本文から 1 行目を外した部分**を `---` の行で区切って並べる
@@ -5764,12 +5768,21 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--since")
     parser.add_argument("--to")
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--issues")
+    parser.add_argument("--prs")
+    parser.add_argument("--ledger")
     try:
         args = parser.parse_args(argv)
     except SystemExit as exc:
         return 0 if exc.code == 0 else 2
     if (args.to is not None or args.json) and args.since is None:
         print("--to・--json は --since と一緒にだけ使う（版の中の 2 つの時点の差分を出す口。#2086）", file=sys.stderr)
+        return 2
+    if (args.prs is not None or args.ledger is not None) and args.issues is None:
+        print("--prs・--ledger は --issues と一緒にだけ使う（差分を Issue の状態で振り分ける口。#2088）", file=sys.stderr)
+        return 2
+    if args.issues is not None and args.since is None:
+        print("--issues は --since と一緒にだけ使う（版の中の差分を Issue の状態で振り分ける口。#2088）", file=sys.stderr)
         return 2
     if args.since is not None:
         # 版の中の差分（#2086）は読むだけ——ほかのモードの旗と組むと、何も確かめていないのに通ったと読める
@@ -5782,6 +5795,10 @@ def main(argv: list[str]) -> int:
         if not Path(args.repo).is_dir():
             print(f"{args.repo}: ディレクトリが無い。判定していない", file=sys.stderr)
             return 2
+        if args.issues is not None:  # 差分を Issue の状態で振り分ける（#2088）。同じく読むだけ
+            return _load("spec_triage", "spec-triage.py").main([args.repo, "--since", args.since, *(["--to", args.to] if args.to is not None else []),
+                                                                "--issues", args.issues, *(["--prs", args.prs] if args.prs is not None else []),
+                                                                *(["--ledger", args.ledger] if args.ledger is not None else []), *(["--json"] if args.json else [])])
         return _load("spec_since", "spec-since.py").main([args.repo, "--since", args.since, *(["--to", args.to] if args.to is not None else []),
                                                           *(["--json"] if args.json else [])])
     if args.bundle and (args.check or args.red_check):

@@ -5,8 +5,8 @@ description: "確定した仕様を dev-loop の入力（Issue）に変える引
 
 # scaffold スキル
 
-<!-- skill-version: 0.191.0 -->
-> **このスキルの版: 0.191.0**（プラグイン `spec-loop`）。
+<!-- skill-version: 0.192.0 -->
+> **このスキルの版: 0.192.0**（プラグイン `spec-loop`）。
 > 手元で読まれている版がリポジトリの最新より古いなら、
 > `/plugin marketplace update` → `/plugin update spec-loop@claude-code-setup` の順に実行し、
 > Claude Code を再起動する（[#63](https://github.com/hdknr/claude-code-setup/issues/63)）。
@@ -257,6 +257,8 @@ python3 <このスキルの base ディレクトリ>/../../scripts/scaffold.py -
 本文には草案の印（`- 草案: `。`../../references/handoff-issue.md` の「草案の印」）が付く——抜けたら作り直す。登録した草案は `rebuild-scope.py --drafts` で引ける。
 **草案で渡した後、仕様が収束したら**、基準コミット（草案の本文の `- 基準コミット: ` の行）と比べるのは `scaffold.py --since <基準コミット> [--to <commit>]`（読むだけ。#2086）——
 機能ごとのテストケースの追加・変更・撤去と、回答が変わった Q&A の行を出し、機能の節が組み替わったものは自動で分けずに名指しして 3 で終わる（人が決める。`../../references/handoff-issue.md` の「版の中の差分（--since）」）。
+**差を Issue の状態で振り分けるには** `--issues <gh issue list の出力>`（`--prs`・`--ledger` は任意）を足す（#2088。読むだけ）——まだ着手していない Issue は本文の作り直し、周の途中の Issue は次の「変更」の Issue、マージ済みの Issue は差分だけの「変更」の Issue の案が出る
+（`../../references/handoff-issue.md` の「差分の振り分け（--since と --issues）」。**案は利用者が確かめてから立てる**。台帳（cruise）には既存の `ledger.py add --deps --origin` で足す）。
 
 ### 4. 生成して、Red の状態を見る
 
