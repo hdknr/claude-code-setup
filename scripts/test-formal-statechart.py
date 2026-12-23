@@ -1794,14 +1794,20 @@ def bad_view(**over) -> dict:
     return view
 
 
-def target_multi(bodies: tuple[str, ...], views: dict[str, dict]) -> dict[str, str]:
+def renamed(view: dict, old: str, new: str) -> dict:
+    """`when` の変数の名前を打ち間違えた対応（#2101）。"""
+    return {**view, "states": [{**s, "when": {new if k == old else k: v for k, v in s["when"].items()}} for s in view["states"]]}
+
+
+def target_multi(bodies: tuple[str, ...], views: dict[str, dict], controls: tuple[str, ...] = ()) -> dict[str, str]:
     """本体のモデルが複数・対応のファイルが複数の対象（#2101）。`views` は ファイルの名前 → 対応（並べた順）。"""
     files: dict[str, str] = {}
-    for body in bodies:
+    for body in bodies + controls:
         files.update(model_files(body))
     rows = ["| 項目 | 記録 |", "| --- | --- |", "| 対象 | x |", "| 検査器 | TLC 2.19 |", "| 構成の大きさ | 1 |", "| 結果 | 反例なし |",
             "| 陽性対照 | x |", "| 置いた前提 | なし |", "| 前回のモデル | 無かった |",
             "| モデルのファイル | " + "・".join(f"`{b}.tla`・`{b}.cfg`" for b in bodies) + " |",
+            *(["| 陽性対照のファイル | " + "・".join(f"`{c}.tla`・`{c}.cfg`" for c in controls) + " |"] if controls else []),
             "| 図の対応のファイル | " + "・".join(f"`{v}`" for v in views) + " |", "| 残した回 | v1・2026-11-18・1 回目 |"]
     for name, view in views.items():
         files[name] = json.dumps(view, ensure_ascii=False)
@@ -1899,6 +1905,26 @@ CASES: dict[str, tuple] = {
     "変数を共有するモジュールの対応を並べても止まらない（#2101）": (
         f"TLC の呼び方: {CALL}\n", target_multi(("Order", "Share"), {"share.json": VIEW_SHARE, "order.json": VIEW_ORDER}), ["--out", OUT], 0, "反例なし",
         [("Order", VIEW_ORDER, False), ("Share", VIEW_SHARE, False)]),
+    "共有が 1 変数だけの打ち間違いも書き誤りとして 1（#2101）": (
+        f"TLC の呼び方: {CALL}\n", target_multi(("Order", "Two"), {"a.json": renamed(VIEW_ORDER, "paid", "piad"), "b.json": VIEW_TWO}), ["--out", OUT], 1,
+        "Order.tla: 対応（a.json）の when が状態に無い変数を指す: ['piad']", []),
+    "当てはまる対応が在っても、打ち間違いの対応があれば 1（#2101）": (
+        f"TLC の呼び方: {CALL}\n", target_multi(("Order",), {"a.json": renamed(VIEW_ORDER, "paid", "piad"), "b.json": VIEW_ORDER_MERGED}), ["--out", OUT], 1,
+        "当てはまるモデルの無い対応がある（変数名の書き誤りか、要らない対応）——a.json: ['piad']", []),
+    "変数を共有するモデルの対応の打ち間違いを、別のモデルの対応で描いて通さない（#2101）": (
+        f"TLC の呼び方: {CALL}\n", target_multi(("Two", "Share"), {"share.json": renamed(VIEW_SHARE, "x", "xx"), "two.json": VIEW_TWO}), ["--out", OUT], 1,
+        "——share.json: ['xx']", []),
+    "変数が 1 つもどのモデルにも無い対応は、ほかの対応で描けても 1（#2101）": (
+        f"TLC の呼び方: {CALL}\n", target_multi(("Two",), {"two.json": VIEW_TWO, "z.json": renamed(VIEW_TWO, "x", "zz")}), ["--out", OUT], 1, "——z.json: ['zz']", []),
+    "走らせていない陽性対照のための対応は止めない（#2101）": (
+        f"TLC の呼び方: {CALL}\n", target_multi(("Two",), {"two.json": VIEW_TWO, "order.json": VIEW_ORDER}, ("OrderBroken",)), ["--out", OUT], 0, "反例あり",
+        [("Two", VIEW_TWO, False)]),
+    "陽性対照があっても、その変数でもない打ち間違いは 1（#2101）": (
+        f"TLC の呼び方: {CALL}\n", target_multi(("Two",), {"two.json": VIEW_TWO, "order.json": renamed(VIEW_ORDER, "paid", "piad")}, ("OrderBroken",)), ["--out", OUT], 1,
+        "——order.json: ", []),
+    "--controls: 陽性対照に当てはまる対応は止めない（#2101）": (
+        f"TLC の呼び方: {CALL}\n", target_multi(("Two",), {"two.json": VIEW_TWO, "order.json": VIEW_ORDER}, ("OrderBroken",)), ["--controls", "--out", OUT], 0, "反例あり",
+        [("Two", VIEW_TWO, False), ("OrderBroken", VIEW_ORDER, False)]),
     "--controls: 本体は当たらず陽性対照だけ当たれば 1（#2101）": (
         f"TLC の呼び方: {CALL}\n", target("Two", controls=("OrderBroken",), view=VIEW_TWO) | {"view.json": json.dumps({"states": [{"when": {"x": "0"}, "label": "a"}], "actions": {}})}
         | {"README.md": target("Two", controls=("OrderBroken",), view=VIEW_ORDER)["README.md"]} | {"view.json": json.dumps(VIEW_ORDER, ensure_ascii=False)}, ["--controls", "--out", OUT], 1,
@@ -2405,6 +2431,12 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("理由を最初のモデルだけにする", '        raise Stop(EXIT_UNDRAWABLE, "・".join(undrawn))', '        raise Stop(EXIT_UNDRAWABLE, undrawn[0])', "全部のモデルの理由を並べる（#2101）"),
     ("一部だけ在る対応を、当てはまる対応が在っても止める", "    if fits:  # 当てはまる対応が在れば、変数を共有する別のモジュールの対応が一部だけ当たっても止めない\n        return fits\n", "",
      "変数を共有するモジュールの対応を並べても止まらない（#2101）"),
+    ("共有が 1 変数だけの対応を別のモデルのものと読む", "        elif used & variables:\n", "        elif len(used & variables) > 1:\n", "共有が 1 変数だけの打ち間違いも書き誤りとして 1（#2101）"),
+    ("当てはまるモデルの無い対応を通す", "    if lost:\n", "    if False:\n", "当てはまる対応が在っても、打ち間違いの対応があれば 1（#2101）"),
+    ("一部だけ在る対応だけを見る", "if not any(used_variables(view) <= names for names in seen + unrun)]", "if used_variables(view) & set().union(*seen) and not any(used_variables(view) <= names for names in seen + unrun)]",
+     "変数が 1 つもどのモデルにも無い対応は、ほかの対応で描けても 1（#2101）"),
+    ("走らせていない陽性対照を見ない", "for names in seen + unrun)]", "for names in seen)]", "走らせていない陽性対照のための対応は止めない（#2101）"),
+    ("陽性対照があれば、当てはまるモデルの無い対応を通す", "    if lost:\n", "    if lost and not unrun:\n", "陽性対照があっても、その変数でもない打ち間違いは 1（#2101）"),
     ("本体が全部対応なしでも陽性対照が描ければ通す", "    if len(undrawn) == len(bodies):", "    if len(undrawn) == len(bodies) and not drawn_controls:",
      "--controls: 本体は当たらず陽性対照だけ当たれば 1（#2101）"),
     ("陽性対照の対応なしを本体に数える", '                if kind == "本体":\n                    undrawn.append(str(e))\n', "                undrawn.append(str(e))\n",
