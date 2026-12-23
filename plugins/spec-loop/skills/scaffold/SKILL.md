@@ -5,8 +5,8 @@ description: "確定した仕様を dev-loop の入力（Issue）に変える引
 
 # scaffold スキル
 
-<!-- skill-version: 0.190.0 -->
-> **このスキルの版: 0.190.0**（プラグイン `spec-loop`）。
+<!-- skill-version: 0.191.0 -->
+> **このスキルの版: 0.191.0**（プラグイン `spec-loop`）。
 > 手元で読まれている版がリポジトリの最新より古いなら、
 > `/plugin marketplace update` → `/plugin update spec-loop@claude-code-setup` の順に実行し、
 > Claude Code を再起動する（[#63](https://github.com/hdknr/claude-code-setup/issues/63)）。
@@ -332,7 +332,14 @@ dev-loop の点検が日時での近似に落ちる。生成の出力が「基�
 
 ### 6. 登録する
 
-1. **同じ変化を 2 度登録しない。** 本文ごとに、印で既存の Issue を探す（`issues.json` の `change` が変化）:
+1. **同じ変化を 2 度登録しない。** **まず `rebuild-scope.py --registered` で一括して引く**（#2087。**旗 `--draft` で作った Issue と、手で起こした Issue（機能の印と `spec-loop-hand` の印を置いた本文。`../../references/handoff-issue.md` の「手で起こした Issue の印」）も、scaffold の Issue と同じ機能として数える**）:
+
+   ```bash
+   gh issue list --repo <開発のリポジトリ> --state all --limit 1000 --json number,title,state,body > issues.json
+   python3 <このスキルの base ディレクトリ>/../../scripts/rebuild-scope.py --issues issues.json --registered build/scaffold/issues/issues.json
+   ```
+
+   出た行の「登録しない」の項目は登録しない（利用者に示す）。出力が足りない・疑わしいときは、下の個別の検索で確かめる。本文ごとに、印で既存の Issue を探す手順（`issues.json` の `change` が変化）は次のとおり:
 
    ```bash
    gh issue list --state all --search '"spec-loop-feature: F-001" in:body' --json number,title,state,body
@@ -369,7 +376,7 @@ dev-loop の点検が日時での近似に落ちる。生成の出力が「基�
 5. **連携先の Issue があれば（`build/scaffold/issues/partners.json`。#1979）、開発のリポジトリの Issue とは別に、連携先のリポジトリごとに登録する。** `issues.json` には載らず、
    `parent-checklist.py` も読まない（依存の連鎖は連携先に引かない——`../../references/handoff-issue.md` の「連携先の Issue の本文」）。
    - **登録の前に、`partners.json` の項目の `repo` ごとに、Issue を作れるかを確かめる**（`gh repo view <owner/repo> --json viewerPermission,hasIssuesEnabled`。作れない・見えないなら、その連携先を登録せずに名指しして利用者に示す）。
-   - **同じ変化を 2 度登録しない。** 連携先のリポジトリごとに、印 `spec-loop-partner-of: F-001@wms` で探し（`gh issue list --repo <owner/repo> --state all --search '"spec-loop-partner-of: F-001@wms" in:body' --json number,title,state,body`）、
+   - **同じ変化を 2 度登録しない。** 連携先のリポジトリごとに（`--registered build/scaffold/issues/partners.json` に、そのリポジトリの一覧を渡す。一覧は `repo` ごとに取る）、印 `spec-loop-partner-of: F-001@wms` で探し（`gh issue list --repo <owner/repo> --state all --search '"spec-loop-partner-of: F-001@wms" in:body' --json number,title,state,body`）、
      本文の変化の印（`<!-- spec-loop-change: modify; base=v1 -->`）が同じものだけを登録済みと読む——`add` は当たったら登録しない、`modify`・`remove` は 1 の決まりと同じ。
    - **登録する一覧は `repo` ごとに分けて利用者に示し、確かめてから登録する**（連携先は別の組織・別のチームのリポジトリで、公開されうる）。**題だけでなく、本文の `## Q&A の回答` に載る質問と回答も示す**（連携先に見せてよい回答かは利用者が決める）。**`provisional` を持つ項目（暫定の回答に依存する）は、利用者が仮回答を確かめるか、
      その項目だけ見送ると言うまで登録しない**——連携先は合意の相手で、確かめていない回答が外に出る。

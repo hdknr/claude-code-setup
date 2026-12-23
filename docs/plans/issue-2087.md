@@ -1,0 +1,83 @@
+# Issue #2087: scaffold: 手で起こした Issue と旗で作った Issue を同じ機能として扱い、二重に登録しない（#1963 の 4）
+
+- **不在の周**（cruise の子）。出所: `/dev-loop:cruise 2090 --absent` の起動（2026-12-21）。親 Issue #2090。
+- 使った線（出所: cruise の確かめた線——利用者の確認）:
+  `直す線 = 既定`・`仕様の穴 = 推奨で決めて起票`・`実機確認 = Refs でマージ`・`マージ = 関門を通ればマージ`・`マージ前の判断 = 推奨で決めて起票（後退・未達を含む）`・`周の途中の課題 = 台帳に足して直す`。
+  **マージは親がする**。
+- 直す線: `既定`（出所: cruise の確かめた線）。
+- 版の上げ方: **spec-loop を minor**（0.190.0 → 0.191.0。手で起こした Issue の印と `rebuild-scope.py --registered`——能力の追加）。`marketplace.json`・`plugin.json`・spec-loop の全 `SKILL.md` の 2 行。マージの直前の取り込みと上げ直しは親がする。
+- 後続 #2088 が頼る約束: 手で起こした Issue の印は `<!-- spec-loop-feature: <機能の id> -->` と `<!-- spec-loop-hand: <基準コミット 40 桁> -->`（handoff の印は付けない）。引く道具は `rebuild-scope.py --issues <gh の一覧> --registered <索引>`。
+
+## 変更範囲
+
+触る:
+
+- `plugins/spec-loop/scripts/scaffold.py` — 定数 `HAND_MARKER` と docstring（出力は変えない）
+- `plugins/spec-loop/scripts/rebuild-scope.py` — `--registered`（索引の項目ごとに登録済みの Issue を引く）・docstring
+- `scripts/test-rebuild-scope.py` — `--registered` の試料と変異・原本の文書との突き合わせ
+- `plugins/spec-loop/references/handoff-issue.md` — 「手で起こした Issue の印」
+- `plugins/spec-loop/skills/scaffold/SKILL.md` — 登録の手順 6 の 1 を `--registered` で引く
+- `plugins/spec-loop/skills/*/SKILL.md` — 版の 2 行
+- `plugins/spec-loop/.claude-plugin/plugin.json` — 版
+- `.claude-plugin/marketplace.json` — 版
+- `docs/plans/issue-2087.md` — この計画
+
+触らない:
+
+- scaffold の本文・索引・`scaffold/` の出力（旗なし・旗ありとも 1 バイトも変えない）・dev-loop プラグイン
+- 手で起こした Issue の作り直し・変更の Issue への振り分け（#2088）
+
+依存の追加・更新: なし
+仕様の振る舞い: 該当なし（このリポジトリに spec-loop の正本は無い）
+形式検査のモデル: なし
+プロパティテスト: なし（印の行の一致・種類の分け方は決定的な試料と変異で見る）
+
+周の大きさ: 1 つの決まり（手で起こした Issue の印と引き）を実装・文書・試料に写す周。複製: 印の定数（scaffold.py）・文書（handoff-issue.md）・手順（scaffold/SKILL.md）の 3 箇所で、テストが突き合わせる。分けない理由: 実装と文書が食い違うため。
+
+## デプロイ経路
+
+プラグインの配布（マーケットプレイスの版）。マージは親がする。
+
+## 受入基準
+
+経路（入口）——登録の前の `rebuild-scope.py --registered`（`issues.json`・`partners.json`）、scaffold の本文の生成（変えない）。
+
+| # | 不変条件 | 経路と守り方 |
+| --- | --- | --- |
+| 1 | 手で起こした Issue（機能の印 + `spec-loop-hand`）・旗で作った草案・scaffold の本文（閉じたものも）・機能の印だけの本文があるとき、`add` の項目は「登録しない」と出る（種類を添える）。無ければ「登録する」 | 試料（本物の scaffold の本文・草案） |
+| 2 | `modify`・`remove` は同じ変化の印があるときだけ登録しない。前の版の Issue・手で起こした Issue だけなら登録する側に出て、同じ機能の前の Issue として挙がる。まとめた本文は機能の部分ごとに比べる | 試料 |
+| 3 | 連携先（`spec-loop-partner-of: <機能>@<連携先>`）と土台の印でも引ける。別の連携先・機能の id の前方一致では当たらない | 試料 |
+| 4 | 入力の形の違い（索引・本文・併用の引数）は 2 で止まる。読むだけ（Issue も本文も書かない） | 試料 |
+| 5 | 文書（`handoff-issue.md`・scaffold の `SKILL.md`・docstring）が実装と食い違わない。印の定数は scaffold.py が持ち、文書と突き合わせる | 文面と試料 |
+| 6 | 今の既定の流れ（scaffold の出力・旗の挙動）は変わらない | 既存の `test-scaffold*.py` の全試料 |
+| 7 | 版が 3 か所で揃い、全部の歯止め（`check-all.py`）が緑 | 順番待ち越しに回す |
+
+- 生成物: `skill-metrics.py` の生成ブロックは変わらない（`--check` で確認済み）。図の書き出しは無い。
+- 未証明: 手で起こした Issue と旗で作った Issue がある実リポジトリでの `gh issue list` の出力の形（本物の GitHub には届かない。入力の形は既存の `--drafts` と同じ鍵）。
+
+## 差分テスト
+
+差分テスト: なし。理由: `scaffold.py` の変更は定数 1 つと docstring だけで、本文・索引の生成は 1 行も変えない（既存の `test-scaffold*.py` の全試料が見る）。`rebuild-scope.py` の既存の旗の挙動も変えず、`--registered` は新しい旗で、旗なしの経路の試料（既存の全試料）が見る。
+
+## 未解決の判断・確認待ち
+
+仕様の穴は線「仕様の穴 = 推奨で決めて起票」で推奨で決めた（確認の Issue は下の表。閉じない・閉じる語で指さない）:
+
+| # | 決めたこと（推奨） | 確認の Issue |
+| --- | --- | --- |
+| 1 | 手で起こす Issue の印は機能の印 + `spec-loop-hand: <基準コミット 40 桁>` の 2 行。handoff の印は付けない | #2116 |
+| 2 | 二重登録の引きは新しいスクリプトでなく `rebuild-scope.py --registered`（読むだけ） | #2117 |
+| 3 | `modify`・`remove` は同じ変化の印があるときだけ登録しない。手で起こした Issue だけなら登録する側に出す | #2118 |
+
+## 関門の進捗（再開点）
+
+- 周の在り処: ブランチ `issue/2087-scaffold-dedupe-hand-issues`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-2087`・起点 `origin/main`・base `5aa9575f8273bd6688a6528e8950b39908323081`。
+- 割り目（手順 4）: 割らない（cruise の周）。
+- 割り目（2 パス目の前）: 割らない（cruise の周）。
+- 確認の Issue（仕様の穴の推奨）: #2116・#2117・#2118。
+- （関門の進捗は手順 5・6 で書き足す）
+
+## 経験の還元
+
+- この周の起票: 0 件（cruise の子は起票しない。確認の Issue は仕様の穴の推奨の記録で、件数に数えない）
+- （手順 8 で書き足す）

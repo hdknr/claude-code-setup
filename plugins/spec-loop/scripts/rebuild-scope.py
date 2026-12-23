@@ -5,6 +5,7 @@ usage: python3 rebuild-scope.py --issues <Issue の一覧の JSON> [<Q&A の No>
        python3 rebuild-scope.py --issues <Issue の一覧の JSON> --changed
        python3 rebuild-scope.py --issues <Issue の一覧の JSON> --draft <Q&A の No | #<確認の Issue の番号>>
        python3 rebuild-scope.py --issues <Issue の一覧の JSON> --drafts
+       python3 rebuild-scope.py --issues <Issue の一覧の JSON> --registered <scaffold の索引 issues.json | partners.json> [--bodies <本文のディレクトリ>]
 
 **台帳は、登録した Issue の本文そのものである**（新しいファイルを持たない）。入力は開発のリポジトリ（Issue を登録した先）の
 Issue の一覧で、決まった 1 行で取る（**このスクリプトは `gh` を呼ばない**）:
@@ -48,10 +49,16 @@ gh issue list --repo <開発のリポジトリ> --state all --limit 1000 --json 
   まとめた本文は機能ごとの部分）を、Issue の番号・題・状態・機能・仕様レビューの周（`回 <N>` か `なし`）・基準コミットで出す。**仕様レビューを抜けたら、ここに挙がった Issue が作り直す範囲である**
   （基準コミットと収束した仕様を比べて、作り直すか変更の Issue を足すか決める）。**撤去の本文も挙げる**（草案で消した機能も、収束した仕様で消えるとは限らない）。
   草案の Issue が無ければ「草案の Issue は無い」と出して 0（引けないものを名指す 1 は無い）。
+- **`--registered <索引>`**（No・番号・`--changed`・`--draft`・`--drafts` とは一緒に渡せない。#2087。#1963 の 6）: **scaffold が作った索引（`issues.json`・連携先の `partners.json`）の項目ごとに、既に登録した Issue があるかを引き、登録するかしないかを出す**——
+  手で起こした Issue と旗（`--draft`）で作った Issue を、scaffold の Issue と同じ機能として扱い、**同じ機能を二重に登録しない**ための引き。
+  本文の印は `references/handoff-issue.md` の「手で起こした Issue の印」を正とする（`<!-- spec-loop-feature: <機能の id> -->` の行と `<!-- spec-loop-hand: <基準コミット 40 桁> -->` の行。定数は `scaffold.py` のものを読む）。
+  **`add`（と土台）は、機能の印（連携先は `spec-loop-partner-of: <機能の id>@<連携先>`、土台は土台の印）の行を持つ Issue が 1 件でもあれば登録しない**（閉じたものも。本文を上書きするか・古い Issue を閉じるかは利用者が決める）。
+  **`modify`・`remove` は、前の版の Issue（同じ機能の印）が当たっても止まらず、当たった本文の（まとめた本文なら機能の部分の）変化の印が、索引の本文の変化の印（変化と前の版まで同じ）と同じものがあるときだけ登録しない**。
+  当たった Issue の種類を添える（手で起こした・草案・scaffold の本文・機能の印だけ）。本文は `--bodies`（既定は索引のあるディレクトリ）から読む。登録する・しないを出すだけで、判断（上書き・閉じる）は利用者がする。
 
 終了コード:
 
-- 0: 引けた（引数なしなら一覧を出した）
+- 0: 引けた（引数なしなら一覧を出した）。`--registered` では、全項目を登録する・しないに分けた（登録しない項目があっても 0）
 - 1: 引けない番号がある——その No を根拠にした spec-loop の Issue が無い（中間表現の `provisional_unaffecting` に挙げた行もここに入る——
   挙げた版で作った本文には現れないので。出力は、挙げた行なら作り直す Issue は無い・挙げていたかに依らず入力の取り方（前の版の本文も入るか）と打ち間違いを確かめる、と添える。#1991）・その番号の Issue が入力に無い・確認の Issue でない・
   確認の Issue に台帳の 2 行が無い（この決まりより前の書き方。`## 出所` を人が読む）・`影響する Issue: ` の行が決まりの形でない・
@@ -77,6 +84,8 @@ gh issue list --repo <開発のリポジトリ> --state all --limit 1000 --json 
 | **機能の `qa` とケースの `qa` の両方が指す No で、機能全体が作り直しになるか** | 本文の `## Q&A の回答` は両方を合わせて持つので見分けられない。ケースが指していればケースを挙げる——Issue は挙がるので、範囲を広げるかは読む人が本文で決める |
 | **まとめた本文の部分が、機能 1 件の本文と同じ形か** | 部分の頭の機能の印の行で分けるだけ。同じ Issue の部分は、作り直す範囲の行に部分ごとに（機能の id を添えて）出る |
 | **本文を手で直した Issue** | 本文は手で直さない決まり（`handoff-issue.md`）。直されていれば、読めた分だけを引く |
+| **`--registered` が、機能の印を持つ Issue を scaffold が作った本文と信じるか**（#2087） | 入力の本文の行を読むだけ。コードフェンスの中・引用に印の行があっても数える。手で起こした Issue の本文の中身（機能の仕様と合っているか）は見ない——利用者が上書きか閉じるかを決める |
+| **`--registered` が、別の連携先のリポジトリの Issue を見分けるか** | 入力は 1 つのリポジトリの一覧。連携先の項目は、登録先 `repo` ごとに取った一覧で引く（`repo` を読んで一覧を選ぶのは SKILL の手順） |
 | **確認の結果の行を誰が書いたか・閉じたかと結果の行が合っているか** | 行を読むだけ。開いたままの Issue に結果の行があれば、そのまま出す（状態は題の後ろに添える）。利用者が閉じたかは cruise の `SKILL.md` §6 の閉じ方の判定が見る |
 | **装飾を付けた・文の途中の結果の行** | 行頭が `確認の結果: ` の行だけを読む（台帳の 2 行と同じ決まり）。それ以外は「結果なし」と出る |
 | **`gh` が返さなかったコメント** | 入力にあるコメントだけを読む。コメントの多い Issue で `gh issue list` が全部を返すかは確かめていない |
@@ -124,6 +133,9 @@ UNAFFECTING_HINT = (f"中間表現の {scaffold.UNAFFECTING} に挙げた行な�
                     "（references/spec-ir.md の「Issue に効かない暫定の行」）。挙げていたかに依らず、入力の取り方（--limit・--state all。前の版で作った本文も入るか）と"
                     "No の打ち間違いを確かめる")
 
+HAND_PREFIX = scaffold.HAND_MARKER.split("{}", 1)[0]
+HAND = re.compile("^" + re.escape(scaffold.HAND_MARKER).replace(r"\{\}", "([0-9a-f]{40})") + r"\r?$", re.M)
+CHANGE_LINE = re.compile("^" + re.escape(scaffold.CHANGE_MARKER).replace(r"\{\}", "[^;]+", 1).replace(r"\{\}", "[^ >]+", 1) + r"\r?$", re.M)
 HANDOFF_PREFIX = scaffold.HANDOFF_MARKER.split(": v", 1)[0] + ": v"  # 前の形（v2・v1）も読む
 FEATURE = re.compile(re.escape(scaffold.FEATURE_MARKER).replace(r"\{\}", r"(F-[0-9]+)"))
 # まとめた本文の印（2 行目）と、部分の頭の機能の印の行——印の定数は `scaffold.py` のものを読む（写さない）
@@ -443,12 +455,102 @@ def drafts(issues: list[dict]) -> list[str]:
     return out
 
 
+def has_line(body: str, line: str) -> bool:
+    return any(l == line for l in body.splitlines())  # splitlines が `\r\n` も分ける
+
+
+def part_with(body: str, line: str) -> str | None:
+    """`line` を持つ部分（まとめた本文なら機能の部分、そうでなければ本文 1 つ）。無ければ None。"""
+    return next((p for p in parts(body) if has_line(p, line)), None)
+
+
+def hit_kind(body: str, part: str) -> str:
+    """当たった Issue の本文の種類（#2087）。`body` は Issue の本文の全体、`part` は当たった部分。
+    scaffold が作った本文は 1 行目が handoff・連携先・土台の印（機能の印だけで始まる本文は手で起こしたもの）。"""
+    if any(l.startswith(HAND_PREFIX) for l in body.splitlines()):
+        found = HAND.search(body)
+        return f"手で起こした（基準コミット {found.group(1)}）" if found else f"手で起こした（{HAND_PREFIX}…の印の形が違う）"
+    if body.startswith((HANDOFF_PREFIX, scaffold.PARTNER_MARKER, scaffold.FOUNDATION_MARKER)):
+        spec = section(part, scaffold.SECTIONS[0])
+        drafted = any(l.startswith(scaffold.DRAFT_LINE) for l in spec.splitlines())
+        return "旗で作った草案（--draft）" if drafted else "scaffold が作った本文"
+    return "機能の印だけ（手で起こした）"
+
+
+def read_index(path: Path, bodies: Path) -> list[dict]:
+    """scaffold の索引（`issues.json`・`partners.json`）の項目と本文。形が違えば Bad。"""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError, RecursionError) as exc:
+        raise Bad(f"{path}: 読めない（{exc.__class__.__name__}: {exc}）")
+    if not isinstance(data, list):
+        raise Bad(f"{path}: 索引の配列でない（scaffold の issues.json・partners.json を渡す）")
+    items = []
+    for index, entry in enumerate(data):
+        if not (isinstance(entry, dict) and entry.get("change") in (scaffold.ADD, scaffold.MODIFY, scaffold.REMOVE) and isinstance(entry.get("body"), str)):
+            raise Bad(f"{path}: {index} 番目が索引の項目の形でない（change・body を取る）")
+        ids = entry.get("features") if "features" in entry else [entry.get("feature")]
+        foundation = entry.get("foundation") is True
+        partner = entry.get("partner")
+        if not foundation and not (isinstance(ids, list) and ids and all(isinstance(i, str) for i in ids)):
+            raise Bad(f"{path}: {index} 番目に機能の id（feature・features）が無い")
+        if partner is not None and not isinstance(partner, str):
+            raise Bad(f"{path}: {index} 番目の partner が文字列でない")
+        try:
+            text = (bodies / entry["body"]).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            raise Bad(f"{bodies / entry['body']}: 本文を読めない（{exc.__class__.__name__}）")
+        items.append({"entry": entry, "ids": ids, "foundation": foundation, "partner": partner, "text": text})
+    return items
+
+
+def registered(items: list[dict], issues: list[dict]) -> list[str]:
+    """索引の項目ごとの行（#2087）——登録する・しない。"""
+    out, new, held = [], 0, 0
+    ordered = sorted(issues, key=lambda i: i["number"])
+    for item in items:
+        entry, change = item["entry"], item["entry"]["change"]
+        if item["foundation"]:
+            targets = [("土台", scaffold.FOUNDATION_MARKER, None)]
+        elif item["partner"] is not None:
+            targets = [(f"{item['ids'][0]}@{item['partner']}", scaffold.PARTNER_OF_MARKER.format(item["ids"][0], item["partner"]), None)]
+        else:
+            targets = [(fid, scaffold.FEATURE_MARKER.format(fid), fid) for fid in item["ids"]]
+        name = "・".join(t[0] for t in targets)
+        same, prior = [], []
+        for _tag, marker, _fid in targets:
+            mine = part_with(item["text"], marker) or item["text"]
+            expected = CHANGE_LINE.search(mine)
+            for issue in ordered:
+                part = part_with(issue["body"], marker)
+                if part is None:
+                    continue
+                text = f"{label(issue)}（{hit_kind(issue['body'], part)}）"
+                if change == scaffold.ADD or item["foundation"]:
+                    same.append(text)
+                elif expected is not None and has_line(part, expected.group(0)):
+                    same.append(text)
+                else:
+                    prior.append(text)
+        shown = f"{name}（{change}）"
+        if same:
+            held += 1
+            out.append(f"- {shown}: 登録しない——既に {'・'.join(dict.fromkeys(same))} が在る（本文を上書きするか・古い Issue を閉じるかは利用者が決める）")
+        else:
+            new += 1
+            note = f"（同じ機能の前の Issue: {'・'.join(dict.fromkeys(prior))}。同じ変化の印は無い）" if prior else "（同じ機能の Issue は無い）"
+            out.append(f"- {shown}: 登録する——{note}")
+    return [f"登録の確かめ: {len(items)} 件のうち、登録する {new} 件・登録しない {held} 件"] + out
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(add_help=True)
     parser.add_argument("--issues", required=True)
     parser.add_argument("--changed", action="store_true")
     parser.add_argument("--draft", action="append")  # 2 回渡したら黙って後を採らず 2（1 パス目の指摘）
     parser.add_argument("--drafts", action="store_true")
+    parser.add_argument("--registered")
+    parser.add_argument("--bodies")
     parser.add_argument("keys", nargs="*")
     try:
         args = parser.parse_args(argv)
@@ -475,11 +577,22 @@ def main(argv: list[str]) -> int:
     if args.drafts and (args.keys or args.changed or args.draft is not None):
         print("--drafts は Q&A の No・Issue の番号・--changed・--draft と一緒には渡せない。判定していない", file=sys.stderr)
         return 2
+    if args.registered is not None and (args.keys or args.changed or args.draft is not None or args.drafts):
+        print("--registered は Q&A の No・Issue の番号・--changed・--draft・--drafts と一緒には渡せない。判定していない", file=sys.stderr)
+        return 2
+    if args.bodies is not None and args.registered is None:
+        print("--bodies は --registered と一緒に渡す。判定していない", file=sys.stderr)
+        return 2
     try:
         issues = read_issues(Path(args.issues))
+        items = read_index(Path(args.registered), Path(args.bodies) if args.bodies else Path(args.registered).parent) if args.registered is not None else None
     except Bad as exc:
         print(f"{exc}。判定していない", file=sys.stderr)
         return 2
+    if items is not None:
+        for line in registered(items, issues):
+            print(line)
+        return 0
     if args.drafts:
         found = drafts(issues)
         print("草案の Issue（`scaffold.py --draft` で、仕様レビューを抜けていない仕様から作った。抜けたら、基準コミットと収束した仕様を比べて作り直す）:"
