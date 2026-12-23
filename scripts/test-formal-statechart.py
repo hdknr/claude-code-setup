@@ -1666,6 +1666,18 @@ FIXTURES["Sleepy"] = {**FIXTURES["Order"], "tla": FIXTURES["Order"]["tla"].repla
 # 複数ワーカーで最初に見つかる反例が回ごとに変わる形（#1602。本物の TLC 2.19 で、最短の反例が多数あるモデルを `-workers auto` で 3 回走らせると 3 回とも違った）
 FIXTURES["TwoPar"] = {**FIXTURES["Two"], "tla": FIXTURES["Two"]["tla"].replace("MODULE Two", "MODULE TwoPar")}
 
+# `Share` は `Two` の写しに、`Order` と同じ名前の変数 `status`（いつも "draft"）を足したもの——変数名を共有する 2 つのモジュール（#2101）
+def _share(text: str, dot: bool) -> str:
+    if dot:
+        return re.sub(r'\[label="x = (\d+)"', lambda m: '[label="/\\\\ status = \\"draft\\"\\n/\\\\ x = ' + m.group(1) + '"', text)
+    return re.sub(r"^x = (\d+)$", lambda m: '/\\ status = "draft"\n/\\ x = ' + m.group(1), text, flags=re.MULTILINE)
+
+
+FIXTURES["Share"] = {**FIXTURES["Two"], "tla": FIXTURES["Two"]["tla"].replace("MODULE Two", "MODULE Share"), "stdout": _share(FIXTURES["Two"]["stdout"], False),
+                     "dot": _share(FIXTURES["Two"]["dot"], True)}
+VIEW_SHARE = {"states": [{"when": {"status": '"draft"', "x": str(n)}, "label": w} for n, w in enumerate(["ゼロ", "いち", "に", "さん", "よん"])],
+              "actions": {"Inc": "増やす", "Reset": "戻す"}}
+
 FAKE_TLC = """#!{python}
 import json, os, re, sys
 fixtures = json.load(open({fixtures!r}, encoding="utf-8"))
@@ -1782,6 +1794,27 @@ def bad_view(**over) -> dict:
     return view
 
 
+def renamed(view: dict, old: str, new: str) -> dict:
+    """`when` の変数の名前を打ち間違えた対応（#2101）。"""
+    return {**view, "states": [{**s, "when": {new if k == old else k: v for k, v in s["when"].items()}} for s in view["states"]]}
+
+
+def target_multi(bodies: tuple[str, ...], views: dict[str, dict], controls: tuple[str, ...] = ()) -> dict[str, str]:
+    """本体のモデルが複数・対応のファイルが複数の対象（#2101）。`views` は ファイルの名前 → 対応（並べた順）。"""
+    files: dict[str, str] = {}
+    for body in bodies + controls:
+        files.update(model_files(body))
+    rows = ["| 項目 | 記録 |", "| --- | --- |", "| 対象 | x |", "| 検査器 | TLC 2.19 |", "| 構成の大きさ | 1 |", "| 結果 | 反例なし |",
+            "| 陽性対照 | x |", "| 置いた前提 | なし |", "| 前回のモデル | 無かった |",
+            "| モデルのファイル | " + "・".join(f"`{b}.tla`・`{b}.cfg`" for b in bodies) + " |",
+            *(["| 陽性対照のファイル | " + "・".join(f"`{c}.tla`・`{c}.cfg`" for c in controls) + " |"] if controls else []),
+            "| 図の対応のファイル | " + "・".join(f"`{v}`" for v in views) + " |", "| 残した回 | v1・2026-11-18・1 回目 |"]
+    for name, view in views.items():
+        files[name] = json.dumps(view, ensure_ascii=False)
+    files["README.md"] = "\n".join(rows) + "\n"
+    return files
+
+
 # 名前 → (CLAUDE.md（None なら置かない）, 対象の中身, 引数, 期待の終了コード, 出力に含む語, 照らす (モデル, 対応, 経路だけか) の並び)
 CASES: dict[str, tuple] = {
     "本体: 反例なし": (f"TLC の呼び方: {CALL}\n", target(), [], 0, "反例なし", [("Order", VIEW_ORDER, False)]),
@@ -1845,6 +1878,59 @@ CASES: dict[str, tuple] = {
     "v1.8.0: 時相の性質の反例は描かない": (f"TLC の呼び方: {CALL}\n", target("LiveV18", view=VIEW_LIVE), ["--out", OUT], 1, "時相の性質", []),
     "v1.8.0: TLC が途中で止まる": (f"TLC の呼び方: {CALL}\n", target("CrashV18", view=VIEW_TWO | {"actions": {"Inc": "増やす", "Boom": "壊す"}}), ["--out", OUT], 4,
                            "走りきらなかった", []),
+    # #2101: 変数の組の違う本体のモデルが複数ある対象
+    "対応が当たらないモデルは飛ばして名指しする（#2101）": (f"TLC の呼び方: {CALL}\n", target_multi(("Order", "Two"), {"view.json": VIEW_ORDER}), ["--out", OUT], 0,
+                                        "対応の無いモデル", [("Order", VIEW_ORDER, False)]),
+    "対応を複数並べるとモデルごとに当たるものを使う（#2101）": (f"TLC の呼び方: {CALL}\n", target_multi(("Order", "Two"), {"two.json": VIEW_TWO, "order.json": VIEW_ORDER}),
+                                         ["--out", OUT], 0, "反例あり", [("Order", VIEW_ORDER, False), ("Two", VIEW_TWO, False)]),
+    "どの対応も当たらないモデルだけなら 1（#2101）": (f"TLC の呼び方: {CALL}\n", target_multi(("Two",), {"a.json": VIEW_ORDER, "b.json": bad_view(states=[{"when": {"q": "1"}, "label": "a"}])}),
+                                  ["--out", OUT], 1, "どの対応の when も状態に無い変数を指す", []),
+    "一部だけ状態に在る対応は書き誤りとして 1（他のモデルは描ける形でも。#2101）": (
+        f"TLC の呼び方: {CALL}\n", target_multi(("Order", "Two"), {"a.json": bad_view(states=[{"when": {"status": '"draft"', "q": "1"}, "label": "a"}, *VIEW_ORDER["states"]]),
+                                                       "b.json": VIEW_TWO}),
+        ["--out", OUT], 1, "状態に無い変数を指す: ['q']", []),
+    "先に並べた対応が全部の状態を覆わないなら次の対応へ（#2101）": (
+        f"TLC の呼び方: {CALL}\n", target_multi(("Order",), {"a.json": {"states": [{"when": {"status": '"draft"'}, "label": "下書き"}], "actions": VIEW_ORDER["actions"]},
+                                                         "b.json": VIEW_ORDER}), ["--out", OUT], 0, "反例なし", [("Order", VIEW_ORDER, False)]),
+    "--controls: 本体が全部対応なしなら 1（当たる陽性対照があっても。#2101）": (
+        f"TLC の呼び方: {CALL}\n", target(controls=("OrderBroken",), view=bad_view(states=[{"when": {"state": '"draft"'}, "label": "a"}])), ["--controls", "--out", OUT], 1,
+        "状態に無い変数", []),
+    "並べた順の最初に当たる対応を使う（#2101）": (
+        f"TLC の呼び方: {CALL}\n", target_multi(("Order",), {"a.json": VIEW_ORDER_MERGED, "b.json": VIEW_ORDER}), ["--out", OUT], 0, "反例なし", [("Order", VIEW_ORDER_MERGED, False)]),
+    "全部のモデルの理由を並べる（#2101）": (
+        f"TLC の呼び方: {CALL}\n", target_multi(("Order", "Two"), {"view.json": bad_view(states=[{"when": {"q": "1"}, "label": "a"}])}), ["--out", OUT], 1,
+        "['q']・Two.tla: 対応の when が状態に無い変数を指す: ['q']", []),
+    "--controls: 陽性対照が全部対応なしなら 4（#2101）": (
+        f"TLC の呼び方: {CALL}\n", target(controls=("Two",), view=VIEW_ORDER), ["--controls", "--out", OUT], 4, "陽性対照が 1 つも描けない", []),
+    "変数を共有するモジュールの対応を並べても止まらない（#2101）": (
+        f"TLC の呼び方: {CALL}\n", target_multi(("Order", "Share"), {"share.json": VIEW_SHARE, "order.json": VIEW_ORDER}), ["--out", OUT], 0, "反例なし",
+        [("Order", VIEW_ORDER, False), ("Share", VIEW_SHARE, False)]),
+    "共有が 1 変数だけの打ち間違いも書き誤りとして 1（#2101）": (
+        f"TLC の呼び方: {CALL}\n", target_multi(("Order", "Two"), {"a.json": renamed(VIEW_ORDER, "paid", "piad"), "b.json": VIEW_TWO}), ["--out", OUT], 1,
+        "Order.tla: 対応（a.json）の when が状態に無い変数を指す: ['piad']", []),
+    "当てはまる対応が在っても、打ち間違いの対応があれば 1（#2101）": (
+        f"TLC の呼び方: {CALL}\n", target_multi(("Order",), {"a.json": renamed(VIEW_ORDER, "paid", "piad"), "b.json": VIEW_ORDER_MERGED}), ["--out", OUT], 1,
+        "当てはまるモデルの無い対応がある（変数名の書き誤りか、要らない対応）——a.json: ['piad']", []),
+    "変数を共有するモデルの対応の打ち間違いを、別のモデルの対応で描いて通さない（#2101）": (
+        f"TLC の呼び方: {CALL}\n", target_multi(("Two", "Share"), {"share.json": renamed(VIEW_SHARE, "x", "xx"), "two.json": VIEW_TWO}), ["--out", OUT], 1,
+        "——share.json: ['xx']", []),
+    "変数が 1 つもどのモデルにも無い対応は、ほかの対応で描けても 1（#2101）": (
+        f"TLC の呼び方: {CALL}\n", target_multi(("Two",), {"two.json": VIEW_TWO, "z.json": renamed(VIEW_TWO, "x", "zz")}), ["--out", OUT], 1, "——z.json: ['zz']", []),
+    "走らせていない陽性対照のための対応は止めない（#2101）": (
+        f"TLC の呼び方: {CALL}\n", target_multi(("Two",), {"two.json": VIEW_TWO, "order.json": VIEW_ORDER}, ("OrderBroken",)), ["--out", OUT], 0, "反例あり",
+        [("Two", VIEW_TWO, False)]),
+    "陽性対照があっても、その変数でもない打ち間違いは 1（#2101）": (
+        f"TLC の呼び方: {CALL}\n", target_multi(("Two",), {"two.json": VIEW_TWO, "order.json": renamed(VIEW_ORDER, "paid", "piad")}, ("OrderBroken",)), ["--out", OUT], 1,
+        "——order.json: ", []),
+    "--controls: 陽性対照に当てはまる対応は止めない（#2101）": (
+        f"TLC の呼び方: {CALL}\n", target_multi(("Two",), {"two.json": VIEW_TWO, "order.json": VIEW_ORDER}, ("OrderBroken",)), ["--controls", "--out", OUT], 0, "反例あり",
+        [("Two", VIEW_TWO, False), ("OrderBroken", VIEW_ORDER, False)]),
+    "--controls: 本体は当たらず陽性対照だけ当たれば 1（#2101）": (
+        f"TLC の呼び方: {CALL}\n", target("Two", controls=("OrderBroken",), view=VIEW_TWO) | {"view.json": json.dumps({"states": [{"when": {"x": "0"}, "label": "a"}], "actions": {}})}
+        | {"README.md": target("Two", controls=("OrderBroken",), view=VIEW_ORDER)["README.md"]} | {"view.json": json.dumps(VIEW_ORDER, ensure_ascii=False)}, ["--controls", "--out", OUT], 1,
+        "状態に無い変数", []),
+    "対応の当たらない陽性対照は名指しして飛ばす（#2101）": (
+        f"TLC の呼び方: {CALL}\n", target(controls=("OrderBroken", "Two"), view=VIEW_ORDER), ["--controls", "--out", OUT], 0, "反例あり", [("OrderBroken", VIEW_ORDER, False)]),
     "呼び方の行が無い": (None, target(), [], 4, "TLC の呼び方が無い", []),
     "判定しない: --max-edges が 0": (f"TLC の呼び方: {CALL}\n", target(), ["--max-edges", "0"], 2, "--max-edges は 1 以上", []),
 }
@@ -2026,6 +2112,8 @@ def problems_of(name: str, case: tuple, result: tuple[int, str, Path]) -> list[s
         text = out
         if written != OLD:
             problems.append("--out に触った（描けなかった・--out なし）")
+    if ("名指しして飛ばす" in name or "名指しする" in name) and "- 描いていない: 対応の無いモデル" not in text:  # 図そのものに名指しがあること（標準エラーの行では足りない。#2101）
+        problems.append("図に「描いていない: 対応の無いモデル」の節が無い")
     for model, view, path_only in compares:
         problems += compare(text, model, view, path_only)
     left = sorted(p.name for p in (repo / T).iterdir()) if (repo / T).is_dir() else []
@@ -2332,6 +2420,27 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("時相の性質の印を TLC 2.19 の形だけにする", "if any(mark in line for mark in tlc.TEMPORAL_MARKS):", 'if "were violated" in line:',
      "v1.8.0: 時相の性質の反例は描かない"),
     ("状態グラフを呼び方のワーカーの数で走らせる", "command = f\"{tlc.for_trace(call)} -continue", "command = f\"{call} -continue", "経路はワーカーの数で揺れない"),
+    ("対応が当たらないモデルを飛ばさずに止める", "            except NoView as e:\n", "            except ZeroDivisionError as e:\n", "対応が当たらないモデルは飛ばして名指しする（#2101）"),
+    ("描けたモデルが無くても通す", "    if len(undrawn) == len(bodies):", "    if False:", "どの対応も当たらないモデルだけなら 1（#2101）"),
+    ("一部だけ在る対応を別のモデルのものと読む", "        elif used & variables:\n", "        elif False:\n", "一部だけ状態に在る対応は書き誤りとして 1（他のモデルは描ける形でも。#2101）"),
+    ("言葉の無い状態があっても次の対応を試さない", "        first_missing = first_missing or missing\n", "        first_missing = first_missing or missing\n        break\n",
+     "先に並べた対応が全部の状態を覆わないなら次の対応へ（#2101）"),
+    ("陽性対照が全部対応なしでも通す", "    if broken and controls and not drawn_controls:", "    if False:", "--controls: 陽性対照が全部対応なしなら 4（#2101）"),
+    ("並べた順でなく逆から当てる", "    for rules, actions, skip in pick_view(name, variables, views):", "    for rules, actions, skip in reversed(pick_view(name, variables, views)):",
+     "並べた順の最初に当たる対応を使う（#2101）"),
+    ("理由を最初のモデルだけにする", '        raise Stop(EXIT_UNDRAWABLE, "・".join(undrawn))', '        raise Stop(EXIT_UNDRAWABLE, undrawn[0])', "全部のモデルの理由を並べる（#2101）"),
+    ("一部だけ在る対応を、当てはまる対応が在っても止める", "    if fits:  # 当てはまる対応が在れば、変数を共有する別のモジュールの対応が一部だけ当たっても止めない\n        return fits\n", "",
+     "変数を共有するモジュールの対応を並べても止まらない（#2101）"),
+    ("共有が 1 変数だけの対応を別のモデルのものと読む", "        elif used & variables:\n", "        elif len(used & variables) > 1:\n", "共有が 1 変数だけの打ち間違いも書き誤りとして 1（#2101）"),
+    ("当てはまるモデルの無い対応を通す", "    if lost:\n", "    if False:\n", "当てはまる対応が在っても、打ち間違いの対応があれば 1（#2101）"),
+    ("一部だけ在る対応だけを見る", "if not any(used_variables(view) <= names for names in seen + unrun)]", "if used_variables(view) & set().union(*seen) and not any(used_variables(view) <= names for names in seen + unrun)]",
+     "変数が 1 つもどのモデルにも無い対応は、ほかの対応で描けても 1（#2101）"),
+    ("走らせていない陽性対照を見ない", "for names in seen + unrun)]", "for names in seen)]", "走らせていない陽性対照のための対応は止めない（#2101）"),
+    ("陽性対照があれば、当てはまるモデルの無い対応を通す", "    if lost:\n", "    if lost and not unrun:\n", "陽性対照があっても、その変数でもない打ち間違いは 1（#2101）"),
+    ("本体が全部対応なしでも陽性対照が描ければ通す", "    if len(undrawn) == len(bodies):", "    if len(undrawn) == len(bodies) and not drawn_controls:",
+     "--controls: 本体は当たらず陽性対照だけ当たれば 1（#2101）"),
+    ("陽性対照の対応なしを本体に数える", '                if kind == "本体":\n                    undrawn.append(str(e))\n', "                undrawn.append(str(e))\n",
+     "--controls: 本体が全部対応なしなら 1（当たる陽性対照があっても。#2101）"),
     ("遷移を 1 本落とす", "    for a, b, action in edges:\n        if action in skip:", "    for a, b, action in edges[:-1]:\n        if action in skip:", "本体: 反例なし"),
     ("言葉の無い状態に状態の式を使う", "            return label\n    return None",
      "            return label\n    return \" \".join(f\"{k}={v}\" for k, v in state.items())", "対応に無い状態"),
