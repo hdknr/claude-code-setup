@@ -17,7 +17,7 @@ gh pr list    --repo <開発のリポジトリ> --state all --limit 1000 --json 
 
 - 差は `spec-since.py` の `compare`（機能ごとのテストケースの追加・変更・撤去と、回答が変わった Q&A の行の機能）。機能単位で突き合わせられないもの（`unmatched`）は**振り分けず**名指しして 3。
 - **機能の Issue** は、本文に機能の印（`<!-- spec-loop-feature: <id> -->`。scaffold の本文・旗 `--draft` の草案・手で起こした Issue のどれも。まとめた本文は機能の部分）を持つもの。
-  確認の Issue（`cruise-decision`・題 `要確認: `）と、`NOT_PLANNED` で閉じたものは数えない。複数あれば**番号の最も大きいもの**（最後に起こした Issue）で状態を決める。
+  確認の Issue（`cruise-decision`・題 `要確認: `）と、`NOT_PLANNED`・`DUPLICATE` で閉じたもの・台帳が `dropped` の行は数えない。複数あれば**番号の最も大きいもの**（最後に起こした Issue）で状態を決める。
 - **Issue の状態**（その Issue 1 件の）: **周の途中** = 台帳が `impl`・`gate`・`pr`・`blocked`・`await`、または Issue に書いた PR（`Fixes`・`Closes`・`Resolves`・`Refs` の後の `#番号`、PR の `closingIssuesReferences`）が開いている／
   **マージ済み** = 台帳が `merged`・`merged_unverified`、または書いた PR がマージされた、または Issue が閉じている（完了）／**まだ着手していない** = それ以外（開いていて PR も台帳の着手も無い）。**周の途中を先に読む**（前の PR がマージ済みでも、次の変更が進んでいれば周の途中）。
 - **振り分け**（機能ごと。差のある機能と、回答が変わった Q&A を根拠にする機能）:
@@ -38,7 +38,7 @@ gh pr list    --repo <開発のリポジトリ> --state all --limit 1000 --json 
 
 ## JSON の `plan`
 
-`{"feature", "title", "status": "add" | "remove" | "same", "action", "state": "none" | "not-started" | "in-cycle" | "merged", "issues": [{"number", "title", "state", "kind", "base"}], "latest", "cases": {"added", "changed", "removed"}, "qa": [No...], "note", "draft"}`。
+`{"feature", "title", "status": "add" | "remove" | "same", "action", "state": "none" | "not-started" | "in-cycle" | "merged", "issues": [{"number", "title", "state"（振り分けの状態。`not-started`・`in-cycle`・`merged`）, "issue_state"（GitHub の `OPEN`・`CLOSED`）, "kind", "base"}], "latest", "cases": {"added", "changed", "removed"}, "qa": [No...], "note", "draft"}`。
 `draft` は `{"title", "body"}`（`change`・`change-after-cycle` のとき）か `null`。`latest` は状態を決めた Issue の番号（無ければ `null`）。
 
 ## cruise の台帳に入れる口
@@ -53,6 +53,8 @@ gh pr list    --repo <開発のリポジトリ> --state all --limit 1000 --json 
 - **台帳が無ければ、Issue と PR だけで決める**——台帳のほうが新しいことがある（`impl` の周が PR を出す前）。cruise で回しているなら `--ledger` を渡す。
 - **機能のオブジェクトの変更・連携先・土台は見ない**（`spec-since.py` と同じ）。
 - **変更の Issue を立てない・台帳に足さない・本文を上書きしない**。案を出すだけ。
+- **入力のキー**: Issue は `state`（閉じていれば `stateReason` も）、PR は `state` を取る（無ければ 2——黙って誤った状態に読まない）。**中間表現が無い時点があれば（`no-ir`）振り分けない**（機能に分けられず、まだ在る機能が決まらない）。
+- **`--limit 1000` を超えた Issue は見えない**——古い機能の Issue が無いと読んで `register` になる。取り方の `--limit` を Issue の数より大きくする。
 - **同じ機能に複数の Issue があるとき**は最新の 1 件で決める（古い Issue の状態は `issues` に並べるだけ）。
 """
 from __future__ import annotations
@@ -81,6 +83,7 @@ scaffold = rs.scaffold
 
 REGISTER, REBUILD, WITHDRAW, CHANGE, CHANGE_NEXT, NONE = "register", "rebuild", "withdraw", "change", "change-after-cycle", "none"
 NOT_STARTED, IN_CYCLE, MERGED, NO_ISSUE = "not-started", "in-cycle", "merged", "none"
+NOT_DONE = ("NOT_PLANNED", "DUPLICATE")  # 閉じた理由が、作業をしていないもの
 IN_CYCLE_LEDGER = {"impl", "gate", "pr", "blocked", "await"}
 MERGED_LEDGER = {"merged", "merged_unverified"}
 REF = re.compile(r"(?i)\b(?:fix(?:es|ed)?|close[sd]?|resolve[sd]?|refs?)\s*:?\s+#([1-9][0-9]*)\b")
@@ -105,9 +108,9 @@ def read_prs(path: Path) -> list[dict]:
     data = read_json_list(path, "PR")
     for index, pr in enumerate(data):
         refs = pr.get("closingIssuesReferences", []) if isinstance(pr, dict) else None
-        if not (isinstance(pr, dict) and type(pr.get("number")) is int and isinstance(pr.get("state", ""), str) and isinstance(pr.get("body") or "", str)
+        if not (isinstance(pr, dict) and type(pr.get("number")) is int and isinstance(pr.get("state"), str) and isinstance(pr.get("body") or "", str)
                 and isinstance(refs, list) and all(isinstance(r, dict) and type(r.get("number")) is int for r in refs)):
-            raise Stop(f"{path}: {index} 番目が PR の形でない（number・state・body・closingIssuesReferences を取る）")
+            raise Stop(f"{path}: {index} 番目が PR の形でない（number・state・body を取る。--json number,title,state,mergedAt,body,closingIssuesReferences）")
     return data
 
 
@@ -152,7 +155,7 @@ def hits_for(fid: str, issues: list[dict], refs: dict[int, list[dict]], ledger: 
     marker = scaffold.FEATURE_MARKER.format(fid)
     out = []
     for issue in sorted(issues, key=lambda i: i["number"]):
-        if rs.is_decision(issue) or (issue.get("state") == "CLOSED" and issue.get("stateReason") == "NOT_PLANNED") or ledger.get(issue["number"]) == "dropped":
+        if rs.is_decision(issue) or (issue.get("state") == "CLOSED" and issue.get("stateReason") in NOT_DONE) or ledger.get(issue["number"]) == "dropped":
             continue
         part = rs.part_with(issue["body"], marker)
         if part is None:
@@ -170,7 +173,7 @@ def hits_for(fid: str, issues: list[dict], refs: dict[int, list[dict]], ledger: 
 def draft_for(fid: str, title: str, cases: dict, qa_nos: list[str], latest: dict, since_sha: str, to_sha: str | None, removed: bool, since8: str) -> dict:
     """変更の Issue の本文の案（手で起こす本文。scaffold の本文ではない）。"""
     to8 = to_sha[:8] if to_sha else "作業ツリー"
-    lines = [f"<!-- dev-loop: 変更の Issue の案（spec-triage） -->", scaffold.FEATURE_MARKER.format(fid)]
+    lines = [f"<!-- spec-triage: 変更の Issue の案 -->", scaffold.FEATURE_MARKER.format(fid)]
     if to_sha:
         lines.append(scaffold.HAND_MARKER.format(to_sha))
     lines += ["", f"## 仕様", "", f"- 機能: `{fid}` {title}".rstrip(),
@@ -178,12 +181,13 @@ def draft_for(fid: str, title: str, cases: dict, qa_nos: list[str], latest: dict
               f"- 前の基準コミット: `{since_sha}`", f"- 変更の元: #{latest['number']} {latest['title']}", "", "## 受入基準", ""]
     for key, text in (("added", "追加したケース"), ("changed", "変えたケース")):
         if cases.get(key):
-            lines.append(f"- [ ] {text}（{'・'.join(cases[key])}）を、基準コミット `{to8}` の仕様の行のとおりに満たす（Red テストを足す・直す）")
+            lines.append(f"- [ ] {text}（{'・'.join(cases[key])}）を、基準コミット {to8} の仕様の行のとおりに満たす（Red テストを足す・直す）")
     if cases.get("removed"):
         lines.append(f"- [ ] 撤去したケース（{'・'.join(cases['removed'])}）のテストを消す")
     if removed:
         lines.append(f"- [ ] 機能 `{fid}` を撤去する（実装・契約・テスト）")
-    lines.append("- [ ] 変わらないケースは回帰として緑のまま")
+    if not removed:
+        lines.append("- [ ] 変わらないケースは回帰として緑のまま")
     if qa_nos:
         lines.append(f"- [ ] 回答が変わった Q&A（{'・'.join(qa_nos)}）の回答のとおり、本文の `## Q&A の回答` と実装を合わせる")
     suffix = "撤去" if removed else "変更"
@@ -198,6 +202,8 @@ def triage(result: dict, since_sha: str, to_sha: str | None, issues: list[dict],
     for row in result["qa"]:
         for fid in row["features"]:
             qa_by_feature.setdefault(fid, []).append(row["no"])
+    if any(u["kind"] == "no-ir" for u in result["unmatched"]):
+        return []  # 機能に分けられない時点がある——どの機能がまだ在るかが決まらないので、振り分けない
     plan = []
     for fid in sorted(set(by_id) | set(qa_by_feature)):
         if fid in involved:
@@ -230,6 +236,8 @@ def triage(result: dict, since_sha: str, to_sha: str | None, issues: list[dict],
             note = "マージ済み——差分だけの「変更」の Issue を立てる（変わらないケースは回帰として緑のまま）"
         if action in (CHANGE, CHANGE_NEXT):
             draft = draft_for(fid, title, cases, qa_nos, latest, since_sha, to_sha, removed, since_sha[:8])
+        if action == REBUILD and not latest["kind"].startswith(("scaffold", "旗で作った")):
+            note += "。ただし手で起こした本文（変更の Issue の案から立てたものを含む）は、scaffold の本文で上書きすると受入基準が変わる——手で直すか上書きするかは利用者が決める"
         if qa_nos and not any(cases.values()) and action != NONE:
             note += f"（ケースの差は無い。回答が変わった {'・'.join(qa_nos)} だけ）"
         if status == "add" and latest is not None and action != NONE:
@@ -266,6 +274,9 @@ def run(root: Path, since: str, to: str | None, issues_path: Path, prs_path: Pat
         issues = rs.read_issues(issues_path)
     except rs.Bad as exc:
         raise Stop(str(exc)) from None
+    for index, one in enumerate(issues):
+        if not isinstance(one.get("state"), str) or (one["state"] == "CLOSED" and "stateReason" not in one):
+            raise Stop(f"{issues_path}: {index} 番目に state（閉じた Issue は stateReason も）が無い（--json number,title,state,stateReason,body で取る）")
     prs = read_prs(prs_path) if prs_path else []
     ledger = read_ledger(ledger_path) if ledger_path else {}
     before, now, base_label, to_label = ss.resolve_sides(root, since, to)

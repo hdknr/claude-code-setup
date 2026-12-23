@@ -42,6 +42,10 @@ def body(fid: str, base: str | None = None, extra: str = "") -> str:
     return f"<!-- spec-loop-feature: {fid} -->\n{hand}手で起こした本文\n{extra}"
 
 
+def scaffold_body(fid: str, base: str) -> str:
+    return f"<!-- spec-loop-handoff: v3 -->\n<!-- spec-loop-feature: {fid} -->\n# {fid}\n\n## 仕様\n\n- 基準コミット: `{base}`\n\n## 受入基準\n"
+
+
 def issue(number: int, text: str, state: str = "OPEN", reason: str | None = None, title: str | None = None) -> dict:
     out = {"number": number, "title": title or f"Issue {number}", "state": state, "body": text}
     if reason:
@@ -77,7 +81,9 @@ def scenarios(scripts: Path, only: set[str] | None = None) -> dict[str, bool]:
             r = fresh("states")
             feats = [("F-001", "着手前"), ("F-002", "周の途中"), ("F-003", "マージ済み"), ("F-004", "Issue 無し"), ("F-008", "台帳の周の途中"),
                      ("F-012", "開いた PR とマージした PR"), ("F-013", "Refs でマージ"), ("F-014", "古い Issue と新しい Issue"), ("F-015", "確認の Issue だけ"),
-                     ("F-016", "計画外で閉じた"), ("F-017", "closing だけで指す"), ("F-018", "台帳が merged_unverified")]
+                     ("F-016", "計画外で閉じた"), ("F-017", "closing だけで指す"), ("F-018", "台帳が merged_unverified"),
+                     ("F-019", "重複で閉じた"), ("F-020", "台帳が gate"), ("F-021", "Closes の開いた PR"), ("F-022", "scaffold 本文が --to"), ("F-023", "台帳が dropped"),
+                     ("F-024", "新しい順の一覧"), ("F-025", "手で起こした変更の案")]
             r.write(ts.SPEC, ts.table(*[(f"F{int(fid[2:])}-1", "a") for fid, _ in feats]))
             r.write(ts.IR, ts.ir(*[ts.feature(fid, title, [f"F{int(fid[2:])}-1"]) for fid, title in feats]))
             base = r.commit("基準")
@@ -96,9 +102,18 @@ def scenarios(scripts: Path, only: set[str] | None = None) -> dict[str, bool]:
                 issue(41, body("F-016", base), state="CLOSED", reason="NOT_PLANNED"),
                 issue(42, body("F-017", base)),
                 issue(43, body("F-018", base)),
+                issue(44, body("F-019", base), state="CLOSED", reason="DUPLICATE"),
+                issue(45, body("F-020", base)),
+                issue(46, body("F-021", base)),
+                issue(47, scaffold_body("F-022", to)),
+                issue(48, body("F-023", base)),
+                issue(60, body("F-024", base)),
+                issue(50, body("F-024", base), state="CLOSED", reason="COMPLETED"),
+                issue(51, body("F-025", base)),
             ]
-            prs = [pr(100, "Fixes #12"), pr(101, "Fixes #21", state="MERGED"), pr(102, "Fixes #21"), pr(103, "Refs #22", state="MERGED"), pr(104, "", closing=(42,))]
-            ledger = {"issues": [{"number": 18, "state": "impl"}, {"number": 43, "state": "merged_unverified"}]}
+            issues.sort(key=lambda i: -i["number"])  # gh は新しい順に返す
+            prs = [pr(100, "Fixes #12"), pr(101, "Fixes #21", state="MERGED"), pr(102, "Fixes #21"), pr(103, "Refs #22", state="MERGED"), pr(104, "", closing=(42,)), pr(105, "Closes #46")]
+            ledger = {"issues": [{"number": 18, "state": "impl"}, {"number": 43, "state": "merged_unverified"}, {"number": 45, "state": "gate"}, {"number": 48, "state": "dropped"}]}
             args = ("--since", base, "--to", to, "--issues", put(r, "i.json", issues), "--prs", put(r, "p.json", prs), "--ledger", put(r, "l.json", ledger))
             code, data = r.data(*args)
             plan = plan_of(data)
@@ -118,6 +133,14 @@ def scenarios(scripts: Path, only: set[str] | None = None) -> dict[str, bool]:
             out["計画外で閉じた Issue は数えない"] = act("F-016") == ("register", "none")
             out["closingIssuesReferences だけで指した開いた PR も周の途中"] = act("F-017") == ("change-after-cycle", "in-cycle")
             out["台帳が merged_unverified ならマージ済み"] = act("F-018") == ("change", "merged")
+            out["重複で閉じた Issue は数えない"] = act("F-019") == ("register", "none")
+            out["台帳が gate なら周の途中"] = act("F-020") == ("change-after-cycle", "in-cycle")
+            out["Closes で書いた開いた PR も周の途中"] = act("F-021") == ("change-after-cycle", "in-cycle")
+            out["scaffold の本文の基準コミットも読む（--to と同じなら何もしない）"] = act("F-022")[0] == "none"
+            out["台帳が dropped の Issue は数えない"] = act("F-023") == ("register", "none")
+            out["新しい順の一覧でも番号の最も大きいもので決める"] = act("F-024") == ("rebuild", "not-started") and plan["F-024"]["latest"] == 60
+            out["手で起こした本文を作り直すときは上書きを利用者が決めると添える"] = "手で起こした本文" in plan.get("F-025", {}).get("note", "")
+            out["案の 1 行目は cruise の印の頭を使わない"] = not (plan.get("F-003", {}).get("draft") or {}).get("body", "").startswith("<!-- dev-loop")
             draft = plan.get("F-003", {}).get("draft") or {}
             text = draft.get("body", "")
             out["変更の案は機能の印と手で起こした印（--to の SHA）を持ち、handoff の印を持たない"] = (
@@ -127,7 +150,7 @@ def scenarios(scripts: Path, only: set[str] | None = None) -> dict[str, bool]:
             r.run(*args)
             out["読むだけ（作業ツリーも履歴も変えない）"] = r.git("status", "--porcelain") == before and r.git("rev-parse", "HEAD") == to
             code, text = r.run(*args)
-            out["文章の出力は振り分けと差を並べる"] = code == 0 and "本文の作り直し 2 件" in text and "F-003" in text and "---" in text
+            out["文章の出力は振り分けと差を並べる"] = code == 0 and "本文の作り直し 4 件" in text and "F-003" in text and "---" in text
             code, data = r.data("--since", base, "--to", to, "--issues", args[5], "--prs", args[7], "--ledger", args[9], via_scaffold=True)
             out["scaffold.py --since --issues は同じ結果"] = code == 0 and plan_of(data) == plan
             code, data = r.data("--since", base, "--to", to, "--issues", args[5])
@@ -142,7 +165,7 @@ def scenarios(scripts: Path, only: set[str] | None = None) -> dict[str, bool]:
             r.write(ts.SPEC, ts.table(("F1-1", "a")))
             r.write(ts.IR, ts.ir(ts.feature("F-001", "残る", ["F1-1"])))
             to = r.commit("収束")
-            issues = [issue(12, body("F-002", base)), issue(14, body("F-004", base), state="CLOSED"), issue(15, body("F-005", base))]
+            issues = [issue(12, body("F-002", base)), issue(14, body("F-004", base), state="CLOSED", reason="COMPLETED"), issue(15, body("F-005", base))]
             prs = [pr(50, "Fixes #15")]
             code, data = r.data("--since", base, "--to", to, "--issues", put(r, "i.json", issues), "--prs", put(r, "p.json", prs))
             plan = plan_of(data)
@@ -151,6 +174,7 @@ def scenarios(scripts: Path, only: set[str] | None = None) -> dict[str, bool]:
             out["撤去: マージ済みは撤去の変更の Issue の案（機能の撤去とテストを消す受入基準）"] = (
                 plan.get("F-004", {}).get("action") == "change" and "機能 `F-004` を撤去する" in plan["F-004"]["draft"]["body"]
                 and "撤去したケース（F4-1）のテストを消す" in plan["F-004"]["draft"]["body"] and plan["F-004"]["draft"]["title"].startswith("F-004 撤去 マージ済み: 撤去"))
+            out["撤去の案は変わらないケースの回帰を書かない"] = "回帰として緑のまま" not in plan.get("F-004", {}).get("draft", {}).get("body", "回帰として緑のまま")
             out["撤去: 周の途中は次の変更の Issue"] = plan.get("F-005", {}).get("action") == "change-after-cycle"
             out["差の無い機能は振り分けない"] = "F-001" not in plan
 
@@ -170,7 +194,7 @@ def scenarios(scripts: Path, only: set[str] | None = None) -> dict[str, bool]:
             out["新しい機能で Issue が無ければ登録する"] = plan_of(r.data("--since", base, "--to", to, "--issues", put(r, "i2.json", []))[1]).get("F-002", {}).get("action") == "register"
             # 作業ツリーを --to にすると手で起こした印を付けない
             r.write(ts.SPEC, ts.table(("F1-1", "a3"), ("F2-1", "n")))
-            issues = [issue(5, body("F-001", base), state="CLOSED")]
+            issues = [issue(5, body("F-001", base), state="CLOSED", reason="COMPLETED")]
             code, data = r.data("--since", base, "--issues", put(r, "i3.json", issues))
             draft = plan_of(data).get("F-001", {}).get("draft") or {}
             out["作業ツリーが --to なら手で起こした印を付けず commit してからと書く"] = (code == 0 and data.get("to_sha") is None and "spec-loop-hand" not in draft.get("body", "")
@@ -185,10 +209,10 @@ def scenarios(scripts: Path, only: set[str] | None = None) -> dict[str, bool]:
             r.write(ts.QA, ts.qa_csv(("Q-R-001", "A")))
             to = r.commit("収束")
             for name, state, action in (("着手前", "OPEN", "rebuild"), ("マージ済み", "CLOSED", "change")):
-                code, data = r.data("--since", base, "--to", to, "--issues", put(r, f"i-{name}.json", [issue(5, body("F-001", base), state=state)]))
+                code, data = r.data("--since", base, "--to", to, "--issues", put(r, f"i-{name}.json", [issue(5, body("F-001", base), state=state, reason="COMPLETED" if state == "CLOSED" else None)]))
                 entry = plan_of(data).get("F-001", {})
                 out[f"回答だけが変わった機能も振り分ける（{name}）"] = code == 0 and entry.get("action") == action and entry.get("qa") == ["Q-R-001"] and "Q-R-001" in entry.get("note", "")
-            code, data = r.data("--since", base, "--to", to, "--issues", put(r, "i-m.json", [issue(5, body("F-001", base), state="CLOSED")]))
+            code, data = r.data("--since", base, "--to", to, "--issues", put(r, "i-m.json", [issue(5, body("F-001", base), state="CLOSED", reason="COMPLETED")]))
             out["回答の No は変更の案の受入基準に入る"] = "回答が変わった Q&A（Q-R-001）" in (plan_of(data).get("F-001", {}).get("draft") or {}).get("body", "")
 
         def block_unmatched() -> None:
@@ -209,6 +233,18 @@ def scenarios(scripts: Path, only: set[str] | None = None) -> dict[str, bool]:
             code, text = r.run("--since", base, "--to", to, "--issues", put(r, "i.json", issues))
             out["文章の出力でも 3 で、機能単位で突き合わせられないと名指す"] = code == 3 and "分かれた" in text
 
+        def block_noir() -> None:
+            r = fresh("noir")
+            r.write(ts.SPEC, ts.table(("F1-1", "a")))
+            r.write(ts.IR, ts.ir(ts.feature("F-001", "割引", ["F1-1"], qa=["Q-R-001"])))
+            r.write(ts.QA, ts.qa_csv(("Q-R-001", "未回答")))
+            base = r.commit("基準")
+            (r.root / ts.IR).unlink()
+            r.write(ts.QA, ts.qa_csv(("Q-R-001", "A")))
+            to = r.commit("収束")
+            code, data = r.data("--since", base, "--to", to, "--issues", put(r, "i.json", [issue(5, body("F-001", base))]))
+            out["中間表現が無い時点があれば振り分けず 3"] = code == 3 and data.get("plan") == [] and bool(data.get("unmatched"))
+
         def block_errors() -> None:
             r = fresh("errors")
             r.write(ts.SPEC, ts.table(("F1-1", "a")))
@@ -224,6 +260,9 @@ def scenarios(scripts: Path, only: set[str] | None = None) -> dict[str, bool]:
             out["Issue の形が違えば 2"] = r.run("--since", base, "--issues", shape)[0] == 2
             out["PR の形が違えば 2"] = r.run("--since", base, "--issues", good, "--prs", prs_bad)[0] == 2
             out["台帳の形が違えば 2"] = r.run("--since", base, "--issues", good, "--ledger", ledger_bad)[0] == 2
+            out["Issue に state が無ければ 2"] = r.run("--since", base, "--issues", put(r, "nostate.json", [{"number": 1, "title": "t", "body": "b"}]))[0] == 2
+            out["閉じた Issue に stateReason が無ければ 2"] = r.run("--since", base, "--issues", put(r, "noreason.json", [issue(1, "b", state="CLOSED")]))[0] == 2
+            out["PR に state が無ければ 2"] = r.run("--since", base, "--issues", good, "--prs", put(r, "nopr.json", [{"number": 1, "body": "Fixes #5"}]))[0] == 2
             out["Issue の一覧が無ければ 2"] = r.run("--since", base, "--issues", str(r.root.parent / "none.json"))[0] == 2
             out["--issues が無ければ 2"] = r.run("--since", base)[0] == 2
             out["基準コミットが無ければ 2"] = r.run("--since", "0" * 40, "--issues", good)[0] == 2
@@ -234,7 +273,7 @@ def scenarios(scripts: Path, only: set[str] | None = None) -> dict[str, bool]:
             out["scaffold.py --since --issues は --dry-run と組めない"] = r.run("--since", base, "--issues", good, "--dry-run", via_scaffold=True)[0] == 2
             out["差が無ければ振り分けは空で 0"] = r.run("--since", base, "--to", base, "--issues", good)[0] == 0
 
-        for name, block in (("states", block_states), ("remove", block_remove), ("added", block_added_uptodate), ("qa", block_qa), ("unmatched", block_unmatched), ("errors", block_errors)):
+        for name, block in (("states", block_states), ("remove", block_remove), ("added", block_added_uptodate), ("qa", block_qa), ("unmatched", block_unmatched), ("noir", block_noir), ("errors", block_errors)):
             if only is None or name in only:
                 out.current = name
                 block()
@@ -253,9 +292,21 @@ MUTATIONS = [
     ("台帳の merged を読まない", 'ledger.get(number) in MERGED_LEDGER or ', "", "台帳が merged_unverified ならマージ済み"),
     ("closingIssuesReferences を読まない", 'numbers = {r["number"] for r in pr.get("closingIssuesReferences", [])}', "numbers = set()", "closingIssuesReferences だけで指した開いた PR も周の途中"),
     ("Refs を読まない", "|refs?)", ")", "Refs でマージした PR の Issue はマージ済み"),
+    ("重複で閉じた Issue を数える", 'in NOT_DONE)', 'in ("NOT_PLANNED",))', "重複で閉じた Issue は数えない"),
+    ("台帳の dropped を数える", ' or ledger.get(issue["number"]) == "dropped"', "", "台帳が dropped の Issue は数えない"),
+    ("台帳の gate を周の途中に数えない", 'IN_CYCLE_LEDGER = {"impl", "gate", "pr", "blocked", "await"}', 'IN_CYCLE_LEDGER = {"impl", "pr", "blocked", "await"}', "台帳が gate なら周の途中"),
+    ("Closes を読まない", "close[sd]?|", "", "Closes で書いた開いた PR も周の途中"),
+    ("草案・scaffold の基準コミットを読まない", "drafted.group(1).strip(\"`\") if drafted and", "None if True or", "scaffold の本文の基準コミットも読む（--to と同じなら何もしない）"),
+    ("番号で並べない", 'for issue in sorted(issues, key=lambda i: i["number"]):', "for issue in issues:", "新しい順の一覧でも番号の最も大きいもので決める"),
+    ("手で起こした本文の注記を付けない", '        if action == REBUILD and not latest["kind"]', '        if False and not latest["kind"]', "手で起こした本文を作り直すときは上書きを利用者が決めると添える"),
+    ("案に dev-loop の印を使う", "<!-- spec-triage: 変更の Issue の案 -->", "<!-- dev-loop: 変更の Issue の案 -->", "案の 1 行目は cruise の印の頭を使わない"),
+    ("撤去の案にも回帰を書く", "    if not removed:\n        lines.append(\"- [ ] 変わらない", "    if True:\n        lines.append(\"- [ ] 変わらない", "撤去の案は変わらないケースの回帰を書かない"),
+    ("no-ir でも振り分ける", 'if any(u["kind"] == "no-ir" for u in result["unmatched"]):', "if False:", "中間表現が無い時点があれば振り分けず 3"),
+    ("state の欠けを許す", 'if not isinstance(one.get("state"), str) or (', "if False and (", "Issue に state が無ければ 2"),
+    ("stateReason の欠けを許す", ' and "stateReason" not in one):', ' and False):', "閉じた Issue に stateReason が無ければ 2"),
     ("最古の Issue で決める", "latest = hits[-1] if hits else None", "latest = hits[0] if hits else None", "複数の Issue は番号の最も大きいもので決める"),
     ("確認の Issue を数える", "        if rs.is_decision(issue) or (", "        if (", "確認の Issue は数えない"),
-    ("計画外で閉じた Issue を数える", '(issue.get("state") == "CLOSED" and issue.get("stateReason") == "NOT_PLANNED") or ', "", "計画外で閉じた Issue は数えない"),
+    ("計画外で閉じた Issue を数える", '(issue.get("state") == "CLOSED" and issue.get("stateReason") in NOT_DONE) or ', "", "計画外で閉じた Issue は数えない"),
     ("作り直し済みを見ない", 'elif to_sha and latest["base"] == to_sha:', "elif False:", "基準コミットが既に --to の commit なら何もしない"),
     ("撤去を withdraw にしない", "action = WITHDRAW if removed else REBUILD", "action = REBUILD", "撤去: 着手前は withdraw"),
     ("Issue の無い撤去を登録にする", "action = NONE if removed else REGISTER", "action = REGISTER", "撤去: Issue が無ければ何もしない"),

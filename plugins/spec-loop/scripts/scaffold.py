@@ -5753,7 +5753,7 @@ def write(repo: Path, contract: dict[str, str | bytes], issues: dict[str, str], 
 
 
 def main(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(add_help=True)
+    parser = argparse.ArgumentParser(add_help=True, allow_abbrev=False)  # 省略形の旗（`--pr` など）が新しい旗と曖昧にならない（#2088。旗なしの周の挙動を変えない）
     parser.add_argument("--repo", default=".")
     parser.add_argument("--upto")
     mode = parser.add_mutually_exclusive_group()

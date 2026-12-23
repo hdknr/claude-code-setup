@@ -80,6 +80,24 @@
 | 2 | 状態は台帳・PR・Issue の開閉を合わせ、周の途中を先に読む。複数の Issue は番号の最も大きいもの | #2121 |
 | 3 | 台帳に新しい口を足さず、既存の `ledger.py add --deps --origin` を使う | #2122 |
 
+### 1 パス目の採否
+
+| # | 関門 | 指摘 | 採否 | 直し方 |
+| --- | --- | --- | --- | --- |
+| V1・C3 | Verifier・/code-review | `DUPLICATE` で閉じた Issue をマージ済みと読む。台帳の `dropped` の扱いが文書に無い | 採る（直す） | `NOT_PLANNED`・`DUPLICATE` を数えない。`dropped` を docstring・handoff-issue.md に書いた。試料と変異 |
+| V2 | Verifier | 入力のキー（`state`・閉じた Issue の `stateReason`・PR の `state`）が欠けても 2 にならず誤った振り分けになる | 採る（直す） | 欠ければ 2。試料と変異 |
+| V3 | Verifier | 中間表現が無い（`no-ir`）で 3 でも、回答だけが変わった機能を振り分ける | 採る（直す） | `no-ir` があれば振り分けない。試料と変異 |
+| V4・V10 | Verifier | `scaffold.py` の省略形の旗（`--pr`・`--i`）が新しい旗と曖昧になる | 採る（直す） | `allow_abbrev=False`（省略形の旗は元から文書に無い。副作用: 他の省略形も効かなくなる）。PR 本文に書く |
+| V5 | Verifier | 台帳の `gate`・`Closes`・scaffold の本文の基準・`dropped`・新しい順の一覧を判別する試料が無い | 採る（直す） | 試料と変異を足した |
+| V6 | Verifier | `dropped` が文書に無い | 採る（直す） | V1 と同じ |
+| V7・C1 | Verifier・/code-review | 手で起こした本文（変更の Issue の案から立てたものを含む）を `rebuild` と読んで scaffold の本文で上書きさせる | 採る（直す） | 注記を足した（手で直すか上書きするかは利用者が決める）。試料と変異 |
+| V9 | Verifier | 案の 1 行目が cruise の印の頭 `<!-- dev-loop: ` を使う | 採る（直す） | `<!-- spec-triage: … -->` にした。試料と変異 |
+| C5 | /code-review | 撤去の案に「変わらないケースは回帰」が残り矛盾 | 採る（直す） | 撤去では書かない。試料と変異 |
+| C6 | /code-review | JSON の `issues[].state` と `issue_state` が docstring に無い | 採る（直す） | docstring に書いた |
+| C2 | /code-review | `--limit 1000` を超えた Issue は見えない | 記録だけ | docstring の「守らないこと」に書いた（実リポジトリの運用の限界。警告は足さない） |
+| C4 | /code-review | PR 本文の `fix`・`refs` の散文が状態を決めうる | 記録だけ | 文書の読み方（キーワードの後の `#N`）のとおり。散文の誤読は作り話に近い |
+| V8 | Verifier | 他のリポジトリの Issue を指す `closingIssuesReferences` を同じ番号に数える | 記録だけ | 入力は 1 つのリポジトリの一覧を前提にする（`--prs` も同じリポジトリで取る） |
+
 ## 関門の進捗（再開点）
 
 - 周の在り処: ブランチ `issue/2088-spec-triage`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-2088`・起点 `origin/main`・base `3aefe053c78da886ee29fa3302d1e69ad309c832`。

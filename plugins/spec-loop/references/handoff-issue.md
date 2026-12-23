@@ -322,7 +322,7 @@ dev-loop は同じ式の写し（dev-loop のスキルの `scripts/spec-fingerpr
 | 基準コミットが既に `--to` の commit | `none`——作り直し済み |
 
 - **機能の Issue** は、本文に機能の印（`<!-- spec-loop-feature: <id> -->`）を持つもの——scaffold の本文・旗 `--draft` の草案・手で起こした Issue（上の「手で起こした Issue の印」）を同じに数える（まとめた本文は機能の部分）。
-  確認の Issue（`cruise-decision`・題 `要確認: `）と `NOT_PLANNED` で閉じたものは数えず、複数あれば**番号の最も大きいもの**で状態を決める。
+  確認の Issue（`cruise-decision`・題 `要確認: `）と、`NOT_PLANNED`・`DUPLICATE` で閉じたもの・台帳が `dropped` の行は数えず、複数あれば**番号の最も大きいもの**で状態を決める。
 - **状態の読み方**: 台帳が `impl`・`gate`・`pr`・`blocked`・`await`、または Issue に `Fixes`・`Closes`・`Resolves`・`Refs` で書いた PR（`closingIssuesReferences` も）が開いていれば**周の途中**（**先に読む**——前の PR がマージ済みでも次の変更が進んでいれば周の途中）。
   台帳が `merged`・`merged_unverified`、書いた PR がマージされた、または Issue が閉じている（完了）なら**マージ済み**。それ以外（開いていて PR も着手も無い）は**まだ着手していない**。**台帳が無ければ Issue と PR だけで決める**ので、cruise で回すなら `--ledger` を渡す。
 - **差が回答だけ**（ケースの差が無く、回答が変わった）の機能も同じ振り分けで、理由に回答が変わった No を添える。**機能単位で突き合わせられないもの**（上の `unmatched`）は振り分けず、名指しして 3。
