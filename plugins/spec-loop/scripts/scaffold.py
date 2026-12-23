@@ -3,6 +3,7 @@
 
 usage: python3 scaffold.py [--repo <正本リポジトリ>] [--check [--upto <n>] | --dry-run [--upto <n>] | --red-check [--in-progress]] [--provisional] [--draft]
                            [--bundle F-001,F-002]... [--foundation]
+       python3 scaffold.py [--repo <正本リポジトリ>] --since <基準コミット> [--to <commit>] [--json]
 
 作るもの（置き場所の正は `references/tree.md`）:
 
@@ -165,6 +166,11 @@ Red テストは `self.dynamic(…)` で、`setup` → 本体 → `after` の順
 抜けたら基準コミットと収束した仕様を比べてこの Issue を作り直すこと。`issues.json`・`partners.json` の項目にも `"draft": {"round": <N か null>}` を持たせる。
 **旗が無い周の本文・索引は 1 バイトも変わらない**。抜けたら作り直す範囲は、登録した本文から `rebuild-scope.py --drafts` で引く
 （決まりの正は `references/handoff-issue.md` の「草案の印」）。`--check`・`--red-check`・`--upto` には付けられない（本文を作らず、記録を読まない。2）。
+
+**版の中の差分（`--since <基準コミット> [--to <commit>] [--json]`。#2086）**: **読むだけのモード**（本文も `scaffold/` も書かない）。仕様レビューを抜ける前に開発に渡した案件で、
+**同じ版の 2 つの時点**（基準コミットと、`--to` の commit か作業ツリー）の仕様を、機能ごとのテストケースの追加・変更・撤去と、回答が変わった Q&A の行に分けて出す
+（機能の節が分かれた・まとまった・題が変わったときは、自動で分けずに名指しして 3。本体は `spec-since.py`——`--check`・`--dry-run`・`--red-check`・`--upto`・`--in-progress`・`--provisional`・`--draft`・`--bundle`・`--foundation` と
+一緒には使えない（2）。`--to`・`--json` は `--since` と一緒にだけ使う。**旗が無い周は変わらない**。決まりの正は `references/handoff-issue.md` の「版の中の差分（--since）」）。
 
 **まとめた本文（`--bundle`。#876）**: 既定は **1 機能の変化 = Issue 1 件**。`--bundle F-001,F-002`（繰り返せる）で名指しした機能を 1 件の本文にまとめる——
 1 行目は同じ handoff の印、2 行目にまとめた印、機能の一覧（素の箇条書き。タスクリストにしない）に続けて、**機能 1 件の本文から 1 行目を外した部分**を `---` の行で区切って並べる
@@ -5748,10 +5754,29 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--draft", action="store_true")
     parser.add_argument("--bundle", action="append", default=[])
     parser.add_argument("--foundation", action="store_true")
+    parser.add_argument("--since")
+    parser.add_argument("--to")
+    parser.add_argument("--json", action="store_true")
     try:
         args = parser.parse_args(argv)
     except SystemExit as exc:
         return 0 if exc.code == 0 else 2
+    if (args.to is not None or args.json) and args.since is None:
+        print("--to・--json は --since と一緒にだけ使う（版の中の 2 つの時点の差分を出す口。#2086）", file=sys.stderr)
+        return 2
+    if args.since is not None:
+        # 版の中の差分（#2086）は読むだけ——ほかのモードの旗と組むと、何も確かめていないのに通ったと読める
+        others = [flag for flag, on in (("--check", args.check), ("--dry-run", args.dry_run), ("--red-check", args.red_check), ("--in-progress", args.in_progress),
+                                         ("--provisional", args.provisional), ("--draft", args.draft), ("--bundle", bool(args.bundle)),
+                                         ("--foundation", args.foundation), ("--upto", args.upto is not None)) if on]
+        if others:
+            print(f"--since は {'・'.join(others)} と一緒には使えない（版の中の差分は読むだけで、本文も契約も作らない）", file=sys.stderr)
+            return 2
+        if not Path(args.repo).is_dir():
+            print(f"{args.repo}: ディレクトリが無い。判定していない", file=sys.stderr)
+            return 2
+        return _load("spec_since", "spec-since.py").main([args.repo, "--since", args.since, *(["--to", args.to] if args.to is not None else []),
+                                                          *(["--json"] if args.json else [])])
     if args.bundle and (args.check or args.red_check):
         # 本文を作らないモードでは、まとめ方を見る相手が無い——受け付けると、何も確かめていないのに通ったと読める
         print("--bundle は書く生成か --dry-run と一緒にだけ使う（--check・--red-check は Issue の本文を作らない）", file=sys.stderr)

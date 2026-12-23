@@ -323,6 +323,7 @@ TESTS: list[str] = [
     "test-green-list.py",
     "test-scaffold-estimate.py",
     "test-check-case-reuse.py",
+    "test-spec-since.py",
     "test-merge-qa.py",
     "test-merge-versions.py",
     "test-diff-versions.py",

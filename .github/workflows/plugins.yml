@@ -465,6 +465,11 @@ jobs:
       - name: spec-loop のテストケースの番号の使い回しのテスト（#2084）
         run: python3 scripts/test-check-case-reuse.py
 
+      # 本体は plugins/spec-loop/scripts/spec-since.py（と、それを呼ぶ scaffold.py --since。版の中の 2 つの commit の仕様を機能ごとのテストケースの追加・変更・撤去と回答が変わった Q&A に分ける）。
+      # 試料は一時ディレクトリの本物の git リポジトリで、本物の merge-versions.py・check-spec-exit.py を読み込んで走らせる。
+      - name: spec-loop の版の中の差分（--since）のテスト（#2086）
+        run: python3 scripts/test-spec-since.py
+
       # 本体は plugins/spec-loop/scripts/merge-qa.py（Q&A 表の 3 者マージ。開発の起票と仕様レビューの書き換えが並行してもぶつからない）。
       # 試料は一時ディレクトリの本物の git リポジトリで、本物の git merge の衝突から解く。
       - name: spec-loop の Q&A 表の 3 者マージのテスト（#2089）

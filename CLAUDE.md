@@ -279,6 +279,9 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
     - `scripts/check-case-reuse.py` - **消したテストケースの番号を別の中身で使い回していないかを、正本の履歴で確かめる**（#2084。親 #1963 の 3。`<正本の根> [--since <基準コミット>]`。
       正本のディレクトリを変えた commit（`--first-parent`）の時点ごとの重ねた全体のケースを比べ、消えた番号が後で違う行で現れたら 1・同じ行で戻したのは 0・判定できなければ 2。**書かない**。
       `merge-versions.py` の `merge`・`check-spec-exit.py` の `case_rows` を読み込む——写さない。決まりは `references/spec-exit.md` の「テストケースの番号を使い回さない」、守る／守らないは docstring を正とする。テストは `scripts/test-check-case-reuse.py`）
+    - `scripts/spec-since.py` - **版の中の 2 つの commit（基準コミットと `--to` の commit か作業ツリー）の仕様を、機能（中間表現の `id`）ごとのテストケースの追加・変更・撤去と、回答が変わった Q&A の行（と、その行を根拠にする機能・ケース）に分けて出す**（#2086。親 #1963 の 3。`<正本の根> --since <基準コミット> [--to <commit>] [--json]`。`scaffold.py --since` が呼ぶ読むだけのモードで、旗の無い周は変わらない）。
+      **ケースは番号で突き合わせ、機能の節が分かれた・まとまった・題が変わった・id が付け直された・中間表現が無いときは、自動で分けずに名指しして 3**（機能ごとの一覧に出さない）。機能に結べないケースは名指しだけ。`--json` は #2088 の振り分けが読む。
+      `merge-versions.py` の `merge`・`check-spec-exit.py` の `case_rows` を読み込む——写さない。決まりは `references/handoff-issue.md` の「版の中の差分（`--since`）」、守る／守らないは docstring を正とする。テストは `scripts/test-spec-since.py`
     - `scripts/merge-qa.py` - **Q&A 表（`shared/qa.csv`・`spec/qa-dev.csv`）の 3 者マージ**（#2089。親 #1963 の 6。dev-loop の起票と spec-review・autopilot の書き換えが並行しても、マージが止まらないようにする）。
       `merge <base> <ours> <theirs>`・`driver %O %A %B`（git のマージドライバ）・`resolve <qa.csv>`（衝突の後に index の 3 つの版から解く）。**行は `No` が鍵で、別のセルはセルごとに合わせ、開発の印の番号の取り合いだけ ours の行を振り直し（標準エラーに出す）、同じセル・消した行と変えた行・開発でない番号の取り合いは名指して 1 で止まり何も書かない**。
       置き方は変えない（別のファイルに分けない）。番号の順は `check-qa-csv.py` の `number_order` を読み込む——写さない。決まりは `references/qa-csv.md` の「並行して書くとき」、守る／守らないは docstring を正とする。テストは `scripts/test-merge-qa.py`
@@ -816,6 +819,8 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
     割合が低くても 0・どちらにもできないを番号と場所で名指し・走らせた前後で正本が変わらないこと・形と網羅の違反が 1、見積もりのファイルが無いか読めなければ 2、ケースの表が無ければ 3。**変異の数は本体の docstring の「守ること」の行の数以上**
   - `test-check-case-reuse.py` - spec-loop のテストケースの番号の使い回しの検査（#2084）の回帰テスト（変異テストを含む）。**本体は `plugins/spec-loop/scripts/check-case-reuse.py`**。
     一時ディレクトリの本物の git リポジトリ（`HOME`・`GIT_CONFIG_GLOBAL` を差し替える）で、使い回し 1・同じ行で戻す 0・基準の前後・作業ツリー・後の版の置き換え・止まり方（2）を見る
+  - `test-spec-since.py` - spec-loop の版の中の差分（`--since`。#2086）の回帰テスト（変異テストを含む）。**本体は `plugins/spec-loop/scripts/spec-since.py` と、それを呼ぶ `scaffold.py` の旗**。
+    一時ディレクトリの本物の git リポジトリ（`HOME`・`GIT_CONFIG_GLOBAL` を差し替える）で、追加・変更・撤去・分かれた・まとまった・題が変わった・id の付け直し・中間表現が無い・結べないケース・Q&A の回答の変化と根拠・`--to`・止まり方（2）・読むだけ・`scaffold.py --since` の旗の組み合わせを見る。変異は試料を出す塊だけ回す
   - `test-merge-qa.py` - spec-loop の Q&A 表の 3 者マージ（#2089）の回帰テスト（変異テストを含む）。**本体は `plugins/spec-loop/scripts/merge-qa.py`**。
     **一時ディレクトリの本物の git リポジトリで、2 つの枝が同じ表へ追記・書き換えして `git merge` が衝突する試料**（陽性対照: 何も設定しないと衝突する）を、`resolve` と `driver` が解くことと、振り直し・衝突（1）・読めない（2）・元のままの行・BOM と CRLF・並びを見る
   - `test-merge-versions.py` - spec-loop の段 5a（#261）の回帰テスト（変異テストを含む）。
