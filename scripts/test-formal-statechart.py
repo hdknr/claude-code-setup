@@ -1666,6 +1666,18 @@ FIXTURES["Sleepy"] = {**FIXTURES["Order"], "tla": FIXTURES["Order"]["tla"].repla
 # 複数ワーカーで最初に見つかる反例が回ごとに変わる形（#1602。本物の TLC 2.19 で、最短の反例が多数あるモデルを `-workers auto` で 3 回走らせると 3 回とも違った）
 FIXTURES["TwoPar"] = {**FIXTURES["Two"], "tla": FIXTURES["Two"]["tla"].replace("MODULE Two", "MODULE TwoPar")}
 
+# `Share` は `Two` の写しに、`Order` と同じ名前の変数 `status`（いつも "draft"）を足したもの——変数名を共有する 2 つのモジュール（#2101）
+def _share(text: str, dot: bool) -> str:
+    if dot:
+        return re.sub(r'\[label="x = (\d+)"', lambda m: '[label="/\\\\ status = \\"draft\\"\\n/\\\\ x = ' + m.group(1) + '"', text)
+    return re.sub(r"^x = (\d+)$", lambda m: '/\\ status = "draft"\n/\\ x = ' + m.group(1), text, flags=re.MULTILINE)
+
+
+FIXTURES["Share"] = {**FIXTURES["Two"], "tla": FIXTURES["Two"]["tla"].replace("MODULE Two", "MODULE Share"), "stdout": _share(FIXTURES["Two"]["stdout"], False),
+                     "dot": _share(FIXTURES["Two"]["dot"], True)}
+VIEW_SHARE = {"states": [{"when": {"status": '"draft"', "x": str(n)}, "label": w} for n, w in enumerate(["ゼロ", "いち", "に", "さん", "よん"])],
+              "actions": {"Inc": "増やす", "Reset": "戻す"}}
+
 FAKE_TLC = """#!{python}
 import json, os, re, sys
 fixtures = json.load(open({fixtures!r}, encoding="utf-8"))
@@ -1884,6 +1896,15 @@ CASES: dict[str, tuple] = {
         "['q']・Two.tla: 対応の when が状態に無い変数を指す: ['q']", []),
     "--controls: 陽性対照が全部対応なしなら 4（#2101）": (
         f"TLC の呼び方: {CALL}\n", target(controls=("Two",), view=VIEW_ORDER), ["--controls", "--out", OUT], 4, "陽性対照が 1 つも描けない", []),
+    "変数を共有するモジュールの対応を並べても止まらない（#2101）": (
+        f"TLC の呼び方: {CALL}\n", target_multi(("Order", "Share"), {"share.json": VIEW_SHARE, "order.json": VIEW_ORDER}), ["--out", OUT], 0, "反例なし",
+        [("Order", VIEW_ORDER, False), ("Share", VIEW_SHARE, False)]),
+    "--controls: 本体は当たらず陽性対照だけ当たれば 1（#2101）": (
+        f"TLC の呼び方: {CALL}\n", target("Two", controls=("OrderBroken",), view=VIEW_TWO) | {"view.json": json.dumps({"states": [{"when": {"x": "0"}, "label": "a"}], "actions": {}})}
+        | {"README.md": target("Two", controls=("OrderBroken",), view=VIEW_ORDER)["README.md"]} | {"view.json": json.dumps(VIEW_ORDER, ensure_ascii=False)}, ["--controls", "--out", OUT], 1,
+        "状態に無い変数", []),
+    "対応の当たらない陽性対照は名指しして飛ばす（#2101）": (
+        f"TLC の呼び方: {CALL}\n", target(controls=("OrderBroken", "Two"), view=VIEW_ORDER), ["--controls", "--out", OUT], 0, "反例あり", [("OrderBroken", VIEW_ORDER, False)]),
     "呼び方の行が無い": (None, target(), [], 4, "TLC の呼び方が無い", []),
     "判定しない: --max-edges が 0": (f"TLC の呼び方: {CALL}\n", target(), ["--max-edges", "0"], 2, "--max-edges は 1 以上", []),
 }
@@ -2065,7 +2086,7 @@ def problems_of(name: str, case: tuple, result: tuple[int, str, Path]) -> list[s
         text = out
         if written != OLD:
             problems.append("--out に触った（描けなかった・--out なし）")
-    if "名指しする" in name and "- 描いていない: 対応の無いモデル" not in text:  # 図そのものに名指しがあること（標準エラーの行では足りない。#2101）
+    if ("名指しして飛ばす" in name or "名指しする" in name) and "- 描いていない: 対応の無いモデル" not in text:  # 図そのものに名指しがあること（標準エラーの行では足りない。#2101）
         problems.append("図に「描いていない: 対応の無いモデル」の節が無い")
     for model, view, path_only in compares:
         problems += compare(text, model, view, path_only)
@@ -2382,6 +2403,10 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("並べた順でなく逆から当てる", "    for rules, actions, skip in pick_view(name, variables, views):", "    for rules, actions, skip in reversed(pick_view(name, variables, views)):",
      "並べた順の最初に当たる対応を使う（#2101）"),
     ("理由を最初のモデルだけにする", '        raise Stop(EXIT_UNDRAWABLE, "・".join(undrawn))', '        raise Stop(EXIT_UNDRAWABLE, undrawn[0])', "全部のモデルの理由を並べる（#2101）"),
+    ("一部だけ在る対応を、当てはまる対応が在っても止める", "    if fits:  # 当てはまる対応が在れば、変数を共有する別のモジュールの対応が一部だけ当たっても止めない\n        return fits\n", "",
+     "変数を共有するモジュールの対応を並べても止まらない（#2101）"),
+    ("本体が全部対応なしでも陽性対照が描ければ通す", "    if len(undrawn) == len(bodies):", "    if len(undrawn) == len(bodies) and not drawn_controls:",
+     "--controls: 本体は当たらず陽性対照だけ当たれば 1（#2101）"),
     ("陽性対照の対応なしを本体に数える", '                if kind == "本体":\n                    undrawn.append(str(e))\n', "                undrawn.append(str(e))\n",
      "--controls: 本体が全部対応なしなら 1（当たる陽性対照があっても。#2101）"),
     ("遷移を 1 本落とす", "    for a, b, action in edges:\n        if action in skip:", "    for a, b, action in edges[:-1]:\n        if action in skip:", "本体: 反例なし"),
