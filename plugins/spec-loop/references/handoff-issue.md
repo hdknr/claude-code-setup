@@ -286,7 +286,7 @@ dev-loop は同じ式の写し（dev-loop のスキルの `scripts/spec-fingerpr
 **`<!-- spec-loop-handoff: v… -->` は付けない（必須）**——dev-loop は 1 行目のその印で、spec-loop が機能の指紋と Red テストの sha256 つきで作った本文だと読む。手で起こした本文は指紋も Red テストも持たないので、付けると dev-loop が取り違える。
 印の行は本文のどこに置いてもよいが、**行ごとに独立させる**（散文の途中に書かない。`rebuild-scope.py` は行全体が印の行だけを読む）。
 
-**scaffold を回す前に、`rebuild-scope.py --registered` が索引の項目ごとに引く**（`scaffold` の `SKILL.md` の 6 の 1）——`add` は機能の印を持つ Issue（手で起こしたもの・草案・scaffold の本文。閉じたものも）が 1 件でもあれば登録せず、
+**scaffold を回す前に、`rebuild-scope.py --registered` が索引の項目ごとに引く**（`scaffold` の `SKILL.md` の 6 の 1）——`add` は機能の印を持つ Issue（手で起こしたもの・草案・scaffold の本文。閉じたものも）が 1 件でもあれば登録せず（まとめた本文は、全部の機能に当たれば登録せず、一部の機能だけなら「一部だけ登録済み」と名指して利用者が決める）、
 `modify`・`remove` は同じ変化の印（`<!-- spec-loop-change: <変化>; base=<前の版> -->`）を持つものがあるときだけ登録しない。手で起こした Issue に変化の印は無いので、`modify`・`remove` は手で起こした Issue があっても登録する側に出る
 （出力が「同じ機能の前の Issue」として挙げる）。**手で起こした Issue の受入基準を、収束した仕様に合わせて作り直すか・変更の Issue を足すかは別の決まり**（#1963 の 4）で、ここでは決めない。
 

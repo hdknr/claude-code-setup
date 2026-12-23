@@ -86,6 +86,18 @@
 | V3 | Verifier | 差分テストが「なし」なのに「振る舞いを変えない」主張 | 記録だけ | scaffold.py の変更は定数と docstring のみで、既存の全試料が見る（理由は差分テストの節） |
 | V4 | Verifier | 未証明の gh の出力形の分類が強い | 記録だけ | 読むだけの gh issue list の出力で動くことは Verifier が確認。未証明は「実リポジトリでの運用」まで弱めた |
 
+### 2 パス目の採否
+
+| # | 関門 | 指摘 | 採否 | 直し方 |
+| --- | --- | --- | --- | --- |
+| R1（Verifier 2） | Verifier 2 | 空白の直しが `parts()` と揃わず、まとめた本文の部分の頭の印に空白があると前の機能の部分と比べて modify が落ちる | 採る（直す） | `FEATURE_LINE` が前後の空白を許す。試料と変異 |
+| R2・R2-1 | Verifier 2・/code-review 2 | 「一部だけ登録済み」を文書（SKILL の 6 の 1・handoff-issue.md・scaffold の docstring）が扱わず、下の古い決まりと食い違う | 採る（直す） | 3 か所に書いた。SKILL に「丸ごと登録せず利用者に示す」 |
+| R3 | Verifier 2 | 一部だけ登録済みの出力が前の版の Issue を挙げない | 採る（直す） | 添える。試料 |
+| R5・R2-3 | Verifier 2・/code-review 2 | `hit_kind` が空白を無視せず種類・基準コミットが誤る | 採る（直す） | 前後の空白を外して読む。試料と変異 |
+| R6 | Verifier 2 | 1 つの機能に複数の Issue が当たる一部だけ登録済みの試料が無い | 採る（直す） | 試料を足した |
+| R2-2 | /code-review 2 | modify・remove で手で起こした Issue があっても「登録する」と出て、手順が利用者に見せない | 採る（直す） | SKILL に「前の Issue に手で起こしたものが挙がれば登録の前に利用者に示す」を書いた（機械の 3 つ目の結果にはしない。振り分けは #2088） |
+| R4 | Verifier 2 | 差分テストが「なし」 | 記録だけ | V3 と同じ |
+
 ## 関門の進捗（再開点）
 
 - 周の在り処: ブランチ `issue/2087-scaffold-dedupe-hand-issues`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-2087`・起点 `origin/main`・base `5aa9575f8273bd6688a6528e8950b39908323081`。

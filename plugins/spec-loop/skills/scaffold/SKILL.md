@@ -339,7 +339,7 @@ dev-loop の点検が日時での近似に落ちる。生成の出力が「基�
    python3 <このスキルの base ディレクトリ>/../../scripts/rebuild-scope.py --issues issues.json --registered build/scaffold/issues/issues.json
    ```
 
-   出た行の「登録しない」の項目は登録しない（利用者に示す）。出力が足りない・疑わしいときは、下の個別の検索で確かめる。本文ごとに、印で既存の Issue を探す手順（`issues.json` の `change` が変化）は次のとおり:
+   出た行の「登録しない」の項目は登録しない（利用者に示す）。**「一部だけ登録済み」の項目（まとめた本文の一部の機能だけに既存の Issue がある）も、本文を丸ごと登録せず利用者に示す**——丸ごと登録すると当たった機能が二重になり、丸ごと見送ると残りの機能が落ちるので、機能を分けて登録するかは利用者が決める（下の「まとめた本文」の決まりより先に当てる）。**`modify`・`remove` の「登録する」の行に前の Issue として「手で起こした」Issue が挙がっていたら、登録の前に利用者に示す**（手で起こした Issue は変化の印を持たないので、今の版の変更を手で起こしたものかを機械は見分けない）。出力が足りない・疑わしいときは、下の個別の検索で確かめる。本文ごとに、印で既存の Issue を探す手順（`issues.json` の `change` が変化）は次のとおり:
 
    ```bash
    gh issue list --state all --search '"spec-loop-feature: F-001" in:body' --json number,title,state,body

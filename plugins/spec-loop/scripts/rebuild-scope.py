@@ -141,7 +141,7 @@ HANDOFF_PREFIX = scaffold.HANDOFF_MARKER.split(": v", 1)[0] + ": v"  # 前の形
 FEATURE = re.compile(re.escape(scaffold.FEATURE_MARKER).replace(r"\{\}", r"(F-[0-9]+)"))
 # まとめた本文の印（2 行目）と、部分の頭の機能の印の行——印の定数は `scaffold.py` のものを読む（写さない）
 BUNDLE = re.compile(re.escape(scaffold.BUNDLE_MARKER).replace(r"\{\}", r"F-[0-9]+(?:・F-[0-9]+)+"))
-FEATURE_LINE = re.compile("^" + FEATURE.pattern + r"\r?$", re.M)
+FEATURE_LINE = re.compile(r"^[ \t]*" + FEATURE.pattern + r"[ \t]*\r?$", re.M)  # 手で書いた印の前後の空白も読む（#2087）
 REMOVAL = re.compile(re.escape(scaffold.CHANGE_MARKER).replace(r"\{\}", scaffold.REMOVE, 1).replace(r"\{\}", r"[^ >]*", 1))
 ROW = re.compile(r"^\| `([^`]+)` \|.*\| ([^|]*) \|$")
 QA_ROW = re.compile(r"^\| ([QD]-[^ |]+) \|")
@@ -468,6 +468,7 @@ def part_with(body: str, line: str) -> str | None:
 def hit_kind(body: str, part: str) -> str:
     """当たった Issue の本文の種類（#2087）。`body` は Issue の本文の全体、`part` は当たった部分。
     scaffold が作った本文は 1 行目が handoff・連携先・土台の印（機能の印だけで始まる本文は手で起こしたもの）。"""
+    body = "\n".join(l.strip() for l in body.splitlines())  # 印の行の前後の空白を無視する（`has_line` と同じ）
     if any(l.startswith(HAND_PREFIX) for l in body.splitlines()):
         found = HAND.search(body)
         return f"手で起こした（基準コミット {found.group(1)}）" if found else f"手で起こした（{HAND_PREFIX}…の印の形が違う）"
@@ -542,7 +543,8 @@ def registered(items: list[dict], issues: list[dict]) -> list[str]:
             partial += 1
             missing = "・".join(t[0] for t in targets if t[0] not in hit_tags)
             out.append(f"- {shown}: 一部だけ登録済み——{'・'.join(sorted(hit_tags))} は既に {'・'.join(dict.fromkeys(same))} が在り、{missing} は無い"
-                       "（束ねた本文を丸ごと登録すると二重になり、丸ごと見送ると落ちる。機能を分けて登録するかは利用者が決める）")
+                       + (f"（同じ機能の前の Issue: {'・'.join(dict.fromkeys(prior))}）" if prior else "")
+                       + "（束ねた本文を丸ごと登録すると二重になり、丸ごと見送ると落ちる。機能を分けて登録するかは利用者が決める）")
         elif same:
             held += 1
             out.append(f"- {shown}: 登録しない——既に {'・'.join(dict.fromkeys(same))} が在る（本文を上書きするか・古い Issue を閉じるかは利用者が決める）")

@@ -169,7 +169,7 @@ Red テストは `self.dynamic(…)` で、`setup` → 本体 → `after` の順
 
 **手で起こした Issue と二重に登録しない（#2087。#1963 の 6）**: 登録の前に、`rebuild-scope.py --registered build/scaffold/issues/issues.json --issues <gh issue list の出力>`（連携先は `partners.json`）が、
 索引の項目ごとに、既に同じ機能の Issue があるかを引く——旗で作った草案の Issue も、手で起こした Issue（機能の印 `spec-loop-feature: <id>` と `HAND_MARKER` を置いた本文）も同じものとして数える。
-`add` は機能の印が当たれば登録せず、`modify`・`remove` は同じ変化の印が当たるときだけ登録しない。**このスクリプトは `gh` も `rebuild-scope.py` も呼ばない**（本文は変えない）。
+`add` は機能の印が当たれば登録せず（まとめた本文で一部の機能だけが当たれば「一部だけ登録済み」と名指す）、`modify`・`remove` は同じ変化の印が当たるときだけ登録しない。**このスクリプトは `gh` も `rebuild-scope.py` も呼ばない**（本文は変えない）。
 
 **版の中の差分（`--since <基準コミット> [--to <commit>] [--json]`。#2086）**: **読むだけのモード**（本文も `scaffold/` も書かない）。仕様レビューを抜ける前に開発に渡した案件で、
 **同じ版の 2 つの時点**（基準コミットと、`--to` の commit か作業ツリー）の仕様を、機能ごとのテストケースの追加・変更・撤去と、回答が変わった Q&A の行に分けて出す
