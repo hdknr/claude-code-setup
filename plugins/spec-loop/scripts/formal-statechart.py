@@ -46,8 +46,10 @@ Formal Checker が組んだモデルは `spec/formal/<対象>/` に残るが、�
 
 ## 対応（`図の対応のファイル`）
 
-**ファイルは複数並べてよい**（#2101。本体のモデルが変数の組の違うモジュールを複数持つ対象のため）。モデルごとに、**並べた順で、`when` が指す変数が全部そのモデルの状態に在る最初の対応**を使う。
-**どの対応も当たらないモデルは、描かずに「対応の無いモデル」として図に名指しする**（標準エラーにも出す）。**描けたモデルが 1 つも無ければ 1**（対応の誤りと読む。理由は全部のモデル分を並べる）。
+**ファイルは複数並べてよい**（#2101。本体のモデルが変数の組の違うモジュールを複数持つ対象のため）。モデルごとに、**並べた順で、`when` が指す変数が全部そのモデルの状態に在り、全部の状態に言葉が当たる最初の対応**を使う
+（広い対応を先に並べると後ろの対応は使われない——細かい対応を先に書く）。**`when` の変数が 1 つも状態に無い対応は、別のモデルのものと読んで飛ばす**。
+**一部だけ状態に在る対応は書き誤り（変数名の打ち間違い・別のモジュールの変数の混ざり）なので、描かずに 1 で止める**（従来どおり）。
+**どの対応も当たらない本体のモデルは、描かずに「対応の無いモデル」として図に名指しする**（標準エラーにも出す）。**描けた本体のモデルが 1 つも無ければ 1**（対応の誤りと読む。理由は全部のモデル分を並べる）。
 対応が 1 つだけなら、その対応が当たるモデルだけを描く。
 
 各ファイルは JSON のオブジェクト。Formal Checker が報告に書き（`references/formal-tlc.md` の「図の対応」）、spec-review がモデルと一緒に残す:
@@ -74,7 +76,7 @@ Formal Checker が組んだモデルは `spec/formal/<対象>/` に残るが、�
 | 1 | 描けない——対応に無い状態・行為がある、対応の形が違う・使えない文字、`skip` の行為が別の状態へ移る、規則を破る状態と破らない状態を 1 つの言葉にまとめた（不変条件の反例のとき）、時相の性質の反例（繰り返しのある反例）・行為の性質の反例。対応を直すか、描かない対象と読む |
 | 2 | 引数が違う・想定外の例外 |
 | 128+信号の番号 | SIGTERM（143）・SIGINT（130）・SIGHUP（129）で止められた——描いていない。一時ディレクトリを消し、TLC を止めた |
-| 4 | 判定できなかった——呼び方の行が無い、記録が読めない、TLC のモデルが一覧に無い、`図の対応のファイル` の行にファイルが 1 つも無い、一覧のファイルが無い、TLC が走りきらない（時間切れ・反例の印と別の `Error: ` の行——反例の後の評価の誤りを含む）・状態グラフが無いか読めない、反例の状態・段が状態グラフに無い、`--controls` で陽性対照に違反が出ない |
+| 4 | 判定できなかった——呼び方の行が無い、記録が読めない、TLC のモデルが一覧に無い、`図の対応のファイル` の行にファイルが 1 つも無い、一覧のファイルが無い、TLC が走りきらない（時間切れ・反例の印と別の `Error: ` の行——反例の後の評価の誤りを含む）・状態グラフが無いか読めない、反例の状態・段が状態グラフに無い、`--controls` で陽性対照に違反が出ない・陽性対照が 1 つも描けない |
 
 ## 何を守り、何を守らないか
 
@@ -84,7 +86,7 @@ Formal Checker が組んだモデルは `spec/formal/<対象>/` に残るが、�
 | --- | --- |
 | 図の状態と遷移を TLC の状態グラフの節点と辺だけから作る | 図が TLC の展開と食い違う（描き足す・描き落とす） |
 | 対応に無い状態・行為があれば描かない（1） | 変数名・行為の名前・状態の式が図に出る |
-| 対応（複数なら並べた順の最初に当たるもの）の `when` が状態に無い変数を指すモデルは描かず、「対応の無いモデル」と名指しする（描けたモデルが 1 つも無ければ 1。#2101） | 変数の組の違うモデルが 1 つあるだけで対象の図が作れない・対応の当たらないモデルが黙って消える |
+| 対応は並べた順で、`when` の変数が全部在り全部の状態に言葉が当たる最初のものを使う。変数が 1 つも無い対応だけのモデルは描かず「対応の無いモデル」と名指しする。一部だけ在る対応は 1。描けた本体が 1 つも無ければ 1（#2101） | 変数の組の違うモデルが 1 つあるだけで対象の図が作れない・対応の当たらないモデルが黙って消える・変数名の打ち間違いが「別のモデルのもの」と読まれて 0 で通る |
 | `skip` は、まとめた後で同じ状態に戻る辺だけを描かない | 別の状態へ移る遷移が図から黙って消える |
 | `actions` と `skip` に同じ行為がある対応を通さない（1。どの行為もどちらか一方にだけ書く——Formal Checker の書き方は `references/formal-tlc.md` の「図の対応」。#1740） | 1 つの行為に描くか消すかの 2 つの決まりが当たり、どちらを採ったかが図から分からない |
 | 反例の最後の状態に印を付ける（`-continue` で違反ごとの反例を読む） | 規則を破る状態が図の上で見分けられない |
@@ -92,7 +94,7 @@ Formal Checker が組んだモデルは `spec/formal/<対象>/` に残るが、�
 | 規則を破る状態と破らない状態を 1 つの言葉にまとめた対応を通さない（1。行き止まりの反例の状態は、同じ言葉の先へ進める状態とまとめたときだけ——行き止まりで TLC が止まると、同じ言葉のほかの終わりの状態は報告されない） | 印が、破らない状態・先へ進める状態まで覆う |
 | 最初の反例の段を番号つきの遷移と経路の一覧で描く | 「どの状態から、どの操作で」破るかが図に出ない |
 | 反例の状態と段が状態グラフに無ければ 4 | 状態グラフと食い違う経路を描く |
-| `--controls` の陽性対照で違反が出なければ 4 | 印を付ける形が空振りのまま、描けたと言う |
+| `--controls` の陽性対照で違反が出なければ 4。陽性対照が 1 つも描けなければ（対応が当たらない）4（#2101） | 印を付ける形が空振りのまま、描けたと言う |
 | 時相の性質の反例（繰り返しのある反例）と行為の性質の反例（`Action property … is violated`）は描かない（1） | 戻る経路や、破った遷移の行き先を、規則を破る状態と読ませる |
 | TLC が走りきらない（反例の印と別の `Error: ` の行がある）・状態グラフが無いなら 4 | 走っていないモデル・途中で止まったモデルの図を出す |
 | 待ちの状態が残ったグラフには「全体ではない」と書く | 途中で止まった展開を全体と読ませる |
@@ -441,34 +443,46 @@ class NoView(Exception):
     """どの対応も、このモデルの状態の変数に当たらない（#2101）。"""
 
 
-def pick_view(name: str, variables: set[str], views):
-    """対応の並び（ファイルの名前, 対応）から、`when` が指す変数が全部このモデルの状態に在る最初のものを選ぶ。無ければ NoView。"""
-    unknown = []
+def pick_view(name: str, variables: set[str], views) -> list:
+    """このモデルの状態の変数に当てはまる対応（並べた順）。`when` の変数が全部在るものが当てはまる。
+    一部だけ在る対応は書き誤り（変数名の打ち間違い・別のモジュールの変数の混ざり）なので 1 で止める。1 つも無い対応は別のモデルのものと読んで飛ばし、全部がそうなら NoView。"""
+    fits, disjoint = [], []
     for file, view in views:
-        gone = sorted({v for when, _ in view[0] for v in when} - variables)
+        used = {v for when, _ in view[0] for v in when}
+        gone = sorted(used - variables)
         if not gone:
-            return view
-        unknown.append((file, gone))
+            fits.append(view)
+        elif used & variables:
+            where = f"（{file}）" if len(views) > 1 else ""
+            raise Stop(EXIT_UNDRAWABLE, f"{name}.tla: 対応{where}の when が状態に無い変数を指す: {gone}")
+        else:
+            disjoint.append((file, gone))
+    if fits:
+        return fits
     if len(views) == 1:
-        raise NoView(f"{name}.tla: 対応の when が状態に無い変数を指す: {unknown[0][1]}")
-    raise NoView(f"{name}.tla: どの対応の when も状態に無い変数を指す（{'・'.join(f'{file}: {gone}' for file, gone in unknown)}）")
+        raise NoView(f"{name}.tla: 対応の when が状態に無い変数を指す: {disjoint[0][1]}")
+    raise NoView(f"{name}.tla: どの対応の when も状態に無い変数を指す（{'・'.join(f'{file}: {gone}' for file, gone in disjoint)}）")
 
 
 def render(name: str, kind: str, dot: str, out: str, views, max_edges: int) -> tuple[list[str], bool]:
     """1 つのモデルの節（Markdown の行）と、反例があったか。対応が当たらなければ NoView。"""
     nodes, initial, edges = read_dot(dot)
     variables = {v for state in nodes.values() for v in state}
-    rules, actions, skip = pick_view(name, variables, views)
-    labels: dict[str, str] = {}
-    missing = []
-    for node, state in nodes.items():
-        label = label_of(state, rules)
-        if label is None:
-            missing.append(" /\\ ".join(f"{k} = {v}" for k, v in sorted(state.items())))
-        else:
-            labels[node] = label
-    if missing:
-        raise Stop(EXIT_UNDRAWABLE, f"{name}.tla: 対応に言葉の無い状態が {len(missing)} 個ある（例: {missing[0]}）")
+    first_missing = None
+    for rules, actions, skip in pick_view(name, variables, views):
+        labels: dict[str, str] = {}
+        missing = []
+        for node, state in nodes.items():
+            label = label_of(state, rules)
+            if label is None:
+                missing.append(" /\\ ".join(f"{k} = {v}" for k, v in sorted(state.items())))
+            else:
+                labels[node] = label
+        if not missing:  # 言葉の無い状態が 1 つも無い最初の対応を使う（同じ変数名を持つ別のモジュールの対応が先に並んでいても、次の対応へ進む）
+            break
+        first_missing = first_missing or missing
+    else:
+        raise Stop(EXIT_UNDRAWABLE, f"{name}.tla: 対応に言葉の無い状態が {len(first_missing)} 個ある（例: {first_missing[0]}）")
     by_key = {key(state): node for node, state in nodes.items()}
     edge_set = set(edges)
     traces = read_traces(out)
@@ -605,7 +619,8 @@ def draw(call: str, directory: Path, max_edges: int, timeout: int, controls: boo
     targets = [(n, "本体") for n in bodies] + ([(n, "陽性対照（わざと壊した版）") for n in broken] if controls else [])
     sections: list[str] = []
     notes: list[str] = []
-    undrawn: list[str] = []  # 対応が当たらず描かなかったモデルの理由（#2101）
+    undrawn: list[str] = []  # 対応が当たらず描かなかった本体のモデルの理由（#2101）
+    drawn_controls = 0
     with tempfile.TemporaryDirectory(prefix=f"{PREFIX}{os.getpid()}-") as tmp:
         for name in names:
             shutil.copyfile(directory / name, Path(tmp) / name)
@@ -633,16 +648,20 @@ def draw(call: str, directory: Path, max_edges: int, timeout: int, controls: boo
             try:
                 lines, found = render(name, kind, dot, out, views, max_edges)
             except NoView as e:
-                undrawn.append(str(e))
+                if kind == "本体":
+                    undrawn.append(str(e))
                 notes.append(f"{directory}: {name}.tla（{kind}）: 対応の無いモデルなので描かなかった（{e}）")  # 変数名は図に出さない——標準エラーだけ
                 sections += [f"## {name}.tla（{kind}）", "", "- 描いていない: 対応の無いモデル（どの対応の `when` も、このモデルの状態に無い変数を指す）", ""]
                 continue
+            drawn_controls += kind != "本体"
             if kind != "本体" and not found:
                 raise Stop(EXIT_UNKNOWN, f"{directory}: 陽性対照 {name}.tla で違反が出ない（印を付ける形を確かめられない。空振りの疑い）")
             notes.append(f"{directory}: {name}.tla（{kind}）: {'反例あり' if found else '反例なし'}" + (f"（{cached}）" if cached else ""))
             sections += lines
-    if len(undrawn) == len(targets):  # 1 つも描けないなら、対応の誤りと読む（描いたものがあれば、描かなかったモデルは名指しして残す）
+    if len(undrawn) == len(bodies):  # 1 つも描けないなら、対応の誤りと読む（描いたものがあれば、描かなかったモデルは名指しして残す）
         raise Stop(EXIT_UNDRAWABLE, "・".join(undrawn))
+    if broken and controls and not drawn_controls:  # 陽性対照が 1 つも描けない（対応が当たらない）なら、印を付ける形を確かめられない
+        raise Stop(EXIT_UNKNOWN, f"{directory}: 陽性対照が 1 つも描けない（対応が当たらない。印を付ける形を確かめられない。空振りの疑い）")
     head = [f"# 状態遷移図: {directory.resolve().name}", "",
             "<!-- 生成物: spec-loop の scripts/formal-statechart.py が、保存したモデルと対応から作った。手で直さない -->", ""]
     return "\n".join(head + sections).rstrip("\n") + "\n", notes

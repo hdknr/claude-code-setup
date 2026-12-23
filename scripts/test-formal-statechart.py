@@ -1867,6 +1867,23 @@ CASES: dict[str, tuple] = {
                                          ["--out", OUT], 0, "反例あり", [("Order", VIEW_ORDER, False), ("Two", VIEW_TWO, False)]),
     "どの対応も当たらないモデルだけなら 1（#2101）": (f"TLC の呼び方: {CALL}\n", target_multi(("Two",), {"a.json": VIEW_ORDER, "b.json": bad_view(states=[{"when": {"q": "1"}, "label": "a"}])}),
                                   ["--out", OUT], 1, "どの対応の when も状態に無い変数を指す", []),
+    "一部だけ状態に在る対応は書き誤りとして 1（他のモデルは描ける形でも。#2101）": (
+        f"TLC の呼び方: {CALL}\n", target_multi(("Order", "Two"), {"a.json": bad_view(states=[{"when": {"status": '"draft"', "q": "1"}, "label": "a"}, *VIEW_ORDER["states"]]),
+                                                       "b.json": VIEW_TWO}),
+        ["--out", OUT], 1, "状態に無い変数を指す: ['q']", []),
+    "先に並べた対応が全部の状態を覆わないなら次の対応へ（#2101）": (
+        f"TLC の呼び方: {CALL}\n", target_multi(("Order",), {"a.json": {"states": [{"when": {"status": '"draft"'}, "label": "下書き"}], "actions": VIEW_ORDER["actions"]},
+                                                         "b.json": VIEW_ORDER}), ["--out", OUT], 0, "反例なし", [("Order", VIEW_ORDER, False)]),
+    "--controls: 本体が全部対応なしなら 1（当たる陽性対照があっても。#2101）": (
+        f"TLC の呼び方: {CALL}\n", target(controls=("OrderBroken",), view=bad_view(states=[{"when": {"state": '"draft"'}, "label": "a"}])), ["--controls", "--out", OUT], 1,
+        "状態に無い変数", []),
+    "並べた順の最初に当たる対応を使う（#2101）": (
+        f"TLC の呼び方: {CALL}\n", target_multi(("Order",), {"a.json": VIEW_ORDER_MERGED, "b.json": VIEW_ORDER}), ["--out", OUT], 0, "反例なし", [("Order", VIEW_ORDER_MERGED, False)]),
+    "全部のモデルの理由を並べる（#2101）": (
+        f"TLC の呼び方: {CALL}\n", target_multi(("Order", "Two"), {"view.json": bad_view(states=[{"when": {"q": "1"}, "label": "a"}])}), ["--out", OUT], 1,
+        "['q']・Two.tla: 対応の when が状態に無い変数を指す: ['q']", []),
+    "--controls: 陽性対照が全部対応なしなら 4（#2101）": (
+        f"TLC の呼び方: {CALL}\n", target(controls=("Two",), view=VIEW_ORDER), ["--controls", "--out", OUT], 4, "陽性対照が 1 つも描けない", []),
     "呼び方の行が無い": (None, target(), [], 4, "TLC の呼び方が無い", []),
     "判定しない: --max-edges が 0": (f"TLC の呼び方: {CALL}\n", target(), ["--max-edges", "0"], 2, "--max-edges は 1 以上", []),
 }
@@ -2048,6 +2065,8 @@ def problems_of(name: str, case: tuple, result: tuple[int, str, Path]) -> list[s
         text = out
         if written != OLD:
             problems.append("--out に触った（描けなかった・--out なし）")
+    if "名指しする" in name and "- 描いていない: 対応の無いモデル" not in text:  # 図そのものに名指しがあること（標準エラーの行では足りない。#2101）
+        problems.append("図に「描いていない: 対応の無いモデル」の節が無い")
     for model, view, path_only in compares:
         problems += compare(text, model, view, path_only)
     left = sorted(p.name for p in (repo / T).iterdir()) if (repo / T).is_dir() else []
@@ -2354,9 +2373,17 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("時相の性質の印を TLC 2.19 の形だけにする", "if any(mark in line for mark in tlc.TEMPORAL_MARKS):", 'if "were violated" in line:',
      "v1.8.0: 時相の性質の反例は描かない"),
     ("状態グラフを呼び方のワーカーの数で走らせる", "command = f\"{tlc.for_trace(call)} -continue", "command = f\"{call} -continue", "経路はワーカーの数で揺れない"),
-    ("先頭の対応を当たるか見ずに使う", "        if not gone:\n            return view\n", "        if True:\n            return view\n", "対応を複数並べるとモデルごとに当たるものを使う（#2101）"),
     ("対応が当たらないモデルを飛ばさずに止める", "            except NoView as e:\n", "            except ZeroDivisionError as e:\n", "対応が当たらないモデルは飛ばして名指しする（#2101）"),
-    ("描けたモデルが無くても通す", "    if len(undrawn) == len(targets):", "    if False:", "どの対応も当たらないモデルだけなら 1（#2101）"),
+    ("描けたモデルが無くても通す", "    if len(undrawn) == len(bodies):", "    if False:", "どの対応も当たらないモデルだけなら 1（#2101）"),
+    ("一部だけ在る対応を別のモデルのものと読む", "        elif used & variables:\n", "        elif False:\n", "一部だけ状態に在る対応は書き誤りとして 1（他のモデルは描ける形でも。#2101）"),
+    ("言葉の無い状態があっても次の対応を試さない", "        first_missing = first_missing or missing\n", "        first_missing = first_missing or missing\n        break\n",
+     "先に並べた対応が全部の状態を覆わないなら次の対応へ（#2101）"),
+    ("陽性対照が全部対応なしでも通す", "    if broken and controls and not drawn_controls:", "    if False:", "--controls: 陽性対照が全部対応なしなら 4（#2101）"),
+    ("並べた順でなく逆から当てる", "    for rules, actions, skip in pick_view(name, variables, views):", "    for rules, actions, skip in reversed(pick_view(name, variables, views)):",
+     "並べた順の最初に当たる対応を使う（#2101）"),
+    ("理由を最初のモデルだけにする", '        raise Stop(EXIT_UNDRAWABLE, "・".join(undrawn))', '        raise Stop(EXIT_UNDRAWABLE, undrawn[0])', "全部のモデルの理由を並べる（#2101）"),
+    ("陽性対照の対応なしを本体に数える", '                if kind == "本体":\n                    undrawn.append(str(e))\n', "                undrawn.append(str(e))\n",
+     "--controls: 本体が全部対応なしなら 1（当たる陽性対照があっても。#2101）"),
     ("遷移を 1 本落とす", "    for a, b, action in edges:\n        if action in skip:", "    for a, b, action in edges[:-1]:\n        if action in skip:", "本体: 反例なし"),
     ("言葉の無い状態に状態の式を使う", "            return label\n    return None",
      "            return label\n    return \" \".join(f\"{k}={v}\" for k, v in state.items())", "対応に無い状態"),
