@@ -201,15 +201,28 @@ def scenarios(scripts: Path, only: set[str] | None = None) -> dict[str, bool]:
             r.write(SPEC, table(("F1-1", "a"), ("F1-2", "b"), ("F1-9", "c")))
             r.write(IR, ir(feature("F-001", "割引", ["F1-1", "F1-2"])))
             base = r.commit("基準")
-            r.write(SPEC, table(("F1-1", "a"), ("F1-2", "b2"), ("F1-9", "c")))
-            r.write(IR, ir(feature("F-001", "割引", ["F1-1"]), feature("F-002", "値引き", ["F1-2"])))
+            r.write(SPEC, table(("F1-1", "a2"), ("F1-2", "b2"), ("F1-8", "d"), ("F1-9", "c")))
+            r.write(IR, ir(feature("F-001", "割引", ["F1-1"]), feature("F-002", "値引き", ["F1-2", "F1-8"])))
             code, data = r.data("--since", base)
             item = (data.get("unmatched") or [{}])[0]
             out["機能が分かれたら名指しして 3"] = (code == 3 and item.get("label") == "分かれた" and item.get("base") == ["F-001"] and item.get("now") == ["F-002"]
-                                           and item["numbers"]["moved"] == ["F1-2"] and item["numbers"]["changed"] == ["F1-2"])
+                                           and item["numbers"]["moved"] == ["F1-2"] and "F1-2" in item["numbers"]["changed"])
+            out["分かれた機能の移っていないケースの追加・変更も番号で添える"] = (item.get("numbers", {}).get("changed") == ["F1-1", "F1-2"]
+                                                              and item.get("numbers", {}).get("added") == ["F1-8"])
             out["分かれた機能は機能ごとの一覧に出さない"] = "F-001" not in feats(data) and "F-002" not in feats(data)
             code, text = r.run("--since", base)
+            out["文章の出力が名指しの下に番号を添える"] = "F1-8" in text and "F1-1" in text
             out["文章の出力が名指す"] = code == 3 and "機能単位で突き合わせられない" in text and "[分かれた]" in text and "自動で追加・変更・撤去に分けていない" in text
+
+        def block_fullsplit() -> None:
+            r = fresh("fullsplit")
+            r.write(SPEC, table(("F1-1", "a"), ("F1-2", "b")))
+            r.write(IR, ir(feature("F-001", "割引", ["F1-1", "F1-2"])))
+            base = r.commit("基準")
+            r.write(IR, ir(feature("F-002", "値引き", ["F1-1"]), feature("F-003", "割戻し", ["F1-2"])))
+            code, data = r.data("--since", base)
+            labels = [u.get("label") for u in data.get("unmatched", [])]
+            out["1 つが 2 つ以上に分かれたら 1 件にまとめて分かれたと言う"] = code == 3 and labels == ["分かれた"] and data["unmatched"][0]["now"] == ["F-002", "F-003"]
 
         def block_join() -> None:
             r = fresh("join")
@@ -243,7 +256,7 @@ def scenarios(scripts: Path, only: set[str] | None = None) -> dict[str, bool]:
             r.write(IR, ir(feature("F-007", "割引", ["F9-1"])))
             code, data = r.data("--since", base)
             item = (data.get("unmatched") or [{}])[0]
-            out["id が違い題が同じ撤去と追加は名指しして 3"] = code == 3 and item.get("kind") == "renamed-id" and item.get("base") == ["F-001"] and item.get("now") == ["F-007"]
+            out["id が違い題が同じ撤去と追加は名指しして 3"] = code == 3 and item.get("kind") == "renamed-id" and item.get("base") == ["F-001"] and item.get("now") == ["F-007"] and item["numbers"]["added"] == ["F9-1"] and item["numbers"]["removed"] == ["F1-1"]
             r.write(IR, ir(feature("F-007", "別の題", ["F9-1"])))
             code, data = r.data("--since", base)
             out["題の違う撤去と追加は組み替えにしない（陰性対照）"] = code == 0 and not data["unmatched"] and feats(data).get("F-001", {}).get("status") == "remove"
@@ -253,11 +266,11 @@ def scenarios(scripts: Path, only: set[str] | None = None) -> dict[str, bool]:
             r.write(SPEC, table(("F1-1", "a"), ("F1-2", "b")))
             r.write(IR, ir(feature("F-001", "割引", ["F1-1", "F1-2"])))
             base = r.commit("基準")
-            r.write(SPEC, table(("F1-1", "a2"), ("F1-2", "b"), ("F1-3", "c")))
+            r.write(SPEC, table(("F1-1", "a2"), ("F1-3", "c")))
             (r.root / IR).unlink()
             code, data = r.data("--since", base)
             item = (data.get("unmatched") or [{}])[0]
-            out["中間表現が無い時点があれば機能に分けず 3"] = (code == 3 and item.get("kind") == "no-ir" and item["numbers"]["added"] == ["F1-3"] and item["numbers"]["changed"] == ["F1-1"]
+            out["中間表現が無い時点があれば機能に分けず 3"] = (code == 3 and item.get("kind") == "no-ir" and item["numbers"]["added"] == ["F1-3"] and item["numbers"]["changed"] == ["F1-1"] and item["numbers"]["removed"] == ["F1-2"]
                                                  and data["features"] == [])
             r.write(IR, "{ 読めない")
             out["版を重ねられない（中間表現が JSON でない）なら 2"] = r.run("--since", base)[0] == 2
@@ -286,6 +299,7 @@ def scenarios(scripts: Path, only: set[str] | None = None) -> dict[str, bool]:
             r.write(QA_DEV, qa_csv(("D-001", "B（開発が変更）")))
             code, data = r.data("--since", base)
             q = {x["no"]: x for x in data.get("qa", [])}
+            out["JSON に基準を載せる"] = bool(data.get("since")) and base[:7] in str(data.get("since"))
             out["回答が変わった行を出す"] = q.get("Q-001", {}).get("change") == "changed" and q["Q-001"]["before"] == "A（業務部）" and q["Q-001"]["after"] == "B（業務部が変更）"
             out["根拠にする機能を引く"] = q.get("Q-001", {}).get("features") == ["F-001"] and q.get("Q-003", {}).get("features") == ["F-009"]
             out["根拠にするケースを引く"] = q.get("Q-002", {}).get("cases") == ["F-001-C2（F1-2）"]
@@ -298,6 +312,26 @@ def scenarios(scripts: Path, only: set[str] | None = None) -> dict[str, bool]:
             code, data = r.data("--since", base)
             q = {x["no"]: x for x in data.get("qa", [])}
             out["基準側の中間表現の根拠も引く（今の側が外していても）"] = q.get("Q-001", {}).get("features") == ["F-001"]
+
+        def block_tableqa() -> None:
+            r = fresh("tableqa")
+            r.write(SPEC, table(("F1-1", "a")))
+            r.write(IR, ir(feature("F-001", "割引", ["F1-1"], tables=[("R-1", ["Q-002"])])))
+            r.write(QA, qa_csv(("Q-002", "未回答")))
+            base = r.commit("基準")
+            r.write(QA, qa_csv(("Q-002", "A（回答が付いた）")))
+            code, data = r.data("--since", base)
+            q = {x["no"]: x for x in data.get("qa", [])}
+            out["決定表の行の根拠も引く"] = q.get("Q-002", {}).get("cases") == ["F-001 の決定表 R-1"]
+
+        def block_nfkc() -> None:
+            r = fresh("nfkc")
+            r.write(SPEC, table(("F1-1", "a")))
+            r.write(IR, ir(feature("F-001", "割引", ["Ｆ１-１"])))
+            base = r.commit("基準")
+            r.write(SPEC, table(("F1-1", "a2")))
+            code, data = r.data("--since", base)
+            out["全角の ref も同じ番号に結ぶ"] = code == 0 and feats(data).get("F-001", {}).get("cases", {}).get("changed") == ["F1-1"] and not data["unattached"]
 
         def block_errors() -> None:
             r = fresh("errors")
@@ -343,11 +377,11 @@ def scenarios(scripts: Path, only: set[str] | None = None) -> dict[str, bool]:
             code, text = r.run("--json", via_scaffold=True)
             out["--json は --since なしでは 2"] = code == 2 and "--since と一緒にだけ" in text
             code, text = r.run("--since", base, via_scaffold=True)
-            out["scaffold.py の --since の終了コードは本体のまま（3 を返す）"] = code == 0
+            out["scaffold.py の --since は差が無ければ 0"] = code == 0
             r.write(IR, ir(feature("F-001", "別題", ["F1-1", "F1-2", "F1-3"])))
             out["scaffold.py --since は 3 も返す"] = r.run("--since", base, via_scaffold=True)[0] == 3
 
-        for name, block in (("basic", block_basic), ("addrem", block_addrem), ("owners", block_owners), ("split", block_split), ("join", block_join), ("retitle", block_retitle), ("rename", block_rename), ("noir", block_noir), ("unattached", block_unattached), ("qa", block_qa), ("errors", block_errors), ("viascaffold", block_viascaffold)):
+        for name, block in (("basic", block_basic), ("addrem", block_addrem), ("owners", block_owners), ("split", block_split), ("fullsplit", block_fullsplit), ("tableqa", block_tableqa), ("nfkc", block_nfkc), ("join", block_join), ("retitle", block_retitle), ("rename", block_rename), ("noir", block_noir), ("unattached", block_unattached), ("qa", block_qa), ("errors", block_errors), ("viascaffold", block_viascaffold)):
             if only is None or name in only:
                 out.current = name
                 block()
@@ -363,6 +397,7 @@ MUTATIONS = [
     ("acceptance の行を持ち主に結ばない", "            for text in feature.get(\"acceptance\", []) or []:", "            for text in []:", "acceptance の行と決定表の行の番号も持ち主に結ぶ"),
     ("決定表の行を持ち主に結ばない", '            for table in feature.get("tables", []) or []:\n                refs +=', '            for table in []:\n                refs +=', "acceptance の行と決定表の行の番号も持ち主に結ぶ"),
     ("差の無い機能も出す", '            if word == "same" and not any(found.values()):\n                continue', '            pass', "差の無い機能は出さない"),
+    ("組み替えの番号を移ったケースだけにする", "            counted = numbers_of(gone | came)\n", "            counted = {k: [n for n in v if n in numbers] for k, v in numbers_of(gone | came).items()}\n", "分かれた機能の移っていないケースの追加・変更も番号で添える"),
     ("組み替わった機能も機能ごとの一覧に出す", "            if fid in involved:\n                continue", "            pass", "分かれた機能は機能ごとの一覧に出さない"),
     ("持ち主の移りを見ない", "            if was and is_ and was != is_:", "            if False:", "機能が分かれたら名指しして 3"),
     ("まとまったを分かれたと言う", 'label = "分かれた" if len(is_) > len(was) else "まとまった" if len(was) > len(is_) else "組み替わった"',

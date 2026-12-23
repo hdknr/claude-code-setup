@@ -18,7 +18,7 @@ usage: python3 spec-since.py <正本の根> --since <基準コミット> [--to <
   （`scaffold.py` の内訳と同じ結び方）。**機能の `id` で両側を突き合わせる**。
 - **Q&A**: 共有の表と内部の表の行を No で比べ、`回答` の列が違う行（回答が変わった・付いた・消えた。`未回答` と空は回答が無い）を出し、**その行を根拠にする（`qa` に挙げる）機能とケース**を両側の中間表現から引く。
 - **機能単位で突き合わせられないもの**は、自動で分けずに名指しする（`unmatched`）: ケースの持ち主が機能の間で移った（**分かれた・まとまった・組み替わった**。ケースごとに持ち主を比べる）・
-  同じ `id` で題（`title`）が変わった・`id` が違うが題が同じ機能が撤去と追加に出た・どちらかの時点に中間表現が無い／読めない（機能に分けられない）。
+  同じ `id` で題（`title`）が変わった・`id` が違うが題が同じ機能が撤去と追加に出た・どちらかの時点に中間表現が無い（機能に分けられない。JSON として読めない版は版の重ね合わせの段で 2）。
   **これらの機能は、機能ごとの追加・変更・撤去に出さない**（ケースの追加・変更・撤去は、突き合わせられない理由の下に番号だけを添える）。
 - **機能に結べないケース**（`unattached`）: 追加・変更・撤去のうち、中間表現のどの機能にも結ばれていないもの（中間表現が仕様より古いか、仕様のケースを Red テストにも受入基準にもしていない）。名指しするだけで、終了コードには数えない。
 - **出力**: 既定は読める文章。`--json` は 1 つの JSON（`since`・`to`・`features`・`unmatched`・`unattached`・`qa`。キーと値は下の「JSON」）。
@@ -299,9 +299,9 @@ def compare(before: Side, now: Side) -> dict:
             was = {f for f in gone | came if f in before.features}
             is_ = {f for f in gone | came if f in now.features}
             label = "分かれた" if len(is_) > len(was) else "まとまった" if len(was) > len(is_) else "組み替わった"
-            kinds = {n: status[n] for n in numbers if n in status}
-            counted = {"added": [n for n, k in kinds.items() if k == "added"], "changed": [n for n, k in kinds.items() if k == "changed"],
-                       "removed": [n for n, k in kinds.items() if k == "removed"], "moved": sorted(numbers)}
+            # 移ったケースだけでなく、この組み替えに関わる機能が持つケースの差も全部添える（移っていないケースの追加・変更・撤去を落とさない）
+            counted = numbers_of(gone | came)
+            counted["moved"] = sorted(numbers)
             unmatched.append({"kind": "reorganized", "label": label, "base": sorted(gone), "now": sorted(came), "numbers": counted,
                               "reason": f"ケース {'・'.join(sorted(numbers))} の持ち主が {'・'.join(sorted(gone)) or '（なし）'} から {'・'.join(sorted(came)) or '（なし）'} に移った"
                                         f"——機能の節が{label}"})
