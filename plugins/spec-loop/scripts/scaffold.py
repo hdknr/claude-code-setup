@@ -167,6 +167,10 @@ Red テストは `self.dynamic(…)` で、`setup` → 本体 → `after` の順
 **旗が無い周の本文・索引は 1 バイトも変わらない**。抜けたら作り直す範囲は、登録した本文から `rebuild-scope.py --drafts` で引く
 （決まりの正は `references/handoff-issue.md` の「草案の印」）。`--check`・`--red-check`・`--upto` には付けられない（本文を作らず、記録を読まない。2）。
 
+**手で起こした Issue と二重に登録しない（#2087。#1963 の 6）**: 登録の前に、`rebuild-scope.py --registered build/scaffold/issues/issues.json --issues <gh issue list の出力>`（連携先は `partners.json`）が、
+索引の項目ごとに、既に同じ機能の Issue があるかを引く——旗で作った草案の Issue も、手で起こした Issue（機能の印 `spec-loop-feature: <id>` と `HAND_MARKER` を置いた本文）も同じものとして数える。
+`add` は機能の印が当たれば登録せず（まとめた本文で一部の機能だけが当たれば「一部だけ登録済み」と名指す）、`modify`・`remove` は同じ変化の印が当たるときだけ登録しない。**このスクリプトは `gh` も `rebuild-scope.py` も呼ばない**（本文は変えない）。
+
 **版の中の差分（`--since <基準コミット> [--to <commit>] [--json]`。#2086）**: **読むだけのモード**（本文も `scaffold/` も書かない）。仕様レビューを抜ける前に開発に渡した案件で、
 **同じ版の 2 つの時点**（基準コミットと、`--to` の commit か作業ツリー）の仕様を、機能ごとのテストケースの追加・変更・撤去と、回答が変わった Q&A の行に分けて出す
 （機能の節が分かれた・まとまった・題が変わったときは、自動で分けずに名指しして 3。本体は `spec-since.py`——`--check`・`--dry-run`・`--red-check`・`--upto`・`--in-progress`・`--provisional`・`--draft`・`--bundle`・`--foundation` と
@@ -429,6 +433,9 @@ PROVISIONAL_CELL = "（暫定）"
 DRAFT_LINE = "- 草案: "
 DRAFT_ROUND = "仕様レビューの周: "
 DRAFT_NO_ROUND = "なし（実行の行が無い）"
+# 手で起こした Issue の印（#2087。`references/handoff-issue.md` の「手で起こした Issue の印」の写し）——scaffold が作った本文ではなく、人が機能の印（`FEATURE_MARKER`）と一緒に置く行。
+# `{}` は手で起こしたときに見た仕様の基準コミット（40 桁）。`rebuild-scope.py --registered` が、手で起こした Issue を同じ機能の登録済みとして数えるのに読む。handoff の印は付けない（dev-loop は spec-loop が作った本文と読み違える）
+HAND_MARKER = "<!-- spec-loop-hand: {} -->"
 # まとめた本文（#876。`references/handoff-issue.md` の「まとめた本文」の写し）——2 行目の印・ファイル名・部分の区切り。
 # dev-loop の `spec-gap.md` も印をそのまま持つ（`scripts/test-scaffold.py` が突き合わせる）
 BUNDLE_MARKER = "<!-- spec-loop-bundle: {} -->"

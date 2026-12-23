@@ -31,6 +31,10 @@
 - `--draft` は先頭の行に作り直しの元の印（`作り直しの元: <No>`・`作り直しの元: #<番号>`）を付けた下書きを出す——No なら引いた Issue とケース（撤去の Issue は数えない・まとめた本文は部分ごと）、確認の Issue なら推奨で決めた値・新しい値（無ければ「まだ無い」）・影響する Issue（無ければ「なし」）。値は箇条書きにし、行頭を台帳の行・結果の行の頭にしない（#885）
 - `--draft` は範囲が空の No・推奨のまま確かめた確認の Issue・推奨のままかを読めない確認の Issue（`comments` が無い・開いていると読めないのに結果の行が無い——閉じた・`state` が無い）・`#N` の引きが 1 になる確認の Issue では下書きを出さずに 1。No・番号・`--changed` と一緒・2 回渡したら 2
 - `--drafts` は草案の印（`- 草案: `。`scaffold.py --draft` が `## 仕様` に付ける。#2085）を持つ Issue（まとめた本文は部分ごと）を、番号・機能・仕様レビューの周・基準コミットと一緒に出す。無ければ「草案の Issue は無い」で 0。番号・`--changed`・`--draft` と一緒なら 2
+- `--registered <索引>`（#2087）は、scaffold の索引（`issues.json`・`partners.json`）の項目ごとに、既に同じ機能の Issue があるかを引く。`add`（と土台）は機能の印の行（連携先は `spec-loop-partner-of`、土台は土台の印）を持つ Issue が 1 件でもあれば登録しない——手で起こした Issue（機能の印と `spec-loop-hand` の印）・旗で作った草案・scaffold の本文・機能の印だけの本文のどれも、閉じたものも。当たった Issue の種類を添える。無ければ「登録する」
+- `--registered` の `modify`・`remove` は、同じ変化の印（変化と前の版まで同じ）を持つ Issue があるときだけ登録しない。前の版の Issue・手で起こした Issue だけなら登録する（同じ機能の前の Issue として挙げる）。まとめた本文は機能の部分ごとに印を比べる
+- `--registered` は印の行全体の一致だけを読む（`F-0010` の印は `F-001` に当たらない・改行が `\r\n` でも・行の前後に空白があっても読む）。まとめた項目の一部の機能だけが当たれば「一部だけ登録済み」と当たった機能と無い機能を名指し、連携先の項目は登録先 `repo` を出す
+- `--registered` は No・番号・`--changed`・`--draft`・`--drafts` と一緒に渡せず、`--bodies` は `--registered` と一緒でなければ 2。索引が読めない・形が違う・本文が読めなければ 2
 
 **変異テストを含む。** 写した本体を 1 箇所ずつ壊し、**名指しした試料が期待どおりでなくなること**を確かめる。変異ごとに、
 **壊す箇所が本体にちょうど 1 回現れること**を先に確かめる（届いていない変異は、穴が無くても緑になるので）。
@@ -319,7 +323,7 @@ MUTATIONS = [
      "handoffs = [Handoff(i, part) for i in [] if False and", "暫定の Q-001"),
     ("まとめた本文を部分に分けない", "    return [body[a:b] for a, b in zip(starts, starts[1:] + [len(body)])] or [body]",
      "    return [body]", "まとめた本文の部分ごとに引く"),
-    ("CRLF の部分の頭を見ない", 'FEATURE.pattern + r"\\r?$"', 'FEATURE.pattern + r"$"', "改行が CRLF のまとめた本文"),
+    ("CRLF の部分の頭を見ない", 'FEATURE.pattern + r"[ \\t]*\\r?$"', 'FEATURE.pattern + r"[ \\t]*$"', "改行が CRLF のまとめた本文"),
     ("結果の行を読まない", "                if not line.startswith(RESULT.rstrip()):", "                if True:",
      "印の無い確認の Issue（題で見分ける）"),
     ("最初の結果の行を採る", "self.result, self.result_malformed = rest, None", "self.result, self.result_malformed = self.result or rest, None",
@@ -628,6 +632,182 @@ def main() -> int:
             check(f"陽性対照: {name} の作り直しの元の印を言い換えると突き合わせが落ちる",
                   isinstance(origin, str) and origin in text and not forms_in(text.replace(origin, "作り直し元: ")))
 
+
+        print("--registered（#2087）")
+        reg = work / "reg"
+        reg.mkdir()
+        hand_sha = "fedcba9876543210fedcba9876543210fedcba98"
+        modify_marker = "<!-- spec-loop-change: modify; base=v1 -->"
+        gen_f1 = bodies["F-001"]
+        add_marker = "<!-- spec-loop-change: add; base=none -->"
+        assert add_marker in gen_f1
+        mod_f1 = gen_f1.replace(add_marker, modify_marker)
+        hand = lambda fid, extra="": f"<!-- spec-loop-feature: {fid} -->\n{extra}\n手で起こした Issue（機能 {fid}）\n"
+        hand_hash = f"<!-- spec-loop-hand: {hand_sha} -->"
+        handoff_head = gen_f1.split("\n", 1)[0]
+        bundle_mixed = (handoff_head + "\n<!-- spec-loop-bundle: F-001・F-002 -->\n<!-- spec-loop-feature: F-001 -->\n" + modify_marker
+                        + "\n\n---\n<!-- spec-loop-feature: F-002 -->\n" + add_marker + "\n")
+        partner_issue = ("<!-- spec-loop-partner: v1 -->\n<!-- spec-loop-partner-of: F-001@wms -->\n" + add_marker + "\n")
+        found_issue = "<!-- spec-loop-foundation: v1 -->\n土台\n"
+
+        def reg_entry(change: str, name: str, **extra) -> dict:
+            return {"title": name, "change": change, "body": f"{name}.md", **extra}
+
+        def iss(number: int, body: str, state: str = "OPEN") -> dict:
+            return {"number": number, "title": f"I{number}", "state": state, "body": body}
+
+        # (名前, 索引の項目と本文 {ファイル名: 本文}, Issue の一覧, 終了コード, 出力にあるもの, 出力に無いもの)
+        def item(fid: str, change: str, body: str, **extra):
+            return ({"feature": fid, **reg_entry(change, f"{fid}-{change}", **extra)}, {f"{fid}-{change}.md": body})
+
+        REG = [
+            ("手で起こした Issue は同じ機能", [item("F-001", "add", gen_f1)], [iss(70, hand("F-001", hand_hash))], 0,
+             ("登録しない——既に #70 I70 [OPEN]（手で起こした（基準コミット " + hand_sha + "））", "登録する 0 件・登録しない 1 件"), ("登録する——",)),
+            ("旗で作った草案も同じ機能", [item("F-001", "add", gen_f1)], [iss(71, drafted)], 0, ("登録しない——既に #71 I71 [OPEN]（旗で作った草案（--draft））",), ()),
+            ("scaffold の本文（閉じたもの）も同じ機能", [item("F-002", "add", bodies["F-002"])], [iss(72, bodies["F-002"], "CLOSED")], 0,
+             ("登録しない——既に #72 I72 [CLOSED]（scaffold が作った本文）",), ()),
+            ("機能の印だけの本文", [item("F-003", "add", bodies["acceptance"])], [iss(73, hand("F-003"))], 0,
+             ("#73 I73 [OPEN]（機能の印だけ（手で起こした））",), ()),
+            ("手で起こした印の形が違う", [item("F-004", "add", gen_f1.replace("F-001", "F-004"))], [iss(74, hand("F-004", "<!-- spec-loop-hand: abc -->"))], 0,
+             ("手で起こした（<!-- spec-loop-hand: …の印の形が違う）",), ()),
+            ("同じ機能の Issue が無ければ登録する", [item("F-005", "add", gen_f1.replace("F-001", "F-005"))], [iss(70, hand("F-001", hand_hash))], 0,
+             ("登録する——（同じ機能の Issue は無い）", "登録する 1 件・登録しない 0 件"), ("登録しない——",)),
+            ("機能の id の前方一致では当たらない", [item("F-001", "add", gen_f1)], [iss(75, hand("F-0010", hand_hash))], 0, ("登録する——（同じ機能の Issue は無い）",), ("登録しない——",)),
+            ("改行が CRLF の手で起こした Issue", [item("F-001", "add", gen_f1)], [iss(76, hand("F-001", hand_hash).replace("\n", "\r\n"))], 0,
+             ("登録しない——既に #76", "手で起こした（基準コミット " + hand_sha + "）"), ()),
+            ("modify は同じ変化の印があれば登録しない", [item("F-001", "modify", mod_f1)], [iss(77, mod_f1)], 0, ("F-001（modify）: 登録しない——既に #77",), ()),
+            ("modify は前の版の Issue だけなら登録する", [item("F-001", "modify", mod_f1)], [iss(78, gen_f1)], 0,
+             ("F-001（modify）: 登録する——（同じ機能の前の Issue: #78 I78 [OPEN]（scaffold が作った本文）。同じ変化の印は無い）",), ("登録しない——",)),
+            ("modify は前の版が違う印では登録する", [item("F-001", "modify", mod_f1.replace("base=v1", "base=v2"))], [iss(79, mod_f1)], 0,
+             ("F-001（modify）: 登録する——",), ("登録しない——",)),
+            ("modify は手で起こした Issue だけなら登録する", [item("F-001", "modify", mod_f1)], [iss(70, hand("F-001", hand_hash))], 0,
+             ("登録する——（同じ機能の前の Issue: #70 I70 [OPEN]（手で起こした",), ("登録しない——",)),
+            ("remove も同じ変化の印で見る", [item("F-001", "remove", gen_f1.replace(add_marker, "<!-- spec-loop-change: remove; base=v1 -->"))],
+             [iss(80, gen_f1.replace(add_marker, "<!-- spec-loop-change: remove; base=v1 -->"))], 0, ("F-001（remove）: 登録しない——既に #80",), ()),
+            ("まとめた本文は機能の部分ごとに印を比べる", [item("F-002", "modify", bodies["F-002"].replace(add_marker, modify_marker))], [iss(81, bundle_mixed)], 0,
+             ("F-002（modify）: 登録する——（同じ機能の前の Issue: #81",), ("登録しない——",)),
+            ("まとめた本文に機能が含まれれば add は登録しない", [item("F-002", "add", bodies["F-002"])], [iss(30, bodies["bundle"])], 0, ("F-002（add）: 登録しない——既に #30",), ()),
+            ("まとめた項目の一部の機能だけ当たれば一部だけ登録済みと言う", [({"features": ["F-001", "F-009"], **reg_entry("add", "bundle-x")},
+                                                  {"bundle-x.md": bodies["bundle"].replace("F-002", "F-009")})], [iss(70, hand("F-001", hand_hash))], 0,
+             ("F-001・F-009（add）: 一部だけ登録済み——F-001 は既に #70", "F-009 は無い", "一部だけ登録済み 1 件"), ("登録しない——", "登録する——")),
+            ("同じ機能に複数の Issue が当たる一部だけ登録済み", [({"features": ["F-001", "F-009"], **reg_entry("add", "bundle-z")},
+                                                  {"bundle-z.md": bodies["bundle"].replace("F-002", "F-009")})],
+             [iss(70, hand("F-001", hand_hash)), iss(71, hand("F-001", hand_hash), "CLOSED")], 0, ("F-009 は無い", "#70 I70 [OPEN]", "#71 I71 [CLOSED]"), ("登録しない——",)),
+            ("一部だけ登録済みに前の版の Issue を添える", [({"features": ["F-001", "F-002"], **reg_entry("modify", "bundle-m")},
+                                             {"bundle-m.md": bundle_mixed.replace("<!-- spec-loop-feature: F-002 -->\n" + add_marker, "<!-- spec-loop-feature: F-002 -->\n" + modify_marker)})],
+             [iss(85, bundle_mixed)], 0, ("一部だけ登録済み——F-001 は既に #85", "同じ機能の前の Issue: #85",), ()),
+            ("まとめた本文の部分の頭の印に空白があっても部分を分ける", [item("F-002", "modify", bodies["F-002"].replace(add_marker, modify_marker))],
+             [iss(87, bundle_mixed.replace("<!-- spec-loop-feature: F-002 -->", "<!-- spec-loop-feature: F-002 --> "))], 0,
+             ("F-002（modify）: 登録する——",), ("登録しない——",)),
+            ("印の行の前後に空白があっても種類を読む", [item("F-001", "add", gen_f1)], [iss(88, "  <!-- spec-loop-feature: F-001 --> \n" + hand_hash + " \n")], 0,
+             ("手で起こした（基準コミット " + hand_sha + "）",), ("印の形が違う",)),
+            ("まとめた項目の全部の機能が当たれば登録しない", [({"features": ["F-001", "F-002"], **reg_entry("add", "bundle-y")}, {"bundle-y.md": bodies["bundle"]})],
+             [iss(30, bodies["bundle"])], 0, ("F-001・F-002（add）: 登録しない——既に #30",), ("一部だけ登録済み——",)),
+            ("印の行の末尾に空白があっても当たる", [item("F-001", "add", gen_f1)], [iss(84, "<!-- spec-loop-feature: F-001 --> \n" + hand_hash + "\n")], 0,
+             ("登録しない——既に #84",), ("登録する——",)),
+            ("連携先の項目は連携先の印で引く", [({"feature": "F-001", "partner": "wms", "repo": "org/wms", **reg_entry("add", "partner-F-001-wms")},
+                                          {"partner-F-001-wms.md": partner_issue})], [iss(82, partner_issue)], 0, ("F-001@wms（登録先 org/wms）（add）: 登録しない——既に #82",), ()),
+            ("別の連携先の印では当たらない", [({"feature": "F-001", "partner": "erp", "repo": "org/erp", **reg_entry("add", "partner-F-001-erp")},
+                                         {"partner-F-001-erp.md": partner_issue.replace("wms", "erp")})], [iss(82, partner_issue)], 0,
+             ("F-001@erp（登録先 org/erp）（add）: 登録する——",), ("登録しない——",)),
+            ("土台の項目は土台の印で引く", [({"foundation": True, **reg_entry("add", "foundation")}, {"foundation.md": found_issue})], [iss(83, found_issue)], 0,
+             ("土台（add）: 登録しない——既に #83",), ()),
+            ("索引の本文が無い", [({"feature": "F-001", **reg_entry("add", "missing")}, {})], [], 2, ("本文を読めない",), ()),
+            ("索引の項目の形が違う", [({"feature": "F-001", "title": "x", "change": "oops", "body": "x.md"}, {"x.md": "x"})], [], 2, ("索引の項目の形でない",), ()),
+            ("索引に機能の id が無い", [({**reg_entry("add", "noid")}, {"noid.md": "x"})], [], 2, ("機能の id",), ()),
+            ("索引の変化の印が本文に無い modify", [item("F-001", "modify", "<!-- spec-loop-feature: F-001 -->\n")], [iss(77, mod_f1)], 0,
+             ("F-001（modify）: 登録する——",), ("登録しない——",)),
+        ]
+        reg_mutations = [
+            ("一部だけ当たったまとめた項目を丸ごと登録しないにする", " and len(hit_tags) < len(targets):", " and False:", "まとめた項目の一部の機能だけ当たれば一部だけ登録済みと言う"),
+            ("印の行の空白を無視しない", 'any(l.strip() == line for l in body.splitlines())', 'any(l == line for l in body.splitlines())', "印の行の末尾に空白があっても当たる"),
+            ("部分の頭の印の空白を許さない", 'FEATURE_LINE = re.compile(r"^[ \\t]*" + FEATURE.pattern + r"[ \\t]*\\r?$", re.M)', 'FEATURE_LINE = re.compile("^" + FEATURE.pattern + r"\\r?$", re.M)',
+             "まとめた本文の部分の頭の印に空白があっても部分を分ける"),
+            ("種類の判定が空白を無視しない", '    body = "\\n".join(l.strip() for l in body.splitlines())  # 印の行', '    body = body  # 印の行', "印の行の前後に空白があっても種類を読む"),
+            ("手で起こした印を種類に出さない", 'if any(l.startswith(HAND_PREFIX) for l in body.splitlines()):', 'if False and any(l.startswith(HAND_PREFIX) for l in body.splitlines()):',
+             "手で起こした Issue は同じ機能"),
+            ("add でも変化の印を要る", 'if change == scaffold.ADD or item["foundation"]:', 'if item["foundation"]:', "手で起こした Issue は同じ機能"),
+            ("modify が前の版の Issue で止まる", 'elif expected is not None and has_line(part, expected.group(0)):', "elif True:", "modify は前の版の Issue だけなら登録する"),
+            ("印を前方一致で読む", 'any(l.strip() == line for l in body.splitlines())', 'any(l.startswith(line[:-4]) for l in body.splitlines())',
+             "機能の id の前方一致では当たらない"),
+            ("草案を種類に出さない", '"旗で作った草案（--draft）" if drafted else', '"scaffold が作った本文" if drafted else', "旗で作った草案も同じ機能"),
+            ("閉じた Issue を数えない", "ordered = sorted(issues, key=lambda i: i[\"number\"])", "ordered = sorted([i for i in issues if i.get(\"state\") != \"CLOSED\"], key=lambda i: i[\"number\"])",
+             "scaffold の本文（閉じたもの）も同じ機能"),
+            ("まとめた本文を部分に分けない", "next((p for p in parts(body) if has_line(p, line)), None)", "next((p for p in [body] if has_line(p, line)), None)",
+             "まとめた本文は機能の部分ごとに印を比べる"),
+            ("連携先の印で引かない", 'scaffold.PARTNER_OF_MARKER.format(item["ids"][0], item["partner"])', 'scaffold.FEATURE_MARKER.format(item["ids"][0])',
+             "連携先の項目は連携先の印で引く"),
+            ("土台の印で引かない", '[("土台", scaffold.FOUNDATION_MARKER, None)]', '[("土台", scaffold.FEATURE_MARKER.format("F-000"), None)]', "土台の項目は土台の印で引く"),
+            ("機能の印だけの本文を手で起こしたと言わない", '    return "機能の印だけ（手で起こした）"', '    return "scaffold が作った本文"', "機能の印だけの本文"),
+            ("索引の形を見ない", 'entry.get("change") in (scaffold.ADD, scaffold.MODIFY, scaffold.REMOVE) and ', "", "索引の項目の形が違う"),
+        ]
+
+        def run_reg(scripts_dir: Path, name: str, entries, issues, extra_args=()) -> tuple[int, str]:
+            d = work / f"reg-{abs(hash(name))}"
+            shutil.rmtree(d, ignore_errors=True)
+            d.mkdir()
+            index = []
+            for entry, files in entries:
+                index.append(entry)
+                for fname, text in files.items():
+                    (d / fname).write_text(text, encoding="utf-8")
+            (d / "index.json").write_text(json.dumps(index, ensure_ascii=False), encoding="utf-8")
+            (d / "gh.json").write_text(json.dumps(issues, ensure_ascii=False), encoding="utf-8")
+            proc = subprocess.run([sys.executable, "-I", str(scripts_dir / TARGET), "--issues", str(d / "gh.json"), "--registered", str(d / "index.json"), *extra_args],
+                                  capture_output=True, text=True)
+            return proc.returncode, proc.stdout + proc.stderr
+
+        def reg_problem(scripts_dir: Path, case) -> str | None:
+            name, entries, issues, code, has, lacks = case
+            got, out = run_reg(scripts_dir, name, entries, issues)
+            if got != code:
+                return f"exit={got}（期待 {code}）{out[-400:]}"
+            for needle in has:
+                if needle not in out:
+                    return f"出力に {needle!r} が無い: {out[-500:]}"
+            for needle in lacks:
+                if needle in out:
+                    return f"出力に {needle!r} がある: {out[-500:]}"
+            return None
+
+        for case in REG:
+            check(f"--registered: {case[0]}", reg_problem(scripts, case) is None, reg_problem(scripts, case) or "")
+        # 索引が JSON でない・配列でない・--bodies の既定と指定・併用
+        d = work / "reg-misc"
+        d.mkdir()
+        (d / "gh.json").write_text("[]", encoding="utf-8")
+        (d / "bad.json").write_text("{", encoding="utf-8")
+        (d / "obj.json").write_text("{}", encoding="utf-8")
+        (d / "ok.json").write_text(json.dumps([{"feature": "F-001", "title": "t", "change": "add", "body": "b.md"}]), encoding="utf-8")
+        (d / "sub").mkdir()
+        (d / "sub" / "b.md").write_text(gen_f1, encoding="utf-8")
+
+        def reg_misc(*args: str) -> tuple[int, str]:
+            proc = subprocess.run([sys.executable, "-I", str(scripts / TARGET), "--issues", str(d / "gh.json"), *args], capture_output=True, text=True)
+            return proc.returncode, proc.stdout + proc.stderr
+
+        code, out = reg_misc("--registered", str(d / "bad.json"))
+        check("--registered: 索引が JSON でない", code == 2 and "読めない" in out, out)
+        code, out = reg_misc("--registered", str(d / "obj.json"))
+        check("--registered: 索引が配列でない", code == 2 and "索引の配列でない" in out, out)
+        code, out = reg_misc("--registered", str(d / "ok.json"), "--bodies", str(d / "sub"))
+        check("--registered: --bodies の本文を読む", code == 0 and "登録する 1 件" in out, out)
+        code, out = reg_misc("--registered", str(d / "ok.json"))
+        check("--registered: 既定は索引と同じディレクトリ（本文が無ければ 2）", code == 2 and "本文を読めない" in out, out)
+        for extra in (("--drafts",), ("--changed",), ("Q-001",), ("--draft", "Q-001")):
+            code, out = reg_misc("--registered", str(d / "ok.json"), "--bodies", str(d / "sub"), *extra)
+            check(f"--registered と {extra[0]} は一緒に渡せない", code == 2 and "一緒には渡せない" in out, out)
+        code, out = reg_misc("--bodies", str(d / "sub"))
+        check("--bodies だけでは 2", code == 2 and "--bodies は --registered と一緒に" in out, out)
+
+        # 手で起こした Issue の印（#2087）: 原本の文書が印の頭を持ち、scaffold の SKILL.md が --registered で指す
+        hand_prefix = (constant((scripts / "scaffold.py").read_text(encoding="utf-8"), "HAND_MARKER") or "?").split("{}", 1)[0]
+        hand_doc = section_of(HANDOFF.read_text(encoding="utf-8"), "## 手で起こした Issue の印")
+        scaffold_skill = (REAL_REPO / "plugins" / "spec-loop" / "skills" / "scaffold" / "SKILL.md").read_text(encoding="utf-8")
+        check("HAND_MARKER の頭が handoff-issue.md の「手で起こした Issue の印」に無い", hand_prefix.startswith("<!-- spec-loop-hand") and f"`{hand_prefix}<基準コミット> -->`" in hand_doc, f"{hand_prefix!r}")
+        check("陽性対照: 原本の印を言い換えると突き合わせが落ちる", f"`{hand_prefix}<基準コミット> -->`" not in hand_doc.replace(hand_prefix, "<!-- spec-loop-by-hand: "))
+        check("scaffold の SKILL.md が rebuild-scope.py --registered で指していない", "rebuild-scope.py --issues issues.json --registered build/scaffold/issues/issues.json" in scaffold_skill)
+
         print("変異テスト")
         by_name = {case.name: case for case in CASES}
         pristine = source
@@ -642,6 +822,35 @@ def main() -> int:
             finally:
                 (scripts / TARGET).write_text(pristine, encoding="utf-8")
             check(f"変異が素通りした: {name}（試料: {target}）", problem is not None)
+        print("--registered の変異")
+        for name, old, new, target in reg_mutations:
+            count = pristine.count(old)
+            if count != 1:
+                check(f"変異が届いていない: {name}", False, f"壊す箇所が {count} 回現れる")
+                continue
+            (scripts / TARGET).write_text(pristine.replace(old, new), encoding="utf-8")
+            try:
+                case = next(c for c in REG if c[0] == target)
+                problem = reg_problem(scripts, case)
+            finally:
+                (scripts / TARGET).write_text(pristine, encoding="utf-8")
+            check(f"変異が素通りした: {name}（試料: {target}）", problem is not None)
+        for name, old, new, probe in (
+                ("--registered と他の引数を併用できる", "args.registered is not None and (args.keys or", "False and (args.keys or", ("--drafts",)),
+                ("--bodies だけを受ける", "if args.bodies is not None and args.registered is None:", "if False:", None)):
+            count = pristine.count(old)
+            if count != 1:
+                check(f"変異が届いていない: {name}", False, f"壊す箇所が {count} 回現れる")
+                continue
+            (scripts / TARGET).write_text(pristine.replace(old, new), encoding="utf-8")
+            try:
+                if probe:
+                    code, out = reg_misc("--registered", str(d / "ok.json"), "--bodies", str(d / "sub"), *probe)
+                else:
+                    code, out = reg_misc("--bodies", str(d / "sub"))
+            finally:
+                (scripts / TARGET).write_text(pristine, encoding="utf-8")
+            check(f"変異が素通りした: {name}", code != 2)
         rules = docstring_rules()
         check("docstring の「守ること」の各行に変異がある（変異の数 ≥ 行の数）", len(MUTATIONS) >= rules,
               f"変異 {len(MUTATIONS)}・行 {rules}")
