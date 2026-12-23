@@ -283,7 +283,7 @@ dev-loop は同じ式の写し（dev-loop のスキルの `scripts/spec-fingerpr
 - `<!-- spec-loop-feature: <機能の id> -->`——scaffold の Issue と同じ機能の印（上の「印」）。連携先の Issue なら `<!-- spec-loop-partner-of: <機能の id>@<連携先> -->`
 - `<!-- spec-loop-hand: <基準コミット> -->`——**手で起こしたこと**と、**起こしたときに見た仕様の基準コミット**（40 桁の SHA。ほかの値は印の形が違うと出る）
 
-**`<!-- spec-loop-handoff: v… -->` は付けない（必須）**——dev-loop は 1 行目のその印で、spec-loop が機能の指紋と Red テストの sha256 つきで作った本文だと読む。手で起こした本文は指紋も Red テストも持たないので、付けると dev-loop が取り違える。
+**`<!-- spec-loop-handoff: v… -->` は付けない**——dev-loop は 1 行目のその印で、spec-loop が機能の指紋と Red テストの sha256 つきで作った本文だと読む。手で起こした本文は指紋も Red テストも持たないので、付けると dev-loop が取り違える。
 印の行は本文のどこに置いてもよいが、**行ごとに独立させる**（散文の途中に書かない。`rebuild-scope.py` は行全体が印の行だけを読む）。
 
 **scaffold を回す前に、`rebuild-scope.py --registered` が索引の項目ごとに引く**（`scaffold` の `SKILL.md` の 6 の 1）——`add` は機能の印を持つ Issue（手で起こしたもの・草案・scaffold の本文。閉じたものも）が 1 件でもあれば登録せず（まとめた本文は、全部の機能に当たれば登録せず、一部の機能だけなら「一部だけ登録済み」と名指して利用者が決める）、
