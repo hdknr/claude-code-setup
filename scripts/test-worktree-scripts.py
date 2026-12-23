@@ -1206,16 +1206,20 @@ def check_norm_shape() -> None:
     check("SKILL.md: 手順 3（の節の中）の型の列挙に、操作の順番の性質がある",
           "状態を持つものに操作をどの順で当てても保たれる性質）は、プロパティテストで確かめる行にする" in skill[skill.find("### 3. 計画"):skill.find("### 4. 実装")])
     check("property-tests.md: 型「操作の列」の行と、付ける条件・付けない条件がある",
-          all(k in _mark for k in ("| 操作の列 |", "**操作の列を付けるのは、次の 2 つを両方満たすとき**", "**操作の列を付けないもの**")))
+          all(k in _mark for k in ("| 操作の列 |", "**操作の列を付けるのは、次の 2 つを両方満たすとき**", "**操作の列を付けないもの**", "- **状態を持つ**", "- **どの順で当てても成り立つと言える性質がある**", "状態を持たない関数", "同時実行の割り込みだけ")))
     check("property-tests.md: 操作の列の書き方（Python・JS/TS）と、1 回あたりの操作の数がある",
-          all(k in _write for k in ("```python", "RuleBasedStateMachine", "stateful_step_count", "```js", "fc.commands", "fc.modelRun", "await fc.assert", "size: 'max'"))
+          all(k in _write for k in ("```python", "RuleBasedStateMachine", "stateful_step_count", "```js", "fc.commands", "fc.modelRun", "await fc.assert", "size: 'max'",
+                                       "settings(LruMachine.TestCase.settings,", "fc.asyncProperty(commands, async", "await fc.asyncModelRun"))
           and "1 回あたりの操作の数も書く" in prop_doc)
     check("property-tests.md: 操作の列の限界（割り込みを探さない・TLC の代わりにしない・「判定できなかった」を埋めない）がある",
           all(k in _limit for k in ("**同時実行の割り込みは探さない**", "**TLC の代わりにしない**", "**形式検査の `判定できなかった` を、この型のテストが通ったことで埋めない**")))
-    check("property-tests.md・verifier.md: 操作の列の行に、操作の順番でだけ破れる変異を入れさせ、操作 1 つで落ちる変異を証拠にさせない",
-          "**型が操作の列の行は、操作の順番でだけ破れる変異を入れる**" in _returns and "**操作 1 つで落ちる変異は、順番を探せていることの証拠にならない。**" in _returns
+    check("property-tests.md・verifier.md: 操作の列の行に、操作の順番でだけ破れる変異（操作 1 つ・短い列・並べ替えの 3 つの条件）を入れさせ、満たさない変異を証拠にさせない",
+          "**型が操作の列の行は、操作の順番でだけ破れる変異を入れる**" in _returns
+          and all(k in _returns for k in ("**操作 1 つでは変わらない**", "**書いて読むだけの短い列でも変わらない**", "**反例と同じ操作を別の順に並べると、性質が破れない**",
+                                          "**どれかを満たさない変異で落ちても、順番を探せていることの証拠にならない。**"))
           and "**型が「操作の列」の行は、操作の順番でだけ破れる変異を入れてください**" in prop_block
-          and "**操作 1 つで落ちる変異は、順番を探せていることの証拠になりません。**" in prop_block)
+          and all(k in prop_block for k in ("**3 つとも直に走らせて示し**", "(a) 初めの状態から操作をどれか 1 つだけ", "(b) 書いて読むだけの短い列", "(c) 反例と同じ操作を別の順に並べると性質が破れない",
+                                            "**どれかを満たさない変異で落ちても、順番を探せていることの証拠になりません**", "1 回あたりの操作の数が足りない")))
     check("implementer.md: 操作の列の行を、1 つの入力の性質や操作 1 回ずつのテストに書き換えさせない",
           "**1 つの入力の性質や、操作を 1 回ずつ試すテストに書き換えないでください。**" in implementer)
     # **差分テストの扱い（#1191）**——手順 3 が原本を指して該当判定を求めること、手順 5 が差し込み 11 を入れさせること、

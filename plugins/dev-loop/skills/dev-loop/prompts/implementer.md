@@ -65,8 +65,9 @@ Issue: {{リポジトリ}}#{{Issue 番号}}
 - **計画ファイルの「プロパティテスト」の表（`プロパティテスト: あり`）の行は、その言語のライブラリで性質を書いてください**
   （Python は Hypothesis、JS/TS は fast-check、Rust は proptest）。**テストの名前に不変条件の番号を入れ、期待値を実装と同じ計算で作らず、
   例の数・seed を緑にするために弱めないでください。** 手で選んだ例のテストは置き換えず、見つけた反例は例のテストとして残してください。
-  **型が「操作の列」の行は、操作を任意の順で続けて当てる形で書いてください**（Hypothesis の `RuleBasedStateMachine`、fast-check の `fc.commands`。書き方・1 回あたりの操作の数・空振りする形は
-  `references/property-tests.md` の「操作の列を書く」）——**1 つの入力の性質や、操作を 1 回ずつ試すテストに書き換えないでください。**
+  **型が「操作の列」の行は、操作を任意の順で続けて当てる形で書いてください**（Hypothesis の `RuleBasedStateMachine`、fast-check の `fc.commands`。例は dev-loop スキルの
+  `references/property-tests.md` の「操作の列を書く」。読めなければ次を守れば足ります: 鍵・対象の種類を絞って同じものに操作を重ねる・計画の表の操作の数だけ続ける〔fast-check は `maxCommands` に加えて `size: 'max'` が要る〕・
+  実物を列ごとに作り直す・素朴なモデルに実物を呼ばせない・Hypothesis の設定は `settings(<Machine>.TestCase.settings, …)` で既定を引き継ぐ・fast-check の `assert` を `await` し、非同期の実装は `fc.asyncProperty` と `await fc.asyncModelRun` で書く）——**1 つの入力の性質や、操作を 1 回ずつ試すテストに書き換えないでください。**
   **ライブラリが依存の定義にも lockfile にも無いなら、足さず、例のテストにも差し替えず、その行は書かずに止まって「無い」と報告してください**
   ——依存を足すか・例のテストで代替するかは親が決めます（`references/property-tests.md`）。
 - **計画ファイルに `差分テスト: あり` がある周は、記録の項目（旧は周の base の SHA の木をリポジトリの外に取り出して動かす・新は差分テストを回した時点の成果物の SHA・入力の出どころと件数・正規化した項目）に従って差分テストを書いてください**
