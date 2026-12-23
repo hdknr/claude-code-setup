@@ -26,10 +26,11 @@ gh pr list    --repo <開発のリポジトリ> --state all --limit 1000 --json 
 | --- | --- |
 | まだ着手していない | `rebuild`——本文を新しい基準コミットで作り直す（新しい Issue は立てない）。撤去された機能は `withdraw`（作るものが無い。閉じるかは利用者が決める） |
 | 周の途中 | `change-after-cycle`——その周はいまの受入基準で終え、差分を次の「変更」の Issue にする |
-| マージ済み | `change`——差分だけの「変更」の Issue を立てる（追加・変更のケース、撤去したケースのテストを消すこと、変わらないケースは回帰として緑のまま） |
+| マージ済み | `change`——差分だけの「変更」の Issue を立てる（追加・変更のケース、撤去したケースのテストを消すこと、変わらないケースは回帰として緑のまま。**機能が撤去されたなら、機能とテストを消す撤去の変更の Issue**） |
 | 無い（登録していない） | `register`——scaffold で登録する（`rebuild-scope.py --registered` の引きに従う）。撤去された機能は `none` |
 | 基準コミットが既に `--to` の commit | `none`——作り直し済み |
 
+  **手で起こした本文を `rebuild` と読んだときは、scaffold の本文で上書きすると受入基準が変わると添える**（利用者が決める）。**台帳の `blocked` は周の途中と読む**（着手前に `blocked` で足した行も）。
   **差が回答だけ**（ケースの差が無く、Q&A の回答が変わった）の機能も同じ振り分けで、理由に回答が変わった No を添える（本文の `## Q&A の回答` が古い）。
   **変更の Issue の本文の案**（`change`・`change-after-cycle`）は、機能の印と手で起こした印（`<!-- spec-loop-hand: <`--to` の SHA 40 桁> -->`。作業ツリーなら commit してから——印を付けない）を持つ**手で起こす本文の案**——
   scaffold の本文ではない（handoff の印・指紋・Red テストを持たない）。立てる前に利用者が受入基準を足す。**作り直し（`rebuild`）の本文は scaffold が作る**（このスクリプトは作らない）。
@@ -233,7 +234,8 @@ def triage(result: dict, since_sha: str, to_sha: str | None, issues: list[dict],
             note = "周の途中——その周はいまの受入基準で終え、差分を次の「変更」の Issue にする"
         else:
             action = CHANGE
-            note = "マージ済み——差分だけの「変更」の Issue を立てる（変わらないケースは回帰として緑のまま）"
+            note = ("マージ済み——機能が撤去された。撤去の「変更」の Issue を立てる（機能と、撤去したケースのテストを消す）" if removed
+                    else "マージ済み——差分だけの「変更」の Issue を立てる（変わらないケースは回帰として緑のまま）")
         if action in (CHANGE, CHANGE_NEXT):
             draft = draft_for(fid, title, cases, qa_nos, latest, since_sha, to_sha, removed, since_sha[:8])
         if action == REBUILD and not latest["kind"].startswith(("scaffold", "旗で作った")):

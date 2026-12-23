@@ -317,7 +317,7 @@ dev-loop は同じ式の写し（dev-loop のスキルの `scripts/spec-fingerpr
 | --- | --- |
 | まだ着手していない | `rebuild`——本文を新しい基準コミットで作り直す（新しい Issue は立てない）。撤去された機能は `withdraw`（作るものが無い。閉じるかは利用者が決める） |
 | 周の途中 | `change-after-cycle`——その周はいまの受入基準で終え、差分を次の「変更」の Issue にする |
-| マージ済み | `change`——差分だけの「変更」の Issue を立てる。受入基準は追加・変更のケースと、撤去したケースのテストを消すこと。変わらないケースは回帰として緑のまま |
+| マージ済み | `change`——差分だけの「変更」の Issue を立てる。受入基準は追加・変更のケースと、撤去したケースのテストを消すこと。変わらないケースは回帰として緑のまま（機能が撤去されたなら、機能とテストを消す撤去の変更の Issue） |
 | 無い（登録していない） | `register`——scaffold で登録する（`rebuild-scope.py --registered` が二重を確かめる）。撤去された機能は `none` |
 | 基準コミットが既に `--to` の commit | `none`——作り直し済み |
 
@@ -325,6 +325,9 @@ dev-loop は同じ式の写し（dev-loop のスキルの `scripts/spec-fingerpr
   確認の Issue（`cruise-decision`・題 `要確認: `）と、`NOT_PLANNED`・`DUPLICATE` で閉じたもの・台帳が `dropped` の行は数えず、複数あれば**番号の最も大きいもの**で状態を決める。
 - **状態の読み方**: 台帳が `impl`・`gate`・`pr`・`blocked`・`await`、または Issue に `Fixes`・`Closes`・`Resolves`・`Refs` で書いた PR（`closingIssuesReferences` も）が開いていれば**周の途中**（**先に読む**——前の PR がマージ済みでも次の変更が進んでいれば周の途中）。
   台帳が `merged`・`merged_unverified`、書いた PR がマージされた、または Issue が閉じている（完了）なら**マージ済み**。それ以外（開いていて PR も着手も無い）は**まだ着手していない**。**台帳が無ければ Issue と PR だけで決める**ので、cruise で回すなら `--ledger` を渡す。
+- **手で起こした本文（変更の Issue の案から立てたものを含む）を `rebuild` と読んだときは**、scaffold の本文で上書きすると受入基準が変わると出力が添える（手で直すか上書きするかは利用者が決める）。
+  **台帳の `blocked` は周の途中と読む**（着手前に `blocked` で足した行も）。**入力のキー**（Issue の `state`・閉じた Issue の `stateReason`・PR の `state`）が欠ければ 2。**中間表現が無い時点（`no-ir`）があれば振り分けない**。
+  `NOT_PLANNED`・`DUPLICATE` で閉じた Issue と台帳が `dropped` の行は数えない。**`scaffold.py` の省略形の旗（`--prov` など）は効かない**（`allow_abbrev=False`。新しい旗と曖昧にならないため。省略形は文書に無い）。
 - **差が回答だけ**（ケースの差が無く、回答が変わった）の機能も同じ振り分けで、理由に回答が変わった No を添える。**機能単位で突き合わせられないもの**（上の `unmatched`）は振り分けず、名指しして 3。
 - **変更の Issue の本文の案**（`change`・`change-after-cycle`）は、機能の印と手で起こした印（`<!-- spec-loop-hand: <--to の SHA> -->`。作業ツリーなら commit してから）を持つ**手で起こす本文**で、scaffold の本文ではない
   （handoff の印も指紋も Red テストも持たない）。立てる前に利用者が受入基準を足す。**作り直し（`rebuild`）の本文は scaffold が作る**——このスクリプトは作らない。

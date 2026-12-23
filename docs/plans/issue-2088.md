@@ -98,6 +98,20 @@
 | C4 | /code-review | PR 本文の `fix`・`refs` の散文が状態を決めうる | 記録だけ | 文書の読み方（キーワードの後の `#N`）のとおり。散文の誤読は作り話に近い |
 | V8 | Verifier | 他のリポジトリの Issue を指す `closingIssuesReferences` を同じ番号に数える | 記録だけ | 入力は 1 つのリポジトリの一覧を前提にする（`--prs` も同じリポジトリで取る） |
 
+### 2 パス目の採否
+
+| # | 関門 | 指摘 | 採否 | 直し方 |
+| --- | --- | --- | --- | --- |
+| R1 | Verifier 2 | 撤去のマージ済みの note・文書に「変わらないケースは回帰」が残る | 採る（直す） | note・docstring・handoff-issue.md を直した。試料と変異 |
+| R2 | Verifier 2 | 手で起こした本文の注記・no-ir・キー欠け・dropped・省略形が文書に無い | 採る（直す） | handoff-issue.md と docstring に書いた |
+| R4 | Verifier 2 | 直した先（gh の形の OPEN・閉じた PR・Resolves・省略形・撤去の note）を判別する試料が無い | 採る（直す） | 試料と変異を足した（草案・機能の印だけの種類の試料は記録だけ） |
+| R3 | Verifier 2 | 台帳の `blocked` を周の途中と読み、着手前の `blocked` の行を `change-after-cycle` にする | 記録だけ | 文書に決めとして書いた（`blocked` は周の途中。実物で確かめるのは利用者）。2 つの意味を分ける材料が台帳に無い |
+| R2-1 | /code-review 2 | PR 本文の `Refs #N` の散文が状態を決めうる | 記録だけ | 1 パス目の C4 と同じ |
+| R2-2 | /code-review 2 | `--limit 1000` で切れると `register` になる | 記録だけ | 1 パス目の C2 と同じ（docstring に書いてある） |
+| R2-3 | /code-review 2 | `allow_abbrev=False` が省略形の使い方を壊す | 記録だけ | 文書に書いた（省略形は文書に無い）。PR 本文に書く |
+| R2-4 | /code-review 2 | 作業ツリーで作った本文の基準が `--to` と一致せず `none` にならない | 記録だけ | `none` は基準が `--to` の SHA と等しいときだけ（文書のとおり）。祖先判定は足さない |
+| R2-5 | /code-review 2 | まとめた本文の手で起こした印が機能ごとでない | 記録だけ | 手で起こした本文は 1 機能 1 件が前提（#2087 の印の決まり） |
+
 ## 関門の進捗（再開点）
 
 - 周の在り処: ブランチ `issue/2088-spec-triage`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-2088`・起点 `origin/main`・base `3aefe053c78da886ee29fa3302d1e69ad309c832`。

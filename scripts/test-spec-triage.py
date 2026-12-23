@@ -83,7 +83,7 @@ def scenarios(scripts: Path, only: set[str] | None = None) -> dict[str, bool]:
                      ("F-012", "開いた PR とマージした PR"), ("F-013", "Refs でマージ"), ("F-014", "古い Issue と新しい Issue"), ("F-015", "確認の Issue だけ"),
                      ("F-016", "計画外で閉じた"), ("F-017", "closing だけで指す"), ("F-018", "台帳が merged_unverified"),
                      ("F-019", "重複で閉じた"), ("F-020", "台帳が gate"), ("F-021", "Closes の開いた PR"), ("F-022", "scaffold 本文が --to"), ("F-023", "台帳が dropped"),
-                     ("F-024", "新しい順の一覧"), ("F-025", "手で起こした変更の案")]
+                     ("F-024", "新しい順の一覧"), ("F-025", "手で起こした変更の案"), ("F-026", "閉じた PR"), ("F-027", "Resolves の開いた PR"), ("F-028", "gh の形の OPEN")]
             r.write(ts.SPEC, ts.table(*[(f"F{int(fid[2:])}-1", "a") for fid, _ in feats]))
             r.write(ts.IR, ts.ir(*[ts.feature(fid, title, [f"F{int(fid[2:])}-1"]) for fid, title in feats]))
             base = r.commit("基準")
@@ -110,9 +110,12 @@ def scenarios(scripts: Path, only: set[str] | None = None) -> dict[str, bool]:
                 issue(60, body("F-024", base)),
                 issue(50, body("F-024", base), state="CLOSED", reason="COMPLETED"),
                 issue(51, body("F-025", base)),
+                issue(52, body("F-026", base)),
+                issue(53, body("F-027", base)),
+                {**issue(54, body("F-028", base)), "stateReason": ""},
             ]
             issues.sort(key=lambda i: -i["number"])  # gh は新しい順に返す
-            prs = [pr(100, "Fixes #12"), pr(101, "Fixes #21", state="MERGED"), pr(102, "Fixes #21"), pr(103, "Refs #22", state="MERGED"), pr(104, "", closing=(42,)), pr(105, "Closes #46")]
+            prs = [pr(100, "Fixes #12"), pr(101, "Fixes #21", state="MERGED"), pr(102, "Fixes #21"), pr(103, "Refs #22", state="MERGED"), pr(104, "", closing=(42,)), pr(105, "Closes #46"), pr(106, "Fixes #52", state="CLOSED"), pr(107, "Resolves #53")]
             ledger = {"issues": [{"number": 18, "state": "impl"}, {"number": 43, "state": "merged_unverified"}, {"number": 45, "state": "gate"}, {"number": 48, "state": "dropped"}]}
             args = ("--since", base, "--to", to, "--issues", put(r, "i.json", issues), "--prs", put(r, "p.json", prs), "--ledger", put(r, "l.json", ledger))
             code, data = r.data(*args)
@@ -141,6 +144,9 @@ def scenarios(scripts: Path, only: set[str] | None = None) -> dict[str, bool]:
             out["新しい順の一覧でも番号の最も大きいもので決める"] = act("F-024") == ("rebuild", "not-started") and plan["F-024"]["latest"] == 60
             out["手で起こした本文を作り直すときは上書きを利用者が決めると添える"] = "手で起こした本文" in plan.get("F-025", {}).get("note", "")
             out["案の 1 行目は cruise の印の頭を使わない"] = not (plan.get("F-003", {}).get("draft") or {}).get("body", "").startswith("<!-- dev-loop")
+            out["閉じた（マージしていない）PR は周の途中にも数えない"] = act("F-026") == ("rebuild", "not-started")
+            out["Resolves で書いた開いた PR も周の途中"] = act("F-027") == ("change-after-cycle", "in-cycle")
+            out["gh の形（OPEN の stateReason が空文字）を拒まず着手前と読む"] = act("F-028") == ("rebuild", "not-started")
             draft = plan.get("F-003", {}).get("draft") or {}
             text = draft.get("body", "")
             out["変更の案は機能の印と手で起こした印（--to の SHA）を持ち、handoff の印を持たない"] = (
@@ -150,7 +156,7 @@ def scenarios(scripts: Path, only: set[str] | None = None) -> dict[str, bool]:
             r.run(*args)
             out["読むだけ（作業ツリーも履歴も変えない）"] = r.git("status", "--porcelain") == before and r.git("rev-parse", "HEAD") == to
             code, text = r.run(*args)
-            out["文章の出力は振り分けと差を並べる"] = code == 0 and "本文の作り直し 4 件" in text and "F-003" in text and "---" in text
+            out["文章の出力は振り分けと差を並べる"] = code == 0 and "本文の作り直し 6 件" in text and "F-003" in text and "---" in text
             code, data = r.data("--since", base, "--to", to, "--issues", args[5], "--prs", args[7], "--ledger", args[9], via_scaffold=True)
             out["scaffold.py --since --issues は同じ結果"] = code == 0 and plan_of(data) == plan
             code, data = r.data("--since", base, "--to", to, "--issues", args[5])
@@ -175,6 +181,7 @@ def scenarios(scripts: Path, only: set[str] | None = None) -> dict[str, bool]:
                 plan.get("F-004", {}).get("action") == "change" and "機能 `F-004` を撤去する" in plan["F-004"]["draft"]["body"]
                 and "撤去したケース（F4-1）のテストを消す" in plan["F-004"]["draft"]["body"] and plan["F-004"]["draft"]["title"].startswith("F-004 撤去 マージ済み: 撤去"))
             out["撤去の案は変わらないケースの回帰を書かない"] = "回帰として緑のまま" not in plan.get("F-004", {}).get("draft", {}).get("body", "回帰として緑のまま")
+            out["撤去: マージ済みの note も機能の撤去と言い、回帰を言わない"] = "機能が撤去された" in plan.get("F-004", {}).get("note", "") and "回帰" not in plan.get("F-004", {}).get("note", "")
             out["撤去: 周の途中は次の変更の Issue"] = plan.get("F-005", {}).get("action") == "change-after-cycle"
             out["差の無い機能は振り分けない"] = "F-001" not in plan
 
@@ -266,6 +273,7 @@ def scenarios(scripts: Path, only: set[str] | None = None) -> dict[str, bool]:
             out["Issue の一覧が無ければ 2"] = r.run("--since", base, "--issues", str(r.root.parent / "none.json"))[0] == 2
             out["--issues が無ければ 2"] = r.run("--since", base)[0] == 2
             out["基準コミットが無ければ 2"] = r.run("--since", "0" * 40, "--issues", good)[0] == 2
+            out["scaffold.py の旗の省略形は効かない"] = r.run("--since", base, "--iss", good, via_scaffold=True)[0] == 2
             out["--prs は --issues なしでは 2（scaffold.py）"] = r.run("--since", base, "--prs", good, via_scaffold=True)[0] == 2
             out["--ledger は --issues なしでは 2（scaffold.py）"] = r.run("--since", base, "--ledger", good, via_scaffold=True)[0] == 2
             code, text = r.run("--issues", good, via_scaffold=True)
@@ -304,6 +312,10 @@ MUTATIONS = [
     ("no-ir でも振り分ける", 'if any(u["kind"] == "no-ir" for u in result["unmatched"]):', "if False:", "中間表現が無い時点があれば振り分けず 3"),
     ("state の欠けを許す", 'if not isinstance(one.get("state"), str) or (', "if False and (", "Issue に state が無ければ 2"),
     ("stateReason の欠けを許す", ' and "stateReason" not in one):', ' and False):', "閉じた Issue に stateReason が無ければ 2"),
+    ("閉じた PR も周の途中に数える", 'any(pr.get("state") == "OPEN" for pr in mine)', 'any(pr.get("state") in ("OPEN", "CLOSED") for pr in mine)', "閉じた（マージしていない）PR は周の途中にも数えない"),
+    ("Resolves を読まない", "|resolve[sd]?", "", "Resolves で書いた開いた PR も周の途中"),
+    ("OPEN の空の stateReason を拒む", '(one["state"] == "CLOSED" and "stateReason" not in one)', '(not one.get("stateReason", "x"))', "gh の形（OPEN の stateReason が空文字）を拒まず着手前と読む"),
+    ("撤去の note に回帰を書く", '"マージ済み——機能が撤去された。', '"マージ済み——機能が撤去された（回帰）。', "撤去: マージ済みの note も機能の撤去と言い、回帰を言わない"),
     ("最古の Issue で決める", "latest = hits[-1] if hits else None", "latest = hits[0] if hits else None", "複数の Issue は番号の最も大きいもので決める"),
     ("確認の Issue を数える", "        if rs.is_decision(issue) or (", "        if (", "確認の Issue は数えない"),
     ("計画外で閉じた Issue を数える", '(issue.get("state") == "CLOSED" and issue.get("stateReason") in NOT_DONE) or ', "", "計画外で閉じた Issue は数えない"),
@@ -321,6 +333,7 @@ MUTATIONS = [
 ]
 
 SCAFFOLD_MUTATIONS = [
+    ("省略形の旗を許す", "argparse.ArgumentParser(add_help=True, allow_abbrev=False)", "argparse.ArgumentParser(add_help=True)", "scaffold.py の旗の省略形は効かない"),
     ("--prs が --issues なしで通る", "    if (args.prs is not None or args.ledger is not None) and args.issues is None:", "    if False:", "--prs は --issues なしでは 2（scaffold.py）"),
     ("--ledger が --issues なしで通る", "    if (args.prs is not None or args.ledger is not None) and args.issues is None:", "    if args.prs is not None and args.issues is None:", "--ledger は --issues なしでは 2（scaffold.py）"),
     ("--issues が --since なしで通る", "    if args.issues is not None and args.since is None:", "    if False:", "--issues は --since なしでは 2（scaffold.py）"),
