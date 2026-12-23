@@ -1191,8 +1191,33 @@ def check_norm_shape() -> None:
           and "通すために書き換えない" not in prop_doc and "緩める操作ではない" not in prop_doc
           and "決定の場所を移すだけ" not in prop_doc
           and "分岐を選んだ" in prop_block and "最初から" in prop_block)
-    check("property-tests.md: 4 つの型と、表の形と、代替の記録の形と、落とした主張の名指しがある",
+    check("property-tests.md: 1 つの入力についての 4 つの型と、表の形と、代替の記録の形と、落とした主張の名指しがある",
           all(k in prop_doc for k in ("往復", "冪等性", "等価性", "数値の境界", "| 不変条件の番号 |", "ライブラリ: 無い（", "代替: 例のテスト", "落とした主張", "依存の定義にも lockfile にも無い")))
+    # **型「操作の列」（#2115）**——型の表の行・付ける条件と付けない条件・書き方（Python と JS/TS）・限界の節・Verifier の陽性対照（操作の順番でだけ破れる変異）を、
+    # それぞれの節の中だけで見る（ほかの節の同じ語で緑にならないように）。文の意味は見ない（関門が見る）。
+    def _part(text: str, start: str, end: str) -> str:
+        i = text.find(start)
+        j = text.find(end, i + len(start)) if i >= 0 else -1
+        return text[i:j] if i >= 0 and j >= 0 else ""
+    _mark = _part(prop_doc, "## 手順 3 で印を付ける", "**付けたら、計画ファイルに表を書き")
+    _write = _part(prop_doc, "## 操作の列を書く", "### 操作の列の限界")
+    _limit = _part(prop_doc, "### 操作の列の限界", "\n## ")
+    _returns = prop_doc[prop_doc.find("## Verifier が返すもの"):] if "## Verifier が返すもの" in prop_doc else ""
+    check("SKILL.md: 手順 3（の節の中）の型の列挙に、操作の順番の性質がある",
+          "状態を持つものに操作をどの順で当てても保たれる性質）は、プロパティテストで確かめる行にする" in skill[skill.find("### 3. 計画"):skill.find("### 4. 実装")])
+    check("property-tests.md: 型「操作の列」の行と、付ける条件・付けない条件がある",
+          all(k in _mark for k in ("| 操作の列 |", "**操作の列を付けるのは、次の 2 つを両方満たすとき**", "**操作の列を付けないもの**")))
+    check("property-tests.md: 操作の列の書き方（Python・JS/TS）と、1 回あたりの操作の数がある",
+          all(k in _write for k in ("```python", "RuleBasedStateMachine", "stateful_step_count", "```js", "fc.commands", "fc.modelRun", "await fc.assert", "size: 'max'"))
+          and "1 回あたりの操作の数も書く" in prop_doc)
+    check("property-tests.md: 操作の列の限界（割り込みを探さない・TLC の代わりにしない・「判定できなかった」を埋めない）がある",
+          all(k in _limit for k in ("**同時実行の割り込みは探さない**", "**TLC の代わりにしない**", "**形式検査の `判定できなかった` を、この型のテストが通ったことで埋めない**")))
+    check("property-tests.md・verifier.md: 操作の列の行に、操作の順番でだけ破れる変異を入れさせ、操作 1 つで落ちる変異を証拠にさせない",
+          "**型が操作の列の行は、操作の順番でだけ破れる変異を入れる**" in _returns and "**操作 1 つで落ちる変異は、順番を探せていることの証拠にならない。**" in _returns
+          and "**型が「操作の列」の行は、操作の順番でだけ破れる変異を入れてください**" in prop_block
+          and "**操作 1 つで落ちる変異は、順番を探せていることの証拠になりません。**" in prop_block)
+    check("implementer.md: 操作の列の行を、1 つの入力の性質や操作 1 回ずつのテストに書き換えさせない",
+          "**1 つの入力の性質や、操作を 1 回ずつ試すテストに書き換えないでください。**" in implementer)
     # **差分テストの扱い（#1191）**——手順 3 が原本を指して該当判定を求めること、手順 5 が差し込み 11 を入れさせること、
     # Verifier の差し込みが陽性対照・一覧の確かめ（作者の SHA を使わず、作業ツリーまで）・空振りの形を返させること、実装の指示が一覧に足さず止まらせること、
     # 原本が記録の形と一覧の決まり（確定は最初の計画のコミット・出所は利用者の指示）を持つこと。**句の有無だけでなく、反転・削除で赤になる語を縛る**。

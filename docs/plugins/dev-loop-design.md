@@ -1325,7 +1325,7 @@ Eotel 側で同じ範囲を覆う 5 本
 | 守ること | 28 | 1 |
 | 複数の Issue を回すとき | 7 | 1 |
 
-**このほかに、起点に載らないファイルが 23 本・3873 行**（`（必須）` 187 個）**ある。** **これは起点に載らない**——**要るときだけ読む**（`references/` は条件が立った周だけ、`prompts/` は委譲するとき）。 **規範としては原本の一部で、上の表とは足し算の関係にある**（合わせて 5849 行・`（必須）` 381 個）。
+**このほかに、起点に載らないファイルが 23 本・4000 行**（`（必須）` 189 個）**ある。** **これは起点に載らない**——**要るときだけ読む**（`references/` は条件が立った周だけ、`prompts/` は委譲するとき）。 **規範としては原本の一部で、上の表とは足し算の関係にある**（合わせて 5976 行・`（必須）` 383 個）。
 
 | 起点に載らないファイル | 行 | `（必須）` |
 | --- | --- | --- |
@@ -1341,7 +1341,7 @@ Eotel 側で同じ範囲を覆う 5 本
 | references/guard-rejections.md | 115 | 16 |
 | references/ledger.md | 166 | 7 |
 | references/profile-template.md | 46 | 2 |
-| references/property-tests.md | 80 | 4 |
+| references/property-tests.md | 200 | 6 |
 | references/prune.md | 61 | 3 |
 | references/resume.md | 344 | 34 |
 | references/spec-gap.md | 336 | 20 |
@@ -1349,9 +1349,9 @@ Eotel 側で同じ範囲を覆う 5 本
 | references/stacked.md | 155 | 9 |
 | references/untrusted-input.md | 52 | 2 |
 | references/verification-trailer.md | 109 | 1 |
-| prompts/implementer.md | 108 | — |
+| prompts/implementer.md | 110 | — |
 | prompts/review-handoff.md | 147 | — |
-| prompts/verifier.md | 260 | — |
+| prompts/verifier.md | 265 | — |
 
 <small>この表と上の段落は `scripts/skill-metrics.py` が生成している。**手で書き換えない**——`SKILL.md` を編集したら `python3 scripts/skill-metrics.py` で作り直す（CI が `--check` で見ている）。</small>
 
