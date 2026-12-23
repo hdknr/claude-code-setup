@@ -304,8 +304,37 @@ dev-loop は同じ式の写し（dev-loop のスキルの `scripts/spec-fingerpr
   `id` が違うが題が同じ機能が撤去と追加に出た・どちらかの時点に中間表現が無い（JSON として読めない版は版の重ね合わせの段で 2）。**これらの機能は機能ごとの追加・変更・撤去に出さない**（番号だけを名指しの下に添える）。
   人が、同じ機能として突き合わせてよいかを決める。
 - **機能に結べないケース**（中間表現のどの機能にも結ばれていない追加・変更・撤去）は名指しだけで、終了コードに数えない（中間表現が仕様より古い）。
-- **出力は `--json` で機械が読める**（`since`・`to`・`features`・`unmatched`・`unattached`・`qa`。形は `spec-since.py` の docstring の「JSON」）。Issue の状態による振り分けは、この出力を読む別の段が決める。
+- **出力は `--json` で機械が読める**（`since`・`to`・`features`・`unmatched`・`unattached`・`qa`。形は `spec-since.py` の docstring の「JSON」）。Issue の状態による振り分けは、この出力を読む `spec-triage.py` が決める（次の「差分の振り分け（--since と --issues）」）。
 - **見ないもの**: 機能のオブジェクトの変更（入出力の型・エンドポイント）・連携先と土台・間の commit・回答の中身の意味。**終了コード**: 0 差分を出した／3 突き合わせられないものがある／2 判定していない。
+
+## 差分の振り分け（--since と --issues）
+
+**差（上の「版の中の差分」）は、同じ機能の Issue がいまどの状態かで取る手が違う**（#2088。#1963 の 5）。**`scaffold.py --since <基準コミット> [--to <commit>] --issues <gh issue list の出力> [--prs <gh pr list の出力>] [--ledger <cruise の台帳>] [--json]`**
+が、差のある機能（と、回答が変わった Q&A を根拠にする機能）を次のとおりに振り分け、案を出す。**読むだけ**——Issue も本文も台帳も書かず、`gh` も呼ばない（本体は `spec-triage.py`。同じ引数で直に呼んでもよい）。
+入力は決まった 1 行で取る（`gh issue list --state all --limit 1000 --json number,title,state,stateReason,body`・`gh pr list --state all --limit 1000 --json number,title,state,mergedAt,body,closingIssuesReferences`）。
+
+| 同じ機能の Issue が | 取る手（`action`） |
+| --- | --- |
+| まだ着手していない | `rebuild`——本文を新しい基準コミットで作り直す（新しい Issue は立てない）。撤去された機能は `withdraw`（作るものが無い。閉じるかは利用者が決める） |
+| 周の途中 | `change-after-cycle`——その周はいまの受入基準で終え、差分を次の「変更」の Issue にする |
+| マージ済み | `change`——差分だけの「変更」の Issue を立てる。受入基準は追加・変更のケースと、撤去したケースのテストを消すこと。変わらないケースは回帰として緑のまま（機能が撤去されたなら、機能とテストを消す撤去の変更の Issue） |
+| 無い（登録していない） | `register`——scaffold で登録する（`rebuild-scope.py --registered` が二重を確かめる）。撤去された機能は `none` |
+| 基準コミットが既に `--to` の commit | `none`——作り直し済み |
+
+- **機能の Issue** は、本文に機能の印（`<!-- spec-loop-feature: <id> -->`）を持つもの——scaffold の本文・旗 `--draft` の草案・手で起こした Issue（上の「手で起こした Issue の印」）を同じに数える（まとめた本文は機能の部分）。
+  確認の Issue（`cruise-decision`・題 `要確認: `）と、`NOT_PLANNED`・`DUPLICATE` で閉じたもの・台帳が `dropped` の行は数えず、複数あれば**番号の最も大きいもの**で状態を決める。
+- **状態の読み方**: 台帳が `impl`・`gate`・`pr`・`blocked`・`await`、または Issue に `Fixes`・`Closes`・`Resolves`・`Refs` で書いた PR（`closingIssuesReferences` も）が開いていれば**周の途中**（**先に読む**——前の PR がマージ済みでも次の変更が進んでいれば周の途中）。
+  台帳が `merged`・`merged_unverified`、書いた PR がマージされた、または Issue が閉じている（完了）なら**マージ済み**。それ以外（開いていて PR も着手も無い）は**まだ着手していない**。**台帳が無ければ Issue と PR だけで決める**ので、cruise で回すなら `--ledger` を渡す。
+- **手で起こした本文（変更の Issue の案から立てたものを含む）を `rebuild` と読んだときは**、scaffold の本文で上書きすると受入基準が変わると出力が添える（手で直すか上書きするかは利用者が決める）。
+  **台帳の `blocked` は周の途中と読む**（着手前に `blocked` で足した行も）。**入力のキー**（Issue の `state`・閉じた Issue の `stateReason`・PR の `state`）が欠ければ 2。**中間表現が無い時点（`no-ir`）があれば振り分けない**。
+  `NOT_PLANNED`・`DUPLICATE` で閉じた Issue と台帳が `dropped` の行は数えない。**`scaffold.py` の省略形の旗（`--prov` など）は効かない**（`allow_abbrev=False`。新しい旗と曖昧にならないため。省略形は文書に無い）。
+- **差が回答だけ**（ケースの差が無く、回答が変わった）の機能も同じ振り分けで、理由に回答が変わった No を添える。**機能単位で突き合わせられないもの**（上の `unmatched`）は振り分けず、名指しして 3。
+- **変更の Issue の本文の案**（`change`・`change-after-cycle`）は、機能の印と手で起こした印（`<!-- spec-loop-hand: <--to の SHA> -->`。作業ツリーなら commit してから）を持つ**手で起こす本文**で、scaffold の本文ではない
+  （handoff の印も指紋も Red テストも持たない）。立てる前に利用者が受入基準を足す。**作り直し（`rebuild`）の本文は scaffold が作る**——このスクリプトは作らない。
+- **cruise の台帳に入れる口は、既存の `ledger.py` で足りる**（新しい口は足さない）——`rebuild` は行が台帳にあり（台帳は本文を持たない）、作り直しても `todo` のまま回る。変更の Issue は、登録した後に
+  `ledger.py add <名前> <新しい番号> --deps <元の Issue の番号> --origin "#<元の Issue> 差分の振り分け" --title <題>`（周の途中の課題の行と同じ扱い。足せる件数の上限・世代は dev-loop の `found-lines.md`・`ledger.py` を正とする）。
+  上限に達したら、変更の Issue を子にした新しい親 Issue のチェックリストにして別の cruise で回す。
+- **終了コード**: 0 振り分けを出した／3 機能単位で突き合わせられないものがある／2 判定していない。**見ないもの**: Issue の本文の中身が仕様と合っているか・PR の本文の `Fixes` が正しいか・台帳に無い周の途中（`--ledger` を渡さないとき）。
 
 ## 仮回答の印
 

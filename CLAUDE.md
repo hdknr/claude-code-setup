@@ -282,6 +282,9 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
     - `scripts/spec-since.py` - **版の中の 2 つの commit（基準コミットと `--to` の commit か作業ツリー）の仕様を、機能（中間表現の `id`）ごとのテストケースの追加・変更・撤去と、回答が変わった Q&A の行（と、その行を根拠にする機能・ケース）に分けて出す**（#2086。親 #1963 の 3。`<正本の根> --since <基準コミット> [--to <commit>] [--json]`。`scaffold.py --since` が呼ぶ読むだけのモードで、旗の無い周は変わらない）。
       **ケースは番号で突き合わせ、機能の節が分かれた・まとまった・題が変わった・id が付け直された・中間表現が無いときは、自動で分けずに名指しして 3**（機能ごとの一覧に出さない）。機能に結べないケースは名指しだけ。`--json` は #2088 の振り分けが読む。
       `merge-versions.py` の `merge`・`check-spec-exit.py` の `case_rows` を読み込む——写さない。決まりは `references/handoff-issue.md` の「版の中の差分（`--since`）」、守る／守らないは docstring を正とする。テストは `scripts/test-spec-since.py`
+    - `scripts/spec-triage.py` - **`spec-since.py` の差を、同じ機能の Issue の状態（まだ着手していない・周の途中・マージ済み・無い）で「本文の作り直し」か「変更の Issue」の案に振り分ける**（#2088。親 #1963 の 5。`<正本の根> --since <基準コミット> [--to <commit>] --issues <gh issue list の出力> [--prs <gh pr list の出力>] [--ledger <cruise の台帳>] [--json]`。`scaffold.py --since --issues` が呼ぶ読むだけのモード）。
+      **Issue も本文も台帳も書かず、`gh` も呼ばない。機能の印（scaffold の本文・草案・手で起こした Issue）で Issue を引き、番号の最も大きいもので状態を決める（周の途中を先に読む）。機能単位で突き合わせられないものは振り分けずに名指しして 3**。変更の Issue の本文の案は手で起こす本文（機能の印と `spec-loop-hand` の印）で、scaffold の本文ではない。
+      台帳（cruise）に入れる口は新しく足さず、既存の `ledger.py add --deps --origin` を使う。`spec-since.py`・`rebuild-scope.py` を読み込む——写さない。決まりは `references/handoff-issue.md` の「差分の振り分け（--since と --issues）」、守る／守らないは docstring を正とする。テストは `scripts/test-spec-triage.py`
     - `scripts/merge-qa.py` - **Q&A 表（`shared/qa.csv`・`spec/qa-dev.csv`）の 3 者マージ**（#2089。親 #1963 の 6。dev-loop の起票と spec-review・autopilot の書き換えが並行しても、マージが止まらないようにする）。
       `merge <base> <ours> <theirs>`・`driver %O %A %B`（git のマージドライバ）・`resolve <qa.csv>`（衝突の後に index の 3 つの版から解く）。**行は `No` が鍵で、別のセルはセルごとに合わせ、開発の印の番号の取り合いだけ ours の行を振り直し（標準エラーに出す）、同じセル・消した行と変えた行・開発でない番号の取り合いは名指して 1 で止まり何も書かない**。
       置き方は変えない（別のファイルに分けない）。番号の順は `check-qa-csv.py` の `number_order` を読み込む——写さない。決まりは `references/qa-csv.md` の「並行して書くとき」、守る／守らないは docstring を正とする。テストは `scripts/test-merge-qa.py`
@@ -821,6 +824,8 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
     一時ディレクトリの本物の git リポジトリ（`HOME`・`GIT_CONFIG_GLOBAL` を差し替える）で、使い回し 1・同じ行で戻す 0・基準の前後・作業ツリー・後の版の置き換え・止まり方（2）を見る
   - `test-spec-since.py` - spec-loop の版の中の差分（`--since`。#2086）の回帰テスト（変異テストを含む）。**本体は `plugins/spec-loop/scripts/spec-since.py` と、それを呼ぶ `scaffold.py` の旗**。
     一時ディレクトリの本物の git リポジトリ（`HOME`・`GIT_CONFIG_GLOBAL` を差し替える）で、追加・変更・撤去・分かれた・まとまった・題が変わった・id の付け直し・中間表現が無い・結べないケース・Q&A の回答の変化と根拠・`--to`・止まり方（2）・読むだけ・`scaffold.py --since` の旗の組み合わせを見る。変異は試料を出す塊だけ回す
+  - `test-spec-triage.py` - spec-loop の差分の振り分け（`--since --issues`。#2088）の回帰テスト（変異テストを含む）。**本体は `plugins/spec-loop/scripts/spec-triage.py` と、それを呼ぶ `scaffold.py` の旗**。
+    一時ディレクトリの本物の git リポジトリ（`HOME`・`GIT_CONFIG_GLOBAL` を差し替える）と、`gh` の出力を真似た JSON（`gh` は呼ばない）で、着手前・周の途中（台帳・開いた PR）・マージ済み（閉じた Issue・マージした PR・台帳）・Issue 無し・撤去・回答だけの差・組み替え（3）・作り直し済み・止まり方（2）・読むだけ・`scaffold.py` の旗の組み合わせを見る。変異は試料を出す塊だけ回す
   - `test-merge-qa.py` - spec-loop の Q&A 表の 3 者マージ（#2089）の回帰テスト（変異テストを含む）。**本体は `plugins/spec-loop/scripts/merge-qa.py`**。
     **一時ディレクトリの本物の git リポジトリで、2 つの枝が同じ表へ追記・書き換えして `git merge` が衝突する試料**（陽性対照: 何も設定しないと衝突する）を、`resolve` と `driver` が解くことと、振り直し・衝突（1）・読めない（2）・元のままの行・BOM と CRLF・並びを見る
   - `test-merge-versions.py` - spec-loop の段 5a（#261）の回帰テスト（変異テストを含む）。

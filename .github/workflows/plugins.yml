@@ -470,6 +470,11 @@ jobs:
       - name: spec-loop の版の中の差分（--since）のテスト（#2086）
         run: python3 scripts/test-spec-since.py
 
+      # 本体は plugins/spec-loop/scripts/spec-triage.py（と、それを呼ぶ scaffold.py --since --issues。差分を同じ機能の Issue の状態で本文の作り直しか変更の Issue の案に振り分ける）。
+      # 試料は一時ディレクトリの本物の git リポジトリと、gh の出力を真似た JSON（gh は呼ばない）。
+      - name: spec-loop の差分の振り分け（--since --issues）のテスト（#2088）
+        run: python3 scripts/test-spec-triage.py
+
       # 本体は plugins/spec-loop/scripts/merge-qa.py（Q&A 表の 3 者マージ。開発の起票と仕様レビューの書き換えが並行してもぶつからない）。
       # 試料は一時ディレクトリの本物の git リポジトリで、本物の git merge の衝突から解く。
       - name: spec-loop の Q&A 表の 3 者マージのテスト（#2089）
