@@ -873,6 +873,8 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
     **生成した Red テストを実際に `unittest` で走らせ、実装が無ければケースの数だけ失敗し、
     正しい実装で緑になる（陽性対照）**ことを見る。**dev-loop の `references/spec-gap.md` の印と節の写しも突き合わせる**。
     **試料と変異は作業者のプールで同時に当てる**（#1361。`--jobs N`、既定と上限 4。`check-all.py` が入れ子として親の半分を渡す）
+  - `measure-trace-validation.py` - 形式検査の**コードのモデルの読み違えを、トレース検証**（動かして取った記録をモデルが再現できるかを TLC で調べる）で見つけられるかを測る実験（#2114。**CI からは呼ばない**——TLC が要る。
+    **dev-loop の仕組みではない**）。正本・コード・記録はリポジトリの外に作る。結果と採否は `docs/plans/issue-2114.md`、何を並べ・終了コードが何を意味するかは docstring を正とする
   - `measure-guard-os.sh` / `measure-guard-os-inner.sh` / `measure-guard-os.Dockerfile` -
     ガードを Linux（コンテナ）と macOS の両方で発火させて測る（**CI からは呼ばない**。
     `docker` と `claude` を起こすので課金が発生する）。**probe の一覧は `-inner.sh` に
