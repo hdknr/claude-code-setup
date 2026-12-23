@@ -54,11 +54,12 @@ gh issue list --repo <開発のリポジトリ> --state all --limit 1000 --json 
   本文の印は `references/handoff-issue.md` の「手で起こした Issue の印」を正とする（`<!-- spec-loop-feature: <機能の id> -->` の行と `<!-- spec-loop-hand: <基準コミット 40 桁> -->` の行。定数は `scaffold.py` のものを読む）。
   **`add`（と土台）は、機能の印（連携先は `spec-loop-partner-of: <機能の id>@<連携先>`、土台は土台の印）の行を持つ Issue が 1 件でもあれば登録しない**（閉じたものも。本文を上書きするか・古い Issue を閉じるかは利用者が決める）。
   **`modify`・`remove` は、前の版の Issue（同じ機能の印）が当たっても止まらず、当たった本文の（まとめた本文なら機能の部分の）変化の印が、索引の本文の変化の印（変化と前の版まで同じ）と同じものがあるときだけ登録しない**。
+  **まとめた項目（`features`）の一部の機能だけが当たったときは「一部だけ登録済み」と、当たった機能と無い機能を名指す**（登録する・しないを決めない）。連携先の項目は登録先 `repo` を添える。印の行は前後の空白を無視して読む。
   当たった Issue の種類を添える（手で起こした・草案・scaffold の本文・機能の印だけ）。本文は `--bodies`（既定は索引のあるディレクトリ）から読む。登録する・しないを出すだけで、判断（上書き・閉じる）は利用者がする。
 
 終了コード:
 
-- 0: 引けた（引数なしなら一覧を出した）。`--registered` では、全項目を登録する・しないに分けた（登録しない項目があっても 0）
+- 0: 引けた（引数なしなら一覧を出した）。`--registered` では、全項目を登録する・しない・一部だけ登録済みに分けた（登録しない項目があっても 0）
 - 1: 引けない番号がある——その No を根拠にした spec-loop の Issue が無い（中間表現の `provisional_unaffecting` に挙げた行もここに入る——
   挙げた版で作った本文には現れないので。出力は、挙げた行なら作り直す Issue は無い・挙げていたかに依らず入力の取り方（前の版の本文も入るか）と打ち間違いを確かめる、と添える。#1991）・その番号の Issue が入力に無い・確認の Issue でない・
   確認の Issue に台帳の 2 行が無い（この決まりより前の書き方。`## 出所` を人が読む）・`影響する Issue: ` の行が決まりの形でない・
@@ -456,7 +457,7 @@ def drafts(issues: list[dict]) -> list[str]:
 
 
 def has_line(body: str, line: str) -> bool:
-    return any(l == line for l in body.splitlines())  # splitlines が `\r\n` も分ける
+    return any(l.strip() == line for l in body.splitlines())  # splitlines が `\r\n` も分ける。末尾・先頭の空白は無視する
 
 
 def part_with(body: str, line: str) -> str | None:
@@ -506,7 +507,7 @@ def read_index(path: Path, bodies: Path) -> list[dict]:
 
 def registered(items: list[dict], issues: list[dict]) -> list[str]:
     """索引の項目ごとの行（#2087）——登録する・しない。"""
-    out, new, held = [], 0, 0
+    out, new, held, partial = [], 0, 0, 0
     ordered = sorted(issues, key=lambda i: i["number"])
     for item in items:
         entry, change = item["entry"], item["entry"]["change"]
@@ -517,8 +518,10 @@ def registered(items: list[dict], issues: list[dict]) -> list[str]:
         else:
             targets = [(fid, scaffold.FEATURE_MARKER.format(fid), fid) for fid in item["ids"]]
         name = "・".join(t[0] for t in targets)
-        same, prior = [], []
-        for _tag, marker, _fid in targets:
+        if item["partner"] is not None:
+            name += f"（登録先 {entry.get('repo', '不明')}）"
+        same, prior, hit_tags = [], [], set()
+        for tag, marker, _fid in targets:
             mine = part_with(item["text"], marker) or item["text"]
             expected = CHANGE_LINE.search(mine)
             for issue in ordered:
@@ -528,19 +531,26 @@ def registered(items: list[dict], issues: list[dict]) -> list[str]:
                 text = f"{label(issue)}（{hit_kind(issue['body'], part)}）"
                 if change == scaffold.ADD or item["foundation"]:
                     same.append(text)
+                    hit_tags.add(tag)
                 elif expected is not None and has_line(part, expected.group(0)):
                     same.append(text)
+                    hit_tags.add(tag)
                 else:
                     prior.append(text)
         shown = f"{name}（{change}）"
-        if same:
+        if same and len(hit_tags) < len(targets):
+            partial += 1
+            missing = "・".join(t[0] for t in targets if t[0] not in hit_tags)
+            out.append(f"- {shown}: 一部だけ登録済み——{'・'.join(sorted(hit_tags))} は既に {'・'.join(dict.fromkeys(same))} が在り、{missing} は無い"
+                       "（束ねた本文を丸ごと登録すると二重になり、丸ごと見送ると落ちる。機能を分けて登録するかは利用者が決める）")
+        elif same:
             held += 1
             out.append(f"- {shown}: 登録しない——既に {'・'.join(dict.fromkeys(same))} が在る（本文を上書きするか・古い Issue を閉じるかは利用者が決める）")
         else:
             new += 1
             note = f"（同じ機能の前の Issue: {'・'.join(dict.fromkeys(prior))}。同じ変化の印は無い）" if prior else "（同じ機能の Issue は無い）"
             out.append(f"- {shown}: 登録する——{note}")
-    return [f"登録の確かめ: {len(items)} 件のうち、登録する {new} 件・登録しない {held} 件"] + out
+    return [f"登録の確かめ: {len(items)} 件のうち、登録する {new} 件・登録しない {held} 件・一部だけ登録済み {partial} 件"] + out
 
 
 def main(argv: list[str]) -> int:

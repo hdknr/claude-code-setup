@@ -33,7 +33,7 @@
 - `--drafts` は草案の印（`- 草案: `。`scaffold.py --draft` が `## 仕様` に付ける。#2085）を持つ Issue（まとめた本文は部分ごと）を、番号・機能・仕様レビューの周・基準コミットと一緒に出す。無ければ「草案の Issue は無い」で 0。番号・`--changed`・`--draft` と一緒なら 2
 - `--registered <索引>`（#2087）は、scaffold の索引（`issues.json`・`partners.json`）の項目ごとに、既に同じ機能の Issue があるかを引く。`add`（と土台）は機能の印の行（連携先は `spec-loop-partner-of`、土台は土台の印）を持つ Issue が 1 件でもあれば登録しない——手で起こした Issue（機能の印と `spec-loop-hand` の印）・旗で作った草案・scaffold の本文・機能の印だけの本文のどれも、閉じたものも。当たった Issue の種類を添える。無ければ「登録する」
 - `--registered` の `modify`・`remove` は、同じ変化の印（変化と前の版まで同じ）を持つ Issue があるときだけ登録しない。前の版の Issue・手で起こした Issue だけなら登録する（同じ機能の前の Issue として挙げる）。まとめた本文は機能の部分ごとに印を比べる
-- `--registered` は印の行全体の一致だけを読む（`F-0010` の印は `F-001` に当たらない・改行が `\r\n` でも読む）
+- `--registered` は印の行全体の一致だけを読む（`F-0010` の印は `F-001` に当たらない・改行が `\r\n` でも・行の前後に空白があっても読む）。まとめた項目の一部の機能だけが当たれば「一部だけ登録済み」と当たった機能と無い機能を名指し、連携先の項目は登録先 `repo` を出す
 - `--registered` は No・番号・`--changed`・`--draft`・`--drafts` と一緒に渡せず、`--bodies` は `--registered` と一緒でなければ 2。索引が読めない・形が違う・本文が読めなければ 2
 
 **変異テストを含む。** 写した本体を 1 箇所ずつ壊し、**名指しした試料が期待どおりでなくなること**を確かめる。変異ごとに、
@@ -687,14 +687,18 @@ def main() -> int:
             ("まとめた本文は機能の部分ごとに印を比べる", [item("F-002", "modify", bodies["F-002"].replace(add_marker, modify_marker))], [iss(81, bundle_mixed)], 0,
              ("F-002（modify）: 登録する——（同じ機能の前の Issue: #81",), ("登録しない——",)),
             ("まとめた本文に機能が含まれれば add は登録しない", [item("F-002", "add", bodies["F-002"])], [iss(30, bodies["bundle"])], 0, ("F-002（add）: 登録しない——既に #30",), ()),
-            ("まとめた項目はどれか 1 つの機能が当たれば登録しない", [({"features": ["F-001", "F-009"], **reg_entry("add", "bundle-x")},
+            ("まとめた項目の一部の機能だけ当たれば一部だけ登録済みと言う", [({"features": ["F-001", "F-009"], **reg_entry("add", "bundle-x")},
                                                   {"bundle-x.md": bodies["bundle"].replace("F-002", "F-009")})], [iss(70, hand("F-001", hand_hash))], 0,
-             ("F-001・F-009（add）: 登録しない——既に #70",), ()),
-            ("連携先の項目は連携先の印で引く", [({"feature": "F-001", "partner": "wms", **reg_entry("add", "partner-F-001-wms")},
-                                          {"partner-F-001-wms.md": partner_issue})], [iss(82, partner_issue)], 0, ("F-001@wms（add）: 登録しない——既に #82",), ()),
-            ("別の連携先の印では当たらない", [({"feature": "F-001", "partner": "erp", **reg_entry("add", "partner-F-001-erp")},
+             ("F-001・F-009（add）: 一部だけ登録済み——F-001 は既に #70", "F-009 は無い", "一部だけ登録済み 1 件"), ("登録しない——", "登録する——")),
+            ("まとめた項目の全部の機能が当たれば登録しない", [({"features": ["F-001", "F-002"], **reg_entry("add", "bundle-y")}, {"bundle-y.md": bodies["bundle"]})],
+             [iss(30, bodies["bundle"])], 0, ("F-001・F-002（add）: 登録しない——既に #30",), ("一部だけ登録済み——",)),
+            ("印の行の末尾に空白があっても当たる", [item("F-001", "add", gen_f1)], [iss(84, "<!-- spec-loop-feature: F-001 --> \n" + hand_hash + "\n")], 0,
+             ("登録しない——既に #84",), ("登録する——",)),
+            ("連携先の項目は連携先の印で引く", [({"feature": "F-001", "partner": "wms", "repo": "org/wms", **reg_entry("add", "partner-F-001-wms")},
+                                          {"partner-F-001-wms.md": partner_issue})], [iss(82, partner_issue)], 0, ("F-001@wms（登録先 org/wms）（add）: 登録しない——既に #82",), ()),
+            ("別の連携先の印では当たらない", [({"feature": "F-001", "partner": "erp", "repo": "org/erp", **reg_entry("add", "partner-F-001-erp")},
                                          {"partner-F-001-erp.md": partner_issue.replace("wms", "erp")})], [iss(82, partner_issue)], 0,
-             ("F-001@erp（add）: 登録する——",), ("登録しない——",)),
+             ("F-001@erp（登録先 org/erp）（add）: 登録する——",), ("登録しない——",)),
             ("土台の項目は土台の印で引く", [({"foundation": True, **reg_entry("add", "foundation")}, {"foundation.md": found_issue})], [iss(83, found_issue)], 0,
              ("土台（add）: 登録しない——既に #83",), ()),
             ("索引の本文が無い", [({"feature": "F-001", **reg_entry("add", "missing")}, {})], [], 2, ("本文を読めない",), ()),
@@ -704,11 +708,13 @@ def main() -> int:
              ("F-001（modify）: 登録する——",), ("登録しない——",)),
         ]
         reg_mutations = [
+            ("一部だけ当たったまとめた項目を丸ごと登録しないにする", " and len(hit_tags) < len(targets):", " and False:", "まとめた項目の一部の機能だけ当たれば一部だけ登録済みと言う"),
+            ("印の行の空白を無視しない", 'any(l.strip() == line for l in body.splitlines())', 'any(l == line for l in body.splitlines())', "印の行の末尾に空白があっても当たる"),
             ("手で起こした印を種類に出さない", 'if any(l.startswith(HAND_PREFIX) for l in body.splitlines()):', 'if False and any(l.startswith(HAND_PREFIX) for l in body.splitlines()):',
              "手で起こした Issue は同じ機能"),
             ("add でも変化の印を要る", 'if change == scaffold.ADD or item["foundation"]:', 'if item["foundation"]:', "手で起こした Issue は同じ機能"),
             ("modify が前の版の Issue で止まる", 'elif expected is not None and has_line(part, expected.group(0)):', "elif True:", "modify は前の版の Issue だけなら登録する"),
-            ("印を前方一致で読む", 'any(l == line for l in body.splitlines())', 'any(l.startswith(line[:-4]) for l in body.splitlines())',
+            ("印を前方一致で読む", 'any(l.strip() == line for l in body.splitlines())', 'any(l.startswith(line[:-4]) for l in body.splitlines())',
              "機能の id の前方一致では当たらない"),
             ("草案を種類に出さない", '"旗で作った草案（--draft）" if drafted else', '"scaffold が作った本文" if drafted else', "旗で作った草案も同じ機能"),
             ("閉じた Issue を数えない", "ordered = sorted(issues, key=lambda i: i[\"number\"])", "ordered = sorted([i for i in issues if i.get(\"state\") != \"CLOSED\"], key=lambda i: i[\"number\"])",
