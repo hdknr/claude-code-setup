@@ -1782,6 +1782,21 @@ def bad_view(**over) -> dict:
     return view
 
 
+def target_multi(bodies: tuple[str, ...], views: dict[str, dict]) -> dict[str, str]:
+    """本体のモデルが複数・対応のファイルが複数の対象（#2101）。`views` は ファイルの名前 → 対応（並べた順）。"""
+    files: dict[str, str] = {}
+    for body in bodies:
+        files.update(model_files(body))
+    rows = ["| 項目 | 記録 |", "| --- | --- |", "| 対象 | x |", "| 検査器 | TLC 2.19 |", "| 構成の大きさ | 1 |", "| 結果 | 反例なし |",
+            "| 陽性対照 | x |", "| 置いた前提 | なし |", "| 前回のモデル | 無かった |",
+            "| モデルのファイル | " + "・".join(f"`{b}.tla`・`{b}.cfg`" for b in bodies) + " |",
+            "| 図の対応のファイル | " + "・".join(f"`{v}`" for v in views) + " |", "| 残した回 | v1・2026-11-18・1 回目 |"]
+    for name, view in views.items():
+        files[name] = json.dumps(view, ensure_ascii=False)
+    files["README.md"] = "\n".join(rows) + "\n"
+    return files
+
+
 # 名前 → (CLAUDE.md（None なら置かない）, 対象の中身, 引数, 期待の終了コード, 出力に含む語, 照らす (モデル, 対応, 経路だけか) の並び)
 CASES: dict[str, tuple] = {
     "本体: 反例なし": (f"TLC の呼び方: {CALL}\n", target(), [], 0, "反例なし", [("Order", VIEW_ORDER, False)]),
@@ -1845,6 +1860,13 @@ CASES: dict[str, tuple] = {
     "v1.8.0: 時相の性質の反例は描かない": (f"TLC の呼び方: {CALL}\n", target("LiveV18", view=VIEW_LIVE), ["--out", OUT], 1, "時相の性質", []),
     "v1.8.0: TLC が途中で止まる": (f"TLC の呼び方: {CALL}\n", target("CrashV18", view=VIEW_TWO | {"actions": {"Inc": "増やす", "Boom": "壊す"}}), ["--out", OUT], 4,
                            "走りきらなかった", []),
+    # #2101: 変数の組の違う本体のモデルが複数ある対象
+    "対応が当たらないモデルは飛ばして名指しする（#2101）": (f"TLC の呼び方: {CALL}\n", target_multi(("Order", "Two"), {"view.json": VIEW_ORDER}), ["--out", OUT], 0,
+                                        "対応の無いモデル", [("Order", VIEW_ORDER, False)]),
+    "対応を複数並べるとモデルごとに当たるものを使う（#2101）": (f"TLC の呼び方: {CALL}\n", target_multi(("Order", "Two"), {"two.json": VIEW_TWO, "order.json": VIEW_ORDER}),
+                                         ["--out", OUT], 0, "反例あり", [("Order", VIEW_ORDER, False), ("Two", VIEW_TWO, False)]),
+    "どの対応も当たらないモデルだけなら 1（#2101）": (f"TLC の呼び方: {CALL}\n", target_multi(("Two",), {"a.json": VIEW_ORDER, "b.json": bad_view(states=[{"when": {"q": "1"}, "label": "a"}])}),
+                                  ["--out", OUT], 1, "どの対応の when も状態に無い変数を指す", []),
     "呼び方の行が無い": (None, target(), [], 4, "TLC の呼び方が無い", []),
     "判定しない: --max-edges が 0": (f"TLC の呼び方: {CALL}\n", target(), ["--max-edges", "0"], 2, "--max-edges は 1 以上", []),
 }
@@ -2332,6 +2354,9 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("時相の性質の印を TLC 2.19 の形だけにする", "if any(mark in line for mark in tlc.TEMPORAL_MARKS):", 'if "were violated" in line:',
      "v1.8.0: 時相の性質の反例は描かない"),
     ("状態グラフを呼び方のワーカーの数で走らせる", "command = f\"{tlc.for_trace(call)} -continue", "command = f\"{call} -continue", "経路はワーカーの数で揺れない"),
+    ("先頭の対応を当たるか見ずに使う", "        if not gone:\n            return view\n", "        if True:\n            return view\n", "対応を複数並べるとモデルごとに当たるものを使う（#2101）"),
+    ("対応が当たらないモデルを飛ばさずに止める", "            except NoView as e:\n", "            except ZeroDivisionError as e:\n", "対応が当たらないモデルは飛ばして名指しする（#2101）"),
+    ("描けたモデルが無くても通す", "    if len(undrawn) == len(targets):", "    if False:", "どの対応も当たらないモデルだけなら 1（#2101）"),
     ("遷移を 1 本落とす", "    for a, b, action in edges:\n        if action in skip:", "    for a, b, action in edges[:-1]:\n        if action in skip:", "本体: 反例なし"),
     ("言葉の無い状態に状態の式を使う", "            return label\n    return None",
      "            return label\n    return \" \".join(f\"{k}={v}\" for k, v in state.items())", "対応に無い状態"),

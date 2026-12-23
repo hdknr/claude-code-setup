@@ -5,8 +5,8 @@ description: "仕様レビューのループを 1 回分進める。確定した
 
 # spec-review スキル
 
-<!-- skill-version: 0.192.0 -->
-> **このスキルの版: 0.192.0**（プラグイン `spec-loop`）。
+<!-- skill-version: 0.193.0 -->
+> **このスキルの版: 0.193.0**（プラグイン `spec-loop`）。
 > 手元で読まれている版がリポジトリの最新より古いなら、
 > `/plugin marketplace update` → `/plugin update spec-loop@claude-code-setup` の順に実行し、
 > Claude Code を再起動する（[#63](https://github.com/hdknr/claude-code-setup/issues/63)）。
@@ -401,7 +401,7 @@ python3 <このスキルの base ディレクトリ>/../../scripts/judge-runs.py
    **検査の重さ**（TLC の対象なら、報告の `道具` の列の、本体・陽性対照・到達の確かめの 1 本ごとの状態数と経過時間の並びだけをそのまま——ほかの注記は写さない。形は `../../references/formal-tlc.md` の「報告の道具の列」。#1903）と、
    残した回（版・日付・何回目のレビューか）。**実装の対応**と**対応を確かめたコミット**（#1178）は、前の記録（重ね合わせた全体の同じ対象の `README.md`）に在れば引き継ぎ、値を自分で決めない——引き継ぎ方（行為がモデルから消えたら外す）は `../../references/tree.md` の同じ節の「実装との対応」を正とする。**v2 以降は、重ね合わせた全体の同じディレクトリに前の版のファイルが残ることがある**（前の版のファイルは直さない）——
    **次の回が使うのは `README.md` の「モデルのファイル」の一覧のファイルだけ**なので、前の版の残りを `removed.csv` で消さない。
-3. **状態遷移図を作る**（TLC の対象だけ。#1177）——報告の「図の対応」（`../../references/formal-tlc.md`）を**そのまま** `view.json` に書き（書き起こさない・言葉を足さない）、次で図を作る:
+3. **状態遷移図を作る**（TLC の対象だけ。#1177）——報告の「図の対応」（`../../references/formal-tlc.md`）を**そのまま** `view.json` に書き（書き起こさない・言葉を足さない。変数の組の違うモデルが複数あって報告が対応を複数返したら、ファイルを分けて書き、記録の `図の対応のファイル` に全部並べる——#2101）、次で図を作る:
    ```bash
    python3 <このスキルの base ディレクトリ>/../../scripts/formal-statechart.py <正本の根> docs/v<n>/spec/formal/<対象> --out docs/v<n>/spec/formal/<対象>/statechart.md --cache
    ```
