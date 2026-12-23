@@ -7,19 +7,21 @@ usage:
 **CI からは呼ばない**（TLC が無い）。**dev-loop の仕組みではない**——採るかを決めるための実験で、結果と判断は `docs/plans/issue-2114.md` と Issue #2114 を正とする。
 リポジトリには書かない: 正本・コード・記録・TLC の作業場所はどれも一時ディレクトリ（`--out` があればそこ。空でなければ断る）に作る。
 
-対象は在庫の引き当て（sqlite。「在庫を読む」「引き当てを書く」の 2 つのトランザクション）。コードを 5 つ（1 つだけが性質を守る）、コードごとに正しいモデルと読み違えたモデルを置き、
+対象は在庫の引き当て（sqlite。「在庫を読む」「引き当てを書く」の 2 つのトランザクション）。コードを 6 つ（性質を守るのは safe と atomic）、コードごとに正しいモデルと読み違えたモデルを置き、
 
 1. 今の `formal-sync.py rerun`（この作業ツリーの本体をそのまま子のプロセスで走らせる）の結果
 2. コードを**実際に動かして**取った記録を、同じモデルが再現できるか（TLC）
 3. 比べる相手として、同じ記録の状態に性質を直に当てた結果（モデルも TLC も要らない）——3 で見つかるものは、2 が無くても見つかる
 
 を並べる。記録の取り方は 4 つ（段ごとの `checkpoint`・`checkpoint` が入口に 1 つだけ・DB の接続で自動・順を強制しない同時実行）、照らし方は 3 つ（段の名前だけ・状態だけ・両方）。
+段の名前（`read`・`write`・`cancel`。spec-ir.md の名前の決まりに合わせた英小文字）とモデルの行為は別の名前なので、**対応表**（`mapping`）で結ぶ。段に分けていないモデルでは、`read` は「何も変えない」、
+`write` は「引き当てるか、在庫が足りずに何も変えない」に当てる——名前がモデルに無いことだけを理由に落とさないため。
 
-**再現できた／できないの読み方**——記録を最後まで進めた状態に着いたら「再現」。TLC が最後まで調べ終えて着かなければ「再現できない」。TLC が終わらない・失敗したら「判定できない」（どちらにも数えない）。
+**再現できた／できないの読み方**——記録を最後まで進めた状態に着いたら「再現」。TLC が最後まで調べ終えて着かなければ「再現できない」。TLC が終わらない・失敗したら、どちらにも数えずに止まる（2）。
 「状態だけ」は、読んだ時点を決めないので、壊した記録を別の順で説明してしまうことがある（件数を出す。対照にするのは「名前と状態」）。
-**「再現できない」は起きなかったことの観測**なので、同じ照らし方・同じ記録で正しいモデルが再現できること（陽性対照）と、記録の値を 1 つ壊すと正しいモデルでも再現できないことを、同じ回で見る。
+**「再現できない」は起きなかったことの観測**なので、同じ照らし方・同じ記録で正しいモデルが再現できること（陽性対照）と、記録の値・段の名前・利用者を 1 つ壊すと正しいモデルでも再現できないことを、同じ回で見る。
 
-終了コード: 0 = 測り終えた（結果の良し悪しではない）・1 = 対照が崩れた（正しいモデルが再現できない・壊した記録を再現した・rerun が期待と違う）・2 = 走らせられない。
+終了コード: 0 = 測り終えた（結果の良し悪しではない）・1 = 対照が崩れた（正しいモデルが再現できない・壊した記録を再現した・rerun が期待と違う）・2 = 走らせられない（TLC が無い・最後まで調べ終えない・呼び出しが止まったまま・`--out` が使えない）。
 """
 from __future__ import annotations
 
@@ -46,6 +48,11 @@ FORMAL_SYNC = ROOT / "plugins/dev-loop/skills/dev-loop/scripts/formal-sync.py"
 SPEC_LOOP = ROOT / "plugins/spec-loop"
 QTY = {"u1": 1, "u2": 2}
 
+
+class CannotRun(Exception):
+    """測れなかった（対照が崩れたこととは分ける）。"""
+
+
 # ---- コード ----------------------------------------------------------------------------------------------------------------------
 # 段の決まり（spec-loop の spec-ir.md の「実装に求める口」）: 操作の直前・トランザクションの外で checkpoint を呼ぶ。書かない分岐でも呼ぶ
 CODE_SAFE = '''import sqlite3
@@ -58,11 +65,11 @@ class OutOfStock(Exception):
 def reserve(path, user, qty, checkpoint=lambda name: None):
     db = sqlite3.connect(path, isolation_level=None, timeout=30)
     try:
-        checkpoint("ReadStock")
+        checkpoint("read")
         db.execute("BEGIN")
         seen = db.execute("SELECT stock FROM item").fetchone()[0]
         db.execute("COMMIT")
-        checkpoint("WriteStock")
+        checkpoint("write")
         if seen < qty:
             raise OutOfStock
         db.execute("BEGIN IMMEDIATE")
@@ -79,7 +86,7 @@ def reserve(path, user, qty, checkpoint=lambda name: None):
 def cancel(path, user, checkpoint=lambda name: None):
     db = sqlite3.connect(path, isolation_level=None, timeout=30)
     try:
-        checkpoint("Cancel")
+        checkpoint("cancel")
         db.execute("BEGIN IMMEDIATE")
         back = db.execute("SELECT qty FROM held WHERE user = ?", (user,)).fetchone()[0]
         db.execute("UPDATE item SET stock = stock + ?", (back,))
@@ -113,7 +120,13 @@ CODES = {
 STOCK_ONLY = 'seen = db.execute("SELECT stock FROM item").fetchone()[0]'
 CODES["version"] = swap(swap(CODE_SAFE, STOCK_ONLY, 'seen, ver = db.execute("SELECT stock, ver FROM item").fetchone()'), GUARDED,
                         'done = db.execute("UPDATE item SET stock = ?, ver = ver + 1 WHERE ver = ?", (seen - qty, ver)).rowcount')
-INITIAL = {"racy": 2, "safe": 2, "cancel1": 2, "loose": 2, "version": 3}
+# 読むと書くを 1 つのトランザクションにまとめる実装。段の口は、その操作の直前で続けて呼ぶ（spec-ir.md が許す形）
+STAGED_BODY = CODE_SAFE[CODE_SAFE.index('        checkpoint("read")'):CODE_SAFE.index("        db.execute(\"BEGIN IMMEDIATE\")\n        done")]
+CODES["atomic"] = swap(CODE_SAFE, STAGED_BODY, '        checkpoint("read")\n        checkpoint("write")\n')
+# 読むから書くまで排他を持つ実装。write の口は排他の内側になる（順を強制できるかだけを見る）
+LOCKED = swap(swap(CODE_SAFE, '        db.execute("BEGIN")\n', '        db.execute("BEGIN IMMEDIATE")\n'),
+              '        db.execute("COMMIT")\n        checkpoint("write")\n        if seen < qty:\n            raise OutOfStock\n        db.execute("BEGIN IMMEDIATE")\n', '        checkpoint("write")\n')
+INITIAL = {"atomic": 2, "racy": 2, "safe": 2, "cancel1": 2, "loose": 2, "version": 3}
 
 # ---- モデル ----------------------------------------------------------------------------------------------------------------------
 SAVED = """---- MODULE Stock ----
@@ -154,6 +167,14 @@ def staged(guard: str, value: str, cancel: str = CANCEL_ALL, extra: str = "", id
     return swap(text, CANCEL_ALL + "  /\\ held' = [held EXCEPT ![u] = 0]\n", cancel + "  /\\ held' = [held EXCEPT ![u] = 0]\n  /\\ UNCHANGED seen\n")
 
 
+def lingering(text: str) -> str:
+    """書く段が失敗したとき、読んだ値を捨て忘れたと書いたモデル（失敗した利用者は二度と読めない）。"""
+    clear = "  /\\ seen' = [seen EXCEPT ![u] = -9]\n"
+    text = swap(text, "  /\\ seen[u] # -9\n" + clear, "  /\\ seen[u] # -9\n")
+    text = swap(text, "@ + Qty[u]]\nWriteNo", "@ + Qty[u]]\n" + clear + "WriteNo")
+    return swap(text, "  /\\ UNCHANGED <<stock, held>>\nWriteStock", "  /\\ UNCHANGED <<stock, held, seen>>\nWriteStock")
+
+
 SAVED_VER = swap(swap(swap(swap(swap(swap(SAVED, "VARIABLES stock, held\n", "VARIABLES stock, held, ver\n"), "  /\\ stock = 2\n", "  /\\ stock = 3\n  /\\ ver = 0\n"),
                                 "[held EXCEPT ![u] = @ + Qty[u]]\n", "[held EXCEPT ![u] = @ + Qty[u]]\n  /\\ ver' = ver + 1\n"),
                            "[held EXCEPT ![u] = 0]\n", "[held EXCEPT ![u] = 0]\n  /\\ ver' = ver + 1\n"), 'held["u2"] = 2', 'held["u2"] = 3'),
@@ -185,6 +206,9 @@ MODELS = {
     "safe/段": ("safe", False, "2 段を原子的な 1 段で書いた（書く時に確かめ直すので、結果は同じ）", SAVED, PASS),
     "safe/値": ("safe", False, "今の在庫でなく読んだ値から引いて書いた", staged(G_STALE, STALE), BUG),
     "safe/広い": ("safe", False, "書く段が、在庫があっても失敗しうると書いた（コードより広い）", staged(G_BOTH, NOW, extra="TRUE"), PASS),
+    # 検証役（関門の 1 パス目）が、作者とは独立に設計した読み違え
+    "safe/居残り": ("safe", False, "書く段が失敗したとき、読んだ値を捨てないと書いた（コードより狭い）", lingering(staged(G_BOTH, NOW)), PASS),
+    "atomic/正しい": ("atomic", True, "—", SAVED, PASS),
     "cancel1/正しい": ("cancel1", True, "—", staged(G_BOTH, NOW, CANCEL_ONE), BUG),
     "cancel1/値": ("cancel1", False, "取り消しで戻す値を、引き当てた数と書いた（コードは 1）", staged(G_BOTH, NOW), PASS),
     "loose/正しい": ("loose", True, "—", staged(G_LOOSE, NOW), BUG),
@@ -224,9 +248,10 @@ def fresh_db(path: Path, initial: int) -> None:
 
 
 def observe(path: Path) -> dict:
-    """モデルの変数に当たる状態を、実装の外から DB を読んで取る（どの呼び出しも止まっている間に呼ぶ）。"""
+    """モデルの変数に当たる状態を、実装の外から DB を読んで取る。"""
     db = sqlite3.connect(path)
     try:
+        db.execute("BEGIN")  # 2 つの表を同じ時点で読む（順を強制しない実行では、間に書き込まれる）
         stock, ver = db.execute("SELECT stock, ver FROM item").fetchone()
         return {"stock": stock, "ver": ver, "held": dict(db.execute("SELECT user, qty FROM held"))}
     finally:
@@ -269,7 +294,7 @@ class Call(threading.Thread):
 
     def advance(self) -> None:
         if not self.arrived.acquire(timeout=30):
-            raise SystemExit(f"呼び出しが止まったまま: {self.user} {self.op}")
+            raise CannotRun(f"呼び出しが止まったまま: {self.user} {self.op}")
         if self.error:
             raise self.error
 
@@ -311,6 +336,27 @@ def drive(module, db: Path, initial: int, choose, by_checkpoint: bool) -> list[d
         user = sorted(live)[0]
         step(user, live[user].op)
     return log
+
+
+def forced_past_lock(module, db: Path, initial: int) -> bool:
+    """1 つ目の呼び出しを書く段の口で止めたまま、2 つ目を読む段の先へ進められるか（2 秒。spec-ir.md の Red テストと同じ）。"""
+    fresh_db(db, initial)
+    first, second = Call(module, db, "u1", "reserve", True), Call(module, db, "u2", "reserve", True)
+    for call in (first, second):
+        call.start()
+        call.advance()
+    first.go.release()
+    first.advance()
+    second.go.release()
+    moved = second.arrived.acquire(timeout=2)
+    first.go.release()
+    first.advance()
+    if not moved:
+        second.advance()
+    while second.at is not None:
+        second.go.release()
+        second.advance()
+    return moved
 
 
 def scripted(script):
@@ -372,15 +418,19 @@ def tla(record: dict) -> str:
     return f'[step |-> "{record["step"]}", user |-> "{record["user"]}", stock |-> {record["stock"]}, ver |-> {record["ver"]}, held |-> [{held}]]'
 
 
-STAGES = ("ReadStock", "WriteStock", "Reserve", "Cancel")
+def mapping(model: str, everything: str) -> dict[str, str]:
+    """段の名前 → モデルの一歩。段に分けていないモデルでは、読む段は何も変えず、書く段が引き当てるか断る。"""
+    if "VARIABLE seen" in model:
+        return {"read": "ReadStock(r.user)", "write": "WriteStock(r.user)", "cancel": "Cancel(r.user)"}
+    refuse = f"(~(stock >= Qty[r.user]) /\\ UNCHANGED {everything})"
+    return {"read": f"UNCHANGED {everything}", "write": f"(Reserve(r.user) \\/ {refuse})", "cancel": "Cancel(r.user)"}
 
 
 def trace_module(model: str, logs: list[list[dict]], how: str) -> str:
     """記録を読む TLA+。how: name（段の名前と利用者だけ）・state（後の状態だけ。記録に出ない段は、見える状態を変えない限り挟んでよい）・both。"""
     shown = ["stock", "held"] + ["ver"] * ("VARIABLES stock, held, ver" in model)
     variables = "<<" + ", ".join(shown + ["seen"] * ("VARIABLE seen" in model)) + ">>"
-    named = [s for s in STAGES if re.search(rf"^{s}\(u\) ==", model, re.M)]
-    by_name = " [] ".join(f'r.step = "{s}" -> {s}(r.user)' for s in named) + " [] OTHER -> FALSE"
+    by_name = " [] ".join(f'r.step = "{s}" -> {action}' for s, action in mapping(model, variables).items()) + " [] OTHER -> FALSE"
     seen = " /\\ ".join(f"{v}' = r.{v}" for v in shown)
     take = {"name": f"CASE {by_name}", "both": f"(CASE {by_name}) /\\ {seen}", "state": f"[Next]_{variables} /\\ {seen}"}[how]
     silent = f"\\/ (Next /\\ UNCHANGED <<{', '.join(shown)}, trK, trI>>)" if how == "state" else ""
@@ -417,7 +467,7 @@ class Tlc:
         took = time.perf_counter() - start
         (work / "tlc.out").write_text(proc.stdout + proc.stderr, encoding="utf-8")
         if proc.returncode or "Model checking completed. No error has been found." not in proc.stdout:
-            raise SystemExit(f"TLC が最後まで調べていない（判定できない）: {work}/tlc.out\n{proc.stdout[-1500:]}{proc.stderr[-500:]}")
+            raise CannotRun(f"TLC が最後まで調べていない（判定できない）: {work}/tlc.out\n{proc.stdout[-1500:]}{proc.stderr[-500:]}")
         reached = {}
         for k, i in re.findall(r'<<"AT", (\d+), (\d+)>>', proc.stdout):
             reached[int(k)] = max(reached.get(int(k), 0), int(i))
@@ -494,7 +544,19 @@ def corrupted(log: list[dict], with_ver: bool):
             yield bad
 
 
-def main() -> int:
+def mislabelled(log: list[dict]):
+    """段の名前か利用者を 1 つだけ取り違えた写し（値はそのまま）。
+
+    引き当ての無い利用者の、最後の断られた書き込みを「取り消し」に替えた写しは作らない——取り消すものの無い取り消しで、正しいモデルでも本当に起きうる。"""
+    for i, record in enumerate(log):
+        for step in ("read", "write", "cancel"):
+            idle = step == "cancel" and i == len(log) - 1 and record["held"][record["user"]] == 0
+            if step != record["step"] and not idle:
+                yield [*log[:i], {**record, "step": step}, *log[i + 1:]]
+        yield [*log[:i], {**record, "user": "u2" if record["user"] == "u1" else "u1"}, *log[i + 1:]]
+
+
+def measure() -> int:
     parser = argparse.ArgumentParser(description="コードのモデルの読み違えをトレース検証で見つけられるかの実験（#2114）")
     parser.add_argument("--tlc", required=True)
     parser.add_argument("--out", type=Path)
@@ -502,8 +564,10 @@ def main() -> int:
     parser.add_argument("--free", type=int, default=300)
     parser.add_argument("--repeat", type=int, default=5)
     args = parser.parse_args()
-    if args.out and args.out.exists() and any(args.out.iterdir()):
-        print(f"--out が空でない: {args.out}")
+    for name in [n for n in os.environ if n.startswith("GIT_")]:  # GIT_DIR などがあると、一時の正本でなく指された先にコミットする
+        del os.environ[name]
+    if args.out and args.out.exists() and (not args.out.is_dir() or any(args.out.iterdir())):
+        print(f"--out が空のディレクトリでない: {args.out}")
         return 2
     root = (args.out or Path(tempfile.mkdtemp(prefix="trace-validation-"))).resolve()
     if ROOT == root or ROOT in root.parents:
@@ -553,7 +617,11 @@ def main() -> int:
                 row.append(f"{how} {hit}/{len(bad)}")
                 if how == "both" and hit:
                     broken.append(f"壊した記録を再現した: {name}・{how}・{hit} 件")
-            print(f"- {name}: " + "・".join(row))
+            wrong = [b for log in logs[code] for b in mislabelled(log)]
+            hit = sum(ok for ok, _ in tlc.run(model, wrong, "both")[0])
+            if hit and "VARIABLE seen" in model:
+                broken.append(f"段の名前か利用者を取り違えた記録を再現した: {name}・{hit} 件")
+            print(f"- {name}: " + "・".join(row) + f"・段の名前か利用者を取り違えた記録 both {hit}/{len(wrong)}")
 
     # 4. 乱数の筋書き: 何件の記録で読み違えが出るか
     print(f"\n## 乱数の筋書き {args.random} 件（呼び出し 6 回ずつ・seed 0〜{args.random - 1}）で再現できなかった数\n")
@@ -567,10 +635,10 @@ def main() -> int:
             broken.append(f"正しいモデルが乱数の記録を再現できない: {name}")
 
     # 5. checkpoint が入口に 1 つだけ（保存したモデルの行為 Reserve と同じ名前）・DB の接続で自動に止める
-    print("\n## 口の置き方（racy のコード・割り込みの筋書き・状態だけ）\n")
-    one = load(swap(swap(CODES["racy"], '        checkpoint("WriteStock")\n', ""), '"ReadStock"', '"Reserve"'), root / "code", "racy_one")
+    print("\n## 口の置き方（racy のコード・2 つの呼び出しを交互に進める・状態だけ）\n")
+    one = load(swap(swap(CODES["racy"], '        checkpoint("write")\n', ""), '"read"', '"reserve"'), root / "code", "racy_one")
     bare = load(re.sub(r'        checkpoint\("\w+"\)\n', "", CODES["racy"]), root / "code", "racy_bare")
-    ports = {"段ごとの checkpoint": logs["racy"][2], "入口に 1 つだけの checkpoint": drive(one, db, INITIAL["racy"], scripted(SCRIPTS["割り込み"]), True)}
+    ports = {"段ごとの checkpoint": logs["racy"][2], "入口に 1 つだけの checkpoint": drive(one, db, INITIAL["racy"], scripted([R1, R2]), True)}
     plain = sqlite3.connect
     sqlite3.connect = lambda *a, **k: plain(*a, **{"factory": GatedConnection, **k})
     try:
@@ -585,6 +653,13 @@ def main() -> int:
             if name == "racy/正しい" and not ok:
                 broken.append(f"正しいモデルが再現できない: {title}")
         print(f"- {title}（記録 {len(log)} 段）: " + "・".join(row))
+
+    locked = load(LOCKED, root / "code", "locked")
+    print("- 書く段の口で 1 つ目を止めたまま、2 つ目を読む段の先へ進められるか: "
+          + "・".join(f"{title} {'進められる' if forced_past_lock(module, db, 2) else '進められない（割り込みの記録が取れない）'}"
+                     for title, module in (("段ごとにトランザクションを分ける safe", modules["safe"]), ("読むから書くまで排他を持つ実装", locked))))
+    calm = drive(locked, db, 2, scripted(SCRIPTS["逐次・両方"]), True)
+    print(f"- 読むから書くまで排他を持つ実装の逐次の記録を、段に分けていない正しいモデルが再現した: {tlc.run(SAVED, [calm], 'both')[0][0][0]}")
 
     # 6. 順を強制しない同時実行
     print(f"\n## 順を強制しない同時実行 {args.free} 回（reserve を 2 つ同時に）\n")
@@ -603,8 +678,8 @@ def main() -> int:
     takes = sum("checkpoint=" in line for line in CODE_SAFE.splitlines())
     print(f"\n## 記録の口の変更量\n\n- 実装（コード {len(CODE_SAFE.splitlines())} 行・入口 2 つ・段 3 つ）: checkpoint の呼び出し {calls} 行と、入口の引数 {takes} 行。状態を読む行は 0")
     print(f"- 試験の側: 状態を読む関数 observe {len(inspect.getsource(observe).splitlines())} 行・進める側（Call と drive） "
-          f"{len(inspect.getsource(Call).splitlines()) + len(inspect.getsource(drive).splitlines())} 行・記録を読む TLA+ を作る関数（tla と trace_module） "
-          f"{len(inspect.getsource(tla).splitlines()) + len(inspect.getsource(trace_module).splitlines())} 行")
+          f"{len(inspect.getsource(Call).splitlines()) + len(inspect.getsource(drive).splitlines())} 行・記録を読む TLA+ を作る関数（tla・mapping・trace_module） "
+          f"{len(inspect.getsource(tla).splitlines()) + len(inspect.getsource(mapping).splitlines()) + len(inspect.getsource(trace_module).splitlines())} 行")
     print(f"- DB の接続で自動に止める口: 実装 0 行・試験の側 {len(inspect.getsource(GatedConnection).splitlines())} 行")
 
     # 7. 時間
@@ -613,8 +688,8 @@ def main() -> int:
         code, _, _, model, _ = MODELS[name]
         base = [rerun(*canon[False], model, root / f"time-{MODELS[name][0]}-{n}")[1] for n in range(args.repeat)]
         print(f"- 今の rerun（{name}）: {seconds(base)}")
-        print(f"- トレース {len(SCRIPTS)} 件の照らし（{name}・状態だけ）: {seconds([tlc.run(model, logs[code], 'state')[1] for _ in range(args.repeat)])}")
-        print(f"- トレース {args.random} 件の照らし（{name}・状態だけ）: {seconds([tlc.run(model, wild[code], 'state')[1] for _ in range(args.repeat)])}")
+        for title, some in ((len(SCRIPTS), logs[code]), (min(20, args.random), wild[code][:20]), (args.random, wild[code])):
+            print(f"- トレース {title} 件の照らし（{name}・名前と状態）: {seconds([tlc.run(model, some, 'both')[1] for _ in range(args.repeat)])}")
     took = []
     for _ in range(args.repeat):
         start = time.perf_counter()
@@ -626,8 +701,16 @@ def main() -> int:
     version = re.search(r"TLC2 Version .*", (root / "trace-001/tlc.out").read_text(encoding="utf-8"))
     print(f"- 環境: {platform.platform()}・{platform.machine()}・CPU {os.cpu_count()}・Python {platform.python_version()}・{version.group(0) if version else '版不明'}・始めの負荷 {load1:.1f}")
     print("\n## 対照の結果\n")
-    print("\n".join(f"- 崩れた: {b}" for b in broken) if broken else "- 崩れた対照は無い（正しいモデルは順を強制した記録を全部再現し、値を壊した記録は「名前と状態」では 1 つも再現しない）")
+    print("\n".join(f"- 崩れた: {b}" for b in broken) if broken else "- 崩れた対照は無い（正しいモデルは順を強制した記録を全部再現し、値を壊した記録は「名前と状態」では 1 つも再現しない。段に分けたモデルは、段の名前か利用者を取り違えた記録も再現しない）")
     return 1 if broken else 0
+
+
+def main() -> int:
+    try:
+        return measure()
+    except (CannotRun, OSError, subprocess.SubprocessError) as error:
+        print(f"走らせられない: {error}")
+        return 2
 
 
 if __name__ == "__main__":
