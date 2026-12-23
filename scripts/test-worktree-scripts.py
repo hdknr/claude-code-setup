@@ -1191,8 +1191,41 @@ def check_norm_shape() -> None:
           and "通すために書き換えない" not in prop_doc and "緩める操作ではない" not in prop_doc
           and "決定の場所を移すだけ" not in prop_doc
           and "分岐を選んだ" in prop_block and "最初から" in prop_block)
-    check("property-tests.md: 4 つの型と、表の形と、代替の記録の形と、落とした主張の名指しがある",
+    check("property-tests.md: 1 つの入力についての 4 つの型と、表の形と、代替の記録の形と、落とした主張の名指しがある",
           all(k in prop_doc for k in ("往復", "冪等性", "等価性", "数値の境界", "| 不変条件の番号 |", "ライブラリ: 無い（", "代替: 例のテスト", "落とした主張", "依存の定義にも lockfile にも無い")))
+    # **型「操作の列」（#2115）**——型の表の行・付ける条件と付けない条件・書き方（Python と JS/TS）・限界の節・Verifier の陽性対照（操作の順番でだけ破れる変異）を、
+    # それぞれの節の中だけで見る（ほかの節の同じ語で緑にならないように）。句の有無だけで、文の意味・句の反転は見ない（関門が見る）。
+    def _part(text: str, start: str, end: str) -> str:
+        i = text.find(start)
+        j = text.find(end, i + len(start)) if i >= 0 else -1
+        return text[i:j] if i >= 0 and j >= 0 else ""
+    _mark = _part(prop_doc, "## 手順 3 で印を付ける", "**付けたら、計画ファイルに表を書き")
+    _write = _part(prop_doc, "## 操作の列を書く", "### 操作の列の限界")
+    _limit = _part(prop_doc, "### 操作の列の限界", "\n## ")
+    _returns = prop_doc[prop_doc.find("## Verifier が返すもの"):] if "## Verifier が返すもの" in prop_doc else ""
+    check("SKILL.md: 手順 3（の節の中）の型の列挙に、操作の順番の性質がある",
+          "状態を持つものに操作をどの順で当てても保たれる性質）は、プロパティテストで確かめる行にする" in skill[skill.find("### 3. 計画"):skill.find("### 4. 実装")])
+    check("property-tests.md: 型「操作の列」の行と、付ける条件・付けない条件がある",
+          all(k in _mark for k in ("| 操作の列 |", "**操作の列を付けるのは、次の 2 つを両方満たすとき**", "**操作の列を付けないもの**", "- **状態を持つ**", "- **どの順で当てても成り立つと言える性質がある**", "状態を持たない関数", "同時実行の割り込みだけ")))
+    check("property-tests.md: 操作の列の書き方（Python・JS/TS）と、1 回あたりの操作の数がある",
+          all(k in _write for k in ("```python", "RuleBasedStateMachine", "stateful_step_count", "```js", "fc.commands", "fc.modelRun", "await fc.assert", "size: 'max'",
+                                       "settings(LruMachine.TestCase.settings,", "fc.asyncProperty(commands, async", "await fc.asyncModelRun"))
+          and "1 回あたりの操作の数も書く" in prop_doc)
+    check("property-tests.md: 操作の列の限界（割り込みを探さない・TLC の代わりにしない・「判定できなかった」を埋めない）がある",
+          all(k in _limit for k in ("**同時実行の割り込みは探さない**", "**TLC の代わりにしない**", "**形式検査の `判定できなかった` を、この型のテストが通ったことで埋めない**")))
+    check("property-tests.md・verifier.md: 操作の列の行に、操作の順番でだけ破れる変異（操作 1 つ・短い列・並べ替えの 3 つの条件）を入れさせ、満たさない変異を証拠にさせない",
+          "**型が操作の列の行は、操作の順番でだけ破れる変異を入れる**" in _returns
+          and all(k in _returns for k in ("**操作 1 つでは変わらない**", "**書いて読むだけの短い列でも変わらない**", "次の 3 つを全部満たす変異", "**反例と同じ操作を別の順に並べ、最後に外から見える状態の全部を比べても、性質が破れない**", "**3 つを満たす変異を作れない対象**",
+                                          "**どれかを満たさない変異で落ちても、順番を探せていることの証拠にならない。**"))
+          and "**型が「操作の列」の行は、操作の順番でだけ破れる変異を入れてください**" in prop_block
+          and all(k in prop_block for k in ("**3 つとも直に走らせて示し**", "(a) 初めの状態から操作をどれか 1 つだけ", "(b) 書いて読むだけの短い列", "次の 3 つを全部満たす変異", "(c) 反例と同じ操作を別の順に並べ、**最後に外から見える状態の全部", "**3 つを満たす変異を作れない対象**",
+                                            "非同期の実装なのに `fc.asyncProperty` と `await fc.asyncModelRun` になっていない", "種類を絞ってあることは、空振りに数えないでください",
+                                            "**どれかを満たさない変異で落ちても、順番を探せていることの証拠になりません**", "1 回あたりの操作の数が足りない")))
+    check("implementer.md: 操作の列の行を、1 つの入力の性質や操作 1 回ずつのテストに書き換えさせない",
+          all(k in implementer for k in ("**1 つの入力の性質や、操作を 1 回ずつ試すテストに書き換えないでください。**", "`size: 'max'` が要る", "`assert` を `await` し",
+                                              "`fc.asyncProperty` と `await fc.asyncModelRun` で書く", "`settings(<Machine>.TestCase.settings, …)` で既定を引き継ぐ")))
+    check("property-tests.md: 操作の列の代替の例のテストは、順番でだけ破れる変異で落ちる長さにさせ、替えただけの asyncModelRun を空振りに挙げる",
+          "**操作の順番でだけ破れる変異で実際に落ちる長さの列**" in prop_doc and "`fc.modelRun` を `fc.asyncModelRun` に替えただけのとき" in _write)
     # **差分テストの扱い（#1191）**——手順 3 が原本を指して該当判定を求めること、手順 5 が差し込み 11 を入れさせること、
     # Verifier の差し込みが陽性対照・一覧の確かめ（作者の SHA を使わず、作業ツリーまで）・空振りの形を返させること、実装の指示が一覧に足さず止まらせること、
     # 原本が記録の形と一覧の決まり（確定は最初の計画のコミット・出所は利用者の指示）を持つこと。**句の有無だけでなく、反転・削除で赤になる語を縛る**。
