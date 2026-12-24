@@ -44,8 +44,8 @@ cwd は周の worktree（実装のリポジトリ）。モデルと記録の読�
 文字列は TLA+ の同じ文字列になる。**TLC が字句の誤り（`Lexical error`）で止まったときだけ、TLC 2.19 が読めない文字（漢字・かなの一部・絵文字など）を文字 `\\u{16 進}` の綴りに置き換えて走らせ直す**——
 その TLC では、モデルにもその文字は書けない（v1.8.0 はどの文字も読むので、置き換えない）。元から `\\u{` を含む文字列は書けない。`` ` `` を含む文字列は TLC 2.19 が読めず、`照らせなかった` になる。
 **TLC 2.19 は、Java の既定の文字コードでファイルを読む**——ASCII なら（Java 17 までの C / POSIX のロケール・`-Dfile.encoding=US-ASCII`）、違う日本語の値が等しくなる。そこで、TLC を呼ぶときだけ環境変数 `_JAVA_OPTIONS` の後ろに `-Dfile.encoding=UTF-8` を足す
-（元の値は残す。呼び方に直に書いた `-Dfile.encoding` と `JAVA_TOOL_OPTIONS` より優先される）。それが届かない Java（コンテナの中・環境を消す包み）は、注釈のほかに ASCII の外の文字があるときだけ、UTF-8 で読んだかを TLC に確かめさせ（`é` の長さが 1 か。`.cfg` にあれば、そこに書いた `é` が同じか）、読んでいなければ `照らせなかった` にする
-（違う文字を区別できる ISO-8859-1 などでも同じ——文字列の長さが変わる）。
+（元の値は残す。呼び方に直に書いた `-Dfile.encoding` と `JAVA_TOOL_OPTIONS` より優先される）。それが届かない Java（コンテナの中・環境を消す包み）は、注釈のほかに ASCII の外の文字があるときだけ、UTF-8 で読んだかを TLC に確かめさせ（`品` の長さが 1 か。`.cfg` にあれば、そこに書いた `品` が同じか）、読んでいなければ `照らせなかった` にする
+（EUC-JP などのほかの文字コードも同じ。違う文字を区別できる ISO-8859-1 でも——文字列の長さが変わる）。
 
 ## 対応表の形（JSON）
 
@@ -696,10 +696,11 @@ def trace_module(body: str, variables: list[str], table: dict, declared: list[st
 
 
 def read_checks(tla: bool, cfg: bool) -> list[str]:
-    """TLC が、`.tla`（`cfg` なら `.cfg` も）を UTF-8 で読んだかの確かめ。読んでいなければ `MISREAD` を出して止まる。モデルが `Len` という名前を持てるように、`Sequences` は名前つきで引く。"""
+    """TLC が、`.tla`（`cfg` なら `.cfg` も）を UTF-8 で読んだかの確かめ。読んでいなければ `MISREAD` を出して止まる。モデルが `Len` という名前を持てるように、`Sequences` は名前つきで引く。
+    確かめる文字は UTF-8 で 3 バイトのもの——2 バイトの文字（`é`）は、EUC-JP・Big5 などでも 1 文字に読める。"""
     failed = f"(PrintT({MISREAD}) /\\ FALSE)"
-    return [*(["DLT_Seq == INSTANCE Sequences", f'ASSUME DLT_Seq!Len("é") = 1 \\/ {failed}'] if tla or cfg else []),
-            *(["CONSTANT DLT_Text", f'ASSUME DLT_Text = "é" \\/ {failed}'] if cfg else [])]
+    return [*(["DLT_Seq == INSTANCE Sequences", f'ASSUME DLT_Seq!Len("品") = 1 \\/ {failed}'] if tla or cfg else []),
+            *(["CONSTANT DLT_Text", f'ASSUME DLT_Text = "品" \\/ {failed}'] if cfg else [])]
 
 
 def all_definitions(module, sync, code: Path, texts: dict[str, str]) -> dict[str, str]:
@@ -868,7 +869,7 @@ def replay(module, sync, call: str, code: Path, records_: dict[str, str], body: 
     foreign = any(not module.baseline.strip_comments(t).isascii() for t in sync.model_texts(module, code, records_).values())
     foreign_cfg = not config.isascii()
     if foreign_cfg:
-        config = 'CONSTANT DLT_Text = "é"\n' + config
+        config = 'CONSTANT DLT_Text = "品"\n' + config
     with module.tlc.owned_dir(module.PREFIX) as tmp:
         group = module.tlc.record_group(tmp)
 

@@ -319,7 +319,7 @@ if "FAKE:HEAP" in model and "-Xmx77m" not in options: print("Error: 利用者の
 cfg = Path("DevLoopTrace.cfg").read_text(encoding="utf-8")
 if "FAKE:ASCII" in model and ("FAKE:DEAF" in model or [w for w in options if w.startswith("-Dfile.encoding=")][-1:] != ["-Dfile.encoding=UTF-8"]):
     marks_ = model
-    text, model, cfg = (t.encode("utf-8").decode("ascii", "replace") for t in (text, model, cfg))
+    text, model, cfg = (t.encode("utf-8").decode("euc_jp" if "FAKE:EUCJP" in marks_ else "ascii", "replace") for t in (text, model, cfg))
     if "FAKE:WIDE" in marks_: text, model = Path(name).read_text(encoding="utf-8"), marks_  # v1.8.0 は .tla をいつも UTF-8 で読む
 if "FAKE:SLOW" in model: time.sleep(30)
 if "FAKE:FAIL" in model: print("Error: Attempted to compare integer 1 with string"); sys.exit(75)
@@ -640,6 +640,7 @@ FAKE_ONLY: dict[str, dict] = {
     "ASCII の Java で、同じ文字を再現できたと言う": spoken("café 品", "FAKE:ASCII", rc=0, words=[OK]),
     "利用者の _JAVA_OPTIONS に ASCII がある": spoken("café 品", "FAKE:ASCII FAKE:HEAP", last="cafè 品", env={"_JAVA_OPTIONS": "-Xmx77m -Dfile.encoding=US-ASCII"}, rc=1, words=[NG]),
     "UTF-8 の指定が届かない Java で、文字が違う": spoken("café 品", "FAKE:ASCII FAKE:DEAF", last="cafè 品", rc=4, words=[NOT, DEAF]),
+    "UTF-8 の指定が届かない EUC-JP の Java で、文字が違う": spoken("係品", "FAKE:ASCII FAKE:DEAF FAKE:EUCJP", last="俊哉", rc=4, words=[NOT, DEAF]),
     "UTF-8 の指定が届かない Java で、モデルだけが ASCII の外の文字を持つ": spoken("abc", "FAKE:ASCII FAKE:DEAF", extra='Other == "è"\n', rc=4, words=[NOT, DEAF]),
     "UTF-8 の指定が届かない Java で、記録だけが ASCII の外の文字を持つ": spoken("abc", "FAKE:ASCII FAKE:DEAF", last="品", rc=4, words=[NOT, DEAF]),
     "UTF-8 の指定が届かない Java で、設定だけが ASCII の外の文字を持つ": spoken("abc", "FAKE:ASCII FAKE:DEAF", repo=OTHER_CFG, rc=4, words=[NOT, DEAF]),
@@ -990,6 +991,7 @@ MUTATIONS: list[tuple[str, str, str, object]] = [
     ("走らせ直しを同じ場所でする", "                where = Path(tempfile.mkdtemp(dir=tmp))", "                where = Path(tmp) / \"one\"\n                where.mkdir(exist_ok=True)", "引数に読めない文字がある"),
     ("初めから綴りに替える", "dict.fromkeys([source, spelled(source)])", "[spelled(source)]", "読める文字の広い TLC で、モデルと記録が同じ漢字を持つ"),
     ("20. UTF-8 で読んだかを確かめない", " if tla or cfg else []", " if False else []", "UTF-8 の指定が届かない Java で、文字が違う"),
+    ("20. 確かめる文字を、2 バイトのものにする", 'DLT_Seq!Len("品") = 1', 'DLT_Seq!Len("é") = 1', "UTF-8 の指定が届かない EUC-JP の Java で、文字が違う"),
     ("20. 確かめが外れても、訳を言わない", "        if MISREAD in out:\n", "        if False:\n", "UTF-8 の指定が届かない Java で、文字が違う"),
     ("20. モデルの文字を見ない", "read_checks(foreign or not source.isascii(), ", "read_checks(not source.isascii(), ", "UTF-8 の指定が届かない Java で、モデルだけが ASCII の外の文字を持つ"),
     ("20. 記録の文字を見ない", "read_checks(foreign or not source.isascii(), ", "read_checks(foreign, ", "UTF-8 の指定が届かない Java で、記録だけが ASCII の外の文字を持つ"),
