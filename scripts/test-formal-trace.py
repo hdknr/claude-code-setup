@@ -319,7 +319,10 @@ if "FAKE:HEAP" in model and "-Xmx77m" not in options: print("Error: 利用者の
 cfg = Path("DevLoopTrace.cfg").read_text(encoding="utf-8")
 if "FAKE:ASCII" in model and ("FAKE:DEAF" in model or [w for w in options if w.startswith("-Dfile.encoding=")][-1:] != ["-Dfile.encoding=UTF-8"]):
     marks_ = model
-    text, model, cfg = (t.encode("utf-8").decode("euc_jp" if "FAKE:EUCJP" in marks_ else "ascii", "replace") for t in (text, model, cfg))
+    def reads(t):
+        if "FAKE:CESU8" in marks_: return "".join(c if c <= "\uffff" else "\ufffd" * 4 for c in t)  # UTF-8 の 4 バイトの文字だけを読めない
+        return t.encode("utf-8").decode("euc_jp" if "FAKE:EUCJP" in marks_ else "ascii", "replace")
+    text, model, cfg = map(reads, (text, model, cfg))
     if "FAKE:WIDE" in marks_: text, model = Path(name).read_text(encoding="utf-8"), marks_  # v1.8.0 は .tla をいつも UTF-8 で読む
 if "FAKE:SLOW" in model: time.sleep(30)
 if "FAKE:FAIL" in model: print("Error: Attempted to compare integer 1 with string"); sys.exit(75)
@@ -333,7 +336,7 @@ assert "INVARIANT Inv" not in cfg and "INIT Init" not in cfg and "Users" in cfg,
 written = re.search(r'^CONSTANT DLT_Text = "(.*)"$', cfg, re.M)
 assert ("\nCONSTANT DLT_Text\n" in text) == bool(written), "宣言と設定が合わない"
 for left, right in re.findall(r'^ASSUME (.*) (?:=) (\S+) \\/ \(PrintT\(<<"DLTU">>\) /\\ FALSE\)$', text, re.M):
-    if not (len(left[left.index('"') + 1:-2]) == int(right) if left.startswith("DLT_Seq!Len(") and "\nDLT_Seq == INSTANCE Sequences\n" in text else written.group(1) == right.strip('"')):
+    if not (len(left[left.index('"') + 1:-2].encode("utf-16-be")) // 2 == int(right) if left.startswith("DLT_Seq!Len(") and "\nDLT_Seq == INSTANCE Sequences\n" in text else written.group(1) == right.strip('"')):
         print('<<"DLTU">>'); print("Error: Assumption line 9, col 8 to line 9, col 99 of module DevLoopTrace is false."); sys.exit(10)
 logs = read_tla(text[text.index("DLT_Logs ==") + 11:text.index("\nDLT_Same")])
 steps = {}
@@ -641,6 +644,7 @@ FAKE_ONLY: dict[str, dict] = {
     "利用者の _JAVA_OPTIONS に ASCII がある": spoken("café 品", "FAKE:ASCII FAKE:HEAP", last="cafè 品", env={"_JAVA_OPTIONS": "-Xmx77m -Dfile.encoding=US-ASCII"}, rc=1, words=[NG]),
     "UTF-8 の指定が届かない Java で、文字が違う": spoken("café 品", "FAKE:ASCII FAKE:DEAF", last="cafè 品", rc=4, words=[NOT, DEAF]),
     "UTF-8 の指定が届かない EUC-JP の Java で、文字が違う": spoken("係品", "FAKE:ASCII FAKE:DEAF FAKE:EUCJP", last="俊哉", rc=4, words=[NOT, DEAF]),
+    "UTF-8 の指定が届かない CESU-8 の Java で、絵文字が違う": spoken("\U0001F600", "FAKE:ASCII FAKE:DEAF FAKE:CESU8", last="\U0001F601", rc=4, words=[NOT, DEAF]),
     "UTF-8 の指定が届かない Java で、モデルだけが ASCII の外の文字を持つ": spoken("abc", "FAKE:ASCII FAKE:DEAF", extra='Other == "è"\n', rc=4, words=[NOT, DEAF]),
     "UTF-8 の指定が届かない Java で、記録だけが ASCII の外の文字を持つ": spoken("abc", "FAKE:ASCII FAKE:DEAF", last="品", rc=4, words=[NOT, DEAF]),
     "UTF-8 の指定が届かない Java で、設定だけが ASCII の外の文字を持つ": spoken("abc", "FAKE:ASCII FAKE:DEAF", repo=OTHER_CFG, rc=4, words=[NOT, DEAF]),
@@ -991,7 +995,8 @@ MUTATIONS: list[tuple[str, str, str, object]] = [
     ("走らせ直しを同じ場所でする", "                where = Path(tempfile.mkdtemp(dir=tmp))", "                where = Path(tmp) / \"one\"\n                where.mkdir(exist_ok=True)", "引数に読めない文字がある"),
     ("初めから綴りに替える", "dict.fromkeys([source, spelled(source)])", "[spelled(source)]", "読める文字の広い TLC で、モデルと記録が同じ漢字を持つ"),
     ("20. UTF-8 で読んだかを確かめない", " if tla or cfg else []", " if False else []", "UTF-8 の指定が届かない Java で、文字が違う"),
-    ("20. 確かめる文字を、2 バイトのものにする", 'DLT_Seq!Len("品") = 1', 'DLT_Seq!Len("é") = 1', "UTF-8 の指定が届かない EUC-JP の Java で、文字が違う"),
+    ("20. 確かめる文字を、2 バイトのものにする", 'SAMPLE = "品\\U00030080"', 'SAMPLE = "ééé"', "UTF-8 の指定が届かない EUC-JP の Java で、文字が違う"),
+    ("20. 確かめる文字を、3 バイトのものだけにする", 'SAMPLE = "品\\U00030080"', 'SAMPLE = "品品品"', "UTF-8 の指定が届かない CESU-8 の Java で、絵文字が違う"),
     ("20. 確かめが外れても、訳を言わない", "        if MISREAD in out:\n", "        if False:\n", "UTF-8 の指定が届かない Java で、文字が違う"),
     ("20. モデルの文字を見ない", "read_checks(foreign or not source.isascii(), ", "read_checks(not source.isascii(), ", "UTF-8 の指定が届かない Java で、モデルだけが ASCII の外の文字を持つ"),
     ("20. 記録の文字を見ない", "read_checks(foreign or not source.isascii(), ", "read_checks(foreign, ", "UTF-8 の指定が届かない Java で、記録だけが ASCII の外の文字を持つ"),
