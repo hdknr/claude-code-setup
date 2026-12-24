@@ -17,10 +17,13 @@
 - `plugins/dev-loop/skills/dev-loop/references/formal-trace.md` — 照らす段の手順（新規。トレースのケースがある周だけ読む）
 - `plugins/dev-loop/skills/dev-loop/references/formal-sync.md` — 上への入口・関門の確かめを残すこと・落とせないもの
 - `plugins/dev-loop/skills/dev-loop/SKILL.md` — 版
-- `plugins/dev-loop/skills/cruise/SKILL.md`・`plugins/dev-loop/skills/readiness/SKILL.md`・`plugins/dev-loop/.claude-plugin/plugin.json`・`.claude-plugin/marketplace.json` — 版
-- `scripts/test-formal-trace.py` — 新しいスクリプトの回帰テスト（新規）
-- `scripts/test-formal-sync.py` — `check`・`touched` の試料と変異
-- `scripts/check-all.py`・`.github/workflows/plugins.yml` — 新しいテストの登録
+- `plugins/dev-loop/skills/cruise/SKILL.md` — 版
+- `plugins/dev-loop/skills/readiness/SKILL.md` — 版
+- `plugins/dev-loop/.claude-plugin/plugin.json` — 版
+- `.claude-plugin/marketplace.json` — 版
+- `scripts/test-formal-trace.py` — 新しいスクリプトの回帰テスト（新規。`formal-sync.py` の `check`・`touched` に足した分の試料と変異もここに置く。`scripts/test-formal-sync.py` は変えない）
+- `scripts/check-all.py` — 新しいテストの登録
+- `.github/workflows/plugins.yml` — 同じ登録
 - `CLAUDE.md` — 一覧の項
 - `docs/plugins/dev-loop-design.md` — §8.2 の生成ブロック（`skill-metrics.py` が書く）
 - `docs/plans/issue-2129.md` — この計画
