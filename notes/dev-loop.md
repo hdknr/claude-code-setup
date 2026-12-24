@@ -31,6 +31,9 @@
       **`drift` は周の差分ではなく正本の全部のモデルについて、記録の `対応を確かめたコミット` から HEAD までに対応のファイルを変えたコミットを `ずれの候補` に出し（確かめたコミットが squash で祖先でなければ中身で比べる）、比べる起点の無いモデルは `確かめていない` に出して 3 で終わる（区分は docstring を正とする）——周の手順ではなく、利用者が決めたときに回す入口で、何も書かない**（#1897）。
       **記録の読み方・TLC の呼び方と判定は `--spec-loop` で渡した spec-loop の `check-formal-rerun.py` を読み込む——写さない**。周が PR の前に素の 1 行で `check` を呼ぶ——モデルが無ければ何も求めずに 0。
       手順と結果ごとの扱いは `references/formal-sync.md`、守る／守らないは docstring を正とする。テストは `scripts/test-formal-sync.py`）
+    - `skills/dev-loop/scripts/formal-trace.py` - **コードのモデルが今のコードを写しているかを、実装を 1 段ずつ動かして取った記録と TLC で照らす**（#2129。`record`・`match`。仕様のトレースのケースを持つ対象だけ）。
+      結果は `rerun` と別の行（`トレースの照合:`）で、**`再現できない` なら `formal-sync.py check` が止め、`照らせなかった` は止めない**。`record` は Python の実装だけ（記録の形は言語に依らない）。`formal-sync.py` と spec-loop のスクリプトを読み込む——写さない。
+      手順は `references/formal-trace.md`、記録と対応表の形・守る／守らないは docstring を正とする。テストは `scripts/test-formal-trace.py`）
     - `skills/dev-loop/scripts/artifact-reads.py` - **spec-loop から来た周が計画ファイルに書いた「読んだ成果物」の行を集め、成果物ごとに読んだ周の数と、その周の起票・関門の指摘を並べる**
       （#1157。**測るだけで、閾値も削る候補も決めない。読むだけ**。関門の記録とコードブロックの読み方は同じ場所の `check-gates.py` を読み込む——写さない。いつ何を書くかは `references/spec-gap.md` の「読んだ成果物を記録する」、
       行の形の原本と守る／守らないは docstring を正とする。**CI からは本体を呼ばない**——入力は spec-loop から来た周の計画ファイル（製品のリポジトリ）。テストは `scripts/test-artifact-reads.py`）

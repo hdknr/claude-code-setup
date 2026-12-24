@@ -669,7 +669,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("保存したモデルの変更を見ない", "    problems = saved_model_changes(base, canon)  #", "    problems = []  #", "check: 保存したモデルを周が変える"),
     ("記録のほかの行を見ない", "            elif not readme_rows_kept(base, path, root / path):\n", "            elif False:\n", "check: 記録のほかの行を変える"),
     ("空の起票の行を数える", "        if w and w.group(1):\n", "        if w:\n", "check: ずれで起票の行が空"),
-    ("申告を見ない", '    return found, bool(rows) and declares == ["変える"]\n', "    return found, bool(rows)\n", "check: ずれで申告が変えない"),
+    ("申告を見ない", '    return found, bool(rows) and declares == ["変える"], traced\n', "    return found, bool(rows), traced\n", "check: ずれで申告が変えない"),
     ("星の前置きを読まない", r'PLAN_LINE = re.compile(r"^(?:[-*]\s+)?"', r'PLAN_LINE = re.compile(r"^(?:- )?"', "check: 星の前置き"),
     ("新しい定義を止める", '                    raise Unjudged(f"定義「{current}」が 2 つある")\n                definitions[current] = line + "\\n"\n',
      '                    raise Unjudged(f"定義「{current}」が 2 つある")\n                definitions[current] = line + "\\n"\n                others.append("新しい定義")\n',
