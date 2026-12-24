@@ -107,14 +107,16 @@ v2 以降はその版の差分しか持たないので、**`v<n>` で足した�
 
 | 段 | 手順 | 読むファイル | `spec-exit.md` の読む節 | `spec-scope.md` の読む節 | 終わりの条件 |
 | --- | --- | --- | --- | --- | --- |
-| `planner` | 1・2 | `references/session-handoff.md`・`references/stage-start.md`・`references/stage-write.md`。`../../references/spec-checklist.md` は「仕様チェックリスト」と「ケースの出力の形」、`../../references/writing-style.md` は「決まり」の節 | 記録の表・上限・仕様の規模・テストケースの表の見出し・テストケースの番号を使い回さない。画面の表があれば、画面の表だけに反映した行。穴のパスなら、scaffold から戻した穴 — 穴のパス | 横の線・縦の線。上限に達したら、回を重ねたときの歯止め | 上限で止まっていない・Q&A 表の検査が 0・仕様を書いた |
+| `planner` | 1・2 | `references/session-handoff.md`・`references/stage-start.md`・`references/stage-write.md`・`references/stage-triage.md`（起票の書式と区分）。`../../references/spec-checklist.md` は「仕様チェックリスト」と「ケースの出力の形」、`../../references/writing-style.md` は「決まり」の節 | 記録の表・上限・仕様の規模・テストケースの表の見出し・テストケースの番号を使い回さない。画面の表があれば、画面の表だけに反映した行。scaffold から戻した穴を受けるなら、scaffold から戻した穴 — 穴のパス | 横の線・縦の線・振り分けの区分・回を重ねたときの歯止め | 上限で止まっていない・Q&A 表の検査が 0・仕様を書いた |
 | `round1` | 3 | `references/stage-review.md`・`references/stage-review-formal.md`・`references/stage-triage.md` は冒頭から「区分と決める順は」の手前まで。対の実行の回は `references/pair-run.md` | 形式検査の対象・判定役が読む決まり・判定役の記録の表（最初の下の見出しの手前まで） | — | 3 体の報告が揃ったか、欠けと決まった。モデルを残して片付けた。指摘を表に下書きした |
-| `fix1` | 4・5 | `references/stage-triage.md`・`references/stage-write.md` | 指摘の重さ・指摘の表。内部の表の行があれば、内部の表の行を確かめる | 縦の線・振り分けの区分・回を重ねたときの歯止め | 表の全行に振り分けと結果がある・Q&A 表の検査が 0。仕様か範囲の文書を直したら `round2`、直していなければ `judge` へ |
+| `fix1` | 4・5 | `references/stage-triage.md`・`references/stage-write.md` | 指摘の重さ・指摘の表・テストケースの表の見出し・テストケースの番号を使い回さない。内部の表の行があれば、内部の表の行を確かめる | 横の線・縦の線・振り分けの区分・回を重ねたときの歯止め | 表の全行に振り分けと結果がある・Q&A 表の検査が 0。仕様か範囲の文書を直したら `round2`、直していなければ `judge` へ |
 | `round2` | 5（3・4） | `round1` と `fix1` のファイル。直すなら `references/stage-narrow.md` | `round1` と `fix1` の節・2 回目のあとの直し — 狭いパス | `fix1` の節 | `round1` と `fix1` の両方。直したら `narrow`、直さなければ `judge` へ |
-| `narrow` | 5 | `references/stage-narrow.md`・`references/stage-review.md`・`references/stage-review-formal.md`・`references/stage-triage.md` | 2 回目のあとの直し — 狭いパス・形式検査の対象・判定役が読む決まり・判定役の記録の表（同上）・指摘の重さ | 振り分けの区分 | 当てた役の報告が揃ったか、欠けと決まった |
+| `narrow` | 5 | `references/stage-narrow.md`・`references/stage-review.md`・`references/stage-review-formal.md`・`references/stage-triage.md` | 2 回目のあとの直し — 狭いパス・形式検査の対象・判定役が読む決まり・判定役の記録の表（同上）・指摘の重さ | 横の線・振り分けの区分 | 当てた役の報告が揃ったか、欠けと決まった |
 | `judge` | 6・7 | `references/stage-exit.md`・`references/stage-stop.md`・`references/stage-triage.md`。対の実行の回は `references/pair-run.md` | （冒頭）・条件 1 を確かめる（最初の下の見出しの手前まで）・条件 2〜4 と上限を数え直す・指摘の重さ・2 回目のあとの直し — 狭いパス・記録の表・抜けた後の変更・上限・指摘の表・判定役の記録の表・仕様の規模。内部の表の行があれば、内部の表の行を確かめる | 回を重ねたときの歯止め | 記録の表の検査が 0・報告を出した |
 
-**どの段でも、止まると決まったら `references/stage-stop.md` を全部読んでから止まる。**
+**穴のパスの回（手順 1 の 5。引き継ぎの `hole` が `true`）は、どの段でも、表の節に加えて `spec-exit.md` の「scaffold から戻した穴 — 穴のパス」を読む。** `fix1` の後は、直していても `round2`・`narrow` へ進まず `judge` へ進む。
+
+**どの段でも、止まると決まったら `references/stage-stop.md` を全部読んでから止まる。** 判定役を 1 体でも走らせた回なら、先に `judge` の行のファイルと節を読み、手順 6 のとおり判定して記録の行を足す。
 
 **段が済むたびに `references/session-handoff.md` のとおり引き継ぎを書き、切って続けられることを利用者に示す。** 新しいセッションは、まず `references/session-handoff.md` と `references/stage-start.md` を読み、手順 1 の検査を当ててから、引き継ぎがあればその段へ、無ければ `planner` へ進む。
 
