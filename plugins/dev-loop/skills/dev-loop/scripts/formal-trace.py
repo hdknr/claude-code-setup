@@ -17,7 +17,7 @@ cwd は周の worktree（実装のリポジトリ）。モデルと記録の読�
 | 名前 | 中身 |
 | --- | --- |
 | `CALLERS` | 呼び出し手の名前の並び（モデルの利用者に当たる。1 つ以上） |
-| `ENTRIES` | 入口の名前 → `{"run": 関数, "steps": [段の名前, …], "args": [引数, …]}`。`run(who, args, checkpoint)` が実装を呼ぶ。`steps` は段の口（`checkpoint`）を持つ入口だけに書く——**無ければ呼び出し全部を 1 段として記録する**。`args` は乱数の順で選ぶ引数（対応）の候補（省けば空の 1 つ） |
+| `ENTRIES` | 入口の名前 → `{"run": 関数, "steps": [段の名前, …], "args": [引数, …], "times": 回数}`。`run(who, args, checkpoint)` が実装を呼ぶ。`steps` は段の口（`checkpoint`）を持つ入口だけに書く——**無ければ呼び出し全部を 1 段として記録する**。`args` は乱数の順で選ぶ引数（対応）の候補（省けば空の 1 つ）。`times` は乱数の順で 1 人がその入口を呼ぶ回数の上限（省けば無し）——**モデルが 1 人に何度も呼ばせない（終わったら戻らない）なら書く** |
 | `CASES` | 仕様のトレースのケースの id → `{"calls": {呼び出し: [呼び出し手, 入口, 引数]}, "steps": [[呼び出し, 段], …], "setup": 関数（任意。`reset` の後に呼ぶ）}` |
 | `reset()` | 状態を初めに戻す（モデルの `Init` に当たる状態にする） |
 | `observe()` | モデルの変数に当たる状態を、実装の外から 1 回の読み取りで取り、対応（名前 → 値）で返す |
@@ -27,8 +27,8 @@ cwd は周の worktree（実装のリポジトリ）。モデルと記録の読�
 
 **1 度に動くのは 1 つの呼び出しだけである**——呼び出しは自分の番が来るまで始めず、口を持つ入口は「口で止まる → 進める → 次の口か終わりまで」を 1 段、口の無い入口は始まりから終わりまでを 1 段とし、
 段が終わって全部が止まっている間に `observe()` を呼ぶ。最初の口より前の処理は最初の段に、最後の段の後の処理は最後の段に入る。
-実行ごとに別のプロセスで動かす。段が `--step-timeout`（既定 5 秒）のうちに次の口か終わりに来ない・`steps` に無い段の口を呼んだ・口を 1 回も呼ばずに終わった・ケースの段の順と合わない実行は、
-**順を強制できなかったとして捨て、理由を記録の `blocked` に残す**（途中までの記録も使わない）。
+実行ごとに別のプロセスで動かす。段が `--step-timeout`（既定 5 秒）のうちに次の口か終わりに来ない・`steps` に無い段の口を呼んだ・口を 1 回も呼ばずに終わった・ケースの段の順と合わない・
+段の後の `observe()` が失敗する（排他を持ったまま口で止まっている、など）実行は、**順を強制できなかったとして捨て、理由を記録の `blocked` に残す**（途中までの記録も使わない）。
 
 ## 記録の形（JSON。言語に依らない——ほかの言語の実装は、同じ形の記録を自分で作る）
 
@@ -41,6 +41,7 @@ cwd は周の worktree（実装のリポジトリ）。モデルと記録の読�
 `step` は、口を持つ入口なら `<入口>.<段>`、口の無い入口なら `<入口>`。`case` は乱数の順なら `null`。`files` は動かした実装のファイル（リポジトリの根から）の指紋で、`blocked` と、`language` が `Python` でない記録の `files` は省ける。
 値は整数・真偽・文字列・並び（TLA+ の列）・文字列を鍵にした対応（レコード／関数）と、`{"$set": [値, …]}`（集合）・`{"$map": [[鍵, 値], …]}`（文字列でない鍵の関数）・`{"$tla": "<式>"}`（モデルの定数など）。小数と null は書けない。
 アダプタの `observe()` は、集合・組・文字列でない鍵の辞書をそのまま返してよい（この形に直す）。
+文字列は TLA+ の同じ文字列になる。**TLC が読めない文字（ASCII の外・改行と水平タブと改ページと復帰のほかの制御文字）だけは、文字 `\\u{16 進}` の綴りに置き換える**——モデルの側の文字列とは合わない（モデルにも書けない）。元から `\\u{` を含む文字列は書けない。
 
 ## 対応表の形（JSON）
 
@@ -68,11 +69,11 @@ cwd は周の worktree（実装のリポジトリ）。モデルと記録の読�
 
 1. **`再現できない`**（1）——初めの状態が合った記録のうち、最後の段まで進めなかったものがある。段に対応させた一歩がモデルの変数の次の値を決めていない（行為の書き忘れ・断る枝の `NoChange` の書き忘れ）・モデルの値と記録の値の種類が違う、で TLC が止まった記録も数える。
 2. **`照らせなかった`**（4）——1 でなく、次のどれかがある: 記録が無い（`--not-recorded`）・`not_recorded` の入口がある・捨てた実行がある・初めの状態が合わない記録がある・
-   仕様のトレースのケースの記録が無いか段の順が違う・対応表に無い段が記録にある・対応表の段が記録に 1 度も出ない・`実装の対応` の行為（コードのモデルで使う内側の行為も）が対応表のどこにも出ない・記録の後に実装のファイルが変わった・`実装の対応` の `.py` を記録が読み込んでいない（`language` が `Python` の記録）・
-   コードのモデルが行為のほかを変えている（`formal-sync.py` の「弱めた違い」）・TLC が走らない／終わらない・**値を 1 つ壊した記録の写し（対応表の段ごとに毎回自分で足す陽性対照）まで再現できたか、写しを作れない**。
+   仕様のトレースのケースの記録が無いか段の順が違う・対応表に無い段が記録にある・対応表の段が記録に 1 度も出ない・`実装の対応` の行為が対応表のどこにも出ない（行為が使う内側の行為を名指せば出たと数える。ほかの対応の行為と共有する内側の行為は数えない）・記録の後に実装のファイルが変わった・`実装の対応` の `.py` を記録が読み込んでいない（`language` が `Python` の記録）・
+   コードのモデルが行為のほかを変えている（`formal-sync.py` の「弱めた違い」）・TLC が走らない／終わらない・**値を 1 つ壊した記録の写し（対応表の段ごとに毎回自分で足す陽性対照）まで再現できたか、写しを作れないか、写しの回で TLC が止まった**。
 3. **`再現できた`**（0）——1 でも 2 でもない。
 
-`注記:` の行は結果を変えない: 記録でどの状態も変えなかった段（書く値を照らせていない）・照らしていないモデルの変数・`Python` でない記録か `.py` でない対応のファイルで、動かしたことを確かめられないもの。
+`注記:` の行は結果を変えない: 記録の中の実装の例外（業務の断りか、アダプタの呼び間違いかは人が見る）・記録でどの状態も変えなかった段（書く値を照らせていない）・照らしていないモデルの変数・`Python` でない記録か `.py` でない対応のファイルで、動かしたことを確かめられないもの。
 
 ## 終了コード
 
@@ -163,6 +164,7 @@ UNSPECIFIED = re.compile(r"not completely specified.*?variables? (?:is|are) not 
 AFTER = re.compile(r"^/\\ DLT_([ij]) = ([0-9]+)$", re.MULTILINE)  # 止まった所までの道筋の状態
 KINDS = re.compile(r"Attempted to (?:check equality|compare)")
 QUOTED = re.compile(r'("(?:[^"\\]|\\.)*")')
+ESCAPES = {'"': '\\"', "\\": "\\\\", "\n": "\\n", "\t": "\\t", "\f": "\\f", "\r": "\\r"}  # TLA+ の文字列の綴り
 SPECIAL = ("$set", "$map", "$tla")
 
 
@@ -194,13 +196,13 @@ def encode(value, where: str = "値"):
 
 
 def tla_string(text: str) -> str:
-    """TLA+ の文字列。TLC が読まない文字（ASCII の外・制御文字）は `\\u{16 進}` の綴りにする（違う文字列が同じ綴りにならないよう、元の逆斜線は 2 つに重ねる）。"""
+    """TLA+ の文字列。TLC が読まない文字（ASCII の外・制御文字）は、文字の並び `\\u{16 進}` に置き換える（違う文字列が同じ綴りにならないよう、元から `\\u{` を含む文字列は断る）。"""
+    if "\\u{" in text:
+        raise Broken(f"文字列 {text!r} は、TLC が読まない文字の綴り（\\\\u{{16 進}}）と区別できないので書けない")
     out = []
     for c in text:
-        if c == '"':
-            out.append('\\"')
-        elif c == "\\":
-            out.append("\\" * 4)
+        if c in ESCAPES:
+            out.append(ESCAPES[c])
         elif " " <= c <= "~":
             out.append(c)
         else:
@@ -245,7 +247,7 @@ def damaged(value):
     if isinstance(value, bool):
         return not value
     if isinstance(value, int):
-        return value + 1000003
+        return value + 1000003 if value < 2 ** 30 else value - 1000003  # TLC の整数は 32 bit
     if isinstance(value, str):
         return value + "#"
     if isinstance(value, list):
@@ -294,9 +296,11 @@ def adapter_problems(adapter) -> list[str]:
     for name, entry in entries.items():
         if not isinstance(name, str) or not name or "." in name:
             problems.append(f"入口の名前 {name!r} が空か、点を含む")
-        if not isinstance(entry, dict) or not callable(entry.get("run")) or set(entry) - {"run", "steps", "args"}:
-            problems.append(f"入口 {name}: {{\"run\": 関数, \"steps\": [...], \"args\": [...]}} の形でない")
+        if not isinstance(entry, dict) or not callable(entry.get("run")) or set(entry) - {"run", "steps", "args", "times"}:
+            problems.append(f"入口 {name}: {{\"run\": 関数, \"steps\": [...], \"args\": [...], \"times\": 回数}} の形でない")
             continue
+        if type(entry.get("times", 1)) is not int or entry.get("times", 1) < 1:
+            problems.append(f"入口 {name}: times が 1 以上の整数でない")
         steps = entry.get("steps")
         if steps is not None and (not isinstance(steps, (list, tuple)) or not steps or not all(isinstance(s, str) and s for s in steps)):
             problems.append(f"入口 {name}: steps が段の名前の並び（1 つ以上）でない——口の無い入口なら steps を書かない")
@@ -403,6 +407,7 @@ def play(adapter, job: dict) -> dict:
             picked = [rng.choice(names) for _ in range(rng.randint(1, MAX_CALLS))]
             if c == 0:
                 picked[0] = names[job["index"] % len(names)]
+            picked = [e for n, e in enumerate(picked) if picked[:n].count(e) < entries[e].get("times", MAX_CALLS)]
             chains[who] = [call(f"{who}-{n}", who, e, rng.choice(list(entries[e].get("args", [{}])))) for n, e in enumerate(picked, 1)]
     initial = encode(adapter.observe(), "observe() の値")
     if not isinstance(initial, dict) or not initial:
@@ -411,7 +416,11 @@ def play(adapter, job: dict) -> dict:
 
     def take(current: Call, expected: str | None = None) -> None:
         step = current.advance(expected)
-        row = {"call": current.name, "who": current.who, "step": step, "args": encode(current.args, "引数"), "after": encode(adapter.observe(), "observe() の値")}
+        try:
+            after = adapter.observe()
+        except Exception as e:  # noqa: BLE001 — 初めの状態は読めたので、読めないのは止まっている実装のせい（排他を持ったまま口で止まった、など）
+            raise Unforced(f"{current.label()}の段 {step} の後に observe() が失敗した（{type(e).__name__}: {e}）") from None
+        row = {"call": current.name, "who": current.who, "step": step, "args": encode(current.args, "引数"), "after": encode(after, "observe() の値")}
         if current.done and current.raised:
             row["raised"] = current.raised
         steps.append(row)
@@ -500,6 +509,16 @@ def run_child(adapter: Path, job: dict, tmp: Path, limit: float) -> dict:
     return json.loads(out.read_text(encoding="utf-8"))
 
 
+def raised_counts(logs: list[dict]) -> list[str]:
+    counts: dict[str, int] = {}
+    for log in logs:
+        for s in log["steps"]:
+            if s.get("raised"):
+                key = f"{s['step']} の {str(s['raised']).split(':', 1)[0]}"
+                counts[key] = counts.get(key, 0) + 1
+    return [f"実装の例外: {'、'.join(f'{key} {n} 回' for key, n in sorted(counts.items()))}（業務の断りでなければ、アダプタの呼び方を見る）"] if counts else []
+
+
 def record(adapter: Path, out: Path, runs: int, seed: int, step_timeout: float, root: Path) -> tuple[int, list[str]]:
     if in_work_tree(out):
         raise Broken(f"{out}: git の作業ツリーの中——記録はコードのモデルと同じくリポジトリの外に書く")
@@ -524,6 +543,7 @@ def record(adapter: Path, out: Path, runs: int, seed: int, step_timeout: float, 
     data = {"format": FORMAT, "language": "Python", "seed": seed, "files": dict(sorted(files.items())), "blocked": blocked, "logs": logs}
     out.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     lines = [f"記録: {out}（{len(logs)} 件・段 {sum(len(log['steps']) for log in logs)}・seed {seed}）", f"動かした実装のファイル: {', '.join(sorted(files)) or '（リポジトリの中のファイルを読み込んでいない）'}"]
+    lines += raised_counts(logs)
     lines += [f"捨てた実行: {b['run']}——{b['why']}" for b in blocked]
     return 0, lines
 
@@ -622,9 +642,9 @@ def constants(module, cfg: str, keywords: set[str]) -> str:
 
 
 def renamed(expression: str) -> str:
-    """対応表の式の `r`・`NoChange` を、モデルの名前とぶつからない名前にする（文字列とフィールドの名前は変えない）。"""
+    """対応表の式の `r`・`NoChange` を、モデルの名前とぶつからない名前にする（文字列と、欄の名前 `.r`・`r |->` は変えない）。"""
     parts = QUOTED.split(expression)
-    return "".join(part if n % 2 else re.sub(r"(?<![\w.])(r|NoChange)\b", r"DLT_\1", part) for n, part in enumerate(parts))
+    return "".join(part if n % 2 else re.sub(r"(?<![\w.])(r|NoChange)\b(?!\s*\|->)", r"DLT_\1", part) for n, part in enumerate(parts))
 
 
 def trace_module(body: str, variables: list[str], table: dict, declared: list[str], logs: list[dict]) -> str:
@@ -676,12 +696,13 @@ def all_definitions(module, sync, code: Path, texts: dict[str, str]) -> dict[str
 
 
 def uncovered(module, sync, code: Path, saved_records: dict[str, str], texts: dict[str, str], table: dict) -> list[str]:
-    """`実装の対応` の行為のうち、対応表の式が名指さないもの。段に分けた行為は、行為が使う内側の行為（次の状態を書く定義）を 1 つでも名指せば数える。"""
+    """`実装の対応` の行為のうち、対応表の式が名指さないもの。段に分けた行為は、行為が使う内側の行為（次の状態を書く定義）を 1 つでも名指せば数える——ほかの対応の行為も使うものは、どちらを照らしたか決まらないので数えない。"""
     definitions = all_definitions(module, sync, code, texts)
     named = {w for expressions in table["steps"].values() for expression in expressions for w in IDENT.findall(expression)}
     moving = {name for name, body in definitions.items() if "'" in body or "UNCHANGED" in body}
-    actions = [action for action, _, _ in sync.mapping(module, code, saved_records)]
-    return [a for a in dict.fromkeys(actions) if not named & ({a} | (sync.closure(definitions, {a}) & moving))]
+    actions = list(dict.fromkeys(action for action, _, _ in sync.mapping(module, code, saved_records)))
+    inner = {a: sync.closure(definitions, {a}) & moving for a in actions}
+    return [a for a in actions if not named & ({a} | (inner[a] - {w for b in actions if b != a for w in {b} | inner[b]}))]
 
 
 def case_problem(cid: str, wanted: list[list[str]], logs: list[dict], blocked: list[dict]) -> str | None:
@@ -762,6 +783,7 @@ def match(target: Path, code: Path, map_path: Path, record_path: Path, spec_loop
     still = [name for name in steps if name in played and name not in moved]
     if still:
         notes.append(f"記録のどこでも状態を変えなかった段: {', '.join(still)}（書く段なら、書く値を照らせていない）")
+    notes += raised_counts(logs)
     if not logs:
         return finish(target.name, [], reasons + ["照らせる記録が 1 件も無い"], notes)
 
@@ -794,6 +816,8 @@ def match(target: Path, code: Path, map_path: Path, record_path: Path, spec_loop
             before = log["steps"][i - 2]["after"] if i > 1 else log["initial"]
             raised = f"・実装の例外 {s['raised']}" if s.get("raised") else ""
             failures.append(f"{log['run']} の {i} 段目 {s['step']}（{s['who']}・{short(s['args'])}）: 前 {short(before)} → 後 {short(s['after'])} を、モデルの一歩「{' → '.join(steps[s['step']])}」が再現できない{raised}{'・' + why[n][1] if n in why else ''}")
+    if halted := [name for n, name in enumerate(controls_, len(logs) + 1) if why.get(n, ("",))[0] == "stopped"]:
+        reasons.append(f"値を 1 つ壊した記録の写し（陽性対照）で TLC が止まった段: {', '.join(halted)}——空振りでないことを確かめられていない: {why[len(logs) + 1 + list(controls_).index(halted[0])][1]}")
     if empty := [name for n, (name, made) in enumerate(controls_.items(), len(logs) + 1) if reached.get(n, 0) > len(made["steps"])]:
         reasons.append(f"値を 1 つ壊した記録の写し（陽性対照）まで再現できた段: {', '.join(empty)}——照らし方が空振りしている")
     notes.insert(0, f"照らした記録 {len(logs)} 件（{'・'.join(sorted({str(log.get('case')) for log in logs if log.get('case')})) or 'ケースなし'}・段 {sum(len(log['steps']) for log in logs)}）・再現できた {len(logs) - len(failures) - len(off) - len(stuck)} 件")
@@ -819,7 +843,7 @@ def replay(module, sync, call: str, code: Path, records_: dict[str, str], body: 
     cfg = (code / f"{body}.cfg").read_text(encoding="utf-8")
     text = module.baseline.strip_comments(cfg)
     start = sync.cfg_names(module, code, [f"{body}.cfg"])
-    inits = sorted(start[3]) or sorted(sync.spec_inits(module, all_definitions(module, sync, code, sync.model_texts(module, code, records_)), start[2])[0])
+    inits = sorted(start[3]) or spec_order(module, sync, all_definitions(module, sync, code, sync.model_texts(module, code, records_)), start[2])
     if not inits:
         return {}, {}, f"{body}.cfg から初めの状態の定義（INIT・SPECIFICATION の Init）を引けない"
     kept = constants(module, cfg, sync.CFG_KEYWORDS)
@@ -856,6 +880,23 @@ def replay(module, sync, call: str, code: Path, records_: dict[str, str], body: 
             if rc != 0:
                 why[n] = blame(rc, out, at, variables, len(log["steps"]))
     return reached, why, None
+
+
+def spec_order(module, sync, definitions: dict[str, str], specs: set[str]) -> list[str]:
+    """`SPECIFICATION` の初めの状態の定義を、Spec に書かれた順で（`Bounded` のように変数の値を決めない定義は、決める定義の後でしか評価できない）。"""
+    inits, chain = sync.spec_inits(module, definitions, specs)
+    found: list[str] = []
+
+    def walk(name: str, above: frozenset[str]) -> None:
+        for word in IDENT.findall(definitions[name].split("==", 1)[-1]):
+            if word in inits and word not in found:
+                found.append(word)
+            elif word in chain and word not in above:
+                walk(word, above | {word})
+
+    for spec in sorted(specs & chain):
+        walk(spec, frozenset({spec}))
+    return found + sorted(inits - set(found))
 
 
 def marks(out: str) -> dict[int, int]:

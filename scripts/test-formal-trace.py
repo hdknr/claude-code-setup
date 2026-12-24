@@ -21,6 +21,7 @@ import importlib.util
 import json
 import os
 import random
+import re
 import shlex
 import shutil
 import subprocess
@@ -111,6 +112,7 @@ BODIES = {
     "locked": swap(SAFE, READ, '        checkpoint("read")\n        checkpoint("write")\n        db.execute("BEGIN IMMEDIATE")\n        seen = db.execute("SELECT stock FROM item").fetchone()[0]\n        if seen < qty:\n            raise OutOfStock\n'),
     # 書く段の口を排他の内側で呼ぶ（口の決まりに反する）——割り込みの順を強制できない
     "inside": swap(SAFE, READ, '        checkpoint("read")\n        db.execute("BEGIN IMMEDIATE")\n        seen = db.execute("SELECT stock FROM item").fetchone()[0]\n        checkpoint("write")\n        if seen < qty:\n            raise OutOfStock\n'),
+    "exclusive": swap(SAFE, '        checkpoint("write")\n        if seen < qty:\n            raise OutOfStock\n        db.execute("BEGIN IMMEDIATE")\n', '        db.execute("BEGIN EXCLUSIVE")\n        checkpoint("write")\n'),
     "no-gate": swap(swap(SAFE, '        checkpoint("read")\n', ""), '        checkpoint("write")\n', ""),
 }
 ADAPTER = '''import os
@@ -198,6 +200,11 @@ SPLIT = swap(swap(swap(swap(MODELS["safe"], "THEN stock' = stock - Qty[u] /\\ he
              "Reserve(u) == ReadStock(u) \\/ WriteStock(u) \\/ WriteHeld(u)\n")
 NAMED = SAVED.replace("Qty == [", "s == 2\nr == 3\nNoChange == 4\nLen(x) == x\nQty == [")
 SPECED = SAVED.replace("====\n", "Spec == Init /\\ [][Next]_<<stock, held>>\n====\n")
+# 書いた後に戻らない（idle → read → done）
+ONCE = swap(swap(MODELS["safe"], "  /\\ seen[u] # -9\n", "  /\\ seen[u] >= 0\n"), "seen' = [seen EXCEPT ![u] = -9]", "seen' = [seen EXCEPT ![u] = -1]")
+# 取り消しも読む段を持ち、引き当てと共有する
+SHARED = swap(MODELS["safe"], "Cancel(u) ==\n", "Undo(u) ==\n").replace("Next == ", "Cancel(u) == ReadStock(u) \\/ Undo(u)\nNext == ")
+BOUNDED = SAVED.replace("====\n", "Bounded == stock < 100\nSpec == Init /\\ Bounded /\\ [][Next]_<<stock, held>>\n====\n")
 SPLIT_STEPS = {"reserve.read": "ReadStock(r.who)", "reserve.write": ["WriteStock(r.who)", "WriteHeld(r.who) \\/ (seen[r.who] = -9 /\\ NoChange)"], "cancel": "Cancel(r.who)"}
 STAGED_STEPS = {"reserve.read": "ReadStock(r.who)", "reserve.write": "WriteStock(r.who)", "cancel": "Cancel(r.who)"}
 # 段に分けていないモデル: 読む段は何も変えず、書く段が引き当てるか断る
@@ -278,7 +285,10 @@ def read_tla(text):
             while text[pos] != '"':
                 if text[pos] == "\\":
                     pos += 1
-                out.append(text[pos]); pos += 1
+                    out.append({"n": "\n", "t": "\t", "f": "\f", "r": "\r"}.get(text[pos], text[pos]))
+                else:
+                    out.append(text[pos])
+                pos += 1
             pos += 1
             return "".join(out)
         start = pos
@@ -340,6 +350,9 @@ def step(state, r, expr):
 def here(state, want):
     """本物と同じに、種類の違う値を比べると止まる。"""
     if not compared: return True
+    if "FAKE:BIG" in model and want["stock"] > 1000:
+        print("Error: TLC can't handle a number this big.")
+        raise Stop
     for n in seen_names:
         for a, b in (zip(state[n].values(), want[n].values()) if isinstance(want[n], dict) else [(state[n], want[n])]):
             if type(a) is not type(b):
@@ -528,6 +541,8 @@ CASES: dict[str, dict] = {
                  "words": [NOT, "記録の段 cancel が対応表に無い"]},
     "順を強制できない実装": {"code": "inside", "model": "写したまま", "steps": ONE_STEPS, "record_args": ("--step-timeout", "1"), "runs": 3, "rc": 4, "words": [NOT, f"捨てた実行 ケース {CASE}", "排他を待っているか"]},
     "記録の後に実装が変わった": {"code": "safe", "model": "safe", "after": change("app/stock.py", BODIES["cancel1"]), "rc": 4, "words": [NOT, "記録を取った後に実装のファイルが変わった: app/stock.py"]},
+    "内側の段をほかの行為と共有する入口の書き忘れ": {"code": "cancel1", "model": SHARED, "edit": only_reserve, "table": forget, "rc": 4, "words": [NOT, "行為「Cancel」が、対応表の steps のどの式にも出ない"]},
+    "実装の例外を注記に出す": {"code": "safe", "model": "safe", "rc": 0, "words": [OK, "注記: 実装の例外: reserve.write の OutOfStock"]},
     "行為のほかを変えたモデル": {"code": "safe", "model": MODELS["safe"].replace("Inv == stock >= 0 /\\ ", "Inv == "), "rc": 4, "words": [NOT, "弱めた違い: "]},
     "TLC の呼び方が無い": {"code": "safe", "model": "safe", "repo": {"CLAUDE.md": "# 正本\n"}, "rc": 4, "words": [NOT, "TLC を走らせられない"]},
     "指紋の無い記録（ほかの言語）": {"code": "safe", "model": "safe", "edit": lambda d: d.update(language="TypeScript") or (d.pop("files") and None), "rc": 0, "words": [OK, "実装のファイルの指紋が無い"]},
@@ -555,6 +570,7 @@ CASES: dict[str, dict] = {
 }
 FAKE_ONLY: dict[str, dict] = {
     "TLC が失敗する": {"code": "safe", "model": MODELS["safe"].replace("FAKE:BOTH", "FAKE:BOTH FAKE:FAIL"), "rc": 4, "words": [NOT, "TLC が最後まで調べていない（終了コード 75", "Attempted to compare"]},
+    "陽性対照の回で TLC が止まる": {"code": "safe", "model": MODELS["safe"].replace("FAKE:BOTH", "FAKE:BOTH FAKE:BIG"), "rc": 4, "words": [NOT, "TLC が止まった段: reserve.read, reserve.write, cancel", "a number this big"]},
     "TLC が終わらない": {"code": "safe", "model": MODELS["safe"].replace("FAKE:BOTH", "FAKE:BOTH FAKE:SLOW"), "args": ("--timeout", "1"), "rc": 4, "words": [NOT, "時間切れ"]},
 }
 # 本物の TLC だけで見る形: モデル値の利用者・Spec 形の設定・式の観測・日本語の文字列
@@ -573,6 +589,12 @@ REAL_ONLY: dict[str, dict] = {
                     "edit": lambda d: [x.update(total=3 if x is log["initial"] else 2) for log in d["logs"] for x in (log["initial"], *(s["after"] for s in log["steps"]))] and None, "rc": 1, "words": [NG]},
     "値の種類が合わない": {"code": "safe", "model": "safe", "edit": lambda d: set_last(d, "77"), "rc": 1, "words": [NG, "種類が違う"]},
     "式に r の後の状態を別の書き方で書く": {"code": "cancel1", "model": "safe", "table": lambda t: t["steps"].update({"cancel": 'Cancel(r.who) \\/ (stock # r["after"].stock /\\ NoChange)'}), "rc": 4, "words": [NOT, "TLC が最後まで調べていない"]},
+    "逆斜線と改行を含む文字列": {"code": "safe", "model": "safe", "table": lambda t: t["observe"].update(tag='"a\\\\b\\n\\t\\"c"'),
+                     "edit": lambda d: [x.update(tag='a\\b\n\t"c') for log in d["logs"] for x in (log["initial"], *(s["after"] for s in log["steps"]))] and None, "rc": 0, "words": [OK]},
+    "大きい整数の状態": {"code": "safe", "model": "safe", "table": lambda t: t.update(observe={"stamp": "2147483000 + stock"}), "edit": lambda d: only(d, lambda x: {"stamp": 2147483000 + x["stock"]}), "rc": 0, "words": [OK]},
+    "1 人が 1 回だけ呼べるモデル（times）": {"code": "safe", "model": ONCE, "adapter": ADAPTER.replace('"steps": ["read", "write"]}', '"steps": ["read", "write"], "times": 1}'), "rc": 0, "words": [OK], "sync": 0},
+    "1 人が 1 回だけ呼べるモデル（times を書かない）": {"code": "safe", "model": ONCE, "rc": 1, "words": [NG]},
+    "名前順では Init より前に来る初めの条件": {"code": "atomic", "model": BOUNDED, "steps": ONE_STEPS, "repo": {f"{DIR}/Stock.tla": BOUNDED, f"{DIR}/Stock.cfg": CFG.replace("INIT Init\nNEXT Next\n", "SPECIFICATION Spec\n")}, "rc": 0, "words": [OK], "sync": 0},
     "真偽だけの状態": {"code": "safe", "model": "safe", "table": lambda t: t.update(observe={"empty": "stock = 0"}), "edit": lambda d: only(d, lambda x: {"empty": x["stock"] == 0}), "rc": 0, "words": [OK]},
     "集合だけの状態": {"code": "safe", "model": "safe", "table": lambda t: t.update(observe={"having": "{u \\in Users : held[u] > 0}"}),
                 "edit": lambda d: only(d, lambda x: {"having": {"$set": [u for u, q in x["held"].items() if q]}}), "rc": 0, "words": [OK]},
@@ -668,6 +690,13 @@ def test_record(bench: Bench, body: Path | None = None) -> None:
     check("seed を変えれば違う記録", bench.record("safe", 8, ADAPTER, body, "--seed", "1")[0]["logs"] != data["logs"])
 
 
+def test_times(bench: Bench, body: Path | None = None) -> None:
+    data, _, _ = bench.record("safe", 12, ADAPTER.replace('"steps": ["read", "write"]}', '"steps": ["read", "write"], "times": 1}'), body)
+    most = [sum(s["step"] == "reserve.read" and s["who"] == who for s in log["steps"]) for log in data["logs"] for who in ("u1", "u2")]
+    cancels = [sum(s["step"] == "cancel" and s["who"] == who for s in log["steps"]) for log in data["logs"] for who in ("u1", "u2")]
+    check("times の回数まで（ほかの入口は限らない）", max(most) == 1 and max(cancels) > 1, f"{most} {cancels}")
+
+
 def blocked(bench: Bench, code: str, adapter: str = ADAPTER, body: Path | None = None) -> str:
     data, _, _ = bench.record(code, 2, adapter, body, "--step-timeout", "1")
     return " / ".join(f"{b['run']}: {b['why']}" for b in data["blocked"])
@@ -676,6 +705,8 @@ def blocked(bench: Bench, code: str, adapter: str = ADAPTER, body: Path | None =
 def test_blocked(bench: Bench, body: Path | None = None) -> None:
     data, out, _ = bench.record("inside", 2, ADAPTER, body, "--step-timeout", "1")
     check("排他を待つ実行を捨てて言う", all(log["case"] != CASE for log in data["logs"]) and "1 秒のうちに次の段にも終わりにも来ない" in blocked(bench, "inside", ADAPTER, body) and "捨てた実行: ケース" in out, out)
+    said = blocked(bench, "exclusive", ADAPTER.replace("connect(DB)\n    try:", "connect(DB, timeout=0.1)\n    try:"), body)
+    check("段の後の observe が失敗した実行だけを捨てる", "observe() が失敗した（OperationalError" in said, said)
     check("口を呼ばない実装", "段の口を 1 回も呼ばずに終わった" in blocked(bench, "no-gate", ADAPTER, body))
     check("steps に無い段の口", "steps に無い段 'write' の口" in blocked(bench, "safe", ADAPTER.replace('"steps": ["read", "write"]},', '"steps": ["read"]},'), body))
     check("steps の無い入口が口を呼ぶ", "入口に steps が無い" in blocked(bench, "safe", ADAPTER.replace(', "steps": ["read", "write"]},', "},"), body))
@@ -700,6 +731,7 @@ def test_refusals(bench: Bench) -> None:
     refused("件数が 0", "--runs", "record", adapter, "--out", where / "r.json", "--runs", "0")
     refused("アダプタが無い", "アダプタ", "record", where / "none.py", "--out", where / "r.json")
     for name, old, new, word in [("reset が無い", "def reset():", "def reset_():", "reset() が無い"), ("CALLERS が空", 'CALLERS = ["u1", "u2"]', "CALLERS = []", "CALLERS"),
+                                 ("times が 0", '"steps": ["read", "write"]}', '"steps": ["read", "write"], "times": 0}', "times が 1 以上"),
                                  ("ケースが無い入口を指す", '["u1", "reserve", {}]', '["u1", "order", {}]', f"ケース {CASE}"), ("小数を返す", '"stock": db.execute', '"x": 1.5, "stock": db.execute', "記録に書けない"),
                                  ("実装を読み込めない", "from app import stock", "from app import nothing", "アダプタが動かない")]:
         adapter.write_text(swap(ADAPTER, old, new), encoding="utf-8")
@@ -720,13 +752,17 @@ def test_touched(bench: Bench) -> None:
 
 
 def roundtrip_P1(module, seed: int, count: int = 400) -> None:
-    """性質 P1: 記録の値を TLA+ に書いて、テストの側の読み手（READER）で読み戻すと同じ値。"""
+    """性質 P1: 記録の値を TLA+ に書いて、テストの側の読み手（READER）で読み戻すと元の値。TLC が読まない文字の綴り（\\u{16 進}）は、読んだ後に文字へ戻す。"""
     scope: dict = {}
     exec(READER, scope)  # noqa: S102 — このファイルの中の文字列
     rng = random.Random(seed)
-    letters = 'ab"\\u{} \n在庫é\U0001F600\uF600'
+    letters = 'ab"\\u{} \n\t\x01在庫é\U0001F600\uF600'
 
     def text() -> str:
+        if rng.random() < .2:
+            return "u1"
+        if rng.random() < .03:
+            return "\\u{5728}"
         return "".join(rng.choice(letters) for _ in range(rng.randint(0, 12)))
 
     def value(depth: int):
@@ -757,8 +793,23 @@ def roundtrip_P1(module, seed: int, count: int = 400) -> None:
         return spell(v)
 
     def spell(v):
-        """TLA+ の文字列での綴り（逆斜線を 2 つに重ね、ASCII の外を \\u{16 進} に）。"""
-        return "".join("\\\\" if c == "\\" else c if " " <= c <= "~" else f"\\u{{{ord(c):x}}}" for c in v) if isinstance(v, str) else v
+        return ("name", v) if v in values else v
+
+    def decoded(v):
+        """読み手が返した値の、文字の綴り（\\u{16 進}）だけを文字へ戻す。"""
+        if isinstance(v, str):
+            return re.sub(r"\\u\{([0-9a-f]+)\}", lambda m: chr(int(m.group(1), 16)), v)
+        if isinstance(v, list):
+            return [decoded(x) for x in v]
+        if isinstance(v, dict):
+            return {decoded(k): decoded(x) for k, x in v.items()}
+        if isinstance(v, tuple) and v[0] == "set":
+            return ("set", frozenset(map(decoded, v[1])))
+        return v
+
+    def unwritable(v) -> bool:
+        """元から綴りと区別できない並びを含むか。"""
+        return "\\u{" in v if isinstance(v, str) else any(map(unwritable, v)) if isinstance(v, list) else any(unwritable(x) for p in v.items() for x in p) if isinstance(v, dict) else False
 
     def same(a, b) -> bool:
         if type(a) is not type(b):
@@ -769,14 +820,19 @@ def roundtrip_P1(module, seed: int, count: int = 400) -> None:
 
     for n in range(count):
         v = value(3)
-        written = module.tla(v)
+        values = frozenset(rng.choice([(), ("u1",)]))
+        try:
+            written = module.tla(v, values)
+        except module.Broken:
+            check("P1 断るのは、綴りと区別できない文字列だけ", unwritable(v), f"seed {seed}・{n} 件目: {v!r}")
+            continue
+        check("P1 綴りと区別できない文字列は断る", not unwritable(v), f"seed {seed}・{n} 件目: {v!r}")
         try:
             back = scope["read_tla"](written)
         except (ValueError, IndexError) as e:
             raise AssertionError(f"P1（seed {seed}・{n} 件目）: {v!r} → {written!r} が読めない（{e}）") from None
+        back = decoded(back)
         check("P1 往復", same(back, plain(v)), f"seed {seed}・{n} 件目: {v!r} → {written!r} → {back!r}")
-    spelled = [module.tla(s) for s in ("在", "\\u{5728}", "\\在", "\\\\u{5728}")]
-    check("P1 違う文字列は違う綴り", len(set(spelled)) == 4, repr(spelled))
 
 
 def test_static(trace: str) -> None:
@@ -807,10 +863,13 @@ MUTATIONS: list[tuple[str, str, str, object]] = [
     ("6. ケースの記録を求めない", "        return f\"仕様のトレースのケース {cid} の記録が無い{why}\"\n", "        return None\n", "ケースの記録が無い"),
     ("6. ケースの段の順を見ない", "        if steps[:len(wanted)] != wanted:\n", "        if False:\n", "ケースの段の順が違う"),
     ("7. 対応表に無い行為を言わない", "    missed = uncovered(", "    missed = [] and uncovered(", "取り消しを対応表に書き忘れた"),
-    ("7. 段に分けた行為の内側を数えない", "({a} | (sync.closure(definitions, {a}) & moving))", "{a}", "正しいモデル: safe"),
+    ("7. 段に分けた行為の内側を数えない", "({a} | (inner[a] - {w", "({a} | (set() - {w", "正しいモデル: safe"),
+    ("7. 共有する内側の段も数える", " - {w for b in actions if b != a for w in {b} | inner[b]}", "", "内側の段をほかの行為と共有する入口の書き忘れ"),
+    ("5. observe の失敗で全部を捨てる", "            raise Unforced(f\"{current.label()}の段 {step} の後に", "            raise Broken(f\"{current.label()}の段 {step} の後に", test_blocked),
     ("8. 記録に出ない段を言わない", "    reasons += [f\"対応表の段 {name} が記録に 1 度も出ない\" for name in steps if name not in played]\n", "", "段が記録に出ない"),
     ("8. 対応表に無い段を言わない", "    reasons += [f\"記録の段 {name} が対応表に無い\" for name in sorted(played - set(steps))]\n", "", "段が対応表に無い"),
     ("9. 壊した写しを足さない・見ない", "if reached.get(n, 0) > len(made[\"steps\"])]:", "if False]:", "control"),
+    ("9. 止まった写しを言わない", "    if halted := [", "    if False and [", "陽性対照の回で TLC が止まる"),
     ("9. 作れない写しを言わない", "    if bare := [", "    if False and [", "陽性対照を作れない"),
     ("10. 記録の後の変更を見ない", "    if changed:\n", "    if False:\n", "記録の後に実装が変わった"),
     ("11. 記録しない入口を数えない", "    reasons += [f\"記録していない入口 {name}: {why}\" for name, why in skipped.items()]\n", "", "記録しない入口がある"),
@@ -827,10 +886,14 @@ MUTATIONS: list[tuple[str, str, str, object]] = [
     ("18. 並びの 2 歩目を捨てる", "enumerate(expressions, 1))", "enumerate(expressions[:1], 1))", "1 段に 2 歩を並べる"),
     ("19. 読み込んでいない対応のファイルを言わない", "    if unseen:\n", "    if False:\n", "動かしたファイルが対応と違う"),
     ("照らせなかったを 0 で終える", "NOT_LIT: 4}[result]", "NOT_LIT: 0}[result]", "初めの状態が合わない"),
+    ("times を見ない", "entries[e].get(\"times\", MAX_CALLS)", "MAX_CALLS", test_times),
     ("最初の呼び出しの入口を順に回さない", "                picked[0] = names[job[\"index\"] % len(names)]\n", "                pass\n", test_record),
-    ("逆斜線を重ねない", "out.append(\"\\\\\" * 4)", "out.append(\"\\\\\" * 2)", "P1"),
+    ("逆斜線を 4 つに重ねる", "\"\\\\\": \"\\\\\\\\\"", "\"\\\\\": \"\\\\\\\\\\\\\\\\\"", "P1"),
+    ("綴りと区別できない文字列を通す", "    if \"\\\\u{\" in text:\n", "    if False:\n", "P1"),
+    ("モデル値を文字列で書く", "return value if value in values else tla_string(value)", "return tla_string(value)", "P1"),
+    ("モデル値の鍵をレコードの欄にする", " and k not in values for k in value)", " for k in value)", "P1"),
     ("文字の番号を 16 bit に切る", "{ord(c):x}}}\")\n    return", "{ord(c) & 0xffff:x}}}\")\n    return", "P1"),
-    ("長い文字列を切る", "    for c in text:\n        if c == '\"':", "    for c in text[:8]:\n        if c == '\"':", "P1"),
+    ("長い文字列を切る", "    for c in text:\n        if c in ESCAPES:", "    for c in text[:8]:\n        if c in ESCAPES:", "P1"),
     ("真偽を整数に書く", "    if isinstance(value, bool):\n        return \"TRUE\" if value else \"FALSE\"\n", "", "P1"),
     ("関数の鍵を落とす", "    if not items:\n        return \"<<>>\"", "    items = items[:1]\n    if not items:\n        return \"<<>>\"", "P1"),
 ]
@@ -872,7 +935,7 @@ def killed(bench: Bench, killer, body: Path, name: str) -> bool:
         elif callable(killer):
             killer(bench, body)
         else:
-            return expect(name, CASES[killer], bench.match(CASES[killer], body)) is not None
+            return expect(name, {**CASES, **FAKE_ONLY}[killer], bench.match({**CASES, **FAKE_ONLY}[killer], body)) is not None
     except AssertionError as e:
         check(f"{name}: 赤になった理由がトレースバックでない", "Traceback" not in str(e), str(e)[-600:])
         return True
@@ -887,7 +950,7 @@ def main() -> int:
     roundtrip_P1(load(SCRIPTS / "formal-trace.py", "formal_trace_p1"), seed)
     with tempfile.TemporaryDirectory(prefix="formal-trace-test-") as tmp:
         bench = Bench(Path(tmp).resolve())
-        for test in (test_record, test_blocked, test_refusals, test_touched, test_control):
+        for test in (test_record, test_times, test_blocked, test_refusals, test_touched, test_control):
             test(bench)
         print("record・断り・touched・陽性対照: OK")
         for name, case in {**CASES, **FAKE_ONLY}.items():
