@@ -20,7 +20,7 @@
     - `evals/` - **差分モード（#263）の振る舞いの Eval**（`claude plugin eval`。#274。4 スキルに 1 ケースずつ。**CI からは呼ばない**——
       `claude` を起こして課金する。陽性対照・差分モードが入る前の版への当て方と、判別の実測は `docs/plans/issue-274.md` を正とする。
       proposal の判別の実測（git が動く形で回した結果）は `docs/plans/issue-832.md`）
-    - `agents/` - 仕様の判定役 3 体（red-team / domain-checker / formal-checker）と見積りの検証役（estimate-checker）と scaffold の書き起こしの監査役（ir-auditor。#1983——中間表現の値ごとに仕様の `ファイル:行` を当てる）。
+    - `agents/` - 仕様の判定役 3 体（red-team / domain-checker / formal-checker）と見積りの検証役（estimate-checker）と scaffold の書き起こしの監査役（ir-auditor。#1983——中間表現の値ごとに仕様の `ファイル:行` を当て、画面でも確かめる印の付け忘れも探す——#2141）。
       **書き込みツールを持たず `model` を書かない**——`check-plugin-versions.py` が全プラグインの `agents/` で見る
       **定義 1 つの本体の量に目安がある**（値の原本は `plugins/spec-loop/README.md`。#1899）——Formal Checker の場面でしか要らない細部は `references/formal-tlc.md`（TLC で検査するとき）・`references/formal-calls.md`（保存したモデル・コードから始めた対象・狭いパス）に分け、定義の「読むもの」で名指す。`scripts/test-agent-prose.py` が当てる
     - `references/spec-checklist.md` - 条件 2 の仕様チェックリストと条件 3 の**ケースの出力の形**（#1983 で `spec-exit.md` から分けた。Red Team の担当）。**判定役ごとに全部読む範囲と `読んだ範囲:` の報告、scaffold から戻した穴を受ける穴のパスは `spec-exit.md` を正とする**

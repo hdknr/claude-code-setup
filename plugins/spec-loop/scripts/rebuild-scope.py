@@ -183,11 +183,12 @@ def parts(body: str) -> list[str]:
 
 
 def red_test_lines(body: str) -> list[str]:
-    """`## 受入基準` の節の、Red テストのケースの表の行（`### Red テストにしない受入基準` の手前まで。#1318）。
+    """`## 受入基準` の節の、Red テストのケースの表の行（小見出し——`### 画面でも確かめる受入基準`（#2141）・`### Red テストにしない受入基準`——の手前まで。#1318）。
 
-    小見出しの下は仕様の行の原文（表の行なら先頭のセルを等幅にした行もある）で、Red テストのケースではない。`acceptance` を書かない本文には小見出しが無く、節の全部を読む。"""
+    小見出しの下は仕様の行の原文（表の行なら先頭のセルを等幅にした行もある）で、Red テストのケースではない。`also` も `acceptance` も書かない本文にはどちらの小見出しも無く、節の全部を読む。"""
     lines = section(body, scaffold.SECTIONS[1]).splitlines()
-    return lines[:lines.index(scaffold.ACCEPTANCE_HEADING)] if scaffold.ACCEPTANCE_HEADING in lines else lines
+    ends = [index for index, line in enumerate(lines) if line in (scaffold.SCREEN_HEADING, scaffold.ACCEPTANCE_HEADING)]
+    return lines[:ends[0]] if ends else lines
 
 
 class Handoff:
