@@ -234,6 +234,7 @@ TESTS: list[str] = [
     "test-check-deps-declared.py",
     "test-check-spec-writeback.py",
     "test-formal-sync.py",
+    "test-formal-trace.py",
     "test-artifact-reads.py",
     "test-readiness.py",
     "test-line-effects.py",

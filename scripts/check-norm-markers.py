@@ -17,7 +17,7 @@ CI（.github/workflows/plugins.yml）から呼ばれるが、ローカルでも�
 
     `（必須）` は原本（`SKILL.md` ＋ `references/*.md`）にしか書けない。
     **一度ここを「`SKILL.md`」のままにして、下の「守る」と食い違わせた**
-    ——**`CLAUDE.md` はこの docstring を正としているので、読者は誤った規則を読む**
+    ——**`notes/writing-rules.md` はこの docstring を正としているので、読者は誤った規則を読む**
     （`/code-review` が指摘。#136）。
 
 例外は 2 つだけで、**どちらも位置ではなく形で判定する**（節番号で判定すると、

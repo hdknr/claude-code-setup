@@ -199,6 +199,9 @@ jobs:
       - name: 形式検査のモデルと実装を揃えておく段のテスト（#1178）
         run: python3 scripts/test-formal-sync.py
 
+      - name: コードのモデルを実装の記録と照らす段のテスト（#2129）
+        run: python3 scripts/test-formal-trace.py
+
       - name: 読んだ成果物の集計のテスト（#1157）
         run: python3 scripts/test-artifact-reads.py
 

@@ -322,7 +322,7 @@ def main() -> int:
     )
 
     # 逆側: **規約を例示しているだけのフェンス**を「2 個ある」と誤検出しない
-    # （CLAUDE.md がまさにこの例を載せているので、SKILL.md に写されうる）
+    # （`notes/plugin-update.md` がまさにこの例を載せているので、SKILL.md に写されうる）
     for fence in ("```", "~~~"):
         documented = skill_md(comment="1.0.0", visible="1.0.0")
         documented = documented.replace(
