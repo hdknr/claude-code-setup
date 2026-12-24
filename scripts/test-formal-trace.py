@@ -308,11 +308,16 @@ def read_tla(text):
     return found
 '''
 FAKE_TLC = "#!" + sys.executable + "\n" + READER + r'''
-import re, sys, time
+import os, re, sys, time
 from pathlib import Path
 name = sys.argv[-1]
 text = Path(name).read_text(encoding="utf-8")
 model = Path("Stock.tla").read_text(encoding="utf-8")
+options = os.environ.get("_JAVA_OPTIONS", "").split()
+if "FAKE:HEAP" in model and "-Xmx77m" not in options: print("Error: 利用者の _JAVA_OPTIONS が無い"); sys.exit(1)
+# 2.19 は Java の既定の文字コードで読む。ASCII なら、ASCII の外の 1 バイトずつが同じ文字になる。FAKE:DEAF は、環境変数の届かない Java
+if "FAKE:ASCII" in model and ("FAKE:DEAF" in model or [w for w in options if w.startswith("-Dfile.encoding=")][-1:] != ["-Dfile.encoding=UTF-8"]):
+    text, model = (t.encode("utf-8").decode("ascii", "replace") for t in (text, model))
 if "FAKE:SLOW" in model: time.sleep(30)
 if "FAKE:FAIL" in model: print("Error: Attempted to compare integer 1 with string"); sys.exit(75)
 assert name == "DevLoopTrace.tla", name
@@ -323,6 +328,11 @@ if "FAKE:WIDE" not in model and any(u > 0xff and u % 256 < 0x80 for u in units):
     print("Lexical error at line 9, column 9.  Encountered: a character"); sys.exit(150)
 cfg = Path("DevLoopTrace.cfg").read_text(encoding="utf-8")
 assert "INVARIANT Inv" not in cfg and "INIT Init" not in cfg and "Users" in cfg, cfg
+spoken = re.search(r"^DLT_Words == (<<.*>>)\nASSUME \(\\A DLT_a, DLT_b \\in 1\.\.(\d+) : DLT_a < DLT_b => DLT_Words\[DLT_a\] # DLT_Words\[DLT_b\]\) \\/ \(PrintT\((<<\"DLTU\">>)\) /\\ FALSE\)\n====", text, re.M)
+if spoken:
+    texts = read_tla(spoken.group(1))
+    assert len(texts) == int(spoken.group(2)), texts
+    if len(set(texts)) < len(texts): print(spoken.group(3)); print("Error: Assumption line 9, col 8 to line 9, col 99 of module DevLoopTrace is false."); sys.exit(10)
 logs = read_tla(text[text.index("DLT_Logs ==") + 11:text.index("\nDLT_Same")])
 steps = {}
 for name, j, expression in re.findall(r'DLT_r\.step = "([^"]+)" /\\ DLT_j = (\d+) -> \((.*)\)$', text, re.M):
@@ -462,8 +472,15 @@ class Bench:
         return copy.deepcopy(data), out, repo
 
     def match(self, case: dict, body: Path | None = None) -> tuple[int, str]:
-        """試料 1 つを `match` に渡す。鍵: code・model・steps・edit（記録を書き換える関数）・table（対応表を書き換える関数）・files（コードのモデルのほかのファイル）・repo（リポジトリの足す）・args。"""
+        """試料 1 つを `match` に渡す。鍵: code・model・steps・edit（記録を書き換える関数）・table（対応表を書き換える関数）・files（コードのモデルのほかのファイル）・repo（リポジトリの足す）・env（足す環境変数）・args。"""
         body = body or self.good
+        env, self.env = self.env, {**self.env, **case.get("env", {})}
+        try:
+            return self.matched(case, body)
+        finally:
+            self.env = env
+
+    def matched(self, case: dict, body: Path) -> tuple[int, str]:
         data, _, _ = self.record(case["code"], case.get("runs", 8), case.get("adapter", ADAPTER), None, *case.get("record_args", ()))
         data = case.get("edit", lambda d: d)(data) or data
         repo = self.repo(case["code"], case.get("repo"))
@@ -587,7 +604,33 @@ CASES |= {
                              "edit": lambda d: [[x.update(Tag="café 品") for x in (log["initial"], *(s["after"] for s in log["steps"]))] for log in d["logs"]] and d["logs"][1]["steps"][-1]["after"].update(Tag="cafè 品"), "rc": 1, "words": [NG]},
     "引数に読めない文字がある": {"code": "safe", "model": "safe", "edit": lambda d: [s.update(args={"memo": "在庫 \U0001F600"}) for log in d["logs"] for s in log["steps"]] and None, "rc": 0, "words": [OK]},
 }
+DEAF = "違う文字を同じ文字に読む"
+
+
+def spoken(tag: str, marks: str, seen: str | None = None, last: str | None = None, extra: str = "", **more) -> dict:
+    """`Tag` を持つモデルと、それを照らす記録（`seen`。最後の段だけ `last`）。`extra` はモデルに足す定義。"""
+    def edit(d: dict) -> None:
+        for log in d["logs"]:
+            for x in (log["initial"], *(s["after"] for s in log["steps"])):
+                x.update(Tag=seen or tag)
+        d["logs"][1]["steps"][-1]["after"].update(Tag=last or seen or tag)
+    model, saved = (tagged(m, tag).replace("Tag ==", extra + "Tag ==") for m in (MODELS["safe"], SAVED))
+    return {"code": "safe", "model": model.replace("FAKE:BOTH", f"FAKE:BOTH {marks}"), "table": lambda t: t["observe"].update(Tag="Tag"), "edit": edit,
+            **more, "repo": {f"{DIR}/Stock.tla": saved, **more.get("repo", {})}}
+
+
 FAKE_ONLY: dict[str, dict] = {
+    # 既定の文字コードが ASCII の Java（#2139）
+    "ASCII の Java で、文字の違いを言う": spoken("café 品", "FAKE:ASCII", last="cafè 品", rc=1, words=[NG]),
+    "ASCII の Java で、同じ文字を再現できたと言う": spoken("café 品", "FAKE:ASCII", rc=0, words=[OK]),
+    "利用者の _JAVA_OPTIONS に ASCII がある": spoken("café 品", "FAKE:ASCII FAKE:HEAP", last="cafè 品", env={"_JAVA_OPTIONS": "-Xmx77m -Dfile.encoding=US-ASCII"}, rc=1, words=[NG]),
+    "UTF-8 の指定が届かない Java で、文字が違う": spoken("café 品", "FAKE:ASCII FAKE:DEAF", last="cafè 品", rc=4, words=[NOT, DEAF]),
+    "UTF-8 の指定が届かない Java で、取り違える文字が無い": spoken("café 品", "FAKE:ASCII FAKE:DEAF", rc=0, words=[OK]),
+    "UTF-8 の指定が届かない Java で、1 つの文字列の中の文字を取り違える": spoken("品給", "FAKE:ASCII FAKE:DEAF", rc=4, words=[NOT, DEAF]),
+    "UTF-8 の指定が届かない Java で、長さの同じ文字列を取り違える": spoken("ééé", "FAKE:ASCII FAKE:DEAF", last="品品", rc=4, words=[NOT, DEAF]),
+    "UTF-8 の指定が届かない Java で、モデルだけの文字列を取り違える": spoken("é", "FAKE:ASCII FAKE:DEAF", extra='Other == "è"\n', rc=4, words=[NOT, DEAF]),
+    "UTF-8 の指定が届かない Java で、設定だけの文字列を取り違える": spoken("é", "FAKE:ASCII FAKE:DEAF", repo={f"{DIR}/Stock.cfg": CFG.replace('"u2"}', '"u2"}\nCONSTANT Other = "è"')}, rc=4, words=[NOT, DEAF]),
+    "UTF-8 の指定が届かない Java で、注釈の中だけの文字列は見ない": spoken("é", "FAKE:ASCII FAKE:DEAF", extra='\\* "è" は使わない\n', rc=0, words=[OK]),
     "TLC が失敗する": {"code": "safe", "model": MODELS["safe"].replace("FAKE:BOTH", "FAKE:BOTH FAKE:FAIL"), "rc": 4, "words": [NOT, "TLC が最後まで調べていない（終了コード 75", "Attempted to compare"]},
     "陽性対照の回で TLC が止まる": {"code": "safe", "model": MODELS["safe"].replace("FAKE:BOTH", "FAKE:BOTH FAKE:BIG"), "rc": 4, "words": [NOT, "TLC が止まった段: reserve.read, reserve.write, cancel", "a number this big"]},
     "読める文字の広い TLC で、モデルと記録が同じ漢字を持つ": {"code": "safe", "model": tagged(MODELS["safe"], "在庫").replace("FAKE:BOTH", "FAKE:BOTH FAKE:WIDE"), "repo": {f"{DIR}/Stock.tla": tagged(SAVED, "在庫")},
@@ -930,6 +973,16 @@ MUTATIONS: list[tuple[str, str, str, object]] = [
     ("字句の誤りでも綴りに替えて走らせ直さない", "dict.fromkeys([source, spelled(source)])", "[source]", "引数に読めない文字がある"),
     ("走らせ直しを同じ場所でする", "                where = Path(tempfile.mkdtemp(dir=tmp))", "                where = Path(tmp) / \"one\"\n                where.mkdir(exist_ok=True)", "引数に読めない文字がある"),
     ("初めから綴りに替える", "dict.fromkeys([source, spelled(source)])", "[spelled(source)]", "読める文字の広い TLC で、モデルと記録が同じ漢字を持つ"),
+    ("20. 違う文字を同じ文字に読むかを確かめない", "    if len(texts) < 2:\n", "    if True:\n", "UTF-8 の指定が届かない Java で、文字が違う"),
+    ("20. 確かめが外れても、訳を言わない", "        if CONFUSED in out:\n", "        if False:\n", "UTF-8 の指定が届かない Java で、文字が違う"),
+    ("文字列だけを確かめ、文字の 1 つずつを見ない", """found + [f'"{c}"' for text in found for c in text if not c.isascii()]""", "found", "UTF-8 の指定が届かない Java で、1 つの文字列の中の文字を取り違える"),
+    ("文字の 1 つずつだけを確かめ、文字列を見ない", "dict.fromkeys(found + [", "dict.fromkeys([", "UTF-8 の指定が届かない Java で、長さの同じ文字列を取り違える"),
+    ("確かめる文字列に、モデルのものを入れない", "for t in [config, *sync.model_texts(module, code, records_).values()]]", "for t in [config]]", "UTF-8 の指定が届かない Java で、モデルだけの文字列を取り違える"),
+    ("確かめる文字列に、設定のものを入れない", "for t in [config, *", "for t in [*", "UTF-8 の指定が届かない Java で、設定だけの文字列を取り違える"),
+    ("確かめる文字列に、注釈の中のものを入れる", "[module.baseline.strip_comments(t) for t in [config", "[t for t in [config", "UTF-8 の指定が届かない Java で、注釈の中だけの文字列は見ない"),
+    ("TLC に UTF-8 の指定を渡さない", "run_model(UTF8 + ", "run_model(", "ASCII の Java で、文字の違いを言う"),
+    ("利用者の _JAVA_OPTIONS を捨てる", "${_JAVA_OPTIONS:+$_JAVA_OPTIONS }", "", "利用者の _JAVA_OPTIONS に ASCII がある"),
+    ("UTF-8 の指定を、利用者の _JAVA_OPTIONS の前に置く", '"${_JAVA_OPTIONS:+$_JAVA_OPTIONS }-Dfile.encoding=UTF-8"', '"-Dfile.encoding=UTF-8 $_JAVA_OPTIONS"', "利用者の _JAVA_OPTIONS に ASCII がある"),
     ("長い文字列を切る", "\"\\udfff\" else c) for c in text)", "\"\\udfff\" else c) for c in text[:8])", "P1"),
     ("真偽を整数に書く", "    if isinstance(value, bool):\n        return \"TRUE\" if value else \"FALSE\"\n", "", "P1"),
     ("関数の鍵を落とす", "    if not items:\n        return \"<<>>\"", "    items = items[:1]\n    if not items:\n        return \"<<>>\"", "P1"),

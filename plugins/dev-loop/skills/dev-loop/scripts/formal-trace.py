@@ -42,7 +42,9 @@ cwd は周の worktree（実装のリポジトリ）。モデルと記録の読�
 値は整数・真偽・文字列・並び（TLA+ の列）・文字列を鍵にした対応（レコード／関数）と、`{"$set": [値, …]}`（集合）・`{"$map": [[鍵, 値], …]}`（文字列でない鍵の関数）・`{"$tla": "<式>"}`（モデルの定数など）。小数と null は書けない。
 アダプタの `observe()` は、集合・組・文字列でない鍵の辞書をそのまま返してよい（この形に直す）。
 文字列は TLA+ の同じ文字列になる。**TLC が字句の誤り（`Lexical error`）で止まったときだけ、TLC 2.19 が読めない文字（漢字・かなの一部・絵文字など）を文字 `\\u{16 進}` の綴りに置き換えて走らせ直す**——
-その TLC では、モデルにもその文字は書けない（v1.8.0 はどの文字も読むので、置き換えない）。元から `\\u{` を含む文字列は書けない。対のない `` ` `` を含む文字列は TLC 2.19 が読めず、`照らせなかった` になる。
+その TLC では、モデルにもその文字は書けない（v1.8.0 はどの文字も読むので、置き換えない）。元から `\\u{` を含む文字列は書けない。`` ` `` を含む文字列は TLC 2.19 が読めず、`照らせなかった` になる。
+**TLC 2.19 は、Java の既定の文字コードでファイルを読む**——ASCII なら（Java 17 までの C / POSIX のロケール・`-Dfile.encoding=US-ASCII`）、違う日本語の値が等しくなる。そこで、TLC を呼ぶときだけ環境変数 `_JAVA_OPTIONS` の後ろに `-Dfile.encoding=UTF-8` を足す
+（元の値は残す。呼び方に直に書いた `-Dfile.encoding` と `JAVA_TOOL_OPTIONS` より優先される）。それが届かない Java（コンテナの中・環境を消す包み）は、ASCII の外の文字を持つ文字列とその文字の 1 つずつが互いに違うかを TLC に確かめさせ、等しくなる組があれば `照らせなかった` にする。
 
 ## 対応表の形（JSON）
 
@@ -71,7 +73,7 @@ cwd は周の worktree（実装のリポジトリ）。モデルと記録の読�
 1. **`再現できない`**（1）——初めの状態が合った記録のうち、最後の段まで進めなかったものがある。段に対応させた一歩がモデルの変数の次の値を決めていない（行為の書き忘れ・断る枝の `NoChange` の書き忘れ）・モデルの値と記録の値の種類が違う、で TLC が止まった記録も数える。
 2. **`照らせなかった`**（4）——1 でなく、次のどれかがある: 記録が無い（`--not-recorded`）・`not_recorded` の入口がある・捨てた実行がある・初めの状態が合わない記録がある・
    仕様のトレースのケースの記録が無いか段の順が違う・対応表に無い段が記録にある・対応表の段が記録に 1 度も出ない・`実装の対応` の行為が対応表のどこにも出ない（行為が使う内側の行為を名指せば出たと数える。ほかの対応の行為と共有する内側の行為は数えない）・記録の後に実装のファイルが変わった・`実装の対応` の `.py` を記録が読み込んでいない（`language` が `Python` の記録）・
-   コードのモデルが行為のほかを変えている（`formal-sync.py` の「弱めた違い」）・TLC が走らない／終わらない・**値を 1 つ壊した記録の写し（対応表の段ごとに毎回自分で足す陽性対照）まで再現できたか、写しを作れないか、写しの回で TLC が止まった**。
+   コードのモデルが行為のほかを変えている（`formal-sync.py` の「弱めた違い」）・TLC が走らない／終わらない・TLC の Java が違う文字を同じ文字に読む（このときは 1 も言わない——モデルの条件も文字を取り違える）・**値を 1 つ壊した記録の写し（対応表の段ごとに毎回自分で足す陽性対照）まで再現できたか、写しを作れないか、写しの回で TLC が止まった**。
 3. **`再現できた`**（0）——1 でも 2 でもない。
 
 `注記:` の行は結果を変えない: 記録の中の実装の例外（業務の断りか、アダプタの呼び間違いかは人が見る）・記録でどの状態も変えなかった段（書く値を照らせていない）・照らしていないモデルの変数・`Python` でない記録か `.py` でない対応のファイルで、動かしたことを確かめられないもの。
@@ -110,6 +112,7 @@ cwd は周の worktree（実装のリポジトリ）。モデルと記録の読�
 | **17. 1 件で TLC が止まっても、ほかの記録の `再現できない` を出す** | 値の種類の違い 1 つで、読み違えが `照らせなかった` に隠れる |
 | **18. 記録の 1 段をモデルの 2 歩以上と照らせる** | 段より細かく分けた正しいモデルが `再現できない` になる |
 | **19. Python の記録が対応のファイルを読み込んでいなければ `照らせなかった`** | 別の場所の写しを動かした記録で緑になる |
+| **20. TLC の Java が違う文字を同じ文字に読むなら `照らせなかった`** | 既定の文字コードが ASCII の Java で、日本語の値の違いが消えて必ず合う |
 
 守らない（**だから関門の確かめを残す**——`references/formal-sync.md` の「関門に渡す」）:
 
@@ -165,6 +168,8 @@ UNSPECIFIED = re.compile(r"not completely specified.*?variables? (?:is|are) not 
 AFTER = re.compile(r"^/\\ DLT_([ij]) = ([0-9]+)$", re.MULTILINE)  # 止まった所までの道筋の状態
 KINDS = re.compile(r"Attempted to (?:check equality|compare)")
 QUOTED = re.compile(r'("(?:[^"\\]|\\.)*")')
+UTF8 = 'export _JAVA_OPTIONS="${_JAVA_OPTIONS:+$_JAVA_OPTIONS }-Dfile.encoding=UTF-8"; '  # TLC を呼ぶシェルの頭。HotSpot はこの変数をコマンド行の後に読む
+CONFUSED = '<<"DLTU">>'  # 違う文字列が、TLC には等しい
 ESCAPES = {'"': '\\"', "\\": "\\\\", "\n": "\\n", "\t": "\\t", "\f": "\\f", "\r": "\\r"}  # TLA+ の文字列の綴り
 SPECIAL = ("$set", "$map", "$tla")
 
@@ -689,6 +694,22 @@ def trace_module(body: str, variables: list[str], table: dict, declared: list[st
         "====", ""])
 
 
+def words(sources: list[str]) -> list[str]:
+    """ASCII の外の文字を持つ文字列（引用符つきの綴り）と、その文字の 1 つずつ。文字も入れるのは、モデルが式で組み立てる文字列を数えられないため。"""
+    found = [text for source in sources for text in QUOTED.findall(source) if not text.isascii()]
+    return list(dict.fromkeys(found + [f'"{c}"' for text in found for c in text if not c.isascii()]))
+
+
+def told_apart(source: str, texts: list[str]) -> str:
+    """`texts` のどれか 2 つが TLC に等しければ、`CONFUSED` を出して止まる確かめを足したモジュール。"""
+    if len(texts) < 2:
+        return source
+    return source.removesuffix("====\n") + "\n".join([
+        f"DLT_Words == <<{', '.join(texts)}>>",
+        f"ASSUME (\\A DLT_a, DLT_b \\in 1..{len(texts)} : DLT_a < DLT_b => DLT_Words[DLT_a] # DLT_Words[DLT_b]) \\/ (PrintT({CONFUSED}) /\\ FALSE)",
+        "====", ""])
+
+
 def all_definitions(module, sync, code: Path, texts: dict[str, str]) -> dict[str, str]:
     """一覧の全部のモジュールの定義（本体が EXTENDS した先にあるものも）。"""
     definitions: dict[str, str] = {}
@@ -851,23 +872,27 @@ def replay(module, sync, call: str, code: Path, records_: dict[str, str], body: 
     kept = constants(module, cfg, sync.CFG_KEYWORDS)
     declared = [v for v in table.get("model_values", []) if not re.search(rf"\b{re.escape(v)}\s*(?:=|<-)", text)]
     config = kept + "".join(f"CONSTANT {v} = {v}\n" for v in declared) + "INIT DLT_Init\nNEXT DLT_Next\nINVARIANT DLT_Mark\nCHECK_DEADLOCK FALSE\n"
+    spoken = [module.baseline.strip_comments(t) for t in [config, *sync.model_texts(module, code, records_).values()]]
     with module.tlc.owned_dir(module.PREFIX) as tmp:
         group = module.tlc.record_group(tmp)
 
         def tlc(some: list[dict]) -> tuple[int | None, str]:
             source = trace_module(body, variables, table, declared, some).replace("Init_DLT", "(" + " /\\ ".join(inits) + ")")
+            source = told_apart(source, words([source, *spoken]))
             for text in dict.fromkeys([source, spelled(source)]):
                 where = Path(tempfile.mkdtemp(dir=tmp))  # 回ごとに分ける——TLC は同じ秒に同じ場所で 2 回走ると、作業ディレクトリの名前がぶつかって止まる
                 for name in names:
                     (where / name).write_bytes((code / name).read_bytes())
                 (where / f"{MODULE}.tla").write_text(text, encoding="utf-8")
                 (where / f"{MODULE}.cfg").write_text(config, encoding="utf-8")
-                rc, out = module.tlc.run_model(module.tlc.for_verdict(call), str(where), MODULE, timeout, started=group)
+                rc, out = module.tlc.run_model(UTF8 + module.tlc.for_verdict(call), str(where), MODULE, timeout, started=group)
                 if "Lexical error" not in (out or ""):
                     break
             return (rc if rc != 0 or module.tlc.GOOD_MARK in (out or "") else 1), out or ""
 
         rc, out = tlc(logs)
+        if CONFUSED in out:
+            return {}, {}, "TLC の Java が、違う文字を同じ文字に読む（UTF-8 で読んでいない）——値の違いが見えない。CLAUDE.md の TLC の呼び方の java に -Dfile.encoding=UTF-8 を足す（コンテナの中で走らせるなら、その中の java に）"
         if rc == 0:
             return marks(out), {}, None
         if rc is None:
