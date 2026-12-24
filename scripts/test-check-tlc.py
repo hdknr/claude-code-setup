@@ -288,7 +288,7 @@ def main() -> int:
               re.search(rf"^{re.escape(mod.CALL_KEY)} \S", front, re.M) is not None
               and re.search(rf"^{re.escape(mod.OPT_OUT_KEY)} {mod.OPT_OUT_VALUE}$", front, re.M) is not None)
         check("README の「前提」が Java と tla2tools.jar を挙げる", "Java" in front and "tla2tools.jar" in front)
-        spec_review = (PLUGIN / "skills" / "spec-review" / "SKILL.md").read_text(encoding="utf-8")
+        spec_review = (PLUGIN / "skills" / "spec-review" / "references" / "stage-review.md").read_text(encoding="utf-8")
         check("spec-review が check-tlc.py で確かめる", "scripts/check-tlc.py" in spec_review)
         autopilot = (PLUGIN / "skills" / "autopilot" / "SKILL.md").read_text(encoding="utf-8")
         check("autopilot が check-tlc.py --autopilot で確かめる", re.search(r"check-tlc\.py <[^>]+> --autopilot", autopilot) is not None)

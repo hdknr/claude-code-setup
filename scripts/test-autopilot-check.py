@@ -22,7 +22,7 @@
 環境変数 `SPEC_LOOP_SCREEN_SPEC` で渡す——**本体はテンポラリの写し（`scripts/` を丸ごと）から読み込む**（リポジトリの `plugins/screen-spec/` が隣に在って見つかるのを避ける。正しい本体と変異で同じ場所の形にする）。
 
 **外側のループに渡す settings（#1944）**: 線の 4 項目の値の組 24 通りの全部で `settings` を作り、`check --flag-settings` に当てて、許可と拒む操作の行が全部「良い」で 0 になることを見る。
-**点検の一覧の網羅（#1944）**: spec-review・feasibility・autopilot の `SKILL.md` と `agents/*.md` が名指す spec-loop の `scripts/` のファイルが、点検の一覧か拒むべき操作（scaffold）に入っていること——
+**点検の一覧の網羅（#1944）**: spec-review・feasibility・autopilot の `SKILL.md`（spec-review は段のファイルと渡し文も）と `agents/*.md` が名指す spec-loop の `scripts/` のファイルが、点検の一覧か拒むべき操作（scaffold）に入っていること——
 名指しを足した写しで漏れが出る陽性対照つき。**ほかのプラグインのスクリプトの名前も数える**（#1953）——screen-spec のものは本体の `SCREEN_SPEC_SCRIPTS` に、周の外のものは理由つきで外す名前にあること
 （`build-mock.py` を一覧から外すと spec-review の本文が漏れとして出る陽性対照つき）。それらが指す `references/` の `python3 … scripts/<名前>.py` の行も照らし、周の外の工程のスクリプトは理由つきで外す。**作った settings が正本のフォルダ（`spec-review/`・`scaffold/` など）の置き場所を名指さないこと**（#1945 が置き場所を変えるため）も見る。
 
@@ -920,6 +920,7 @@ def main() -> int:
               and not set(outside) & (set(mod.SPEC_REVIEW_SCRIPTS) | set(mod.FEASIBILITY_SCRIPTS) | set(mod.SCREEN_SPEC_SCRIPTS)))
         known = own | set(others)
         sources = [plugin / "skills" / n / "SKILL.md" for n in ("spec-review", "feasibility", "autopilot")]
+        sources += sorted(p for d in ("references", "prompts") for p in (plugin / "skills" / "spec-review" / d).glob("*.md"))
         sources += sorted((plugin / "agents").glob("*.md"))
 
         def named(text):
@@ -928,7 +929,7 @@ def main() -> int:
         def commanded(text):
             """`python3 … scripts/<名前>.py` の形で打たせるスクリプト（references/ の散文の言及は数えない）。"""
             return set(re.findall(r"python3 [^`\n]*?scripts/([a-z0-9-]+\.py)", text)) & known
-        check("網羅: 照らす本文が 3 本と判定役の定義が 4 本以上ある", len(sources) >= 7 and all(p.is_file() for p in sources))
+        check("網羅: 照らす本文が 3 本と段のファイル・渡し文が 12 本以上と判定役の定義が 4 本以上ある", len(sources) >= 19 and all(p.is_file() for p in sources))
         for path in sources:
             leak = sorted(named(path.read_text(encoding="utf-8")) - checked)
             check(f"網羅: {path.relative_to(plugin)} が名指すスクリプトは全部点検の一覧にある {leak}", leak == [])
@@ -943,7 +944,7 @@ def main() -> int:
               and commanded("`rework-report.py` が数える") == set())
         check("網羅の陽性対照: 一覧に無いスクリプト（rework-report.py）を名指す文は漏れとして出る",
               named("同梱の `rework-report.py` を呼ぶ") - checked == {"rework-report.py"})
-        review = (plugin / "skills" / "spec-review" / "SKILL.md").read_text(encoding="utf-8")
+        review = (plugin / "skills" / "spec-review" / "references" / "stage-exit.md").read_text(encoding="utf-8")
         check("網羅の陽性対照: build-mock.py を一覧から外すと、spec-review の本文が漏れとして出る（#1953 の型）",
               "build-mock.py" in named(review) - (checked - {"build-mock.py"}))
         check("網羅の陽性対照: ほかのプラグインの打たせる行も数える",

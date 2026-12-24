@@ -634,10 +634,12 @@ def main() -> int:
         check("README の「前提」が呼び方の行を、写せる形（行頭）で、exec を含めて書く",
               example is not None and "exec" in example.group(1).split() and "gui" not in example.group(1).split())
         check("README の「前提」が Alloy の jar を挙げる", "alloy.jar" in front)
-        spec_review = (PLUGIN / "skills" / "spec-review" / "SKILL.md").read_text(encoding="utf-8")
+        spec_review_dir = PLUGIN / "skills" / "spec-review"
+        spec_review = (spec_review_dir / "references" / "stage-review.md").read_text(encoding="utf-8")
+        spec_review_all = "\n".join(p.read_text(encoding="utf-8") for p in sorted(spec_review_dir.rglob("*.md")))
         check("spec-review が check-alloy.py で確かめる", "scripts/check-alloy.py" in spec_review)
         check("spec-review が Alloy を「版かヘルプ」で呼ばない・command -v で探さない",
-              "版かヘルプ" not in spec_review and re.search(r"Alloy[^\n]*無ければ `command -v` で探す", spec_review) is None)
+              "版かヘルプ" not in spec_review_all and re.search(r"Alloy[^\n]*無ければ `command -v` で探す", spec_review_all) is None)
         formal = (PLUGIN / "agents" / "formal-checker.md").read_text(encoding="utf-8")
         check("Formal Checker が呼び方の行を名指しし、引数なし・gui の形を禁じる",
               f"`{mod.CALL_KEY}`" in formal and "引数なし" in formal and "`gui`" in formal)
