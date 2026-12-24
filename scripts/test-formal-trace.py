@@ -316,8 +316,11 @@ model = Path("Stock.tla").read_text(encoding="utf-8")
 options = os.environ.get("_JAVA_OPTIONS", "").split()
 if "FAKE:HEAP" in model and "-Xmx77m" not in options: print("Error: 利用者の _JAVA_OPTIONS が無い"); sys.exit(1)
 # 2.19 は Java の既定の文字コードで読む。ASCII なら、ASCII の外の 1 バイトずつが同じ文字になる。FAKE:DEAF は、環境変数の届かない Java
+cfg = Path("DevLoopTrace.cfg").read_text(encoding="utf-8")
 if "FAKE:ASCII" in model and ("FAKE:DEAF" in model or [w for w in options if w.startswith("-Dfile.encoding=")][-1:] != ["-Dfile.encoding=UTF-8"]):
-    text, model = (t.encode("utf-8").decode("ascii", "replace") for t in (text, model))
+    marks_ = model
+    text, model, cfg = (t.encode("utf-8").decode("ascii", "replace") for t in (text, model, cfg))
+    if "FAKE:WIDE" in marks_: text, model = Path(name).read_text(encoding="utf-8"), marks_  # v1.8.0 は .tla をいつも UTF-8 で読む
 if "FAKE:SLOW" in model: time.sleep(30)
 if "FAKE:FAIL" in model: print("Error: Attempted to compare integer 1 with string"); sys.exit(75)
 assert name == "DevLoopTrace.tla", name
@@ -326,13 +329,12 @@ Path("states").mkdir()  # 本物は、同じ秒に同じ場所で 2 回走ると
 units = [int.from_bytes(raw, "big") for raw in zip(*[iter(text.encode("utf-16-be"))] * 2)]
 if "FAKE:WIDE" not in model and any(u > 0xff and u % 256 < 0x80 for u in units):
     print("Lexical error at line 9, column 9.  Encountered: a character"); sys.exit(150)
-cfg = Path("DevLoopTrace.cfg").read_text(encoding="utf-8")
 assert "INVARIANT Inv" not in cfg and "INIT Init" not in cfg and "Users" in cfg, cfg
-spoken = re.search(r"^DLT_Words == (<<.*>>)\nASSUME \(\\A DLT_a, DLT_b \\in 1\.\.(\d+) : DLT_a < DLT_b => DLT_Words\[DLT_a\] # DLT_Words\[DLT_b\]\) \\/ \(PrintT\((<<\"DLTU\">>)\) /\\ FALSE\)\n====", text, re.M)
-if spoken:
-    texts = read_tla(spoken.group(1))
-    assert len(texts) == int(spoken.group(2)), texts
-    if len(set(texts)) < len(texts): print(spoken.group(3)); print("Error: Assumption line 9, col 8 to line 9, col 99 of module DevLoopTrace is false."); sys.exit(10)
+written = re.search(r'^CONSTANT DLT_Text = "(.*)"$', cfg, re.M)
+assert ("\nCONSTANT DLT_Text\n" in text) == bool(written), "宣言と設定が合わない"
+for left, right in re.findall(r'^ASSUME (.*) (?:=) (\S+) \\/ \(PrintT\(<<"DLTU">>\) /\\ FALSE\)$', text, re.M):
+    if not (len(left[left.index('"') + 1:-2]) == int(right) if left.startswith("DLT_Seq!Len(") and "\nDLT_Seq == INSTANCE Sequences\n" in text else written.group(1) == right.strip('"')):
+        print('<<"DLTU">>'); print("Error: Assumption line 9, col 8 to line 9, col 99 of module DevLoopTrace is false."); sys.exit(10)
 logs = read_tla(text[text.index("DLT_Logs ==") + 11:text.index("\nDLT_Same")])
 steps = {}
 for name, j, expression in re.findall(r'DLT_r\.step = "([^"]+)" /\\ DLT_j = (\d+) -> \((.*)\)$', text, re.M):
@@ -604,7 +606,7 @@ CASES |= {
                              "edit": lambda d: [[x.update(Tag="café 品") for x in (log["initial"], *(s["after"] for s in log["steps"]))] for log in d["logs"]] and d["logs"][1]["steps"][-1]["after"].update(Tag="cafè 品"), "rc": 1, "words": [NG]},
     "引数に読めない文字がある": {"code": "safe", "model": "safe", "edit": lambda d: [s.update(args={"memo": "在庫 \U0001F600"}) for log in d["logs"] for s in log["steps"]] and None, "rc": 0, "words": [OK]},
 }
-DEAF = "違う文字を同じ文字に読む"
+DEAF = "UTF-8 で読んでいない"
 
 
 def spoken(tag: str, marks: str, seen: str | None = None, last: str | None = None, extra: str = "", **more) -> dict:
@@ -619,18 +621,32 @@ def spoken(tag: str, marks: str, seen: str | None = None, last: str | None = Non
             **more, "repo": {f"{DIR}/Stock.tla": saved, **more.get("repo", {})}}
 
 
+def outside(case: dict) -> dict:
+    """モジュールの前と後ろに、TLC が読まない文章を足す。"""
+    def noted(text: str) -> str:
+        return 'memo: 2" 管 "C:\\作業"\n' + text + 'notes: a 5" pipe 品\nsecond "line"\n'
+    return {**case, "model": noted(case["model"]), "repo": {name: noted(text) for name, text in case["repo"].items()}}
+
+
+OTHER_CFG = {f"{DIR}/Stock.cfg": CFG.replace('"u2"}', '"u2"}\nCONSTANT Other = "è"')}
+CASES |= {
+    "モジュールの外の文章に、対のない引用符がある": outside(spoken("é", "", rc=0, words=[OK])),
+    "文字列に生のタブがある": spoken("品\t", "", rc=0, words=[OK]),
+    "設定に ASCII の外の文字がある": spoken("é", "", extra="CONSTANT Other\n", repo=OTHER_CFG, rc=0, words=[OK]),
+}
 FAKE_ONLY: dict[str, dict] = {
     # 既定の文字コードが ASCII の Java（#2139）
     "ASCII の Java で、文字の違いを言う": spoken("café 品", "FAKE:ASCII", last="cafè 品", rc=1, words=[NG]),
     "ASCII の Java で、同じ文字を再現できたと言う": spoken("café 品", "FAKE:ASCII", rc=0, words=[OK]),
     "利用者の _JAVA_OPTIONS に ASCII がある": spoken("café 品", "FAKE:ASCII FAKE:HEAP", last="cafè 品", env={"_JAVA_OPTIONS": "-Xmx77m -Dfile.encoding=US-ASCII"}, rc=1, words=[NG]),
     "UTF-8 の指定が届かない Java で、文字が違う": spoken("café 品", "FAKE:ASCII FAKE:DEAF", last="cafè 品", rc=4, words=[NOT, DEAF]),
-    "UTF-8 の指定が届かない Java で、取り違える文字が無い": spoken("café 品", "FAKE:ASCII FAKE:DEAF", rc=0, words=[OK]),
-    "UTF-8 の指定が届かない Java で、1 つの文字列の中の文字を取り違える": spoken("品給", "FAKE:ASCII FAKE:DEAF", rc=4, words=[NOT, DEAF]),
-    "UTF-8 の指定が届かない Java で、長さの同じ文字列を取り違える": spoken("ééé", "FAKE:ASCII FAKE:DEAF", last="品品", rc=4, words=[NOT, DEAF]),
-    "UTF-8 の指定が届かない Java で、モデルだけの文字列を取り違える": spoken("é", "FAKE:ASCII FAKE:DEAF", extra='Other == "è"\n', rc=4, words=[NOT, DEAF]),
-    "UTF-8 の指定が届かない Java で、設定だけの文字列を取り違える": spoken("é", "FAKE:ASCII FAKE:DEAF", repo={f"{DIR}/Stock.cfg": CFG.replace('"u2"}', '"u2"}\nCONSTANT Other = "è"')}, rc=4, words=[NOT, DEAF]),
-    "UTF-8 の指定が届かない Java で、注釈の中だけの文字列は見ない": spoken("é", "FAKE:ASCII FAKE:DEAF", extra='\\* "è" は使わない\n', rc=0, words=[OK]),
+    "UTF-8 の指定が届かない Java で、モデルだけが ASCII の外の文字を持つ": spoken("abc", "FAKE:ASCII FAKE:DEAF", extra='Other == "è"\n', rc=4, words=[NOT, DEAF]),
+    "UTF-8 の指定が届かない Java で、記録だけが ASCII の外の文字を持つ": spoken("abc", "FAKE:ASCII FAKE:DEAF", last="品", rc=4, words=[NOT, DEAF]),
+    "UTF-8 の指定が届かない Java で、設定だけが ASCII の外の文字を持つ": spoken("abc", "FAKE:ASCII FAKE:DEAF", repo=OTHER_CFG, rc=4, words=[NOT, DEAF]),
+    "設定だけを ASCII で読む TLC（v1.8.0）": spoken("abc", "FAKE:ASCII FAKE:DEAF FAKE:WIDE", repo=OTHER_CFG, rc=4, words=[NOT, DEAF]),
+    "設定が ASCII だけなら、v1.8.0 は照らせる": spoken("café 品", "FAKE:ASCII FAKE:DEAF FAKE:WIDE", last="cafè 品", rc=1, words=[NG]),
+    "UTF-8 の指定が届かない Java で、注釈だけが ASCII の外の文字を持つ": spoken("abc", "FAKE:ASCII FAKE:DEAF", extra='\\* "è" は使わない\n', rc=0, words=[OK]),
+    "2.19 が読めない文字を、モデルが綴りで書く": spoken("\\\\u{5728}庫", "", seen="在庫", rc=0, words=[OK]),
     "TLC が失敗する": {"code": "safe", "model": MODELS["safe"].replace("FAKE:BOTH", "FAKE:BOTH FAKE:FAIL"), "rc": 4, "words": [NOT, "TLC が最後まで調べていない（終了コード 75", "Attempted to compare"]},
     "陽性対照の回で TLC が止まる": {"code": "safe", "model": MODELS["safe"].replace("FAKE:BOTH", "FAKE:BOTH FAKE:BIG"), "rc": 4, "words": [NOT, "TLC が止まった段: reserve.read, reserve.write, cancel", "a number this big"]},
     "読める文字の広い TLC で、モデルと記録が同じ漢字を持つ": {"code": "safe", "model": tagged(MODELS["safe"], "在庫").replace("FAKE:BOTH", "FAKE:BOTH FAKE:WIDE"), "repo": {f"{DIR}/Stock.tla": tagged(SAVED, "在庫")},
@@ -973,13 +989,14 @@ MUTATIONS: list[tuple[str, str, str, object]] = [
     ("字句の誤りでも綴りに替えて走らせ直さない", "dict.fromkeys([source, spelled(source)])", "[source]", "引数に読めない文字がある"),
     ("走らせ直しを同じ場所でする", "                where = Path(tempfile.mkdtemp(dir=tmp))", "                where = Path(tmp) / \"one\"\n                where.mkdir(exist_ok=True)", "引数に読めない文字がある"),
     ("初めから綴りに替える", "dict.fromkeys([source, spelled(source)])", "[spelled(source)]", "読める文字の広い TLC で、モデルと記録が同じ漢字を持つ"),
-    ("20. 違う文字を同じ文字に読むかを確かめない", "    if len(texts) < 2:\n", "    if True:\n", "UTF-8 の指定が届かない Java で、文字が違う"),
-    ("20. 確かめが外れても、訳を言わない", "        if CONFUSED in out:\n", "        if False:\n", "UTF-8 の指定が届かない Java で、文字が違う"),
-    ("文字列だけを確かめ、文字の 1 つずつを見ない", """found + [f'"{c}"' for text in found for c in text if not c.isascii()]""", "found", "UTF-8 の指定が届かない Java で、1 つの文字列の中の文字を取り違える"),
-    ("文字の 1 つずつだけを確かめ、文字列を見ない", "dict.fromkeys(found + [", "dict.fromkeys([", "UTF-8 の指定が届かない Java で、長さの同じ文字列を取り違える"),
-    ("確かめる文字列に、モデルのものを入れない", "for t in [config, *sync.model_texts(module, code, records_).values()]]", "for t in [config]]", "UTF-8 の指定が届かない Java で、モデルだけの文字列を取り違える"),
-    ("確かめる文字列に、設定のものを入れない", "for t in [config, *", "for t in [*", "UTF-8 の指定が届かない Java で、設定だけの文字列を取り違える"),
-    ("確かめる文字列に、注釈の中のものを入れる", "[module.baseline.strip_comments(t) for t in [config", "[t for t in [config", "UTF-8 の指定が届かない Java で、注釈の中だけの文字列は見ない"),
+    ("20. UTF-8 で読んだかを確かめない", " if tla or cfg else []", " if False else []", "UTF-8 の指定が届かない Java で、文字が違う"),
+    ("20. 確かめが外れても、訳を言わない", "        if MISREAD in out:\n", "        if False:\n", "UTF-8 の指定が届かない Java で、文字が違う"),
+    ("20. モデルの文字を見ない", "read_checks(foreign or not source.isascii(), ", "read_checks(not source.isascii(), ", "UTF-8 の指定が届かない Java で、モデルだけが ASCII の外の文字を持つ"),
+    ("20. 記録の文字を見ない", "read_checks(foreign or not source.isascii(), ", "read_checks(foreign, ", "UTF-8 の指定が届かない Java で、記録だけが ASCII の外の文字を持つ"),
+    ("20. 設定の文字を見ない", "    foreign_cfg = not config.isascii()\n", "    foreign_cfg = False\n", "設定だけを ASCII で読む TLC（v1.8.0）"),
+    ("20. 設定に文字があっても、.tla の読み方を見ない", " if tla or cfg else []", " if tla else []", "UTF-8 の指定が届かない Java で、設定だけが ASCII の外の文字を持つ"),
+    ("設定が ASCII だけでも、設定の読み方を見る", "    foreign_cfg = not config.isascii()\n", "    foreign_cfg = True\n", "設定が ASCII だけなら、v1.8.0 は照らせる"),
+    ("注釈の中の文字も数える", "not module.baseline.strip_comments(t).isascii() for t", "not t.isascii() for t", "UTF-8 の指定が届かない Java で、注釈だけが ASCII の外の文字を持つ"),
     ("TLC に UTF-8 の指定を渡さない", "run_model(UTF8 + ", "run_model(", "ASCII の Java で、文字の違いを言う"),
     ("利用者の _JAVA_OPTIONS を捨てる", "${_JAVA_OPTIONS:+$_JAVA_OPTIONS }", "", "利用者の _JAVA_OPTIONS に ASCII がある"),
     ("UTF-8 の指定を、利用者の _JAVA_OPTIONS の前に置く", '"${_JAVA_OPTIONS:+$_JAVA_OPTIONS }-Dfile.encoding=UTF-8"', '"-Dfile.encoding=UTF-8 $_JAVA_OPTIONS"', "利用者の _JAVA_OPTIONS に ASCII がある"),
