@@ -144,5 +144,8 @@
 - 2 パス目の指摘対応の起点: `6ce35384732936c45ae19fd56cf43c49a6fbda9d`。
 - `check-all.py` の 2 回目も、2 パス目の指摘で木を直すために途中で止めた（そこまでの赤は 0）。
 - 2 パス目の指摘対応の終点: `9b9866b7320b653fc3b3db4f135496ebc5c9980a`（狭いパスの範囲は起点からここまで）。
+- 前の子が利用上限で止まり、別の子が 2026-12-24T14:52Z に再開した。`check-all.py` の 3 回目は出力が空で、走っていないと読む。4 回目を起こした（`/private/tmp/cruise-2145/check-all-4.txt`）。
+- 狭いパス: Verifier（別ティア）に渡した。起点・終点は上の 2 行。報告 `/private/tmp/cruise-2145/gate-2141-narrow-1-20261224T1452Z.md`（結果はまだ）。
+- 残り: 狭いパスの結果 → main（#2146）の取り込みと 0.195.0 への上げ直し → `check-all.py` → PR → CI。
 - 途中の確かめ: `test-scaffold.py`（試料 872・変異 700）・`test-decision-table.py`・`test-rebuild-scope.py` は緑。
 - この周の起票: 0 件
