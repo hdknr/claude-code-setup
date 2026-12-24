@@ -16,7 +16,7 @@
 - `plugins/dev-loop/skills/dev-loop/scripts/formal-sync.py` — `check` がトレースのケースを持つ対象の照合の行を求める・`touched` が照合の要る対象を言う・docstring
 - `plugins/dev-loop/skills/dev-loop/references/formal-trace.md` — 照らす段の手順（新規。トレースのケースがある周だけ読む）
 - `plugins/dev-loop/skills/dev-loop/references/formal-sync.md` — 上への入口・関門の確かめを残すこと・落とせないもの
-- `plugins/dev-loop/skills/dev-loop/SKILL.md` — 版と、手順 6 のスクリプトの一覧の 1 語
+- `plugins/dev-loop/skills/dev-loop/SKILL.md` — 版
 - `plugins/dev-loop/skills/cruise/SKILL.md`・`plugins/dev-loop/skills/readiness/SKILL.md`・`plugins/dev-loop/.claude-plugin/plugin.json`・`.claude-plugin/marketplace.json` — 版
 - `scripts/test-formal-trace.py` — 新しいスクリプトの回帰テスト（新規）
 - `scripts/test-formal-sync.py` — `check`・`touched` の試料と変異
@@ -48,11 +48,11 @@
 | 項目 | 値 |
 | --- | --- |
 | 旧 | `ef4eea87fe549a78c9fb57f485ffa0959af817fe`（周の base） |
-| 新 | （回した時点で書く） |
-| 入力の出どころ | 生成——トレースのケースを持たない正本と計画ファイルの組（下の「結果」に件数と seed） |
-| 正規化した項目 | （回した時点で書く） |
-| 結果 | （回した時点で書く） |
-| 回した場所 | リポジトリの外（scratchpad） |
+| 新 | `fb5ffdcd62c5e4cf96d59dcbbb18119a320ea504` |
+| 入力の出どころ | `scripts/test-formal-sync.py` の試料 140 件（`touched`・`drift`・`rerun`・`check`。中間表現の無い正本）と、生成 250 件（seed 20261224。中間表現が無い・トレースのケースが無い・壊れている・別の対象を指す × 版 1〜3 × 触れる／触れない × 計画の行 17 種から 0〜5 行） |
+| 正規化した項目 | 出力の中の「N 秒」（TLC を走らせた時間。回ごとに変わり、判定に使わない）。ほかは終了コードと標準出力・標準エラーをそのまま比べる（パスは同じ場所に置いて揃え、コミットの日時は固定） |
+| 結果 | 比べた 390 件・違い 0 件・一覧に無い違い 0 件。旧の終了コードの内訳: 0 が 160・1 が 87・2 が 35・3 が 52・4 が 56 |
+| 回した場所 | リポジトリの外: `/private/tmp/claude-503/s2129/diff2129.py`。旧の木は `/private/tmp/claude-503/s2129/old`（`git archive` で取り出した）。`python3 diff2129.py <旧の木> <新の formal-sync.py> <作業の木> 250 20261224`（約 11 分。件数を減らせば短い） |
 
 ### 承認済みの変更の一覧
 
@@ -90,6 +90,28 @@
 | 記録の形式と、状態を読む関数・対応表の置き場所 | 記録も対応表も JSON。3 つ（記録・対応表・状態を読むアダプタ）はリポジトリの外の、コードのモデルの隣に置き、製品のコードにもテストにも足さない | （書く） |
 | 段が 2 つ以上あるのに口を持たない入口の扱い | 記録しない。対応表に理由つきで挙げ、対象の結果を「照らせなかった」にする（ほかの入口に再現できない記録があれば「再現できない」が勝つ） | （書く） |
 | Python と TypeScript の進める側をどう持つか | Python だけ同梱する。記録の形は言語に依らず、TypeScript の実装は同じ形の記録を用意すれば照らせる。用意しなければ「照らせなかった」 | （書く） |
+
+## 本物の TLC で確かめた結果
+
+2026-12-24・macOS・TLC 2.19（tla2tools v1.7.4）・Python 3.14。`python3 scripts/test-formal-trace.py --tlc "java -XX:+UseParallelGC -cp <tla2tools.jar> tlc2.TLC"`——34 件とも期待どおり（約 80 秒）。
+主なもの（コードは sqlite の在庫の引き当て。記録はケース 1 件と乱数の順 8 件）:
+
+| コードのモデル | `rerun` | 照合 | `check` |
+| --- | --- | --- | --- |
+| 2 段の競合する実装を 1 段で書いた | 反例なし | 再現できない | 1 |
+| 読んだ値から書く実装を、今の値から書くと書いた | 反例なし | 再現できない | 1 |
+| 口の無い取り消しが戻す値を読み違えた | 反例なし | 再現できない | 1 |
+| 正しい（書く時に確かめ直す実装） | 反例なし | 再現できた | 0 |
+| 正しい（1 つの操作にまとめた実装） | 反例なし | 再現できた | 0 |
+| 正しい（排他を持つ実装） | 反例なし | 再現できた | 0 |
+| 正しい（競合する実装） | 反例あり（コードの不具合） | 再現できた | 1 |
+| 初めの状態が合わない | — | 照らせなかった | 0（行を写したとき） |
+
+## 既知の限界・決着済みの論点
+
+- `record` は Python の実装だけを動かす（この Issue で決めた範囲）。
+- 回帰テストの TLC は偽物で、TLA+ の意味は `--tlc` の回（手元）だけが確かめる。
+- 実際の周で見逃した例はまだ無い（#2114・#2129 の限界の節のとおり）。
 
 ## 関門の進捗（再開点）
 
