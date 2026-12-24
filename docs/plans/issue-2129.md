@@ -21,7 +21,8 @@
 - `plugins/dev-loop/skills/readiness/SKILL.md` — 版
 - `plugins/dev-loop/.claude-plugin/plugin.json` — 版
 - `.claude-plugin/marketplace.json` — 版
-- `scripts/test-formal-trace.py` — 新しいスクリプトの回帰テスト（新規。`formal-sync.py` の `check`・`touched` に足した分の試料と変異もここに置く。`scripts/test-formal-sync.py` は変えない）
+- `scripts/test-formal-trace.py` — 新しいスクリプトの回帰テスト（新規。`formal-sync.py` の `check`・`touched` に足した分の試料と変異もここに置く）
+- `scripts/test-formal-sync.py` — `plan_lines` の戻り値が 3 つになったので、壊す箇所の文を合わせる
 - `scripts/check-all.py` — 新しいテストの登録
 - `.github/workflows/plugins.yml` — 同じ登録
 - `CLAUDE.md` — 一覧の項
