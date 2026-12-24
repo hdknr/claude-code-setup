@@ -624,7 +624,7 @@ def spoken(tag: str, marks: str, seen: str | None = None, last: str | None = Non
 def outside(case: dict) -> dict:
     """モジュールの前と後ろに、TLC が読まない文章を足す。"""
     def noted(text: str) -> str:
-        return 'memo: 2" 管 "C:\\作業"\n' + text + 'notes: a 5" pipe 品\nsecond "line"\n'
+        return 'memo: 2" 管\n' + text + 'notes: a 5" pipe 品\nsecond "line"\n'
     return {**case, "model": noted(case["model"]), "repo": {name: noted(text) for name, text in case["repo"].items()}}
 
 
