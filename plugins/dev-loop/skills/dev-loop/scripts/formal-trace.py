@@ -41,7 +41,8 @@ cwd は周の worktree（実装のリポジトリ）。モデルと記録の読�
 `step` は、口を持つ入口なら `<入口>.<段>`、口の無い入口なら `<入口>`。`case` は乱数の順なら `null`。`files` は動かした実装のファイル（リポジトリの根から）の指紋で、`blocked` と、`language` が `Python` でない記録の `files` は省ける。
 値は整数・真偽・文字列・並び（TLA+ の列）・文字列を鍵にした対応（レコード／関数）と、`{"$set": [値, …]}`（集合）・`{"$map": [[鍵, 値], …]}`（文字列でない鍵の関数）・`{"$tla": "<式>"}`（モデルの定数など）。小数と null は書けない。
 アダプタの `observe()` は、集合・組・文字列でない鍵の辞書をそのまま返してよい（この形に直す）。
-文字列は TLA+ の同じ文字列になる。**TLC が読めない文字（ASCII の外・改行と水平タブと改ページと復帰のほかの制御文字）だけは、文字 `\\u{16 進}` の綴りに置き換える**——モデルの側の文字列とは合わない（モデルにも書けない）。元から `\\u{` を含む文字列は書けない。
+文字列は TLA+ の同じ文字列になる。**TLC が字句の誤り（`Lexical error`）で止まったときだけ、TLC 2.19 が読めない文字（漢字・かなの一部・絵文字など）を文字 `\\u{16 進}` の綴りに置き換えて走らせ直す**——
+その TLC では、モデルにもその文字は書けない（v1.8.0 はどの文字も読むので、置き換えない）。元から `\\u{` を含む文字列は書けない。対のない `` ` `` を含む文字列は TLC 2.19 が読めず、`照らせなかった` になる。
 
 ## 対応表の形（JSON）
 
@@ -160,7 +161,7 @@ VARIABLES = re.compile(r"^\s*VARIABLES?\b\s*([A-Za-z_][A-Za-z0-9_]*(?:\s*,\s*[A-
 EXTENDS = re.compile(r"^\s*EXTENDS\b\s*([A-Za-z_][A-Za-z0-9_]*(?:\s*,\s*[A-Za-z_][A-Za-z0-9_]*)*)", re.MULTILINE)
 MARK = re.compile(r'<<"DLT", ([0-9]+), ([0-9]+)>>')
 CAME = re.compile(r'<<"DLTS", ([0-9]+), ([0-9]+), ([0-9]+)>>')  # 状態に着いた（まだ照らしていない）
-UNSPECIFIED = re.compile(r"not completely specified.*?variables? (?:is|are) not assigned:?\s*([A-Za-z0-9_, ]+)", re.DOTALL)
+UNSPECIFIED = re.compile(r"not completely specified.*?variables? (?:is|are) not (?:assigned|defined):?\s*([A-Za-z0-9_, ]+)", re.DOTALL)  # 2.19 は assigned、v1.8.0 は defined
 AFTER = re.compile(r"^/\\ DLT_([ij]) = ([0-9]+)$", re.MULTILINE)  # 止まった所までの道筋の状態
 KINDS = re.compile(r"Attempted to (?:check equality|compare)")
 QUOTED = re.compile(r'("(?:[^"\\]|\\.)*")')
@@ -196,18 +197,19 @@ def encode(value, where: str = "値"):
 
 
 def tla_string(text: str) -> str:
-    """TLA+ の文字列。TLC が読まない文字（ASCII の外・制御文字）は、文字の並び `\\u{16 進}` に置き換える（違う文字列が同じ綴りにならないよう、元から `\\u{` を含む文字列は断る）。"""
+    """TLA+ の文字列。文字はそのまま書く（TLC が読めない文字は、読めなかったときに `spelled` が置き換える）。対のないサロゲートだけは、ファイルに書けないので先に綴りにする。"""
     if "\\u{" in text:
-        raise Broken(f"文字列 {text!r} は、TLC が読まない文字の綴り（\\\\u{{16 進}}）と区別できないので書けない")
-    out = []
-    for c in text:
-        if c in ESCAPES:
-            out.append(ESCAPES[c])
-        elif " " <= c <= "~":
-            out.append(c)
-        else:
-            out.append(f"\\\\u{{{ord(c):x}}}")
-    return '"' + "".join(out) + '"'
+        raise Broken(f"文字列 {text!r} は、TLC が読めない文字の綴り（\\\\u{{16 進}}）と区別できないので書けない")
+    return '"' + "".join(ESCAPES.get(c) or (spelling(c) if "\ud800" <= c <= "\udfff" else c) for c in text) + '"'
+
+
+def spelling(c: str) -> str:
+    return f"\\\\u{{{ord(c):x}}}"
+
+
+def spelled(source: str) -> str:
+    """TLC 2.19 の字句解析が読めない文字を、文字の並び `\\u{16 進}` に置き換える。読めるのは U+00FF までと、UTF-16 の単位の下の 8 ビットが 0x80 以上の文字（é・品は読め、在・絵文字は読めない）——BMP の読めるはずの全部の文字と、読めないはずの 53 文字で確かめた。"""
+    return "".join(c if ord(c) <= 0xFF or all(byte >= 0x80 for byte in c.encode("utf-16-le")[::2]) else spelling(c) for c in source)
 
 
 def tla(value, values: frozenset[str] = frozenset()) -> str:
@@ -853,13 +855,16 @@ def replay(module, sync, call: str, code: Path, records_: dict[str, str], body: 
         group = module.tlc.record_group(tmp)
 
         def tlc(some: list[dict]) -> tuple[int | None, str]:
-            where = Path(tempfile.mkdtemp(dir=tmp))
-            for name in names:
-                (where / name).write_bytes((code / name).read_bytes())
             source = trace_module(body, variables, table, declared, some).replace("Init_DLT", "(" + " /\\ ".join(inits) + ")")
-            (where / f"{MODULE}.tla").write_text(source, encoding="utf-8")
-            (where / f"{MODULE}.cfg").write_text(config, encoding="utf-8")
-            rc, out = module.tlc.run_model(module.tlc.for_verdict(call), str(where), MODULE, timeout, started=group)
+            for text in dict.fromkeys([source, spelled(source)]):
+                where = Path(tempfile.mkdtemp(dir=tmp))  # 回ごとに分ける——TLC は同じ秒に同じ場所で 2 回走ると、作業ディレクトリの名前がぶつかって止まる
+                for name in names:
+                    (where / name).write_bytes((code / name).read_bytes())
+                (where / f"{MODULE}.tla").write_text(text, encoding="utf-8")
+                (where / f"{MODULE}.cfg").write_text(config, encoding="utf-8")
+                rc, out = module.tlc.run_model(module.tlc.for_verdict(call), str(where), MODULE, timeout, started=group)
+                if "Lexical error" not in (out or ""):
+                    break
             return (rc if rc != 0 or module.tlc.GOOD_MARK in (out or "") else 1), out or ""
 
         rc, out = tlc(logs)

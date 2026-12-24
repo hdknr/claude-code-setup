@@ -199,6 +199,12 @@ SPLIT = swap(swap(swap(swap(MODELS["safe"], "THEN stock' = stock - Qty[u] /\\ he
              "WriteHeld(u) ==\n  /\\ seen[u] = -5\n  /\\ seen' = [seen EXCEPT ![u] = -9]\n  /\\ held' = [held EXCEPT ![u] = @ + Qty[u]]\n  /\\ UNCHANGED stock\n"
              "Reserve(u) == ReadStock(u) \\/ WriteStock(u) \\/ WriteHeld(u)\n")
 NAMED = SAVED.replace("Qty == [", "s == 2\nr == 3\nNoChange == 4\nLen(x) == x\nQty == [")
+
+
+def tagged(text: str, tag: str) -> str:
+    return swap(text, "Qty == [", f'Tag == "{tag}"\nQty == [')
+
+
 SPECED = SAVED.replace("====\n", "Spec == Init /\\ [][Next]_<<stock, held>>\n====\n")
 # 書いた後に戻らない（idle → read → done）
 ONCE = swap(swap(MODELS["safe"], "  /\\ seen[u] # -9\n", "  /\\ seen[u] >= 0\n"), "seen' = [seen EXCEPT ![u] = -9]", "seen' = [seen EXCEPT ![u] = -1]")
@@ -310,6 +316,11 @@ model = Path("Stock.tla").read_text(encoding="utf-8")
 if "FAKE:SLOW" in model: time.sleep(30)
 if "FAKE:FAIL" in model: print("Error: Attempted to compare integer 1 with string"); sys.exit(75)
 assert name == "DevLoopTrace.tla", name
+Path("states").mkdir()  # 本物は、同じ秒に同じ場所で 2 回走ると止まる
+# 2.19 の字句解析: 16 bit の単位が 0xFF を超え、下の 8 bit が 0x80 より小さい文字を読めない
+units = [int.from_bytes(raw, "big") for raw in zip(*[iter(text.encode("utf-16-be"))] * 2)]
+if "FAKE:WIDE" not in model and any(u > 0xff and u % 256 < 0x80 for u in units):
+    print("Lexical error at line 9, column 9.  Encountered: a character"); sys.exit(150)
 cfg = Path("DevLoopTrace.cfg").read_text(encoding="utf-8")
 assert "INVARIANT Inv" not in cfg and "INIT Init" not in cfg and "Users" in cfg, cfg
 logs = read_tla(text[text.index("DLT_Logs ==") + 11:text.index("\nDLT_Same")])
@@ -322,6 +333,7 @@ assert counts == {name: len(v) for name, v in steps.items()}, (counts, steps)
 seen_names = re.findall(r"^  /\\ \((\w+)\) = DLT_s\.", text, re.M)
 compared = "DLT_Here == DLT_j > 1 \\/ DLT_Same(DLT_Logs[DLT_k].states[DLT_i])\n" in text  # 着いた状態を記録と照らす
 guard = "  /\\ DLT_Here\n" in text  # 照らしてから次へ進む
+tag = {"Tag": read_tla(m.group(1)) for m in re.finditer(r"^Tag == (.*)$", model, re.M)}
 class Stop(Exception): pass
 class Open(Exception): pass
 QTY = {"u1": 1, "u2": 2}
@@ -346,7 +358,7 @@ def step(state, r, expr):
             raise Open
         stock, held[u] = stock + ((1 if held[u] else 0) if "FAKE:CANCEL1" in model else held[u]), "none" if "FAKE:KIND" in model else 0
     else: return None
-    return {"stock": stock, "held": held, "seen": seen}
+    return {**state, "stock": stock, "held": held, "seen": seen}
 def here(state, want):
     """本物と同じに、種類の違う値を比べると止まる。"""
     if not compared: return True
@@ -363,7 +375,7 @@ print('<<"DLTS", 0, 1, 1>>')
 try:
     for k, log in enumerate(logs, 1):
         assert log["size"] == len(log["steps"]) == len(log["states"]) - 1, log
-        state = {"stock": 2, "held": {"u1": 0, "u2": 0}, "seen": {"u1": -9, "u2": -9}}
+        state = {**tag, "stock": 2, "held": {"u1": 0, "u2": 0}, "seen": {"u1": -9, "u2": -9}}
         print(f'<<"DLTS", {k}, 1, 1>>')
         if here(state, log["states"][0]): print(f'<<"DLT", {k}, 1>>')
         elif guard: continue
@@ -372,7 +384,7 @@ try:
                 try:
                     state = state and step(state, r, expression)
                 except Open:  # 本物は、止まると言った後もほかのスレッドで先へ進むことがある
-                    print("Error: Successor state is not completely specified by the next-state action. The following variable is not assigned: stock.")
+                    print(f"Error: Successor state is not completely specified by the next-state action. The following variable is not {'defined' if 'FAKE:WIDE' in model else 'assigned'}: stock.")
                     print(f'State 1: <Initial predicate>\n/\\ DLT_i = 1\n/\\ DLT_j = 1\nState 2: <DLT_Next>\n/\\ DLT_i = {i + 1}\n/\\ DLT_j = 1\n/\\ stock = null')
                     print(f'<<"DLT", {k}, {len(log["steps"]) + 1}>>')
                     raise Stop
@@ -568,9 +580,19 @@ CASES: dict[str, dict] = {
     "記録の版が違う": {"code": "safe", "model": "safe", "edit": lambda d: d.update(format=2), "rc": 2, "words": ["format が 1 でない"]},
     "正本の対象でないモデル": {"code": "safe", "model": "safe", "repo": {f"docs/v2/spec/formal/stock/{n}": t for n, t in {"Stock.tla": SAVED, "README.md": readme()}.items()}, "rc": 2, "words": ["番号が最大の版"]},
 }
+CASES |= {
+    "モデルと記録が同じ ASCII の外の文字を持つ": {"code": "safe", "model": tagged(MODELS["safe"], "café 品"), "repo": {f"{DIR}/Stock.tla": tagged(SAVED, "café 品")}, "table": lambda t: t["observe"].update(Tag="Tag"),
+                               "edit": lambda d: [(s.update(args={"メモ": "在庫 café"}), [x.update(Tag="café 品") for x in (log["initial"], s["after"])]) for log in d["logs"] for s in log["steps"]] and None, "rc": 0, "words": [OK], "sync": 0},
+    "モデルと記録の ASCII の外の文字が違う": {"code": "safe", "model": tagged(MODELS["safe"], "café 品"), "repo": {f"{DIR}/Stock.tla": tagged(SAVED, "café 品")}, "table": lambda t: t["observe"].update(Tag="Tag"),
+                             "edit": lambda d: [[x.update(Tag="café 品") for x in (log["initial"], *(s["after"] for s in log["steps"]))] for log in d["logs"]] and d["logs"][1]["steps"][-1]["after"].update(Tag="cafè 品"), "rc": 1, "words": [NG]},
+    "引数に読めない文字がある": {"code": "safe", "model": "safe", "edit": lambda d: [s.update(args={"memo": "在庫 \U0001F600"}) for log in d["logs"] for s in log["steps"]] and None, "rc": 0, "words": [OK]},
+}
 FAKE_ONLY: dict[str, dict] = {
     "TLC が失敗する": {"code": "safe", "model": MODELS["safe"].replace("FAKE:BOTH", "FAKE:BOTH FAKE:FAIL"), "rc": 4, "words": [NOT, "TLC が最後まで調べていない（終了コード 75", "Attempted to compare"]},
     "陽性対照の回で TLC が止まる": {"code": "safe", "model": MODELS["safe"].replace("FAKE:BOTH", "FAKE:BOTH FAKE:BIG"), "rc": 4, "words": [NOT, "TLC が止まった段: reserve.read, reserve.write, cancel", "a number this big"]},
+    "読める文字の広い TLC で、モデルと記録が同じ漢字を持つ": {"code": "safe", "model": tagged(MODELS["safe"], "在庫").replace("FAKE:BOTH", "FAKE:BOTH FAKE:WIDE"), "repo": {f"{DIR}/Stock.tla": tagged(SAVED, "在庫")},
+                                     "table": lambda t: t["observe"].update(Tag="Tag"), "edit": lambda d: [x.update(Tag="在庫") for log in d["logs"] for x in (log["initial"], *(s["after"] for s in log["steps"]))] and None, "rc": 0, "words": [OK]},
+    "取り消しの在庫を書き忘れたモデル（v1.8.0 の文面）": {"code": "cancel1", "model": MODELS["safe"].replace(CANCEL, "  /\\ TRUE \\* FAKE:FORGET FAKE:WIDE\n"), "rc": 1, "words": [NG, "の 1 段目 cancel（", "変数 stock の次の値を決めていない"]},
     "TLC が終わらない": {"code": "safe", "model": MODELS["safe"].replace("FAKE:BOTH", "FAKE:BOTH FAKE:SLOW"), "args": ("--timeout", "1"), "rc": 4, "words": [NOT, "時間切れ"]},
 }
 # 本物の TLC だけで見る形: モデル値の利用者・Spec 形の設定・式の観測・日本語の文字列
@@ -752,11 +774,12 @@ def test_touched(bench: Bench) -> None:
 
 
 def roundtrip_P1(module, seed: int, count: int = 400) -> None:
-    """性質 P1: 記録の値を TLA+ に書いて、テストの側の読み手（READER）で読み戻すと元の値。TLC が読まない文字の綴り（\\u{16 進}）は、読んだ後に文字へ戻す。"""
+    """性質 P1: 記録の値を TLA+ に書いて、テストの側の読み手（READER）で読み戻すと元の値。綴り（\\u{16 進}）になるのは対のないサロゲートだけ。
+    性質 P2: `spelled` の結果は読めない文字を含まず、綴りを文字へ戻すと元の文に戻り、読める文字は綴りにしない。"""
     scope: dict = {}
     exec(READER, scope)  # noqa: S102 — このファイルの中の文字列
     rng = random.Random(seed)
-    letters = 'ab"\\u{} \n\t\x01在庫é\U0001F600\uF600'
+    letters = 'ab"\\u{} \n\t\x01在庫é品\U0001F600\uF600\ud800'
 
     def text() -> str:
         if rng.random() < .2:
@@ -796,9 +819,9 @@ def roundtrip_P1(module, seed: int, count: int = 400) -> None:
         return ("name", v) if v in values else v
 
     def decoded(v):
-        """読み手が返した値の、文字の綴り（\\u{16 進}）だけを文字へ戻す。"""
+        """読み手が返した値の、対のないサロゲートの綴り（\\u{16 進}）だけを文字へ戻す。"""
         if isinstance(v, str):
-            return re.sub(r"\\u\{([0-9a-f]+)\}", lambda m: chr(int(m.group(1), 16)), v)
+            return re.sub(r"\\u\{(d[89a-f][0-9a-f]{2})\}", lambda m: chr(int(m.group(1), 16)), v)
         if isinstance(v, list):
             return [decoded(x) for x in v]
         if isinstance(v, dict):
@@ -833,6 +856,13 @@ def roundtrip_P1(module, seed: int, count: int = 400) -> None:
             raise AssertionError(f"P1（seed {seed}・{n} 件目）: {v!r} → {written!r} が読めない（{e}）") from None
         back = decoded(back)
         check("P1 往復", same(back, plain(v)), f"seed {seed}・{n} 件目: {v!r} → {written!r} → {back!r}")
+        # 本物の TLC 2.19 で 1 文字ずつ確かめた文字
+        source = "".join(rng.choice('ab"\\\n\x01\x7f\x80éÿ庫品\u0180\uffff' "在済\u0100\u0101\u017f\u2028\u3042\U0001F600") for _ in range(12))
+        out = module.spelled(source)
+        check("P2 読めない文字を残さない", not set(out) & set("在済\u0100\u0101\u017f\u2028\u3042\U0001F600"), f"seed {seed}・{n} 件目: {source!r} → {out!r}")
+        spells = re.findall(r"\\\\u\{([0-9a-f]+)\}", out)
+        check("P2 読める文字は綴りにしない", all(chr(int(s, 16)) in "在済\u0100\u0101\u017f\u2028\u3042\U0001F600" for s in spells), f"seed {seed}・{n} 件目: {source!r} → {out!r}")
+        check("P2 戻すと元の文", re.sub(r"\\\\u\{([0-9a-f]+)\}", lambda m: chr(int(m.group(1), 16)), out) == source, f"seed {seed}・{n} 件目: {source!r} → {out!r}")
 
 
 def test_static(trace: str) -> None:
@@ -880,6 +910,7 @@ MUTATIONS: list[tuple[str, str, str, object]] = [
     ("14. 弱めた違いを見ない", "        if weak:\n", "        if False:\n", "行為のほかを変えたモデル"),
     ("15. 作業ツリーの中に書く", "    if in_work_tree(out):\n", "    if False:\n", "refuse"),
     ("16. 決めていない変数を食い違いと読まない", "            if open_:\n", "            if False:\n", "取り消しの在庫を書き忘れたモデル"),
+    ("16. v1.8.0 の文面を読まない", "not (?:assigned|defined)", "not assigned", "取り消しの在庫を書き忘れたモデル（v1.8.0 の文面）"),
     ("16. 最後まで着いた印があれば、決めていない変数を見ない", "(n in why or reached[n]", "(reached[n]", "取り消しの在庫を書き忘れたモデル"),
     ("17. 1 件で止まったら全部を捨てる", "        if rc is None:\n            return {}, {}, stopped(rc, out)\n", "        if rc != 0:\n            return {}, {}, stopped(rc, out)\n", "種類の違う記録が 1 件あっても、ほかの読み違えを言う"),
     ("17. 種類の違いを食い違いと読まない", "        if KINDS.search(out) and", "        if False and", "値の種類の読み違え"),
@@ -892,8 +923,14 @@ MUTATIONS: list[tuple[str, str, str, object]] = [
     ("綴りと区別できない文字列を通す", "    if \"\\\\u{\" in text:\n", "    if False:\n", "P1"),
     ("モデル値を文字列で書く", "return value if value in values else tla_string(value)", "return tla_string(value)", "P1"),
     ("モデル値の鍵をレコードの欄にする", " and k not in values for k in value)", " for k in value)", "P1"),
-    ("文字の番号を 16 bit に切る", "{ord(c):x}}}\")\n    return", "{ord(c) & 0xffff:x}}}\")\n    return", "P1"),
-    ("長い文字列を切る", "    for c in text:\n        if c in ESCAPES:", "    for c in text[:8]:\n        if c in ESCAPES:", "P1"),
+    ("文字の番号を 16 bit に切る", "{{{ord(c):x}}}", "{{{ord(c) & 0xffff:x}}}", "P1"),
+    ("読める文字を全部、綴りにする（値の綴り）", "    return '\"' + \"\".join(ESCAPES", "    return '\"' + \"\".join(spelling(c) if c > \"~\" else ESCAPES", "モデルと記録が同じ ASCII の外の文字を持つ"),
+    ("読める文字を綴りにする（ASCII だけ残す）", "if ord(c) <= 0xFF or all(byte >= 0x80 for byte in c.encode(\"utf-16-le\")[::2])", "if ord(c) <= 0x7E", "モデルと記録が同じ ASCII の外の文字を持つ"),
+    ("U+00FF より上の読める文字を綴りにする", " or all(byte >= 0x80 for byte in c.encode(\"utf-16-le\")[::2])", "", "P1"),
+    ("字句の誤りでも綴りに替えて走らせ直さない", "dict.fromkeys([source, spelled(source)])", "[source]", "引数に読めない文字がある"),
+    ("走らせ直しを同じ場所でする", "                where = Path(tempfile.mkdtemp(dir=tmp))", "                where = Path(tmp) / \"one\"\n                where.mkdir(exist_ok=True)", "引数に読めない文字がある"),
+    ("初めから綴りに替える", "dict.fromkeys([source, spelled(source)])", "[spelled(source)]", "読める文字の広い TLC で、モデルと記録が同じ漢字を持つ"),
+    ("長い文字列を切る", "\"\\udfff\" else c) for c in text)", "\"\\udfff\" else c) for c in text[:8])", "P1"),
     ("真偽を整数に書く", "    if isinstance(value, bool):\n        return \"TRUE\" if value else \"FALSE\"\n", "", "P1"),
     ("関数の鍵を落とす", "    if not items:\n        return \"<<>>\"", "    items = items[:1]\n    if not items:\n        return \"<<>>\"", "P1"),
 ]
