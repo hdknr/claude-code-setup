@@ -82,13 +82,41 @@
 
 ## 差分テストの記録
 
-（実装の後に書く）
+| 項目 | 値 |
+| --- | --- |
+| 旧 | `28a1c990a512ebea38bf4ec095aba6e88436a706`（周の base） |
+| 新 | `afb61ed411cd9c28d98f8cd27959c4e2d3543792` |
+| 入力の出どころ | 偽の TLC で 333 件: `scripts/test-formal-trace.py` の `match` の試料（ASCII の Java の試料は除く）・`check` の試料・`touched`／`check`／`match --not-recorded` を中間表現のケースのある／無い／中間表現の無い／モデルの無いリポジトリに・生成 250 件（seed 20261224。モデルの値と記録の値と引数を 12 種の文字列から）。本物の TLC で 66 件ずつ（2.19・v1.8.0。試料 46 件と生成 20 件・seed 2139） |
+| 正規化した項目 | 一時ディレクトリの名前と番号（旧と新で別に作るので必ず違い、判定に使わない）だけ |
+| 結果 | 偽の TLC 333 件・2.19 で 66 件・v1.8.0 で 66 件とも、違い 0 件・一覧に無い違い 0 件。旧の終了コードの内訳（偽の TLC）: 0 が 65・1 が 236・2 が 11・4 が 21 |
+| 回した場所 | リポジトリの外: `/private/tmp/cruise-2145/2139/diff2139.py <旧の木> <新の木> <生成の件数> <seed> [--tlc <呼び方>]`。旧の木は `/private/tmp/cruise-2145/2139/old`（`git archive` で取り出した） |
+
+## 本物の TLC の結果（2026-12-24。TLC 2.19 は v1.7.4 の jar・v1.8.0 は `2026.12.24.010009`。Java は断りが無ければ JDK 22.0.1）
+
+`scripts/test-formal-trace.py --tlc` を、直す前（周の base）と直した後（`afb61ed4`）で走らせた。62 件ずつ。
+
+| 形 | 直す前 | 直した後 |
+| --- | --- | --- |
+| 2.19・`java -Dfile.encoding=US-ASCII`（Issue の示した入力） | 1 件違い（値の違いが `再現できた`）・終了 1 | 違い 0・終了 0 |
+| 2.19・親の環境に `JAVA_TOOL_OPTIONS=-Dfile.encoding=US-ASCII` | 同じ 1 件・終了 1 | 違い 0・終了 0 |
+| 2.19・Java 17.0.21・`LC_ALL=C` | 同じ 1 件・終了 1 | 違い 0・終了 0 |
+| 2.19・指定なし | —（差分テストで比べた） | 違い 0・終了 0 |
+| v1.8.0・指定なし | —（同上） | 違い 0・終了 0 |
+| v1.8.0・`java -Dfile.encoding=US-ASCII` | — | 違い 0・終了 0 |
+| 2.19・`env -u _JAVA_OPTIONS java -Dfile.encoding=US-ASCII`（UTF-8 の指定が届かない形） | — | 日本語を持つ 4 件が `照らせなかった`（値の違いの 1 件を含む）、ほかの 58 件は期待どおり |
+
+交絡を潰した手順: 直す前の赤は同じ試料・同じ呼び方で 3 つの形とも出た。最後の行は、直した後の緑が「Java が ASCII で読まなくなった」ことによるもので、確かめ（`ASSUME`）は別に効くことを分けて示す。
 
 ## 関門の進捗（再開点）
 
 - 周の在り処: ブランチ `issue/2139-ascii-java-trace`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-2139`・起点 `28a1c990`・切った元 `origin/main`・base `28a1c990a512ebea38bf4ec095aba6e88436a706`
 - 割り目: 割らない（cruise の周）
-- 関門: まだ
+- 1 パス目の指摘対応の起点: `afb61ed411cd9c28d98f8cd27959c4e2d3543792`（先に当てた関門に渡す成果物。後ろに計画だけのコミットが乗る）
+- 報告のファイル（1 パス目）: Verifier `/private/tmp/cruise-2145/2139/gate-2139-verifier-1-20261224T114009Z.md`・`/code-review` `/private/tmp/cruise-2145/2139/gate-2139-code-review-1-20261224T114009Z.md`
+
+## 手順 8 の記録
+
+- この周の起票: 0 件（起票は親が決める）
 
 ## 既知の限界・決着済みの論点
 
