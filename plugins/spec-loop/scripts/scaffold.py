@@ -4066,8 +4066,9 @@ def moved_marks(feature: dict, loaded: Loaded, before: Before) -> list[str]:
     old_rows = numbered_rows(old, before.spec_texts, before.case_rows)
 
     def words(found: list[tuple[str, tuple[str, str]]]) -> list[list[str]]:
-        # セルの前後と中の空白の詰め方・表の見出しと区切りの書き方だけの違いは、行の変化に数えない（整形だけの版を Issue にしない）
-        return [[" ".join(part.split()) for part in row.strip("|").split("|")] for row, _ in found]
+        # セルの前後の空白の詰め方・表の見出しと区切りの書き方だけの違いは、行の変化に数えない（整形だけの版を Issue にしない）。
+        # セルの中の空白は数える——画面に出す文言の空白（全角と半角・数）は、Red テストが見ない画面の期待である
+        return [[part.strip(" \t") for part in row.strip("|").split("|")] for row, _ in found]
     return [ref for ref, _, _ in screen_marks(feature) if bare_number(ref) in marked
             and words(rows.get(bare_number(ref), [])) != words(old_rows.get(bare_number(ref), []))]
 
