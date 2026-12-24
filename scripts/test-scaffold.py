@@ -713,7 +713,7 @@ SCR_INTRO = ("下に挙げた仕様のケースは、**画面でも確かめる*
              "**これも受入基準である**——{0}がすべて通っても、下の行を画面で確かめたことにならない。"
              "実装して、画面を通して確かめる（画面を操作するテストか、動かした画面で）。確かめる手段が無いなら、弱い検査で代えずに、dev-loop の縮退の線のとおり BLOCKED として報告する。")
 SCR_TABLE = "| 仕様の番号 | ケース | 確かめること |\n| --- | --- | --- |"
-SCR_COPIED = "（中間表現のケースか決定表の行の `also` が `screen` を挙げたもの。仕様の行は、機能の `source` の仕様の原文から、原文のまま写した。）"
+SCR_COPIED = "（中間表現のケースか決定表の行の `also` が `screen` を挙げたもの。仕様の行は、仕様の原文から、原文のまま写した。）"
 SCR_COUNT = "仕様のテストケース 4 件のうち、Red テスト {} 件（うち画面でも確かめる {} 件）・受入基準 {} 件・どちらにも無い {} 件"
 SCR_TITLES = tuple(case["title"] for case in IR["features"][0]["cases"])
 # テストケースの表より前に、同じ番号を先頭のセルに持つ別の表がある仕様（印の番号が引く行は、テストケースの表の行）
@@ -791,9 +791,21 @@ SCR_OTHER_HEAD = "| 行 | 担当 |\n| --- | --- |"
 SCR_OTHER = f"{SCR_OTHER_HEAD}\n| R-F2 | 営業 |\n\n"
 SCR_RULE = "| R-F2 | 決定表の行 | 下の仕様の行 |"
 SCR_SEVERAL = "同じ番号の行が仕様に 2 つ以上あり、番号だけでは決まらないので全部を写した（この機能のケース・決定表の行を見る）: "
-SCR_MISSING = "機能の `source` の仕様の表に、この番号の行が見つからない（仕様の全体をその番号で引く）: "
+SCR_MISSING = "機能の `source` の仕様の表の先頭の列に、この番号の行が見つからない（仕様の全体をその番号で引く）: "
 SCR_MOVED = "前の版から仕様の行が変わった番号（Red テストが `回帰` のままでも、画面は作り直しうる）: "
 SCR_ROW_V2 = ACC_ROWS[0].replace("割引なし", "割引なし。「対象外です」と出す")
+
+
+# テストケースの表が `source` の外にあり、`source` には番号を挙げる対応表だけがある仕様（対応表の行を、番号の行と読まない）
+SCR_OUTSIDE = {"order.md": SPEC + "\n| 要件 | 対応するテストケース |\n| --- | --- |\n| 割引の表示 | F1-1 |\n| 拒否 | F1-2 |\n",
+               "tests.md": f"{ACC_HEADER}\n" + "\n".join(ACC_ROWS) + "\n"}
+
+
+def screen_moved_v2(repo: Path) -> str | None:
+    text = (repo / ISSUES / "proposals.md").read_text(encoding="utf-8")
+    if "`F-001`" not in text:
+        return f"印のある行の変わった機能が課題一覧（案）に無い: {text[:600]}"
+    return screen_is(f"| F1-1 | `F-001-C1` | {SCR_TITLES[0]} |", f"{ACC_HEADER}\n{SCR_ROW_V2}\n\n{SCR_MOVED}F1-1")(repo)
 
 
 def screen_piped(ir: dict) -> None:
@@ -5246,23 +5258,40 @@ CASES: list[Case] = [
     Case("画面: 同じ番号の行が 2 つの表にあれば全部を写して挙げる", 0, "作った", ir=tabled(lambda t: t["rules"][1].update(also=["screen"])),
          spec={"order.md": SCR_OTHER + TABLE_SPEC},
          post=screen_is(SCR_RULE, f"{SCR_OTHER_HEAD}\n| R-F2 | 営業 |\n\n{SCR_TABLE_HEAD}\n{SCR_R2}\n\n{SCR_SEVERAL}R-F2")),
-    Case("画面: 番号が先頭の列に無い決定表の行も写す", 0, "作った", ir=tabled(lambda t: t["rules"][1].update(also=["screen"])),
-         spec={"order.md": "| ランク | 行 |\n| --- | --- |\n| gold | R-F1 |\n| silver 10000 以上 | **R-F2** |\n| silver | R-F3 |\n| 負 | R-F4 |\n"},
-         post=screen_is(SCR_RULE, "| ランク | 行 |\n| --- | --- |\n| silver 10000 以上 | **R-F2** |")),
+    Case("画面: 番号が先頭の列に無い表の行は引かず、番号だけを挙げる", 0, "作った", ir=tabled(lambda t: t["rules"][1].update(also=["screen"])),
+         spec={"order.md": "| ランク | 行 |\n| --- | --- |\n| gold | R-F1 |\n| silver 10000 以上 | R-F2 |\n| silver | R-F3 |\n| 負 | R-F4 |\n"},
+         post=screen_is("| R-F2 | 決定表の行 | 仕様の原文をこの番号で引く |", f"{SCR_MISSING}R-F2")),
+    Case("画面: 番号の飾りを外して引く", 0, "作った", ir=tabled(lambda t: t["rules"][1].update(also=["screen"])),
+         spec={"order.md": TABLE_SPEC.replace("| R-F2 |", "| **`R-F2`** |")},
+         post=screen_is(SCR_RULE, f"{SCR_TABLE_HEAD}\n{SCR_R2.replace('R-F2', '**`R-F2`**')}")),
     Case("画面: 行の見つからない番号の後の番号も写す", 0, "作った",
          ir=tabled(lambda t: (t["rules"][0].update(also=["screen"]), t["rules"][1].update(also=["screen"]))),
          spec={"order.md": TABLE_SPEC.replace("| R-F1 | gold | 0 以上 | 500 |\n", "") + "\nR-F1 は本文に書く。\n"},
          post=screen_is(f"| R-F1 | 決定表の行 | 仕様の原文をこの番号で引く |\n{SCR_RULE}", f"{SCR_TABLE_HEAD}\n{SCR_R2}\n\n{SCR_MISSING}R-F1")),
-    Case("画面: source の外の表に在る番号は場所を言う", 0, "（うち画面でも確かめる 1 件）",
-         ir=screened(("F1-1", "F1-2"), (0,), excluded=("F1-3", "F1-4")),
-         spec={"order.md": SPEC + "\nF1-1 と F1-2 は別のファイルの表にある。\n", "tests.md": f"{ACC_HEADER}\n" + "\n".join(ACC_ROWS) + "\n"},
-         post=screen_is(f"| F1-1 | `F-001-C1` | {SCR_TITLES[0]} |", f"{SCR_MISSING}F1-1（spec/tests.md:3）")),
+    Case("画面: source の外の表に在るテストケースの行を写す", 0, "（うち画面でも確かめる 1 件）",
+         ir=screened(("F1-1", "F1-2"), (0,), excluded=("F1-3", "F1-4")), spec=SCR_OUTSIDE,
+         post=screen_is(f"| F1-1 | `F-001-C1` | {SCR_TITLES[0]} |", f"{ACC_HEADER}\n{ACC_ROWS[0]}")),
+    Case("画面: v2 で source の外の行だけが変わっても変更にする", 0, "（F1-1）——中間表現が同じでも modify にする",
+         ir=screened(("F1-1", "F1-2"), (0,), excluded=("F1-3", "F1-4")), spec=SCR_OUTSIDE,
+         extra={str(V2 / "spec" / "tests.md"): SCR_OUTSIDE["tests.md"].replace(ACC_ROWS[0], SCR_ROW_V2), **v2([])},
+         post=screen_is(f"| F1-1 | `F-001-C1` | {SCR_TITLES[0]} |", f"{ACC_HEADER}\n{SCR_ROW_V2}\n\n{SCR_MOVED}F1-1")),
+    Case("画面: v2 で source の外の印の無い行だけが変わっても変更にしない", 0, "modify 0", absent="画面でも確かめる印のある仕様の行が",
+         ir=screened(("F1-1", "F1-2"), (0,), excluded=("F1-3", "F1-4")), spec=SCR_OUTSIDE,
+         extra={str(V2 / "spec" / "tests.md"): SCR_OUTSIDE["tests.md"].replace("拒否する", "断る"), **v2([])}),
+    Case("画面: v2 で表の整形だけが変わっても変更にしない", 0, "modify 0", spec=ACC_FILES, absent="画面でも確かめる印のある仕様の行が",
+         ir=screened(("F1-1", "F1-2"), (0,), [ACC_ROWS[2], ACC_ROWS[3]]),
+         extra={str(V2 / "spec" / "order.md"): ACC_SPEC.replace(ACC_HEADER, "| テストケース | 内容 | 期待 |\n|:---|---|---|").replace(ACC_ROWS[0], ACC_ROWS[0].replace("| F1-1 |", "| F1-1   |")),
+                **v2([])}),
+    Case("画面: v2 で機能と印のある行が一緒に変わっても本文は 1 件", 0, "modify 1", spec=ACC_FILES,
+         ir=screened(("F1-1", "F1-2"), (0,), [ACC_ROWS[2], ACC_ROWS[3]]),
+         extra={str(V2 / "spec" / "order.md"): ACC_SPEC.replace(ACC_ROWS[0], SCR_ROW_V2),
+                **v2([{**f1(screened(("F1-1", "F1-2"), (0,), [ACC_ROWS[2], ACC_ROWS[3]])(IR)), "title": "割引額を出す"}])},
+         post=screen_is(f"| F1-1 | `F-001-C1` | {SCR_TITLES[0]} |", f"{ACC_HEADER}\n{SCR_ROW_V2}\n\n{SCR_MOVED}F1-1")),
     Case("画面: ケースの番号の順に並べ、題の縦棒を逃がす", 0, "作った", ir=edit(screen_piped), spec=ACC_FILES,
          post=screen_is("| F1-1 | `F-001-C1` | a\\|b F1-1 |\n| F1-2 | `F-001-C2` | a\\|b F1-2 |", f"{ACC_HEADER}\n{ACC_ROWS[0]}\n{ACC_ROWS[1]}")),
     Case("画面: v2 で印のある仕様の行だけが変われば変更にする", 0, "F-001: 画面でも確かめる印のある仕様の行が v1 から変わった（F1-1）", spec=ACC_FILES,
          ir=screened(("F1-1", "F1-2"), (0,), [ACC_ROWS[2], ACC_ROWS[3]]),
-         extra={str(V2 / "spec" / "order.md"): ACC_SPEC.replace(ACC_ROWS[0], SCR_ROW_V2), **v2([])},
-         post=screen_is(f"| F1-1 | `F-001-C1` | {SCR_TITLES[0]} |", f"{ACC_HEADER}\n{SCR_ROW_V2}\n\n{SCR_MOVED}F1-1")),
+         extra={str(V2 / "spec" / "order.md"): ACC_SPEC.replace(ACC_ROWS[0], SCR_ROW_V2), **v2([])}, post=screen_moved_v2),
     Case("画面: v2 で印の無い仕様の行だけが変わっても変更にしない", 0, "modify 0", spec=ACC_FILES, absent="画面でも確かめる印のある仕様の行が",
          ir=screened(("F1-1", "F1-2"), (0,), [ACC_ROWS[2], ACC_ROWS[3]]),
          extra={str(V2 / "spec" / "order.md"): ACC_SPEC.replace(ACC_ROWS[1], ACC_ROWS[1].replace("拒否する", "断る")), **v2([])}),
@@ -6683,7 +6712,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("課題一覧（案）を作らない", "    issues[PROPOSALS] = proposals(changes, loaded, contract)\n", "",
      "課題一覧（案）: 未決定事項と受入基準の雛形と作らないもの"),
     ("呼ばれる関数にも案を作る", " and not c.feature.get(CALLED_BY)\n", "\n", "課題一覧（案）: 呼ばれる関数には案を作らない"),
-    ("機能が同じ変更にも案を作る", "\n            and not (c.kind == MODIFY and c.before == c.feature)]", "]",
+    ("機能が同じ変更にも案を作る", "\n            and not (c.kind == MODIFY and c.before == c.feature and not c.screen_moved)]", "]",
      "課題一覧（案）: v2 で impl_module だけ変えても案は無い"),
     ("該当なしだけでも未決定事項を先に決めると書く", 'if missing else "——どの分岐も該当なし。"', 'if True else "——どの分岐も該当なし。"',
      "課題一覧（案）: どの分岐も該当なし"),
@@ -7103,8 +7132,8 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("決定表の行の印を読まない", "            if SCREEN in rule.get(ALSO, []):", "            if False:", "画面: 決定表の行の印は行ごとに 1 度だけ写す"),
     ("同じ番号の表記の違いをまとめない", 'found.setdefault(bare_number(case["ref"]), [case["ref"], [], False])', 'found.setdefault(case["ref"], [case["ref"], [], False])',
      "画面: 同じ番号のケースは 1 行にまとめる"),
-    ("テストケースの表の行を先に引かない", "    return {**anywhere, **first, **cases}", "    return {**cases, **anywhere, **first}", "画面: 同じ番号の行はテストケースの表から写す"),
-    ("決定表の行の原文を引かない", "    return {**anywhere, **first, **cases}", "    return cases", "画面: 決定表の行の印は行ごとに 1 度だけ写す"),
+    ("テストケースの表の行を先に引かない", "    return {**first, **{number: [found] for number, found in cases.items()}}", "    return {**{number: [found] for number, found in cases.items()}, **first}", "画面: 同じ番号の行はテストケースの表から写す"),
+    ("決定表の行の原文を引かない", "    return {**first, **{number: [found] for number, found in cases.items()}}", "    return {number: [found] for number, found in cases.items()}", "画面: 決定表の行の印は行ごとに 1 度だけ写す"),
     ("仕様の行に表の見出しを付けない", '                lines += ["", *header]\n            lines.append(row)', '                lines += [""]\n            lines.append(row)',
      "画面: 印のあるケースを Red テストとは別に本文に写す"),
     ("行の引けない番号を黙って落とす", '    if missing:\n        lines += ["", "機能の `source`', '    if False:\n        lines += ["", "機能の `source`',
@@ -7129,17 +7158,25 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("同じ番号の行の最初だけを写す", "        for row, header in found:\n            if header != previous:", "        for row, header in found[:1]:\n            if header != previous:",
      "画面: 同じ番号の行が 2 つの表にあれば全部を写して挙げる"),
     ("同じ番号の行が 2 つ以上あると言わない", "    if several:\n", "    if False:\n", "画面: 同じ番号の行が 2 つの表にあれば全部を写して挙げる"),
-    ("先頭の列に無い番号を引かない", "    return {**anywhere, **first, **cases}", "    return {**first, **cases}", "画面: 番号が先頭の列に無い決定表の行も写す"),
-    ("番号の飾りを外さない", '.strip().strip("`*_").strip()', ".strip()", "画面: 番号が先頭の列に無い決定表の行も写す"),
-    ("source の外の場所を言わない", " if bare_number(ref) in loaded.case_places else", " if False else", "画面: source の外の表に在る番号は場所を言う"),
+    ("テストケースの行を source の中だけで引く", "        if row in headers[rel]:", "        if row in headers[rel] and rel == 'spec/order.md':", "画面: source の外の表に在るテストケースの行を写す"),
+    ("前の版のテストケースの行を引かない", "spec_texts(rendered, before_ir), case_table_rows(rendered)", "spec_texts(rendered, before_ir), {}",
+     "画面: v2 で source の外の印の無い行だけが変わっても変更にしない"),
+    ("空白の詰め方の違いも行の変化に数える", '[" ".join(part.split()) for part in row.strip("|").split("|")] for row, _ in found]', "[row] for row, _ in found]",
+     "画面: v2 で表の整形だけが変わっても変更にしない"),
+    ("見出しの違いも行の変化に数える", 'row.strip("|").split("|")] for row, _ in found]', 'row.strip("|").split("|")] + list(header) for row, header in found]',
+     "画面: v2 で表の整形だけが変わっても変更にしない"),
+    ("変わった機能に印の変更をもう 1 件足す", "        if key in old and key not in moved and (rows := moved_marks", "        if key in old and (rows := moved_marks",
+     "画面: v2 で機能と印のある行が一緒に変わっても本文は 1 件"),
+    ("印のある行の変わった機能を課題一覧（案）に載せない", " and c.before == c.feature and not c.screen_moved)]", " and c.before == c.feature)]", "画面: v2 で印のある仕様の行だけが変われば変更にする"),
+    ("番号の飾りを外さない", '.strip().strip("`*_").strip()', ".strip()", "画面: 番号の飾りを外して引く"),
     ("印のケースを番号の順に並べない", '    for case in sorted(feature["cases"], key=case_order):\n        if SCREEN in', '    for case in feature["cases"]:\n        if SCREEN in',
      "画面: ケースの番号の順に並べ、題の縦棒を逃がす"),
     ("印の題の縦棒を逃がさない", '"／".join([cell(case["title"]) for case in cases]', '"／".join([case["title"] for case in cases]', "画面: ケースの番号の順に並べ、題の縦棒を逃がす"),
     ("印のある行の変化を変更に数えない", "        if key in old and key not in moved and (rows := moved_marks(f, loaded, before)):", "        if False:",
      "画面: v2 で印のある仕様の行だけが変われば変更にする"),
     ("行の変わった番号を本文に挙げない", "    if moved:\n        lines += [\"\", \"前の版から", "    if False:\n        lines += [\"\", \"前の版から", "画面: v2 で印のある仕様の行だけが変われば変更にする"),
-    ("印の無い番号の行の変化も数える", "    return [ref for ref, _, _ in screen_marks(feature) if bare_number(ref) in marked\n            and rows.get(bare_number(ref)) != old_rows.get(bare_number(ref))]",
-     "    return [n for n in rows if rows[n] != old_rows.get(n)]", "画面: v2 で印の無い仕様の行だけが変わっても変更にしない"),
+    ("印の無い番号の行の変化も数える", "    return [ref for ref, _, _ in screen_marks(feature) if bare_number(ref) in marked\n            and words(rows.get(bare_number(ref), [])) != words(old_rows.get(bare_number(ref), []))]",
+     "    return [n for n in rows if words(rows[n]) != words(old_rows.get(n, []))]", "画面: v2 で印の無い仕様の行だけが変わっても変更にしない"),
     ("印に ref を求めない", '    if "ref" not in item:\n        problems.append(f"{at}.{ALSO}', '    if False:\n        problems.append(f"{at}.{ALSO}', "画面: ref が無い"),
     ("トレースのケースに印を許さない", '{"id", "title", TRACE}, {"qa", "ref", ALSO})', '{"id", "title", TRACE}, {"qa", "ref"})', "画面: トレースのケースにも印を書ける"),
     # #1898: 決定表のケース
