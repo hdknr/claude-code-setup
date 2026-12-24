@@ -817,11 +817,14 @@ def timeout_problems(scripts: Path, work: Path, env: dict[str, str]) -> list[str
 
 
 # 書く側が Formal Checker の作業場所を名指さない（#2012）。見る文書と、文書ごとに在るべき文言
-NAMING_DOCS = ("skills/spec-review/SKILL.md", "skills/formal-baseline/SKILL.md", "skills/autopilot/SKILL.md")
+# spec-review の手順の本文は段のファイルと判定役への渡し文に分かれているので、ディレクトリの Markdown を全部見る
+SPEC_REVIEW_DIR = PLUGIN / "skills" / "spec-review"
+NAMING_DOCS = (*(str(p.relative_to(PLUGIN)) for p in sorted(SPEC_REVIEW_DIR.rglob("*.md"))), "skills/formal-baseline/SKILL.md", "skills/autopilot/SKILL.md")
 NAMING = re.compile(r"build/formal-c(?:<|\d|\{)")
 REQUIRED = {
-    "skills/spec-review/SKILL.md": ("**Formal Checker には、モデルの置き場所を渡さない**", "**5 を走らせないままレビューを終えるなら**",
-                                    "**受け取れなかったなら、判定役が終わったと分かってから掃く**"),
+    "skills/spec-review/references/stage-review.md": ("**Formal Checker には、モデルの置き場所を渡さない**",),
+    "skills/spec-review/references/stage-review-formal.md": ("**5 を走らせないままレビューを終えるなら**",
+                                                             "**受け取れなかったなら、判定役が終わったと分かってから掃く**"),
     "skills/formal-baseline/SKILL.md": ("「Formal Checker には、モデルの置き場所を渡さない」",),
     "skills/autopilot/SKILL.md": ("「Formal Checker には、モデルの置き場所を渡さない」", "**Formal Checker の作業場所もその段の中で片付ける**"),
     "agents/formal-checker.md": ("ほかに作らない（呼び出し元が名指した場所にも）",),
@@ -850,14 +853,14 @@ def naming_problems(docs: dict[str, str]) -> list[str]:
 
 # (名前, 文書, 壊す前, 壊した後)。壊す前の文字列が無い・2 回以上なら、変異が届いていない
 NAMING_MUTATIONS = [
-    ("spec-review に経緯の名前を戻す", "skills/spec-review/SKILL.md", "#1980 では判定役の外で手で作った作業場所が残り",
+    ("spec-review に経緯の名前を戻す", "skills/spec-review/references/stage-review-formal.md", "#1980 では判定役の外で手で作った作業場所が残り",
      "#1980 では手で作った `build/formal-c<周>r<回>/` が残り"),
     ("autopilot で名指す", "skills/autopilot/SKILL.md", "**Formal Checker の作業場所もその段の中で片付ける**",
      "**Formal Checker の作業場所もその段の中で片付ける**（`build/formal-c20r1/` に作らせる）"),
     ("判定役の定義で名指す", "agents/formal-checker.md", "ほかに作らない（呼び出し元が名指した場所にも）。",
      "ほかに作らない（呼び出し元が名指した場所にも）。spec-review の回は `build/formal-c{周}r{回}` を使う。"),
-    ("置き場所を渡さない行を消す", "skills/spec-review/SKILL.md", "**Formal Checker には、モデルの置き場所を渡さない**", "**Formal Checker には**"),
-    ("届かなかったレビューの掃きを消す", "skills/spec-review/SKILL.md", "**5 を走らせないままレビューを終えるなら**", "**5 を走らせないままなら**"),
+    ("置き場所を渡さない行を消す", "skills/spec-review/references/stage-review.md", "**Formal Checker には、モデルの置き場所を渡さない**", "**Formal Checker には**"),
+    ("届かなかったレビューの掃きを消す", "skills/spec-review/references/stage-review-formal.md", "**5 を走らせないままレビューを終えるなら**", "**5 を走らせないままなら**"),
     ("formal-baseline が指さない", "skills/formal-baseline/SKILL.md", "「Formal Checker には、モデルの置き場所を渡さない」", "上の決まり"),
     ("判定役が名指しに従う", "agents/formal-checker.md", "ほかに作らない（呼び出し元が名指した場所にも）。", "ほかに作らない。"),
 ]

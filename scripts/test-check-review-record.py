@@ -51,7 +51,7 @@ PLUGIN = REAL_REPO / "plugins" / "spec-loop"
 SCRIPTS = PLUGIN / "scripts"
 TARGET = "check-review-record.py"
 SPEC_EXIT = PLUGIN / "references" / "spec-exit.md"
-SPEC_REVIEW = PLUGIN / "skills" / "spec-review" / "SKILL.md"
+SPEC_REVIEW_STAGES = PLUGIN / "skills" / "spec-review" / "references"
 DOMAIN_CHECKER = PLUGIN / "agents" / "domain-checker.md"
 SPEC_SCOPE = PLUGIN / "references" / "spec-scope.md"
 AUTOPILOT = PLUGIN / "skills" / "autopilot" / "SKILL.md"
@@ -859,6 +859,12 @@ def mark_mismatches(source: str, text: str, where: str) -> list[str]:
     return problems
 
 
+def spec_review_text() -> str:
+    """spec-review の手順の本文（段のファイル）を手順の順につなぐ。見出し `### 1.`〜`### 7.` は段のファイルが持つ。"""
+    names = ("stage-start.md", "stage-write.md", "stage-review.md", "stage-review-formal.md", "stage-triage.md", "stage-narrow.md", "stage-exit.md", "stage-stop.md")
+    return "\n".join((SPEC_REVIEW_STAGES / n).read_text(encoding="utf-8") for n in names)
+
+
 def step6_problems(skill: str) -> list[str]:
     """spec-review の手順 6 が、数え直しを厳しくする向きにだけ使い、`回答待ち` を `結果が割れる` の行で `満たさない` に直させるか（N2）。"""
     step = skill.split("### 6.", 1)[-1].split("### 7.", 1)[0]
@@ -928,8 +934,8 @@ def main() -> int:
         print("  OK")
 
         print("範囲の重なり・規模の比・偏りの決まり（#1960）")
-        texts = [p.read_text(encoding="utf-8") for p in (SPEC_SCOPE, SPEC_REVIEW, AUTOPILOT, RED_TEAM)]
-        scope_md, review_md, autopilot_md, red_md = texts
+        scope_md, autopilot_md, red_md = [p.read_text(encoding="utf-8") for p in (SPEC_SCOPE, AUTOPILOT, RED_TEAM)]
+        review_md = spec_review_text()
         problems = scope_doc_problems(spec_exit, scope_md, review_md, autopilot_md, red_md)
         check("原本と入口が #1960 の決まりを書いている", not problems, "; ".join(problems))
         for name, args in (("spec-review が scope を呼ばない", (spec_exit, scope_md, review_md.replace("check-review-record.py scope spec-review", "x"), autopilot_md, red_md)),
@@ -952,7 +958,7 @@ def main() -> int:
                              ("指紋の形", spec_exit.replace("`sha256:` と 64 桁の 16 進", "`sha256:` と 16 進"))):
             check(f"崩した references で指紋の突き合わせが落ちる（陽性対照・{name}）", fingerprint_mismatches(source, broken) != [])
         check("spec-review の手順 6 が fingerprint の値を 抜けた の行に写させる",
-              "check-review-record.py fingerprint --docs docs" in SPEC_REVIEW.read_text(encoding="utf-8").split("### 6.", 1)[-1].split("### 7.", 1)[0])
+              "check-review-record.py fingerprint --docs docs" in spec_review_text().split("### 6.", 1)[-1].split("### 7.", 1)[0])
         import random
         seed = random.randrange(2 ** 32)
         print(f"  プロパティテスト（property_A3）の seed: {seed}")
@@ -997,7 +1003,7 @@ def main() -> int:
         print(f"  OK（変異 {len(ROW_FINGERPRINT_MUTATIONS)} 件）")
 
         print("spec-review の手順 6（狭いパスの N2）")
-        problems = step6_problems(SPEC_REVIEW.read_text(encoding="utf-8"))
+        problems = step6_problems(spec_review_text())
         check("手順 6 が、回答待ちの行で数え直しに 結果が割れる があれば 満たさない にさせる", not problems, "; ".join(problems))
         print("  OK")
 
