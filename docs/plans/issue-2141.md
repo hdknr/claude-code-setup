@@ -21,13 +21,18 @@
 - `plugins/spec-loop/scripts/scaffold.py` — 印の形の検査・本文の小見出し・内訳の行・docstring
 - `plugins/spec-loop/scripts/decision-table.py` — 決定表の行の鍵に `also` を許す
 - `plugins/spec-loop/scripts/rebuild-scope.py` — 本文の Red テストの表の終わりを新しい小見出しでも読む
-- `scripts/test-scaffold.py`・`scripts/test-decision-table.py`・`scripts/test-rebuild-scope.py` — 試料と変異
+- `scripts/test-scaffold.py` — 試料と変異
+- `scripts/test-decision-table.py` — 試料
+- `scripts/test-rebuild-scope.py` — 試料と変異
 - `plugins/spec-loop/references/spec-ir.md` — 印の形と、付けるかを決める決まり（原本）
 - `plugins/spec-loop/references/handoff-issue.md` — 本文の新しい小見出し
 - `plugins/spec-loop/skills/scaffold/SKILL.md` — 印を付ける手順・監査の結果の扱い
 - `plugins/spec-loop/agents/ir-auditor.md` — 印の付け忘れを見る
-- `notes/spec-loop-proposal-scaffold.md`・`notes/spec-loop-skills-qa.md`・`notes/spec-loop-tests-2.md` — 説明の追従
-- `plugins/spec-loop/skills/*/SKILL.md`・`plugins/spec-loop/.claude-plugin/plugin.json`・`.claude-plugin/marketplace.json` — 版
+- `notes/spec-loop-proposal-scaffold.md` — 説明の追従
+- `notes/spec-loop-skills-qa.md` — 説明の追従
+- `plugins/spec-loop/skills/*/SKILL.md` — 版
+- `plugins/spec-loop/.claude-plugin/plugin.json` — 版
+- `.claude-plugin/marketplace.json` — 版
 - `docs/` の設計ドキュメント §8.2 の生成ブロック — `skill-metrics.py` が書く（変わるとき）
 - `docs/plans/issue-2141.md` — この計画
 
@@ -62,7 +67,7 @@
 | 7 | 版が 3 か所で揃い、全部の歯止め（`check-all.py`）が緑 | 順番待ち越しに回す |
 
 - 生成物: 設計ドキュメント §8.2 の生成ブロック（`skill-metrics.py` で書き直し、`--check` で確かめる）。図の書き出しは無い。
-- 未証明: `ir-auditor` が実際に付け忘れを見つけるか（モデルの振る舞い。課金する Eval は回さない）。受入基準 4 は指示に入っていることまで。
+- 未確認（走らせていない）: `ir-auditor` が実際に付け忘れを見つけるか。`claude plugin eval` で当てられるが、課金するので利用者の許可なしには回さない。受入基準 4 は指示に入っていることまでで、これが無くても判定できる。
 
 ## 差分テスト
 
@@ -85,11 +90,28 @@
 
 - 印を足す・外すだけでも機能の指紋は変わる（v2 以降は「変更」として Issue になる。ケースは `回帰`）。印は画面で確かめる範囲を変えるので、そのままにする。
 - 印は「画面でも確かめる」ことだけを言い、画面のどの部分かは言わない。仕様の行の原文が本文に写る。
-- dev-loop の `spec-gap.md` は `### Red テストにしない受入基準` だけを名指しして写させる。新しい小見出しを写すかは dev-loop の側（#2142）で扱う。
+- dev-loop の `spec-gap.md` は `### Red テストにしない受入基準` だけを名指しして写させる。新しい小見出しは名指ししておらず、写す決まりを直す Issue は無い（#2142 は `readiness` だけ）。本文には「これも受入基準である」と書いて届く。`plugins/dev-loop/` は並行する周が触っているのでこの周では直さず、周の途中の課題として親に渡す（1 パス目の F2）。
+
+- 印のある番号の行は番号だけで引く。同じ番号の行が複数の表に在れば全部を写し、番号を挙げる（どの表の行かは中間表現に書かない）。
+- 仕様の行の変化を変更に数えるのは印のある番号だけ。印の無い Red テストのケースの仕様の行だけが変わった版を見ないのは、この周の前と同じ。
 
 ## 未解決の判断・確認待ち
 
 仕様の穴: なし（鍵の名前と形は、Issue が周に任せている）。
+
+### 1 パス目の採否
+
+| # | 関門 | 指摘 | 採否 | 直し方 |
+| --- | --- | --- | --- | --- |
+| F1 | Verifier | 一部を Red テストにした行を `acceptance` に並べることを禁じる文で、画面でない残り（同時・障害・知らせ）がどこにも出なくなる | 採る（直す） | 残りが画面なら印、画面でなければ `acceptance` にも並べる、と書き分けた |
+| F2 | Verifier | dev-loop の `spec-gap.md` が新しい小見出しを名指さず、#2142 にも入っていない | 採る（限界の理由を直し、課題として渡す） | 既知の限界の理由を書き直した。直しは範囲の外（親の台帳へ） |
+| F3・CR1 | Verifier・/code-review | 決定表の行の原文に、別の表・コードブロック・コメントの中の行が写る | 採る（直す） | コードブロックとコメントを除き、同じ番号の行は全部写して挙げる。試料と変異 |
+| CR2 | /code-review | 2 つの決定表が同じ行番号を使うと 2 つ目の行が消える | 採る（直す） | 同上（全部を写す） |
+| F4・CR3 | Verifier・/code-review | 番号が先頭の列に無い行・`source` の外の表の行を「仕様の表の行でない」と誤って書く | 採る（直す） | どれかのセルの番号でも引く。見つからない番号の文言を直し、テストケースなら場所を添える。試料と変異 |
+| CR4 | /code-review | v2 で印のある行の画面の期待だけが変わると、Issue が作られない | 採る（直す） | 前の版の行と比べ、違えば変更にして番号を挙げる。試料と変異（印の無い行は変えない陽性対照） |
+| F5 | Verifier | 権限で拒むケース・呼ばれる機能で、付ける・付けないが決まらない | 採る（直す） | 判断の土台を「仕様の行に書いてあること」と「画面が呼ぶか」に限り、2 つの文を書き直した |
+| F6 | Verifier | 監査役の振る舞いを「未証明」に分類 | 採る（直す） | 「未確認（走らせていない）」に直した |
+| CR5〜CR9・参考 | 両方 | 節の向き・docstring・試料の足りない主張 4 つ・監査役の例外・計画の `触る` | 採る（直す） | どれも直した。`notes/spec-loop-tests-2.md` は試料の一覧を持たないので触らないことにし、`触る` から外した |
 
 ## 関門の進捗（再開点）
 
@@ -97,5 +119,8 @@
 - 割り目（手順 4）: 割らない（cruise の周）。
 - 割り目（2 パス目の前）: 割らない（cruise の周）。
 - 起点（関門に渡す base）: 上の base。1 パス目の終点は、この記録を足したコミット。
+- 1 パス目: Verifier（別ティア）の終点 `c49d460b0f379488d043afde6f9ba5b0b6a742a5`（反証 6 件。報告 `/private/tmp/cruise-2145/gate-2141-verifier-1-20261224T1210Z.md`）・/code-review の終点 同じ（指摘 9 件。報告 `gate-2141-code-review-1-20261224T1210Z.md`）。
+- 1 パス目の指摘対応の起点: `c49d460b0f379488d043afde6f9ba5b0b6a742a5`。
+- `check-all.py` の 1 回目は途中で止めた（1 パス目の指摘で木を直すため）。そこまでの赤は `check-plan-scope.py` の 1 本（計画の `触る` は 1 行 1 パターンだった）で、計画を直した。
 - 途中の確かめ: `test-scaffold.py`（試料 872・変異 700）・`test-decision-table.py`・`test-rebuild-scope.py` は緑。
 - この周の起票: 0 件

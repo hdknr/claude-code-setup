@@ -59,8 +59,9 @@ Red テスト = ケースの `ref` が番号と一致するもの、受入基準
 （決まりの正は `references/spec-ir.md` の「Red テストにしない受入基準」と `references/handoff-issue.md` の「Red テストにしない受入基準」）。
 **画面でも確かめる印（`also`。#2141）**: Red テストは関数の 1 回の呼び出しを見るだけで、画面が渡す値・返った値の見せ方・画面の操作を見ない。`ref` を書いて Red テストにしたケースのうち、画面の部分が残るものに
 `"also": ["screen"]` を書く——機能の `cases` の要素（トレースのケースにも）と、決定表（`tables`）の `rules` の行に置ける。Red テストの表には今までどおり載り、**それとは別に**本文の `## 受入基準` の中の
-`### 画面でも確かめる受入基準` に、仕様の番号・ケース・仕様の行の原文を写す（同じ番号のケースは 1 行にまとめ、決定表の行は組み合わせごとでなく行ごとに 1 度）。内訳の行には `Red テスト a 件（うち画面でも確かめる s 件）` と出す。
+`### 画面でも確かめる受入基準` に、仕様の番号・ケース・仕様の行の原文を写す（テストケースの表の行。無ければその番号の表の行を全部。同じ番号のケースは 1 行にまとめ、決定表の行は組み合わせごとでなく行ごとに 1 度）。内訳の行には `Red テスト a 件（うち画面でも確かめる s 件）` と出す。
 **値が空でない配列でない・知らない値・重複・印があるのに `ref` が無いなら、ケースか行を名指しして 1**。どのケースに付けるかは書き起こす側の判断で、機械は付け忘れを見ない（監査役 `agents/ir-auditor.md` が見る）。
+v2 以降で、印のある番号の仕様の行が前の版と違えば、中間表現の機能が同じでも変更にして本文を作り、番号を挙げる（中間表現は番号しか持たないので、画面の期待だけの直しが機能の比べに出ない）。
 **印を 1 つも書かない中間表現の本文・`scaffold/`・出力は 1 バイトも変わらない**（決まりの正は `references/spec-ir.md` の「画面でも確かめる印」と `references/handoff-issue.md` の「画面でも確かめる受入基準」）。
 **環境の仮定（`formal`。#1951）**: 機能が形式検査のモデルの前提に寄りかかるなら、中間表現の機能の `formal` に対象の名前（`spec/formal/<対象>/`）の配列を書く（トレースのケースの `formal` が指す対象も同じに数える）。
 本文の `## 受入基準` の中の `### 環境の仮定（形式検査が前提にしたこと）` に、対象の記録（`README.md`）の `環境の仮定`（実装が守らなければ「反例なし」が崩れる前提——原子性・並行の数・失敗のしかた・順序）を**そのまま**写す。
@@ -1989,6 +1990,7 @@ class Loaded:
         # 機能の `source` の仕様の原文（全体の根からのパス → バイト）と、仕様のテストケースの内訳の行（#1301）——`acceptance` の本文と、書く生成・`--dry-run` の報告
         self.spec_texts: dict[str, bytes] = {}
         self.coverage: list[str] = []
+        self.case_places: dict[str, str] = {}  # 仕様のテストケースの番号 → `ファイル:行`（全体の `spec/`。#2141——`source` の外の表に在る番号の場所を言う）
         self.uncovered: list[str] = []  # 内訳が止める理由（#1562）——作業中の版の全体を見るときだけ `run` が止める
         # 機能が指す形式検査の対象の環境の仮定（#1951）——対象の名前 → [(種類, 実装が守ること)]。仮定の無い対象は載せない
         self.formal_env: dict[str, list[tuple[str, str]]] = {}
@@ -2106,6 +2108,8 @@ def load(repo: Path, upto: int | None = None, provisional: bool = False) -> tupl
     loaded.generator = PYTHON if loaded.language is None else generator_for(loaded.language)
     if loaded.generator is None:
         loaded.notes.append(no_generator_note(loaded.language))
+    for rel, line, case, _ in spec_case_rows(rendered):
+        loaded.case_places.setdefault(case, f"{rel}:{line}")
     loaded.coverage, loaded.uncovered = coverage_lines(rendered, ir, loaded.generator is None)
     # 検査（`check_refs`）を通った後なので、指したパスは重ね合わせた全体に在る
     loaded.refs = {rel: rendered[rel] for feature in features_of(ir) for rel in feature.get(REFS, [])}
@@ -3289,6 +3293,7 @@ class Before:
         # 前の版の時点の言語の生成器（#2016。生成器の無い言語なら None）——撤去の本文が前の版の生成物の名前を言う
         self.generator = generator
         self.ir = ir or {"features": []}
+        self.spec_texts: dict[str, bytes] = {}  # 前の版の時点の機能の `source` の原文（#2141——印のある番号の行が変わったかを見る）
         self.trusted = True  # 凍結した前の版が崩れていて信じなかったなら False（全部を追加にした。#357）
 
 
@@ -3479,6 +3484,7 @@ def classify(loaded: Loaded) -> tuple[int, list[str], list[Change], Before]:
             out.append(f"前の版（v{number - 1}）の中間表現が決まりに反するので、機能を追加・変更・削除に分けない。生成しない")
             return 1, out, [], Before()
         before = Before(answered, impl_of(before_ir, before_generator), before_ir, before_generator)
+        before.spec_texts = spec_texts(rendered, before_ir)
     kinds = {diffs.ADDED: ADD, diffs.CHANGED: MODIFY, diffs.REMOVED: REMOVE}
     old = {f["id"]: f for f in features_of(before_ir)}
     changes = []
@@ -3506,6 +3512,12 @@ def classify(loaded: Loaded) -> tuple[int, list[str], list[Change], Before]:
     moved = {c.feature["id"] for c in changes}
     changes += [Change(MODIFY, f, old[key]) for key, f in now.items()
                 if key in old and key not in moved and f == old[key] and trace_moved(f, ops_before, ops_now)]
+    # 画面でも確かめる印（#2141）——印のある仕様の行が変われば、機能のオブジェクトが同じでも画面の受入基準が変わる
+    moved = {c.feature["id"] for c in changes}
+    for key, f in now.items():
+        if key in old and key not in moved and (rows := moved_marks(f, loaded, before)):
+            changes.append(Change(MODIFY, f, old[key]))
+            notes.append(f"{key}: 画面でも確かめる印のある仕様の行が v{number - 1} から変わった（{'・'.join(rows)}）——中間表現が同じでも {MODIFY} にする")
     return 0, notes + callers_unchanged(changes, number), sorted(changes, key=lambda c: c.feature["id"]), before
 
 
@@ -3815,7 +3827,7 @@ def issue_body(change: Change, loaded: Loaded, contract: dict[str, str], before:
                   + "・".join(f"`{c['id']}` {cell(c['title'])}" for c in gone)]
     if change.kind != REMOVE and screen_marks(feature):
         # 画面でも確かめる受入基準（#2141）——`also` の印を書いた機能だけ。書かなければ #2141 の前と同じバイト
-        lines += ["", SCREEN_HEADING, ""] + screen_section(feature, loaded)
+        lines += ["", SCREEN_HEADING, ""] + screen_section(feature, loaded, before if change.kind == MODIFY else None)
     if change.kind != REMOVE and feature.get(ACCEPTANCE):
         # Red テストにしない受入基準（#1301）——`acceptance` を書いた機能だけ。書かなければ #1301 の前と同じバイト
         lines += ["", ACCEPTANCE_HEADING, ""] + acceptance_section(feature, loaded)
@@ -3937,45 +3949,65 @@ def bare_number(text: str) -> str:
     return unicodedata.normalize("NFKC", text).strip().strip("`*_").strip()
 
 
-def screen_marks(feature: dict) -> list[tuple[str, list[dict]]]:
-    """画面でも確かめる印（`also` の `screen`。#2141）のある仕様の番号と、その番号を `ref` に持つ印つきのケース。
-    番号の並びはケースの番号の順・決定表の行の順。決定表の行はケースを持たない（組み合わせを並べない）ので、行だけの番号のケースは空。"""
-    found: dict[str, tuple[str, list[dict]]] = {}
+def screen_marks(feature: dict) -> list[tuple[str, list[dict], bool]]:
+    """画面でも確かめる印（`also` の `screen`。#2141）のある仕様の番号ごとに、(番号, その番号を `ref` に持つ印つきのケース, 決定表の行にも印があるか)。
+    並びはケースの番号の順・決定表の行の順。決定表の行は組み合わせを並べない。"""
+    found: dict[str, list] = {}
     for case in sorted(feature["cases"], key=case_order):
         if SCREEN in case.get(ALSO, []):
-            found.setdefault(bare_number(case["ref"]), (case["ref"], []))[1].append(case)
+            found.setdefault(bare_number(case["ref"]), [case["ref"], [], False])[1].append(case)
     for table in feature.get(TABLES, []):
         for rule in table["rules"]:
             if SCREEN in rule.get(ALSO, []):
-                found.setdefault(bare_number(rule["ref"]), (rule["ref"], []))
-    return list(found.values())
+                found.setdefault(bare_number(rule["ref"]), [rule["ref"], [], False])[2] = True
+    return [(ref, cases, ruled) for ref, cases, ruled in found.values()]
 
 
-def numbered_rows(feature: dict, loaded: Loaded) -> dict[str, tuple[str, tuple[str, str]]]:
-    """機能の `source` の仕様の原文の、番号 → (表の行の原文, 表の見出しの 2 行)。テストケースの表の行（`case_rows`）を先に、
-    無ければ先頭のセルがその番号の表の行（決定表の行など）を引く。どちらも、`source` の順で最初の行。"""
-    cases: dict[str, tuple[str, tuple[str, str]]] = {}
-    others: dict[str, tuple[str, tuple[str, str]]] = {}
+def shown_lines(text: str) -> list[str]:
+    """仕様の原文の行（前後の空白を落とした）。コードブロックの中と、行頭から始まる HTML コメントの中は空の行にする
+    （書き方の例・消した行を、仕様の行と読まない。コードブロックの読み方は `check-spec-exit.py` のもの）。"""
+    lines, fence = [], None
+    for line in text.splitlines():
+        opened = spec_exit.FENCE.match(line)
+        if fence is not None:
+            if spec_exit.fence_closes(opened, fence, line):
+                fence = None
+            lines.append("")
+        elif opened:
+            fence = opened.group(1)
+            lines.append("")
+        else:
+            lines.append(line)
+    shown = re.sub(r"^ {0,3}<!--.*?(?:-->|\Z)", lambda m: "\n" * m.group(0).count("\n"), "\n".join(lines), flags=re.MULTILINE | re.DOTALL)
+    return [line.strip() for line in shown.split("\n")]
+
+
+def numbered_rows(feature: dict, texts: dict[str, bytes]) -> dict[str, list[tuple[str, tuple[str, str]]]]:
+    """機能の `source` の仕様の原文（`texts`）の、番号 → [(表の行の原文, 表の見出しの 2 行)]。並びは `source` の順・行の順。
+    テストケースの表の行（`case_rows`）が在ればそれだけ。無ければ、先頭のセルがその番号の表の行を**全部**、それも無ければ、どれかのセルがその番号の行を全部——
+    どの表の行かは番号だけでは決まらないので、1 つを選ばない（選ぶと、別の表の行を仕様の行として写しうる）。"""
+    found: tuple[dict, dict, dict] = ({}, {}, {})  # テストケースの表・先頭のセル・どれかのセル
     for rel in feature["source"]:
-        data = loaded.spec_texts.get(rel)
+        data = texts.get(rel)
         if data is None:
             continue  # 検査（`check_source`）を通った後なので、読めない原文は無い
         text = data.decode("utf-8-sig")
-        headers: dict[str, tuple[str, str]] = {}
-        for row, header in rows_with_header([line.strip() for line in text.splitlines()]):
-            if header is not None:
-                headers.setdefault(row, header)
-        for _, number, row in spec_exit.case_rows(text):
-            if row in headers:
-                cases.setdefault(number, (row, headers[row]))
-        for row, header in headers.items():
-            others.setdefault(bare_number(row.removeprefix("|").split("|", 1)[0]), (row, header))
-    return {**others, **cases}
+        rows = [(row, header) for row, header in rows_with_header(shown_lines(text)) if header is not None]
+        numbers = {row: number for _, number, row in spec_exit.case_rows(text)}
+        for row, header in rows:
+            cells = [bare_number(part) for part in row.strip("|").split("|")]
+            keys = [{numbers[row]} if row in numbers else set(), {cells[0]}, set(cells)]
+            for kind, listed in zip(found, keys):
+                for number in listed:
+                    if (row, header) not in kind.setdefault(number, []):
+                        kind[number].append((row, header))
+    cases, first, anywhere = found
+    return {**anywhere, **first, **cases}
 
 
-def screen_section(feature: dict, loaded: Loaded) -> list[str]:
+def screen_section(feature: dict, loaded: Loaded, before: Before | None = None) -> list[str]:
     """`## 受入基準` の中の `### 画面でも確かめる受入基準` の中身（#2141。`references/handoff-issue.md` の「画面でも確かめる受入基準」）。
-    印のある番号ごとに 1 行の表と、その番号の仕様の行の原文（表の見出しの 2 行つき）。"""
+    印のある番号ごとに 1 行の表と、その番号の仕様の行の原文（表の見出しの 2 行つき）。変更の本文なら、前の版と行が違う番号も挙げる。"""
     # 生成器の無い言語（#2015）では Red テストを作らない——上の表のケースを書き起こしたテストと言う
     tests = "上の受入基準の表のケースを書き起こしたテスト" if loaded.generator is None else "上の Red テスト"
     lines = [f"下に挙げた仕様のケースは、**画面でも確かめる**。{tests}は関数の呼び出しを見るだけで、画面が渡す値・返った値の見せ方・画面の操作を見ない。"
@@ -3983,25 +4015,44 @@ def screen_section(feature: dict, loaded: Loaded) -> list[str]:
              "実装して、画面を通して確かめる（画面を操作するテストか、動かした画面で）。確かめる手段が無いなら、弱い検査で代えずに、dev-loop の縮退の線のとおり BLOCKED として報告する。",
              "", "| 仕様の番号 | ケース | 確かめること |", "| --- | --- | --- |"]
     marks = screen_marks(feature)
-    for ref, cases in marks:
-        lines.append(f"| {cell(ref)} | " + ("・".join(f"`{case['id']}`" for case in cases) or "決定表の行")
-                     + " | " + ("／".join(cell(case["title"]) for case in cases) or "下の仕様の行") + " |")
-    rows = numbered_rows(feature, loaded)
+    rows = numbered_rows(feature, loaded.spec_texts)
+    for ref, cases, ruled in marks:
+        where = "下の仕様の行" if bare_number(ref) in rows else "仕様の原文をこの番号で引く"
+        lines.append(f"| {cell(ref)} | " + "・".join([f"`{case['id']}`" for case in cases] + (["決定表の行"] if ruled else []))
+                     + " | " + "／".join([cell(case["title"]) for case in cases] + ([where] if ruled else [])) + " |")
     previous: tuple[str, str] | None = None
-    missing = []
-    for ref, _ in marks:
-        found = rows.get(bare_number(ref))
-        if found is None:
-            missing.append(ref)
-            continue
-        row, header = found
-        if header != previous:
-            lines += ["", *header]
-        lines.append(row)
-        previous = header
+    missing, several = [], []
+    for ref, _, _ in marks:
+        found = rows.get(bare_number(ref), [])
+        if not found:
+            missing.append(ref + (f"（{loaded.case_places[bare_number(ref)]}）" if bare_number(ref) in loaded.case_places else ""))
+        elif len(found) > 1:
+            several.append(ref)
+        for row, header in found:
+            if header != previous:
+                lines += ["", *header]
+            lines.append(row)
+            previous = header
+    if several:
+        lines += ["", "同じ番号の行が仕様に 2 つ以上あり、番号だけでは決まらないので全部を写した（この機能のケース・決定表の行を見る）: " + "・".join(cell(ref) for ref in several)]
     if missing:
-        lines += ["", "仕様の表の行でない番号（原文は `source` の仕様をその番号で引く）: " + "・".join(cell(ref) for ref in missing)]
+        lines += ["", "機能の `source` の仕様の表に、この番号の行が見つからない（仕様の全体をその番号で引く）: " + "・".join(cell(ref) for ref in missing)]
+    moved = moved_marks(feature, loaded, before) if before is not None else []
+    if moved:
+        lines += ["", "前の版から仕様の行が変わった番号（Red テストが `回帰` のままでも、画面は作り直しうる）: " + "・".join(cell(ref) for ref in moved)]
     return lines + ["", SCREEN_COPIED]
+
+
+def moved_marks(feature: dict, loaded: Loaded, before: Before) -> list[str]:
+    """画面でも確かめる印が前の版の同じ機能にもある番号のうち、仕様の行の原文が前の版と違うもの（#2141）。
+    中間表現は番号しか持たないので、画面の期待だけを直した版は、機能のオブジェクトを比べても変わらない。"""
+    old = next((f for f in features_of(before.ir) if f["id"] == feature["id"]), None)
+    if old is None or not screen_marks(feature):
+        return []
+    marked = {bare_number(ref) for ref, _, _ in screen_marks(old)}
+    rows, old_rows = numbered_rows(feature, loaded.spec_texts), numbered_rows(old, before.spec_texts)
+    return [ref for ref, _, _ in screen_marks(feature) if bare_number(ref) in marked
+            and rows.get(bare_number(ref)) != old_rows.get(bare_number(ref))]
 
 
 def env_section(feature: dict, loaded: Loaded) -> list[str]:
@@ -4071,7 +4122,7 @@ def coverage_lines(rendered: dict[str, bytes], ir: dict, neutral: bool = False) 
     excluded = [unicodedata.normalize("NFKC", item["ref"]).strip() for item in listed] if listed else []
     in_red = [n for n in cases if n in red]
     # 画面でも確かめる印（#2141）——1 つも書かない中間表現の内訳の行は変えない
-    marked = {bare_number(ref): ref for feature in features_of(ir) for ref, _ in screen_marks(feature)}
+    marked = {bare_number(ref): ref for feature in features_of(ir) for ref, _, _ in screen_marks(feature)}
     also_screen = f"（うち画面でも確かめる {sum(1 for n in in_red if n in marked)} 件）" if marked else ""
     in_acceptance = [n for n in cases if n not in red and n in accepted]
     in_excluded = [n for n in cases if n not in red and n not in accepted and n in excluded]
