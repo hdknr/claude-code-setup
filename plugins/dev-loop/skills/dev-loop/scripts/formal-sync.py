@@ -107,7 +107,7 @@ cwd は周の worktree（実装のリポジトリ）。`--spec-loop` は spec-lo
 - **周の差分が、保存したモデルのファイルを変えた・消した・記録（`README.md`）の `実装の対応`・`対応を確かめたコミット` のほかの行を変えた**——1（モデルは spec-loop で直す。正本が別のリポジトリなら見ない。**触れたモデルが 0 件でも見る**）
 - `判定できなかった`——0（PR コメントで渡す。止めないが緑ではない）・`反例なし`——0
 - **正本の中間表現（版を重ねた全体）に、この対象を `trace.formal` で指すトレースのケースがあるなら、`トレースの照合: <対象> <結果>` の行も見る**（#2129。`formal-trace.py match` の最後の行）——行が無い・2 本ある・値が違う・`再現できない` は 1、`照らせなかった`（PR コメントで渡す）・`再現できた` は 0。
-  **再検査の行とは別に見て、どちらかが止めれば 1**（照らした結果は、再検査の結果を置き換えない）。トレースのケースが無い対象には何も求めず、出力の行も変えない（どの版の `spec_ir.json` にも `"trace"` が無ければ、版を重ねもしない）
+  **再検査の行とは別に見て、どちらかが止めれば 1**（照らした結果は、再検査の結果を置き換えない）。トレースのケースが無い対象には何も求めず、出力の行も変えない（触れた対象を指すトレースのケースがどの版の `spec_ir.json` にも無ければ、版を重ねもしない）
 - モデルが 1 つも無い——何も求めずに 0（`--spec-loop` も要らない）
 
 ## 終了コード
@@ -232,6 +232,7 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import json
 import re
 import shlex
 import subprocess
@@ -919,14 +920,29 @@ def checked_target(target: Path, code: Path, root: Path) -> None:
         raise Unjudged(f"{target}: 正本の対象「{target.name}」の記録（番号が最大の版）でない——{where} を渡す（#1178 の 1 パス目の指摘）")
 
 
-def trace_cases(spec_loop: Path | None, canon: Path) -> dict[str, dict[str, list[list[str]]]]:
+def points_at(path: Path, names: set[str]) -> bool:
+    """この版の中間表現に、`names` のどれかを `trace.formal` で指すものがあるか。JSON として読めなければ、文字があるかで見る。"""
+    raw = path.read_bytes()
+    if b'"trace"' not in raw:
+        return False
+    try:
+        data = json.loads(raw)
+    except (ValueError, RecursionError):
+        return b'"formal"' in raw and any(f'"{name}"'.encode() in raw or json.dumps(name).encode() in raw for name in names)
+    features = data.get("features") if isinstance(data, dict) else None
+    cases = [case for f in (features if isinstance(features, list) else []) if isinstance(f, dict) and isinstance(f.get("cases"), list) for case in f["cases"]]
+    traces = [case.get("trace") for case in cases if isinstance(case, dict)]
+    return any(isinstance(t, dict) and isinstance(t.get("formal"), str) and t["formal"] in names for t in traces)
+
+
+def trace_cases(spec_loop: Path | None, canon: Path, names: set[str]) -> dict[str, dict[str, list[list[str]]]]:
     """正本の中間表現（版を重ねた全体）の、対象 → トレースのケースの id → 段の順（#2129）。
 
-    重ね方は spec-loop の `merge-versions.py` の `merge` を読み込む——写さない。**どの版の中間表現にも `"trace"` の文字が無ければ重ねずに空を返す**——
-    トレースのケースを使わない正本では、重ねられない正本でも今までと同じに動く。"""
+    重ね方は spec-loop の `merge-versions.py` の `merge` を読み込む——写さない。**`names`（周が触れた対象）を指すトレースのケースがどの版にも無ければ、重ねずに空を返す**——
+    そういう正本では、重ねられない正本でも今までと同じに動く。"""
     docs = canon / canon_dir(canon)
     texts = [p for p in sorted(docs.glob("v*/spec/spec_ir.json")) if VERSION.fullmatch(p.parent.parent.name)] if docs.is_dir() else []
-    if not any(b'"trace"' in p.read_bytes() for p in texts):
+    if not any(points_at(p, names) for p in texts):
         return {}
     script = (spec_loop or Path()) / "scripts" / "merge-versions.py"
     if spec_loop is None or not script.is_file():
@@ -1087,7 +1103,7 @@ def check(plan: Path, base: str, spec_loop: Path | None, canon: Path | None) -> 
         notes.append("触れたモデルは無い——再検査の行は求めない")
         return (1, notes + problems) if problems else (0, notes)
     found, writeback, traced = plan_lines(plan)
-    cases = trace_cases(spec_loop, canon or repo_root())
+    cases = trace_cases(spec_loop, canon or repo_root(), {name for name, _, _ in hits})
     lines = list(notes)
     for name, _, files in hits:
         results = found.get(name, [])
@@ -1219,7 +1235,7 @@ def main(argv: list[str]) -> int:
             if not hits:
                 lines.append("触れたモデルは無い")
             else:
-                cases = trace_cases(args.spec_loop, args.canon or repo_root())
+                cases = trace_cases(args.spec_loop, args.canon or repo_root(), {name for name, _, _ in hits})
                 lines += [f"記録との照合が要る: {name}（トレースのケース {'・'.join(cases[name])}）——references/formal-trace.md" for name, _, _ in hits if name in cases]
         elif args.command == "drift":
             code, lines = drift(args.spec_loop, args.canon)

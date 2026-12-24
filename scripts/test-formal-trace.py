@@ -104,6 +104,7 @@ READ = '        checkpoint("read")\n        seen = db.execute("SELECT stock FROM
 BODIES = {
     "safe": SAFE,
     "racy": swap(SAFE, GUARDED, 'done = db.execute("UPDATE item SET stock = ?", (seen - qty,)).rowcount'),
+    "split": swap(SAFE, "        if done:\n            db.execute(\"UPDATE held", "        db.execute(\"COMMIT\")\n        db.execute(\"BEGIN IMMEDIATE\")\n        if done:\n            db.execute(\"UPDATE held"),
     "cancel1": swap(SAFE, '(back,))', '(1 if back else 0,))'),
     # 受入基準 4: どちらも段の口を操作の前で続けて呼ぶ
     "atomic": swap(SAFE, READ, '        checkpoint("read")\n        checkpoint("write")\n        db.execute("BEGIN IMMEDIATE")\n'),
@@ -189,6 +190,15 @@ MODELS = {
     "racy": staged("seen[u] >= Qty[u]", "seen[u] - Qty[u]", "FAKE:STALE"),
     "cancel1": staged("seen[u] >= Qty[u] /\\ stock >= Qty[u]", "stock - Qty[u]", "FAKE:BOTH", CANCEL_ONE),
 }
+# write の段で、在庫と引当を別々に確定する実装の、忠実なモデル（段の中が 2 歩）
+SPLIT = swap(swap(swap(swap(MODELS["safe"], "THEN stock' = stock - Qty[u] /\\ held' = [held EXCEPT ![u] = @ + Qty[u]]", "THEN stock' = stock - Qty[u] /\\ UNCHANGED held"),
+                       "  /\\ seen[u] # -9\n", "  /\\ seen[u] >= 0\n"), "seen' = [seen EXCEPT ![u] = -9]", "seen' = [seen EXCEPT ![u] = IF seen[u] >= Qty[u] /\\ stock >= Qty[u] THEN -5 ELSE -9]"),
+             "Reserve(u) == ReadStock(u) \\/ WriteStock(u)\n",
+             "WriteHeld(u) ==\n  /\\ seen[u] = -5\n  /\\ seen' = [seen EXCEPT ![u] = -9]\n  /\\ held' = [held EXCEPT ![u] = @ + Qty[u]]\n  /\\ UNCHANGED stock\n"
+             "Reserve(u) == ReadStock(u) \\/ WriteStock(u) \\/ WriteHeld(u)\n")
+NAMED = SAVED.replace("Qty == [", "s == 2\nr == 3\nNoChange == 4\nLen(x) == x\nQty == [")
+SPECED = SAVED.replace("====\n", "Spec == Init /\\ [][Next]_<<stock, held>>\n====\n")
+SPLIT_STEPS = {"reserve.read": "ReadStock(r.who)", "reserve.write": ["WriteStock(r.who)", "WriteHeld(r.who) \\/ (seen[r.who] = -9 /\\ NoChange)"], "cancel": "Cancel(r.who)"}
 STAGED_STEPS = {"reserve.read": "ReadStock(r.who)", "reserve.write": "WriteStock(r.who)", "cancel": "Cancel(r.who)"}
 # 段に分けていないモデル: 読む段は何も変えず、書く段が引き当てるか断る
 ONE_STEPS = {"reserve.read": "NoChange", "reserve.write": "Reserve(r.who) \\/ (stock < Qty[r.who] /\\ NoChange)", "cancel": "Cancel(r.who)"}
@@ -292,16 +302,24 @@ if "FAKE:FAIL" in model: print("Error: Attempted to compare integer 1 with strin
 assert name == "DevLoopTrace.tla", name
 cfg = Path("DevLoopTrace.cfg").read_text(encoding="utf-8")
 assert "INVARIANT Inv" not in cfg and "INIT Init" not in cfg and "Users" in cfg, cfg
-logs = read_tla(text[text.index("DLT_Logs ==") + 11:text.index("\nDLT_Starts")])
-steps = dict(re.findall(r'r\.step = "([^"]+)" -> \((.*)\)$', text, re.M))
-starts = re.search(r"^DLT_Starts\(s\) == (.*)$", text, re.M).group(1)
-seen_names = re.findall(r"^  /\\ \((\w+)\)' = DLT_Logs", text, re.M)
+logs = read_tla(text[text.index("DLT_Logs ==") + 11:text.index("\nDLT_Same")])
+steps = {}
+for name, j, expression in re.findall(r'DLT_r\.step = "([^"]+)" /\\ DLT_j = (\d+) -> \((.*)\)$', text, re.M):
+    steps.setdefault(name, []).append(expression)
+    assert len(steps[name]) == int(j), (name, j)
+counts = {name: int(n) for name, n in re.findall(r'DLT_r\.step = "([^"]+)" -> (\d+)$', text, re.M)}
+assert counts == {name: len(v) for name, v in steps.items()}, (counts, steps)
+seen_names = re.findall(r"^  /\\ \((\w+)\) = DLT_s\.", text, re.M)
+compared = "DLT_Here == DLT_j > 1 \\/ DLT_Same(DLT_Logs[DLT_k].states[DLT_i])\n" in text  # 着いた状態を記録と照らす
+guard = "  /\\ DLT_Here\n" in text  # 照らしてから次へ進む
+class Stop(Exception): pass
+class Open(Exception): pass
 QTY = {"u1": 1, "u2": 2}
-def step(state, r):
+def step(state, r, expr):
     """次の状態（名前 → 値）か、起きなければ None。"""
     stock, held, seen = state["stock"], dict(state["held"]), dict(state["seen"])
-    expr, u = steps.get(r["step"], "FALSE"), r["who"]
-    if expr == "NoChange": return state
+    u = r["who"]
+    if expr == "DLT_NoChange": return state
     if expr.startswith("ReadStock"):
         if seen[u] != -9: return None
         seen[u] = stock
@@ -314,18 +332,43 @@ def step(state, r):
         if stock >= QTY[u]: stock, held[u] = stock - QTY[u], held[u] + QTY[u]
         elif "NoChange" not in expr: return None
     elif expr.startswith("Cancel"):
-        stock, held[u] = stock + ((1 if held[u] else 0) if "FAKE:CANCEL1" in model else held[u]), 0
+        if "FAKE:FORGET" in model or "\\/ TRUE" in expr:
+            raise Open
+        stock, held[u] = stock + ((1 if held[u] else 0) if "FAKE:CANCEL1" in model else held[u]), "none" if "FAKE:KIND" in model else 0
     else: return None
     return {"stock": stock, "held": held, "seen": seen}
-print('<<"DLT", 0, 0>>')
-for k, log in enumerate(logs, 1):
-    state = {"stock": 2, "held": {"u1": 0, "u2": 0}, "seen": {"u1": -9, "u2": -9}}
-    if any(state[n] != v for n, v in log["initial"].items() if f"= s.{n}" in starts): continue
-    print(f'<<"DLT", {k}, 1>>')
-    for i, r in enumerate(log["steps"], 1):
-        state = step(state, r)
-        if state is None or any(state[n] != r["after"][n] for n in seen_names): break
-        print(f'<<"DLT", {k}, {i + 1}>>')
+def here(state, want):
+    """本物と同じに、種類の違う値を比べると止まる。"""
+    if not compared: return True
+    for n in seen_names:
+        for a, b in (zip(state[n].values(), want[n].values()) if isinstance(want[n], dict) else [(state[n], want[n])]):
+            if type(a) is not type(b):
+                print(f"Error: Attempted to check equality of integer {b!r} with non-integer: {a!r}")
+                raise Stop
+    return all(state[n] == want[n] for n in seen_names)
+print('<<"DLTS", 0, 1, 1>>')
+try:
+    for k, log in enumerate(logs, 1):
+        assert log["size"] == len(log["steps"]) == len(log["states"]) - 1, log
+        state = {"stock": 2, "held": {"u1": 0, "u2": 0}, "seen": {"u1": -9, "u2": -9}}
+        print(f'<<"DLTS", {k}, 1, 1>>')
+        if here(state, log["states"][0]): print(f'<<"DLT", {k}, 1>>')
+        elif guard: continue
+        for i, r in enumerate(log["steps"], 1):
+            for expression in steps.get(r["step"], ["FALSE"]):
+                try:
+                    state = state and step(state, r, expression)
+                except Open:  # 本物は、止まると言った後もほかのスレッドで先へ進むことがある
+                    print("Error: Successor state is not completely specified by the next-state action. The following variable is not assigned: stock.")
+                    print(f'State 1: <Initial predicate>\n/\\ DLT_i = 1\n/\\ DLT_j = 1\nState 2: <DLT_Next>\n/\\ DLT_i = {i + 1}\n/\\ DLT_j = 1\n/\\ stock = null')
+                    print(f'<<"DLT", {k}, {len(log["steps"]) + 1}>>')
+                    raise Stop
+            if state is None: break
+            print(f'<<"DLTS", {k}, {i + 1}, 1>>')
+            if here(state, log["states"][i]): print(f'<<"DLT", {k}, {i + 1}>>')
+            elif guard: break
+except Stop:
+    sys.exit(75)
 print("Model checking completed. No error has been found.")
 '''
 
@@ -434,12 +477,19 @@ def only_reserve(data: dict) -> None:
 
 
 def change(path: str, text: str):
-    return lambda repo: (write(repo / path, text), git(repo, {**os.environ}, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-am", "後の変更"))
+    return lambda repo: (write(repo / path, text), git(repo, sandbox_env(repo.parent / "home"), "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-am", "後の変更"))
 
 
 def shift_initial(data: dict) -> None:
     for log in data["logs"]:
         log["initial"]["stock"] = 5
+
+
+def only(data: dict, view) -> None:
+    for log in data["logs"]:
+        log["initial"] = view(log["initial"])
+        for s in log["steps"]:
+            s["after"] = view(s["after"])
 
 
 def forget(steps: dict) -> dict:
@@ -465,6 +515,7 @@ CASES: dict[str, dict] = {
     "初めの状態が合わない": {"code": "safe", "model": "safe", "edit": shift_initial, "rc": 4, "words": [NOT, "初めの状態がモデルの Init と合わない記録が 9 件"]},
     # 受入基準 7
     "記録の値を 1 つ壊す": {"code": "safe", "model": "safe", "edit": lambda d: set_last(d, 77), "rc": 1, "words": [NG, '"stock": 77']},
+    "途中の状態だけを壊す": {"code": "safe", "model": "safe", "edit": lambda d: d["logs"][0]["steps"][1]["after"].update(stock=77), "rc": 1, "words": [NG, "の 2 段目 reserve.read"]},
     "記録の段の呼び出し手を壊す": {"code": "safe", "model": "safe", "edit": lambda d: d["logs"][0]["steps"][1].update(who="u1"), "rc": 1, "words": [NG, "の 2 段目 reserve.read"]},
     # 照らせなかった
     "ケースの記録が無い": {"code": "safe", "model": "safe", "edit": drop_case, "rc": 4, "words": [NOT, f"トレースのケース {CASE} の記録が無い"]},
@@ -479,8 +530,21 @@ CASES: dict[str, dict] = {
     "記録の後に実装が変わった": {"code": "safe", "model": "safe", "after": change("app/stock.py", BODIES["cancel1"]), "rc": 4, "words": [NOT, "記録を取った後に実装のファイルが変わった: app/stock.py"]},
     "行為のほかを変えたモデル": {"code": "safe", "model": MODELS["safe"].replace("Inv == stock >= 0 /\\ ", "Inv == "), "rc": 4, "words": [NOT, "弱めた違い: "]},
     "TLC の呼び方が無い": {"code": "safe", "model": "safe", "repo": {"CLAUDE.md": "# 正本\n"}, "rc": 4, "words": [NOT, "TLC を走らせられない"]},
-    "指紋の無い記録（ほかの言語）": {"code": "safe", "model": "safe", "edit": lambda d: d.pop("files") and None, "rc": 0, "words": [OK, "実装のファイルの指紋が無い"]},
-    "動かしたファイルが対応と違う": {"code": "safe", "model": "safe", "edit": lambda d: d.update(files={"app/__init__.py": d["files"]["app/__init__.py"]}), "rc": 0, "words": [OK, "読み込んでいない対応のファイル: app/stock.py"]},
+    "指紋の無い記録（ほかの言語）": {"code": "safe", "model": "safe", "edit": lambda d: d.update(language="TypeScript") or (d.pop("files") and None), "rc": 0, "words": [OK, "実装のファイルの指紋が無い"]},
+    "動かしたファイルが対応と違う": {"code": "safe", "model": "safe", "edit": lambda d: d.update(files={"app/__init__.py": d["files"]["app/__init__.py"]}), "rc": 4, "words": [NOT, "読み込んでいない対応のファイル: app/stock.py"]},
+    "Python の記録に指紋が無い": {"code": "safe", "model": "safe", "edit": lambda d: d.pop("files") and None, "rc": 4, "words": [NOT, "読み込んでいない対応のファイル: app/stock.py"]},
+    # 一歩が次の値を決めていない・値の種類が違う（1 パス目の指摘）
+    "取り消しの在庫を書き忘れたモデル": {"code": "cancel1", "model": MODELS["safe"].replace(CANCEL, "  /\\ TRUE \\* FAKE:FORGET\n"), "rc": 1, "words": [NG, "の 1 段目 cancel（", "変数 stock の次の値を決めていない"]},
+    "対応表の枝が次の値を決めていない": {"code": "cancel1", "model": "safe", "table": lambda t: t["steps"].update(cancel="Cancel(r.who) \\/ TRUE"), "rc": 1, "words": [NG, "の 1 段目 cancel（", "stock の次の値を決めていない"]},
+    "値の種類の読み違え": {"code": "safe", "model": MODELS["safe"].replace("![u] = 0]", '![u] = "none"] \\* FAKE:KIND'), "rc": 1, "words": [NG, "モデルの値と記録の値の種類が違う"]},
+    "種類の違う記録が 1 件あっても、ほかの読み違えを言う": {"code": "racy", "model": "safe", "edit": lambda d: d["logs"][-1]["initial"].update(stock="x"), "rc": 1, "words": [NG, "reserve.write（", "を TLC が最後まで調べていない"]},
+    # 記録の 1 段がモデルの 2 歩
+    "1 段に 2 歩を並べる": {"code": "safe", "model": "safe", "table": lambda t: t["steps"].update({"cancel": ["Cancel(r.who)", "NoChange"]}), "rc": 0, "words": [OK]},
+    "1 段に 2 歩を並べても、後の値の違いは言う": {"code": "cancel1", "model": "safe", "table": lambda t: t["steps"].update({"cancel": ["Cancel(r.who)", "NoChange"]}), "rc": 1, "words": [NG, "Cancel(r.who) → NoChange"]},
+    "陽性対照を作れない": {"code": "safe", "model": "safe", "table": lambda t: t.update(observe={"stock": "stock"}),
+                  "edit": lambda d: [x.update(stock={"$tla": str(x["stock"])}) for log in d["logs"] for x in (log["initial"], *(s["after"] for s in log["steps"]))] and None, "rc": 4, "words": [NOT, "陽性対照）を作れない段: reserve.read, reserve.write, cancel"]},
+    "式に DLT_ の名前を書く": {"code": "safe", "model": "safe", "table": lambda t: t["steps"].update({"cancel": "Cancel(r.who) \\/ stock = DLT_Logs[1].states[2].stock"}), "rc": 2, "words": ["DLT_"]},
+    "steps の並びが空": {"code": "safe", "model": "safe", "table": lambda t: t["steps"].update({"cancel": []}), "rc": 2, "words": ["steps"]},
     # 判定できない
     "式にプライムを書く": {"code": "safe", "model": "safe", "table": lambda t: t["steps"].update({"cancel": "stock' = 1"}), "rc": 2, "words": ["プライム"]},
     "式に r.after を書く": {"code": "safe", "model": "safe", "table": lambda t: t["steps"].update({"cancel": "stock = r . after.stock"}), "rc": 2, "words": ["r.after"]},
@@ -507,7 +571,17 @@ REAL_ONLY: dict[str, dict] = {
                           "edit": lambda d: [(s.update(args={"メモ": "引当 \\ \"1\"\n"}), [x.update(total=2) for x in (log["initial"], s["after"])]) for log in d["logs"] for s in log["steps"]] and None, "rc": 0, "words": [OK]},
     "式で照らす状態が違う": {"code": "safe", "model": "safe", "table": lambda t: t["observe"].update(total='stock + held["u1"] + held["u2"] + 1'),
                     "edit": lambda d: [x.update(total=3 if x is log["initial"] else 2) for log in d["logs"] for x in (log["initial"], *(s["after"] for s in log["steps"]))] and None, "rc": 1, "words": [NG]},
-    "値の種類が合わない": {"code": "safe", "model": "safe", "edit": lambda d: set_last(d, "77"), "rc": 4, "words": [NOT, "TLC が最後まで調べていない"]},
+    "値の種類が合わない": {"code": "safe", "model": "safe", "edit": lambda d: set_last(d, "77"), "rc": 1, "words": [NG, "種類が違う"]},
+    "式に r の後の状態を別の書き方で書く": {"code": "cancel1", "model": "safe", "table": lambda t: t["steps"].update({"cancel": 'Cancel(r.who) \\/ (stock # r["after"].stock /\\ NoChange)'}), "rc": 4, "words": [NOT, "TLC が最後まで調べていない"]},
+    "真偽だけの状態": {"code": "safe", "model": "safe", "table": lambda t: t.update(observe={"empty": "stock = 0"}), "edit": lambda d: only(d, lambda x: {"empty": x["stock"] == 0}), "rc": 0, "words": [OK]},
+    "集合だけの状態": {"code": "safe", "model": "safe", "table": lambda t: t.update(observe={"having": "{u \\in Users : held[u] > 0}"}),
+                "edit": lambda d: only(d, lambda x: {"having": {"$set": [u for u, q in x["held"].items() if q]}}), "rc": 0, "words": [OK]},
+    "モデルが s・r・NoChange・Len という名前を持つ": {"code": "atomic", "model": NAMED, "steps": ONE_STEPS, "repo": {f"{DIR}/Stock.tla": NAMED}, "rc": 0, "words": [OK], "sync": 0},
+    "段を 2 回に分けて確定する実装の、忠実なモデル": {"code": "split", "model": SPLIT, "steps": SPLIT_STEPS, "rc": 0, "words": [OK], "sync": 1},
+    "段を 2 回に分けて確定する実装の、値の読み違え": {"code": "split", "model": SPLIT.replace("WriteHeld(u) ==\n  /\\ seen[u] = -5\n", "WriteHeld(u) ==\n  /\\ seen[u] = -5\n  /\\ u # u\n"), "steps": SPLIT_STEPS, "rc": 1, "words": [NG]},
+    "Spec が EXTENDS の先にある": {"code": "atomic", "model": SPECED, "steps": ONE_STEPS, "rc": 0, "words": [OK], "sync": 0, "repo": {
+        f"{DIR}/README.md": readme("`Reserve` → `app/stock.py::reserve`、`Cancel` → `app/stock.py::cancel`", controls="`Broken.tla`・`Broken.cfg`", models="`MC.tla`・`MC.cfg`・`Stock.tla`"),
+        f"{DIR}/MC.tla": "---- MODULE MC ----\nEXTENDS Stock\n====\n", f"{DIR}/MC.cfg": CFG.replace("INIT Init\nNEXT Next\n", "SPECIFICATION Spec\n"), f"{DIR}/Stock.cfg": None, f"{DIR}/Stock.tla": SPECED}},
 }
 
 
@@ -545,6 +619,9 @@ CHECKS = {
     "後の版が機能を置き換えてケースを消した": ({"docs/v2/spec/spec_ir.json": json.dumps({"features": [feature(trace=False)]})}, [RERUN + "反例なし"], 0, "反例なし", "照合"),
     "後の版が足したケース": ({"docs/v1/spec/spec_ir.json": ir(feature(trace=False)), "docs/v2/spec/spec_ir.json": json.dumps({"features": [feature()]})}, [RERUN + "反例なし"], 1, "の行が無い", None),
     "版を重ねられない（トレースのケースがある）": ({"docs/v3/spec/spec_ir.json": ir(feature())}, [RERUN + "反例なし", OK], 2, "版を重ねられない", None),
+    "版を重ねられない（ケースは別の対象を指す）": ({"docs/v1/spec/spec_ir.json": ir(feature()).replace('"formal": "stock"', '"formal": "other"'), "docs/v2/spec/spec_ir.json": "{"}, [RERUN + "反例なし"], 0, "反例なし", "照合"),
+    "版を重ねられない（trace という名前の入力だけ）": ({"docs/v1/spec/spec_ir.json": ir(feature(trace=False)).replace('"qty"', '"trace"'), "docs/v2/spec/spec_ir.json": "{"}, [RERUN + "反例なし"], 0, "反例なし", "照合"),
+    "読めない版がこの対象を指しうる": ({"docs/v1/spec/spec_ir.json": ir(feature(trace=False)), "docs/v2/spec/spec_ir.json": ir(feature())[:-1]}, [RERUN + "反例なし", OK], 2, "版を重ねられない", None),
     "版を重ねられない（トレースのケースが無い）": ({"docs/v1/spec/spec_ir.json": ir(feature(trace=False)), "docs/v3/spec/spec_ir.json": "{"}, [RERUN + "反例なし"], 0, "反例なし", "照合"),
 }
 
@@ -647,10 +724,10 @@ def roundtrip_P1(module, seed: int, count: int = 400) -> None:
     scope: dict = {}
     exec(READER, scope)  # noqa: S102 — このファイルの中の文字列
     rng = random.Random(seed)
-    letters = 'ab"\\u{} \n在庫é'
+    letters = 'ab"\\u{} \n在庫é\U0001F600\uF600'
 
     def text() -> str:
-        return "".join(rng.choice(letters) for _ in range(rng.randint(0, 6)))
+        return "".join(rng.choice(letters) for _ in range(rng.randint(0, 12)))
 
     def value(depth: int):
         kind = rng.randint(0, 6 if depth else 2)
@@ -665,8 +742,8 @@ def roundtrip_P1(module, seed: int, count: int = 400) -> None:
         if kind == 4:
             return {rng.choice([text, lambda: rng.choice(["stock", "held_1"])])(): value(depth - 1) for _ in range(rng.randint(0, 3))}
         if kind == 5:
-            return {"$map": [[k, value(depth - 1)] for k in {rng.randint(-5, 5) for _ in range(rng.randint(0, 3))}]}
-        return {"$set": [rng.randint(-5, 5) for _ in range(rng.randint(0, 3))]}
+            return {"$map": [[k, value(depth - 1)] for k in {key() for key in [rng.choice([text, lambda: rng.randint(-5, 5)])] for _ in range(rng.randint(0, 3))}]}
+        return {"$set": [key() for key in [rng.choice([text, lambda: rng.randint(-5, 5)])] for _ in range(rng.randint(0, 3))]}
 
     def plain(v):
         """期待の値（読み手と同じ姿）。空の対応と空の並びは TLA+ では同じもの。"""
@@ -674,7 +751,7 @@ def roundtrip_P1(module, seed: int, count: int = 400) -> None:
             return [plain(x) for x in v]
         if isinstance(v, dict):
             if set(v) == {"$set"}:
-                return ("set", frozenset(v["$set"]))
+                return ("set", frozenset(map(spell, v["$set"])))
             items = v["$map"] if set(v) == {"$map"} else v.items()
             return {spell(k): plain(x) for k, x in items} or []
         return spell(v)
@@ -719,9 +796,10 @@ def test_static(trace: str) -> None:
 
 # (名前（守ることの番号で始める）, 壊す前, 壊した後, 殺すもの——CASES の名前か、確かめの関数)
 MUTATIONS: list[tuple[str, str, str, object]] = [
-    ("1. 段の後の状態を照らさない", """        *(f"  /\\\\ ({expression})' = DLT_Logs[DLT_k].steps[DLT_i].after.{name}" for name, expression in observed.items()),\n""", "", "記録の値を 1 つ壊す"),
-    ("2. 段の名前を見ない", """choices = "\\n    [] ".join(f"r.step = {tla_string(name)} -> ({expression})\"""", """choices = "\\n    [] ".join(f"r.step = {tla_string(name)} -> (NoChange)\"""", "正しいモデル: safe"),
-    ("3. 初めの状態の食い違いを再現できないにする", "        if n in reached and reached[n] <= len(log[\"steps\"]):\n            i = reached[n]\n", "        if reached.get(n, 1) <= len(log[\"steps\"]):\n            i = reached.get(n, 1)\n", "初めの状態が合わない"),
+    ("1. 段の後の状態を照らさない", """DLT_Here == DLT_j > 1 \\\\/ DLT_Same(DLT_Logs[DLT_k].states[DLT_i])",\n""", """DLT_Here == TRUE",\n""", "記録の値を 1 つ壊す"),
+    ("1. 合わない状態から先へ進む", """        "  /\\\\ DLT_Here",\n""", "", "途中の状態だけを壊す"),
+    ("2. 段の名前を見ない", "-> ({renamed(expression)})", "-> (DLT_NoChange)", "正しいモデル: safe"),
+    ("3. 初めの状態の食い違いを再現できないにする", "        if n in reached and n not in stuck and (", "        reached.setdefault(n, 1)\n        if n not in stuck and (", "初めの状態が合わない"),
     ("3. 初めの状態の食い違いを言わない", "    if off:\n        reasons.append", "    if False:\n        reasons.append", "初めの状態が合わない"),
     ("4. 口の無い入口を、初めに始める", "    steps = []\n\n    def take(", "    steps = []\n    for c in (x for chain in chains.values() for x in chain):\n        if not c.entry.get(\"steps\"):\n            c.started = True\n            threading.Thread(target=c.body, daemon=True).start()\n            import time; time.sleep(0.2)\n\n    def take(", test_record),
     ("5. 捨てた実行を言わない", """    reasons += [f"順を強制できずに捨てた実行 {b['run']}: {b['why']}" for b in data["blocked"]]\n""", "", "順を強制できない実装"),
@@ -732,17 +810,27 @@ MUTATIONS: list[tuple[str, str, str, object]] = [
     ("7. 段に分けた行為の内側を数えない", "({a} | (sync.closure(definitions, {a}) & moving))", "{a}", "正しいモデル: safe"),
     ("8. 記録に出ない段を言わない", "    reasons += [f\"対応表の段 {name} が記録に 1 度も出ない\" for name in steps if name not in played]\n", "", "段が記録に出ない"),
     ("8. 対応表に無い段を言わない", "    reasons += [f\"記録の段 {name} が対応表に無い\" for name in sorted(played - set(steps))]\n", "", "段が対応表に無い"),
-    ("9. 壊した写しを足さない・見ない", "    if control and reached.get(len(logs) + 1, 0) > len(control[\"steps\"]):\n", "    if False:\n", "control"),
+    ("9. 壊した写しを足さない・見ない", "if reached.get(n, 0) > len(made[\"steps\"])]:", "if False]:", "control"),
+    ("9. 作れない写しを言わない", "    if bare := [", "    if False and [", "陽性対照を作れない"),
     ("10. 記録の後の変更を見ない", "    if changed:\n", "    if False:\n", "記録の後に実装が変わった"),
     ("11. 記録しない入口を数えない", "    reasons += [f\"記録していない入口 {name}: {why}\" for name, why in skipped.items()]\n", "", "記録しない入口がある"),
     ("12. 理由があれば再現できないを消す", "    result = NOT_REPRODUCED if failures else NOT_LIT if reasons else REPRODUCED\n", "    result = NOT_LIT if reasons else NOT_REPRODUCED if failures else REPRODUCED\n", "記録しない入口があっても、ほかの読み違えは止める"),
     ("13. 式のプライムを通す", "if \"'\" in expression or ", "if ", "式にプライムを書く"),
-    ("13. 式の r.after を通す", " or re.search(r\"\\br\\s*\\.\\s*after\\b\", expression)", "", "式に r.after を書く"),
+    ("13. 式の r.after を通す", "\\br\\s*\\.\\s*after\\b|", "", "式に r.after を書く"),
+    ("13. 式の DLT_ の名前を通す", "|\\bDLT_\", expression)", "\", expression)", "式に DLT_ の名前を書く"),
     ("14. 弱めた違いを見ない", "        if weak:\n", "        if False:\n", "行為のほかを変えたモデル"),
     ("15. 作業ツリーの中に書く", "    if in_work_tree(out):\n", "    if False:\n", "refuse"),
+    ("16. 決めていない変数を食い違いと読まない", "            if open_:\n", "            if False:\n", "取り消しの在庫を書き忘れたモデル"),
+    ("16. 最後まで着いた印があれば、決めていない変数を見ない", "(n in why or reached[n]", "(reached[n]", "取り消しの在庫を書き忘れたモデル"),
+    ("17. 1 件で止まったら全部を捨てる", "        if rc is None:\n            return {}, {}, stopped(rc, out)\n", "        if rc != 0:\n            return {}, {}, stopped(rc, out)\n", "種類の違う記録が 1 件あっても、ほかの読み違えを言う"),
+    ("17. 種類の違いを食い違いと読まない", "        if KINDS.search(out) and", "        if False and", "値の種類の読み違え"),
+    ("18. 並びの 2 歩目を捨てる", "enumerate(expressions, 1))", "enumerate(expressions[:1], 1))", "1 段に 2 歩を並べる"),
+    ("19. 読み込んでいない対応のファイルを言わない", "    if unseen:\n", "    if False:\n", "動かしたファイルが対応と違う"),
     ("照らせなかったを 0 で終える", "NOT_LIT: 4}[result]", "NOT_LIT: 0}[result]", "初めの状態が合わない"),
     ("最初の呼び出しの入口を順に回さない", "                picked[0] = names[job[\"index\"] % len(names)]\n", "                pass\n", test_record),
     ("逆斜線を重ねない", "out.append(\"\\\\\" * 4)", "out.append(\"\\\\\" * 2)", "P1"),
+    ("文字の番号を 16 bit に切る", "{ord(c):x}}}\")\n    return", "{ord(c) & 0xffff:x}}}\")\n    return", "P1"),
+    ("長い文字列を切る", "    for c in text:\n        if c == '\"':", "    for c in text[:8]:\n        if c == '\"':", "P1"),
     ("真偽を整数に書く", "    if isinstance(value, bool):\n        return \"TRUE\" if value else \"FALSE\"\n", "", "P1"),
     ("関数の鍵を落とす", "    if not items:\n        return \"<<>>\"", "    items = items[:1]\n    if not items:\n        return \"<<>>\"", "P1"),
 ]
@@ -754,18 +842,20 @@ SYNC_MUTATIONS = [
     ("再現できたら不具合を通す", "        elif results[0] == CODE_BUG:\n", "        elif results[0] == CODE_BUG and traced.get(name) != [REPRODUCED]:\n", "再現できたが、コードの不具合"),
     ("照らせなければ不具合を通す", "        elif results[0] == CODE_BUG:\n", "        elif results[0] == CODE_BUG and traced.get(name) != [NOT_LIT]:\n", "照らせなかったが、コードの不具合"),
     ("ケースの無い対象にも求める", "        if name in cases:\n", "        if True:\n            cases.setdefault(name, {})\n", "トレースのケースが無い機能"),
-    ("対象の名前を見ない", "found.setdefault(trace[\"formal\"], {})", "found.setdefault(\"stock\", {})", "トレースのケースが別の対象を指す"),
-    ("トレースの無い正本でも版を重ねる", "    if not any(b'\"trace\"' in p.read_bytes() for p in texts):\n", "    if not texts:\n", "版を重ねられない（トレースのケースが無い）"),
+    ("対象の名前を見ない", "found.setdefault(trace[\"formal\"], {})", "found.setdefault(\"x\", {})", "照合の行が無い"),
+    ("別の対象を指すケースでも版を重ねる", "in names for t in traces)", "for t in traces)", "版を重ねられない（ケースは別の対象を指す）"),
+    ("読めない版を無いことにする", "        return b'\"formal\"' in raw and", "        return False and", "読めない版がこの対象を指しうる"),
+    ("トレースの無い正本でも版を重ねる", "    if not any(points_at(p, names) for p in texts):\n", "    if not texts:\n", "版を重ねられない（トレースのケースが無い）"),
 ]
 
 
 def test_control(bench: Bench, body: Path | None = None) -> None:
     """陽性対照: TLC が何でも最後まで着いたと言えば、照らせなかったになる（壊した写しまで再現できた）。"""
     loose = bench.tmp / f"loose-{bench.count}"
-    loose.write_text(FAKE_TLC.replace("        if state is None or any(state[n] != r[\"after\"][n] for n in seen_names): break\n", "        state = {**(state or {}), \"seen\": {\"u1\": -9, \"u2\": -9}, \"stock\": 2, \"held\": {\"u1\": 0, \"u2\": 0}}\n"), encoding="utf-8")
+    loose.write_text(swap(FAKE_TLC, "return all(state[n] == want[n] for n in seen_names)", "return True"), encoding="utf-8")
     loose.chmod(0o755)
     rc, out = bench.match({"code": "safe", "model": "safe", "repo": {"CLAUDE.md": f"TLC の呼び方: {loose}\n"}}, body)
-    check("壊した写しまで再現できたら照らせなかった", rc == 4 and "陽性対照）まで再現できた" in out, out)
+    check("壊した写しまで再現できたら照らせなかった", rc == 4 and "陽性対照）まで再現できた段: reserve.read, reserve.write, cancel" in out, out)
 
 
 def killed(bench: Bench, killer, body: Path, name: str) -> bool:

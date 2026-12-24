@@ -38,7 +38,7 @@ cwd は周の worktree（実装のリポジトリ）。モデルと記録の読�
            "steps": [{"call": "first", "who": "u1", "step": "reserve.read", "args": {}, "after": {"stock": 2}}]}]}
 ```
 
-`step` は、口を持つ入口なら `<入口>.<段>`、口の無い入口なら `<入口>`。`case` は乱数の順なら `null`。`files` は動かした実装のファイル（リポジトリの根から）の指紋で、`blocked`・`files` は省ける。
+`step` は、口を持つ入口なら `<入口>.<段>`、口の無い入口なら `<入口>`。`case` は乱数の順なら `null`。`files` は動かした実装のファイル（リポジトリの根から）の指紋で、`blocked` と、`language` が `Python` でない記録の `files` は省ける。
 値は整数・真偽・文字列・並び（TLA+ の列）・文字列を鍵にした対応（レコード／関数）と、`{"$set": [値, …]}`（集合）・`{"$map": [[鍵, 値], …]}`（文字列でない鍵の関数）・`{"$tla": "<式>"}`（モデルの定数など）。小数と null は書けない。
 アダプタの `observe()` は、集合・組・文字列でない鍵の辞書をそのまま返してよい（この形に直す）。
 
@@ -46,31 +46,33 @@ cwd は周の worktree（実装のリポジトリ）。モデルと記録の読�
 
 ```json
 {"observe": {"stock": "stock"}, "model_values": ["u1", "u2"], "not_recorded": {"refund": "<記録できない理由>"},
- "steps": {"reserve.read": "ReadStock(r.who)", "reserve.write": "WriteStock(r.who)", "cancel": "Cancel(r.who)"}}
+ "steps": {"reserve.read": "ReadStock(r.who)", "reserve.write": ["WriteStock(r.who)", "WriteHeld(r.who)"], "cancel": "Cancel(r.who)"}}
 ```
 
 | 鍵 | 中身 |
 | --- | --- |
 | `observe` | 記録の状態の名前 → モデルの状態の式（ふつうは変数の名前）。1 つ以上 |
-| `steps` | 記録の段 → **コードのモデルの一歩**（TLA+ の式）。`r.who`・`r.args.<名前>` を使える。**状態を変えない段は `NoChange`**（モデルの変数の全部を変えない。段に分けていないモデルの「読む」段、操作の前で口を続けて呼ぶ実装の先の段など）。プライム・`r.after` は書けない（モデルを通さずに合わせられる） |
+| `steps` | 記録の段 → **コードのモデルの一歩**（TLA+ の式）。`r.who`・`r.args.<名前>` を使える。**状態を変えない段は `NoChange`**（モデルの変数の全部を変えない。段に分けていないモデルの「読む」段、操作の前で口を続けて呼ぶ実装の先の段など）。**口と口の間でモデルが 2 歩以上進むなら、式を順に並べる**（並びの全部が起きた後だけを記録の後の状態と照らす）。プライム・`r.after`・`DLT_` で始まる名前は書けない（モデルを通さずに合わせられる） |
 | `model_values` | （任意）記録の文字列のうち、モデルではモデル値（`Users = {u1, u2}` の `u1`）であるもの |
 | `not_recorded` | （任意）記録しない入口 → 理由（段が 2 つ以上あるのに口が無い、など） |
 | `body` | （任意）本体の `.tla` の名前（`.tla` を除く）。本体が 2 つ以上あるときに要る |
 
 ## match — 記録をコードのモデルが再現できるか
 
-コードのモデルを一時ディレクトリに写し、記録を 1 段ずつ読むモジュール（`DevLoopTrace`）を隣に作って TLC で走らせる。1 段は「その段に対応させた一歩が起き、かつ `observe` の式の次の値が記録の後の状態に等しい」。
+コードのモデルを一時ディレクトリに写し、記録を 1 段ずつ読むモジュール（`DevLoopTrace`）を隣に作って TLC で走らせる。1 段は「その段に対応させた一歩（並びなら順に全部）が起き、着いた状態の `observe` の式の値が記録の後の状態に等しい」。
+**記録の値は一歩の外で照らす**——一歩の中で照らすと、一歩が次の値を決めていない変数に TLC が記録の値を入れてしまい、必ず合う。
+全部の記録を 1 回の TLC で照らし、TLC が途中で止まったら 1 件ずつ照らし直す（1 件の誤りで、ほかの記録の `再現できない` を失わない）。
 性質・制約・対称性は使わない（本体の `.cfg` の `CONSTANT` だけを使う）。見えない変数（途中の状態など）は何でもよい。
 
 最後の行が計画に写す行である: `トレースの照合: <対象> <結果>`。結果は上から順に決まる:
 
-1. **`再現できない`**（1）——初めの状態が合った記録のうち、最後の段まで進めなかったものがある。
+1. **`再現できない`**（1）——初めの状態が合った記録のうち、最後の段まで進めなかったものがある。段に対応させた一歩がモデルの変数の次の値を決めていない（行為の書き忘れ・断る枝の `NoChange` の書き忘れ）・モデルの値と記録の値の種類が違う、で TLC が止まった記録も数える。
 2. **`照らせなかった`**（4）——1 でなく、次のどれかがある: 記録が無い（`--not-recorded`）・`not_recorded` の入口がある・捨てた実行がある・初めの状態が合わない記録がある・
-   仕様のトレースのケースの記録が無いか段の順が違う・対応表に無い段が記録にある・対応表の段が記録に 1 度も出ない・`実装の対応` の行為（コードのモデルで使う内側の行為も）が対応表のどこにも出ない・記録の後に実装のファイルが変わった・
-   コードのモデルが行為のほかを変えている（`formal-sync.py` の「弱めた違い」）・TLC が走らない／終わらない・**値を 1 つ壊した記録の写し（毎回自分で足す陽性対照）まで再現できた**。
+   仕様のトレースのケースの記録が無いか段の順が違う・対応表に無い段が記録にある・対応表の段が記録に 1 度も出ない・`実装の対応` の行為（コードのモデルで使う内側の行為も）が対応表のどこにも出ない・記録の後に実装のファイルが変わった・`実装の対応` の `.py` を記録が読み込んでいない（`language` が `Python` の記録）・
+   コードのモデルが行為のほかを変えている（`formal-sync.py` の「弱めた違い」）・TLC が走らない／終わらない・**値を 1 つ壊した記録の写し（対応表の段ごとに毎回自分で足す陽性対照）まで再現できたか、写しを作れない**。
 3. **`再現できた`**（0）——1 でも 2 でもない。
 
-`注記:` の行は結果を変えない: 記録でどの状態も変えなかった段（書く値を照らせていない）・照らしていないモデルの変数・動かしていない対応のファイル。
+`注記:` の行は結果を変えない: 記録でどの状態も変えなかった段（書く値を照らせていない）・照らしていないモデルの変数・`Python` でない記録か `.py` でない対応のファイルで、動かしたことを確かめられないもの。
 
 ## 終了コード
 
@@ -95,23 +97,28 @@ cwd は周の worktree（実装のリポジトリ）。モデルと記録の読�
 | **6. 仕様のトレースのケースの記録が無い・段の順が違えば `照らせなかった`** | 乱数の順だけで通る |
 | **7. 対応の行為が対応表のどこにも出なければ `照らせなかった`** | 取り消しなどの入口を書き忘れたまま通る |
 | **8. 対応表の段が記録に出ない・記録の段が対応表に無ければ `照らせなかった`** | 動かしていない段を照らしたことにする |
-| **9. 壊した写しが再現できたら `照らせなかった`** | 空振りした照らし方が緑になる |
+| **9. 段ごとの壊した写しが再現できたら（写しを作れなくても）`照らせなかった`** | 空振りした照らし方が緑になる |
 | **10. 記録の後に実装が変わったら `照らせなかった`** | 直す前のコードの記録で通る |
 | **11. `not_recorded` の入口があれば、ほかが再現できても `照らせなかった`** | 記録していない入口を照らしたことにする |
 | **12. 再現できない記録があれば、照らせなかった理由があっても `再現できない`** | 理由を 1 つ書けば止まらなくなる |
-| **13. 対応表の式にプライム・`r.after` を書けない** | 記録の値を写すだけの一歩で必ず合う |
+| **13. 対応表の式から記録の後の状態を引けない**（プライム・`r.after`・`DLT_` の名前を断り、式に渡す `r` にも後の状態を入れない） | 記録の値を写すだけの一歩で必ず合う |
 | **14. 行為のほかを変えたコードのモデルは `照らせなかった`** | `rerun` に渡したものと違うモデルで通る |
 | **15. 記録を git の作業ツリーの中に書かない** | 周の差分に記録が混ざる |
+| **16. 一歩が次の値を決めていなければ `再現できない`** | 書き忘れた変数に記録の値が入って必ず合う |
+| **17. 1 件で TLC が止まっても、ほかの記録の `再現できない` を出す** | 値の種類の違い 1 つで、読み違えが `照らせなかった` に隠れる |
+| **18. 記録の 1 段をモデルの 2 歩以上と照らせる** | 段より細かく分けた正しいモデルが `再現できない` になる |
+| **19. Python の記録が対応のファイルを読み込んでいなければ `照らせなかった`** | 別の場所の写しを動かした記録で緑になる |
 
 守らない（**だから関門の確かめを残す**——`references/formal-sync.md` の「関門に渡す」）:
 
 | 守らないもの | なぜ |
 | --- | --- |
-| **コードより広いモデル**（コードがしない動きも許す） | 記録を再現できるかだけを見る。対応表の式に `\\/ NoChange` を足した広い一歩も同じ |
+| **コードより広いモデル**（コードがしない動きも許す） | 記録を再現できるかだけを見る。対応表の式に条件の無い `\\/ NoChange` を足した広い一歩も同じ |
 | **記録に出ない実行** | 記録した順と引数だけ。正しさの証明ではない |
-| **対応表・アダプタの誤り**（段とモデルの一歩の取り違え・`observe` の読み違え・製品のコードでない写しを動かす） | 周が書く。取り違えはふつう `再現できない` に出るが、合ってしまう取り違えは見えない |
+| **対応表・アダプタの誤り**（段とモデルの一歩の取り違え・`observe` の読み違え・断る枝の条件の誤り） | 周が書く。取り違えはふつう `再現できない` に出るが、合ってしまう取り違えは見えない |
 | **仕様の段より細かく分かれた実装の、名前の無い段** | 口と口の間は 1 段に見える。その間に割り込まれる競合は記録に出ない |
-| **記録の 1 段がモデルの 2 歩に当たる形** | 1 段は 1 歩としか照らせない（`照らせなかった` にして関門に渡す） |
+| **記録の 1 段に並べた歩の、間の状態** | 記録に無い。並びの後の状態だけを照らす |
+| **Python のモジュールでない実装の変更**（SQL・設定・別のプロセスで動く実装） | 指紋を取るのは、記録の時に読み込んだモジュールのファイルだけ |
 | **実装が背後で動かし続ける処理**（別のスレッド・ジョブ） | 止まっているのは呼び出しだけ。段の後の状態が後から変わりうる |
 | **Python のほかの言語の実装を動かすこと** | `record` は Python だけ。`match` は記録の形だけを見る |
 
@@ -151,6 +158,11 @@ IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 VARIABLES = re.compile(r"^\s*VARIABLES?\b\s*([A-Za-z_][A-Za-z0-9_]*(?:\s*,\s*[A-Za-z_][A-Za-z0-9_]*)*)", re.MULTILINE)
 EXTENDS = re.compile(r"^\s*EXTENDS\b\s*([A-Za-z_][A-Za-z0-9_]*(?:\s*,\s*[A-Za-z_][A-Za-z0-9_]*)*)", re.MULTILINE)
 MARK = re.compile(r'<<"DLT", ([0-9]+), ([0-9]+)>>')
+CAME = re.compile(r'<<"DLTS", ([0-9]+), ([0-9]+), ([0-9]+)>>')  # 状態に着いた（まだ照らしていない）
+UNSPECIFIED = re.compile(r"not completely specified.*?variables? (?:is|are) not assigned:?\s*([A-Za-z0-9_, ]+)", re.DOTALL)
+AFTER = re.compile(r"^/\\ DLT_([ij]) = ([0-9]+)$", re.MULTILINE)  # 止まった所までの道筋の状態
+KINDS = re.compile(r"Attempted to (?:check equality|compare)")
+QUOTED = re.compile(r'("(?:[^"\\]|\\.)*")')
 SPECIAL = ("$set", "$map", "$tla")
 
 
@@ -229,9 +241,9 @@ def pairs(items, values: frozenset[str]) -> str:
 
 
 def damaged(value):
-    """値を 1 か所だけ壊した写し（種類は変えない）。壊せる所（整数・文字列）が無ければ None。"""
+    """値を 1 か所だけ壊した写し（種類は変えない）。壊せる所が無ければ（`$tla` だけなら）None。"""
     if isinstance(value, bool):
-        return None
+        return not value
     if isinstance(value, int):
         return value + 1000003
     if isinstance(value, str):
@@ -240,11 +252,17 @@ def damaged(value):
         for i, v in enumerate(value):
             if (new := damaged(v)) is not None:
                 return value[:i] + [new] + value[i + 1:]
-        return None
+        return value[:-1] or [0]
     if isinstance(value, dict):
-        if "$tla" in value or "$set" in value:
+        if not value:
+            return {"$map": [[0, 0]]}
+        if "$tla" in value:
             return None
+        if "$set" in value:
+            return {"$set": [v for v in value["$set"] if v != value["$set"][0]] if value["$set"] else [0]}
         if "$map" in value:
+            if not value["$map"]:
+                return {"$map": [[0, 0]]}
             for i, (k, v) in enumerate(value["$map"]):
                 if (new := damaged(v)) is not None:
                     return {"$map": value["$map"][:i] + [[k, new]] + value["$map"][i + 1:]}
@@ -537,11 +555,15 @@ def read_map(path: Path) -> dict:
         raise Broken(f"{path}: 対応表に知らない鍵がある: {', '.join(sorted(unknown))}")
     for key in ("observe", "steps"):
         table = data.get(key)
-        if not isinstance(table, dict) or not table or not all(isinstance(v, str) and v.strip() for v in table.values()):
-            raise Broken(f"{path}: 対応表の {key} が、名前 → 式の対応（1 つ以上）でない")
-        for name, expression in table.items():
-            if "'" in expression or "\n" in expression or re.search(r"\br\s*\.\s*after\b", expression):
-                raise Broken(f"{path}: {key} の {name}: 式にプライム・改行・r.after を書けない（モデルを通さずに記録と合わせられる）: {expression!r}")
+        listed = isinstance(table, dict) and {k: v if key == "steps" and isinstance(v, list) else [v] for k, v in table.items()}
+        if not listed or not all(v and all(isinstance(e, str) and e.strip() for e in v) for v in listed.values()):
+            raise Broken(f"{path}: 対応表の {key} が、名前 → 式の対応（1 つ以上。steps の値は式の並びでもよい）でない")
+        for name, expressions in listed.items():
+            for expression in expressions:
+                if "'" in expression or "\n" in expression or re.search(r"\br\s*\.\s*after\b|\bDLT_", expression):
+                    raise Broken(f"{path}: {key} の {name}: 式にプライム・改行・r.after・DLT_ で始まる名前を書けない（モデルを通さずに記録と合わせられる）: {expression!r}")
+        if key == "steps":
+            data[key] = listed
     for name in data["observe"]:
         if not IDENT.fullmatch(name):
             raise Broken(f"{path}: observe の名前 {name!r} が英字で始まる英数字と _ でない")
@@ -599,6 +621,12 @@ def constants(module, cfg: str, keywords: set[str]) -> str:
     return "".join(f"{word}{body.rstrip()}\n" for word, body in zip(parts[1::2], parts[2::2]) if word in ("CONSTANT", "CONSTANTS"))
 
 
+def renamed(expression: str) -> str:
+    """対応表の式の `r`・`NoChange` を、モデルの名前とぶつからない名前にする（文字列とフィールドの名前は変えない）。"""
+    parts = QUOTED.split(expression)
+    return "".join(part if n % 2 else re.sub(r"(?<![\w.])(r|NoChange)\b", r"DLT_\1", part) for n, part in enumerate(parts))
+
+
 def trace_module(body: str, variables: list[str], table: dict, declared: list[str], logs: list[dict]) -> str:
     values = frozenset(table.get("model_values", []))
     observed = table["observe"]
@@ -607,38 +635,50 @@ def trace_module(body: str, variables: list[str], table: dict, declared: list[st
         return "[" + ", ".join(f"{name} |-> {tla(s[name], values)}" for name in observed) + "]"
 
     def step(s: dict) -> str:
-        return f"[who |-> {tla(s['who'], values)}, step |-> {tla_string(s['step'])}, args |-> {tla(s['args'], values)}, after |-> {state(s['after'])}]"
+        return f"[who |-> {tla(s['who'], values)}, step |-> {tla_string(s['step'])}, args |-> {tla(s['args'], values)}]"
 
-    rows = ",\n".join(f"[initial |-> {state(log['initial'])}, steps |-> <<\n  " + ",\n  ".join(step(s) for s in log["steps"]) + ">>]" for log in logs)
-    choices = "\n    [] ".join(f"r.step = {tla_string(name)} -> ({expression})" for name, expression in table["steps"].items())
+    rows = ",\n".join(f"[size |-> {len(log['steps'])}, steps |-> <<\n  " + ",\n  ".join(step(s) for s in log["steps"]) + ">>,\n states |-> <<\n  "
+                      + ",\n  ".join(state(s) for s in [log["initial"], *(s["after"] for s in log["steps"])]) + ">>]" for log in logs)
+    choices = "\n    [] ".join(f"DLT_r.step = {tla_string(name)} /\\ DLT_j = {j} -> ({renamed(expression)})" for name, expressions in table["steps"].items() for j, expression in enumerate(expressions, 1))
+    counts = "\n    [] ".join(f"DLT_r.step = {tla_string(name)} -> {len(expressions)}" for name, expressions in table["steps"].items())
     return "\n".join([
         f"---- MODULE {MODULE} ----",
-        f"EXTENDS {body}, Integers, Sequences, TLC",
+        f"EXTENDS {body}, Integers, TLC",
         *([f"CONSTANTS {', '.join(declared)}"] if declared else []),
-        "VARIABLES DLT_k, DLT_i",
-        f"NoChange == UNCHANGED <<{', '.join(variables)}>>",
+        "VARIABLES DLT_k, DLT_i, DLT_j",  # 記録の番号・段の番号（着いた段の数 + 1）・段の中の歩の番号
+        f"DLT_NoChange == UNCHANGED <<{', '.join(variables)}>>",
         f"DLT_Logs == <<\n{rows}>>",
-        "DLT_Starts(s) == " + " /\\ ".join(f"({expression}) = s.{name}" for name, expression in observed.items()),
-        # 0 件目は記録でない印——Init が満たせることだけを見る（記録の初めの状態が 1 つも合わなくても、初期状態が空にならない）
-        "DLT_Init == Init_DLT /\\ ((DLT_k = 0 /\\ DLT_i = 0) \\/ (DLT_k \\in 1..Len(DLT_Logs) /\\ DLT_i = 1 /\\ DLT_Starts(DLT_Logs[DLT_k].initial)))",
-        f"DLT_Step(r) == CASE {choices}\n    [] OTHER -> FALSE",
+        "DLT_Same(DLT_s) ==",
+        *(f"  /\\ ({expression}) = DLT_s.{name}" for name, expression in observed.items()),
+        # 着いた状態を、記録の状態と照らす（段の中の歩の間は照らさない）。一歩（DLT_Next）の中で次の値と照らすと、決めていない変数に記録の値が入る
+        "DLT_Here == DLT_j > 1 \\/ DLT_Same(DLT_Logs[DLT_k].states[DLT_i])",
+        # 0 件目は記録でない印——Init が満たせることだけを見る
+        f"DLT_Init == Init_DLT /\\ DLT_k \\in 0..{len(logs)} /\\ DLT_i = 1 /\\ DLT_j = 1",
+        f"DLT_Step(DLT_r) == CASE {choices}\n    [] OTHER -> FALSE",
+        f"DLT_Count(DLT_r) == CASE {counts}\n    [] OTHER -> 1",
         "DLT_Next ==",
         "  /\\ DLT_k > 0",
-        "  /\\ DLT_i <= Len(DLT_Logs[DLT_k].steps)",
+        "  /\\ DLT_i <= DLT_Logs[DLT_k].size",
+        "  /\\ DLT_Here",
         "  /\\ DLT_k' = DLT_k",
-        "  /\\ DLT_i' = DLT_i + 1",
+        "  /\\ IF DLT_j < DLT_Count(DLT_Logs[DLT_k].steps[DLT_i]) THEN DLT_i' = DLT_i /\\ DLT_j' = DLT_j + 1 ELSE DLT_i' = DLT_i + 1 /\\ DLT_j' = 1",
         "  /\\ DLT_Step(DLT_Logs[DLT_k].steps[DLT_i])",
-        *(f"  /\\ ({expression})' = DLT_Logs[DLT_k].steps[DLT_i].after.{name}" for name, expression in observed.items()),
-        'DLT_Mark == PrintT(<<"DLT", DLT_k, DLT_i>>)',
+        'DLT_Mark == PrintT(<<"DLTS", DLT_k, DLT_i, DLT_j>>) /\\ (DLT_k > 0 /\\ DLT_j = 1 => (DLT_Here => PrintT(<<"DLT", DLT_k, DLT_i>>)))',
         "====", ""])
+
+
+def all_definitions(module, sync, code: Path, texts: dict[str, str]) -> dict[str, str]:
+    """一覧の全部のモジュールの定義（本体が EXTENDS した先にあるものも）。"""
+    definitions: dict[str, str] = {}
+    for name in texts:
+        definitions.update(sync.body_definitions(module, code, f"{name}.tla"))
+    return definitions
 
 
 def uncovered(module, sync, code: Path, saved_records: dict[str, str], texts: dict[str, str], table: dict) -> list[str]:
     """`実装の対応` の行為のうち、対応表の式が名指さないもの。段に分けた行為は、行為が使う内側の行為（次の状態を書く定義）を 1 つでも名指せば数える。"""
-    definitions: dict[str, str] = {}
-    for name in texts:
-        definitions.update(sync.body_definitions(module, code, f"{name}.tla"))
-    named = {w for expression in table["steps"].values() for w in IDENT.findall(expression)}
+    definitions = all_definitions(module, sync, code, texts)
+    named = {w for expressions in table["steps"].values() for expression in expressions for w in IDENT.findall(expression)}
     moving = {name for name, body in definitions.items() if "'" in body or "UNCHANGED" in body}
     actions = [action for action, _, _ in sync.mapping(module, code, saved_records)]
     return [a for a in dict.fromkeys(actions) if not named & ({a} | (sync.closure(definitions, {a}) & moving))]
@@ -672,7 +712,7 @@ def match(target: Path, code: Path, map_path: Path, record_path: Path, spec_loop
         actions = sync.mapping(module, target, saved_records)
         if not actions:
             raise Broken(f"{target}: 実装の対応が無い（未実装・行が無い）")
-        cases = sync.trace_cases(spec_loop, root).get(target.name, {})
+        cases = sync.trace_cases(spec_loop, root, {target.name}).get(target.name, {})
         table = read_map(map_path)
         data = read_record(record_path, set(table["observe"]))
         weak = sync.weakened(module, target, code, saved_records)
@@ -700,11 +740,14 @@ def match(target: Path, code: Path, map_path: Path, record_path: Path, spec_loop
     changed = [name for name, value in sorted(data["files"].items()) if not (repo / name).is_file() or digest(repo / name) != value]
     if changed:
         reasons.append(f"記録を取った後に実装のファイルが変わった: {', '.join(changed)}——record からやり直す")
+    idle = sorted({path for _, path, _ in actions} - set(data["files"]))
+    unseen = [path for path in idle if path.endswith(".py")] if data.get("language", "Python") == "Python" else []
+    if unseen:
+        reasons.append(f"記録で読み込んでいない対応のファイル: {', '.join(unseen)}——アダプタが今の作業ツリーのコードを呼んでいない（別の場所の写しを読み込んだ・PYTHONPATH が違う）か、別のプロセスで動かしている")
     if data["files"]:
-        idle = sorted({path for _, path, _ in actions} - set(data["files"]))
-        if idle:
-            notes.append(f"記録で読み込んでいない対応のファイル: {', '.join(idle)}（別のプロセスで動かしたのでなければ、アダプタが製品のコードを呼んでいない）")
-    else:
+        if other := [path for path in idle if path not in unseen]:
+            notes.append(f"動かしたことを確かめられない対応のファイル: {', '.join(other)}")
+    elif not unseen:
         notes.append("記録に実装のファイルの指紋が無い——今のコードで取った記録かは確かめていない")
 
     played = {s["step"] for log in data["logs"] for s in log["steps"]}
@@ -726,74 +769,125 @@ def match(target: Path, code: Path, map_path: Path, record_path: Path, spec_loop
     hidden = [v for v in variables if v not in {w for e in table["observe"].values() for w in IDENT.findall(e)}]
     if hidden:
         notes.append(f"照らしていないモデルの変数: {', '.join(hidden)}")
-    control = None
-    for log in logs:
-        last = log["steps"][-1]
-        for name in table["observe"]:
-            if (new := damaged(last["after"][name])) is not None:
-                control = {**log, "steps": log["steps"][:-1] + [{**last, "after": {**last["after"], name: new}}]}
-                break
-        if control:
-            break
-    if control is None:
-        notes.append("値を壊した写し（陽性対照）を作れない（照らす状態に整数も文字列も無い）")
+    controls_ = {name: made for name in steps if name in played and (made := control(logs, name, list(table["observe"])))}
+    if bare := [name for name in steps if name in played and name not in controls_]:
+        reasons.append(f"値を壊した写し（陽性対照）を作れない段: {', '.join(bare)}（照らす状態が $tla だけ）")
     try:
         call, _, note = module.tlc.read_declarations(root)
     except module.tlc.Unknown as e:
         call, note = None, str(e)
     if call is None:
         return finish(target.name, [], reasons + [f"TLC を走らせられない: {note}"], notes)
-    reached, failure = replay(module, sync, call, code, saved_records, body, variables, table, logs + ([control] if control else []), timeout)
+    reached, why, failure = replay(module, sync, call, code, saved_records, body, variables, table, logs + list(controls_.values()), timeout)
     if failure:
         return finish(target.name, [], reasons + [failure], notes)
+    stuck = [n for n in range(1, len(logs) + 1) if n in why and n not in reached or why.get(n, ("",))[0] == "stopped"]
+    reasons += [f"{logs[n - 1]['run']}: {why[n][1]}" for n in stuck[:SHOWN]]
     failures = []
-    off = [log for n, log in enumerate(logs, 1) if n not in reached]
+    off = [log for n, log in enumerate(logs, 1) if n not in reached and n not in stuck]
     if off:
         reasons.append(f"初めの状態がモデルの Init と合わない記録が {len(off)} 件（{off[0]['run']}: {short(off[0]['initial'])}）——reset・CASES の setup か、モデルの初めの状態を見る")
     for n, log in enumerate(logs, 1):
-        if n in reached and reached[n] <= len(log["steps"]):
-            i = reached[n]
+        if n in reached and n not in stuck and (n in why or reached[n] <= len(log["steps"])):
+            i = why[n][2] if n in why else reached[n]
             s = log["steps"][i - 1]
             before = log["steps"][i - 2]["after"] if i > 1 else log["initial"]
             raised = f"・実装の例外 {s['raised']}" if s.get("raised") else ""
-            failures.append(f"{log['run']} の {i} 段目 {s['step']}（{s['who']}・{short(s['args'])}）: 前 {short(before)} → 後 {short(s['after'])} を、モデルの一歩「{steps[s['step']]}」が再現できない{raised}")
-    if control and reached.get(len(logs) + 1, 0) > len(control["steps"]):
-        reasons.append("値を 1 つ壊した記録の写し（陽性対照）まで再現できた——照らし方が空振りしている")
-    notes.insert(0, f"照らした記録 {len(logs)} 件（{'・'.join(sorted({str(log.get('case')) for log in logs if log.get('case')})) or 'ケースなし'}・段 {sum(len(log['steps']) for log in logs)}）・再現できた {len(logs) - len(failures) - len(off)} 件")
+            failures.append(f"{log['run']} の {i} 段目 {s['step']}（{s['who']}・{short(s['args'])}）: 前 {short(before)} → 後 {short(s['after'])} を、モデルの一歩「{' → '.join(steps[s['step']])}」が再現できない{raised}{'・' + why[n][1] if n in why else ''}")
+    if empty := [name for n, (name, made) in enumerate(controls_.items(), len(logs) + 1) if reached.get(n, 0) > len(made["steps"])]:
+        reasons.append(f"値を 1 つ壊した記録の写し（陽性対照）まで再現できた段: {', '.join(empty)}——照らし方が空振りしている")
+    notes.insert(0, f"照らした記録 {len(logs)} 件（{'・'.join(sorted({str(log.get('case')) for log in logs if log.get('case')})) or 'ケースなし'}・段 {sum(len(log['steps']) for log in logs)}）・再現できた {len(logs) - len(failures) - len(off) - len(stuck)} 件")
     return finish(target.name, failures, reasons, notes)
 
 
-def replay(module, sync, call: str, code: Path, records_: dict[str, str], body: str, variables: list[str], table: dict, logs: list[dict], timeout: int) -> tuple[dict[int, int], str | None]:
-    """(記録の番号（1 から）→ 着いた段の番号（len + 1 で最後まで）, 走らせられなかった説明)。初めの状態が合わない記録は入らない。"""
+def control(logs: list[dict], step: str, names: list[str]) -> dict | None:
+    """段 `step` で終わり、その後の状態の値を 1 つ壊した記録の写し（陽性対照）。作れなければ None。"""
+    for log in logs:
+        for i, s in enumerate(log["steps"]):
+            if s["step"] == step:
+                for name in names:
+                    if (new := damaged(s["after"][name])) is not None:
+                        return {**log, "steps": log["steps"][:i] + [{**s, "after": {**s["after"], name: new}}]}
+    return None
+
+
+def replay(module, sync, call: str, code: Path, records_: dict[str, str], body: str, variables: list[str], table: dict, logs: list[dict], timeout: int) -> tuple[dict[int, int], dict[int, tuple[str, str, int]], str | None]:
+    """(記録の番号（1 から）→ 着いた段の番号（len + 1 で最後まで）, 記録の番号 → TLC が途中で止まった訳, 1 件も走らせられなかった説明)。
+
+    初めの状態が合わない記録は 1 つ目に入らない。訳は `("differs", 説明, 段の番号)`（モデルと記録の食い違い）か `("stopped", 説明, 0)`（それと決められない）。"""
     names = [n for n in module.baseline.FILE.findall(records_.get("モデルのファイル", "")) if (code / n).is_file()]
     cfg = (code / f"{body}.cfg").read_text(encoding="utf-8")
     text = module.baseline.strip_comments(cfg)
     start = sync.cfg_names(module, code, [f"{body}.cfg"])
-    inits = sorted(start[3]) or sorted(sync.spec_inits(module, sync.body_definitions(module, code, f"{body}.tla"), start[2])[0])
+    inits = sorted(start[3]) or sorted(sync.spec_inits(module, all_definitions(module, sync, code, sync.model_texts(module, code, records_)), start[2])[0])
     if not inits:
-        return {}, f"{body}.cfg から初めの状態の定義（INIT・SPECIFICATION の Init）を引けない"
+        return {}, {}, f"{body}.cfg から初めの状態の定義（INIT・SPECIFICATION の Init）を引けない"
     kept = constants(module, cfg, sync.CFG_KEYWORDS)
     declared = [v for v in table.get("model_values", []) if not re.search(rf"\b{re.escape(v)}\s*(?:=|<-)", text)]
-    source = trace_module(body, variables, table, declared, logs).replace("Init_DLT", "(" + " /\\ ".join(inits) + ")")
     config = kept + "".join(f"CONSTANT {v} = {v}\n" for v in declared) + "INIT DLT_Init\nNEXT DLT_Next\nINVARIANT DLT_Mark\nCHECK_DEADLOCK FALSE\n"
     with module.tlc.owned_dir(module.PREFIX) as tmp:
         group = module.tlc.record_group(tmp)
-        where = Path(tempfile.mkdtemp(dir=tmp))
-        for name in names:
-            (where / name).write_bytes((code / name).read_bytes())
-        (where / f"{MODULE}.tla").write_text(source, encoding="utf-8")
-        (where / f"{MODULE}.cfg").write_text(config, encoding="utf-8")
-        rc, out = module.tlc.run_model(module.tlc.for_verdict(call), str(where), MODULE, timeout, started=group)
-    if rc != 0 or module.tlc.GOOD_MARK not in (out or ""):
-        said = [line for line in (out or "").splitlines() if line.strip() and not MARK.search(line)]
-        first = next((i for i, line in enumerate(said) if re.search(r"error|Error|\*\*\*", line)), max(0, len(said) - 4))
-        return {}, f"記録を読むモデルを TLC が最後まで調べていない（終了コード {rc}。時間切れなら --timeout を上げる。対応表の式・値の種類が合わないときもここに出る）: {' / '.join(said[first:first + 6])[:900]}"
+
+        def tlc(some: list[dict]) -> tuple[int | None, str]:
+            where = Path(tempfile.mkdtemp(dir=tmp))
+            for name in names:
+                (where / name).write_bytes((code / name).read_bytes())
+            source = trace_module(body, variables, table, declared, some).replace("Init_DLT", "(" + " /\\ ".join(inits) + ")")
+            (where / f"{MODULE}.tla").write_text(source, encoding="utf-8")
+            (where / f"{MODULE}.cfg").write_text(config, encoding="utf-8")
+            rc, out = module.tlc.run_model(module.tlc.for_verdict(call), str(where), MODULE, timeout, started=group)
+            return (rc if rc != 0 or module.tlc.GOOD_MARK in (out or "") else 1), out or ""
+
+        rc, out = tlc(logs)
+        if rc == 0:
+            return marks(out), {}, None
+        if rc is None:
+            return {}, {}, stopped(rc, out)
+        rc, out = tlc([])  # 記録の無い回——式の書き方・モデルそのものの誤りは、1 件ずつ照らす前に言う
+        if rc != 0:
+            return {}, {}, stopped(rc, out)
+        reached: dict[int, int] = {}
+        why: dict[int, tuple[str, str, int]] = {}
+        for n, log in enumerate(logs, 1):
+            rc, out = tlc([log])
+            at = marks(out).get(1)
+            if at:
+                reached[n] = at
+            if rc != 0:
+                why[n] = blame(rc, out, at, variables, len(log["steps"]))
+    return reached, why, None
+
+
+def marks(out: str) -> dict[int, int]:
+    """記録の番号 → 照らして合った段の番号の最大。"""
     reached: dict[int, int] = {}
     for m in MARK.finditer(out):
         k, i = int(m.group(1)), int(m.group(2))
-        if k:
-            reached[k] = max(reached.get(k, 0), i)
-    return reached, None
+        reached[k] = max(reached.get(k, 0), i)
+    return reached
+
+
+def stopped(rc: int | None, out: str) -> str:
+    said = [line for line in out.splitlines() if line.strip() and not MARK.search(line) and not CAME.search(line)]
+    first = next((i for i, line in enumerate(said) if re.search(r"error|Error|\*\*\*", line)), max(0, len(said) - 4))
+    return f"記録を読むモデルを TLC が最後まで調べていない（終了コード {rc}。時間切れなら --timeout を上げる。対応表の式が合わないときもここに出る）: {' / '.join(said[first:first + 6])[:900]}"
+
+
+def blame(rc: int | None, out: str, at: int | None, variables: list[str], size: int) -> tuple[str, str, int]:
+    """1 件だけの回で TLC が止まった訳。初めの状態が合った後の、モデルと記録の食い違いと言えるものだけを `differs` にする。"""
+    if at:
+        if m := UNSPECIFIED.search(out):
+            open_ = [v for v in IDENT.findall(m.group(1)) if v in variables]
+            if open_:
+                # TLC は止まると言った後も、ほかのスレッドで先の段へ進むことがある——段は、止まった所までの道筋の最後の状態から引く
+                trail = dict(AFTER.findall(out))
+                i = int(trail["i"]) - (trail["j"] == "1") if len(trail) == 2 else at
+                return "differs", f"一歩がモデルの変数 {', '.join(open_)} の次の値を決めていない（行為の書き忘れか、対応表の枝の NoChange の書き忘れ）", min(max(i, 1), size)
+        came = [(int(m.group(2)), int(m.group(3))) for m in CAME.finditer(out)]
+        # 次の段の状態に着いた印の後、照らした印の前に止まった——止まったのは記録の値と比べた所
+        if KINDS.search(out) and came and came[-1] == (at + 1, 1):
+            return "differs", "モデルの値と記録の値の種類が違う", at
+    return "stopped", stopped(rc, out), 0
 
 
 def finish(name: str, failures: list[str], reasons: list[str], notes: list[str]) -> tuple[int, list[str]]:
