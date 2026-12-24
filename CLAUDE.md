@@ -41,6 +41,9 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
       **`drift` は周の差分ではなく正本の全部のモデルについて、記録の `対応を確かめたコミット` から HEAD までに対応のファイルを変えたコミットを `ずれの候補` に出し（確かめたコミットが squash で祖先でなければ中身で比べる）、比べる起点の無いモデルは `確かめていない` に出して 3 で終わる（区分は docstring を正とする）——周の手順ではなく、利用者が決めたときに回す入口で、何も書かない**（#1897）。
       **記録の読み方・TLC の呼び方と判定は `--spec-loop` で渡した spec-loop の `check-formal-rerun.py` を読み込む——写さない**。周が PR の前に素の 1 行で `check` を呼ぶ——モデルが無ければ何も求めずに 0。
       手順と結果ごとの扱いは `references/formal-sync.md`、守る／守らないは docstring を正とする。テストは `scripts/test-formal-sync.py`）
+    - `skills/dev-loop/scripts/formal-trace.py` - **コードのモデルが今のコードを写しているかを、実装を 1 段ずつ動かして取った記録と TLC で照らす**（#2129。`record`・`match`。仕様のトレースのケースを持つ対象だけ）。
+      結果は `rerun` と別の行（`トレースの照合:`）で、**`再現できない` なら `formal-sync.py check` が止め、`照らせなかった` は止めない**。`record` は Python の実装だけ（記録の形は言語に依らない）。`formal-sync.py` と spec-loop のスクリプトを読み込む——写さない。
+      手順は `references/formal-trace.md`、記録と対応表の形・守る／守らないは docstring を正とする。テストは `scripts/test-formal-trace.py`）
     - `skills/dev-loop/scripts/artifact-reads.py` - **spec-loop から来た周が計画ファイルに書いた「読んだ成果物」の行を集め、成果物ごとに読んだ周の数と、その周の起票・関門の指摘を並べる**
       （#1157。**測るだけで、閾値も削る候補も決めない。読むだけ**。関門の記録とコードブロックの読み方は同じ場所の `check-gates.py` を読み込む——写さない。いつ何を書くかは `references/spec-gap.md` の「読んだ成果物を記録する」、
       行の形の原本と守る／守らないは docstring を正とする。**CI からは本体を呼ばない**——入力は spec-loop から来た周の計画ファイル（製品のリポジトリ）。テストは `scripts/test-artifact-reads.py`）
@@ -540,6 +543,9 @@ Claude Code のセットアップガイドを mkdocs で構築・公開するプ
     **本体は `plugins/dev-loop/skills/dev-loop/scripts/formal-sync.py`**（`test-find-cycle.py` と同じ形）。一時の git リポジトリに当て、spec-loop の `scripts/` は本物を写して `--spec-loop` で渡し、**TLC は偽物**（`FAKE:VIOLATE` を先に読む）。
     **行為を書き直して反例を出すコードのモデルが `反例あり（コードの不具合）` になり `check` が PR を止めること**（陽性対照）と、性質・設定・陽性対照を変えた写しが `判定できなかった` になることを見る。**ガードが常に偽の行為に書き直したコードのモデルが `反例なし` にならないこと**（#1896 の陽性対照。偽の TLC が `-coverage` の回数の塊を出す）も見る。**変数を足して行為を 2 段に分けた写しが通り、足した変数で性質・Init を変える写しが `判定できなかった` になること**（#1895）も見る。**`drift` は周を通らないコミットで対応の関数を変えたモデルが一覧に出ること**（#1897 の陽性対照）と、出した走らせ直しの行のディレクトリが `rerun` にそのまま通ることも見る。
     **`--tlc <TLC の呼び方>` は手元で回す部分**——本物の TLC で、空きを確かめて確保する原子的な行為を 2 段に分けたコードのモデルが二重確保の反例を出すこと（#1895 の陽性対照）を見る。**CI からは呼ばない**（TLC が無い）——結果を PR に貼る
+  - `test-formal-trace.py` - **コードのモデルを実装の記録と照らす段**の回帰テスト（#2129。変異テストを含む）。**本体は `plugins/dev-loop/skills/dev-loop/scripts/formal-trace.py`**（と、行を読む `formal-sync.py` の `check`・`touched`）。
+    一時の git リポジトリに置いた sqlite の実装を本物の `record` で動かし、**TLC は、本体が作ったモジュールを読んで記録をたどる偽物**。値の書き方の往復（性質 P1。標準ライブラリの `random`。seed は出力に出す）も見る。
+    **`--tlc <TLC の呼び方>` は手元で回す部分**——同じ試料を本物の TLC に渡し、`rerun`・`check` の結果と並べる。**CI からは呼ばない**（TLC が無い）——結果を PR に貼る
   - `test-artifact-reads.py` - **読んだ成果物の集計**の回帰テスト（#1157。変異テストを含む）。
     **本体は `plugins/dev-loop/skills/dev-loop/scripts/artifact-reads.py`**（`test-find-cycle.py` と同じ形）。試料の計画ファイルは一時ディレクトリに書き、
     **走らせた前後で試料が変わらないこと**と、**`references/spec-gap.md` の例の行が本体の正規表現に当たること**（陽性対照つき）も見る
