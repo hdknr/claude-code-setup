@@ -19,6 +19,7 @@ cwd は周の worktree（実装のリポジトリ）。`--spec-loop` は spec-lo
 （`git diff --name-only --no-renames <base>`——2 点なので未コミットも入る——と未追跡のファイル）に入るモデルを出す。
 **対応は base の時点の記録と今の記録の両方から引く**（正本が同じリポジトリのとき。base の時点にあって今は消えたモデルも数える）——周が対応を付け替える・`未実装` に戻す・2 行を消す・モデルを消すと、再検査を求められずに抜けるため（#1178 の 2 パス目）。対応が `未実装` か行の無いモデルは「対応の無いモデル」として名前だけ出す。
 対応のファイルが今の木に無いモデルは「対応が古い」と出す（触れたモデルには数えない——周が消したファイルは差分に入るので触れたに数える）。
+触れたモデルのうち、正本の中間表現のトレースのケースが指すものは「記録との照合が要る」と出す（#2129。無ければ何も足さない）。
 
 ## drift — 対応を確かめたコミットから HEAD までのずれ（#1897）
 
@@ -105,6 +106,8 @@ cwd は周の worktree（実装のリポジトリ）。`--spec-loop` は spec-lo
 - **`反例あり（モデルのずれ）` なのに、計画に中身のある `正本に起票する行:` の行と `仕様の振る舞い: 変える` の申告（`references/spec-writeback.md`）がそろわない**——1
 - **周の差分が、保存したモデルのファイルを変えた・消した・記録（`README.md`）の `実装の対応`・`対応を確かめたコミット` のほかの行を変えた**——1（モデルは spec-loop で直す。正本が別のリポジトリなら見ない。**触れたモデルが 0 件でも見る**）
 - `判定できなかった`——0（PR コメントで渡す。止めないが緑ではない）・`反例なし`——0
+- **正本の中間表現（版を重ねた全体）に、この対象を `trace.formal` で指すトレースのケースがあるなら、`トレースの照合: <対象> <結果>` の行も見る**（#2129。`formal-trace.py match` の最後の行）——行が無い・2 本ある・値が違う・`再現できない` は 1、`照らせなかった`（PR コメントで渡す）・`再現できた` は 0。
+  **再検査の行とは別に見て、どちらかが止めれば 1**（照らした結果は、再検査の結果を置き換えない）。トレースのケースが無い対象には何も求めず、出力の行も変えない（どの版の `spec_ir.json` にも `"trace"` が無ければ、版を重ねもしない）
 - モデルが 1 つも無い——何も求めずに 0（`--spec-loop` も要らない）
 
 ## 終了コード
@@ -166,6 +169,11 @@ cwd は周の worktree（実装のリポジトリ）。`--spec-loop` は spec-lo
 | `SPECIFICATION` が公平性の外で直に使う定義（`Init`・`Next`）を書き直させない | `SPECIFICATION Spec` 形の設定で `Next` を対応に挙げて書き直し、弱めて「反例なし」にする |
 | コードフェンスを開いた印と同じ文字・長さ以上の印で閉じる | `~~~` の中の ``` で状態がずれ、例の行を再検査の行と数える |
 | 記録の読み方・TLC の呼び方と判定は spec-loop から読み込む | 写しがずれて片方だけ緑になる |
+| トレースのケースを持つ対象の、記録との照合の行が無い・`再現できない` なら `check` が 1（#2129） | 今のコードを読み違えたコードのモデルの「反例なし」で PR を作る |
+| 照合の結果に依らず、`反例あり（コードの不具合）` は 1 のまま（#2129） | 照らせた・照らせなかったことで、止まっていた不具合が通る |
+| `照らせなかった` は止めない（#2129） | 周が直せない食い違い（初めの状態・段の口が無い）で PR が作れないままになる |
+| トレースのケースの無い対象には照合の行を求めない（#2129） | 口の無い実装に、記録できないものを求めて止める |
+| トレースのケースは版を重ねた全体から引く（#2129） | 後の版で消した・置き換えた機能のケースを求める |
 | `drift` は対応を確かめたコミットから HEAD までに対応のファイルを変えたコミットがあれば `ずれの候補` にし、3 で終わる（#1897） | dev-loop を通らない変更で対応の関数が変わっても、次の周が触れるまで `反例なし` が今のコードの証明に見え続ける |
 | `drift` は確かめたコミットより前のコミット・対応のほかのファイルの変更を数えない（#1897） | 確かめる前の変更・関係の無いファイルの変更で、全部のモデルがずれの候補になり一覧が役に立たない |
 | `drift` は 2 行の無いモデルを `確かめていない` に出す（#1897） | #1178 より前のモデルを、確かめたことのないまま一覧から黙って外す |
@@ -187,7 +195,8 @@ cwd は周の worktree（実装のリポジトリ）。`--spec-loop` は spec-lo
 
 | 守らないもの | なぜ |
 | --- | --- |
-| **コードのモデルが今のコードを正しく写しているか** | 周（LLM）が書く。機械が見るのは、対応の行為のほかを変えていないことと、TLC の結果だけ。Verifier に確かめさせる（`references/formal-sync.md`） |
+| **コードのモデルが今のコードを正しく写しているか** | 周（LLM）が書く。`rerun` が機械で見るのは、対応の行為のほかを変えていないことと、TLC の結果だけ。Verifier に確かめさせる（`references/formal-sync.md`）。トレースのケースを持つ対象だけは、動かして取った記録と照らす（同じ場所の `formal-trace.py`。#2129）——それでも落とせない形はそちらの「守らない」にある |
+| **照合の行の真偽・照合と再検査が同じコードのモデルか**（#2129） | 計画の行を読むだけ（再検査の行と同じ）。関門が当て直す |
 | **計画の行が本当に `rerun` の結果か** | 行の申告の真偽は機械で決まらない（`check-spec-writeback.py` と同じ） |
 | **書き直した行為の全部の分岐が起きるか**（#1896） | TLC は最上位の選択肢の分岐ごとに見出しを出すが、同じ名前を足して行為として見る——構成の大きさで届かない分岐がある保存したモデルの写しを、周の誤りとして止め続けないため。選択肢でない分岐（`IF`・`CASE`・入れ子の `\\/`）は見出しに出ず、式の行の回数は評価の回数で起きた回数と区別がつかない。一部の分岐だけが空振りする書き直しは関門が見る |
 | **状態を変えない書き直し**（`x < 2 /\\ UNCHANGED x`）（#1896） | 行為は起きる（total が 0 でない）ので通る。distinct が 0 なら注記を出すが、既に在る状態に戻るだけの正しい行為も distinct が 0 になるので判定には使わない |
@@ -256,6 +265,12 @@ PLAN_LINE = re.compile(r"^(?:[-*]\s+)?" + re.escape(LINE_KEY) + r"\s*(\S+)\s+(.+
 # `check-spec-writeback.py` の DECLARE・ROW_LINE と同じ形（前置きの `- `・`* ` を許す）
 WRITEBACK_LINE = re.compile(r"^(?:[-*]\s+)?" + re.escape(WRITEBACK_KEY) + r"\s*(.*?)\s*$")
 DECLARE_LINE = re.compile(r"^(?:[-*]\s+)?仕様の振る舞い:\s*(.*?)\s*$")
+# 動かして取った記録との照合（#2129）。行を書くのは `formal-trace.py match`（同じ 4 つの文字列を持つ——テストが突き合わせる）
+TRACE_KEY = "トレースの照合:"
+REPRODUCED = "再現できた"
+NOT_REPRODUCED = "再現できない"
+NOT_LIT = "照らせなかった"
+TRACE_LINE = re.compile(r"^(?:[-*]\s+)?" + re.escape(TRACE_KEY) + r"\s*(\S+)\s+(.+?)\s*$")
 FENCE = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
 MODULE_END = re.compile(r"={4,}")  # 行のどこでも 4 個以上の = の並びを終わりと読む（TLC は字下げ・行の途中・後ろに文字が続く ==== でも終える——本物の TLC で確かめた形。#1178 の狭いパスの指摘 N1・N2）
 IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -894,15 +909,51 @@ def vacuous(module, call: str, saved: Path, code: Path, records_: dict[str, str]
     return problems, ([] if problems else notes)
 
 
-def rerun(target: Path, code: Path, spec_loop: Path | None, canon: Path | None, intended: bool, timeout: int) -> tuple[int, list[str]]:
-    module = load_spec_loop(spec_loop)
-    root = canon or repo_root()
+def checked_target(target: Path, code: Path, root: Path) -> None:
+    """渡されたのが正本の対象の記録そのものでなければ Unjudged（`rerun` と `formal-trace.py match` が使う）。"""
     if not target.is_dir() or not code.is_dir():
         raise Unjudged(f"{target if not target.is_dir() else code}: ディレクトリでない")
     models = find_models(root)
     if target.name not in models or models[target.name].resolve() != target.resolve():
         where = models[target.name] if target.name in models else "（無い）"
         raise Unjudged(f"{target}: 正本の対象「{target.name}」の記録（番号が最大の版）でない——{where} を渡す（#1178 の 1 パス目の指摘）")
+
+
+def trace_cases(spec_loop: Path | None, canon: Path) -> dict[str, dict[str, list[list[str]]]]:
+    """正本の中間表現（版を重ねた全体）の、対象 → トレースのケースの id → 段の順（#2129）。
+
+    重ね方は spec-loop の `merge-versions.py` の `merge` を読み込む——写さない。**どの版の中間表現にも `"trace"` の文字が無ければ重ねずに空を返す**——
+    トレースのケースを使わない正本では、重ねられない正本でも今までと同じに動く。"""
+    docs = canon / canon_dir(canon)
+    texts = [p for p in sorted(docs.glob("v*/spec/spec_ir.json")) if VERSION.fullmatch(p.parent.parent.name)] if docs.is_dir() else []
+    if not any(b'"trace"' in p.read_bytes() for p in texts):
+        return {}
+    script = (spec_loop or Path()) / "scripts" / "merge-versions.py"
+    if spec_loop is None or not script.is_file():
+        raise Unjudged(f"{script}: 無い——トレースのケースを読むのに、spec-loop の版の重ね方が要る（--spec-loop）")
+    spec = importlib.util.spec_from_file_location("merge_versions", script)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    try:
+        problems, _, whole, _ = module.merge(docs)
+    except module.Unreadable as e:
+        problems = [str(e)]
+    if problems:
+        raise Unjudged(f"{docs}: 版を重ねられないので、トレースのケースを持つ対象が決まらない: {problems[0]}")
+    found: dict[str, dict[str, list[list[str]]]] = {}
+    for feature in whole.features.values():
+        for case in feature.get("cases") or []:
+            trace = case.get("trace") if isinstance(case, dict) else None
+            if isinstance(trace, dict) and isinstance(trace.get("formal"), str) and isinstance(trace.get("steps"), list):
+                found.setdefault(trace["formal"], {})[str(case.get("id"))] = trace["steps"]
+    return found
+
+
+def rerun(target: Path, code: Path, spec_loop: Path | None, canon: Path | None, intended: bool, timeout: int) -> tuple[int, list[str]]:
+    module = load_spec_loop(spec_loop)
+    root = canon or repo_root()
+    checked_target(target, code, root)
     saved_records = records(module, target)
     if not mapping(module, target, saved_records):
         raise Unjudged(f"{target}: 実装の対応が無い（未実装・行が無い）——どの行為をコードに当てるか決まらない")
@@ -939,13 +990,14 @@ def rerun(target: Path, code: Path, spec_loop: Path | None, canon: Path | None, 
     return {NO_COUNTEREXAMPLE: 0, CODE_BUG: 1, MODEL_DRIFT: 1, UNKNOWN: 4}[result], lines
 
 
-def plan_lines(plan: Path) -> tuple[dict[str, list[str]], bool]:
-    """計画ファイルの (対象 → 結果の並び, `正本に起票する行:` があるか)。コードフェンスの中は数えない。"""
+def plan_lines(plan: Path) -> tuple[dict[str, list[str]], bool, dict[str, list[str]]]:
+    """計画ファイルの (対象 → 再検査の結果の並び, `正本に起票する行:` があるか, 対象 → 記録との照合の結果の並び)。コードフェンスの中は数えない。"""
     try:
         text = plan.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as e:
         raise Unjudged(f"{plan}: 読めない（{e}）")
     found: dict[str, list[str]] = {}
+    traced: dict[str, list[str]] = {}
     rows, declares = [], []
     fence = None  # 開いた印。閉じは同じ文字で同じ長さ以上の印だけの行（check-spec-writeback.py の scan と同じ読み方）
     for line in text.splitlines():
@@ -962,6 +1014,9 @@ def plan_lines(plan: Path) -> tuple[dict[str, list[str]], bool]:
         m = PLAN_LINE.match(line)
         if m:
             found.setdefault(m.group(1), []).append(m.group(2))
+        t = TRACE_LINE.match(line)
+        if t:
+            traced.setdefault(t.group(1), []).append(t.group(2))
         w = WRITEBACK_LINE.match(line)
         if w and w.group(1):
             rows.append(w.group(1))
@@ -969,7 +1024,22 @@ def plan_lines(plan: Path) -> tuple[dict[str, list[str]], bool]:
         if d:
             declares.append(d.group(1))
     # モデルのずれは性質を変える——中身のある起票の行と、`仕様の振る舞い: 変える` の申告がそろうときだけ戻したと読む
-    return found, bool(rows) and declares == ["変える"]
+    return found, bool(rows) and declares == ["変える"], traced
+
+
+def trace_verdict(where: str, name: str, cases: dict[str, list[list[str]]], results: list[str]) -> tuple[list[str], list[str]]:
+    """(止める説明, 止めない説明)。トレースのケースを持つ対象の、記録との照合の行（#2129）。再検査の結果とは別に見る——どちらかが止めれば止まる。"""
+    if not results:
+        return [f"{where}: トレースのケース（{'・'.join(cases)}）を持つのに、計画に「{TRACE_KEY} {name} <結果>」の行が無い——formal-trace.py で照らして写す（references/formal-trace.md）"], []
+    if len(results) > 1:
+        return [f"{where}: 記録との照合の行が {len(results)} 本ある——1 本にする"], []
+    if results[0] == NOT_REPRODUCED:
+        return [f"{where}: 記録との照合が {NOT_REPRODUCED}——コードのモデルを今のコードに合わせて書き直し、rerun と照合をやり直してから PR を作る（references/formal-trace.md）"], []
+    if results[0] == NOT_LIT:
+        return [], [f"{where}: 記録との照合が {NOT_LIT}——PR コメントで渡し、関門が確かめる（緑ではない）"]
+    if results[0] == REPRODUCED:
+        return [], [f"{where}: 記録との照合は {REPRODUCED}"]
+    return [f"{where}: 記録との照合の結果「{results[0]}」が {REPRODUCED}・{NOT_REPRODUCED}・{NOT_LIT} のどれでもない"], []
 
 
 def saved_model_changes(base: str, canon: Path | None) -> list[str]:
@@ -1016,7 +1086,8 @@ def check(plan: Path, base: str, spec_loop: Path | None, canon: Path | None) -> 
     if not hits:
         notes.append("触れたモデルは無い——再検査の行は求めない")
         return (1, notes + problems) if problems else (0, notes)
-    found, writeback = plan_lines(plan)
+    found, writeback, traced = plan_lines(plan)
+    cases = trace_cases(spec_loop, canon or repo_root())
     lines = list(notes)
     for name, _, files in hits:
         results = found.get(name, [])
@@ -1035,6 +1106,10 @@ def check(plan: Path, base: str, spec_loop: Path | None, canon: Path | None) -> 
             lines.append(f"{where}: {UNKNOWN}——PR コメントで渡す（緑ではない）")
         else:
             lines.append(f"{where}: {results[0]}")
+        if name in cases:
+            stops, says = trace_verdict(where, name, cases[name], traced.get(name, []))
+            problems += stops
+            lines += says
     if problems:
         return 1, lines + problems
     return 0, lines
@@ -1143,6 +1218,9 @@ def main(argv: list[str]) -> int:
             code, lines = 0, notes + [f"触れたモデル: {name}（{', '.join(files)}）——{directory}" for name, directory, files in hits]
             if not hits:
                 lines.append("触れたモデルは無い")
+            else:
+                cases = trace_cases(args.spec_loop, args.canon or repo_root())
+                lines += [f"記録との照合が要る: {name}（トレースのケース {'・'.join(cases[name])}）——references/formal-trace.md" for name, _, _ in hits if name in cases]
         elif args.command == "drift":
             code, lines = drift(args.spec_loop, args.canon)
         elif args.command == "rerun":
