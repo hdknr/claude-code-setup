@@ -203,6 +203,9 @@ python3 <このスキルの base ディレクトリ>/../../scripts/check-tlc.py 
 
 ### 仕様レビューの周（`phase` が `spec-review`）
 
+**段ごとに読むファイルと節は、`../spec-review/SKILL.md` の「段と読むファイル」の表の、同じ名前の段の行を正とする**——段に入る前に全部読み、読めなければ止まる。
+**spec-review の引き継ぎファイル（`../spec-review/references/session-handoff.md`）は書かない・読まない**——段の位置はこのスキルの台帳が正である。
+
 | 段（`stage`） | すること（spec-review の手順） | 済んだら |
 | --- | --- | --- |
 | `planner` | 手順 1（再開点・上限は下の「上限で続ける」）と手順 2（仕様を書き下す）。`commit` の線が `しない` 以外なら、最初に既定ブランチへ移って取り込む（`git switch <既定ブランチ>`・`git pull`） | `stage=round1` |
@@ -210,7 +213,7 @@ python3 <このスキルの base ディレクトリ>/../../scripts/check-tlc.py 
 | `fix1` | 手順 4（`triage` の表で根拠を確かめて振り分け、直す・起票する）。`判断が要る` は下の「推奨を暫定で採る」 | 仕様か範囲の文書を直したなら（追従で画面の表・構成図・システム設計書の表だけを直したのも含む——spec-review の手順 5）`stage=round2`、どちらも直していなければ `stage=judge`（spec-review の手順 5 は、仕様も範囲の文書も直さなかった回に 2 回目を回さない） |
 | `round2` | 手順 5 の 2 回目のレビューと、その振り分け（表は `triage` に足す）。2 回目のあとで直すなら、**直す前の本文を** `.claude/plans/spec-autopilot-v<版>-c<周>-held.md` に控えてから直す | 直したなら `stage=narrow held=.claude/plans/spec-autopilot-v<版>-c<周>-held.md`、直さなければ `stage=judge` |
 | `narrow` | 手順 5 の狭いパス（`held` の本文と今の本文の差分を渡す） | `stage=judge` |
-| `judge` | 手順 6（条件の判定と記録の表の行と、同じ回の指摘の表の行——`triage` の表の全行）。`triage` の表を条件 2・3・5 に使う（`条件2〜4` の値は `spec-exit.md` の定義のまま。暫定で採った周でも書き換えない） | `stage=commit` |
+| `judge` | 手順 6（条件の判定と記録の表の行と、同じ回の指摘の表の行——`triage` の表の全行）。`triage` の表を条件 2・3・5 に使う（`条件2〜4` の値は `spec-exit.md` の定義のまま。暫定で採った周でも書き換えない）。手順 7 の一覧は、止まらずに下の「4. 報告」で出す | `stage=commit` |
 | `commit` | 下の「周の終わり」 | 下の「周の終わり」 |
 
 - **段の途中で起動が切れたら、同じ段をやり直す**——台帳は済んだ段しか進めていないので、次の起動は同じ段から始まる。やり直す段が書いたファイル（`triage`・`held`・記録の表の行・指摘の表の行・判定役の記録の表の行——spec-review の手順 6。#1889）は、
@@ -218,7 +221,7 @@ python3 <このスキルの base ディレクトリ>/../../scripts/check-tlc.py 
   **`commit` の段をやり直すときは、先に周のブランチと PR が在るかを見る**（`git branch --list`・`gh pr list --head <ブランチ>`）——在れば作らずに続きから行い、PR がマージ済みなら台帳を書くだけにする。
 - **`triage`・`held` は正本のメインの作業ツリーからの相対パス**（台帳がそう決めている）。**commit に含めない**——周の記録で、仕様ではない。
 - **判定役は 1 段の中で起動して報告を受け取りきる**（spec-review の手順 3）。報告を待たずに段を進めない。
-  **Formal Checker の作業場所もその段の中で片付ける**——`round1`・`round2`・`narrow` の段は、spec-review の「モデルを残す」の 5（届かなかったレビューの `cleanup --build` を含む）を済ませてから段を進める。置き場所は渡さない（`../spec-review/SKILL.md` の「Formal Checker には、モデルの置き場所を渡さない」。#2012）。起動のしかたは spec-review・feasibility の本文に従う——spec-review の判定役は背景で同時に起こし、報告のファイルを `judge-runs.py wait` で前景で待つ（`../spec-review/SKILL.md` の「判定役を同時に起こす」。#1980）。
+  **Formal Checker の作業場所もその段の中で片付ける**——`round1`・`round2`・`narrow` の段は、`../spec-review/references/stage-review-formal.md` の「モデルを残す」の 5（届かなかったレビューの `cleanup --build` を含む）を済ませてから段を進める。置き場所は渡さない（`../spec-review/references/stage-review.md` の「Formal Checker には、モデルの置き場所を渡さない」。#2012）。起動のしかたは spec-review・feasibility の本文に従う——spec-review の判定役は背景で同時に起こし、報告のファイルを `judge-runs.py wait` で前景で待つ（`../spec-review/references/stage-review.md` の「判定役を同時に起こす」。#1980）。
 
 ### 上限で続ける
 
