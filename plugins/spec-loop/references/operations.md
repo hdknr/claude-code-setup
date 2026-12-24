@@ -71,7 +71,7 @@ spec-loop を回す利用者（発注側と開発の窓口）が、**「いま�
 <a id="review-flow"></a>
 ## 1 回の spec-review の流れ
 
-1 回の実行で起きること（手順の原本は `skills/spec-review/SKILL.md`）:
+1 回の実行で起きること（手順の原本は `skills/spec-review/SKILL.md` と、その「段と読むファイル」の表が挙げるファイル）:
 
 1. **仕様を書き下す。** 要求から開発者向けの仕様を書く（書き手はスキル本体）。
 2. **1 回目のレビュー。** 書き込みツールを持たない 3 つの判定役（Red Team・Domain Checker・Formal Checker）が、書き手と別のティアで仕様を批判する。
@@ -85,7 +85,7 @@ spec-loop を回す利用者（発注側と開発の窓口）が、**「いま�
 実案件では、直すたびに別の箇所に次の指摘が出る回が続き、利用者が消耗して打ち切った。
 そこで **2 回目のレビューと狭いパスで打ち切り、収束は件数ではなく重さで読む**（次の節）。3 回目のレビューは回さず、続きは次の回か利用者の判断に回す。
 
-原本: `skills/spec-review/SKILL.md` の手順 5・6、`spec-exit.md` の「指摘の重さ」と「2 回目のあとの直し — 狭いパス」。
+原本: `skills/spec-review/SKILL.md` の手順 5・6（本文は `skills/spec-review/references/` の `stage-triage.md`・`stage-narrow.md`・`stage-exit.md`）、`spec-exit.md` の「指摘の重さ」と「2 回目のあとの直し — 狭いパス」。
 
 <a id="exit"></a>
 ## 抜ける条件と、「抜けた」の意味

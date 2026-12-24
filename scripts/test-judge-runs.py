@@ -14,7 +14,7 @@
 4. **`summary`**——モデル × 判定役ごとの件数とトークン、対の実行の突き合わせ。**指摘の文面（目印）を出さない**（陽性対照: 目印は試料の表に在る）。検査に通らない表で 2。
    見落とし（#1890）は、元の回から見つかる前の同じ版の実行の行に広げ（見つけた回・日付の後・実行でない行・別の版に数えない）、1 回目の本番のモデルに数え、`-` は 3 体・対の実行の回は本番と影の両方。
 5. **`blind`**——本番の振り分けの commit の前（HEAD に回の実行の行が無い・`spec-review/` に commit していない変更）は写さない（1）。commit の後は `A.md`・`B.md` に写し、モデル名を伏せる。
-6. **原本との突き合わせ**——本体の列と値が `references/spec-exit.md` の「判定役の記録の表」「対の実行」「見落としを結ぶ」と一致し、spec-review の `SKILL.md` が対の実行・影の報告・振り分けとの分け方・見落としを結ぶ段を書く（崩す陽性対照つき）。
+6. **原本との突き合わせ**——本体の列と値が `references/spec-exit.md` の「判定役の記録の表」「対の実行」「見落としを結ぶ」と一致し、spec-review の段のファイルが対の実行・影の報告・振り分けとの分け方・見落としを結ぶ段を書く（崩す陽性対照つき）。
 7. **リポジトリの外で単体で動く**——プラグインの `scripts/` を一時ディレクトリに写し、`python3 -I` で走らせる。
 
 **このテストは実環境を触らない。** 試料はすべて一時ディレクトリに書く（`blind` の git も一時ディレクトリの中で、`HOME`・`GIT_CONFIG_GLOBAL` を差し替える）。
@@ -40,7 +40,8 @@ PLUGIN = REAL_REPO / "plugins" / "spec-loop"
 SCRIPTS = PLUGIN / "scripts"
 TARGET = "judge-runs.py"
 SPEC_EXIT = PLUGIN / "references" / "spec-exit.md"
-SKILL = PLUGIN / "skills" / "spec-review" / "SKILL.md"
+# 判定役の起動・対の実行・手順 6 の記録を書く段のファイル（手順の順）
+SKILL_STAGES = [PLUGIN / "skills" / "spec-review" / "references" / n for n in ("stage-review.md", "pair-run.md", "stage-exit.md")]
 
 RUN_HEAD = "回,日付,結果,条件2〜4,要求の行,決定表の行,テストケース,仕様の行,判断,機能\n"
 J_HEAD = "回,日付,レビュー,判定役,役,印,モデル,トークン,出力トークン,秒\n"
@@ -573,10 +574,10 @@ def reference_problems(source: str, spec_exit: str, skill: str) -> list[str]:
                          ("judge-runs.py usage", "モデルとトークンの記録"), ("見落としの表", "見落としを結ぶ段"),
                          ("最初にあった回", "人が決める部分")):
         if phrase not in skill:
-            problems.append(f"spec-review の SKILL.md に{what}（{phrase}）が無い")
+            problems.append(f"spec-review の段のファイルに{what}（{phrase}）が無い")
     link, judges_add = skill.find(LINK_STEP), skill.find(JUDGES_STEP)
     if link < 0 or judges_add < 0 or link > judges_add:
-        problems.append("spec-review の SKILL.md の手順 6 で、見落としを結ぶ段が判定役の記録の表を足す段より前に無い")
+        problems.append("spec-review の stage-exit.md で、見落としを結ぶ段が判定役の記録の表を足す段より前に無い")
     if "判定役の記録の表を足す前に" not in spec_exit:
         problems.append("spec-exit.md に見落としを結ぶ時点（判定役の記録の表を足す前）が無い")
     return problems
@@ -609,24 +610,24 @@ def main() -> int:
 
         print("原本との突き合わせ")
         spec_exit = SPEC_EXIT.read_text(encoding="utf-8")
-        skill = SKILL.read_text(encoding="utf-8")
+        skill = "\n".join(p.read_text(encoding="utf-8") for p in SKILL_STAGES)
         problems = reference_problems(source, spec_exit, skill)
-        check("本体と references・SKILL.md が一致する", not problems, "; ".join(problems))
+        check("本体と references・段のファイルが一致する", not problems, "; ".join(problems))
         check("崩した見出しで突き合わせが落ちる（陽性対照）",
               reference_problems(source.replace('"出力トークン", "秒"]', '"出力トークン", "時間"]', 1), spec_exit, skill) != [])
-        check("SKILL.md から影の分け方を消すと落ちる（陽性対照）", reference_problems(source, spec_exit, skill.replace("影の報告を開かない", "")) != [])
+        check("段のファイル から影の分け方を消すと落ちる（陽性対照）", reference_problems(source, spec_exit, skill.replace("影の報告を開かない", "")) != [])
         check("見落としの表の列を崩すと落ちる（陽性対照）",
               reference_problems(source.replace('"見つけた日付", "指摘"]', '"見つけた日", "指摘"]', 1), spec_exit, skill) != [])
-        check("SKILL.md から見落としを結ぶ段を消すと落ちる（陽性対照）", reference_problems(source, spec_exit, skill.replace("見落としの表", "")) != [])
+        check("段のファイル から見落としを結ぶ段を消すと落ちる（陽性対照）", reference_problems(source, spec_exit, skill.replace("見落としの表", "")) != [])
         moved = skill.replace(LINK_STEP, "**移した段**", 1).replace(JUDGES_STEP, JUDGES_STEP + " " + LINK_STEP, 1)
-        check("SKILL.md の見落としを結ぶ段を判定役の記録の表の後ろへ移すと落ちる（陽性対照）", reference_problems(source, spec_exit, moved) != [])
+        check("段のファイル の見落としを結ぶ段を判定役の記録の表の後ろへ移すと落ちる（陽性対照）", reference_problems(source, spec_exit, moved) != [])
         check("spec-exit.md の結ぶ時点を「足した後」に戻すと落ちる（陽性対照）",
               reference_problems(source, spec_exit.replace("判定役の記録の表を足す前に", "判定役の記録の表を足した後に"), skill) != [])
         check("spec-exit.md の判定役の列から `-` を消すと落ちる（陽性対照）",
               reference_problems(source, spec_exit.replace("どれとも言えなければ `-`", "どれとも言えなければ空"), skill) != [])
         check("spec-exit.md から人が決める部分を消すと落ちる（陽性対照）", reference_problems(source, spec_exit.replace("人が決める", ""), skill) != [])
         mark = re.search(r'^REPORT_DONE = "([^"]+)"', source, re.M)
-        check("SKILL.md が判定役の報告の終わりの印と `judge-runs.py wait` を書く（#1980）",
+        check("段のファイル が判定役の報告の終わりの印と `judge-runs.py wait` を書く（#1980）",
               mark is not None and mark.group(1) in skill and "judge-runs.py wait" in skill and "judge-runs.py report" in skill)
         print("  OK")
 

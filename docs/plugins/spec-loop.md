@@ -192,7 +192,7 @@ Formal Checker はリポジトリの外でモデルを組んで走らせ、**`sp
   **2 つのサインオフの照合・版の差分・仕様書（規模・図・ファイルの一覧）・抜ける条件 1 の未決定の印と条件 2 の定義の突き合わせには入りません**——モデルは保存するたびに文字列が変わり、承認する人が読むのは仕様の本文だからです。
 
 **置き方・記録の項目・どこに入れないかは [`tree.md`](https://github.com/hdknr/claude-code-setup/blob/main/plugins/spec-loop/references/tree.md) の「形式検査のモデル」、
-写す手順は [`spec-review` の `SKILL.md`](https://github.com/hdknr/claude-code-setup/blob/main/plugins/spec-loop/skills/spec-review/SKILL.md) の手順 3 の「モデルを残す」を正とします。**
+写す手順は [`spec-review` の `stage-review-formal.md`](https://github.com/hdknr/claude-code-setup/blob/main/plugins/spec-loop/skills/spec-review/references/stage-review-formal.md) の「モデルを残す」を正とします。**
 
 ### Red テストとの違い { #formal-vs-red }
 
