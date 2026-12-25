@@ -131,6 +131,7 @@
 - 2 パス目: Verifier（sonnet）反証 2 件・`/code-review`（high）指摘 11 件。どちらも `9b524edc` に当てた。`/clear` の前に終わっていたが記録が無く、再開した側が報告のファイル（終わりの印つき）から写した。
   報告: scratchpad の `gate-2155-verifier-2-20261225T035646Z.md`・`gate-2155-code-review-2-20261225T035646Z.md`
 - 狭いパスの起点（2 パス目の指摘対応を始める直前の HEAD）: `9b524edc52f081c238af153037b1abc7e76a9a38`
+- 狭いパスの終点（指摘対応の最後のコミット）: `f00451f58377550d181c871eef305801a58b004d`。Verifier（sonnet）の報告: scratchpad の `gate-2155-narrow-1-20261225T041203Z.md`
 - 交絡: 前後で道具の数が違った（28 と 53）。向きが不利な側なので結論は残る。`check-all.py` との同時実行のため、時間の比較は結論にしない。
 
 ```dev-loop-gates
