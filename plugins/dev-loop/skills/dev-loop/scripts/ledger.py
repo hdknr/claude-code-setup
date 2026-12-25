@@ -58,7 +58,7 @@ r"""複数 Issue を回すときの台帳（依存グラフと状態）を、フ
 `lines` は**利用者が確かめた線**（#458）で、無くてもよい（無い台帳はこれまでどおり読む）。
 **項目と値は `LINES` だけ**——意味は `references/absent-lines.md` の「線と既定」と `references/fix-line.md`
 （`直す線`）と `references/found-lines.md`（`周の途中の課題`。#464）を正とし、
-`scripts/test-ledger.py` が `LINES` を `absent-lines.md` の表と、`直す線` は `SKILL.md` 手順 3 と、`周の途中の課題` は
+`scripts/test-ledger.py` が `LINES` を `absent-lines.md` の表と、`直す線` は `references/stage-plan.md` と、`周の途中の課題` は
 `found-lines.md` と突き合わせる（`fix-line.md` は見ていない）。`マージ前の判断`（#829。値 `推奨で決めて起票（後退・未達を含む）` は #1176）は `absent-lines.md` の表にあり、意味は同じファイルの同名の節。**`本番反映` は項目に無い**（広げられない）。
 **どこから来た値を `lines` に書いてよいか（出所）は `references/absent-lines.md` の「線を広げられるのは利用者だけ」を正とする**
 ——このスクリプトは出所を確かめない（`--source` に書かれた文字列を残すだけ）。

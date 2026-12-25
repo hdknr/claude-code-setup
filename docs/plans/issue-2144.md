@@ -11,7 +11,7 @@
 
 前半（#2143）の形に揃える。原本は `notes/skill-md.md` の「段の本文は段のファイルに出し、入口で全部読ませる」。
 
-- 段を 2 つ足す: `plan`（手順 3。`references/stage-plan.md`）・`implement`（手順 4。`references/stage-implement.md`）。
+- 段を 2 つ足す: `plan`（手順 3。`references/stage-plan.md`）・`implement`（手順 4。`references/stage-implement.md` と、範囲・経路・申告の行の決まりがある `references/stage-plan.md`）。
 - `SKILL.md` に残すのは、後の段でも書く・効く規範だけ: 計画ファイルの 5・6 番目（再開点・既知の限界）と記録の決まり、直す線を選べる人・途中の変更、受入基準の固定、仕様の穴、コミットの検証の印。
 - 4 万字の上限は、既存の `scripts/check-context-growth.py` に足す（同じファイルの字数を同じ場面——PR——で見ている）。増分の理由（`Context-growth:`）を書いても通さない。
 - 上限の 4 万字は利用者の決定（#2144・#2132）で、変えない。
@@ -27,6 +27,7 @@
 - `plugins/dev-loop/.claude-plugin/plugin.json` — 版
 - `.claude-plugin/marketplace.json` — 版
 - `plugins/dev-loop/skills/dev-loop/prompts/implementer.md` — 指し先だけ（1 パス目の指摘で広げた。移った文言を名指していた）
+- `plugins/dev-loop/skills/dev-loop/scripts/ledger.py` — docstring の指し先だけ（2 パス目の指摘で広げた。テストの読む先が変わった）
 - `scripts/check-plan-scope.py` — docstring の指し先だけ（同上）
 - `scripts/check-context-growth.py` — 上限の検査
 - `scripts/test-check-context-growth.py` — その回帰テスト
@@ -84,11 +85,11 @@
 
 | 見たもの | 前半の前（`af1d0c79`） | 前（`99a10276`） | 後 |
 | --- | --- | --- | --- |
-| `SKILL.md` の文字数 | 102,518 | 60,034 | 35,166 |
-| `SKILL.md` と `references/*.md` の合計文字数 | 318,312 | 318,272 | 318,206 |
+| `SKILL.md` の文字数 | 102,518 | 60,034 | 35,267 |
+| `SKILL.md` と `references/*.md` の合計文字数 | 318,312 | 318,272 | 318,162 |
 
-- 「必須」を含む丸括弧の印: 前 213 → 後 218。後だけの 5 つは、入口の文 2 本と、1 パス目の指摘で足した「読むファイルの指し先」3 本（`SKILL.md` の段の節・`stage-implement.md` と `stage-verify.md` の先頭）で、前だけのものは無い。縮退の対象外の表・縮退してよいものの表は、どちらも 1 字も変わらない。縮退の対象外の 9 行それぞれの本体も、6 ファイルのどれかに在る。
-- 文 1385 のうち、そのままの形で残っていないものは 41。1 件ずつ見て、版の行・段の表・指し先の付け替え・「（このスキルと同じ場所にある）」の省略・紛れる代名詞の言い直し・下の重複の削除のどれかだった。
+- 「必須」を含む丸括弧の印: 前 213 → 後 217。後だけの 4 つは、入口の文 2 本と、関門の指摘で足した「読むファイルの指し先」2 本（`SKILL.md` の段の節・`stage-verify.md` の先頭）で、前だけのものは無い。縮退の対象外の表・縮退してよいものの表は、どちらも 1 字も変わらない。縮退の対象外の 9 行それぞれの本体も、6 ファイルのどれかに在る。
+- 文 1385 のうち、そのままの形で残っていないものは 42。1 件ずつ見て、版の行・段の表・指し先の付け替え・「（このスキルと同じ場所にある）」の省略・紛れる代名詞の言い直し・下の重複の削除のどれかだった。
 - 2 つのファイルに同じ文が在るものは 0（同じファイルの中で 2 回在る文 2 つは移す前から）。
 
 重複の削除で原本に寄せたもの（規範は残る側に在る）:
@@ -118,7 +119,7 @@
 
 - 段のファイルを実際に読んだかは、機械では見ない（#2143 で決着済み）。
 - 上限の検査は PR でだけ走る（`check-context-growth.py` が base を要る）。上限の内の PR 2 本が続けてマージされて main で超える経路は見ない——マージの直前に main を取り込んで CI を見る決まりに頼り、超えたら次の PR で赤になる（検査の「守らないもの」に書いた）。
-- `手順 3`・`手順 4` のように番号だけで指す箇所は、段のファイルの本文を含めて指す（`SKILL.md` の「段と読むファイル」。#2143 で決着済み）。`scripts/` の出力と docstring の「SKILL.md 手順 3・4」も同じ。
+- `手順 3`・「`SKILL.md` 手順 4」のように番号で指す箇所は、段のファイルの本文を含めて指す（`SKILL.md` の「段と読むファイル」。#2143 の決まりに、`SKILL.md` と書いてある形も含むと書き足した）。だから `references/`・`scripts/`・`docs/`・cruise の「`SKILL.md` 手順 N」は書き換えない。
 - `SKILL.md` に手順 3 の 5・6 番目を残したのは、手順 4〜8 のどれもが書き足すから（`notes/skill-md.md` の決まり 4）。
 
 ## 採否の表
@@ -141,6 +142,17 @@ V = Verifier、R = `/code-review`。直す線は `既定`。
 | R 4: `check-pr-preconditions.sh` の出力と `prepare-worktree.sh` のコメントが、移送の手順を手順 4 と指す（実物は `resume.md`） | 示せる（grep 0 件。base でも無かった） | なし（移したことで壊れたのではない） | 残課題 |
 | R 5: 設計ドキュメントの `git worktree add` の例が、必須の置き場所と違う | 示せる（base でも同じ） | なし | 残課題 |
 
+### 2 パス目（V: 反証 3 ／ R: 3）
+
+起点 `a30be158af3779816ec58089e6954b48d7e0c0e8`。
+
+| 指摘 | 示せるか | 破る基準 | 採否 |
+| --- | --- | --- | --- |
+| R 1・V F3: 再開した周が、経路の数え直し・範囲の書式・実装中に初めて立つ申告の行（依存など）の決まり（`stage-plan.md`）を読まない | 示せる（grep 0 件） | 2・3 | 直す（段 `implement` は `stage-plan.md` も読む。数え直しの前にも読む） |
+| R 2: 関門の指摘でない直し（CI の赤・main の取り込み・手順 8）で `stage-implement.md` を読む指示が無い | 示せる（文面） | 2 | 直す（条件を「手順 4 の外でファイルを直す前」に広げた） |
+| R 3・V の小さい指摘: `stage-implement.md` の先頭に足した「計画を単独でコミットする」が worktree に入る前にあり、`stage-plan.md` と重なる | 示せる（文の順） | 2・3 | 直す（その行を消した。`stage-plan.md` を読むので要らない） |
+| V F1・V F2: 「`SKILL.md` 手順 3 から指している」など、`SKILL.md` を名指す番号の指し先が、移した本文に着かない | 示せる（grep 0 件） | 6 | 直す（番号で指す箇所の決まりに、`SKILL.md` と書いてある形も含めた。テストの読む先を述べる `ledger.py` の docstring だけは実物に合わせた） |
+
 ### 効いた行
 
 - 効いた行: V-03
@@ -153,7 +165,8 @@ V = Verifier、R = `/code-review`。直す線は `既定`。
 - 済み: 実装・上限の陽性対照。
 - 1 パス目: 起点 `177bbd2ff15df303ef5decba9673758ab5f0c1ab`。Verifier（sonnet）の報告 `/private/tmp/cruise-2145/gate-2144-verifier-1-20261225T132506Z.md`・`/code-review` の報告 `/private/tmp/cruise-2145/gate-2144-code-review-1-20261225T132506Z.md`。
 - 1 パス目は済み（V: 反証 2・R: 10。採否は上の表。直した）。
-- いま: 2 パス目の Verifier と `/code-review`（起点はこの行を入れたコミット）。
+- 2 パス目は済み（V: 反証 3・R: 3。起点 `a30be158`。直した）。
+- いま: 狭いパス（起点 `a30be158`。終点はこの行を入れたコミット）。
 - `check-all.py` は `177bbd2f` の clone で順番待ちに入れた（`/private/tmp/cruise-2145/2144/ca-1.txt`）。
 
 ### 関門の記録
@@ -162,6 +175,8 @@ V = Verifier、R = `/code-review`。直す線は `既定`。
 周の base: 99a10276e2e8ee20475f10eca4b036f4e675a89b
 関門: Verifier 1 68a4ffc6cb04b7b521dc93c0ab0bf6d39716752e 反証=2
 関門: /code-review 1 68a4ffc6cb04b7b521dc93c0ab0bf6d39716752e 指摘=10
+関門: Verifier 2 a30be158af3779816ec58089e6954b48d7e0c0e8 反証=3
+関門: /code-review 2 a30be158af3779816ec58089e6954b48d7e0c0e8 指摘=3
 ```
 
 ## 手順 8

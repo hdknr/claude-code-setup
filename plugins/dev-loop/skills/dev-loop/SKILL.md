@@ -303,18 +303,18 @@ worktree → PR に乗る。
 
 - **どこから入っても同じ**——再開した周も、差し戻しで戻った段も。同じセッションで全部読んだものは読み直さなくてよい。**圧縮・要約で本文が文脈から消えたら読み直す。**
 - **段のファイルとほかの `references/` の `（必須）` は、`SKILL.md` に書いてあるのと同じ重さで効く。** 中の `references/`・`prompts/`・`scripts/` は、このスキルのディレクトリから数える。
-- `手順 5` のように番号だけで指す箇所は、その手順の段のファイルの本文を含めて指す。段の外で段のファイルの節を指されたら、その節を読む。
+- `手順 5` のように番号で指す箇所は（`SKILL.md` 手順 5 と書いてあっても）、その手順の段のファイルの本文を含めて指す。段の外で段のファイルの節を指されたら、その節を読む。
 
 | 段 | 手順 | 読むファイル | 抜ける条件 |
 | --- | --- | --- | --- |
 | `plan` | 3 | `references/stage-plan.md` | 受入基準・変更範囲・直す線と、段のファイルが求める行が全部計画ファイルにある |
-| `implement` | 4 | `references/stage-implement.md` | 実装をコミットし、割り目の扱いと再開点を書いた |
+| `implement` | 4 | `references/stage-implement.md`・`references/stage-plan.md` | 実装をコミットし、割り目の扱いと再開点を書いた |
 | `verify` | 5 | `references/stage-verify.md`・`references/stage-review.md`・`references/gate-reports.md` | Verifier の報告を回収し（回せないなら申告して指示を得て）、受入基準の全項目の判定を手順 5 のとおり扱った（1 パス目の「満たさない」は 4 に戻る・BLOCKED は判断を得る） |
 | `review` | 6 | `verify` と同じ | 採否の表の全行に採否があり、2 パス目と狭いパスが済んだか「該当なし」と書いた |
 | `pr` | 6 | `verify` と同じ 3 つと `references/stage-pr.md` | PR があり、PR 側の CI の結果を見て、レビュー結果を PR コメントに書いた |
 
 Verifier の起こし方・採否の表・PR コメントに書くものは段をまたぐので、隣の段でも読む。
-**指摘対応でコードを直すときは、`implement` のファイルも読む（必須）**——手順 6 の中で直すときも。
+**手順 4 の外でも、ファイルを直す前（関門の指摘・CI の赤・main の取り込み・手順 8）と、経路や受入基準を数え直す前に、`implement` の 2 つを読む（必須）。**
 
 ### 途中から再開する周（必須）
 
@@ -457,7 +457,7 @@ gh issue view <issue-number>   # 要件・受入条件・関連 PR を把握（�
 
 ### 4. 実装
 
-**段 `implement` の入口: `references/stage-implement.md` を全部読んでから、worktree を作り、ファイルを触る（必須。指摘対応で直すときも）。**
+**段 `implement` の入口: `references/stage-implement.md`・`references/stage-plan.md` を全部読んでから、worktree を作り、ファイルを触る（必須）。**
 
 - **受入基準は手順 3 で固定する（必須）。** **周の途中で基準を足せるのは人間だけ**
   （`references/stage-implement.md` の「範囲を広げたら、受入基準も広げる」は、**人間が範囲を広げると決めたとき**に掛かる）。
