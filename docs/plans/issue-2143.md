@@ -158,6 +158,7 @@ V = Verifier、R = `/code-review`、C = `check-all.py`。直す線は `既定`�
 - 1 パス目: 済み（起点 `243898c0`）。採否の表のとおり直した。Verifier（sonnet）の報告 `/private/tmp/cruise-2145/gate-2143-verifier-1-20261225T083000Z.md`・`/code-review` の報告 `/private/tmp/cruise-2145/gate-2143-code-review-1-20261225T083000Z.md`。
 - 2 パス目: 済み（起点 `2a94db7b`）。採否の表のとおり直した。Verifier（sonnet）の報告 `/private/tmp/cruise-2145/gate-2143-verifier-2-20261225T090000Z.md`・`/code-review` の報告 `/private/tmp/cruise-2145/gate-2143-code-review-2-20261225T090000Z.md`。
 - 狭いパス: 済み（反証 4。採否の表のとおり直した）。起点 `2a94db7b49deefcfde093041c15163c56c0f9a21`・終点 `bd3a658daa00cc5a9c9458e7b30ac8b68f1707b1`。Verifier（sonnet）の報告 `/private/tmp/cruise-2145/gate-2143-narrow-1-20261225T094500Z.md`。
+- 当て直し: 起点 `b16c52444eb3f2f65b8efc423311dce0a98a87b0`・終点 `e75f7ccb770c89d923126e96c72a0710ae94808a`。Verifier（sonnet）の報告 `/private/tmp/cruise-2145/gate-2143-redo-1-20261225T100500Z.md`。
 
 ### 効いた行
 
