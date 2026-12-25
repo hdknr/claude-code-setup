@@ -27,6 +27,9 @@
     **base の先端より版が下がった差分も落とす**（#253。比較は数値——`1.38.10` > `1.38.9`）
   - `test-check-version-bump.py` - 上の回帰テスト（変異テストを含む）
   - `check-description-sync.py` - description の同期漏れ（PR 限定）
+  - `check-context-growth.py` - 使うたびに全文が載る文（`SKILL.md`・`CLAUDE.md`・`agents/`・`prompts/`）が、理由なく増えた差分（PR 限定。#2154）。
+    **何を数え、何を守らないかは docstring を正とする**
+  - `test-check-context-growth.py` - 上の回帰テスト（変異テストを含む）
   - `check-plan-scope.py` - 差分が計画ファイルの「変更範囲」に収まっているか（PR 限定）。**依存の申告（#996）も、プラグインの `check-deps-declared.py` の判定を読み込んで当てる**
   - `check-norm-markers.py` - `（必須）` が原本（**スキルのディレクトリ**＝
     `SKILL.md` ＋ `references/*.md`）の外に漏れていないか

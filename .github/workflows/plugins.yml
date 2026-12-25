@@ -80,6 +80,11 @@ jobs:
         if: github.event_name == 'pull_request'
         run: python3 scripts/check-description-sync.py "origin/${{ github.base_ref }}"
 
+      # 使うたびに全文が文脈に載る文が、理由なく増えていないか（#2154）。base と比べるので PR 限定。
+      - name: 毎回読み込む文が増えていないかチェック
+        if: github.event_name == 'pull_request'
+        run: python3 scripts/check-context-growth.py "origin/${{ github.base_ref }}"
+
       # 規範は SKILL.md にしか置かない（#75 / #94）。宣言は検査ではないので機械で見る。
       # push でも回す。base が要らない（1 つのツリーだけで判定できる）ので PR 限定にしない。
       - name: 必須マーカーが原本の外に漏れていないかチェック
@@ -111,6 +116,9 @@ jobs:
       # 「変わったか」ではなく「上がったか」を見ているか（#253）。本体は PR 限定だがテストは常に回す。
       - name: check-version-bump.py のテスト
         run: python3 scripts/test-check-version-bump.py
+
+      - name: check-context-growth.py のテスト
+        run: python3 scripts/test-check-context-growth.py
 
       - name: check-plugin-versions.py の版チェックのテスト
         run: python3 scripts/test-check-plugin-versions.py
