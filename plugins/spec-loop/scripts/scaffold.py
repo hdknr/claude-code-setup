@@ -4079,7 +4079,15 @@ def moved_marks(feature: dict, loaded: Loaded, before: Before) -> list[str]:
         # セルの前後の空白の詰め方・表の見出しと区切りの書き方だけの違いは、行の変化に数えない（整形だけの版を Issue にしない）。
         # 端で落とすのは半角の空白・タブ・全角の空白・NBSP（#2152）。セルの中の空白は数える——画面に出す文言の空白（全角と半角・数）は、
         # Red テストが見ない画面の期待である（文言の中の縦棒でセルを切ると、隣の空白が端になって落ちる——`row_cells`）
-        return [[part.strip(" \t\u3000\u00a0") for part in row_cells(row)] for row, _ in found]
+        # 行の後ろの空のセルは比べない（`||` と、間に空白を書いた形を同じに読む）。空白の違いだけで 2 つに見える同じ見出しの行は 1 つに数える
+        kept: list[tuple[list[str], tuple[str, str]]] = []
+        for row, header in found:
+            cells = [part.strip(" \t\u3000\u00a0") for part in row_cells(row)]
+            while cells and not cells[-1]:
+                cells.pop()
+            if (cells, header) not in kept:
+                kept.append((cells, header))
+        return [cells for cells, _ in kept]
     return [ref for ref, _, _ in screen_marks(feature) if bare_number(ref) in marked
             and words(rows.get(bare_number(ref), [])) != words(old_rows.get(bare_number(ref), []))]
 
