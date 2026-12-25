@@ -837,7 +837,7 @@ def real_checks() -> list[str]:
     lines = [l for l in prune.split("\n") if l.startswith("- 効いた行: ")]
     if len(lines) < 2 or not all(mod.RECORD_RE.match(l) for l in lines):
         bad.append(f"prune.md の記録の例が本体の正規表現に当たらない: {lines}")
-    for rel in (f"{SKILL_REL}/prompts/verifier.md", f"{SKILL_REL}/SKILL.md"):
+    for rel in (f"{SKILL_REL}/prompts/verifier.md", f"{SKILL_REL}/references/stage-verify.md"):
         t = (REPO / rel).read_text()
         if "**黙って削らない**——**各行は、過去の周で実際に破られた形に対応している" not in t:
             bad.append(f"{rel} が「黙って削らない」に置き換わっていない")
