@@ -23,7 +23,7 @@ r"""決定表の入力の分け方と、全組み合わせの抜け・矛盾（#
   （integer・boolean にも `enum` を書ける——書けば入力の空間はその値だけになる）。
   `scaffold.py` は `operation.input` を渡す（CLI の `fields` には、条件に使う項目だけを書けばよい）。
 - `rules`——決定表の行の並び。行は `ref`（仕様の中の行の番号。1 行の文字列）・`when`（項目 → 条件。1 つ以上）・結果（`expected` のオブジェクトか `error` の名前の、ちょうど片方）。
-  `scaffold.py` の中間表現では `qa` も書ける（ここでは見ない）。**結果の中身（出力の項目と型）はここでは見ない**——`scaffold.py` が中間表現の検査で見る。
+  `scaffold.py` の中間表現では `qa`・`also`（画面でも確かめる印。#2141）も書ける（ここでは見ない）。**結果の中身（出力の項目と型）はここでは見ない**——`scaffold.py` が中間表現の検査で見る。
 - **条件**——1 つの値（`true`・`"gold"`・`3`）・値の配列（1 つ以上・重複なし）・integer だけの範囲 `{"min": a}`・`{"max": b}`・`{"min": a, "max": b}`（両端を含む。`a <= b`）。
   **`when` に無い項目は「どの値でもよい」**。
 
@@ -90,7 +90,7 @@ from pathlib import Path
 LIMIT = 256
 CONDITION_TYPES = ("boolean", "string", "integer")
 RESULT_KEYS = ("expected", "error")
-RULE_KEYS = {"ref", "when", "expected", "error", "qa"}
+RULE_KEYS = {"ref", "when", "expected", "error", "qa", "also"}
 NAMED = 10  # 抜け・矛盾を名指しする数（残りは件数だけ）
 
 

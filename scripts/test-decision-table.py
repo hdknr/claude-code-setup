@@ -121,6 +121,7 @@ FIXTURES = [
     ("結果が無い", table(rules=[{"ref": "R-1", "when": {"member": True}}]), 2, "expected と error のちょうど片方だけを書く", None),
     ("空の when", table(rules=with_rule(0, when={})), 2, "when: 1 つ以上の条件を持つオブジェクトでない", None),
     ("ref が無い", table(rules=[{"when": {"member": True}, "expected": {}}]), 2, ".ref: 仕様の中の行の番号", None),
+    ("行に画面でも確かめる印（also。#2141）を書ける", table(rules=with_rule(0, also=["screen"])), 0, "", None),
     ("行の決まりに無いキー", table(rules=with_rule(0, note="x")), 2, "決まりに無いキー: ['note']", None),
     ("rules が空", table(rules=[]), 2, "rules が 1 つ以上の配列でない", None),
     ("表のキー", {"fields": FIELDS, "rules": RULES, "x": 1}, 2, "fields と rules だけを持つオブジェクトでない", None),
