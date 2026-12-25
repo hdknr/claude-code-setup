@@ -93,8 +93,8 @@
 
 | 項目 | 値 |
 | --- | --- |
-| 旧 | `af1d0c799c559f5099d31cac7cbe4eb337fd00c7`（周の base。`git archive` で取り出した木） |
-| 新 | `c3f254746aed25706d6a9ee12a5e048a456c94c4`（同上） |
+| 旧 | `430a48edd6df3d1eb175906e8f257b0b02e1696a`（取り込んだ main の先端に base を当て直した。当て直す前は `af1d0c799c559f5099d31cac7cbe4eb337fd00c7`。`git archive` で取り出した木） |
+| 新 | `ffc45b4778af0bc64a69ed9c4a8e0b16b515de7a`（同上） |
 | 入力 | 旧の `scripts/test-readiness.py` の試料 247 件＋生成 300 件（seed 2164。印の無い中間表現・引用の書き方 18 通り・組の paths と結果・`screen` の鍵・壊れた形）を、base の spec-loop と、#2141 より前（`28a1c990`）の spec-loop の 2 通りで: 547＋545＝1092 件（古い spec-loop には、`check_also` を書き換えて作る試料 2 件を当てられない）。旧の試料には画面の印のある正本も入る |
 | 比べたもの | 終了コード・標準出力と標準エラー・書いた文書の全文・入力を変えていないか |
 | 正規化 | なし（両側を同じ絶対パスに置いて走らせる） |
@@ -116,7 +116,7 @@
 
 ## 関門の進捗（再開点）
 
-- 周の在り処: ブランチ `issue/2164-readiness-number-forms`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-2164`・起点 `origin/main`・base `af1d0c799c559f5099d31cac7cbe4eb337fd00c7`。
+- 周の在り処: ブランチ `issue/2164-readiness-number-forms`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-2164`・起点 `origin/main`・base `430a48edd6df3d1eb175906e8f257b0b02e1696a`（2 パス目の後に main を取り込んで当て直した。1・2 パス目の base は `af1d0c799c559f5099d31cac7cbe4eb337fd00c7`）。
 - 割り目（手順 4・手順 6）: 割らない（cruise の周）。
 - 実験の交絡: 総当たりの比較と差分テストは、陽性対照を記録に書く。
 - 済み: 実装（`ad104903`）→ 1 パス目・2 パス目の指摘対応。`scripts/test-readiness.py` は試料 307 件・変異 163 件で緑。Issue の表と F1〜F4 の表は、`report` で直す前と後を並べて期待どおり。
@@ -141,4 +141,5 @@
 | --- | --- | --- | --- | --- |
 | V2-F1・C2-R1 | 番号そのものが英数字の後ろに記号を持つと（`TC① - TC③`・`画面A：1〜画面A：5`）、範囲を 1 件ずつの引用と数える（3→0。1 パス目の V-F2 の直しで入った後退） | はい | 2164-3 | 直した（`plain()` が、引用と `ref` の綴りを見て切るかを決める） |
 
+- 狭いパス: 起点 `77347cf3f1539ef6aafde054506ecdeae4489a30`・終点 `73d1ef90406874e7d8ab2b6e14bd34a0d73b6906`（main の取り込みの前）。報告 `/private/tmp/cruise-2145/gate-2164-narrow-1-20261225T1500Z.md`。
 - この周の起票: 0 件
