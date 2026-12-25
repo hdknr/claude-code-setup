@@ -79,4 +79,5 @@
       **dev-loop スキルを `../dev-loop/` で指す**ので、**素のスキルとしては張れない**。テスト環境の構築（デプロイ・テストデータ・実環境での実走）は範囲の外
       - `skills/readiness/scripts/readiness.py` - spec-loop の正本と製品のリポジトリから、要件（共有の Q&A の決定・画面）→ 仕様のテストケース → テスト → ローカルの結果の**確認表**（`ref` と引用を別の列で数える）と方向づけの文書を作る（#1832）。
         **判断（Q&A の振り分け・見た目・流れの途中のエラー・人に見てほしいこと）はスキルが判断のファイルに書き、スクリプトは形と網羅だけを見る**。**開いた穴が残れば 3 で「実装の完了」と出さず、割合では決めない**。Issue にした穴は cruise の `parent-issue.py` が読める親 Issue のチェックリストの行で出す。
-        **テストを走らせず・`gh` を呼ばず・Issue を立てず・正本を書かない**。版の重ね合わせ・ケースの数え方・Q&A の列は `--spec-loop` で渡した spec-loop の `scaffold.py` を読み込む——写さない。**ref の Red テストのファイル名は基盤要件の言語の生成器（spec-loop の `decided_language`・`generator_for`）で引き、Python のほかの言語（TypeScript の `<機能>.test.mts`）は在るファイルだけを ref に数え、生成器の無い言語は数えない**（#2017）。守る／守らないは docstring を正とする。テストは `scripts/test-readiness.py`）
+        **テストを走らせず・`gh` を呼ばず・Issue を立てず・正本を書かない**。版の重ね合わせ・ケースの数え方・Q&A の列は `--spec-loop` で渡した spec-loop の `scaffold.py` を読み込む——写さない。**ref の Red テストのファイル名は基盤要件の言語の生成器（spec-loop の `decided_language`・`generator_for`）で引き、Python のほかの言語（TypeScript の `<機能>.test.mts`）は在るファイルだけを ref に数え、生成器の無い言語は数えない**（#2017）。
+        **中間表現に画面でも確かめる印（`also`）のある番号は、判断のファイルで `screen` と書いた組のテストに 1 件ずつ出て通っていなければ、Red テストが緑でも穴 `case-screen:` にする**（#2142。番号の範囲は数えない。印の形は spec-loop の `check_also` を読み込んで見る）。守る／守らないは docstring を正とする。テストは `scripts/test-readiness.py`）
