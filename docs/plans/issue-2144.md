@@ -124,7 +124,8 @@
 - 周の在り処: ブランチ `issue/2144-stage-files-3-4`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-2144`・起点 `origin/main`・base `99a10276e2e8ee20475f10eca4b036f4e675a89b`。
 - 割り目（手順 4）: 割らない（cruise の周）。
 - 済み: 実装・上限の陽性対照。
-- いま: `check-all.py` と 1 パス目の関門。
+- 1 パス目: 起点 `177bbd2ff15df303ef5decba9673758ab5f0c1ab`。Verifier（sonnet）の報告 `/private/tmp/cruise-2145/gate-2144-verifier-1-20261225T132506Z.md`・`/code-review` の報告 `/private/tmp/cruise-2145/gate-2144-code-review-1-20261225T132506Z.md`。
+- いま: 1 パス目の報告を待つ。`check-all.py` は `177bbd2f` の clone で順番待ちに入れた（`/private/tmp/cruise-2145/2144/ca-1.txt`）。
 
 ### 関門の記録
 
