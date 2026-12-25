@@ -258,9 +258,17 @@ def real_mark(p):
 NO_SCREEN = "case-screen:F1-1  画面でも確かめるケース F1-1（spec/order.md:7）: 画面のテストが無い"
 # 範囲と読む書き方・読まない書き方（docstring の「画面のテスト」の形ごと）
 RANGES = ["F1-1〜F1-76", "F1-1～76", "`F1-1` 〜 `F1-76`", "F1-0~F1-1", "「F1-0」〜「F1-1」", "F1-1 – F1-76", "F1-1 - F1-4", "F1-1 — F1-4", "F1-1..F1-4", "F1-1…F1-4", "F1-1から F1-4",
-          "F1-1 to F1-4", "F1-1 through F1-4", "F1-0 – F1-1", "F1-0 から F1-1", "F1-1..76", "F1-1–76"]
+          "F1-1 to F1-4", "F1-1 through F1-4", "F1-0 – F1-1", "F1-0 から F1-1", "F1-1..76", "F1-1–76",
+          "F1-1 ‐ F1-4", "F1-1 ‒ F1-4", "F1-1 ― F1-4", "F1-1 − F1-4", "F1-1〰F1-4", "F1-1∼F1-4", "【F1-1】〜【F1-76】", "“F1-1”〜“F1-76”", "‘F1-1’ - ‘F1-4’", "〈F1-1〉〜〈F1-4〉", "《F1-1》〜《F1-4》",
+          "<F1-1>〜<F1-4>", "{F1-1} - {F1-4}", "F1-0a〜F1-1", "F1-1 - F1-4b"]
 SINGLES = ["test('F1-1 並べ替えた後の左端')", "F1-1 - 2 件返す", "F1-1 – 2 errors", "F1-1、F1-2", "F1-1, F1-4", "F1-1〜並べ替え〜", "F1-1 から 2 件を消す", "F1-1...2 件", "F1-1 to 2 rows",
-           "F1-1 - S-001 の一覧", "F1-1〜\n# F1-4", "# F1-0\n〜F1-1", "F1-1〜F1-76 と F1-1", "注文 - F1-1", "F1-0、F1-1"]
+           "F1-1 - S-001 の一覧", "F1-1〜\n# F1-4", "# F1-0\n〜F1-1", "F1-1〜F1-76 と F1-1", "注文 - F1-1", "F1-0、F1-1",
+           "F1-1 - F1-4_x", "XF1-0 - F1-1", "F1-1 – F1-x", "F1-1.", "F1-1/F1-2", "F1-1.2 と F1-1"]
+# 番号の形ごと（印のある番号・画面のテストの中身・数えるか）。範囲の端・別の番号の一部・裸の数字（#2142 の関門の 1 パス目）
+FORMS = [("F1-5f", "F1-5a〜F1-5f", 0), ("F1-5a", "F1-5a〜F1-5f", 0), ("F1-5a", "F1-5a〜f", 0), ("F1-5a", "F1-5a - F1-5f", 0), ("F1-5f", "F1-5a..F1-5f", 0), ("F1-5f", "F1-5f 左端", 1), ("F1-5a", "F1-5a〜foo", 1),
+         ("UT-C", "UT-A〜UT-C", 0), ("UT-A", "UT-A - UT-C", 0), ("R-F3d", "R-F3a〜R-F3d", 0), ("1-5", "1-1 - 1-5", 0), ("行1", "行1〜行4", 0), ("行4", "行1〜行4", 0), ("行1", "行1 - 行4", 0), ("行1", "行1 の値", 1),
+         ("R10", "R10 - R12", 0), ("R10", "R10 - 2 件", 1), ("R-F10", "R-F10.1 x", 0), ("R-F10", "R-F10/2", 0), ("R-F10", "R-F10:3", 0), ("R-F10", "R-F10.", 1), ("1-5", "v1.1-5", 0),
+         ("3", "expect(rows).toHaveCount(3)", 0), ("3", "rows[3]", 0), ("3", "【3】在庫なし", 1), ("3", "「3」 - 2 件", 1), ("3", "「1」〜「3」", 0), ("1", "「1」 - 「3」", 0), ("3", "【1】 - 【3】", 0), ("A", "A", 0), ("A", "「A」", 1), ("A", "「A」〜「C」", 0)]
 NO_F13 = put("tests/e2e/test_flow.py", "def test_flow():\n    '''F1-2 と S-001'''\n")
 NEAR = put("tests/e2e/test_near.py", "# F1-30 XF1-3 F1-3-1 F1_3 F1-3a\n")
 GUIDE_HEADS = ["## 1. 自動テストで確かめた範囲", "## 2. 人に重点的に見てほしいこと", "## 3. 既知の制約", "## 4. テストガイドの使い方と不具合の報告の経路",
@@ -462,10 +470,9 @@ CASES: dict[str, tuple] = {
     "画面: Issue にできる": (edit(many(MARKED, holes({"case-screen:F1-1": {"issue": 77}}))), 3, ["- [ ] #77 画面でも確かめるケース F1-1（spec/order.md:7）: 画面のテストが無い"], [DONE]),
     **{f"画面: 範囲は数えない {t!r}": (marked(body=t + "\n"), 3, [NO_SCREEN + "（番号の範囲の引用だけ: tests/e2e/test_flow.py）"], [DONE]) for t in RANGES},
     **{f"画面: 範囲でない {t!r}": (marked(body=t + "\n"), 0, [DONE], ["case-screen:"]) for t in SINGLES},
-    "画面: 数字だけの番号の範囲": (edit(many(put("docs/v1/spec/order.md", SPEC.replace("| F1-1 |", "| 001 |")), ir_with(cases=[{"id": "c1", "ref": "001", **MARK}]), screen_suite, flow("001〜076\n001 - 076\n"))), 3,
-                        ["case-screen:001  ", "番号の範囲の引用だけ"], [DONE]),
-    "画面: 数字だけの番号と件数は範囲でない": (edit(many(put("docs/v1/spec/order.md", SPEC.replace("| F1-1 |", "| 001 |")), ir_with(cases=[{"id": "c1", "ref": "001", **MARK}]), screen_suite, flow("001 - 20 件\n"))), 0,
-                              [DONE], []),
+    **{f"画面: 番号の形 {ref} {body!r}": (edit(many(ir_with(cases=[{"id": "c1", "ref": "F1-1"}], tables=[{"rules": [{"ref": ref, **MARK}]}]), screen_suite, flow(body + "\n"))), 0 if counted else 3,
+                                       [DONE, f"| {ref} | tests/e2e/test_flow.py | 確かめた |"] if counted else [f"case-screen:{ref}  "], [] if counted else [DONE]) for ref, body, counted in FORMS},
+    "画面: 裸の数字の番号には書き方を言う": (edit(many(ir_with(cases=[{"id": "c1", "ref": "F1-1"}], tables=[{"rules": [{"ref": "3", **MARK}]}]), screen_suite, flow("3\n"))), 3, ["【3】 か 「3」 と書いたものだけを数える"], [DONE]),
     "画面: 印の無いケースは範囲の端も今までどおり数える": (edit(put("tests/e2e/test_flow.py", "# F1-2〜F1-3 と S-001\n")), 0, [DONE], ["画面でも確かめる"]),
     **{f"画面: 印の形の誤り {name}": (edit(ir_with(cases=[{"id": "c1", "ref": "F1-1"}, bad])), 2, ["判定していない:", "画面でも確かめる印の形が違う", "order.cases[1]"], ["書いた:", "Traceback"]) for name, bad in {
         "配列でない": {"ref": "F1-2", "also": "screen"}, "空": {"ref": "F1-2", "also": []}, "知らない値": {"ref": "F1-2", "also": ["Screen"]}, "重複": {"ref": "F1-2", "also": ["screen", "screen"]},
@@ -473,7 +480,8 @@ CASES: dict[str, tuple] = {
     "画面: 印を読めない古い spec-loop に印": (edit(many(MARKED, lambda p: p.__setitem__("spec_edits", [("\ndef check_also(", "\ndef check_also_gone(")]))), 2,
                                    ["判定していない:", "spec-loop が古い（scaffold.py に check_also が無い）"], ["書いた:"]),
     "画面: 印の無い正本なら、印を読めない古い spec-loop でも今までどおり": (edit(lambda p: p.__setitem__("spec_edits", [("\ndef check_also(", "\ndef check_also_gone(")])), 0, [DONE], ["画面でも確かめる"]),
-    "画面: screen が真偽でない": (edit(lambda p: p["judgments"]["suites"][1].__setitem__("screen", "yes")), 1, ["suites[1]: screen が真偽でない"], ["書いた:"]),
+    **{f"画面: 印の無い正本では screen を読まない {v!r}": (edit(lambda p, v=v: p["judgments"]["suites"][1].__setitem__("screen", v)), 0, [DONE], ["screen", "画面でも確かめる"]) for v in ("yes", None, 1, True)},
+    "画面: screen が真偽でない": (marked(lambda p: p["judgments"]["suites"][1].__setitem__("screen", "yes"), body="F1-1\n"), 1, ["suites[1]: screen が真偽でない"], ["書いた:"]),
     "画面: Red テストを作らない言語でも印を読む": (real("Go 1.22", real_mark, put("scaffold/tests/.keep", ""), mark=True), 0, ["ref（Red テスト）あり 0 件", "case-screen:F1-1"], []),
     "画面: 本物の scaffold の印つきの正本": (real("TypeScript 5", real_mark, mark=True), 0, ["ref（Red テスト）あり 2 件", NO_SCREEN], ["case:F1-1", "case-screen:F1-2"]),
     "正本を別に渡す（--canon）": (edit(lambda p: p.__setitem__("canon", True)), 0, [DONE], []),
@@ -704,8 +712,18 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("画面: ダッシュの範囲を見ない", "{WRAP}{dash}{WRAP}{peer}(?![A-Za-z0-9_])|", "", "画面: 範囲は数えない 'F1-1 - F1-4'"),
     ("画面: 前のダッシュの範囲を見ない", "|(?<![A-Za-z0-9_-]){peer}{WRAP}{dash}{WRAP}\\Z\"", "\"", "画面: 範囲は数えない 'F1-0 – F1-1'"),
     ("画面: 空白の無い短い範囲を見ない", "|(?:–|\\.\\.)[0-9]\"", "\"", "画面: 範囲は数えない 'F1-1..76'"),
-    ("画面: 挟んだ引用符を見ない", "WRAP = r\"[ \\t`*\\\"'「」『』()\\[\\]]*\"", "WRAP = r\"[ \\t]*\"", "画面: 範囲は数えない '`F1-1` 〜 `F1-76`'"),
-    ("画面: 数字だけの番号の桁を見ない", "        peer = rf\"[0-9]{{{len(digits)}}}\"\n", "        peer = r\"[0-9]+\"\n", "画面: 数字だけの番号と件数は範囲でない"),
+    ("画面: 挟んだ引用符を見ない", "WRAP = r\"[ \\t`*\\\"'“”‘’「」『』()\\[\\]{}<>【】〈〉《》]*\"", "WRAP = r\"[ \\t]*\"", "画面: 範囲は数えない '`F1-1` 〜 `F1-76`'"),
+    ("画面: 隅付き括弧を見ない", "<>【】〈〉《》]*\"", "<>〈〉《》]*\"", "画面: 範囲は数えない '【F1-1】〜【F1-76】'"),
+    ("画面: ダッシュの種類を減らす", "[-‐‒–—―−]", "[-–—]", "画面: 範囲は数えない 'F1-1 ― F1-4'"),
+    ("画面: 波線の種類を減らす", "[〜~〰∼]", "[〜~]", "画面: 範囲は数えない 'F1-1〰F1-4'"),
+    ("画面: 相手の番号の前の境目を見ない", "\\Z|(?<![A-Za-z0-9_-]){peer}{WRAP}{dash}", "\\Z|{peer}{WRAP}{dash}", "画面: 範囲でない 'XF1-0 - F1-1'"),
+    ("画面: 相手の番号の後ろの境目を見ない", "{peer}(?![A-Za-z0-9_])|(?:–", "{peer}|(?:–", "画面: 範囲でない 'F1-1 - F1-4_x'"),
+    ("画面: 英字で終わる後ろの端を見ない", "(?:[0-9]|(?<![A-Za-z0-9_-]){peer}){WRAP}{wave}", "[0-9]{WRAP}{wave}", "画面: 番号の形 F1-5f 'F1-5a〜F1-5f'"),
+    ("画面: 英字だけの短い端を見ない", "{peer}{letter})", "{peer})", "画面: 番号の形 F1-5a 'F1-5a〜f'"),
+    ("画面: 別の番号の一部を数える", "        if re.compile(r\"[./:][0-9]\").match(text, m.end()) or", "        if", "画面: 番号の形 R-F10 'R-F10.1 x'"),
+    ("画面: 数字で始まる番号の前を見ない", " or ident[:1].isdigit() and re.search(r\"[A-Za-z0-9][./:]\\Z\", text[max(0, m.start() - 2):m.start()]):", ":", "画面: 番号の形 1-5 'v1.1-5'"),
+    ("画面: 裸の数字を数える", "        if BARE.fullmatch(ident) and text[", "        if False and text[", "画面: 番号の形 3 'expect(rows).toHaveCount(3)'"),
+    ("画面: 数字だけの番号の相手を裸でも範囲と読む", "        peer = r\"[「【][A-Za-z0-9]+[」】]\"\n", "        peer = r\"[A-Za-z0-9]+\"\n", "画面: 番号の形 3 '「3」 - 2 件'"),
     ("画面: 印の無いケースも範囲を数えない", "sorted(rel for rel, text in texts.items() if text and pattern.search(text))", "sorted(rel for rel, text in texts.items() if citation(text, ident) == \"one\")", "画面: 印の無いケースは範囲の端も今までどおり数える"),
     ("画面: 確認表で確かめたとだけ出す", "            state += f\"。画面はまだ（{facts.screen_outcome(number)}）\"\n", "            pass\n", "画面: Red テストが緑でも、画面のテストが無ければ穴"),
     ("画面: 確かめた範囲に載せる", "            if facts.screen_pending(number):\n                continue  # 画面でまだ", "            if False:\n                continue  # 画面でまだ", "画面: Red テストが緑でも、画面のテストが無ければ穴"),
@@ -714,7 +732,8 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("画面: ref の型を見ない", "        if not found and not (isinstance(item[\"ref\"], str) and scaffold.bare_number(item[\"ref\"])):\n", "        if False:\n", "画面: 印の形の誤り ref が空"),
     ("画面: 印の無い正本でも古い spec-loop を拒む", "    if not items:\n        return []\n", "", "画面: 印の無い正本なら、印を読めない古い spec-loop でも今までどおり"),
     ("画面: 古い spec-loop を確かめない", "        if not hasattr(scaffold, name):\n            raise Unjudged(f\"中間表現に", "        if False:\n            raise Unjudged(f\"中間表現に", "画面: 印を読めない古い spec-loop に印"),
-    ("画面: screen の型を見ない", "        if not isinstance(suite.get(\"screen\", False), bool):\n", "        if False:\n", "画面: screen が真偽でない"),
+    ("画面: screen の型を見ない", "        if facts.marked:\n            check_screen(suites)\n", "", "画面: screen が真偽でない"),
+    ("画面: 印の無い正本でも screen の型を見る", "        if facts.marked:\n            check_screen(suites)\n", "        check_screen(suites)\n", "画面: 印の無い正本では screen を読まない 'yes'"),
     ("画面: 理由で残せる", "            fixed_only.add(f\"case-screen:{number}\")\n", "", "画面: 理由で残せない"),
     ("--canon を見ない", "    canon = (args.canon or args.repo).resolve()\n", "    canon = args.repo.resolve()\n", "正本を別に渡す（--canon）"),
 ]
