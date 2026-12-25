@@ -1144,13 +1144,15 @@ def check_norm_shape() -> None:
         check(f"{name}: 3 点を禁じている", "3 点（`...`）にしないでください" in body)
         check(f"{name}: 未追跡を見よと書いてある", "git status --porcelain" in body)
     skill = (skill_dir / "SKILL.md").read_text(encoding="utf-8")
+    # 手順 3・4・5 の本文は段のファイルに在る（#2143・#2144）。
+    _s3, _s4, _s5 = ((skill_dir / "references" / f"stage-{n}.md").read_text(encoding="utf-8") for n in ("plan", "implement", "verify"))
     # **式そのものを当てる。** **`merge-base` だけだと、無関係な `--is-ancestor` の行で
     # 満たされてしまい、式の箇条書きを消しても緑のままになる**（同上）。
-    check("SKILL.md: base の式が書いてある",
-          "git merge-base <その周を切った元の参照> HEAD" in skill)
-    check("SKILL.md: DEV_LOOP_BASE_REF が書いてある", "DEV_LOOP_BASE_REF" in skill)
-    check("SKILL.md: 祖先であることの確認を要求している",
-          "--is-ancestor" in skill)
+    check("stage-implement.md: base の式が書いてある",
+          "git merge-base <その周を切った元の参照> HEAD" in _s4)
+    check("stage-implement.md: DEV_LOOP_BASE_REF が書いてある", "DEV_LOOP_BASE_REF" in _s4)
+    check("stage-implement.md: 祖先であることの確認を要求している",
+          "--is-ancestor" in _s4)
     # **不安定なテストの扱い（#1193）**——Verifier が差分の skip・sleep・リトライを探すこと、原則が原本を指すこと。
     verifier = (skill_dir / "prompts" / "verifier.md").read_text(encoding="utf-8")
     check("verifier.md: テストを緑にする小細工（skip・sleep・リトライ）を差分から探させる",
@@ -1167,15 +1169,13 @@ def check_norm_shape() -> None:
     _end = verifier.find("表が返らない行は、親が未検証として扱います。**}}", _start) if _start >= 0 else -1
     prop_block = verifier[_start:_end] if _start >= 0 and _end >= 0 else ""
     check("verifier.md: プロパティテストの差し込み 10 がある", bool(prop_block))
-    check("SKILL.md: プロパティテストの原本を指し、該当判定の行を求める",
-          "references/property-tests.md" in skill and "プロパティテスト: なし（理由）" in skill)
-    # 手順 5 の本文は段のファイルに在る（#2143）。
-    _s5 = (skill_dir / "references" / "stage-verify.md").read_text(encoding="utf-8")
+    check("stage-plan.md: プロパティテストの原本を指し、該当判定の行を求める",
+          "references/property-tests.md" in _s3 and "プロパティテスト: なし（理由）" in _s3)
     check("stage-verify.md: 手順 5 の本文が差し込み 10 を入れることと、表が返らなければ未検証とすることを求める",
           "差し込み 10 を入れ、行ごとの表が返らなければ未検証として扱う" in _s5
           and "例のテストでの代替は、上の BLOCKED の規定の例外である" in _s5)
-    check("SKILL.md: 手順 3 の計画の委譲の項が、プロパティテストの該当判定を委譲先の産物で確かめさせる",
-          "プロパティテストの該当判定（`プロパティテスト:` の行）が、委譲先の産物に" in skill)
+    check("stage-plan.md: 計画の委譲の項が、プロパティテストの該当判定を委譲先の産物で確かめさせる",
+          "プロパティテストの該当判定（`プロパティテスト:` の行）が、委譲先の産物に" in _s3)
     check("verifier.md: 差し込み 10 が、性質を破る変異を実際に当てて反例が出るかを求める（表の見出しの語では満たさない）",
           "反例を出して落ちるかを、実際に当てて" in prop_block and "空振りしています" in prop_block)
     check("verifier.md: 差し込み 10 が生成の設定と空振りの形を読ませる",
@@ -1204,8 +1204,8 @@ def check_norm_shape() -> None:
     _write = _part(prop_doc, "## 操作の列を書く", "### 操作の列の限界")
     _limit = _part(prop_doc, "### 操作の列の限界", "\n## ")
     _returns = prop_doc[prop_doc.find("## Verifier が返すもの"):] if "## Verifier が返すもの" in prop_doc else ""
-    check("SKILL.md: 手順 3（の節の中）の型の列挙に、操作の順番の性質がある",
-          "状態を持つものに操作をどの順で当てても保たれる性質）は、プロパティテストで確かめる行にする" in skill[skill.find("### 3. 計画"):skill.find("### 4. 実装")])
+    check("stage-plan.md: 型の列挙に、操作の順番の性質がある",
+          "状態を持つものに操作をどの順で当てても保たれる性質）は、プロパティテストで確かめる行にする" in _s3)
     check("property-tests.md: 型「操作の列」の行と、付ける条件・付けない条件がある",
           all(k in _mark for k in ("| 操作の列 |", "**操作の列を付けるのは、次の 2 つを両方満たすとき**", "**操作の列を付けないもの**", "- **状態を持つ**", "- **どの順で当てても成り立つと言える性質がある**", "状態を持たない関数", "同時実行の割り込みだけ")))
     check("property-tests.md: 操作の列の書き方（Python・JS/TS）と、1 回あたりの操作の数がある",
@@ -1235,14 +1235,13 @@ def check_norm_shape() -> None:
     _ds = verifier.find("11. **計画ファイルの「差分テスト」の記録について")
     _de = verifier.find("表が返らない項目は、親が未検証として扱います。**}}", _ds) if _ds >= 0 else -1
     diff_block = verifier[_ds:_de] if _ds >= 0 and _de >= 0 else ""
-    _s3 = skill[skill.find("### 3. 計画"):skill.find("### 4. 実装")]
     check("verifier.md: 差分テストの差し込み 11 がある", bool(diff_block))
-    check("SKILL.md: 手順 3（の節の中）が差分テストの原本を指し、該当判定の行を必須とし、一覧は人間だけが足せる・確定は最初の計画のコミットと書く",
+    check("stage-plan.md: 差分テストの原本を指し、該当判定の行を必須とし、一覧は人間だけが足せる・確定は最初の計画のコミットと書く",
           "references/differential-tests.md" in _s3 and "差分テスト: なし（理由）" in _s3
           and "該当判定そのものが必須（必須）" in _s3[_s3.find("差分テストを受入基準の証明手段にする"):]
           and "周の途中で行を足せるのは人間だけ" in _s3
           and "計画ファイルを周のブランチで最初に入れたコミットの時点で決まり、作者が選んだ SHA では決めない" in _s3)
-    check("SKILL.md: 手順 3 の計画の委譲の項が、差分テストの該当判定を委譲先の産物で確かめさせる",
+    check("stage-plan.md: 計画の委譲の項が、差分テストの該当判定を委譲先の産物で確かめさせる",
           "差分テストの該当判定（`差分テスト:` の行）・プロパティテストの該当判定" in _s3)
     check("stage-verify.md: 手順 5 の本文が差し込み 11 を入れることと、返らなければ未検証とすることと、動かせない周を BLOCKED の規定どおりに扱うこと（例外にしない）を求める",
           "差し込み 11 を入れ、返らなければ未検証として扱う（必須）" in _s5
@@ -1265,7 +1264,7 @@ def check_norm_shape() -> None:
     _d12 = verifier[_de:verifier.find("## 実環境を壊さないこと", _de)] if _de >= 0 else ""
     check("verifier.md: 差し込みの外の 12 が、`差分テスト: なし` なのに受入基準に「振る舞いを変えない」がある周を、全周で反証にさせる（条件つきの `{{ }}` の外にある）",
           "`差分テスト:` の行が `なし` なのに" in _d12 and "反証として報告してください" in _d12 and "{{" not in _d12.split("12. **計画ファイルの")[-1].split("**該当しない周は")[0])
-    check("SKILL.md: 手順 5 が、差し込み 12 を全周に入れさせ、手順 3 が実装の前に計画を単独でコミットさせる",
+    check("stage-verify.md が差し込み 12 を全周に入れさせ、stage-plan.md が実装の前に計画を単独でコミットさせる",
           "差し込み 12（`差分テスト: なし` なのに受入基準に「振る舞いを変えない」がある周を反証にする）は、`あり` でない周を含む全周に入れる" in _s5
           and "実装の前に、追跡されるパスの計画ファイルを一覧の節つきで単独でコミットする" in _s3)
     check("implementer.md: 差分テストを書かせ、新旧を同じ実装に向けさせず、一覧に足さずに止まって差分を報告させ、動かせないときは差し替えずに止まらせ、結果の報告を求め、新は成果物の SHA と書く",
@@ -1539,7 +1538,7 @@ def exit_lists_agree(skill: str, script_name: str, source: str) -> bool:
 def check_exit_code_lists() -> None:
     """**スキルの本文の終了コード一覧が、スクリプトの全終了コードと一致するか**（#206）。
 
-    一覧の置き場所はスクリプトごとに違う——`check-pr-preconditions.sh` は段のファイル `references/stage-pr.md` にある（#2143）。
+    一覧の置き場所はスクリプトごとに違う段のファイルにある（#2143・#2144）。
 
     **一覧に 7 が無く、名指しの base の誤りが「`git worktree add` の失敗」に
     読まれていた**——**一覧とスクリプトを突き合わせるものが何も無かった。**
@@ -1547,7 +1546,7 @@ def check_exit_code_lists() -> None:
     （**段落の外で当てると、別の一覧を壊して「殺せた」と数えうる**）。
     """
     skill_dir = REAL_REPO / "plugins" / "dev-loop" / "skills" / "dev-loop"
-    for script, where in ((PREPARE, "SKILL.md"), (PRECOND, "references/stage-pr.md")):
+    for script, where in ((PREPARE, "references/stage-implement.md"), (PRECOND, "references/stage-pr.md")):
         skill = (skill_dir / where).read_text(encoding="utf-8")
         source = script.read_text(encoding="utf-8")
         listed = listed_exit_codes(skill, script.name)

@@ -1508,12 +1508,12 @@ def main() -> int:
         # 宣言できる値は「・」で並べた複数でもよい（`仕様の穴` は 2 つ。#470）。値の欄がコードでない行（`本番反映`）は数えない
         rows = {k: (d, *re.findall(r"`([^`]+)`", v))
                 for k, d, v in re.findall(r"^\| `([^`]+)` \| `([^`]+)` \| (`[^`]+`(?:・`[^`]+`)*) \|", absent, re.M)}
-        skill = (REAL_REPO / "plugins" / "dev-loop" / "skills" / "dev-loop" / "SKILL.md").read_text(encoding="utf-8")
+        plan = (REAL_REPO / "plugins" / "dev-loop" / "skills" / "dev-loop" / "references" / "stage-plan.md").read_text(encoding="utf-8")
         check(f"LINES が absent-lines.md の「線と既定」の表 {rows} と一致する（直す線・周の途中の課題を除く）",
               {k: v for k, v in mod.LINES.items() if k not in ("直す線", "周の途中の課題")} == rows)
         check("本番反映は LINES に無い", "本番反映" not in mod.LINES and "| `本番反映` |" in absent)
-        check("直す線は SKILL.md 手順 3 の 2 値（既定・広げる）",
-              mod.LINES["直す線"] == ("既定", "広げる") and "`直す線: 既定` か `直す線: 広げる`" in skill)
+        check("直す線は stage-plan.md（手順 3）の 2 値（既定・広げる）",
+              mod.LINES["直す線"] == ("既定", "広げる") and "`直す線: 既定` か `直す線: 広げる`" in plan)
         found = (REAL_REPO / "plugins" / "dev-loop" / "skills" / "dev-loop" / "references" / "found-lines.md"
                  ).read_text(encoding="utf-8")
         check("周の途中の課題は found-lines.md の 2 値（既定が外に出す）",

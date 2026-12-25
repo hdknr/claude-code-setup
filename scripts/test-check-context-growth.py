@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""scripts/check-context-growth.py の回帰テスト（#2154）。
+"""scripts/check-context-growth.py の回帰テスト（#2154・#2144）。
 
     python3 scripts/test-check-context-growth.py
 
@@ -24,10 +24,17 @@ PROMPT = "plugins/demo/skills/demo/prompts/verifier.md"
 AGENT = "plugins/demo/agents/checker.md"
 REFERENCE = "plugins/demo/skills/demo/references/detail.md"
 OTHER = "plugins/other/skills/other/SKILL.md"
+LIMITED = "plugins/dev-loop/skills/dev-loop/SKILL.md"
+LIMIT = 40_000
 
 
 def skill(body: str, version: str = "0.9.0") -> str:
     return f"# demo\n\n<!-- skill-version: {version} -->\n> **このスキルの版: {version}**\n\n{body}\n"
+
+
+def sized(total: int) -> str:
+    """版の 2 行を含めて、ちょうど total 字の `SKILL.md`。"""
+    return skill("あ" * (total - len(skill(""))))
 
 
 BASE = {SKILL: skill("あ" * 100), PROMPT: "い" * 50, AGENT: "う" * 50, REFERENCE: "え" * 50, OTHER: skill("お" * 100), "CLAUDE.md": "か" * 100}
@@ -49,6 +56,8 @@ CASES: dict[str, tuple[dict[str, str | None], str, int, str, str]] = {
     "理由がある": ({SKILL: skill("あ" * 107)}, WHY, 0, "Context-growth の理由がある: 新しい段を足した", "::error::"),
     "理由が空": ({SKILL: skill("あ" * 107)}, "直した\n\nContext-growth:\nCo-Authored-By: a <a@example.com>", 1, "::error::", "理由がある"),
     "理由が最後の段落に無い": ({SKILL: skill("あ" * 107)}, "直した\n\nContext-growth: 引用\n\n本文の続き", 1, "::error::", "理由がある"),
+    "上限ちょうど": ({LIMITED: sized(LIMIT)}, WHY, 0, "理由がある", "上限の"),
+    "上限を 1 字超えた": ({LIMITED: sized(LIMIT + 1)}, WHY, 1, f"{LIMITED} が 40,001 字で、上限の 40,000 字を超えた", "::error::dev-loop"),
     "対象を消した": ({PROMPT: None}, "x", 0, "demo: -50 字", "::"),
 }
 
@@ -63,6 +72,11 @@ MUTANTS = [
     ("空の理由を数える", "for line in out.splitlines() if line.strip()]", "for line in out.splitlines()]", "理由が空"),
     ("先端どうしで比べる", 'git("merge-base", ref, "HEAD").strip()', 'git("rev-parse", ref).strip()', "main が先に減らした"),
     ("判定できないのに通す", '        print(f"::error::判定できない: {e}")\n        return 2', "        return 0", "base が無い"),
+    ("上限を見ない", "return max(int(over_limit(before, after)), growth(base, before, after))", "return growth(base, before, after)", "上限を 1 字超えた"),
+    ("増えたときだけ上限を見る", "if path in after else 0", "if after.get(path, 0) > before.get(path, 0) else 0", "減らしたが上限を超えたまま"),
+    ("上限ちょうどを落とす", "if size > limit:", "if size >= limit:", "上限ちょうど"),
+    ("版の行を引いて上限を見る", 'size = len(git("show", f"HEAD:{path}"))', "size = after[path]", "上限を 1 字超えた"),
+    ("上限のファイルが消えても通す", "if path in before and path not in after:", "if False:", "上限のファイルが消えた"),
     ("対象が無いのに通す", "if not before and not after:", "if False:", "対象が 1 つも無い"),
 ]
 
@@ -104,6 +118,14 @@ def run_case(name: str, script: Path) -> str | None:
             commit(repo, {SKILL: skill("あ")}, "shrink")
             git(repo, "checkout", "-q", "work")
             code, needle, absent = 0, "増加: なし", "::"
+        elif name == "減らしたが上限を超えたまま":
+            start(repo, {**BASE, LIMITED: sized(LIMIT + 9)})
+            commit(repo, {LIMITED: sized(LIMIT + 5)}, "x")
+            code, needle, absent = 1, "上限の 40,000 字を超えた", "判定できない"
+        elif name == "上限のファイルが消えた":
+            start(repo, {**BASE, LIMITED: sized(LIMIT)})
+            commit(repo, {LIMITED: None}, "x")
+            code, needle, absent = 2, "上限を決めたファイルが無くなった", "増加: なし"
         elif name == "base が無い":
             start(repo, BASE)
             base, code, needle, absent = "no-such-ref", 2, "判定できない", "増加: なし"
@@ -121,7 +143,7 @@ def run_case(name: str, script: Path) -> str | None:
     return None
 
 
-NAMES = [*CASES, "main が先に減らした", "base が無い", "対象が 1 つも無い"]
+NAMES = [*CASES, "減らしたが上限を超えたまま", "上限のファイルが消えた", "main が先に減らした", "base が無い", "対象が 1 つも無い"]
 
 
 def run_mutant(mutant: tuple[str, str, str, str]) -> str | None:
