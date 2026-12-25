@@ -1284,7 +1284,7 @@ Eotel 側で同じ範囲を覆う 5 本
 （節の中の個々の動作は落ちる）。切り出すなら**判断基準と動作手順を分ける**必要がある。
 
 **分けられる継ぎ目は、いくつかは既にある。** たとえば BLOCKED は
-`SKILL.md` の「証明手段が無い受入基準が 1 つでもあるなら」から「次の 3 つを揃えて報告する:」
+`references/stage-verify.md` の「証明手段が無い受入基準が 1 つでもあるなら」から「次の 3 つを揃えて報告する:」
 までが条件と判定基準で、**そこから先の「報告に何を書くか」はそのまま出せる**
 （ただし**その先で「未証明」との区別に戻る**ので、出せるのはそこまで）。
 **そういう塊は `references/*.md` に出してよい**——覆る条件の 1 行目のとおり、代償ゼロなので
@@ -1356,11 +1356,11 @@ Eotel 側で同じ範囲を覆う 5 本
 | references/profile-template.md | 46 | 2 |
 | references/property-tests.md | 209 | 6 |
 | references/prune.md | 61 | 3 |
-| references/resume.md | 344 | 34 |
+| references/resume.md | 345 | 34 |
 | references/spec-gap.md | 336 | 20 |
 | references/spec-writeback.md | 97 | 5 |
 | references/stacked.md | 155 | 9 |
-| references/stage-pr.md | 86 | 9 |
+| references/stage-pr.md | 85 | 9 |
 | references/stage-review.md | 300 | 29 |
 | references/stage-verify.md | 368 | 44 |
 | references/untrusted-input.md | 52 | 2 |

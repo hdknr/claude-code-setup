@@ -25,7 +25,8 @@
 
 - `plugins/dev-loop/skills/dev-loop/SKILL.md` — 手順 5・6 を入口だけにし、段の表を足す
 - `plugins/dev-loop/skills/dev-loop/references/*.md` — 段のファイル 3 本の新規と、既存の指し先の付け替え
-- `plugins/dev-loop/skills/cruise/SKILL.md` — 版の行だけ
+- `plugins/dev-loop/skills/cruise/SKILL.md` — 版の行と、親が照合する行数に段のファイルを含める
+- `plugins/dev-loop/skills/cruise/prompts/child-cycle.md` — 同上（子プロセスの側）
 - `plugins/dev-loop/skills/cruise/references/parallel.md` — 指し先
 - `plugins/dev-loop/skills/readiness/SKILL.md` — 指し先と版の行
 - `plugins/dev-loop/agents/dev-loop-verifier.md` — 指し先
@@ -79,8 +80,8 @@
 
 | 見たもの | 前 | 後 |
 | --- | --- | --- |
-| `SKILL.md` の文字数 | 102,518 | 59,979 |
-| `SKILL.md` と `references/*.md` の合計文字数 | 318,312 | 318,141 |
+| `SKILL.md` の文字数 | 102,518 | 60,079 |
+| `SKILL.md` と `references/*.md` の合計文字数 | 318,312 | 318,259 |
 | 「必須」を含む丸括弧の印 | 209 | 213 |
 | 縮退の対象外の表（9 行）・縮退してよいものの表（9 行） | — | どちらも 1 字も変わらない |
 | 縮退の対象外の 9 行それぞれの本体 | 在る | 在る（各行の本体の文 22 本が、4 ファイルのどれかに在る） |
@@ -90,7 +91,7 @@
 - 前だけ 2: `必須要件は互いに掛け算になる`（原則に同じ印つきの文があり、手順 6 の側を指し先にした）・`そこに書いてある` に続く印（段の節の「段のファイルとほかの `references/` の」に続く印に広げた）。
 - 後だけ 6: 段の節の見出し・上の広げた文・入口の文 3 本・`N 個の必須要件なら…`（印ではない。前は丸括弧の途中で行が折れていて数えなかった）。
 
-そのままの形で残っていない文は 95 件（1406 件のうち）。1 件ずつ見て、指し先の付け替え・重複の削除・その両方のどれかだった。重複の削除で原本に寄せたもの:
+そのままの形で残っていない文は 97 件（1406 件のうち）。1 件ずつ見て、指し先の付け替え・重複の削除・その両方のどれかだった。重複の削除で原本に寄せたもの:
 
 - 満たしていない受入基準の、線の値ごとの扱い → `references/absent-lines.md`
 - 生成物の鮮度・局面に絞らない・記憶を持たない、の理由の写し → 同じ段のファイルの先に出る側
@@ -125,6 +126,18 @@ V = Verifier、R = `/code-review`、C = `check-all.py`。直す線は `既定`�
 | V F4: `parallel.md` と設計ドキュメントの表に、移り先と違う指し先が残る | 示せる | 6 | 直す |
 | V F5: 計画の本数の誤り・削った 2 項が一覧に無い。「ただし「相互に代替できない」は」が受ける文を失った | 示せる | 3 | 直す |
 
+### 2 パス目（V: 反証 3 ／ R: 4）
+
+| 指摘 | 示せるか | 破る基準 | 採否 |
+| --- | --- | --- | --- |
+| V R1: 設計ドキュメントの「分けられる継ぎ目」が、移った文を `SKILL.md` にあると書く | 示せる（grep 0 件） | 6 | 直す |
+| V R2: Verifier を回せない周が、段 `verify` の抜ける条件を満たせない | 示せる（文面） | 6 | 直す（「回せないなら申告して指示を得て」を足した） |
+| V R3: 「手順 3 の判定は 1 回きりではない」が 2 ファイルにある | 示せる（台本の出力） | 2 | 直す（`stage-review.md` の側を削った） |
+| R 1: `stage-pr.md` が指す手順 4 に、未コミットの変更の移送の手順が無い | 示せる（grep 0 件。base でも無かった） | 6 | 直す（実物のある `references/resume.md` を指す） |
+| R 2: 手順 2・並列化の指針から、委譲先の選び方の本体が番号でしか指されていない | 示せる | 1 | 直す（節の名前で指す） |
+| R 3: cruise の親の行数の照合が、段のファイルに出た本文を覆わない | 示せる（文面） | 1（cruise の子の経路） | 直す（段のファイルの行数も報告させて照合する） |
+| R 4: 指摘対応の途中から再開した周が、採否の決まりを読まずに直し始める | 示せる（`resume.md` は手順 4 に戻すだけ） | 1 | 直す（直す前に段 `review` のファイルを読む） |
+
 ## 関門の進捗（再開点）
 
 - 周の在り処: ブランチ `issue/2143-stage-files-5-6`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-2143`・起点 `origin/main`・base `af1d0c799c559f5099d31cac7cbe4eb337fd00c7`。
@@ -132,7 +145,7 @@ V = Verifier、R = `/code-review`、C = `check-all.py`。直す線は `既定`�
 - 割り目（2 パス目の前）: 割らない（cruise の周）。
 - 済み: 実装（`874f788d`）。`check-all.py` は順番待ち越しに回している。
 - 1 パス目: 済み（起点 `243898c0`）。採否の表のとおり直した。Verifier（sonnet）の報告 `/private/tmp/cruise-2145/gate-2143-verifier-1-20261225T083000Z.md`・`/code-review` の報告 `/private/tmp/cruise-2145/gate-2143-code-review-1-20261225T083000Z.md`。
-- 2 パス目: 起点 = この行を書いたコミット。Verifier（sonnet）の報告 `/private/tmp/cruise-2145/gate-2143-verifier-2-20261225T090000Z.md`・`/code-review` の報告 `/private/tmp/cruise-2145/gate-2143-code-review-2-20261225T090000Z.md`。
+- 2 パス目: 済み（起点 `2a94db7b`）。採否の表のとおり直した。Verifier（sonnet）の報告 `/private/tmp/cruise-2145/gate-2143-verifier-2-20261225T090000Z.md`・`/code-review` の報告 `/private/tmp/cruise-2145/gate-2143-code-review-2-20261225T090000Z.md`。
 
 ### 効いた行
 

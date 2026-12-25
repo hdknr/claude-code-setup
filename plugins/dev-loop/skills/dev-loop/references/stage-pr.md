@@ -38,8 +38,7 @@
     ここでも当てる。**
   - **メインの作業ツリーだった場合は PR を作らない**（`--path-format=absolute` を付けた
     `--git-dir` と `--git-common-dir` が同じ値）。手順 4 の worktree 開始に戻り、
-    変更を worktree へ移送してから（未コミットなら**手順 4 の移送手順を正とする**——
-    印を付けて push・`apply`・`drop` まで。コミット済みなら worktree でそのブランチを
+    変更を worktree へ移送してから（未コミットなら `references/resume.md` の `git stash` の移送を正とする。コミット済みなら worktree でそのブランチを
     checkout）PR を作る。
   - デフォルトブランチ上にいる場合も同様に、worktree でブランチを切り直してから作る。
 - **PR 作成の前に、依存の申告も当てる（必須）**——依存の定義・lockfile・取得経路の設定を黙って触っていないかを見る（#996）:
