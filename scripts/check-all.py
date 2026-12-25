@@ -183,6 +183,7 @@ GUARDS: list[tuple[str, list[str], bool]] = [
     ("skill-metrics.py", ["--check"], False),
     ("check-version-bump.py", [], True),
     ("check-description-sync.py", [], True),
+    ("check-context-growth.py", [], True),
     ("check-plan-scope.py", [], True),
     ("check-prompt-lines.py", [], True),
 ]
@@ -220,6 +221,7 @@ TESTS: list[str] = [
     "test-check-diagram-freshness.py",
     "test-check-description-sync.py",
     "test-check-version-bump.py",
+    "test-check-context-growth.py",
     "test-skill-metrics.py",
     "test-export-diagrams.py",
     "test-token-metrics.py",
