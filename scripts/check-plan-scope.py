@@ -7,7 +7,7 @@ CI（.github/workflows/plugins.yml）が PR で呼ぶ。ローカルでも実行
 
     python3 scripts/check-plan-scope.py origin/main
 
-なぜ必要か（#119）: `SKILL.md` 手順 4 は「手順 3 に書いた変更範囲の外へ、黙って出ない」を
+なぜ必要か（#119）: dev-loop の `references/stage-implement.md` は「手順 3 に書いた変更範囲の外へ、黙って出ない」を
 **必須**として決めているが、**守られたかどうかを見る歯止めが 1 本も無かった**。
 #118 の周ではこれを **BLOCKED** として申告し、**人手（`/code-review` 3 パスと Verifier 2 回、
 および計画ファイルへの手書き）だけ**で代替していた。

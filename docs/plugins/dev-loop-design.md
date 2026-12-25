@@ -1312,7 +1312,7 @@ Eotel 側で同じ範囲を覆う 5 本
 
 <!-- skill-metrics:begin -->
 
-**`SKILL.md` は 745 行**（うち前書き 48 行は節の外）。**`（必須）` は 59 個**あり、**それを含む節が 599 行＝全体の 80%**、含まない節が 98 行。
+**`SKILL.md` は 746 行**（うち前書き 48 行は節の外）。**`（必須）` は 60 個**あり、**それを含む節が 600 行＝全体の 80%**、含まない節が 98 行。
 
 | 節 | 行 | `（必須）` |
 | --- | --- | --- |
@@ -1324,7 +1324,7 @@ Eotel 側で同じ範囲を覆う 5 本
 | 周そのものを開かない条件 | 8 | — |
 | コマンドの走らせ方と出力の読み方（どの段にも掛かる） | 91 | 5 |
 | サイクル | 5 | — |
-| 段と読むファイル（必須） | 19 | 2 |
+| 段と読むファイル（必須） | 20 | 3 |
 | 途中から再開する周（必須） | 36 | 4 |
 | 1. Issue 選択 | 16 | 3 |
 | 2. 文脈収集 | 18 | 2 |
@@ -1340,7 +1340,7 @@ Eotel 側で同じ範囲を覆う 5 本
 | 守ること | 28 | 1 |
 | 複数の Issue を回すとき | 7 | 1 |
 
-**このほかに、起点に載らないファイルが 29 本・5310 行**（`（必須）` 331 個）**ある。** **これは起点に載らない**——**要るときだけ読む**（`references/` は条件が立った周かその段に入ったとき、`prompts/` は委譲するとき）。 **規範としては原本の一部で、上の表とは足し算の関係にある**（合わせて 6055 行・`（必須）` 390 個）。
+**このほかに、起点に載らないファイルが 29 本・5308 行**（`（必須）` 333 個）**ある。** **これは起点に載らない**——**要るときだけ読む**（`references/` は条件が立った周かその段に入ったとき、`prompts/` は委譲するとき）。 **規範としては原本の一部で、上の表とは足し算の関係にある**（合わせて 6054 行・`（必須）` 393 個）。
 
 | 起点に載らないファイル | 行 | `（必須）` |
 | --- | --- | --- |
@@ -1359,15 +1359,15 @@ Eotel 側で同じ範囲を覆う 5 本
 | references/profile-template.md | 46 | 2 |
 | references/property-tests.md | 209 | 6 |
 | references/prune.md | 61 | 3 |
-| references/resume.md | 335 | 34 |
+| references/resume.md | 332 | 34 |
 | references/spec-gap.md | 336 | 20 |
 | references/spec-writeback.md | 97 | 5 |
 | references/stacked.md | 155 | 9 |
-| references/stage-implement.md | 341 | 39 |
+| references/stage-implement.md | 341 | 40 |
 | references/stage-plan.md | 122 | 18 |
 | references/stage-pr.md | 85 | 9 |
 | references/stage-review.md | 300 | 29 |
-| references/stage-verify.md | 368 | 44 |
+| references/stage-verify.md | 369 | 45 |
 | references/untrusted-input.md | 52 | 2 |
 | references/verification-trailer.md | 109 | 1 |
 | prompts/implementer.md | 111 | — |
