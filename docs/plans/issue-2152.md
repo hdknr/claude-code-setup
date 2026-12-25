@@ -52,6 +52,15 @@
 
 差分テスト: あり
 
+| 項目 | 記録 |
+| --- | --- |
+| 旧 | 周の base `0869ccbf1433a6e498afa11ef59bf0feded7a834` の木（`git archive` でリポジトリの外に取り出す） |
+| 新 | `5fc808b3de3a566bebeb4f943aa8c51d74981731` の木（同じく `git archive` で外に取り出す） |
+| 入力の出どころ | サンプル: **旧の木の** `scripts/test-scaffold.py` の試料の全部（印の無い試料と、#2141 が足した「画面: 」の試料。セルの端の全角の空白・NBSP だけが違う試料は旧の木に無い）。基盤要件の言語が Python・TypeScript・Go の 3 通りで回す |
+| 正規化した項目 | 無し。両側を同じ絶対パスで走らせ、試料が作る git の commit の日時を固定した（#2141 と同じ本体）。比べるのは終了コード・標準出力・標準エラー・走った後の案件の全ファイル（`.git` と `__pycache__` を除く） |
+| 結果 | （順番待ち。`/private/tmp/cruise-2145/2152/diff-1.txt` の「試料 …」の行に出る） |
+| 回した場所 | リポジトリの外（`/private/tmp/cruise-2145/2152/`。本体は `/private/tmp/cruise-2145/difftest-2141.py`。残さない——旧の木の試料に当てる一度きりの確かめ） |
+
 ### 承認済みの変更の一覧
 
 承認済みの変更: なし
@@ -69,5 +78,7 @@
 
 - 周の在り処: ブランチ `issue/2152-cell-edge-spaces`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-2152`・起点 `origin/main`・base `0869ccbf1433a6e498afa11ef59bf0feded7a834`。
 - 割り目（手順 4）: 割らない（cruise の周）。
-- 残り: 実装 → 1 パス目。
+- 実装した。直す前の `scaffold.py` で新しい試料の 2 つ（端の全角の空白・端の NBSP）が赤、直した後は「画面: 」の試料 39 件が緑・変異 43 件が全部赤（`/private/tmp/cruise-2145/quick.py`。全体は `check-all.py` で見る）。
+- 交絡: 新しい試料の「変更にしない」は `modify 0` が出ることと文言が出ないことの両方で見る。同じ組み方で「変更にする」試料（文言の中の空白・逃がした縦棒の隣）が陽性の対照になる。
+- 1 パス目: Verifier（sonnet。別ティア。報告 `/private/tmp/cruise-2145/gate-2152-verifier-1-20261225T0600Z.md`）と /code-review（報告 `/private/tmp/cruise-2145/gate-2152-code-review-1-20261225T0600Z.md`）に渡した。終点と 1 パス目の指摘対応の起点は、この行を足したコミット。
 - この周の起票: 0 件
