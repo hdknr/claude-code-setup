@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""使うたびに全文が文脈に載る文（`SKILL.md`・`CLAUDE.md`・`agents/`・`prompts/`）が、理由なく増えた差分を落とす（#2154）。
+"""使うたびに全文が文脈に載る文（`SKILL.md`・`CLAUDE.md`・`agents/`・`prompts/`）が、理由なく増えた差分と、上限を超えたファイルを落とす（#2154・#2144）。
 
 usage: python3 scripts/check-context-growth.py <base-ref>
 
@@ -20,11 +20,14 @@ base との分岐点と HEAD（コミット済みの中身）で、対象の字�
 
     Context-growth: 新しいスキルを足した
 
+**`LIMITS` のファイルは、HEAD の字数（版の 2 行を含む。`wc -m` と同じ数）が上限を超えたら 1**——増えたかに依らず、`Context-growth` の理由があっても通さない。
+上限は利用者が決めた値である（dev-loop の `SKILL.md` の 4 万字は #2144）。
+
 ## 終了コード
 
-- 0: どの組も増えていない・増えたが理由がある
-- 1: 増えて、理由が無い
-- 2: 判定できない（引数の誤り・base が読めない・分岐点が無い・git の失敗・対象が 1 つも無い）——通ったことにしない
+- 0: どの組も増えていない・増えたが理由がある。上限を超えたファイルも無い
+- 1: 増えて、理由が無い。または上限を超えた
+- 2: 判定できない（引数の誤り・base が読めない・分岐点が無い・git の失敗・対象が 1 つも無い・上限のファイルが HEAD で消えた）——通ったことにしない
 
 ## 守らないもの
 
@@ -35,6 +38,7 @@ base との分岐点と HEAD（コミット済みの中身）で、対象の字�
 | 理由の中身 | 空でないことだけを見る。妥当かはレビューする人が見る |
 | 理由を書いた後の、同じ PR での増加 | 理由は PR の全部に効く。どの増加への理由かは結び付けない |
 | 実際のトークン | 字数だけを見る。やり取りの回数や判定役の数で増える分は `token-metrics.py` で測る |
+| 上限の内の PR 2 本を続けてマージして、main で上限を超えること | CI が走った時点の main と合わせた結果だけを見て、その後に main が進んだ分は見ない。マージの直前に main を取り込んで CI を見る決まり（CLAUDE.md）に頼る。超えたら次の PR で赤になる |
 | 必須の規範を削って減らすこと | 減ったことしか分からない |
 """
 
@@ -45,6 +49,7 @@ import subprocess
 import sys
 
 TRAILER_KEY = "Context-growth"
+LIMITS = {"plugins/dev-loop/skills/dev-loop/SKILL.md": 40_000}
 ROOT_GROUP = "CLAUDE.md"
 TARGETS = re.compile(r"plugins/([^/]+)/(?:skills/(?:.+/)?SKILL\.md|agents/.+\.md|skills/(?:.+/)?prompts/.+\.md)")
 VERSION_LINE = re.compile(r"^(?:<!-- skill-version: .* -->|> \*\*このスキルの版: .*)\n?", re.MULTILINE)
@@ -79,13 +84,29 @@ def reasons(base: str) -> list[str]:
     return [line.strip() for line in out.splitlines() if line.strip()]
 
 
+def over_limit(before: dict[str, int], after: dict[str, int]) -> bool:
+    """上限を超えたファイルを名指しして出力し、1 つでもあれば True。"""
+    over = False
+    for path, limit in LIMITS.items():
+        if path in before and path not in after:
+            raise Undecided(f"上限を決めたファイルが無くなった: {path}（移したなら LIMITS のパスも直す）")
+        size = len(git("show", f"HEAD:{path}")) if path in after else 0
+        if size > limit:
+            print(f"::error::{path} が {size:,} 字で、上限の {limit:,} 字を超えた。その段でしか要らない本文を `references/` へ移す（理由を書いても通らない）")
+            over = True
+    return over
+
+
 def judge(ref: str) -> int:
     git("rev-parse", "--verify", f"{ref}^{{commit}}")
     base = git("merge-base", ref, "HEAD").strip()
     before, after = sizes(base), sizes("HEAD")
     if not before and not after:
         raise Undecided("対象のファイルが 1 つも無い")
+    return max(int(over_limit(before, after)), growth(base, before, after))
 
+
+def growth(base: str, before: dict[str, int], after: dict[str, int]) -> int:
     grown = []
     for group in sorted({group_of(p) for p in (*before, *after)}):
         moved = {p: after.get(p, 0) - before.get(p, 0) for p in sorted({*before, *after}) if group_of(p) == group}

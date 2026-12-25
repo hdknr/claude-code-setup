@@ -9,8 +9,8 @@
       止めるのは `DEV_LOOP_LAUNCHER_HOOK=off`）。**本物の Claude Code での発火は公開ページの「確かめていないこと」を正とする**。テストは `scripts/test-launch-with-long-token.py`
     - `evals/` - **振る舞いの回帰 Eval**（`claude plugin eval`。#181。**CI からは呼ばない**——
       `claude` を起こして課金する。`notes/evals.md` の「振る舞いを Eval で当てる」）
-    - `skills/dev-loop/references/stage-verify.md`・`stage-review.md`・`stage-pr.md` - **手順 5・6 の本文（段のファイル）**
-      （#2143。`SKILL.md` の「段と読むファイル」の表が、段に入る前に全部読むと名指しする——条件つきの参照ではない。段の足し方は `notes/skill-md.md`）
+    - `skills/dev-loop/references/stage-plan.md`・`stage-implement.md`・`stage-verify.md`・`stage-review.md`・`stage-pr.md` - **手順 3〜6 の本文（段のファイル）**
+      （#2143・#2144。`SKILL.md` の「段と読むファイル」の表が、段に入る前に全部読むと名指しする——条件つきの参照ではない。段の足し方は `notes/skill-md.md`）
     - `skills/dev-loop/references/spec-gap.md` - **仕様の穴を実装で決めず、spec-loop の Q&A 表に差し戻す**規定
       （#219。spec-loop から来た Issue の読み方も持つ。**Issue の印と節は spec-loop の `references/handoff-issue.md`
       の写しで、`scripts/test-scaffold.py` が突き合わせる**——dev-loop から spec-loop を相対パスで指せないため）
