@@ -68,8 +68,7 @@ python3 scripts/export-diagrams.py <name>    # 例: architecture（拡張子は�
 
 ### 書き出し忘れは差分では見えない
 
-CI（`docs.yml`）の `check-diagram-freshness.py` が指紋で見る。書き出し直して `git diff` で比べる方法は採れない
-（同じソースから書き出してもバイトは一致しない。12 件を書き出し直して 6 件しか一致しなかった）。詳細は `notes/diagrams.md` を正とする。
+CI の `check-diagram-freshness.py` が指紋で見る（書き出し直して `git diff` で比べない）。
 
 ## プラグインの更新
 
@@ -86,16 +85,12 @@ CI（`docs.yml`）の `check-diagram-freshness.py` が指紋で見る。書き�
 
 ### キャッシュに在ることは、読み込まれることではない
 
-読み込まれる版を決めているのは `~/.claude/plugins/installed_plugins.json` で、キャッシュに在る最大の版ではない。
-記録を進めるのは `claude plugin update`（利用者の操作）。常に最新を使うなら `scripts/link-skills.sh` を**メインの作業ツリーから**実行する。
-詳細は `notes/plugin-update.md` を正とする。
+読み込まれる版は `~/.claude/plugins/installed_plugins.json` が決め、`claude plugin update`（利用者の操作）で進む。常に最新を使うなら `scripts/link-skills.sh` を**メインの作業ツリーから**実行する。
 
 ### description は 3 箇所にある
 
 - **JSON の 2 箇所（`marketplace.json` と `plugin.json`）は同じ値に揃える。** `SKILL.md` の frontmatter は揃えない（起動の判断に使う別目的の文章）
 - どれかを直したら、残りも点検する。片側だけが正しいときは、コミットメッセージの**最後の段落**（`Co-Authored-By:` と同じ段落）に `Skip-description-sync: <理由>` を書く
-
-詳細は `notes/plugin-update.md` を正とする。
 
 ### 並行する周は、同じ版に上げて衝突する
 
@@ -135,12 +130,15 @@ python3 scripts/check-all.py        # 歯止めと回帰テストを全部（本
 **Eval の scaffold を手で走らせない**——`git config` がリポジトリ共有の設定に入り、全 worktree に効く。
 手順と、git が動くホストかの確かめ（陽性対照）は `notes/evals.md` を正とする。
 
+### 読み込む文を太らせない
+
+`SKILL.md`・`CLAUDE.md`・`agents/`・`prompts/` に**足した分は、同じ PR で減らす**（`check-context-growth.py` が見る）。
+機械で決まる手順・判定はスクリプトに、その段だけの細部・経緯・実測は `references/` か `notes/` に移す。必須の規範は削らない。詳細は `notes/skill-md.md` を正とする。
+
 ### 書き方の決まり
 
 - **dev-loop の規範は、スキルのディレクトリ（`SKILL.md` と `references/*.md`）の中にしか書かない**。README・公開ページ・設計ドキュメントは指すだけ
 - 複製を寄せるときは「ここには書かない」ではなく**「〇〇を正とする」と書く**。件数は 1 箇所にだけ書く
-
-詳細は `notes/writing-rules.md` を正とする。
 
 ## Git ワークフロー
 
