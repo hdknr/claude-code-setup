@@ -44,7 +44,7 @@ cwd は周の worktree（実装のリポジトリ）。モデルと記録の読�
 文字列は TLA+ の同じ文字列になる。**TLC が字句の誤り（`Lexical error`）で止まったときだけ、TLC 2.19 が読めない文字（漢字・かなの一部・絵文字など）を文字 `\\u{16 進}` の綴りに置き換えて走らせ直す**——
 その TLC では、モデルにもその文字は書けない（v1.8.0 はどの文字も読むので、置き換えない）。元から `\\u{` を含む文字列は書けない。`` ` `` を含む文字列は TLC 2.19 が読めず、`照らせなかった` になる。
 **TLC 2.19 は、Java の既定の文字コードでファイルを読む**——ASCII なら（Java 17 までの C / POSIX のロケール・`-Dfile.encoding=US-ASCII`）、違う日本語の値が等しくなる。そこで、TLC を呼ぶときだけ環境変数 `_JAVA_OPTIONS` の後ろに `-Dfile.encoding=UTF-8` を足す
-（元の値は残す。呼び方に直に書いた `-Dfile.encoding` と `JAVA_TOOL_OPTIONS` より優先される）。それが届かない Java（コンテナの中・環境を消す包み）は、注釈のほかに ASCII の外の文字があるときだけ、UTF-8 で読んだかを TLC に確かめさせ（`品` と 16 bit に収まらない漢字 1 つを並べた文字列の長さが 3 か。`.cfg` にあれば、そこに書いた同じ文字列と等しいか）、読んでいなければ `照らせなかった` にする
+（元の値は残す。呼び方に直に書いた `-Dfile.encoding` と `JAVA_TOOL_OPTIONS` より優先される）。それが届かない Java（コンテナの中・環境を消す包み）は、モデル（注釈も。EUC-JP で読むと、日本語の直後の改行が消えて次の行まで注釈になることがある）・記録・対応表の式・`.cfg` の定数に ASCII の外の文字があるときだけ、UTF-8 で読んだかを TLC に確かめさせ（`品` と 16 bit に収まらない漢字 1 つを並べた文字列の長さが 3 か。`.cfg` にあれば、そこに書いた同じ文字列と等しいか）、読んでいなければ `照らせなかった` にする
 （EUC-JP・CESU-8 などのほかの文字コードも同じ。違う文字を区別できる ISO-8859-1 でも——文字列の長さが変わる）。
 
 ## 対応表の形（JSON）
@@ -865,8 +865,8 @@ def replay(module, sync, call: str, code: Path, records_: dict[str, str], body: 
     kept = constants(module, cfg, sync.CFG_KEYWORDS)
     declared = [v for v in table.get("model_values", []) if not re.search(rf"\b{re.escape(v)}\s*(?:=|<-)", text)]
     config = kept + "".join(f"CONSTANT {v} = {v}\n" for v in declared) + "INIT DLT_Init\nNEXT DLT_Next\nINVARIANT DLT_Mark\nCHECK_DEADLOCK FALSE\n"
-    # 注釈のほかに ASCII の外の文字があるか。文字列だけを拾わない——TLC が読まないモジュールの外の文章に、対のない引用符がありうる
-    foreign = any(not module.baseline.strip_comments(t).isascii() for t in sync.model_texts(module, code, records_).values())
+    # ASCII の外の文字があるか。注釈も数える——EUC-JP で読むと、日本語の直後の改行が消えて次の行まで注釈になることがある。文字列だけを拾わない——TLC が読まないモジュールの外の文章に、対のない引用符がありうる
+    foreign = any(not t.isascii() for t in sync.model_texts(module, code, records_).values())
     foreign_cfg = not config.isascii()
     if foreign_cfg:
         config = f'CONSTANT DLT_Text = "{SAMPLE}"\n' + config
