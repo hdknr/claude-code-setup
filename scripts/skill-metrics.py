@@ -53,7 +53,7 @@ SKILL_DIR = Path("plugins/dev-loop/skills/dev-loop")
 SKILL = SKILL_DIR / "SKILL.md"
 # **起点に載らない分**（#136）。**規範としては原本の一部**である。
 #
-# - `references/` — **条件が立った周だけが読む**（再開の周など）。
+# - `references/` — **条件が立った周だけが読む**（再開の周など）か、**その段に入ったときに読む**（`stage-*.md`。#2143）。
 # - `prompts/` — **委譲するときに読む**。条件ではなく用途で分かれている。
 #
 # **どちらも `SKILL.md` とは別に数える。** 混ぜると、**節を移しただけで「減った」と
@@ -177,7 +177,7 @@ def render(total: int, preamble: int, rows: list[tuple[str, int, int]],
             f"**このほかに、起点に載らないファイルが {len(refs)} 本・{ref_lines} 行**"
             f"（`（必須）` {ref_markers} 個）**ある。** "
             f"**これは起点に載らない**——**要るときだけ読む**"
-            f"（`references/` は条件が立った周だけ、`prompts/` は委譲するとき）。 "
+            f"（`references/` は条件が立った周かその段に入ったとき、`prompts/` は委譲するとき）。 "
             f"**規範としては原本の一部で、上の表とは足し算の関係にある**"
             f"（合わせて {total + ref_lines} 行・`（必須）` {markers + ref_markers} 個）。",
             "",

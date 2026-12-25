@@ -1169,8 +1169,9 @@ def check_norm_shape() -> None:
     check("verifier.md: プロパティテストの差し込み 10 がある", bool(prop_block))
     check("SKILL.md: プロパティテストの原本を指し、該当判定の行を求める",
           "references/property-tests.md" in skill and "プロパティテスト: なし（理由）" in skill)
-    _s5 = skill[skill.find("### 5. 検証"):skill.find("### 6. レビュー")]
-    check("SKILL.md: 手順 5（の節の中）が差し込み 10 を入れることと、表が返らなければ未検証とすることを求める",
+    # 手順 5 の本文は段のファイルに在る（#2143）。
+    _s5 = (skill_dir / "references" / "stage-verify.md").read_text(encoding="utf-8")
+    check("stage-verify.md: 手順 5 の本文が差し込み 10 を入れることと、表が返らなければ未検証とすることを求める",
           "差し込み 10 を入れ、行ごとの表が返らなければ未検証として扱う" in _s5
           and "例のテストでの代替は、上の BLOCKED の規定の例外である" in _s5)
     check("SKILL.md: 手順 3 の計画の委譲の項が、プロパティテストの該当判定を委譲先の産物で確かめさせる",
@@ -1243,7 +1244,7 @@ def check_norm_shape() -> None:
           and "計画ファイルを周のブランチで最初に入れたコミットの時点で決まり、作者が選んだ SHA では決めない" in _s3)
     check("SKILL.md: 手順 3 の計画の委譲の項が、差分テストの該当判定を委譲先の産物で確かめさせる",
           "差分テストの該当判定（`差分テスト:` の行）・プロパティテストの該当判定" in _s3)
-    check("SKILL.md: 手順 5（の節の中）が差し込み 11 を入れることと、返らなければ未検証とすることと、動かせない周を BLOCKED の規定どおりに扱うこと（例外にしない）を求める",
+    check("stage-verify.md: 手順 5 の本文が差し込み 11 を入れることと、返らなければ未検証とすることと、動かせない周を BLOCKED の規定どおりに扱うこと（例外にしない）を求める",
           "差し込み 11 を入れ、返らなければ未検証として扱う（必須）" in _s5
           and "旧い実装を動かせない周は、上の BLOCKED の規定どおりに扱う" in _s5
           and "例のテストで代替して済ませない" in _s5)
@@ -1536,20 +1537,22 @@ def exit_lists_agree(skill: str, script_name: str, source: str) -> bool:
 
 
 def check_exit_code_lists() -> None:
-    """**`SKILL.md` の終了コード一覧が、スクリプトの全終了コードと一致するか**（#206）。
+    """**スキルの本文の終了コード一覧が、スクリプトの全終了コードと一致するか**（#206）。
+
+    一覧の置き場所はスクリプトごとに違う——`check-pr-preconditions.sh` は段のファイル `references/stage-pr.md` にある（#2143）。
 
     **一覧に 7 が無く、名指しの base の誤りが「`git worktree add` の失敗」に
     読まれていた**——**一覧とスクリプトを突き合わせるものが何も無かった。**
     **変異は対象の段落の中だけで当て、壊したのに一致と言えば失格とする**
     （**段落の外で当てると、別の一覧を壊して「殺せた」と数えうる**）。
     """
-    skill = (REAL_REPO / "plugins" / "dev-loop" / "skills" / "dev-loop" / "SKILL.md"
-             ).read_text(encoding="utf-8")
-    for script in (PREPARE, PRECOND):
+    skill_dir = REAL_REPO / "plugins" / "dev-loop" / "skills" / "dev-loop"
+    for script, where in ((PREPARE, "SKILL.md"), (PRECOND, "references/stage-pr.md")):
+        skill = (skill_dir / where).read_text(encoding="utf-8")
         source = script.read_text(encoding="utf-8")
         listed = listed_exit_codes(skill, script.name)
         actual = script_exit_codes(source)
-        check(f"{script.name}: SKILL.md に一覧が在る", listed is not None)
+        check(f"{script.name}: {where} に一覧が在る", listed is not None)
         check(f"{script.name}: スクリプトの終了コードが読める（数字の無い `exit`・引用や heredoc の中の `exit` が無い）",
               actual is not None)
         check(f"{script.name}: 一覧 {sorted(listed or [])} がスクリプト {sorted(actual or [])} と一致",

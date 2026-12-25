@@ -13,8 +13,8 @@ description: >
 
 # readiness スキル
 
-<!-- skill-version: 3.8.1 -->
-> **このスキルの版: 3.8.1**（プラグイン `dev-loop`）。
+<!-- skill-version: 3.9.1 -->
+> **このスキルの版: 3.9.1**（プラグイン `dev-loop`）。
 > 手元で読まれている版がリポジトリの最新より古いなら、
 > `/plugin marketplace update` → `/plugin update dev-loop@claude-code-setup` の順に実行し、
 > Claude Code を再起動する（[#63](https://github.com/hdknr/claude-code-setup/issues/63)）。
@@ -62,7 +62,7 @@ python3 <このスキルの base ディレクトリ>/scripts/readiness.py report
 
 **対象リポジトリの `CLAUDE.md` の手順で、全部のテストを回す**——Red テスト（`scaffold/tests/`。`scaffold/` は製品のリポジトリの spec-loop の置き場所の下——`../dev-loop/scripts/check-spec-writeback.py --spec-loop-dir` が出す。#1945）・単体・画面ごとの e2e・受け入れテストのシナリオ。
 **Red テストの言語は正本の基盤要件の言語で決まる**——TypeScript なら `scaffold/tests/` の `.test.mts` を、scaffold が Issue の本文の `## Red テスト` に書いた回し方（`node --test --test-concurrency=1 --test-force-exit …`）で回す（決まりは spec-loop の中間表現の決まりの「言語ごとの違い」。確認表の ref も scaffold と同じ名前で引く——#2017）。
-**組ごとに出力をファイルに落とし、集計行だけ読む**（dev-loop の `../dev-loop/SKILL.md` 手順 5 の「道具の生出力を、親の文脈に積まない」。失敗した組は失敗した分を読む）。
+**組ごとに出力をファイルに落とし、集計行だけ読む**（dev-loop の `../dev-loop/SKILL.md` の「道具の生出力を、親の文脈に積まない」。失敗した組は失敗した分を読む）。
 **回した組を、判断のファイルの `suites` に書く**——名前・回したコマンド・その組のテストのパス・`pass` か `fail`。
 **回していない組を書かない**——書いていない組のテストは、Red テストなら「結果が無い」、引用でしかつながらないなら「テストが無い」と数えられ、穴になる（それで正しい。どちらも理由では残せない）。
 **画面を動かして確かめる組（e2e・画面の部品のテスト）には `"screen": true` を書く**——中間表現に画面でも確かめる印のあるケースは、この組のテストに番号が出て通っていなければ穴（`case-screen:`）になる（#2142）。
@@ -109,7 +109,7 @@ python3 <このスキルの base ディレクトリ>/scripts/readiness.py report
 ### 6. 穴を Issue にする
 
 **穴ごとに、直すか・理由をつけて残すかを利用者に訊く（`AskUserQuestion`。穴ごとに確認表の行——実データの失敗——を添える）**。
-**起票は利用者が承認したものだけ**——dev-loop の起票の規範（`../dev-loop/SKILL.md` 手順 6 の「新しい Issue を起票するのは」）と同じで、確認表の行が実データの失敗にあたる。
+**起票は利用者が承認したものだけ**——dev-loop の起票の規範（`../dev-loop/references/stage-review.md` の「新しい Issue を起票するのは」）と同じで、確認表の行が実データの失敗にあたる。
 
 - **残す**と決めた穴は、判断のファイルの `holes` に `{"reason": "<理由>"}` を書く——方向づけの文書の既知の制約に載る。
   **理由で残せるのは、振る舞いの決定・見た目・流れの途中のエラーの穴だけ**——仕様のケースと画面（テストが無い・回していない・落ちた）・印のあるケースの画面のテスト・落ちた組・`暫定反映`・`確認中`・開いている spec-loop の Issue は残せない（書けばスクリプトが 1）。直すか、Issue にする。
