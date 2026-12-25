@@ -30,7 +30,7 @@
     **走らせた前後で試料が変わらないこと**と、**`references/spec-gap.md` の例の行が本体の正規表現に当たること**（陽性対照つき）も見る
   - `test-readiness.py` - **テストフェーズへの引き渡しの確認表**の回帰テスト（#1832。変異テストを含む）。
     **本体は `plugins/dev-loop/skills/readiness/scripts/readiness.py`**。一時ディレクトリに readiness と本物の spec-loop の `scripts/` の写しを並べて `python3 -I` で走らせ、
-    確認表のつながり・穴・判断のファイルの違反・方向づけの文書・書く場所・**本物の `scaffold.py` で作った TypeScript の Red テストの ref（Red テストを外すと 0 の陽性対照つき。#2017）**と、**Issue にした穴のチェックリストの行を本物の cruise の `parent-issue.py` の `parse` が読めること**（言い換えない題が拒まれる陽性対照つき）を見る。**変異の数は docstring の「守ること」の行の数以上**
+    確認表のつながり・穴・判断のファイルの違反・方向づけの文書・書く場所・**本物の `scaffold.py` で作った TypeScript の Red テストの ref（Red テストを外すと 0 の陽性対照つき。#2017）**・画面でも確かめる印のあるケースの穴（#2142。範囲と読む書き方・読まない書き方ごとの試料つき）と、**Issue にした穴のチェックリストの行を本物の cruise の `parent-issue.py` の `parse` が読めること**（言い換えない題が拒まれる陽性対照つき）を見る。**変異の数は docstring の「守ること」の行の数以上**
   - `test-line-effects.py` - **委譲文の行の台帳・最後に効いた周の集計・行を外す PR の歯止め**の回帰テスト（#1194。変異テストを含む）。
     **本体は `plugins/dev-loop/skills/dev-loop/scripts/line-effects.py` と `scripts/check-prompt-lines.py`**。一時ディレクトリの skill と**一時の git リポジトリ**（周の順はコミットの時刻で、名前順と食い違う試料）に当て、
     **本物の台帳が通ること・`references/prune.md` の記録の例が本体の正規表現に当たること・「削らない」が「黙って削らない」に置き換わっていること**も見る。
