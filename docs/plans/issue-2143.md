@@ -109,7 +109,8 @@
 - 周の在り処: ブランチ `issue/2143-stage-files-5-6`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-2143`・起点 `origin/main`・base `af1d0c799c559f5099d31cac7cbe4eb337fd00c7`。
 - 割り目（手順 4）: 割らない（cruise の周）。
 - 割り目（2 パス目の前）: 割らない（cruise の周）。
-- いま: 実装を終え、`check-all.py` と 1 パス目の関門へ進む。
+- 済み: 実装（`874f788d`）。`check-all.py` は順番待ち越しに回している。
+- 1 パス目: 起点 = この行を書いたコミット。Verifier（sonnet）の報告 `/private/tmp/cruise-2145/gate-2143-verifier-1-20261225T083000Z.md`・`/code-review` の報告 `/private/tmp/cruise-2145/gate-2143-code-review-1-20261225T083000Z.md`。
 
 ## 突き合わせの台本
 
