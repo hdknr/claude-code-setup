@@ -261,15 +261,16 @@ RANGES = ["F1-1〜F1-76", "F1-1～76", "`F1-1` 〜 `F1-76`", "F1-0~F1-1", "「F1
           "F1-1 to F1-4", "F1-1 through F1-4", "F1-0 – F1-1", "F1-0 から F1-1", "F1-1..76", "F1-1–76",
           "F1-1 ‐ F1-4", "F1-1 ‒ F1-4", "F1-1 ― F1-4", "F1-1 − F1-4", "F1-1〰F1-4", "F1-1∼F1-4", "【F1-1】〜【F1-76】", "“F1-1”〜“F1-76”", "‘F1-1’ - ‘F1-4’", "〈F1-1〉〜〈F1-4〉", "《F1-1》〜《F1-4》",
           "<F1-1>〜<F1-4>", "{F1-1} - {F1-4}", "F1-0a〜F1-1", "F1-1 - F1-4b",
-          "〔F1-1〕〜〔F1-76〕", "〖F1-1〗〜〖F1-76〗", "«F1-1»〜«F1-76»", "**F1-1** 〜 **F1-4**", "（F1-1）〜（F1-4）", "『F1-1』〜『F1-4』", "F1-1 -- F1-4", "F1-1——F1-4", "F1-1〜F2-3", "F1-1 ~200ms"]
+          "〔F1-1〕〜〔F1-76〕", "〖F1-1〗〜〖F1-76〗", "«F1-1»〜«F1-76»", "**F1-1** 〜 **F1-4**", "（F1-1）〜（F1-4）", "『F1-1』〜『F1-4』", "F1-1 -- F1-4", "F1-1——F1-4", "F1-1〜F2-3", "F1-1 ~200ms", "F1-1 〜e2e〜", "F1-1〜R10", "F1-1〜R-F3", "F1-1〜-5",
+          "F1-1．．F1-76", "F1-1．．76", "10〜F1-1", "\"F1-1\" 〜 \"F1-4\"", "'F1-1' - 'F1-4'", "F1-1\t〜\tF1-4"]
 SINGLES = ["test('F1-1 並べ替えた後の左端')", "F1-1 - 2 件返す", "F1-1 – 2 errors", "F1-1、F1-2", "F1-1, F1-4", "F1-1〜並べ替え〜", "F1-1 から 2 件を消す", "F1-1...2 件", "F1-1 to 2 rows",
            "F1-1 - S-001 の一覧", "F1-1〜\n# F1-4", "# F1-0\n〜F1-1", "F1-1〜F1-76 と F1-1", "注文 - F1-1", "F1-0、F1-1",
-           "F1-1 - F1-4_x", "XF1-0 - F1-1", "F1-1 – F1-x", "F1-1.", "F1-1/F1-2", "F1-1.2 と F1-1", "F1-1：2 件返す", "F1-1／2 件", "F1-1．2 件", "F1-1① 在庫なし", "F1-1² の注", "F1-1 〜e2e〜", "F1-1〜expectation"]
+           "F1-1 - F1-4_x", "XF1-0 - F1-1", "F1-1 – F1-x", "F1-1.", "F1-1/F1-2", "F1-1.2 と F1-1", "F1-1：2 件返す", "F1-1／2 件", "F1-1／F1-2", "F1-① 在庫なし", "Ｆ１-１：2 件", "F1-1① 在庫なし", "F1-1² の注", "F1-1〜expectation"]
 # 番号の形ごと（印のある番号・画面のテストの中身・数えるか）。範囲の端・別の番号の一部・裸の数字（#2142 の関門の 1 パス目）
 FORMS = [("F1-5f", "F1-5a〜F1-5f", 0), ("F1-5a", "F1-5a〜F1-5f", 0), ("F1-5a", "F1-5a〜f", 0), ("F1-5a", "F1-5a - F1-5f", 0), ("F1-5f", "F1-5a..F1-5f", 0), ("F1-5f", "F1-5f 左端", 1), ("F1-5a", "F1-5a〜foo", 1),
          ("UT-C", "UT-A〜UT-C", 0), ("UT-A", "UT-A - UT-C", 0), ("R-F3d", "R-F3a〜R-F3d", 0), ("1-5", "1-1 - 1-5", 0), ("行1", "行1〜行4", 0), ("行4", "行1〜行4", 0), ("行1", "行1 - 行4", 0), ("行1", "行1 の値", 1),
          ("R10", "R10 - R12", 0), ("R10", "R10 - 2 件", 1), ("R-F10", "R-F10.1 x", 0), ("R-F10", "R-F10/2", 0), ("R-F10", "R-F10:3", 0), ("R-F10", "R-F10.", 1), ("1a", "v1.1a", 0), ("1a", "F1/1a", 0), ("1a", "F1:1a", 0), ("1a", "1a 左端", 1), ("F1-11", "F1-1① 在庫なし", 0),
-         ("1.5", "expect(price).toBe(1.5)", 0), ("3-1", "const n = 3-1", 0), ("1.5", "【1.5】 端数", 1), ("1-2", "「1-1」 - 「1-2」", 0),
+         ("R-F10", "R-F10．1 境界", 0), ("R-F10", "R-F10：1 境界", 1), ("1/2", "残り 1/2 件", 0), ("1:2", "1:2", 0), ("行4", "1〜行4", 0), ("1.5", "expect(price).toBe(1.5)", 0), ("3-1", "const n = 3-1", 0), ("1.5", "【1.5】 端数", 1), ("1-2", "「1-1」 - 「1-2」", 0),
          ("3", "expect(rows).toHaveCount(3)", 0), ("3", "rows[3]", 0), ("3", "【3】在庫なし", 1), ("3", "「3」 - 2 件", 1), ("3", "「1」〜「3」", 0), ("1", "「1」 - 「3」", 0), ("3", "【1】 - 【3】", 0), ("A", "A", 0), ("A", "「A」", 1), ("A", "「A」〜「C」", 0)]
 NO_F13 = put("tests/e2e/test_flow.py", "def test_flow():\n    '''F1-2 と S-001'''\n")
 NEAR = put("tests/e2e/test_near.py", "# F1-30 XF1-3 F1-3-1 F1_3 F1-3a\n")
@@ -474,6 +475,8 @@ CASES: dict[str, tuple] = {
     **{f"画面: 範囲でない {t!r}": (marked(body=t + "\n"), 0, [DONE], ["case-screen:"]) for t in SINGLES},
     **{f"画面: 番号の形 {ref} {body!r}": (edit(many(ir_with(cases=[{"id": "c1", "ref": "F1-1"}], tables=[{"rules": [{"ref": ref, **MARK}]}]), screen_suite, flow(body + "\n"))), 0 if counted else 3,
                                        [DONE, f"| {ref} | tests/e2e/test_flow.py | 確かめた |"] if counted else [f"case-screen:{ref}  "], [] if counted else [DONE]) for ref, body, counted in FORMS},
+    **{f"画面: 書いたままの綴りの番号 {ref} {body!r}": (edit(many(ir_with(cases=[{"id": "c1", "ref": "F1-1"}], tables=[{"rules": [{"ref": ref, **MARK}]}]), screen_suite, flow(body + "\n"))), 0, [DONE, "| tests/e2e/test_flow.py | 確かめた |"], ["case-screen:"])
+       for ref, body in (("①", "「①」 在庫なし"), ("①", "【1】 在庫なし"), ("F1-①", "test('F1-① 在庫なし')"), ("正常①", "正常① の値"), ("注文／取消", "注文／取消 の画面"), ("画面A：1", "画面A：1 の値"), ("F1①", "F1① の値"))},
     "画面: 裸の数字の番号には書き方を言う": (edit(many(ir_with(cases=[{"id": "c1", "ref": "F1-1"}], tables=[{"rules": [{"ref": "3", **MARK}]}]), screen_suite, flow("3\n"))), 3, ["英字と数字の組でない番号は 【3】 か 「3」 と書いたものだけを数える"], [DONE]),
     "画面: 印の無いケースは範囲の端も今までどおり数える": (edit(put("tests/e2e/test_flow.py", "# F1-2〜F1-3 と S-001\n")), 0, [DONE], ["画面でも確かめる"]),
     **{f"画面: 印の形の誤り {name}": (edit(ir_with(cases=[{"id": "c1", "ref": "F1-1"}, bad])), 2, ["判定していない:", "画面でも確かめる印の形が違う", "order.cases[1]"], ["書いた:", "Traceback"]) for name, bad in {
@@ -701,7 +704,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("画面: 印を読まない", "            self.marked = screen_marked(scaffold, features)\n", "", "画面: Red テストが緑でも、画面のテストが無ければ穴"),
     ("画面: 決定表の行の印を読まない", "for i, t in enumerate(tables if isinstance(tables, list) else [])", "for i, t in enumerate([])", "画面: 決定表の行と、表に無い番号"),
     ("画面: 表に無い番号を落とす", "        if facts.screen_pending(number):\n            where", "        if number in facts.cases and facts.screen_pending(number):\n            where", "画面: 決定表の行と、表に無い番号"),
-    ("画面: 番号の飾りを外さない", "            numbers.append(scaffold.bare_number(item[\"ref\"]))\n", "            numbers.append(item[\"ref\"])\n", "画面: 飾りつき・全角の ref も同じ番号"),
+    ("画面: 番号の飾りを外さない", "            numbers.setdefault(scaffold.bare_number(item[\"ref\"]), item[\"ref\"])\n", "            numbers.setdefault(item[\"ref\"], item[\"ref\"])\n", "画面: 飾りつき・全角の ref も同じ番号"),
     ("画面: 組の screen を見ない", "                    if suite.get(\"screen\") and searched(", "                    if searched(", "画面: screen の無い組の引用では消えない"),
     ("画面: screen の鍵があるだけで数える", "                    if suite.get(\"screen\") and searched(", "                    if \"screen\" in suite and searched(", "画面: screen が false の組の引用では消えない"),
     ("画面: Red テストも画面のテストと読む", "suite.get(\"screen\") and searched(file, repo, generated, set())", "suite.get(\"screen\")", "画面: screen の組の下でも Red テストは画面のテストでない"),
@@ -717,11 +720,13 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("画面: 挟んだ引用符を見ない", "WRAP = rf\"[ \\t`*\\\"'<>{BRACKETS}]*\"", "WRAP = r\"[ \\t]*\"", "画面: 範囲は数えない '`F1-1` 〜 `F1-76`'"),
     ("画面: 強調の印を挟んだ範囲を見ない", "WRAP = rf\"[ \\t`*", "WRAP = rf\"[ \\t`", "画面: 範囲は数えない '**F1-1** 〜 **F1-4**'"),
     ("画面: 向きのある引用符を見ない", "(\"Ps\", \"Pe\", \"Pi\", \"Pf\")", "(\"Ps\", \"Pe\")", "画面: 範囲は数えない '«F1-1»〜«F1-76»'"),
-    ("画面: 化ける記号の前で切らない", "screen_text(raws.get(rel, \"\"))", "texts[rel]", "画面: 番号の形 F1-11 'F1-1① 在庫なし'"),
-    ("画面: 全角の区切りの前で切らない", "m.group(0) in \"：／．\" or ", "", "画面: 範囲でない 'F1-1：2 件返す'"),
+    ("画面: 化ける記号の前で切らない", "screen_text(raws.get(rel, \"\")) for", "texts[rel] for", "画面: 番号の形 F1-11 'F1-1① 在庫なし'"),
+    ("画面: 全角の区切りの前で切らない", "m.group(0) in \"：／\" or ", "", "画面: 範囲でない 'F1-1：2 件返す'"),
     ("画面: 続けたダッシュを見ない", "[{DASHES}]+|", "[{DASHES}]|", "画面: 範囲は数えない 'F1-1 -- F1-4'"),
-    ("画面: 別の接頭辞の番号を見ない", "(?:[0-9]|{NUMBER}|{peer}{letter})", "(?:[0-9]|{peer}{letter})", "画面: 範囲は数えない 'F1-1〜F2-3'"),
-    ("画面: 波線の後ろの英字つき数字を範囲と読む", "(?:[0-9]|{NUMBER}|{peer}{letter})", "(?:[A-Za-z_-]*[0-9]|{peer}{letter})", "画面: 範囲でない 'F1-1 〜e2e〜'"),
+    ("画面: 別の接頭辞の番号を見ない", "(?:[A-Za-z_-]*[0-9]|{peer}{letter})", "(?:[0-9]|{peer}{letter})", "画面: 範囲は数えない 'F1-1〜R10'"),
+    ("画面: 番号の頭の記号も切る", "(?<=[A-Za-z0-9Ａ-Ｚａ-ｚ０-９])(?:[：／]", "(?:[：／]", "画面: 範囲でない 'F1-① 在庫なし'"),
+    ("画面: 番号そのものの記号を切る", "texts[rel] if composed else text", "text", "画面: 書いたままの綴りの番号 画面A：1 '画面A：1 の値'"),
+    ("画面: 全角のピリオドも切る", "(?:[：／](?=[0-9０-９])|[^\\x00-\\x7f])\",\n                 lambda m: \" \" + m.group(0) if m.group(0) in \"：／\"", "(?:[：／．](?=[0-9０-９])|[^\\x00-\\x7f])\",\n                 lambda m: \" \" + m.group(0) if m.group(0) in \"：／．\"", "画面: 番号の形 R-F10 'R-F10．1 境界'"),
     ("画面: 裸の小数を数える", "[0-9][0-9./:-]*|[A-Za-z]+", "[0-9]+|[A-Za-z]+", "画面: 番号の形 1.5 'expect(price).toBe(1.5)'"),
     ("画面: 隅付き括弧を見ない", "<>{BRACKETS}]*\"", "<>「」『』()]*\"", "画面: 範囲は数えない '【F1-1】〜【F1-76】'"),
     ("画面: ダッシュの種類を減らす", "DASHES = \"−\" + \"\".join(re.escape(c) for c in PUNCTUATION if unicodedata.category(c) == \"Pd\" and c not in WAVES)", "DASHES = r\"\\-–—\"", "画面: 範囲は数えない 'F1-1 ― F1-4'"),
@@ -740,7 +745,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("画面: 印が無くても節を出す", "    if facts.marked:\n        names", "    if True:\n        names", "画面: 印の無い正本なら、印を読めない古い spec-loop でも今までどおり"),
     ("画面: 印の形の誤りを飛ばす", "    if problems:\n        raise Unjudged(f\"{scaffold.IR_PATH}: 画面でも", "    if False:\n        raise Unjudged(f\"{scaffold.IR_PATH}: 画面でも", "画面: 印の形の誤り 知らない値"),
     ("画面: ref の型を見ない", "        if not found and not (isinstance(item[\"ref\"], str) and scaffold.bare_number(item[\"ref\"])):\n", "        if False:\n", "画面: 印の形の誤り ref が空"),
-    ("画面: 印の無い正本でも古い spec-loop を拒む", "    if not items:\n        return []\n", "", "画面: 印の無い正本なら、印を読めない古い spec-loop でも今までどおり"),
+    ("画面: 印の無い正本でも古い spec-loop を拒む", "    if not items:\n        return {}\n", "", "画面: 印の無い正本なら、印を読めない古い spec-loop でも今までどおり"),
     ("画面: 古い spec-loop を確かめない", "        if not hasattr(scaffold, name):\n            raise Unjudged(f\"中間表現に", "        if False:\n            raise Unjudged(f\"中間表現に", "画面: 印を読めない古い spec-loop に印"),
     ("画面: screen の型を見ない", "        if facts.marked:\n            check_screen(suites)\n", "", "画面: screen が真偽でない"),
     ("画面: 印の無い正本でも screen の型を見る", "        if facts.marked:\n            check_screen(suites)\n", "        check_screen(suites)\n", "画面: 印の無い正本では screen を読まない 'yes'"),

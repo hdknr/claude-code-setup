@@ -34,9 +34,9 @@ usage: python3 readiness.py scan   --spec-loop <dir> --judgments <判断のフ�
 `scaffold/` の下（Red テスト・性能テスト）は、`screen` の組の `paths` に入っていても画面のテストと読まない。印のある番号は、画面のテストに**1 件ずつ**出て、そのファイルが通っていれば**確かめた**。
 
 - **番号の範囲は数えない**——端の番号も、間の番号も。範囲と読むのは、番号のすぐ隣（空白・引用符・どの種類の括弧も・バッククォート・`*` は挟んでよい）に、同じ行で次のどれかがあるもの:
-  `〜`・`~` と、数字（`~200ms` のような値も）か番号（`F1-1〜F1-76`・`F1-1〜76`・`F1-5a〜F1-5f`・`F1-5a〜f`・`行1〜行4`・`F1-1〜F2-3`）／ ダッシュ（種類と長さは問わない。`--` も）・`..`・`…`・`から`・`to`・`through` と、最後の部分だけが違う番号（`F1-1 – F1-76`）／
+  `〜`・`~` と、数字か、英字の後ろに数字が続く語（番号。`~200ms`・`〜e2e` のような、番号でない値や語も）か、最後の部分だけが違う番号（`F1-1〜F1-76`・`F1-1〜76`・`F1-5a〜F1-5f`・`F1-5a〜f`・`行1〜行4`・`F1-1〜F2-3`・`F1-1〜R10`）／ ダッシュ（種類と長さは問わない。`--` も）・`..`・`…`・`から`・`to`・`through` と、最後の部分だけが違う番号（`F1-1 – F1-76`）／
   空白を挟まない `–`・`..` と数字（`F1-1..76`）。`F1-3 - 2 件`・`F1-3、F1-4`・`F1-3〜並べ替え` は範囲でない。同じファイルのほかの場所に 1 件ずつ出ていれば数える。
-- **別の番号の一部は数えない**——後ろに `.`・`/`・`:` と数字が続く形（`R-F10.1` は `R-F10` でない）と、数字で始まる番号の前に英数字と `.`・`/`・`:` が付く形（spec-loop の `check_ref` と同じ読み方。全角の `：`・`／` と、`①`・`²` のような数字の記号は番号の続きと読まない——`F1-1：2 件`・`F1-1①` は `F1-1` の引用）。
+- **別の番号の一部は数えない**——後ろに `.`・`/`・`:` と数字が続く形（`R-F10.1` は `R-F10` でない）と、数字で始まる番号の前に英数字と `.`・`/`・`:` が付く形（spec-loop の `check_ref` と同じ読み方。英数字のすぐ後ろの、数字が続く全角の `：`・`／` と、`①`・`²` のような数字の記号は、番号の続きと読まない——`F1-1：2 件`・`F1-1①` は `F1-1` の引用。全角の `．` は `.` と同じ。中間表現の `ref` がその形〔`画面A：1`〕なら続きと読む）。
 - **英字と数字の組でない番号**（決定表の行の `3`・`1.5`・`3-1`・`A` など。数字と `.`・`-`・`/`・`:` だけか、英字だけ）は、`【3】` か `「3」` と書いたものだけを数える——裸の `3`・`1.5` は件数や値と見分けられない。
 - **題名に番号が 1 件ずつ出るだけの引用は数える**——テストが期待を確かめているかは読めない（「守らないもの」）。だから確認表に、番号ごとに画面のテストのファイルを出す。
 - 印の無いケースと画面ID の引用は、範囲の端も今までどおり数える。
@@ -177,7 +177,6 @@ BRACKETS = "".join(re.escape(c) for c in PUNCTUATION if unicodedata.category(c) 
 WRAP = rf"[ \t`*\"'<>{BRACKETS}]*"  # 番号と区切りの間に挟んでよいもの（NFKC の後）
 WAVES = "〜~〰∼"
 DASHES = "−" + "".join(re.escape(c) for c in PUNCTUATION if unicodedata.category(c) == "Pd" and c not in WAVES)
-NUMBER = r"[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*-[0-9]"  # 番号の頭（`F2-3`・`S-001`）
 BARE = re.compile(r"[0-9][0-9./:-]*|[A-Za-z]+")  # 英字と数字の組でない番号——裸では件数・値・式と見分けられない
 
 
@@ -248,14 +247,16 @@ def range_patterns(ident: str) -> tuple[re.Pattern[str], re.Pattern[str]]:
         peer = re.escape(prefix) + (r"[A-Za-z]*[0-9][A-Za-z0-9]*" if re.search(r"[0-9]", tail) else r"[A-Za-z0-9]+")
     letter = r"|[A-Za-z](?![A-Za-z0-9_])" if re.search(r"[A-Za-z]\Z", ident) else ""
     wave, dash = f"[{WAVES}]", rf"(?:[{DASHES}]+|\.{{2,}}|から|(?<=\s)(?:to|through)(?=\s))"
-    after = rf"{WRAP}{wave}{WRAP}(?:[0-9]|{NUMBER}|{peer}{letter})|{WRAP}{dash}{WRAP}{peer}(?![A-Za-z0-9_])|(?:–|\.\.)[0-9]"
+    after = rf"{WRAP}{wave}{WRAP}(?:[A-Za-z_-]*[0-9]|{peer}{letter})|{WRAP}{dash}{WRAP}{peer}(?![A-Za-z0-9_])|(?:–|\.\.)[0-9]"
     before = rf"(?:[0-9]|{peer}){WRAP}{wave}{WRAP}\Z|(?<![A-Za-z0-9_-]){peer}{WRAP}{dash}{WRAP}\Z"
     return re.compile(after), re.compile(before)
 
 
 def screen_text(raw: str) -> str:
-    """画面のテストの中身を番号を探す形にする。NFKC で番号の続きに化ける記号（全角の `：`・`／`・`．` と、`①`・`²` など）の前で切っておく。"""
-    return unicodedata.normalize("NFKC", re.sub(r"[^\x00-\x7f]", lambda m: " " + m.group(0) if m.group(0) in "：／．" or unicodedata.category(m.group(0)) == "No" else m.group(0), raw))
+    """画面のテストの中身を番号を探す形にする。英数字の後ろで、NFKC で番号の続きに化ける記号（数字の続く全角の `：`・`／` と、`①`・`²` など）の前を切っておく。"""
+    cut = re.sub(r"(?<=[A-Za-z0-9Ａ-Ｚａ-ｚ０-９])(?:[：／](?=[0-9０-９])|[^\x00-\x7f])",
+                 lambda m: " " + m.group(0) if m.group(0) in "：／" or unicodedata.category(m.group(0)) == "No" else m.group(0), raw)
+    return unicodedata.normalize("NFKC", cut)
 
 
 def citation(text: str, ident: str) -> str | None:
@@ -275,8 +276,8 @@ def citation(text: str, ident: str) -> str | None:
     return found
 
 
-def screen_marked(scaffold, features: list) -> list[str]:
-    """画面でも確かめる印（spec-loop の `references/spec-ir.md` の「画面でも確かめる印」）のある番号。形は spec-loop の `check_also` で見る。"""
+def screen_marked(scaffold, features: list) -> dict[str, str]:
+    """画面でも確かめる印（spec-loop の `references/spec-ir.md` の「画面でも確かめる印」）のある番号 → 中間表現に書いたままの `ref`。形は spec-loop の `check_also` で見る。"""
     key = getattr(scaffold, "ALSO", "also")
     items = []
     for feature in features:
@@ -288,21 +289,21 @@ def screen_marked(scaffold, features: list) -> list[str]:
         items += [(f"{feature.get('id')}.{where}[{i}]", item) for where, group in groups if isinstance(group, list)
                   for i, item in enumerate(group) if isinstance(item, dict) and key in item]
     if not items:
-        return []
+        return {}
     for name in ("SCREEN", "check_also", "bare_number"):
         if not hasattr(scaffold, name):
             raise Unjudged(f"中間表現に画面でも確かめる印（{key}）があるのに、spec-loop が古い（scaffold.py に {name} が無い）")
-    problems, numbers = [], []
+    problems, numbers = [], {}
     for at, item in items:
         found = scaffold.check_also(at, item)
         if not found and not (isinstance(item["ref"], str) and scaffold.bare_number(item["ref"])):
             found = [f"{at}: ref が空でない文字列でない: {item['ref']!r}"]
         problems += found
         if not found and scaffold.SCREEN in item[key]:
-            numbers.append(scaffold.bare_number(item["ref"]))
+            numbers.setdefault(scaffold.bare_number(item["ref"]), item["ref"])
     if problems:
         raise Unjudged(f"{scaffold.IR_PATH}: 画面でも確かめる印の形が違う（spec-loop の references/spec-ir.md）: " + " / ".join(problems))
-    return list(dict.fromkeys(numbers))
+    return numbers
 
 
 def merged(scaffold, canon: Path, repo: Path | None = None) -> dict[str, bytes]:
@@ -387,7 +388,7 @@ class Facts:
         # 中間表現の ref と excluded
         self.refs: dict[str, set[str]] = {}
         self.excluded: dict[str, str] = {}
-        self.marked: list[str] = []  # 画面でも確かめる印のある番号
+        self.marked: dict[str, str] = {}  # 画面でも確かめる印のある番号 → 書いたままの ref
         raw = rendered.get(scaffold.IR_PATH)
         if raw is not None:
             try:
@@ -456,8 +457,9 @@ class Facts:
         self.screen_tests: dict[str, list[str]] = {}   # 印のある番号 → 1 件ずつ出る画面のテスト
         self.screen_ranges: dict[str, list[str]] = {}  # 印のある番号 → 範囲の端としてだけ出る画面のテスト
         screen_texts = {rel: screen_text(raws.get(rel, "")) for rel in sorted(screen_files)} if self.marked else {}
-        for ident in self.marked:
-            kinds = {rel: citation(text, ident) for rel, text in screen_texts.items()}
+        for ident, ref in self.marked.items():
+            composed = screen_text(ref) != unicodedata.normalize("NFKC", ref)  # 番号そのものが切る形を含む（`画面A：1`）
+            kinds = {rel: citation(texts[rel] if composed else text, ident) for rel, text in screen_texts.items()}
             self.screen_tests[ident] = [rel for rel, kind in kinds.items() if kind == "one"]
             self.screen_ranges[ident] = [rel for rel, kind in kinds.items() if kind == "range"]
 
