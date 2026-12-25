@@ -149,6 +149,14 @@ V = Verifier、R = `/code-review`、C = `check-all.py`。直す線は `既定`�
 | F3: 設計ドキュメントの同じ段落に、移す前の前提の文が残る | この周の移動で古くなった | 6 | 直す（段落がいつの `SKILL.md` の話かを書いた） |
 | F4: 計画の `触らない:` が、足した `触る:` と食い違って読める | 後退ではない | なし（計画の記述） | 直す |
 
+### 当て直し（反証 3。直しを足さない）
+
+| 指摘 | 後退か | 破る基準 | 振り分け |
+| --- | --- | --- | --- |
+| R1: `plugins/dev-loop/skills/cruise/SKILL.md` の子プロセスの項が「読んだ段のファイル」のままで、入った段の「読むファイル」の全部を求めていない | 後退ではない（狭いパスの F2 の直しの残り） | 1（cruise の子） | マージ前の判断 |
+| R2: `SKILL.md` 手順 4 の「既に worktree がある場合」の文が、新規の周で読む項を改名の項だけと言い、冒頭の例外（2 項）と食い違う | 後退の残り（2 パス目の直しが持ち込んだ F1 と同じ型。区分 3） | 6 | マージ前の判断 |
+| R3: 設計ドキュメントの「この 2 節は大きい——下の表で確かめる」ほかの現在形が、移した後の表と合わない | この周の移動で古くなった（この修正の後退ではない） | 6 | マージ前の判断 |
+
 ## 関門の進捗（再開点）
 
 - 周の在り処: ブランチ `issue/2143-stage-files-5-6`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-2143`・起点 `origin/main`・base `af1d0c799c559f5099d31cac7cbe4eb337fd00c7`。
@@ -158,11 +166,41 @@ V = Verifier、R = `/code-review`、C = `check-all.py`。直す線は `既定`�
 - 1 パス目: 済み（起点 `243898c0`）。採否の表のとおり直した。Verifier（sonnet）の報告 `/private/tmp/cruise-2145/gate-2143-verifier-1-20261225T083000Z.md`・`/code-review` の報告 `/private/tmp/cruise-2145/gate-2143-code-review-1-20261225T083000Z.md`。
 - 2 パス目: 済み（起点 `2a94db7b`）。採否の表のとおり直した。Verifier（sonnet）の報告 `/private/tmp/cruise-2145/gate-2143-verifier-2-20261225T090000Z.md`・`/code-review` の報告 `/private/tmp/cruise-2145/gate-2143-code-review-2-20261225T090000Z.md`。
 - 狭いパス: 済み（反証 4。採否の表のとおり直した）。起点 `2a94db7b49deefcfde093041c15163c56c0f9a21`・終点 `bd3a658daa00cc5a9c9458e7b30ac8b68f1707b1`。Verifier（sonnet）の報告 `/private/tmp/cruise-2145/gate-2143-narrow-1-20261225T094500Z.md`。
-- 当て直し: 起点 `b16c52444eb3f2f65b8efc423311dce0a98a87b0`・終点 `e75f7ccb770c89d923126e96c72a0710ae94808a`。Verifier（sonnet）の報告 `/private/tmp/cruise-2145/gate-2143-redo-1-20261225T100500Z.md`。
+- 当て直し: 済み（反証 3。直しはここで打ち切った）。起点 `b16c52444eb3f2f65b8efc423311dce0a98a87b0`・終点 `e75f7ccb770c89d923126e96c72a0710ae94808a`。Verifier（sonnet）の報告 `/private/tmp/cruise-2145/gate-2143-redo-1-20261225T100500Z.md`。
+- 歯止め: `check-all.py` は `2a94db7b` で緑（変異を一部間引いた既定）。その後の直しには軽い検査 10 本だけを当てた。全部の検査の判定は PR 側の CI で見る（並行の周が順番待ちの枠を使っていて、待ちが長かった）。
+- いま: PR を作り、PR 側の CI を見る。マージは親がする。
+
+### 満たしていない受入基準（マージ前の判断）
+
+- 基準 1 は R1、基準 6 は R2・R3 の形でだけ満たさない。残りの経路では満たす。
+- 推奨: マージする（翌朝に直す）。理由: 3 つとも 1〜2 文の文面の残りで、正しい側の文（cruise の `SKILL.md` の委譲文の項・`prompts/child-cycle.md`・`references/stage-pr.md`・`references/resume.md` の冒頭）が別に在り、誤って進む向きには倒れない。#2144 が同じファイルを触る。
 
 ### 効いた行
 
-- 効いた行: なし
+- 効いた行: V-02
+- 効いた行: V-03
+- 効いた行: V-05
+- 効いた行: R-02
+- 効いた行: R-04
+
+### 関門の記録
+
+```dev-loop-gates
+周の base: af1d0c799c559f5099d31cac7cbe4eb337fd00c7
+関門: Verifier 1 243898c0f3662df9237ba17e377eec9eb3ab9ce2 反証=5
+関門: /code-review 1 243898c0f3662df9237ba17e377eec9eb3ab9ce2 指摘=4
+関門: Verifier 2 2a94db7b49deefcfde093041c15163c56c0f9a21 反証=3
+関門: /code-review 2 2a94db7b49deefcfde093041c15163c56c0f9a21 指摘=4
+関門: 狭いパス 2a94db7b49deefcfde093041c15163c56c0f9a21 bd3a658daa00cc5a9c9458e7b30ac8b68f1707b1 反証=4
+関門: 当て直し b16c52444eb3f2f65b8efc423311dce0a98a87b0 e75f7ccb770c89d923126e96c72a0710ae94808a 反証=3
+受入基準: 1 満たさない 判断=マージ前の判断（後退・未達を含む）
+受入基準: 2 満たす
+受入基準: 3 満たす
+受入基準: 4 満たす
+受入基準: 5 満たす
+受入基準: 6 満たさない 判断=マージ前の判断（後退・未達を含む）
+マージの反映: ドキュメントとプラグインの配布
+```
 
 - この周の起票: 0 件
 
