@@ -283,9 +283,10 @@ def screen_pattern(ident: str, spellings: set[str]) -> re.Pattern[str]:
     return re.compile(rf"(?<![A-Za-z0-9_-])(?<![_-]{SIGN}){body}(?![A-Za-z0-9_]|-{SIGN}?[A-Za-z0-9]){end}")
 
 
-def plain(text: str) -> str:
-    """範囲の相手を見る形: 英数字のすぐ後ろの記号は別の語なので空白で切り（`F1-1①` を `F1-11` と読まない）、ほかの印は外す。"""
-    return re.sub(rf"(?<=[A-Za-z0-9]){SIGN}", " ", text).replace(SIGN, "")
+def plain(text: str, written: set[str]) -> str:
+    """範囲の相手を見る形: 英数字のすぐ後ろの記号は別の語なので空白で切り（`F1-1①` を `F1-11` と読まない）、ほかの印は外す。番号の綴り `written`（引用と `ref`）にもその形があれば、相手の番号の中の記号なので切らない（`TC①〜TC③`）。"""
+    after_word = rf"(?<=[A-Za-z0-9]){SIGN}"
+    return (text if any(re.search(after_word, s) for s in written) else re.sub(after_word, " ", text)).replace(SIGN, "")
 
 
 def citation(text: str, ident: str, spellings: set[str]) -> str | None:
@@ -299,7 +300,8 @@ def citation(text: str, ident: str, spellings: set[str]) -> str | None:
             continue
         start, stop = text.rfind("\n", 0, m.start()) + 1, text.find("\n", m.end())
         rest = text[m.end():stop if stop >= 0 else len(text)]
-        if after.match(plain(rest)) or before.search(plain(text[start:m.start()])):
+        written = spellings | {m.group()}
+        if after.match(plain(rest, written)) or before.search(plain(text[start:m.start()], written)):
             found = "range"
         else:
             return "one"

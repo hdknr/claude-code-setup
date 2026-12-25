@@ -275,7 +275,7 @@ FORMS = [("F1-5f", "F1-5a〜F1-5f", 0), ("F1-5a", "F1-5a〜F1-5f", 0), ("F1-5a",
          # 全角の `：`・`／` と数字の記号（#2164・#2165。docstring の表の欄ごと）
          ("IPv4/IPv6", "test('IPv4／IPv6 の画面')", 1), ("IPv4/IPv6", "test('IPv4/IPv6 の画面')", 1), ("画面A:甲", "test('画面A：甲 の画面')", 1), ("画面A:1", "画面A：1 件表示", 0), ("R-F10:2", "R-F10：2 件返す", 0), ("R-F10/2", "R-F10／2 件返す", 0), ("1/2", "「1／2」 件", 0), ("在庫:1", "在庫：1 の値", 1), ("注文/取消", "注文／取消", 1),
          ("正常系", "test('正常系：2 件返す')", 1), ("正常系", "test('正常系 2 件返す')", 1), ("正常系", "正常系／2 件", 1), ("正常系", "正常系:2 件", 0), ("正常系", "正常系①", 0), ("在庫:1", "在庫：12", 0), ("画面A:1", "画面A:1：2 件", 1), ("画面A:甲", "画面A\0:甲", 0), ("F1-1", "\0F1-1 在庫なし", 1), ("正常系", "正常系⑴ 在庫なし", 1), ("正常系", "正常系❶ 在庫なし", 1),
-         ("F1-1", "F1-①：3 件返す", 1), ("F1-11", "F1-⑪ 左端", 1), ("F1-11", "F1-①① 左端", 1), ("F1-1", "F1-1-① 左端", 0), ("F1-1", "F1-1.① 左端", 0), ("F1-1", "F1-①〜F1-④", 0), ("F1-4", "F1-①〜F1-④", 0), ("F1-1", "F1-1〜④", 0), ("F1-4", "F1-① - F1-④", 0), ("F1-4", "F1-1① - F1-4 の画面", 1), ("F1-1", "F1-1〜Step②の流れ", 1), ("F1-1", "F1-1〜Step2の流れ", 0), ("正常1", "正常① の値", 1),
+         ("F1-1", "F1-①：3 件返す", 1), ("F1-11", "F1-⑪ 左端", 1), ("F1-11", "F1-①① 左端", 1), ("F1-1", "F1-1-① 左端", 0), ("F1-1", "F1-1.① 左端", 0), ("F1-1", "F1-①〜F1-④", 0), ("F1-4", "F1-①〜F1-④", 0), ("F1-1", "F1-1〜④", 0), ("F1-4", "F1-① - F1-④", 0), ("F1-4", "F1-1① - F1-4 の画面", 1), ("F1-1", "F1-1〜Step②の流れ", 1), ("F1-1", "F1-1〜Step2の流れ", 0), ("IPv4/IPv6", "IPv4／IPv6 - IPv4／IPv8 の画面", 0), ("正常1", "正常① の値", 1),
          ("1", "test('「①」 手順')", 0), ("1", "【①】 手順", 0), ("1", "「1」 手順", 1), ("10", "「⑩」 手順", 0), ("1a", "①a 左端", 1), ("(1)", "⑴ 在庫なし", 1), ("1行", "①行 の値", 1), ("1-1", "「①-1」 左端", 1), ("1a", "在庫-①a 左端", 0),
          ("3", "expect(rows).toHaveCount(3)", 0), ("3", "rows[3]", 0), ("3", "【3】在庫なし", 1), ("3", "「3」 - 2 件", 1), ("3", "「1」〜「3」", 0), ("1", "「1」 - 「3」", 0), ("3", "【1】 - 【3】", 0), ("A", "A", 0), ("A", "「A」", 1), ("A", "「A」〜「C」", 0)]
 NO_F13 = put("tests/e2e/test_flow.py", "def test_flow():\n    '''F1-2 と S-001'''\n")
@@ -483,6 +483,8 @@ CASES: dict[str, tuple] = {
                                        [DONE, f"| {ref} | tests/e2e/test_flow.py | 確かめた |"] if counted else [f"case-screen:{ref}  "], [] if counted else [DONE]) for ref, body, counted in FORMS},
     **{f"画面: 書いたままの綴りの番号 {ref} {body!r}": (edit(many(ir_with(cases=[{"id": "c1", "ref": "F1-1"}], tables=[{"rules": [{"ref": ref, **MARK}]}]), screen_suite, flow(body + "\n"))), 0, [DONE, "| tests/e2e/test_flow.py | 確かめた |"], ["case-screen:"])
        for ref, body in (("F1-①", "test('F1-①：3 件返す')"), ("画面A：1", "画面A:1 の値"), ("画面A：1", "画面A：1：2 件"), ("`①`", "「①」 在庫なし"), ("①a", "①a 左端"), ("①", "「①」 在庫なし"), ("①", "【1】 在庫なし"), ("F1-①", "test('F1-① 在庫なし')"), ("正常①", "正常① の値"), ("注文／取消", "注文／取消 の画面"), ("画面A：1", "画面A：1 の値"), ("F1①", "F1① の値"))},
+    **{f"画面: 書いたままの綴りの範囲 {ref} {body!r}": (edit(many(ir_with(cases=[{"id": "c1", "ref": "F1-1"}], tables=[{"rules": [{"ref": ref, **MARK}]}]), screen_suite, flow(body + "\n"))), 3, ["画面のテストが無い（番号の範囲の引用だけ: tests/e2e/test_flow.py）"], [DONE])
+       for ref, body in (("画面A：1", "画面A：1〜画面A：5 の画面"), ("画面A：1", "「画面A：1」〜「画面A：5」"), ("TC①", "TC① - TC③ の画面"), ("F1①", "F1③ - F1① の画面"), ("R-F10：2", "R-F10：1 - R-F10：2 の画面"), ("F1-a①", "F1-a①からF1-a③"), ("IPv4／IPv6", "IPv4/IPv6 - IPv4／IPv8"))},
     **{f"画面: 同じ番号の 2 つの綴り {'と'.join(refs)} {body!r}": (edit(many(ir_with(cases=[{"id": "c1", "ref": "F1-1"}], tables=[{"rules": [{"ref": r, **MARK} for r in refs]}]), screen_suite, flow(body + "\n"))), 0,
                                                        [DONE, "画面でも確かめるケース 1 件: 画面のテストで確かめた 1 件"], ["case-screen:"])
        for refs, body in ((("画面A:1", "画面A：1"), "画面A：1 の値"), (("画面A：1", "画面A:1"), "画面A:1 の値"), (("1", "①"), "「①」 手順"), (("①", "1"), "「①」 手順"), (("①", "1"), "【1】 手順"))},
@@ -727,7 +729,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("画面: 挟んだ引用符を見ない", "WRAP = rf\"[ \\t`*\\\"'<>{BRACKETS}]*\"", "WRAP = r\"[ \\t]*\"", "画面: 範囲は数えない '`F1-1` 〜 `F1-76`'"),
     ("画面: 強調の印を挟んだ範囲を見ない", "WRAP = rf\"[ \\t`*", "WRAP = rf\"[ \\t`", "画面: 範囲は数えない '**F1-1** 〜 **F1-4**'"),
     ("画面: 向きのある引用符を見ない", "(\"Ps\", \"Pe\", \"Pi\", \"Pf\")", "(\"Ps\", \"Pe\")", "画面: 範囲は数えない '«F1-1»〜«F1-76»'"),
-    ("画面: 範囲の後ろの端を見ない", " or before.search(plain(text[start:m.start()])):", ":", "画面: 範囲は数えない 'F1-0~F1-1'"),
+    ("画面: 範囲の後ろの端を見ない", " or before.search(plain(text[start:m.start()], written)):", ":", "画面: 範囲は数えない 'F1-0~F1-1'"),
     ("画面: 行をまたいで範囲と読む", "        start, stop = text.rfind(\"\\n\", 0, m.start()) + 1, text.find(\"\\n\", m.end())\n", "        start, stop, text = 0, -1, text.replace(\"\\n\", \" \")\n", "画面: 範囲でない '# F1-0\\n〜F1-1'"),
     ("画面: 別の番号の一部を数える", "        if re.compile(rf\"[./:]{SIGN}?[0-9]\").match(text, m.end()) or", "        if", "画面: 番号の形 R-F10 'R-F10.1 x'"),
     ("画面: 印の無いケースも範囲を数えない", "sorted(rel for rel, text in texts.items() if text and pattern.search(text))", "sorted(rel for rel, text in texts.items() if citation(text, ident, set()) == \"one\")", "画面: 印の無いケースは範囲の端も今までどおり数える"),
@@ -748,9 +750,12 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("画面: 番号の中の数字の記号を別の字と読む", "after_word or ident.isdigit()", "True", "画面: 範囲でない 'F1-① 在庫なし'"),
     ("画面: ref の記号の綴りを見ない", "if i in written or not ambiguous", "if not ambiguous", "画面: 書いたままの綴りの番号 ① '「①」 在庫なし'"),
     ("画面: ハイフンの後ろの記号から始まる番号を数える", "(?<![_-]{SIGN})", "", "画面: 番号の形 1a '在庫-①a 左端'"),
-    ("画面: 範囲の後ろの相手の印を外さない", "after.match(plain(rest))", "after.match(rest)", "画面: 番号の形 F1-1 'F1-1〜④'"),
-    ("画面: 範囲の前の相手の印を外さない", "before.search(plain(text[start:m.start()]))", "before.search(text[start:m.start()])", "画面: 番号の形 F1-4 'F1-① - F1-④'"),
-    ("画面: 範囲の相手の記号の前で切らない", "    return re.sub(rf\"(?<=[A-Za-z0-9]){SIGN}\", \" \", text).replace(SIGN, \"\")", "    return text.replace(SIGN, \"\")", "画面: 番号の形 F1-4 'F1-1① - F1-4 の画面'"),
+    ("画面: 範囲の後ろの相手の印を外さない", "after.match(plain(rest, written))", "after.match(rest)", "画面: 番号の形 F1-1 'F1-1〜④'"),
+    ("画面: 範囲の前の相手の印を外さない", "before.search(plain(text[start:m.start()], written))", "before.search(text[start:m.start()])", "画面: 番号の形 F1-4 'F1-① - F1-④'"),
+    ("画面: 範囲の相手の記号の前で切らない", "text if any(re.search(after_word, s) for s in written) else re.sub(after_word, \" \", text)", "text", "画面: 番号の形 F1-4 'F1-1① - F1-4 の画面'"),
+    ("画面: 範囲を見るとき引用の綴りを見ない", "spellings | {m.group()}", "spellings", "画面: 番号の形 IPv4/IPv6 'IPv4／IPv6 - IPv4／IPv8 の画面'"),
+    ("画面: 範囲を見るとき ref の綴りを見ない", "spellings | {m.group()}", "{m.group()}", "画面: 書いたままの綴りの範囲 IPv4／IPv6 'IPv4/IPv6 - IPv4／IPv8'"),
+    ("画面: 番号の中の記号でも範囲の相手を切る", "text if any(re.search(after_word, s) for s in written) else re.sub(after_word, \" \", text)", "re.sub(after_word, \" \", text)", "画面: 書いたままの綴りの範囲 TC① 'TC① - TC③ の画面'"),
     ("画面: 元の中身の NUL を印と読む", "raw.replace(SIGN, \"\\1\")", "raw", "画面: 番号の形 画面A:甲 '画面A\\x00:甲'"),
     ("画面: 続けたダッシュを見ない", "[{DASHES}]+|", "[{DASHES}]|", "画面: 範囲は数えない 'F1-1 -- F1-4'"),
     ("画面: 別の接頭辞の番号を見ない", "(?:[A-Za-z_-]*[0-9]|{peer}{letter})", "(?:[0-9]|{peer}{letter})", "画面: 範囲は数えない 'F1-1〜R10'"),
