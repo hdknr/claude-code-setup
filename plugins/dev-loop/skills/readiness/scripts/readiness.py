@@ -41,10 +41,10 @@ usage: python3 readiness.py scan   --spec-loop <dir> --judgments <判断のフ�
 
   | 所 | `：`・`／` | 数字の記号 |
   | --- | --- | --- |
-  | 番号の中 | 半角と同じ（`IPv4/IPv6` は `IPv4／IPv6` でも数える） | 数字と同じ（`F1-1` は `F1-①` でも数える）。**ただし番号の頭と、英数字のすぐ後ろは、中間表現の `ref` もそう書いたときだけ**（`1` は `「①」` を数えず、`F1-11` は `F1-1①` を数えない。`ref` が `①`・`F1①` なら数える） |
-  | 番号のすぐ後ろ | 番号の続きと読まない（`F1-1：2 件`・`正常系：2 件`・`F1-①：3 件` は、それぞれの番号の引用） | 英数字で終わる番号なら続きと読まない（`F1-1①` は `F1-1` の引用）。ほかの字で終わる番号なら続きと読む（`正常系①` は `正常系` でない） |
+  | 番号の中 | 半角と同じ（`IPv4/IPv6` は `IPv4／IPv6` でも数える）。**ただし英数字と数字の間は、`ref` もそう書いたときだけ**（`R-F10:2` は `R-F10：2 件` を数えない。`ref` が `R-F10：2` なら数える） | 数字と同じ（`F1-1` は `F1-①`、`1行` は `①行` でも数える）。**ただし英数字のすぐ後ろと、数字だけの番号は、`ref` もそう書いたときだけ**（`F1-11` は `F1-1①` を、`1` は `「①」` を数えない。`ref` が `F1①`・`①` なら数える） |
+  | 番号のすぐ後ろ | 番号の続きと読まない（`F1-1：2 件`・`正常系：2 件`・`F1-①：3 件` は、それぞれの番号の引用） | 英数字で終わる番号なら続きと読まない（`F1-1①` は `F1-1` の引用）。ほかの字で終わる番号なら続きと読む（`正常系①` は `正常系` でない）。揃えても数字で始まらない記号（`⑴`・`❶`）は、どの番号の続きとも読まない |
 
-  逆に、`ref` を記号や全角で書いた番号は、テストの半角の綴りでも数える（`①` は `【1】`）。同じ番号の `ref` に綴りが 2 つ以上あれば、どれかの綴りで見る。
+  逆に、`ref` を記号や全角で書いた番号は、テストの半角の綴りでも数える（`①` は `【1】`）。同じ番号の印のある `ref` に綴りが 2 つ以上あれば、どれかの綴りで見る（印の無いケースの `ref` の綴りは見ない）。
 - **英字と数字の組でない番号**（決定表の行の `3`・`1.5`・`3-1`・`A` など。数字と `.`・`-`・`/`・`:` だけか、英字だけ）は、`【3】` か `「3」` と書いたものだけを数える——裸の `3`・`1.5` は件数や値と見分けられない。
 - **題名に番号が 1 件ずつ出るだけの引用は数える**——テストが期待を確かめているかは読めない（「守らないもの」）。だから確認表に、番号ごとに画面のテストのファイルを出す。
 - 印の無いケースと画面ID の引用は、範囲の端も今までどおり数える。
@@ -265,7 +265,7 @@ def range_patterns(ident: str) -> tuple[re.Pattern[str], re.Pattern[str]]:
 def screen_text(raw: str) -> str:
     """NFKC に揃える。揃えると半角の `:`・`/`・数字と見分けられなくなる字（全角の `：`・`／` と、`①`・`²` などの数字の記号の並び）の前に `SIGN` を残す。"""
     out, numeral = [], False
-    for c in raw:
+    for c in raw.replace(SIGN, "\1"):  # 元の中身にある同じ字は、印と読まない
         previous, numeral = numeral, c > "\x7f" and unicodedata.category(c) == "No"
         out.append(SIGN + c if c in "：／" or numeral and not previous else c)
     return unicodedata.normalize("NFKC", "".join(out))
@@ -276,10 +276,16 @@ def screen_pattern(ident: str, spellings: set[str]) -> re.Pattern[str]:
     written = {len(s[:m.start()].replace(SIGN, "")) for s in spellings for m in re.finditer(SIGN, s)}  # ref が記号で書いた所
     body = ""
     for i, c in enumerate(ident):
-        inner = i > 0 and not re.match(r"[A-Za-z0-9]", ident[i - 1])  # 番号の頭でも、英数字のすぐ後ろでもない
-        body += (f"{SIGN}?" if c in ":/" or inner or i in written else "") + re.escape(c)
+        after_word = re.match(r"[A-Za-z0-9]", ident[i - 1:i])
+        ambiguous = after_word and re.match(r"[0-9]", ident[i + 1:]) if c in ":/" else after_word or ident.isdigit()  # 番号の続きか別の語かを決められない所
+        body += (f"{SIGN}?" if i in written or not ambiguous else "") + re.escape(c)
     end = "" if re.match(r"[A-Za-z0-9]", ident[-1]) else f"(?!{SIGN}[0-9])"
-    return re.compile(rf"(?<![A-Za-z0-9_{SIGN}-]){body}(?![A-Za-z0-9_]|-{SIGN}?[A-Za-z0-9]){end}")
+    return re.compile(rf"(?<![A-Za-z0-9_-])(?<![_-]{SIGN}){body}(?![A-Za-z0-9_]|-{SIGN}?[A-Za-z0-9]){end}")
+
+
+def plain(text: str) -> str:
+    """範囲の相手を見る形: 英数字のすぐ後ろの記号は別の語なので空白で切り（`F1-1①` を `F1-11` と読まない）、ほかの印は外す。"""
+    return re.sub(rf"(?<=[A-Za-z0-9]){SIGN}", " ", text).replace(SIGN, "")
 
 
 def citation(text: str, ident: str, spellings: set[str]) -> str | None:
@@ -293,7 +299,7 @@ def citation(text: str, ident: str, spellings: set[str]) -> str | None:
             continue
         start, stop = text.rfind("\n", 0, m.start()) + 1, text.find("\n", m.end())
         rest = text[m.end():stop if stop >= 0 else len(text)]
-        if after.match(rest.replace(SIGN, "")) or before.search(text[start:m.start()].replace(SIGN, "")):
+        if after.match(plain(rest)) or before.search(plain(text[start:m.start()])):
             found = "range"
         else:
             return "one"
