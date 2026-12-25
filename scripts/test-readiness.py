@@ -26,6 +26,10 @@
     TypeScript の Red テスト（`<機能>.test.mts`）のケースに ref が数えられて「確かめた」になり、**Red テストのファイルを外すと ref が 0 になる（陽性対照）**。
     言語 Python の正本も ref を数え、Python の案件はファイルが無くても ref を数える（前のまま）。生成器の無い言語（Go）は、置かれたファイルがあっても ref を数えない。
     言語の読み方を持たない古い spec-loop は 2。
+15. **画面でも確かめる印**（#2142）——印のあるケース・トレースのケース・決定表の行の番号は、Red テストが緑でも画面のテスト（`screen` の組）に 1 件ずつ出るまで穴（`case-screen:`）で、理由では残せず、
+    方向づけの文書の「確かめた範囲」に載らない。画面のテストが緑なら消え（陽性対照）、落ちた組・`screen` の無い組・`scaffold/tests/` の中の引用では消えない。
+    番号の範囲（書き方ごと）は数えず、範囲に見えるだけの書き方と題名の番号は数える。印の形の誤りと、印を読めない古い spec-loop は 2。印の無い正本では、古い spec-loop でも新しい行を出さない。
+    **本物の `scaffold.py` で作った**印つきの正本でも同じ結果になる。
 
 **一時ディレクトリに dev-loop の `readiness` と本物の spec-loop の写しを並べ、`python3 -I` で走らせる。** 試料はすべて一時ディレクトリに書く。
 
@@ -100,13 +104,14 @@ def edit(fn):
 
 # ---- 本物の scaffold で作った正本と Red テスト（#2017）。`test-scaffold.py` の試料（仕様のケース F1-1〜F1-4・F1-1 と F1-2 に ref）を読み込み、
 # 基盤要件の言語だけを替えて写した本物の `scaffold.py` で作る——試料の形と生成物を写さない
-_REAL: dict[str, dict[str, str]] = {}
+_REAL: dict[tuple[str, bool], dict[str, str]] = {}
 TS_SUITE = {"name": "Red テスト", "command": "node --test --test-concurrency=1 --test-force-exit \"scaffold/tests/*.test.mts\"", "paths": ["scaffold/tests/"], "result": "pass"}
 PY_SUITE = {"name": "Red テスト", "command": "python3 -m unittest discover scaffold/tests", "paths": ["scaffold/tests/"], "result": "pass"}
 
 
-def real_scaffold(language: str) -> dict[str, str]:
-    if language not in _REAL:
+def real_scaffold(language: str, mark: bool = False) -> dict[str, str]:
+    key = (language, mark)
+    if key not in _REAL:
         sys.dont_write_bytecode = True  # リポジトリの scripts/ に __pycache__ を書かない
         spec = importlib.util.spec_from_file_location("test_scaffold_for_readiness", TEST_SCAFFOLD)
         tsb = importlib.util.module_from_spec(spec)
@@ -114,7 +119,15 @@ def real_scaffold(language: str) -> dict[str, str]:
         spec.loader.exec_module(tsb)
         infra = tsb.INFRA_DECIDED.replace("Python 3.12", language)
         check(f"試料の言語を替えた: {language}", language == "Python 3.12" or infra != tsb.INFRA_DECIDED)
-        case = tsb.Case("readiness", 0, ir=tsb.accepting(("F1-1", "F1-2"), [tsb.ACC_ROWS[2], tsb.ACC_ROWS[3]]), spec=tsb.ACC_FILES,
+        accepting = tsb.accepting(("F1-1", "F1-2"), [tsb.ACC_ROWS[2], tsb.ACC_ROWS[3]])
+
+        def ir(data):
+            data = accepting(data)
+            if mark:
+                next(c for f in data["features"] for c in f["cases"] if c.get("ref") == "F1-1")["also"] = ["screen"]
+            return data
+
+        case = tsb.Case("readiness", 0, ir=ir, spec=tsb.ACC_FILES,
                         extra={tsb.INFRA_FILE: infra})
         with tempfile.TemporaryDirectory(prefix="readiness-real-") as tmp:
             work = Path(tmp)
@@ -123,16 +136,16 @@ def real_scaffold(language: str) -> dict[str, str]:
             proc = subprocess.run([sys.executable, "-I", str(work / "scripts" / "scaffold.py"), "--repo", str(repo)],
                                   capture_output=True, text=True, env=tsb.hermetic_env())
             check(f"本物の scaffold が通る: {language}", proc.returncode == 0, (proc.stdout + proc.stderr)[-800:])
-            _REAL[language] = {f.relative_to(repo).as_posix(): f.read_text(encoding="utf-8") for f in sorted(repo.rglob("*"))
+            _REAL[key] = {f.relative_to(repo).as_posix(): f.read_text(encoding="utf-8") for f in sorted(repo.rglob("*"))
                                if f.is_file() and ".git" not in f.relative_to(repo).parts}
-    return dict(_REAL[language])
+    return dict(_REAL[key])
 
 
-def real(language: str, *fns, cmd: str = "scan", suite: dict | None = None):
+def real(language: str, *fns, cmd: str = "scan", suite: dict | None = None, mark: bool = False):
     """本物の scaffold の正本と Red テストを files にした試料。`scan` は suites だけを読む。"""
     def build():
         p = base()
-        p["files"] = real_scaffold(language)
+        p["files"] = real_scaffold(language, mark)
         chosen = copy.deepcopy(suite or TS_SUITE)  # 試料が組を書き換えても（under_spec_loop_dir）、ほかの試料の組は変わらない
         p["judgments"] = {"suites": [chosen]} if cmd == "scan" else {**p["judgments"], "suites": [chosen],
                                                                                   "qa": {n: {"class": "非機能・基盤", "reason": "基盤要件"} for n in ("Q-F-001", "Q-F-002", "Q-F-003")}}
@@ -213,6 +226,41 @@ def holes(value):
     return jset("holes", value)
 
 
+# ---- 画面でも確かめる印（#2142）
+def ir_with(**feature):
+    return put("docs/v1/spec/spec_ir.json", json.dumps({**IR, "features": [{"id": "order", **feature}]}, ensure_ascii=False))
+
+
+MARK = {"also": ["screen"]}
+MARKED = ir_with(cases=[{"id": "c1", "ref": "F1-1", **MARK}])
+
+
+def screen_suite(p):
+    p["judgments"]["suites"][1]["screen"] = True
+
+
+def flow(body):
+    """画面のテスト（e2e の組）の中身。ほかのケースと画面の引用は別のファイルに残す。"""
+    return many(put("tests/unit/test_rest.py", "# F1-2 と S-001 と（F1-3）\n"), put("tests/e2e/test_flow.py", body),
+                lambda p: p["judgments"]["suites"].append({"name": "単体", "command": "pytest tests/unit", "paths": ["tests/unit/"], "result": "pass"}))
+
+
+def marked(*fns, body=None):
+    return edit(many(MARKED, screen_suite, *([flow(body)] if body is not None else []), *fns))
+
+
+def real_mark(p):
+    ir = json.loads(p["files"]["docs/v1/spec/spec_ir.json"])
+    case = next(c for f in ir["features"] for c in f["cases"] if c.get("ref") == "F1-1")
+    check("本物の scaffold の中間表現が印を持つ", case.get("also") == ["screen"], repr(case))
+
+
+NO_SCREEN = "case-screen:F1-1  画面でも確かめるケース F1-1（spec/order.md:7）: 画面のテストが無い"
+# 範囲と読む書き方・読まない書き方（docstring の「画面のテスト」の形ごと）
+RANGES = ["F1-1〜F1-76", "F1-1～76", "`F1-1` 〜 `F1-76`", "F1-0~F1-1", "「F1-0」〜「F1-1」", "F1-1 – F1-76", "F1-1 - F1-4", "F1-1 — F1-4", "F1-1..F1-4", "F1-1…F1-4", "F1-1から F1-4",
+          "F1-1 to F1-4", "F1-1 through F1-4", "F1-0 – F1-1", "F1-0 から F1-1", "F1-1..76", "F1-1–76"]
+SINGLES = ["test('F1-1 並べ替えた後の左端')", "F1-1 - 2 件返す", "F1-1 – 2 errors", "F1-1、F1-2", "F1-1, F1-4", "F1-1〜並べ替え〜", "F1-1 から 2 件を消す", "F1-1...2 件", "F1-1 to 2 rows",
+           "F1-1 - S-001 の一覧", "F1-1〜\n# F1-4", "# F1-0\n〜F1-1", "F1-1〜F1-76 と F1-1", "注文 - F1-1", "F1-0、F1-1"]
 NO_F13 = put("tests/e2e/test_flow.py", "def test_flow():\n    '''F1-2 と S-001'''\n")
 NEAR = put("tests/e2e/test_near.py", "# F1-30 XF1-3 F1-3-1 F1_3 F1-3a\n")
 GUIDE_HEADS = ["## 1. 自動テストで確かめた範囲", "## 2. 人に重点的に見てほしいこと", "## 3. 既知の制約", "## 4. テストガイドの使い方と不具合の報告の経路",
@@ -390,6 +438,44 @@ CASES: dict[str, tuple] = {
     "scan: 振り分ける決定と穴の候補を出す": (edit(many(NO_F13, lambda p: p.__setitem__("cmd", "scan"))), 0,
                                 ["仕様に引かれていない共有の Q&A の決定（judgments の qa に全部振り分ける）:", "  Q-R-002  稼働率は", "  Q-R-003  旧データの移行は",
                                  "  case:F1-3  仕様のケース F1-3（spec/order.md:9）: テストが無い"], ["qa:Q-R-002", "書いた:"]),
+    "画面: Red テストが緑でも、画面のテストが無ければ穴": (edit(MARKED), 3,
+        [NO_SCREEN, "判定: まだ（開いた穴 1 件）", "| F1-1 | spec/order.md:7 | 1 | 0 | 確かめた。画面はまだ（画面のテストが無い） |", "画面でも確かめるケース 1 件: 画面のテストで確かめた 0 件・まだ 1 件",
+         "画面のテストと読んだ組: 無い（suites に screen が true の組が無い）", "| F1-1 | — | 画面のテストが無い |", "仕様のケース 0 件\n", "**画面ではまだ確かめていない**（上の件数に入れていない）: F1-1"], [DONE, "case:F1-1"]),
+    "画面: scan も穴の候補に出す": (edit(many(MARKED, lambda p: p.__setitem__("cmd", "scan"))), 0, [NO_SCREEN, "まだ 1 件"], []),
+    "画面: 画面のテストが緑なら穴は消える（陽性対照）": (marked(body="test('F1-1 左端の値')\n"), 0,
+        [DONE, "画面でも確かめるケース 1 件: 画面のテストで確かめた 1 件・まだ 0 件", "画面のテストと読んだ組: e2e", "| F1-1 | tests/e2e/test_flow.py | 確かめた |",
+         "| F1-1 | spec/order.md:7 | 1 | 1 | 確かめた |", "仕様のケース 1 件（F1-1）"], ["case-screen:", "画面はまだ", "画面ではまだ"]),
+    "画面: 落ちた組では消えない": (marked(e2e_fail, body="F1-1\n"), 3, ["case-screen:F1-1  画面でも確かめるケース F1-1（spec/order.md:7）: 画面のテストが落ちた"], [DONE]),
+    "画面: screen の無い組の引用では消えない": (edit(many(MARKED, flow("F1-1\n"))), 3, [NO_SCREEN], [DONE]),
+    "画面: screen が false の組の引用では消えない": (marked(lambda p: p["judgments"]["suites"][1].__setitem__("screen", False), body="F1-1\n"), 3, [NO_SCREEN], [DONE]),
+    "画面: screen の組の下でも Red テストは画面のテストでない": (marked(put("scaffold/tests/test_order.py", "# F1-1\n"), lambda p: p["judgments"]["suites"][1].__setitem__("paths", ["."])), 3,
+                                                 [NO_SCREEN], [DONE]),
+    "画面: 決定表の行と、表に無い番号": (edit(many(ir_with(cases=[{"id": "c1", "ref": "F1-1"}], tables=[{"rules": [{"ref": "F1-2", **MARK}, {"ref": "T-9", **MARK}, {"ref": "T-8"}]}]), screen_suite)), 3,
+        ["case-screen:T-9  画面でも確かめるケース T-9（仕様のテストケースの表に無い番号）: 画面のテストが無い", "判定: まだ（開いた穴 1 件）", "| F1-2 | tests/e2e/test_flow.py | 確かめた |"], ["case-screen:F1-2", "T-8"]),
+    "画面: トレースのケース": (edit(ir_with(cases=[{"id": "c1", "ref": "F1-1", "trace": [], **MARK}])), 3, [NO_SCREEN], [DONE]),
+    "画面: 同じ ref のどれか 1 つに印があればよい": (edit(ir_with(cases=[{"id": "c1", "ref": "F1-1"}, {"id": "c2", "ref": "F1-1", **MARK}, {"id": "c3", "ref": "F1-1"}])), 3,
+                                       [NO_SCREEN, "画面でも確かめるケース 1 件"], [DONE]),
+    "画面: 飾りつき・全角の ref も同じ番号": (marked(ir_with(cases=[{"id": "c1", "ref": "F1-1"}, {"id": "c2", "ref": "`Ｆ１-１`", **MARK}]), body="F1-1\n"), 0, [DONE, "| F1-1 | tests/e2e/test_flow.py | 確かめた |"], []),
+    "画面: excluded に挙げても印は消えない": (edit(many(MARKED, put("docs/v1/spec/spec_ir.json", json.dumps({**IR, "features": [{"id": "order", "cases": [{"id": "c1", "ref": "F1-1"}, {"id": "c4", "ref": "F1-4", **MARK}]}]})))), 3,
+                                   ["case-screen:F1-4", "外した（手で確かめる）。画面はまだ"], [DONE]),
+    "画面: 理由で残せない": (edit(many(MARKED, holes({"case-screen:F1-1": {"reason": "手で見る"}}))), 1, ["holes: case-screen:F1-1: 仕様のケース・画面・落ちた組"], ["書いた:"]),
+    "画面: Issue にできる": (edit(many(MARKED, holes({"case-screen:F1-1": {"issue": 77}}))), 3, ["- [ ] #77 画面でも確かめるケース F1-1（spec/order.md:7）: 画面のテストが無い"], [DONE]),
+    **{f"画面: 範囲は数えない {t!r}": (marked(body=t + "\n"), 3, [NO_SCREEN + "（番号の範囲の引用だけ: tests/e2e/test_flow.py）"], [DONE]) for t in RANGES},
+    **{f"画面: 範囲でない {t!r}": (marked(body=t + "\n"), 0, [DONE], ["case-screen:"]) for t in SINGLES},
+    "画面: 数字だけの番号の範囲": (edit(many(put("docs/v1/spec/order.md", SPEC.replace("| F1-1 |", "| 001 |")), ir_with(cases=[{"id": "c1", "ref": "001", **MARK}]), screen_suite, flow("001〜076\n001 - 076\n"))), 3,
+                        ["case-screen:001  ", "番号の範囲の引用だけ"], [DONE]),
+    "画面: 数字だけの番号と件数は範囲でない": (edit(many(put("docs/v1/spec/order.md", SPEC.replace("| F1-1 |", "| 001 |")), ir_with(cases=[{"id": "c1", "ref": "001", **MARK}]), screen_suite, flow("001 - 20 件\n"))), 0,
+                              [DONE], []),
+    "画面: 印の無いケースは範囲の端も今までどおり数える": (edit(put("tests/e2e/test_flow.py", "# F1-2〜F1-3 と S-001\n")), 0, [DONE], ["画面でも確かめる"]),
+    **{f"画面: 印の形の誤り {name}": (edit(ir_with(cases=[{"id": "c1", "ref": "F1-1"}, bad])), 2, ["判定していない:", "画面でも確かめる印の形が違う", "order.cases[1]"], ["書いた:", "Traceback"]) for name, bad in {
+        "配列でない": {"ref": "F1-2", "also": "screen"}, "空": {"ref": "F1-2", "also": []}, "知らない値": {"ref": "F1-2", "also": ["Screen"]}, "重複": {"ref": "F1-2", "also": ["screen", "screen"]},
+        "ref が無い": {"also": ["screen"]}, "ref が文字列でない": {"ref": 5, "also": ["screen"]}, "ref が空": {"ref": " ", "also": ["screen"]}}.items()},
+    "画面: 印を読めない古い spec-loop に印": (edit(many(MARKED, lambda p: p.__setitem__("spec_edits", [("\ndef check_also(", "\ndef check_also_gone(")]))), 2,
+                                   ["判定していない:", "spec-loop が古い（scaffold.py に check_also が無い）"], ["書いた:"]),
+    "画面: 印の無い正本なら、印を読めない古い spec-loop でも今までどおり": (edit(lambda p: p.__setitem__("spec_edits", [("\ndef check_also(", "\ndef check_also_gone(")])), 0, [DONE], ["画面でも確かめる"]),
+    "画面: screen が真偽でない": (edit(lambda p: p["judgments"]["suites"][1].__setitem__("screen", "yes")), 1, ["suites[1]: screen が真偽でない"], ["書いた:"]),
+    "画面: Red テストを作らない言語でも印を読む": (real("Go 1.22", real_mark, put("scaffold/tests/.keep", ""), mark=True), 0, ["ref（Red テスト）あり 0 件", "case-screen:F1-1"], []),
+    "画面: 本物の scaffold の印つきの正本": (real("TypeScript 5", real_mark, mark=True), 0, ["ref（Red テスト）あり 2 件", NO_SCREEN], ["case:F1-1", "case-screen:F1-2"]),
     "正本を別に渡す（--canon）": (edit(lambda p: p.__setitem__("canon", True)), 0, [DONE], []),
 }
 
@@ -602,6 +688,34 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("古い spec-loop の言語の読み方を確かめない", ",\n                                      \"decided_language\", \"generator_for\", \"PYTHON\")),", ")),",
      "判定しない: 言語の読み方を持たない spec-loop"),
     ("生成器の test_file を確かめない", "    if not callable(getattr(module.PYTHON, \"test_file\", None)):\n", "    if False:\n", "判定しない: 生成器の test_file を持たない spec-loop"),
+    ("画面: 印を読まない", "            self.marked = screen_marked(scaffold, features)\n", "", "画面: Red テストが緑でも、画面のテストが無ければ穴"),
+    ("画面: 決定表の行の印を読まない", "for i, t in enumerate(tables if isinstance(tables, list) else [])", "for i, t in enumerate([])", "画面: 決定表の行と、表に無い番号"),
+    ("画面: 表に無い番号を落とす", "        if facts.screen_pending(number):\n            where", "        if number in facts.cases and facts.screen_pending(number):\n            where", "画面: 決定表の行と、表に無い番号"),
+    ("画面: 番号の飾りを外さない", "            numbers.append(scaffold.bare_number(item[\"ref\"]))\n", "            numbers.append(item[\"ref\"])\n", "画面: 飾りつき・全角の ref も同じ番号"),
+    ("画面: 組の screen を見ない", "                    if suite.get(\"screen\") and searched(", "                    if searched(", "画面: screen の無い組の引用では消えない"),
+    ("画面: screen の鍵があるだけで数える", "                    if suite.get(\"screen\") and searched(", "                    if \"screen\" in suite and searched(", "画面: screen が false の組の引用では消えない"),
+    ("画面: Red テストも画面のテストと読む", "suite.get(\"screen\") and searched(file, repo, generated, set())", "suite.get(\"screen\")", "画面: screen の組の下でも Red テストは画面のテストでない"),
+    ("画面: 落ちた画面のテストを確かめたと読む", "        if outcome == \"落ちた\":\n            return SCREEN_FAILED\n", "        if outcome == \"落ちた\":\n            return \"確かめた\"\n", "画面: 落ちた組では消えない"),
+    ("画面: 範囲も数える", "            found = \"range\"\n", "            return \"one\"\n", "画面: 範囲は数えない 'F1-1〜F1-76'"),
+    ("画面: 範囲の後ろの端を見ない", " or before.search(text[line:m.start()]):", ":", "画面: 範囲は数えない 'F1-0~F1-1'"),
+    ("画面: 範囲がある番号は 1 件ずつの引用も捨てる", "            found = \"range\"\n        else:\n            return \"one\"\n", "            return \"range\"\n        else:\n            found = \"one\"\n", "画面: 範囲でない 'F1-1〜F1-76 と F1-1'"),
+    ("画面: 行をまたいで範囲と読む", "        line = text.rfind(\"\\n\", 0, m.start()) + 1\n", "        line, text = 0, text.replace(\"\\n\", \" \")\n", "画面: 範囲でない '# F1-0\\n〜F1-1'"),
+    ("画面: ダッシュと件数を範囲と読む", "{WRAP}{dash}{WRAP}{peer}(?![A-Za-z0-9_])|", "{WRAP}{dash}{WRAP}[A-Za-z0-9]|", "画面: 範囲でない 'F1-1 - 2 件返す'"),
+    ("画面: ダッシュの範囲を見ない", "{WRAP}{dash}{WRAP}{peer}(?![A-Za-z0-9_])|", "", "画面: 範囲は数えない 'F1-1 - F1-4'"),
+    ("画面: 前のダッシュの範囲を見ない", "|(?<![A-Za-z0-9_-]){peer}{WRAP}{dash}{WRAP}\\Z\"", "\"", "画面: 範囲は数えない 'F1-0 – F1-1'"),
+    ("画面: 空白の無い短い範囲を見ない", "|(?:–|\\.\\.)[0-9]\"", "\"", "画面: 範囲は数えない 'F1-1..76'"),
+    ("画面: 挟んだ引用符を見ない", "WRAP = r\"[ \\t`*\\\"'「」『』()\\[\\]]*\"", "WRAP = r\"[ \\t]*\"", "画面: 範囲は数えない '`F1-1` 〜 `F1-76`'"),
+    ("画面: 数字だけの番号の桁を見ない", "        peer = rf\"[0-9]{{{len(digits)}}}\"\n", "        peer = r\"[0-9]+\"\n", "画面: 数字だけの番号と件数は範囲でない"),
+    ("画面: 印の無いケースも範囲を数えない", "sorted(rel for rel, text in texts.items() if text and pattern.search(text))", "sorted(rel for rel, text in texts.items() if citation(text, ident) == \"one\")", "画面: 印の無いケースは範囲の端も今までどおり数える"),
+    ("画面: 確認表で確かめたとだけ出す", "            state += f\"。画面はまだ（{facts.screen_outcome(number)}）\"\n", "            pass\n", "画面: Red テストが緑でも、画面のテストが無ければ穴"),
+    ("画面: 確かめた範囲に載せる", "            if facts.screen_pending(number):\n                continue  # 画面でまだ", "            if False:\n                continue  # 画面でまだ", "画面: Red テストが緑でも、画面のテストが無ければ穴"),
+    ("画面: 印が無くても節を出す", "    if facts.marked:\n        names", "    if True:\n        names", "画面: 印の無い正本なら、印を読めない古い spec-loop でも今までどおり"),
+    ("画面: 印の形の誤りを飛ばす", "    if problems:\n        raise Unjudged(f\"{scaffold.IR_PATH}: 画面でも", "    if False:\n        raise Unjudged(f\"{scaffold.IR_PATH}: 画面でも", "画面: 印の形の誤り 知らない値"),
+    ("画面: ref の型を見ない", "        if not found and not (isinstance(item[\"ref\"], str) and scaffold.bare_number(item[\"ref\"])):\n", "        if False:\n", "画面: 印の形の誤り ref が空"),
+    ("画面: 印の無い正本でも古い spec-loop を拒む", "    if not items:\n        return []\n", "", "画面: 印の無い正本なら、印を読めない古い spec-loop でも今までどおり"),
+    ("画面: 古い spec-loop を確かめない", "        if not hasattr(scaffold, name):\n            raise Unjudged(f\"中間表現に", "        if False:\n            raise Unjudged(f\"中間表現に", "画面: 印を読めない古い spec-loop に印"),
+    ("画面: screen の型を見ない", "        if not isinstance(suite.get(\"screen\", False), bool):\n", "        if False:\n", "画面: screen が真偽でない"),
+    ("画面: 理由で残せる", "            fixed_only.add(f\"case-screen:{number}\")\n", "", "画面: 理由で残せない"),
     ("--canon を見ない", "    canon = (args.canon or args.repo).resolve()\n", "    canon = args.repo.resolve()\n", "正本を別に渡す（--canon）"),
 ]
 
