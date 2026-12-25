@@ -4055,6 +4055,16 @@ def screen_section(feature: dict, loaded: Loaded, before: Before | None = None) 
     return lines + ["", SCREEN_COPIED]
 
 
+# 表の行の中で、縦棒をセルの区切りと読まない塊（等幅・逆斜線で逃がした 1 文字）と、区切りの縦棒。
+# 読み方は MkDocs の雛形が使う Python-Markdown の表に合わせる（等幅の中の縦棒と `\|` は文言の中・`\\|` は逆斜線の後ろの区切り）
+CELL_PIPES = re.compile(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)|\\.|\|")
+
+
+def row_cells(row: str) -> list[str]:
+    """表の行のセルの原文（前後の空白を落とさない）。行の両端の縦棒は外す。"""
+    return CELL_PIPES.sub(lambda m: "\n" if m.group(0) == "|" else m.group(0), row).strip("\n").split("\n")
+
+
 def moved_marks(feature: dict, loaded: Loaded, before: Before) -> list[str]:
     """画面でも確かめる印が前の版の同じ機能にもある番号のうち、仕様の行の原文が前の版と違うもの（#2141）。
     中間表現は番号しか持たないので、画面の期待だけを直した版は、機能のオブジェクトを比べても変わらない。"""
@@ -4068,8 +4078,8 @@ def moved_marks(feature: dict, loaded: Loaded, before: Before) -> list[str]:
     def words(found: list[tuple[str, tuple[str, str]]]) -> list[list[str]]:
         # セルの前後の空白の詰め方・表の見出しと区切りの書き方だけの違いは、行の変化に数えない（整形だけの版を Issue にしない）。
         # 端で落とすのは半角の空白・タブ・全角の空白・NBSP（#2152）。セルの中の空白は数える——画面に出す文言の空白（全角と半角・数）は、
-        # Red テストが見ない画面の期待である。逃がした縦棒（`\|`）は文言の中なので、そこでセルを切らない（切ると、隣の空白がセルの端になって落ちる）
-        return [[part.strip(" \t\u3000\u00a0") for part in re.split(r"(?<!\\)\|", row.strip("|"))] for row, _ in found]
+        # Red テストが見ない画面の期待である（文言の中の縦棒でセルを切ると、隣の空白が端になって落ちる——`row_cells`）
+        return [[part.strip(" \t\u3000\u00a0") for part in row_cells(row)] for row, _ in found]
     return [ref for ref, _, _ in screen_marks(feature) if bare_number(ref) in marked
             and words(rows.get(bare_number(ref), [])) != words(old_rows.get(bare_number(ref), []))]
 
