@@ -25,6 +25,21 @@ usage: python3 readiness.py scan   --spec-loop <dir> --judgments <判断のフ�
 | 共有の Q&A の決定（`shared/qa.csv` の状態 `反映済み`） | 番号が重ね合わせた全体の `spec/` の文書（内部の Q&A 表 `spec/qa-dev.csv` と形式検査のモデルを除く）に出るか |
 | 画面（`requirements/screens/data/screens.csv` の `画面ID`。表が無ければ行も無い） | 画面ID が `suites` の `paths` の下のファイルに出るか（引用） |
 | 仕様のテストケース（`spec/` の表の番号。spec-loop の `case_rows`） | **`ref`**——中間表現（`spec/spec_ir.json`）のケースの `ref` がその番号の Red テスト（`scaffold/tests/` の、基盤要件の言語の生成器が決める名前——Python は `test_<機能>.py`、TypeScript は `<機能>.test.mts`）。**引用**——番号が `suites` の `paths` の下のファイルに出る。**2 つを別の列で数える**（ID が出ることと確かめていることは別） |
+| 画面でも確かめるケース（中間表現の印。下の「画面でも確かめる印」。印が 1 つも無ければ行も無い） | 番号が**画面のテスト**に 1 件ずつ出るか（下の「画面のテスト」） |
+
+**画面でも確かめる印**（#2142）: spec-loop の中間表現は、Red テストにしたケースのうち画面の部分が残るものに印 `"also": ["screen"]` を付ける（ケースと決定表の行。形と付け方の決まりは spec-loop の
+`references/spec-ir.md` の「画面でも確かめる印」を正とする。同じ `ref` のどれか 1 つに印があれば、その番号は画面でも確かめる）。Red テストは関数の戻り値だけを見るので、**印のある番号は、Red テストが緑でも、画面のテストが無ければ穴に残す。**
+
+**画面のテスト**（#2142）: 判断のファイルの `suites` で `"screen": true` と書いた組の `paths` の下のファイル。**画面を動かして確かめる組**（e2e・画面の部品のテスト）にだけ書く——ファイルの名前や中身からは推さない。
+`scaffold/` の下（Red テスト・性能テスト）は、`screen` の組の `paths` に入っていても画面のテストと読まない。印のある番号は、画面のテストに**1 件ずつ**出て、そのファイルが通っていれば**確かめた**。
+
+- **番号の範囲は数えない**——端の番号も、間の番号も。範囲と読むのは、番号のすぐ隣（空白・引用符・どの種類の括弧も・バッククォート・`*` は挟んでよい）に、同じ行で次のどれかがあるもの:
+  `〜`・`~` と、数字か、英字の後ろに数字が続く語（番号。`~200ms`・`〜e2e` のような、番号でない値や語も）か、最後の部分だけが違う番号（`F1-1〜F1-76`・`F1-1〜76`・`F1-5a〜F1-5f`・`F1-5a〜f`・`行1〜行4`・`F1-1〜F2-3`・`F1-1〜R10`）／ ダッシュ（種類と長さは問わない。`--` も）・`..`・`…`・`から`・`to`・`through` と、最後の部分だけが違う番号（`F1-1 – F1-76`）／
+  空白を挟まない `–`・`..` と数字（`F1-1..76`）。`F1-3 - 2 件`・`F1-3、F1-4`・`F1-3〜並べ替え` は範囲でない。同じファイルのほかの場所に 1 件ずつ出ていれば数える。
+- **別の番号の一部は数えない**——後ろに `.`・`/`・`:` と数字が続く形（`R-F10.1` は `R-F10` でない）と、数字で始まる番号の前に英数字と `.`・`/`・`:` が付く形（spec-loop の `check_ref` と同じ読み方。英数字のすぐ後ろの、数字が続く全角の `：`・`／` と、`①`・`²` のような数字の記号は、番号の続きと読まない——`F1-1：2 件`・`F1-1①` は `F1-1` の引用。全角の `．` は `.` と同じ。中間表現の `ref` がその形〔`画面A：1`〕なら続きと読む）。
+- **英字と数字の組でない番号**（決定表の行の `3`・`1.5`・`3-1`・`A` など。数字と `.`・`-`・`/`・`:` だけか、英字だけ）は、`【3】` か `「3」` と書いたものだけを数える——裸の `3`・`1.5` は件数や値と見分けられない。
+- **題名に番号が 1 件ずつ出るだけの引用は数える**——テストが期待を確かめているかは読めない（「守らないもの」）。だから確認表に、番号ごとに画面のテストのファイルを出す。
+- 印の無いケースと画面ID の引用は、範囲の端も今までどおり数える。
 
 **ref の Red テストの言語**（#2017）: spec-loop の scaffold と同じ決め方で読む——重ね合わせた全体の基盤要件の表（`shared/infra.csv`）の決まった言語の生成器（`generator_for`）で、
 表が無い・言語が決まっていない正本は Python（#2015 より前の正本は Python の Red テストしか作られていない）。**生成器の無い言語（Go など）は Red テストを作らないので、ref を数えない。**
@@ -40,6 +55,7 @@ usage: python3 readiness.py scan   --spec-loop <dir> --judgments <判断のフ�
 | 鍵 | 中身（**太字**は理由で残せない——直すか Issue にする） |
 | --- | --- |
 | `case:<番号>` | **仕様のケースに、つながるテストが無い・つながるテストの結果が無い（どの組にも入っていない——回していない）・つながるテストが全部落ちた**。中間表現の `excluded` に理由つきで挙げたケースは穴にしない |
+| `case-screen:<番号>` | **画面でも確かめる印のある番号に、画面のテストが無い・全部落ちた**（`case:<番号>` とは別に数える。Red テストが緑でも消えない。決定表の行の番号など、仕様のテストケースの表に無い番号も） |
 | `qa:<No>` | 仕様に引かれていない決定を `振る舞い` に振り分けた・**`暫定反映` の行**・**`確認中` の行**（共有と内部の表。開いている差し戻し） |
 | `screen:<画面ID>` | **画面の要求に、つながるテストが無い・結果が無い・全部落ちた** |
 | `suite:<名前>` | **テストの組が `fail`** |
@@ -57,7 +73,7 @@ usage: python3 readiness.py scan   --spec-loop <dir> --judgments <判断のフ�
      "focus": [{"theme": "本物に近いデータでの通し", "detail": "…"}],
      "guide": {"test_guide": "…", "bug_report": "…"}}
 
-- `suites`（`scan`・`report` とも必須）: 1 つ以上。`name`（空でない・重ならない）・`command`（空でない）・`paths`（`--repo` の中の在るパス。1 つ以上。`./` つき・絶対パスも `--repo` からの相対に揃えて読む——symlink は解かない）・`result`（`pass`・`fail`）。
+- `suites`（`scan`・`report` とも必須）: 1 つ以上。`name`（空でない・重ならない）・`command`（空でない）・`paths`（`--repo` の中の在るパス。1 つ以上。`./` つき・絶対パスも `--repo` からの相対に揃えて読む——symlink は解かない）・`result`（`pass`・`fail`）・`screen`（任意。真偽。画面を動かして確かめる組なら `true`——上の「画面のテスト」）。
   `paths` の下でも、正本のディレクトリ（`--canon` の `docs`）と scaffold の生成物（`scaffold/` の `tests/`・`perf/` の外）は引用を探さない——仕様書と Issue の本文に番号が出るのは確かめたことにならない。
 - `qa`: **仕様に引かれていない決定の全部**を、`class` が `振る舞い`・`範囲の外`・`非機能・基盤` のどれかに振り分ける。`範囲の外`・`非機能・基盤` は `reason`（空でない 1 行）が要る。
   引かれていない決定に無い番号は書かない。**`振る舞い` だけが穴**で、`範囲の外` は理由つきで外し、`非機能・基盤` は「実環境で確かめる」として方向づけの既知の制約に渡す。
@@ -88,6 +104,11 @@ usage: python3 readiness.py scan   --spec-loop <dir> --judgments <判断のフ�
 - 仕様のケースの `ref` と引用を別の列で数え、片方だけのケースはもう片方を 0 と出す
 - ref の Red テストのファイル名を基盤要件の言語の生成器で引き（言語が決まっていなければ Python）、生成器の無い言語では ref を数えず、Python のほかの言語は在るファイルだけを ref に数え、Python はファイルの有無を見ない
 - spec-loop の言語の読み方（`decided_language`・`generator_for`・`PYTHON` と生成器の `test_file`）を持たない古い spec-loop は 2
+- 画面でも確かめる印のある番号を、ケース・トレースのケース・決定表の行のどれからも、Red テストの言語・仕様の表に在るかに依らず集め、画面のテストが無いか全部落ちていれば、Red テストが緑でも穴にする
+- 画面のテストは `screen` が `true` の組のファイルだけで、`scaffold/` の下は数えず、番号の範囲・別の番号の一部・英字と数字の組でない裸の番号は数えず、題名の 1 件ずつの番号は数える
+- 画面でまだ確かめていない番号を、確認表で「確かめた」とだけ出さず、方向づけの文書の「自動テストで確かめた範囲」に載せない
+- 印が 1 つも無ければ、確認表・方向づけの文書・出力に印の行を出さない（印を読めない古い spec-loop でも同じに動く）
+- 印の形が違う・`ref` が無い・印を読めない古い spec-loop に印のある中間表現を渡したら 2（印を黙って落とさない）、印があるのに `suites` の `screen` が真偽でなければ 1（印の無い正本では `screen` を読まない——出力も終了コードも変わらない）
 - つながるテストが無い・結果が無い・全部落ちたケースと画面を穴にし、中間表現の `excluded` に挙げたケースは穴にしない
 - 番号・画面ID は前後が英数字・`_`・`-` に続く箇所を引用に数えない
 - 仕様に引かれていない共有の決定を全部振り分けていなければ 1、振り分けの外の番号・決まりの外の `class`・理由の無い `範囲の外`・`非機能・基盤` も 1
@@ -110,6 +131,11 @@ usage: python3 readiness.py scan   --spec-loop <dir> --judgments <判断のフ�
 - **scaffold が作ったときの言語**——言語は作業中の版まで重ねた正本から読む。言語を変えた版で scaffold を回し直す前に readiness を回すと、前の言語の Red テストは数えず、ref のケースは穴になる（穴が出る側）——今の言語が Python なら Python の名前で数えた ref の結果が無いので「結果が無い」、ほかの言語ならファイルが無いので「テストが無い」。
 - **基盤要件の表の言語の行が暫定のときの言語**——決まった言語だけを読む（spec-loop の `decided_language`）。暫定なら言語が決まっていない正本として Python で読む。
 - **引用が確かめていること**——番号がテストのファイルに出ても、そのテストがその性質を確かめているかは見ない（だから `ref` と分けて数える）。
+- **画面のテストが期待を確かめているか**——番号が題名に 1 件ずつ出れば数える。中身を開いて見るのはスキルである（確認表の「画面でも確かめるケース」のファイル）。
+- **`screen` の組が本当に画面を動かすか**——組を分けて書くのはスキルである。画面を動かさないテストを混ぜた組に `screen` を書けば、それも画面のテストと読む。
+- **別の機能・別の決定表にある同じ番号の行の区別**——印は番号で引く（spec-loop の決まり）ので、同じ番号の行はまとめて 1 件になり、どれか 1 つの画面のテストで確かめたことになる。
+- **印の付け忘れ・置き場所の違う印**（機能や最上位に書いた `also`）——付け忘れは spec-loop の監査役が見て、置き場所は scaffold が止める。
+- **上に挙げた形のほかの範囲の書き方**（`F1-1 以降`・`F1-1 ほか`・`F1-1から76`・`F1-1 – 76`・最後の部分のほかも違う `F1-1 – F2-3`・行をまたぐ範囲）——端の番号を 1 件の引用と読む。
 - **`suites` の結果が本当にいまのものか**——スキルがローカルで回した結果を書く。このスクリプトはテストを走らせない。
 - **`suites` の `paths` の下の、`.` で始まる場所と `__pycache__`**——引用を探さない（`paths` そのものが `.` で始まる場所なら、その下は探す）。
 - **番号の形に当たらない表のケース**——spec-loop の `case_rows` が数えない表は確認表に出ない（scaffold の見積もりと同じ限界）。
@@ -145,6 +171,13 @@ OUT_OF_STAGE = "テスト環境の構築（テストチームが使う環境へ�
 READ_LIMIT = 4 * 1024 * 1024
 INTERNAL_REDACTED = "（内部の番号）"
 EXCLUDED_NAME = "excluded"
+NO_SCREEN_TEST, SCREEN_FAILED = "画面のテストが無い", "画面のテストが落ちた"
+PUNCTUATION = [c for c in map(chr, range(0x10000)) if unicodedata.category(c).startswith("P")]
+BRACKETS = "".join(re.escape(c) for c in PUNCTUATION if unicodedata.category(c) in ("Ps", "Pe", "Pi", "Pf"))  # 括弧と、向きのある引用符の全部
+WRAP = rf"[ \t`*\"'<>{BRACKETS}]*"  # 番号と区切りの間に挟んでよいもの（NFKC の後）
+WAVES = "〜~〰∼"
+DASHES = "−" + "".join(re.escape(c) for c in PUNCTUATION if unicodedata.category(c) == "Pd" and c not in WAVES)
+BARE = re.compile(r"[0-9][0-9./:-]*|[A-Za-z]+")  # 英字と数字の組でない番号——裸では件数・値・式と見分けられない
 
 
 class Unjudged(Exception):
@@ -201,6 +234,76 @@ def normalize(value: str) -> str:
 
 def id_pattern(ident: str) -> re.Pattern[str]:
     return re.compile(r"(?<![A-Za-z0-9_-])" + re.escape(ident) + r"(?![A-Za-z0-9_]|-[A-Za-z0-9])")
+
+
+def range_patterns(ident: str) -> tuple[re.Pattern[str], re.Pattern[str]]:
+    """番号の直後と直前に当てる、範囲の相手の形（docstring の「画面のテスト」。文字列は NFKC の後）。"""
+    if BARE.fullmatch(ident):
+        peer = r"[「【][A-Za-z0-9./:-]+[」】]"
+    else:
+        prefix, tail = re.fullmatch(r"(.*?)([A-Za-z0-9]*)", ident, re.DOTALL).groups()
+        if not prefix:  # `R10`——頭の英字までを同じとみなす
+            prefix = re.match(r"[A-Za-z]*", tail).group(0)
+        peer = re.escape(prefix) + (r"[A-Za-z]*[0-9][A-Za-z0-9]*" if re.search(r"[0-9]", tail) else r"[A-Za-z0-9]+")
+    letter = r"|[A-Za-z](?![A-Za-z0-9_])" if re.search(r"[A-Za-z]\Z", ident) else ""
+    wave, dash = f"[{WAVES}]", rf"(?:[{DASHES}]+|\.{{2,}}|から|(?<=\s)(?:to|through)(?=\s))"
+    after = rf"{WRAP}{wave}{WRAP}(?:[A-Za-z_-]*[0-9]|{peer}{letter})|{WRAP}{dash}{WRAP}{peer}(?![A-Za-z0-9_])|(?:–|\.\.)[0-9]"
+    before = rf"(?:[0-9]|{peer}){WRAP}{wave}{WRAP}\Z|(?<![A-Za-z0-9_-]){peer}{WRAP}{dash}{WRAP}\Z"
+    return re.compile(after), re.compile(before)
+
+
+def screen_text(raw: str) -> str:
+    """画面のテストの中身を番号を探す形にする。英数字の後ろで、NFKC で番号の続きに化ける記号（数字の続く全角の `：`・`／` と、`①`・`²` など）の前を切っておく。"""
+    cut = re.sub(r"(?<=[A-Za-z0-9Ａ-Ｚａ-ｚ０-９])(?:[：／](?=[0-9０-９])|[^\x00-\x7f])",
+                 lambda m: " " + m.group(0) if m.group(0) in "：／" or unicodedata.category(m.group(0)) == "No" else m.group(0), raw)
+    return unicodedata.normalize("NFKC", cut)
+
+
+def citation(text: str, ident: str) -> str | None:
+    """`text` に番号が 1 件ずつ出れば `one`、範囲の端としてだけ出れば `range`、出なければ None。"""
+    after, before = range_patterns(ident)
+    found = None
+    for m in id_pattern(ident).finditer(text):
+        if re.compile(r"[./:][0-9]").match(text, m.end()) or ident[:1].isdigit() and re.search(r"[A-Za-z0-9][./:]\Z", text[max(0, m.start() - 2):m.start()]):
+            continue  # 別の番号の一部
+        if BARE.fullmatch(ident) and text[max(0, m.start() - 1):m.start()] + text[m.end():m.end() + 1] not in ("「」", "【】"):
+            continue
+        line = text.rfind("\n", 0, m.start()) + 1
+        if after.match(text, m.end()) or before.search(text[line:m.start()]):
+            found = "range"
+        else:
+            return "one"
+    return found
+
+
+def screen_marked(scaffold, features: list) -> dict[str, str]:
+    """画面でも確かめる印（spec-loop の `references/spec-ir.md` の「画面でも確かめる印」）のある番号 → 中間表現に書いたままの `ref`。形は spec-loop の `check_also` で見る。"""
+    key = getattr(scaffold, "ALSO", "also")
+    items = []
+    for feature in features:
+        if not isinstance(feature, dict):
+            continue
+        groups = [("cases", feature.get("cases"))]
+        tables = feature.get("tables")
+        groups += [(f"tables[{i}].rules", t.get("rules")) for i, t in enumerate(tables if isinstance(tables, list) else []) if isinstance(t, dict)]
+        items += [(f"{feature.get('id')}.{where}[{i}]", item) for where, group in groups if isinstance(group, list)
+                  for i, item in enumerate(group) if isinstance(item, dict) and key in item]
+    if not items:
+        return {}
+    for name in ("SCREEN", "check_also", "bare_number"):
+        if not hasattr(scaffold, name):
+            raise Unjudged(f"中間表現に画面でも確かめる印（{key}）があるのに、spec-loop が古い（scaffold.py に {name} が無い）")
+    problems, numbers = [], {}
+    for at, item in items:
+        found = scaffold.check_also(at, item)
+        if not found and not (isinstance(item["ref"], str) and scaffold.bare_number(item["ref"])):
+            found = [f"{at}: ref が空でない文字列でない: {item['ref']!r}"]
+        problems += found
+        if not found and scaffold.SCREEN in item[key]:
+            numbers.setdefault(scaffold.bare_number(item["ref"]), item["ref"])
+    if problems:
+        raise Unjudged(f"{scaffold.IR_PATH}: 画面でも確かめる印の形が違う（spec-loop の references/spec-ir.md）: " + " / ".join(problems))
+    return numbers
 
 
 def merged(scaffold, canon: Path, repo: Path | None = None) -> dict[str, bytes]:
@@ -285,6 +388,7 @@ class Facts:
         # 中間表現の ref と excluded
         self.refs: dict[str, set[str]] = {}
         self.excluded: dict[str, str] = {}
+        self.marked: dict[str, str] = {}  # 画面でも確かめる印のある番号 → 書いたままの ref
         raw = rendered.get(scaffold.IR_PATH)
         if raw is not None:
             try:
@@ -298,6 +402,7 @@ class Facts:
             if not isinstance(features, list) or not isinstance(excluded, list) or any(
                     isinstance(f, dict) and not isinstance(f.get("cases") or [], list) for f in features):
                 raise Unjudged(f"{scaffold.IR_PATH}: features・features[].cases・{scaffold.EXCLUDED} が配列でない（spec-loop の references/spec-ir.md）")
+            self.marked = screen_marked(scaffold, features)
             # Red テストのファイル名は基盤要件の言語の生成器が決める（#2017。spec-loop の scaffold と同じ決め方——表が無い・言語が決まっていなければ Python、
             # 生成器の無い言語は Red テストを作らない）。Python のほかの言語は在るファイルだけを数え、Python はファイルの有無を見ない（前のまま）
             language = scaffold.decided_language(rendered)
@@ -318,15 +423,20 @@ class Facts:
         # 文字列でなくファイルの実体（stat の dev と inode）で比べる——symlink・大文字小文字の別綴りで書いた paths でも外す）
         skipped = identities(canon / scaffold.DOCS, repo / scaffold.OUT_DIR)
         allowed = identities(repo / scaffold.OUT_DIR / "tests", repo / scaffold.OUT_DIR / "perf")
+        generated = identities(repo / scaffold.OUT_DIR)  # Red テスト・性能テストは、screen の組の下でも画面のテストでない
+        screen_files: set[str] = set()
         self.file_results: dict[str, str] = {}
         self.unreadable = 0
         texts: dict[str, str] = {}
+        raws: dict[str, str] = {}
         for suite in suites:
             for path in suite["paths"]:
                 for file in files_under(repo, path):
                     rel = file.relative_to(repo).as_posix()
                     if not searched(file, repo, skipped, allowed):
                         continue
+                    if suite.get("screen") and searched(file, repo, generated, set()):
+                        screen_files.add(rel)
                     previous = self.file_results.get(rel)
                     self.file_results[rel] = FAIL if FAIL in (previous, suite["result"]) else PASS
                     if rel in texts:
@@ -334,7 +444,8 @@ class Facts:
                     try:
                         if file.stat().st_size > READ_LIMIT:
                             raise UnicodeDecodeError("utf-8", b"", 0, 1, "too large")
-                        texts[rel] = unicodedata.normalize("NFKC", file.read_text(encoding="utf-8-sig"))
+                        raws[rel] = file.read_text(encoding="utf-8-sig")
+                        texts[rel] = unicodedata.normalize("NFKC", raws[rel])
                     except (UnicodeDecodeError, OSError):
                         texts[rel] = ""
                         self.unreadable += 1
@@ -342,6 +453,30 @@ class Facts:
         for ident in list(self.cases) + self.screens:
             pattern = id_pattern(ident)
             self.citations[ident] = sorted(rel for rel, text in texts.items() if text and pattern.search(text))
+
+        self.screen_tests: dict[str, list[str]] = {}   # 印のある番号 → 1 件ずつ出る画面のテスト
+        self.screen_ranges: dict[str, list[str]] = {}  # 印のある番号 → 範囲の端としてだけ出る画面のテスト
+        screen_texts = {rel: screen_text(raws.get(rel, "")) for rel in sorted(screen_files)} if self.marked else {}
+        for ident, ref in self.marked.items():
+            composed = screen_text(ref) != unicodedata.normalize("NFKC", ref)  # 番号そのものが切る形を含む（`画面A：1`）
+            kinds = {rel: citation(texts[rel] if composed else text, ident) for rel, text in screen_texts.items()}
+            self.screen_tests[ident] = [rel for rel, kind in kinds.items() if kind == "one"]
+            self.screen_ranges[ident] = [rel for rel, kind in kinds.items() if kind == "range"]
+
+    def screen_outcome(self, number: str) -> str:
+        """印のある番号の画面のテストの結果: 確かめた・画面のテストが落ちた・画面のテストが無い。"""
+        outcome = self.outcome(self.screen_tests[number])
+        if outcome == "確かめた":
+            return outcome
+        if outcome == "落ちた":
+            return SCREEN_FAILED
+        ranges = self.screen_ranges[number]
+        if ranges:
+            return NO_SCREEN_TEST + f"（番号の範囲の引用だけ: {', '.join(ranges)}）"
+        return NO_SCREEN_TEST + (f"（英字と数字の組でない番号は 【{number}】 か 「{number}」 と書いたものだけを数える）" if BARE.fullmatch(number) else "")
+
+    def screen_pending(self, number: str) -> bool:
+        return number in self.screen_tests and self.screen_outcome(number) != "確かめた"
 
     def outcome(self, files: list[str]) -> str:
         """つながるファイルの結果: 確かめた・落ちた・結果が無い・テストが無い。"""
@@ -403,6 +538,13 @@ def read_json(path: Path, what: str):
 
 def one_line(value) -> bool:
     return isinstance(value, str) and bool(value.strip()) and "\n" not in value.strip()
+
+
+def check_screen(suites: list[dict]) -> None:
+    """画面でも確かめる印のある正本でだけ当てる（印の無い正本は `screen` を読まない）。"""
+    problems = [f"suites[{i}]: screen が真偽でない（{suite['screen']!r}）" for i, suite in enumerate(suites) if not isinstance(suite.get("screen", False), bool)]
+    if problems:
+        raise Violation(problems)
 
 
 def check_suites(data, repo: Path) -> list[dict]:
@@ -510,6 +652,10 @@ def holes_of(facts: Facts, suites: list[dict], qa_judged: dict, visual, flows, i
         if outcome != "確かめた":
             holes[f"case:{number}"] = f"仕様のケース {number}（{rel}:{line}）: {outcome}"
             fixed_only.add(f"case:{number}")
+    for number in facts.marked:
+        if facts.screen_pending(number):
+            where = "{}:{}".format(*facts.cases[number]) if number in facts.cases else "仕様のテストケースの表に無い番号"
+            holes[f"case-screen:{number}"] = f"画面でも確かめるケース {number}（{where}）: {facts.screen_outcome(number)}"
     for ident in facts.screens:
         outcome = facts.outcome(facts.citations.get(ident, []))
         if outcome != "確かめた":
@@ -608,6 +754,8 @@ def check_judgments(data, facts: Facts, suites: list[dict], issues: list[dict]) 
         elif not isinstance(item, dict) or len(item) != 1 or not (
                 ("reason" in item and one_line(item["reason"])) or ("issue" in item and isinstance(item["issue"], int) and not isinstance(item["issue"], bool) and item["issue"] > 0)):
             problems.append(f"holes: {key}: {{\"reason\": \"<1 行>\"}} か {{\"issue\": <番号>}} のどちらか 1 つ")
+        elif "reason" in item and key.startswith("case-screen:"):
+            problems.append(f"holes: {key}: 画面でも確かめるケースの穴は理由で残せない（画面のテストを足すか、{{\"issue\": <番号>}} にする。印が誤りなら spec-loop の周で印を外す）")
         elif "reason" in item and key in fixed_only:
             problems.append(f"holes: {key}: 仕様のケース・画面・落ちた組・暫定反映・確認中・開いている spec-loop の Issue の穴は理由で残せない（直すか、{{\"issue\": <番号>}} にする。"
                             f"テストにしないケースは正本の中間表現の {EXCLUDED_NAME} に理由つきで挙げる）")
@@ -625,6 +773,8 @@ def case_rows(facts: Facts) -> list[tuple[str, str, int, int, str]]:
             state = f"外した（{facts.excluded[number] or '理由なし'}）"
         else:
             state = facts.outcome(sorted(set(refs) | set(cites)))
+        if facts.screen_pending(number):
+            state += f"。画面はまだ（{facts.screen_outcome(number)}）"
         rows.append((number, f"{rel}:{line}", len(refs), len(cites), state))
     return rows
 
@@ -637,6 +787,8 @@ def summary_lines(facts: Facts) -> list[str]:
     neither = sum(1 for r in rows if not r[2] and not r[3] and not r[4].startswith("外した"))
     excluded = sum(1 for r in rows if r[4].startswith("外した"))
     return [f"仕様のケース {len(rows)} 件: ref（Red テスト）あり {ref} 件・引用あり {cite} 件・両方 {both} 件・どちらも無い {neither} 件・外した {excluded} 件",
+            *([f"画面でも確かめるケース {len(facts.marked)} 件: 画面のテストで確かめた {sum(1 for n in facts.marked if not facts.screen_pending(n))} 件・"
+               f"まだ {sum(1 for n in facts.marked if facts.screen_pending(n))} 件"] if facts.marked else []),
             f"共有の Q&A の決定 {len(facts.decided)} 件: 仕様に引かれていない {len(facts.unreferenced)} 件・暫定反映 {len(facts.provisional)} 件・確認中（共有と内部）{len(facts.open_rows)} 件",
             f"画面 {len(facts.screens)} 件: テストに出る {sum(1 for s in facts.screens if facts.citations.get(s))} 件"
             + (f"（UTF-8 で読めず引用を探していないファイル {facts.unreadable} 本）" if facts.unreadable else "")]
@@ -700,6 +852,11 @@ def table_text(facts: Facts, suites, data, holes, marks) -> tuple[str, list[str]
         out.append("画面の表が無い")
     out += ["", "## 仕様のケース → テスト → 結果", "", "| 番号 | 場所 | ref（Red テスト） | 引用（ファイル） | 結果 |", "| --- | --- | --- | --- | --- |"]
     out += [f"| {n} | {where} | {r} | {c} | {cell(s)} |" for n, where, r, c, s in case_rows(facts)]
+    if facts.marked:
+        names = [cell(s["name"]) for s in suites if s.get("screen")]
+        out += ["", "## 画面でも確かめるケース（中間表現の印）", "", f"画面のテストと読んだ組: {'・'.join(names) if names else '無い（suites に screen が true の組が無い）'}", "",
+                "| 番号 | 画面のテスト（番号が 1 件ずつ出るファイル。中身は読んでいない） | 結果 |", "| --- | --- | --- |"]
+        out += [f"| {cell(n)} | {cell(', '.join(facts.screen_tests[n])) or '—'} | {cell(facts.screen_outcome(n))} |" for n in facts.marked]
     out += ["", "## テストの組（ローカル）", "", "| 名前 | コマンド | パス | 結果 |", "| --- | --- | --- | --- |"]
     out += [f"| {cell(s['name'])} | {cell(code(s['command']))} | {cell(', '.join(s['paths']))} | {s['result']} |" for s in suites]
     out += ["", "## 見た目", ""] + items_text(data["visual"], ("target", "against", "result", "reason"), ("対象", "比べた相手", "結果", "理由"))
@@ -754,12 +911,17 @@ def guide_text(facts: Facts, suites, data, holes, marks, open_holes) -> str:
         for number, (rel, _) in facts.cases.items():
             if number in facts.excluded:
                 continue  # テストにしないと決めたケースは節 3 に載る
+            if facts.screen_pending(number):
+                continue  # 画面でまだ確かめていない——手で繰り返さなくてよい範囲に入れない（下の行に載る）
             files = sorted(facts.refs.get(number, set()) | set(facts.citations.get(number, [])))
             if any(facts.file_results.get(f) == PASS and in_suite(f, suite) for f in files):
                 numbers.append(number)
         screens = [s for s in facts.screens if any(in_suite(f, suite) for f in facts.citations.get(s, []))]
         out.append(f"- **{t(suite['name'])}**（{code(t(suite['command']))}）: 仕様のケース {len(numbers)} 件"
                    + (f"（{', '.join(numbers)}）" if numbers else "") + (f"・画面 {', '.join(screens)}" if screens else ""))
+    pending = [n for n in facts.marked if facts.screen_pending(n)]
+    if pending:
+        out.append(f"- **画面ではまだ確かめていない**（上の件数に入れていない）: {', '.join(pending)}")
     out += ["", "根拠は確認表の「仕様のケース → テスト → 結果」（ref は Red テストとの機械のつながり、引用はテストのファイルに番号が出ること）。", "",
             "## 2. 人に重点的に見てほしいこと", ""]
     for item in data["focus"]:
@@ -847,6 +1009,8 @@ def main(argv: list[str] | None = None) -> int:
         suites = check_suites(data, repo)
         scaffold = load_spec_loop(args.spec_loop.resolve())
         facts = Facts(scaffold, canon, repo, suites)
+        if facts.marked:
+            check_screen(suites)
         if args.command == "scan":
             print("\n".join(scan(facts)))
             return 0
