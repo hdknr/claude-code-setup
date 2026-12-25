@@ -102,6 +102,10 @@ IR_ACCEPTANCE = {
          "acceptance": ["| `F1-3` | 画面を閉じても入力が残る | Q-001 |"]},
     ],
 }
+# 画面でも確かめる印（#2141）——同じ仕様の行を、Red テストにしたケースの印から本文の小見出しに写させる（`acceptance` は書かない）
+IR_SCREEN = json.loads(json.dumps(IR_ACCEPTANCE))
+del IR_SCREEN["features"][0]["acceptance"]
+IR_SCREEN["features"][0]["cases"][0].update(ref="F1-3", also=["screen"])
 
 
 def decision(marker: bool, title: str, lines: str) -> tuple[str, str]:
@@ -231,6 +235,9 @@ CASES = [
     # Red テストにしない受入基準（#1318）の行は、Red テストのケースではない
     Case("Red テストにしない受入基準の行をケースに数えない", ("Q-001",), 1,
          ("Q-001: 根拠にした spec-loop の Issue が無い",), ("F1-3", "#50"), bundle="acceptance"),
+    # 画面でも確かめる受入基準（#2141）が写す仕様の行も、Red テストのケースではない
+    Case("画面でも確かめる受入基準の行をケースに数えない", ("Q-001",), 1,
+         ("Q-001: 根拠にした spec-loop の Issue が無い",), ("F1-3", "#51"), bundle="screen"),
     # 作り直しの Issue の下書き（#885）
     Case("下書き（No）", ("--draft", "Q-001"), 0,
          ("## 作り直す範囲", "- #11 F-001: 割引額を計算する [OPEN]（F-001）——受入基準 `F-001-C1`",
@@ -293,8 +300,10 @@ MUTATIONS = [
      "草案でない Issue だけなら挙げない"),
     ("草案の周を読まない", "{found.group(1) if found else '読めない'}", "{'読めない'}", "草案の Issue を挙げる"),
     ("--drafts と番号を一緒に受ける", "    if args.drafts and (", "    if False and (", "--drafts と番号"),
-    ("受入基準の節を小見出しの手前で切らない", "    return lines[:lines.index(scaffold.ACCEPTANCE_HEADING)] if scaffold.ACCEPTANCE_HEADING in lines else lines",
+    ("受入基準の節を小見出しの手前で切らない", "    return lines[:ends[0]] if ends else lines",
      "    return lines", "Red テストにしない受入基準の行をケースに数えない"),
+    ("画面でも確かめる受入基準の手前で切らない", "if line in (scaffold.SCREEN_HEADING, scaffold.ACCEPTANCE_HEADING)]", "if line in (scaffold.ACCEPTANCE_HEADING,)]",
+     "画面でも確かめる受入基準の行をケースに数えない"),
     ("表の暫定の印を外さない", "                    text = text[: -len(scaffold.PROVISIONAL_CELL)]\n", "                    pass\n",
      "暫定の Q-001"),
     ("仕様の行を読まない", "            if line.startswith(scaffold.PROVISIONAL_LINE):", "            if False:", "一覧"),
@@ -424,12 +433,13 @@ def make_bodies(work: Path, scripts: Path) -> dict[str, str]:
     assert proc.returncode == 0, proc.stdout + proc.stderr
     found["bundle"] = (issues / "bundle-F-001-F-002.md").read_text(encoding="utf-8")
     found["acceptance"] = acceptance_body(work, scripts)
+    found["screen"] = acceptance_body(work, scripts, "repo-screen", IR_SCREEN)
     return found
 
 
-def acceptance_body(work: Path, scripts: Path) -> str:
-    """`acceptance` を書いた機能（F-003）の本文を、本物の `scaffold.py --provisional` で作る（別の正本。#1318）。"""
-    repo = work / "repo-acceptance"
+def acceptance_body(work: Path, scripts: Path, name: str = "repo-acceptance", ir: dict = IR_ACCEPTANCE) -> str:
+    """`acceptance`（`IR_SCREEN` なら画面でも確かめる印）を書いた機能（F-003）の本文を、本物の `scaffold.py --provisional` で作る（別の正本。#1318）。"""
+    repo = work / name
     base = repo / "docs" / "v1"
     (base / "shared").mkdir(parents=True)
     (base / "spec").mkdir(parents=True)
@@ -438,7 +448,7 @@ def acceptance_body(work: Path, scripts: Path) -> str:
                                             + INFRA_QA_ROWS, encoding="utf-8")
     (base / "shared" / "infra.csv").write_text(INFRA_CSV, encoding="utf-8")
     (base / "spec" / "screen.md").write_text(SCREEN_SPEC, encoding="utf-8")
-    (base / "spec" / "spec_ir.json").write_text(json.dumps(IR_ACCEPTANCE, ensure_ascii=False, indent=2), encoding="utf-8")
+    (base / "spec" / "spec_ir.json").write_text(json.dumps(ir, ensure_ascii=False, indent=2), encoding="utf-8")
     (repo / "spec-review").mkdir()
     (repo / "spec-review" / "v1.csv").write_text(PASSED_RECORD, encoding="utf-8")
     proc = subprocess.run([sys.executable, "-I", str(scripts / "scaffold.py"), "--repo", str(repo), "--provisional"],
@@ -528,7 +538,7 @@ def main() -> int:
         scripts = work / "scripts"
         shutil.copytree(SCRIPTS, scripts, ignore=shutil.ignore_patterns("__pycache__"))
         bodies = make_bodies(work, scripts)
-        check("scaffold が F-001・F-002 の本文を作った", sorted(bodies) == ["F-001", "F-002", "acceptance", "bundle"], f"{sorted(bodies)}")
+        check("scaffold が F-001・F-002 の本文を作った", sorted(bodies) == ["F-001", "F-002", "acceptance", "bundle", "screen"], f"{sorted(bodies)}")
         check("陽性対照: 受入基準の本文に、Red テストにしない受入基準の小見出しと、Q&A の No を持つ表の行がある",
               "### Red テストにしない受入基準" in bodies["acceptance"] and "| `F1-3` | 画面を閉じても入力が残る | Q-001 |" in bodies["acceptance"])
         data = work / "issues.json"
@@ -538,6 +548,11 @@ def main() -> int:
                                           encoding="utf-8")
         (work / "acceptance.json").write_text(json.dumps([{"number": 50, "title": "F-003: 入力を残す", "state": "OPEN",
                                                             "body": bodies["acceptance"]}], ensure_ascii=False), encoding="utf-8")
+        check("陽性対照: 印のある本文に、画面でも確かめる受入基準の小見出しと、Q&A の No を持つ表の行があり、Red テストにしない受入基準は無い",
+              "### 画面でも確かめる受入基準" in bodies["screen"] and "| `F1-3` | 画面を閉じても入力が残る | Q-001 |" in bodies["screen"]
+              and "### Red テストにしない受入基準" not in bodies["screen"])
+        (work / "screen.json").write_text(json.dumps([{"number": 51, "title": "F-003: 入力を残す", "state": "OPEN",
+                                                        "body": bodies["screen"]}], ensure_ascii=False), encoding="utf-8")
         drafted = draft_body(work, scripts)
         check("陽性対照: 草案の本文に草案の行がある", "\n- 草案: " in drafted and "仕様レビューの周: 回 2" in drafted, drafted[:400])
         sha = "0123456789abcdef0123456789abcdef01234567"
