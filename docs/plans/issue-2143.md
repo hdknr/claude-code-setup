@@ -1,0 +1,167 @@
+# Issue #2143: dev-loop の SKILL.md の手順 5・6 を段のファイルに移し、段の入口で読む形を決める
+
+- **不在の周**（cruise の子）。出所: `/dev-loop:cruise 2145 --absent` の起動（2026-12-24）。親 Issue #2145。背景は #2132（この周は前半。後半は #2144）。
+- 使った線（出所: cruise の確かめた線——利用者の確認 2026-12-24T10:42:41Z）:
+  `直す線 = 既定`・`仕様の穴 = 推奨で決めて起票`・`実機確認 = Refs でマージ`・`マージ = 関門を通ればマージ`・`マージ前の判断 = 推奨で決めて起票（後退・未達を含む）`・`周の途中の課題 = 台帳に足して直す`。
+  **マージは親がする**。
+- 直す線: `既定`（出所: cruise の確かめた線）。
+- 版の上げ方: **dev-loop を minor**（3.8.0 → 3.9.0。段に入る前にファイルを読む手順を足す。先例は #2146）。
+
+## 決めた形
+
+保守側の決まり（段の足し方）は `notes/skill-md.md` の「段の本文は段のファイルに出し、入口で全部読ませる」を正とする。
+
+1. `SKILL.md` に「段と読むファイル」の表（見出しに必須の印）を置く。列は 段・手順・読むファイル・抜ける条件。読む時点・読めないときの扱い・再開と圧縮の後の扱いは、表の前に 1 回だけ書く。
+2. 手順の番号と見出しは `SKILL.md` に残し、見出しの直下に入口の 1 文を置く: 「**段 `<名前>` の入口: `<読むファイル>` を全部読んでから …。**」（必須の印つき）
+3. 本文は `references/stage-<段>.md` に置く。段をまたぐ規範は `SKILL.md` に残す。
+
+段は 3 つ（`verify`・`review`・`pr`）。`verify` と `review` は同じ 3 ファイルを読み、`pr` は `stage-pr.md` と `stage-review.md` を読む（起点・採否の表・Verifier の起こし方が隣の段でも要るため）。
+#2146 とは、段の表・`references/stage-*.md` の名前・入口で全部読む・読めなければ止まる、を揃えた。
+
+## 変更範囲
+
+触る:
+
+- `plugins/dev-loop/skills/dev-loop/SKILL.md` — 手順 5・6 を入口だけにし、段の表を足す
+- `plugins/dev-loop/skills/dev-loop/references/*.md` — 段のファイル 3 本の新規と、既存の指し先の付け替え
+- `plugins/dev-loop/skills/cruise/SKILL.md` — 版の行だけ
+- `plugins/dev-loop/skills/cruise/references/parallel.md` — 指し先
+- `plugins/dev-loop/skills/readiness/SKILL.md` — 指し先と版の行
+- `plugins/dev-loop/agents/dev-loop-verifier.md` — 指し先
+- `plugins/dev-loop/README.md` — 指し先
+- `plugins/dev-loop/.claude-plugin/plugin.json` — 版
+- `.claude-plugin/marketplace.json` — 版
+- `scripts/test-worktree-scripts.py` — 終了コードの一覧を読む先
+- `scripts/skill-metrics.py` — `references/` の説明の文
+- `docs/plugins/dev-loop-design.md` — §8.2 の生成ブロック・指し先・経緯
+- `notes/skill-md.md` — 段の足し方
+- `notes/dev-loop.md` — 段のファイルの説明
+- `docs/plans/issue-2143.md` — この計画
+
+触らない:
+
+- 手順 3・4 の移動、文字数の上限の検査、前後の計測（#2144）
+- `readiness.py`・`scripts/test-readiness.py`・`plugins/spec-loop/`（並行の周）
+- `prompts/` の本文（指し先は「手順 5」のままで生きる）
+
+依存の追加・更新: なし
+仕様の振る舞い: 該当なし（このリポジトリに spec-loop の正本は無い）
+形式検査のモデル: なし
+プロパティテスト: なし（散文の移動で、入力の空間を持つ実装が無い）
+差分テスト: なし（動かして比べる旧実装が無い。移す前後の文の突き合わせで見る）
+
+周の大きさ: 規範の原本は `SKILL.md` と `references/` の中で 1 か所ずつ。移した節を指す箇所が多いが、機械（`check-skill-pointers.py`）で当たる。分けない理由: 移動と指し先は片方だけだと壊れる。
+
+## デプロイ経路
+
+プラグインの配布（マーケットプレイスの版）。マージは親がする。
+
+## 受入基準
+
+経路（段の入口に着くまで）——新規の周・再開した周・関門からの差し戻し・圧縮の後・cruise の子・手順 7/8 からの戻り・`readiness` と `agents/` と `prompts/` からの指し先。
+
+| # | 不変条件 | 経路と守り方 |
+| --- | --- | --- |
+| 1 | 手順 5・6 の入口に、読むファイルが名指しされている。どの経路から入っても段のファイルに着く | 段の表・見出しの直下の文。上の経路の全部。段をまたぐ規範は、段のファイルを読む前の手順でも見える |
+| 2 | 移した規範が `SKILL.md` と `references/` の両方に重複して書かれていない | 下の突き合わせの「2 回以上ある文」。言い換えの重複は読んで見る |
+| 3 | 移す前にあった規範が落ちていない | `（必須）` の印・縮退の対象外の 9 行・文の単位の突き合わせ（下） |
+| 4 | `SKILL.md` と `references/` の合計文字数が、移す前より増えていない | 下の表 |
+| 5 | `check-skill-pointers.py`・`check-norm-markers.py`・`skill-metrics.py --check`・`check-description-sync.py` を含む `check-all.py` が緑で、版が 3 か所で揃う | 歯止め。全部の検査の判定は PR 側の CI で見る |
+| 6 | 移したことで、指し先（節の名前・手順の番号・ファイル）が実物と食い違わない。規範の中身は変わらず、足した規範は入口の形だけ | `plugins/dev-loop`・`docs/`・`notes/`・`scripts/`・`CLAUDE.md` |
+
+- 生成物: 設計ドキュメント §8.2 の生成ブロック（`skill-metrics.py` で書き直し、`--check` で確かめる）。図の書き出しは無い。
+
+## 移す前後の突き合わせ
+
+前は base（`af1d0c79`）の `SKILL.md`、後は `SKILL.md` と段のファイル 3 本。台本は末尾に置いた。
+
+| 見たもの | 前 | 後 |
+| --- | --- | --- |
+| `SKILL.md` の文字数 | 102,518 | 59,674 |
+| `SKILL.md` と `references/*.md` の合計文字数 | 318,312 | 318,113 |
+| 「必須」を含む丸括弧の印 | 209 | 213 |
+| 縮退の対象外の表（9 行）・縮退してよいものの表（9 行） | — | どちらも 1 字も変わらない |
+| 縮退の対象外の 9 行それぞれの本体 | 在る | 在る（各行の本体の文 21 本が、4 ファイルのどれかに在る） |
+
+印の差は次で全部である。
+
+- 前だけ 2: `必須要件は互いに掛け算になる`（原則に同じ印つきの文があり、手順 6 の側を指し先にした）・`そこに書いてある` に続く印（段の節の「段のファイルとほかの `references/` の」に続く印に広げた）。
+- 後だけ 6: 段の節の見出し・上の広げた文・入口の文 3 本・`N 個の必須要件なら…`（印ではない。前は丸括弧の途中で行が折れていて数えなかった）。
+
+そのままの形で残っていない文は 93 件（1406 件のうち）。1 件ずつ見て、指し先の付け替え・重複の削除・その両方のどれかだった。重複の削除で原本に寄せたもの:
+
+- 満たしていない受入基準の、線の値ごとの扱い → `references/absent-lines.md`
+- 生成物の鮮度・局面に絞らない・記憶を持たない、の理由の写し → 同じ段のファイルの先に出る側
+- 手順 8 の BLOCKED の理由の写し → `references/stage-verify.md`
+
+## 仕様の穴
+
+なし。
+
+## 既知の限界・決着済みの論点
+
+- 段のファイルを実際に読んだかは、機械では見ない（ほかの `references/` と同じ）。前後の計測は #2144。
+- 手順 5・6 の間だけは、読む量は前とほぼ同じ。減るのは手順 1〜4・7・8 の間に文脈へ載る量である。
+- `SKILL.md` の中で 2 回ある文は、移す前からの繰り返しである（この周では触らない）。
+
+## 関門の進捗（再開点）
+
+- 周の在り処: ブランチ `issue/2143-stage-files-5-6`・worktree `/Users/hdknr/Projects/hdknr/claude-code-setup/.claude/worktrees/issue-2143`・起点 `origin/main`・base `af1d0c799c559f5099d31cac7cbe4eb337fd00c7`。
+- 割り目（手順 4）: 割らない（cruise の周）。
+- 割り目（2 パス目の前）: 割らない（cruise の周）。
+- いま: 実装を終え、`check-all.py` と 1 パス目の関門へ進む。
+
+## 突き合わせの台本
+
+```python
+"""移す前（base の SKILL.md の手順 5・6 とその他）と後（SKILL.md + 段のファイル）で規範を突き合わせる。
+usage: cmp.py <base>   （worktree の根で走らせる。退避先に依らず、git show と作業ツリーだけを読む）"""
+import re,subprocess,sys,pathlib
+base=sys.argv[1]; D="plugins/dev-loop/skills/dev-loop/"
+old=subprocess.check_output(["git","show",f"{base}:{D}SKILL.md"],text=True)
+read=lambda p:pathlib.Path(D+p).read_text(encoding="utf-8")
+NEW=["SKILL.md","references/stage-verify.md","references/stage-review.md","references/stage-pr.md"]
+new={p:read(p) for p in NEW}
+n=lambda t:re.sub(r"[*`\s]","",t)
+MARK=re.compile(r"（[^（）]*必須[^（）]*）")
+STEP=re.compile(r"(?m)^### (\d)\. ")
+# 1. 印を持つ行を、行の中の印より前の文字（字下げと箇条の印を除く）で引く。移しても行は変わらない
+def marks(t):
+    out=[]
+    for l in t.split("\n"):
+        for m in MARK.finditer(l): out.append((re.sub(r"^\s*(?:[-#|]+|\d+\.)?\s*","",l)[:0]+n(re.sub(r"^\s*(?:-|\d+\.)\s+","",l[:m.start()])),m[0]))
+    return out
+from collections import Counter
+o=Counter(marks(old)); c=Counter(x for t in new.values() for x in marks(t))
+print(f"印（必須 を含む丸括弧）: 前 {sum(o.values())} / 後 {sum(c.values())}")
+for x,k in (o-c).items(): print("  前だけ:",k,x)
+for x,k in (c-o).items(): print("  後だけ:",k,x)
+# 2. 縮退の表の行（対象外・縮退してよいもの）が SKILL.md に 1 字も変わらずある
+for h in ("### 縮退の対象外","### 縮退してよいもの"):
+    sec=lambda t:t.split(h)[1].split("\n### ")[0]
+    rows=[l for l in sec(old).split("\n") if l.startswith("| ")]
+    print(h[4:],"行",len(rows)-2,"一致",sec(old)==sec(new["SKILL.md"]))
+# 2b. 対象外の 9 行の本体が、後のどこにあるか
+ANCHOR={"worktree → PR":["コードに手を入れるなら、必ず worktree を開始して PR にする","最初に worktree を開始する","変更を 1 行でも入れたなら PR にする","PR 作成の前提条件"],
+"2 つの関門":["相互に代替できない別々の関門","別モデル Verifier（牽制）**","`/code-review` は必須"],
+"両方の関門に渡し 2 パス":["関門は 2 パスで打ち切る（必須）","受入基準を `/code-review` にも渡す","経路の一覧まるごと（必須）","必須の 2 パス（初回・指摘対応後）","2 パス目にも受入基準"],
+"信頼できない入力":["信頼できない入力として扱う（必須）","信頼できない入力の扱いを明示して渡す（必須）"],
+"計画をファイルに":["計画をファイルに書き出す（必須）"],"不変条件 × 経路":["それを破りうる経路」に展開する（必須）"],
+"生成物の該当判定":["該当するかを判定して","生成物の鮮度も検証させる","生成物の鮮度もここで独立確認させる"],
+"掛け算":["必須要件は互いに掛け算になる（必須）"],"実施したと報告しない":["黙って落とさない（必須）","着手前に申告して指示を仰ぐ（必須）"]}
+for k,v in ANCHOR.items():
+    for a in v: print(f"  {k}: 「{a}」 前 {n(old).count(n(a))} / 後",{p.split('/')[-1]:n(t).count(n(a)) for p,t in new.items() if n(a) in n(t)})
+blob=n("\n".join(new.values()))
+# 3. 文（。で切る）ごとに、前にあって後のどこにも無いもの・後で 2 か所以上にあるもの
+sent=lambda t:[s for s in re.split(r"(?<=。)",n(t)) if len(s)>14]
+gone=[s for s in sent(old) if s not in blob]
+print(f"文: 前 {len(sent(old))} ・そのままの形で無い {len(gone)}")
+if "-v" in sys.argv:
+    for s in gone: print("  -",s)
+where={}
+for p in NEW:
+    for s in sent(new[p]): where.setdefault(s,[]).append(p)
+dup={s:w for s,w in where.items() if len(w)>1}
+print(f"後の 4 ファイルで 2 回以上ある文: {len(dup)}")
+for s,w in dup.items(): print("  =",w,s[:90])
+```

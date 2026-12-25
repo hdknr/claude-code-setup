@@ -1536,20 +1536,22 @@ def exit_lists_agree(skill: str, script_name: str, source: str) -> bool:
 
 
 def check_exit_code_lists() -> None:
-    """**`SKILL.md` の終了コード一覧が、スクリプトの全終了コードと一致するか**（#206）。
+    """**スキルの本文の終了コード一覧が、スクリプトの全終了コードと一致するか**（#206）。
+
+    一覧の置き場所はスクリプトごとに違う——`check-pr-preconditions.sh` は段のファイル `references/stage-pr.md` にある（#2143）。
 
     **一覧に 7 が無く、名指しの base の誤りが「`git worktree add` の失敗」に
     読まれていた**——**一覧とスクリプトを突き合わせるものが何も無かった。**
     **変異は対象の段落の中だけで当て、壊したのに一致と言えば失格とする**
     （**段落の外で当てると、別の一覧を壊して「殺せた」と数えうる**）。
     """
-    skill = (REAL_REPO / "plugins" / "dev-loop" / "skills" / "dev-loop" / "SKILL.md"
-             ).read_text(encoding="utf-8")
-    for script in (PREPARE, PRECOND):
+    skill_dir = REAL_REPO / "plugins" / "dev-loop" / "skills" / "dev-loop"
+    for script, where in ((PREPARE, "SKILL.md"), (PRECOND, "references/stage-pr.md")):
+        skill = (skill_dir / where).read_text(encoding="utf-8")
         source = script.read_text(encoding="utf-8")
         listed = listed_exit_codes(skill, script.name)
         actual = script_exit_codes(source)
-        check(f"{script.name}: SKILL.md に一覧が在る", listed is not None)
+        check(f"{script.name}: {where} に一覧が在る", listed is not None)
         check(f"{script.name}: スクリプトの終了コードが読める（数字の無い `exit`・引用や heredoc の中の `exit` が無い）",
               actual is not None)
         check(f"{script.name}: 一覧 {sorted(listed or [])} がスクリプト {sorted(actual or [])} と一致",
