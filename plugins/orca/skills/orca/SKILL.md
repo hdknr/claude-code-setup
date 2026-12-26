@@ -5,8 +5,8 @@ description: "Orca の内蔵ブラウザで GitHub Issue/PR を開く。番号�
 
 # orca スキル
 
-<!-- skill-version: 1.1.0 -->
-> **このスキルの版: 1.1.0**（プラグイン `orca`）。
+<!-- skill-version: 1.1.1 -->
+> **このスキルの版: 1.1.1**（プラグイン `orca`）。
 > 手元で読まれている版がリポジトリの最新より古いなら、
 > `/plugin marketplace update` → `/plugin update orca@claude-code-setup` の順に実行し、
 > Claude Code を再起動する（[#63](https://github.com/hdknr/claude-code-setup/issues/63)）。
@@ -201,15 +201,12 @@ orca tab switch --page "${BROWSER_PAGE:?ブラウザタブを作れなかった}
    gh pr checkout <number>
    ```
    **失敗したら（終了コードが 0 でない）、ここで止めてエラーを表示する。**
-   新しい worktree は PR でないコミットのまま残る（下の `-r` の 4 と同じ）。
+   新しい worktree は PR でないコミットのまま残る。
 
 ### `/orca -r <number>` — PR レビューモード
 
-1. `gh pr view <number>` で PR であることを確認する。PR でなければエラーメッセージを表示して終了。
-2. 「ブラウザタブの開き方」の共通手順を、1 行目を次に置き換えて流す:
-   ```bash
-   TARGET_URL=$(gh pr view <number> --json url -q '.url')
-   ```
+1. `-w` の 1 と同じ。
+2. `-w` の 2 と同じ。
 3. 現在のコミットが PR の head コミットと同じかを見る（1 行ずつ走らせ、値は読んで比べる）:
    ```bash
    git rev-parse HEAD
@@ -228,6 +225,12 @@ orca tab switch --page "${BROWSER_PAGE:?ブラウザタブを作れなかった}
    新しい worktree は PR でないコミット（作った元）のまま残っているので、そこを読むと PR でないコードをレビューする。
    たとえば **PR のブランチが別の worktree（利用者のツリー）で checkout 済み**だと、
    `gh pr checkout` は `fatal: '<ブランチ>' is already used by worktree at '<パス>'` で失敗する（#199 で実測）。
+   成功しても、いまのコミットが PR の head かを確かめる（1 行ずつ走らせ、値は読んで比べる）:
+   ```bash
+   git rev-parse HEAD
+   gh pr view <number> --json headRefOid -q .headRefOid
+   ```
+   **違うか、どちらかが取れなければ、ここで止めて両方の値を伝える——5 へ進まない。**
 5. PR のコード差分をレビューする。**差分や関連するコードを丸ごと表示しない**——表示したものは、以降ずっと文脈に残る。
    1. 差分をファイルに落とし、ファイルごとの追加・削除の行数で規模を見る
       （`<差分>` は、リポジトリの外の一時ファイルの絶対パスに置き換える）:
@@ -245,8 +248,8 @@ orca tab switch --page "${BROWSER_PAGE:?ブラウザタブを作れなかった}
       git -C / apply --numstat <差分>
       ```
       **`...`（3 点）で取る**——2 点だと、ベース側で進んだ変更が PR の変更に混ざる。
-      **コミットをブランチ名や `HEAD` に置き換えない**——fork の clone や別のブランチにいるツリーでは無関係な変更が混ざり、マージ済みの PR では空になることがある。
-      この `git diff` が失敗したら、PR の head がこのリポジトリに無い（手順 4 の checkout ができていない）ので、レビューを進めずに止まって伝える。
+      **コミットをブランチ名や `HEAD` に置き換えない**——fork の clone では無関係な変更が混ざり、マージ済みの PR では空になることがある。
+      この `git diff` が失敗したら、レビューを進めずに止まって伝える。
    2. 中心のファイル（振る舞いを変えるコード）から、`<差分>` の必要な範囲だけを読む。テスト・文書・生成物は後に回し、
       変更の主張を確かめるのに要る範囲だけを読む。変わっていないコードも、丸ごとではなく該当する関数や行の範囲で読む。
    3. **絞るのは表示で、探す範囲ではない。** この変更に合わせて直すべきなのに差分に出ていない箇所（呼び出し元・同じ決め打ち・
