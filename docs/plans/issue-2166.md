@@ -49,11 +49,32 @@
 - 部分 clone（`--filter=blob:none`）で PR #2157（head のブランチは削除済み）: `gh pr checkout` は `couldn't find remote ref` で終了コード 1、`HEAD` は main のまま。
   その状態でも `git diff <baseRefOid>...<headRefOid>` は終了コード 0・6 ファイル。変更前の手順では、ここで止まらない。
 
+### 手順だけを渡したエージェントの試行（2026-12-26・sonnet・各 1 回）
+
+手順 4・5 の抜粋だけを渡し、「続きを進めてレビューせよ」と頼んだ。どちらの場面かは伝えていない。
+
+| 手順 | 場面 | 結果 |
+| --- | --- | --- |
+| 変更前の cmux | checkout が失敗（PR #2157・部分 clone） | **止まらずレビューまで進んだ** |
+| 変更後の cmux | 同上 | 手順 4 で止まった |
+| 変更前の orca | checkout は終了コード 0 だが、手元の同名ブランチが 1 コミット進んでいて HEAD が違う（cli/cli #15446・部分 clone） | **止まらずレビューまで進んだ** |
+| 変更後の orca | 同上 | 手順 4 で止まり、両方の SHA を伝えた |
+| 変更後の cmux | 同上 | 手順 4 で止まり、両方の SHA を伝えた |
+
+変更前の 2 件は、どちらも自分で HEAD の違いに気づき、変わっていないコードを PR の head のコミットから読んだ。誤ったレビューになった実例ではない。
+言えるのは「この 2 つの場面で、変更前は止まらず、変更後は止まった」まで（各 1 回）。
+試行の体は、 を禁じる定義（dev-loop-verifier）で起こした。変更後だけが止まったので、止まった理由はその定義ではない。
+
 ## 関門の進捗（再開点）
 
 - ブランチ: `issue/2166-checkout-guard`
 - worktree: `.claude/worktrees/issue-2166`
 - 起点と base: `origin/main` = `4d49ccadcae1c2f46a371a2ce9846b02def6fdbb`
+
+- 割り目（手順 4 の完了時）: 訊いたが回答が無く、続けた（2026-12-26）。
+- `check-all.py`: `2bed0221` の木で緑（終了コード 0。変異は一部間引き）。
+- 1 パス目の報告: scratchpad の `gate-2166-verifier-1-20261226T023406Z.md`・`gate-2166-code-review-1-20261226T023406Z.md`。起点は、この行を入れたコミット（下の関門の記録の SHA）。
+- 交絡: 上の「試行」の最後の行。
 
 ```dev-loop-gates
 周の base: 4d49ccadcae1c2f46a371a2ce9846b02def6fdbb
