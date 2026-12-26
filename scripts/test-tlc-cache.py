@@ -392,8 +392,11 @@ def statechart_problems(base: Path, scripts: Path) -> None:
     env["SPEC_LOOP_TLC_CACHE_DEFAULT"] = "1"
     rc3, chart3, err3 = run()
     check("環境変数で formal-statechart の既定がキャッシュになる", rc3 == 0 and w.calls() == 2 and HIT in err3 and chart3 == chart0, err3)
+    env.pop("CI", None)
     rc4, _, err4 = run("--no-cache")
-    check("formal-statechart の --no-cache は環境変数に勝つ", rc4 == 0 and w.calls() == 3 and HIT not in err4, err4)
+    check("formal-statechart の理由の無い --no-cache を断る（#2177）", rc4 == 2 and w.calls() == 2 and "理由が要る" in err4, err4)
+    rc4, _, err4 = run("--no-cache", "--no-cache-reason", "試し")
+    check("formal-statechart の --no-cache は環境変数に勝つ", rc4 == 0 and w.calls() == 3 and HIT not in err4 and "理由: 試し" in err4, err4)
     rc5, _, err5 = run("--cache", "--no-cache")
     check("formal-statechart に --cache と --no-cache を一緒に付けると 2", rc5 == 2, err5)
     del env["SPEC_LOOP_TLC_CACHE_DEFAULT"]
@@ -447,6 +450,19 @@ def remember_problems(base: Path, scripts: Path) -> None:
                           capture_output=True, text=True, env=w.env(), timeout=120)
     out = proc.stdout + proc.stderr
     check("--no-cache は記録も読みもしない", proc.returncode == 0 and w.calls() == 1 and "キャッシュを使わない（--no-cache）" in out and not w.cache.exists(), out)
+    strict = {k: v for k, v in w.env().items() if k != "CI"} | {"SPEC_LOOP_TLC_CACHE_DEFAULT": "1"}
+
+    def direct(env: dict, *extra: str) -> tuple[int, str]:
+        p = subprocess.run([sys.executable, "-I", str(scripts / TARGET), str(w.work), "Order", "--call", str(w.fake), "--no-cache", *extra],
+                           capture_output=True, text=True, env=env, timeout=120)
+        return p.returncode, p.stdout + p.stderr
+
+    refused = [direct(strict), direct(strict, "--no-cache-reason", " ")]
+    check("理由の無い --no-cache を TLC を起こさずに断る（#2177）", all(rc == 2 and "理由が要る" in o for rc, o in refused) and w.calls() == 1, str(refused))
+    rc, out = direct(strict, "--no-cache-reason", "反例を取り直す")
+    check("理由を渡した --no-cache は走らせ、理由を残す", rc == 0 and w.calls() == 2 and "理由: 反例を取り直す" in out, out)
+    rc, out = direct(strict | {"CI": "true"})
+    check("CI では理由を求めない", rc == 0 and w.calls() == 3, out)
 
     w = World(base / "report", scripts)
     report = w.base / "r.txt"
@@ -481,7 +497,7 @@ def remember_problems(base: Path, scripts: Path) -> None:
         (repo / fixture.T1 / name).write_text(body_text, encoding="utf-8")
 
     def rerun(env_value: str | None, *extra: str) -> tuple[int, str]:
-        env = {k: v for k, v in w.env().items() if k != "SPEC_LOOP_TLC_CACHE_DEFAULT"}
+        env = {k: v for k, v in w.env().items() if k not in ("SPEC_LOOP_TLC_CACHE_DEFAULT", "CI")}
         env["FAKE_TLC_ARGS"] = str(w.log)
         if env_value is not None:
             env["SPEC_LOOP_TLC_CACHE_DEFAULT"] = env_value
@@ -492,7 +508,11 @@ def remember_problems(base: Path, scripts: Path) -> None:
     rc, out = rerun("1")
     check("環境変数で check-formal-rerun の既定がキャッシュになる", rc == 0 and STORED in out, out[-300:])
     rc, out = rerun("1", "--no-cache")
-    check("--no-cache は環境変数に勝つ", rc == 0 and "キャッシュ" not in out and STORED not in out and HIT not in out, out[-300:])
+    check("check-formal-rerun の理由の無い --no-cache を断る（#2177）", rc == 2 and "理由が要る" in out, out[-300:])
+    rc, out = rerun("1", "--no-cache", "--no-cache-reason", "試し")
+    check("--no-cache は環境変数に勝つ", rc == 0 and "理由: 試し" in out and STORED not in out and HIT not in out, out[-300:])
+    rc, out = rerun("1", "--no-cache-reason", "試し")
+    check("理由だけでは 2", rc == 2, out[-300:])
     rc, out = rerun("0")
     check("環境変数が 1 でなければ既定は使わない", rc == 0 and STORED not in out and HIT not in out, out[-300:])
     rc, out = rerun(None, "--cache", "--no-cache")
@@ -535,6 +555,9 @@ MUTANTS = [
     ("既にある報告を脇へ移さない", "        aside = rerun.set_aside(args.report)\n", "        aside = None\n", "前の回の報告を脇へ移し、同じ名前の --wait は前の印で 0 を返さない（6）"),
     ("--report を見ない", "    if args.report is None:\n        return checked(args)", "    if True:\n        return checked(args)", "--report は印を書く"),
     ("環境変数を見ない", '    return cache or os.environ.get(DEFAULT_ENV) == "1"', "    return cache", "環境変数で check-formal-rerun の既定がキャッシュになる"),
+    ("理由の無い --no-cache を通す", "    if reason is None or not reason.strip():", "    if False:", "理由の無い --no-cache を TLC を起こさずに断る（#2177）"),
+    ("CI でも理由を求める", ' or os.environ.get("CI"):', ":", "CI では理由を求めない"),
+    ("理由だけを通す", "    if reason is not None and not no_cache:", "    if False:", "理由だけでは 2"),
     ("--no-cache が環境変数に勝たない", "    if no_cache:\n        return False\n", "    if False:\n        return False\n", "--no-cache は環境変数に勝つ"),
     ("環境変数の値を見ない", '    return cache or os.environ.get(DEFAULT_ENV) == "1"', "    return cache or DEFAULT_ENV in os.environ", "環境変数が 1 でなければ既定は使わない"),
     ("書く先のほかも記録する", "    path = workdir / target\n", "    return {p.name: digest(p) for p in workdir.iterdir() if p.is_file() and p.suffix not in MODEL_SUFFIXES}\n    path = workdir / target\n", "記録するのは -dump の書く先だけ"),

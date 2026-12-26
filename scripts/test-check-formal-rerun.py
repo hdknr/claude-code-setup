@@ -458,7 +458,7 @@ def run_ci(block: str, plugin_scripts: Path, work: Path, fake: Path, targets: di
         for name, body in files.items():
             (repo / rel / name).write_text(body, encoding="utf-8")
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    env.update(SPEC_LOOP_TLC_CACHE_DEFAULT="1", SPEC_LOOP_TLC_CACHE=str(work / "tlc-cache"))  # 紛れた既定でも CI は記録を読まない（#1980）
+    env.update(CI="true", SPEC_LOOP_TLC_CACHE_DEFAULT="1", SPEC_LOOP_TLC_CACHE=str(work / "tlc-cache"))  # 紛れた既定でも CI は記録を読まない（#1980）
     proc = subprocess.run(["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", block], capture_output=True, text=True,
                           cwd=repo, env=env, timeout=300)
     return proc.returncode, proc.stdout + proc.stderr

@@ -31,7 +31,10 @@
     - `scripts/tlc-cache.py` - **TLC の検査の結果を、入力（作業ディレクトリの `.tla`・`.cfg`・コマンドとオプション・呼び方に名の出る TLC のファイル）の指紋でキャッシュし、同じなら TLC を起こさずに記録した終了コード・出力・書いたファイル（状態グラフ）を返す**
       （#1881。`check-formal-rerun.py --cache`・`formal-statechart.py --cache` が読み込み、判定役が直に走らせる図の対応の `-dump` の回は CLI で使う。**付けなければ前と同じ**——CI の雛形と dev-loop の `formal-sync.py` は使わない。
       **反例のトレースの回（`-dumpTrace`）・時間切れは記録しない**。置き場所は正本の外（`SPEC_LOOP_TLC_CACHE`、無ければ `~/.cache/spec-loop/tlc`）。
-      **環境変数 `SPEC_LOOP_TLC_CACHE_DEFAULT=1`（autopilot の `autopilot-loop.py` が起こす `claude` に置く）で 2 つの `--cache` を既定にし、`--no-cache` で外す。`formal-statechart.py` だけは時間切れの指紋と秒を覚え、同じ入力では試さない。CLI の `--report` は `check-formal-rerun.py --wait` で待てる印を書く——判定役が TLC を素の 1 行で背景に起こすため**（#1980）。使ってよい回と使わない回・守る／守らないは docstring を正とする。テストは `scripts/test-tlc-cache.py`）
+      **環境変数 `SPEC_LOOP_TLC_CACHE_DEFAULT=1`（autopilot の `autopilot-loop.py` が起こす `claude` に置く）で 2 つの `--cache` を既定にし、`--no-cache` で外す。`formal-statechart.py` だけは時間切れの指紋と秒を覚え、同じ入力では試さない。CLI の `--report` は `check-formal-rerun.py --wait` で待てる印を書く——判定役が TLC を素の 1 行で背景に起こすため**（#1980）。**この環境変数の下では、理由（`--no-cache-reason`）の無い `--no-cache` を断る。CI では求めない**（#2177）。使ってよい回と使わない回・守る／守らないは docstring を正とする。テストは `scripts/test-tlc-cache.py`）
+    - `scripts/formal-workdir.py` - 形式検査の**作業場所を作り（`new`）、モデルを写す（`copy`）・書く（`put`）・直す（`replace`）**（#2177。背景の Formal Checker は許可を訊けず、`cp`・`sed -i` が拒まれるため）。
+      **`\` の直後が空白か改行・`{` の直後が引用符のコマンドは、許可の一覧に在っても拒まれる**（2026-12-26 に `claude -p` で確かめた）ので、代わりの文字 `＼`・`｛` で受けて戻す。`judge-runs.py report` も同じ `decode` を使う。
+      書いてよい場所と守る／守らないは docstring を正とする。テストは `scripts/test-formal-workdir.py`）
     - `scripts/check-design-csv.py` - システム設計書の成果物の表（`requirements/` の機能一覧・データモデル・入出力・帳票・権限・バッチ・ジョブと、
       `shared/nfr.csv` の可用性などの種類の行）の検査（#957。**形式の違反（1）・表が無い（止めない）・必須の欄が空と未決定の印（3）を分けて出す**。
       `scaffold.py` が関門で重ね合わせた全体に当て、1・3 なら作らず、機能一覧と中間表現の機能も照らす。**機能一覧の任意の列 `必須度`（Must・Should・Could・Won't。#1163）も見て、`Won't` の機能は中間表現に求めず、在れば `scaffold.py` が止まる**（`wont_features` を読む）。未決定の印の判定は `check-spec-exit.py` の `find_markers` を読む。

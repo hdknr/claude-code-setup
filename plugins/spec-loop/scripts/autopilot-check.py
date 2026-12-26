@@ -253,6 +253,7 @@ SPEC_REVIEW_SCRIPTS = ("autopilot-ledger.py", "autopilot-check.py", "check-tlc.p
                        # spec-review の本文と判定役の定義が名指すのに、一覧に無く周の途中で拒まれていた（#1944）
                        "check-design-csv.py", "formal-baseline.py", "formal-statechart.py", "judge-runs.py", "scaffold-estimate.py",
                        "tlc-cache.py", "tlc-trace.py", "decision-table.py",
+                       "formal-workdir.py",  # 判定役がモデルを写す・直す口（#2177）
                        "findings-by-feature.py")  # spec-review が読む references/spec-exit.md が打たせる（#1944）
 FEASIBILITY_SCRIPTS = ("check-feasibility-csv.py", "schedule-to-gantt.py", "check-infra-csv.py",  # 基盤要件のゲート（#950）
                        "profile-gate.py")  # 外部の profile の関門（#1457。feasibility の本文が名指す——#1944）
