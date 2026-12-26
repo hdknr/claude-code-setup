@@ -9,6 +9,7 @@ usage:
     python3 judge-runs.py blind <正本の根> <版> <回> <本番の報告> <影の報告> <書き出すディレクトリ>
     python3 judge-runs.py wait [--seconds <秒>] <報告のファイル> …
     python3 judge-runs.py report <報告のファイル>   # 標準入力の本文を書く
+    python3 judge-runs.py recover <子の jsonl> <報告のファイル>
 
 決まりの原本は `references/spec-exit.md` の「判定役の記録の表」「対の実行」「見落としを結ぶ」。ここに置くのはその写しで、テストが突き合わせる。
 
@@ -33,6 +34,10 @@ usage:
   **どの体が終わったか・落ちたかは見ない**——印の無いまま体が終わった（通知が来た）ら、親が起こし直す。
 - `report`——判定役が報告を書く口（#1980）。標準入力の本文をファイルに書き、最後の行を終わりの印にする。判定役は `report <ファイル> <<'EOF'` の 1 つのコマンドで書く
   （リダイレクト `>` も `;`・`&&` も要らない素の 1 コマンド。非対話の許可（autopilot の settings）に当たるかは本物の判定役で測っていない）。**既にあるファイルには書かない（2）**——前の試みの印で待ちが抜けないよう、親は在らない名前を渡す。本文が空なら書かずに 2。
+  本文の `＼`・`｛`・`｝` は半角に戻して書く（#2177。理由は `formal-workdir.py` の docstring の「代わりの文字」）。
+- `recover`——報告のファイルを書けなかった判定役の、最後の返事の全文を子の jsonl から取り出して報告のファイルに書く（#2177）。親が呼ぶ。
+  取り出すのは、記録に `SubagentHandback` の呼び出しがあれば最後の呼び出しの `message`（引き渡した後に「報告は渡した」と短く答える体があるため）、無ければ最後の応答（`message.id` が同じ行の全部）の本文。頭に写したことの 1 行を足し、本文は変えず、最後の行を終わりの印にする。
+  **jsonl の隣の `agent-<id>.meta.json` の `agentType` が spec-loop の判定役 3 体のどれかで、最後の応答が終わっているときだけ書く**——ほかは書かずに 2。**中身が報告か、途中経過（「終わるのを待つ」）かは見分けない**——字数と、引き渡しが無かったことを出すので、親が開いて見る。
 
 守ること:
 
@@ -61,6 +66,9 @@ usage:
 | 書き出す先に既にファイルがあれば写さない | `blind` |
 | 全部のファイルの最後の空でない行が終わりの印なら区切りの中でも直ちに 0、区切りが過ぎて印の無いファイルがあれば名前を出して 3。印が途中の行にあるだけ・印の後ろに行がある・ファイルが無いは印の無い側（#1980） | `wait` |
 | 標準入力の本文の後に終わりの印の行を書き、既にあるファイル・空の本文には書かない（2）（#1980） | `report` |
+| 本文の代わりの文字を半角に戻す（#2177） | `report` |
+| 判定役 3 体の子の記録で、最後の応答が終わっている（道具の呼び出しの途中・`<synthetic>` の停止でない）ときだけ書く（#2177） | `recover` |
+| 最後の `SubagentHandback` の `message` を、無ければ最後の応答の本文を、変えずに書き、終わりの印を足し、既にあるファイルには書かない（#2177） | `recover` |
 
 守らないもの:
 
@@ -146,6 +154,9 @@ NO_RECORD = "（記録なし）"
 REPORT_DONE = "__SPEC_REVIEW_REPORT_DONE__"  # 判定役の報告のファイルの終わりの印（#1980。skills/spec-review/references/stage-review.md と突き合わせる）
 WAIT_SLICE = 100  # Bash の前景の既定の上限（120 秒）に収める
 WAIT_POLL = 2.0
+JUDGE_AGENTS = ("spec-loop:red-team", "spec-loop:domain-checker", "spec-loop:formal-checker")
+HANDBACK = "SubagentHandback"
+RECOVERED = "（報告のファイルが無かったので、親が判定役の記録の最後の返事から写した——judge-runs.py recover）"
 
 
 class Bad(Exception):
@@ -692,8 +703,11 @@ def cmd_report(argv: list[str]) -> int:
     if len(argv) != 1 or argv[0].startswith("-"):
         print(USAGE, file=sys.stderr)
         return 2
-    path = Path(argv[0])
-    body = sys.stdin.read().rstrip()
+    body = _load("formal_workdir", "formal-workdir.py").decode(sys.stdin.read())
+    return write_report(Path(argv[0]), body.rstrip())
+
+
+def write_report(path: Path, body: str) -> int:
     if not body:
         print("本文が空——書かない", file=sys.stderr)
         return 2
@@ -710,8 +724,70 @@ def cmd_report(argv: list[str]) -> int:
     return 0
 
 
+def last_reply(path: Path) -> tuple[str, bool]:
+    """子の jsonl の最後の引き渡し（`SubagentHandback`）の本文か、無ければ最後の応答の本文と、引き渡しか。終わっていなければ Bad。"""
+    handed = None
+    replies: dict[str, list[dict]] = {}
+    last = None
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        try:
+            entry = json.loads(line)
+        except json.JSONDecodeError as e:
+            raise Bad(f"JSON でない行: {e}") from e
+        message = entry.get("message") if isinstance(entry, dict) else None
+        if entry.get("type") != "assistant" or not isinstance(message, dict) or not isinstance(message.get("content"), list):
+            continue
+        last = message.get("id")
+        replies.setdefault(last, []).append(message)
+        for b in message["content"]:
+            if isinstance(b, dict) and b.get("type") == "tool_use" and b.get("name") == HANDBACK:
+                handed = (b.get("input") or {}).get("message")
+    if last is None:
+        raise Bad("応答の記録（assistant の行）が無い")
+    messages = replies[last]
+    if any(m.get("model") == "<synthetic>" for m in messages):
+        raise Bad("判定役は途中で止められた（利用上限・エラーの文面で終わっている）")
+    blocks = [b for m in messages for b in m["content"] if isinstance(b, dict)]
+    calls = [b for b in blocks if b.get("type") == "tool_use"]
+    if calls:
+        if calls[-1].get("name") != HANDBACK:
+            raise Bad("判定役は終わっていない（最後の応答が道具の呼び出し）")
+    elif messages[-1].get("stop_reason") != "end_turn":
+        raise Bad(f"判定役は終わっていない（stop_reason: {messages[-1].get('stop_reason')}）")
+    text = handed
+    if handed is None:
+        text = "".join(b["text"] for b in blocks if b.get("type") == "text" and isinstance(b.get("text"), str))
+    if not isinstance(text, str) or not text.strip():
+        raise Bad("最後の返事に本文が無い")
+    return text, handed is not None
+
+
+def cmd_recover(argv: list[str]) -> int:
+    if len(argv) != 2 or any(a.startswith("-") for a in argv):
+        print(USAGE, file=sys.stderr)
+        return 2
+    source, target = Path(argv[0]), Path(argv[1])
+    try:
+        meta = json.loads(source.with_suffix(".meta.json").read_text(encoding="utf-8"))
+        kind = meta.get("agentType") if isinstance(meta, dict) else None
+        if kind not in JUDGE_AGENTS:
+            raise Bad(f"spec-loop の判定役の記録でない（agentType: {kind}）")
+        text, handed = last_reply(source)
+    except (OSError, ValueError, Bad) as e:
+        print(f"取り出せない——書かない: {e}", file=sys.stderr)
+        return 2
+    code = write_report(target, f"{RECOVERED}\n\n{text.rstrip()}")
+    if code == 0:
+        print(f"字数: {len(text)}（報告の全文かを開いて確かめる——要約・途中経過なら起こし直す）")
+        if not handed:
+            print("引き渡しの記録が無い——最後の返事を写した。「終わるのを待つ」などの途中経過でないかを見る")
+    return code
+
+
 COMMANDS = {"plan": cmd_plan, "usage": cmd_usage, "check": cmd_check, "summary": cmd_summary, "blind": cmd_blind, "wait": cmd_wait,
-            "report": cmd_report}
+            "report": cmd_report, "recover": cmd_recover}
 
 
 def main(argv: list[str]) -> int:
