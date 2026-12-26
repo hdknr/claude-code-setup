@@ -359,6 +359,17 @@ jobs:
       - name: cruise の外側のループのテスト（#791）
         run: python3 scripts/test-outer-loop.py
 
+  # cruise を切り離した外側のループで回す起動口のテスト（1 本で重い。#2179 で cruise-loops から分けた）
+  cruise-start:
+    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.skip != 'true'
+    steps:
+      # 全履歴を取る（冒頭のコメント）
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
       - name: cruise を切り離した外側のループで回す起動口のテスト（#2013）
         run: python3 scripts/test-cruise-start.py
 
@@ -417,7 +428,7 @@ jobs:
         run: python3 scripts/test-init-mkdocs.py
 
   # spec-loop のテストのうち、作り直しの範囲と量、持ち込まれたコードの取り込み、レビュー会の記録、親 Issue の一覧、緑のケースの一覧、
-  # 書き起こし前の見積もり、版の差分と凍結、autopilot の台帳と点検、形式検査（モデルの置き場所・TLC・Alloy）の道具（#1465）
+  # 書き起こし前の見積もり、版の差分と凍結の道具（#1465）
   spec-loop-tools:
     runs-on: ubuntu-latest
     needs: changes
@@ -499,6 +510,32 @@ jobs:
       - name: spec-loop の凍結した版の確かめのテスト（#262）
         run: python3 scripts/test-check-frozen.py
 
+  # spec-loop の autopilot の起動口のテスト（1 本で重い。#2179 で spec-loop-tools から分けた）
+  spec-loop-autopilot-start:
+    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.skip != 'true'
+    steps:
+      # 全履歴を取る（冒頭のコメント）
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # 本体は plugins/spec-loop/scripts/autopilot-start.py（autopilot の外側のループの起動口。偽の外側のループと偽の長期トークンの起動口で当てる）。
+      - name: spec-loop の autopilot の起動口のテスト（#1944）
+        run: python3 scripts/test-autopilot-start.py
+
+  # spec-loop の autopilot の台帳と点検、形式検査（モデルの置き場所・TLC・Alloy）と決定表の道具、判定役の指示文の目安のテスト（#2179 で spec-loop-tools から分けた）
+  spec-loop-formal-tools:
+    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.skip != 'true'
+    steps:
+      # 全履歴を取る（冒頭のコメント）
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
       # 本体は plugins/spec-loop/scripts/autopilot-ledger.py（autopilot の台帳。一時ディレクトリに本物の git リポジトリと worktree を作って当てる）。
       - name: spec-loop の autopilot の台帳のテスト（#848）
         run: python3 scripts/test-autopilot-ledger.py
@@ -506,10 +543,6 @@ jobs:
       # 本体は plugins/spec-loop/scripts/autopilot-check.py（autopilot の線の検査と権限の点検。一時ディレクトリの git リポジトリと設定の層で当てる）。
       - name: spec-loop の autopilot の線と権限の点検のテスト（#849）
         run: python3 scripts/test-autopilot-check.py
-
-      # 本体は plugins/spec-loop/scripts/autopilot-start.py（autopilot の外側のループの起動口。偽の外側のループと偽の長期トークンの起動口で当てる）。
-      - name: spec-loop の autopilot の起動口のテスト（#1944）
-        run: python3 scripts/test-autopilot-start.py
 
       # 本体は plugins/spec-loop/scripts/formal-baseline.py（形式検査のモデルの書く場所と形の確かめ。一時ディレクトリの git リポジトリとタグで当てる）。
       - name: spec-loop の形式検査のモデルの書く場所と形の確かめのテスト（#1031）
@@ -570,7 +603,7 @@ jobs:
       - name: spec-loop の scaffold の草案（--draft）のテスト（#2085）
         run: python3 scripts/test-scaffold-draft.py
 
-  # spec-loop のテストのうち、ガントチャート・図の書き出し・保存した TLC のモデルの走らせ直しと状態遷移図と、
+  # spec-loop のテストのうち、ガントチャート・図の書き出し・陽性対照の並列の走らせ直しと状態遷移図と、
   # Q&A 表・スケジュールと見積りの表の検査と仕様レビューを抜ける条件の判定（#1465。ジョブの名前より広い）
   spec-loop-render:
     runs-on: ubuntu-latest
@@ -589,10 +622,6 @@ jobs:
       - name: spec-loop の図の書き出しのテスト（#268）
         run: python3 scripts/test-render-diagrams.py
 
-      # 本体は plugins/spec-loop/scripts/ にある（保存した TLC のモデルを走らせ直す。偽の TLC で回す）。
-      - name: spec-loop の形式検査のモデルの走らせ直しのテスト（#1044）
-        run: python3 scripts/test-check-formal-rerun.py
-
       # 本体は plugins/spec-loop/scripts/ にある（陽性対照を並列に走らせる --jobs。偽の TLC で回す）。
       - name: spec-loop の形式検査のモデルの走らせ直しの並列のテスト（#1881）
         run: python3 scripts/test-check-formal-rerun-jobs.py
@@ -600,10 +629,6 @@ jobs:
       # 本体は plugins/spec-loop/scripts/ にある（保存した TLC のモデルを状態遷移図にする。本物の TLC で取った出力を返す偽の TLC で回す）。
       - name: spec-loop の形式検査のモデルの状態遷移図のテスト（#1177）
         run: python3 scripts/test-formal-statechart.py
-
-      # 本体は plugins/spec-loop/scripts/ にある（TLC の検査の結果を入力の指紋でキャッシュする。起動を数える偽の TLC で回す）。
-      - name: spec-loop の TLC の結果のキャッシュのテスト（#1881）
-        run: python3 scripts/test-tlc-cache.py
 
       # 本体は plugins/spec-loop/scripts/ にある（正本リポジトリで使う）。
       - name: spec-loop の Q&A 表の検査のテスト（#215）
@@ -616,6 +641,25 @@ jobs:
       # 本体は plugins/spec-loop/scripts/ にある（feasibility・proposal が使う）。
       - name: spec-loop のスケジュールと見積りの表の検査のテスト（#218）
         run: python3 scripts/test-check-feasibility-csv.py
+
+  # spec-loop の保存した TLC のモデルの走らせ直しと、TLC の結果のキャッシュのテスト（#2179 で spec-loop-render から分けた）
+  spec-loop-tlc:
+    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.skip != 'true'
+    steps:
+      # 全履歴を取る（冒頭のコメント）
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # 本体は plugins/spec-loop/scripts/ にある（保存した TLC のモデルを走らせ直す。偽の TLC で回す）。
+      - name: spec-loop の形式検査のモデルの走らせ直しのテスト（#1044）
+        run: python3 scripts/test-check-formal-rerun.py
+
+      # 本体は plugins/spec-loop/scripts/ にある（TLC の検査の結果を入力の指紋でキャッシュする。起動を数える偽の TLC で回す）。
+      - name: spec-loop の TLC の結果のキャッシュのテスト（#1881）
+        run: python3 scripts/test-tlc-cache.py
 
   # spec-loop のシステム設計書の成果物・基盤要件・指摘の表と仕様レビューの記録の検査と、platform-spec の照合（#1465・#1456）。
   # screen-spec と design-system のテストは別のジョブ（#1819）

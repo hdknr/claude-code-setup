@@ -16,7 +16,10 @@
 
 **変異テストを含む。** 本体の docstring の「守る」の各行に変異を 1 つ以上当て、**壊したのに緑のままなら失格**とする。
 **変異の前に、元の本体で全部緑であること（陽性対照）を見る。**
+**変異は、検査が 1 つ落ちたところで止める**（#2179。1 つ落ちれば殺せている）。元の本体は止めずに全部を見る。
+**等価な変異（コメントだけを足した本体）が素通りと判定されること**も毎回見る。同時に観測する数は `--jobs`（上限 4）。
 """
+import argparse
 import concurrent.futures
 import json
 import os
@@ -34,7 +37,9 @@ PLUGIN = REAL_REPO / "plugins" / "dev-loop"
 START = PLUGIN / "skills" / "cruise" / "scripts" / "cruise-start.py"
 OUTER = PLUGIN / "skills" / "cruise" / "scripts" / "outer-loop.py"
 LEDGER = PLUGIN / "skills" / "dev-loop" / "scripts" / "ledger.py"
-JOBS = max(1, min(4, os.cpu_count() or 1))
+JOBS_MAX = max(1, min(4, os.cpu_count() or 1))
+JOBS = JOBS_MAX
+pool_sizes: list[int] = []
 
 FAKE_LOOP = r'''import importlib.util, json, os, sys, time
 from pathlib import Path
@@ -61,7 +66,7 @@ if __name__ == "__main__":
         f.write(json.dumps({"argv": sys.argv[1:], "sid": os.getsid(0), "token": "CLAUDE_CODE_OAUTH_TOKEN" in os.environ,
                             "cwd": os.getcwd(), "held": held, "stdin_tty": os.isatty(0)}) + "\n")
     end = time.time() + 30
-    while not (d / "release").exists() and time.time() < end:
+    while d.exists() and not (d / "release").exists() and time.time() < end:  # 途中で止めた変異は木ごと消える
         time.sleep(0.05)
     sys.exit(int(os.environ.get("FAKE_LOOP_RC", "0")))
 '''
@@ -235,15 +240,22 @@ class Env:
         (self.fake / "release").write_text("", encoding="utf-8")
 
 
-def suite(script: Path) -> list[str]:
+class Broken(Exception):
+    """変異の本体で検査が 1 つ落ちた。"""
+
+
+def suite(script: Path, stop: bool = False) -> list[str]:
+    """落ちた検査の名前。`stop` なら、最初に落ちたところで `Broken` を投げる（変異の回だけ）。"""
     bad: list[str] = []
 
     def check(name, cond):
         if not cond:
             bad.append(name)
+            if stop:
+                raise Broken(name)
 
     def scenario():
-        tmp = tempfile.TemporaryDirectory()
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)  # 止めた変異の偽のループが、まだ書いていることがある
         return tmp, Env(Path(tmp.name), script)
 
     # 1: 台帳が無ければ確かめの対話を起こし、台帳ができたら保険を張って切り離して起こし、返る
@@ -762,6 +774,34 @@ def mutate(src: str, old: str, new: str) -> str:
     return src.replace(old, new)
 
 
+SURVIVED = "素通り（壊したのに緑）"
+EQUIVALENT = "等価な変異"
+
+
+class _ObservePool(concurrent.futures.ThreadPoolExecutor):
+    """変異の作業者のプール。**渡された作業者の数を `pool_sizes` に残す**（`--pool-size` が出す）。"""
+
+    def __init__(self, max_workers):
+        pool_sizes.append(max_workers)
+        super().__init__(max_workers)
+
+
+def observe_all(mutations: dict) -> list:
+    with _ObservePool(JOBS) as pool:
+        return list(pool.map(lambda kv: observe(kv[0], *kv[1]), mutations.items()))
+
+
+def pool_size_problems() -> list[str]:
+    """自分を `--jobs N --pool-size` で起こし、プールに渡した作業者の数が `min(N, 上限)` かを見る。"""
+    bad = []
+    for asked in (1, 99):
+        proc = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--jobs", str(asked), "--pool-size"],
+                              capture_output=True, text=True, timeout=120)
+        if proc.returncode != 0 or proc.stdout.strip() != str(min(asked, JOBS_MAX)):
+            bad.append(f"--jobs {asked} がプールに届かない（出力: {proc.stdout.strip() or '空'}・終了コード {proc.returncode}）")
+    return bad
+
+
 def observe(name, old, new):
     src = START.read_text(encoding="utf-8")
     with tempfile.TemporaryDirectory() as d:
@@ -771,13 +811,25 @@ def observe(name, old, new):
         except AssertionError as exc:
             return name, f"当てられない: {exc}"
         try:
-            return name, None if suite(p) else "素通り（壊したのに緑）"
-        except Exception:  # 変異が試料の前提を壊してシナリオが倒れた——緑ではない（陽性対照では例外を許さない）
+            return name, None if suite(p, stop=True) else SURVIVED
+        except Exception:  # 検査が落ちた（Broken）か、変異が試料の前提を壊してシナリオが倒れた——緑ではない（陽性対照では例外を許さない）
             return name, None
 
 
 def main() -> int:
-    bad = suite(START)
+    global JOBS
+    parser = argparse.ArgumentParser(description="cruise-start.py の回帰テスト")
+    parser.add_argument("--jobs", type=int, default=JOBS_MAX, help=f"変異を同時に観測する数（既定と上限: {JOBS_MAX}。1 で 1 つずつ）")
+    parser.add_argument("--pool-size", action="store_true", help="変異のプールに渡す作業者の数を出して終わる（試料の中で使う）")
+    opts = parser.parse_args()
+    if opts.jobs < 1:
+        parser.error(f"--jobs は 1 以上: {opts.jobs}")
+    JOBS = min(opts.jobs, JOBS_MAX)
+    if opts.pool_size:
+        observe_all({})
+        print(pool_sizes[-1] if pool_sizes else "")
+        return 0
+    bad = suite(START) + pool_size_problems()
     if bad:
         print("NG: 元の本体で赤（陽性対照）:")
         for b in bad:
@@ -785,12 +837,16 @@ def main() -> int:
         return 1
     print("OK: 元の本体で全部緑")
     failed = []
-    with concurrent.futures.ThreadPoolExecutor(max_workers=JOBS) as pool:
-        for name, problem in pool.map(lambda kv: observe(kv[0], *kv[1]), MUTATIONS.items()):
-            if problem:
-                failed.append(f"{name}: {problem}")
-            else:
-                print(f"  変異「{name}」を殺した")
+    last = START.read_text(encoding="utf-8").splitlines()[-1]
+    results = dict(observe_all({**MUTATIONS, EQUIVALENT: (last, last + "  # 等価な変異")}))
+    control = results.pop(EQUIVALENT)
+    if control != SURVIVED:
+        failed.append(f"陽性対照: 等価な変異（コメントだけ）が素通りと判定されない: {control}")
+    for name, problem in results.items():
+        if problem:
+            failed.append(f"{name}: {problem}")
+        else:
+            print(f"  変異「{name}」を殺した")
     if failed:
         print("NG: 変異:")
         for f in failed:
