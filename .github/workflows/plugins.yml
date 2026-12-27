@@ -181,7 +181,7 @@ jobs:
         run: python3 scripts/test-ci-changes.py
 
   # dev-loop の周の道具（worktree・周の探索・依存と仕様への戻しと形式検査の歯止め・読んだ成果物の集計・外部レビュー bot・不在の点検・長期トークン・台帳・関門の照合）。
-  # orca・cmux のタブ一致規則のテストは check に移した（#1785）。重い 2 つは下の dev-loop-commit-gate・dev-loop-cruise に分けた（#1463。1 本では 878 秒で run 全体の律速だった）
+  # orca・cmux のタブ一致規則のテストは check に移した（#1785）。重い 2 つは下の cruise-run-serial・dev-loop-cruise に分けた（#1463。1 本では 878 秒で run 全体の律速だった）
   dev-loop:
     runs-on: ubuntu-latest
     needs: changes
@@ -243,20 +243,6 @@ jobs:
       - name: テストフェーズへの引き渡しの確認表のテスト（#1832）
         run: python3 scripts/test-readiness.py
 
-  # dev-loop のコミットの検証の印の hook のテスト（1 本で重い。#1463）
-  dev-loop-commit-gate:
-    runs-on: ubuntu-latest
-    needs: changes
-    if: needs.changes.outputs.skip != 'true'
-    steps:
-      # 全履歴を取る（冒頭のコメント）
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
-      - name: コミットの検証の印の hook のテスト（#1192）
-        run: python3 scripts/test-commit-gate.py
-
   # dev-loop の PR のマージの手続きのテストと、cruise の道具（親 Issue・子プロセス・片付け）と、
   # コードブロックとコメントの読み方の写し 3 つ（cruise の run-serial・parent-issue と dev-loop の不在の点検）の突き合わせのテスト（#1463。ジョブの名前より広い）。
   # 委譲文の行の台帳のテストは下の dev-loop-line-effects に分けた（#1553）
@@ -310,7 +296,8 @@ jobs:
       - name: 委譲文の行の台帳と最後に効いた周の集計のテスト（#1194。変異の 4/4。#1553）
         run: python3 scripts/test-line-effects.py --shard 4/4
 
-  # cruise の順番待ちのテスト（1 本で重い）
+  # cruise の順番待ちと、dev-loop のコミットの検証の印の hook のテスト（ジョブの名前より広い。1 本ずつのジョブだったのを、
+  # 同時に走る枠からあふれるので 1 つにまとめた。#2179）
   cruise-run-serial:
     runs-on: ubuntu-latest
     needs: changes
@@ -323,6 +310,9 @@ jobs:
 
       - name: 重い検査・アプリの起動の順番待ちのテスト（#493）
         run: python3 scripts/test-run-serial.py
+
+      - name: コミットの検証の印の hook のテスト（#1192）
+        run: python3 scripts/test-commit-gate.py
 
   # cruise の外側のループと枠の持ち主を止める手順のテスト
   cruise-loops:
@@ -566,7 +556,7 @@ jobs:
       - name: spec-loop の凍結した版の確かめのテスト（#262）
         run: python3 scripts/test-check-frozen.py
 
-  # spec-loop の Red テストと Issue の本文の生成と、scaffold の画面の表の参考資料のテスト（1 本ずつ重い。#1465）
+  # spec-loop の Red テストと Issue の本文の生成と、TypeScript の生成器のテスト（1 本ずつ重い。#1465。scaffold のほかのテストは spec-loop-tables。#2179）
   spec-loop-generate:
     runs-on: ubuntu-latest
     needs: changes
@@ -581,21 +571,9 @@ jobs:
       - name: spec-loop の Red テストと Issue の本文の生成のテスト（#219）
         run: python3 scripts/test-scaffold.py
 
-      # 本体は plugins/spec-loop/scripts/scaffold.py（画面の表の参考資料と生成したモック。本物の screen-spec の写しを隣に置いて回す）。
-      - name: spec-loop の scaffold の画面の表の参考資料のテスト（#1099）
-        run: python3 scripts/test-scaffold-screens.py
-
       # 本体は plugins/spec-loop/scripts/scaffold.py（TypeScript の生成器）。Node（22.18 以上の 22 系か 23.6 以上）が無ければ Node で走らせる部分を走らせず、そう言う——その部分の結果は PR に貼る。
       - name: spec-loop の scaffold の TypeScript の生成器のテスト（#2016）
         run: python3 scripts/test-scaffold-typescript.py
-
-      # 本体は plugins/spec-loop/scripts/scaffold.py の partner_issues（連携先のリポジトリの Issue の本文。#1979）。
-      - name: spec-loop の scaffold の連携先の Issue のテスト（#1979）
-        run: python3 scripts/test-scaffold-partners.py
-
-      # 本体は plugins/spec-loop/scripts/scaffold.py の --draft（仕様レビューを抜けていない仕様から草案の Issue の本文を作る。#2085）と rebuild-scope.py の --drafts。
-      - name: spec-loop の scaffold の草案（--draft）のテスト（#2085）
-        run: python3 scripts/test-scaffold-draft.py
 
   # spec-loop のテストのうち、ガントチャート・図の書き出し・陽性対照の並列の走らせ直しと状態遷移図と、
   # Q&A 表・スケジュールと見積りの表の検査と仕様レビューを抜ける条件の判定（#1465。ジョブの名前より広い）
@@ -655,7 +633,8 @@ jobs:
       - name: spec-loop の TLC の結果のキャッシュのテスト（#1881）
         run: python3 scripts/test-tlc-cache.py
 
-  # spec-loop のシステム設計書の成果物・基盤要件・指摘の表と仕様レビューの記録の検査と、platform-spec の照合（#1465・#1456）。
+  # spec-loop のシステム設計書の成果物・基盤要件・指摘の表と仕様レビューの記録の検査と、platform-spec の照合（#1465・#1456）、
+  # scaffold の画面の表・連携先・草案のテスト（#2179 で spec-loop-generate から移した）。
   # screen-spec と design-system のテストは別のジョブ（#1819）
   spec-loop-tables:
     runs-on: ubuntu-latest
@@ -706,6 +685,18 @@ jobs:
       # 本体は plugins/spec-loop/scripts/ にある（判定役の起動ごとのモデルと費用の記録・対の実行・モデルごとの集計。check-findings-csv.py を読み込む。blind は一時の git リポジトリ）。
       - name: spec-loop の判定役のモデルと費用の記録と対の実行のテスト（#1889）
         run: python3 scripts/test-judge-runs.py
+
+      # 本体は plugins/spec-loop/scripts/scaffold.py（画面の表の参考資料と生成したモック。本物の screen-spec の写しを隣に置いて回す）。
+      - name: spec-loop の scaffold の画面の表の参考資料のテスト（#1099）
+        run: python3 scripts/test-scaffold-screens.py
+
+      # 本体は plugins/spec-loop/scripts/scaffold.py の partner_issues（連携先のリポジトリの Issue の本文。#1979）。
+      - name: spec-loop の scaffold の連携先の Issue のテスト（#1979）
+        run: python3 scripts/test-scaffold-partners.py
+
+      # 本体は plugins/spec-loop/scripts/scaffold.py の --draft（仕様レビューを抜けていない仕様から草案の Issue の本文を作る。#2085）と rebuild-scope.py の --drafts。
+      - name: spec-loop の scaffold の草案（--draft）のテスト（#2085）
+        run: python3 scripts/test-scaffold-draft.py
 
   # screen-spec の表の検査・デザインシステムの版の差分・書き込み・UI モック・MkDocs のフック・照らし合わせの道具と、spec-loop の画面の表の関門（#1819 で spec-loop-tables から分けた）
   screen-spec:
