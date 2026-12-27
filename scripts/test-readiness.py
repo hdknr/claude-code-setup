@@ -36,13 +36,18 @@
 
 **変異テストを含む。** 本体を 1 箇所ずつ壊し、**名指しした試料が期待（終了コードと、出力・確認表・方向づけの文書に含む語・含まない語）から外れること**を確かめる。
 変異ごとに、**壊す箇所が本体にちょうど 1 回現れること**と、**変異の前は期待どおりであること**を先に確かめる。**変異の数は docstring の「守ること」の行の数以上**であることも見る。
+**変異は 4 つまで並列に当てる**（`--jobs`。#2179）。**等価な変異（コメントだけを足した本体）が素通りと判定されること**も毎回見る。
 """
 from __future__ import annotations
 
+import argparse
+import concurrent.futures
 import copy
 import hashlib
 import importlib.util
 import json
+import multiprocessing
+import os
 import shutil
 import subprocess
 import sys
@@ -803,7 +808,64 @@ def parent_issue_accepts(text: str) -> list[dict]:
     return items
 
 
+MUTANT_JOBS_MAX = max(1, min(4, os.cpu_count() or 1))  # 変異を同時に観測するプロセスの数の上限（test-ledger.py と同じ）
+MUTANT_JOBS = MUTANT_JOBS_MAX
+pool_sizes: list[int] = []
+
+
+class _MutantPool(concurrent.futures.ProcessPoolExecutor):
+    """変異の作業者のプール。**渡された作業者の数を `pool_sizes` に残す**（`--pool-size` が出す）。
+    試料の組み立てが共有の状態を持っても混ざらないように、スレッドにしない。"""
+
+    def __init__(self, max_workers, **kwargs):
+        pool_sizes.append(max_workers)
+        super().__init__(max_workers, **kwargs)
+
+
+def _observe(job: tuple[str, str, str, str]) -> tuple[bool, bool, str]:
+    """作業者で変異を 1 つ当てる。(変異の前は期待どおりか, 変異を殺したか, 変異の出力)。"""
+    plugins, work, body, killer = Path(job[0]), Path(job[1]), job[2], job[3]
+    mutated = work / "mutated"
+    shutil.copytree(plugins, mutated)
+    (mutated / "dev-loop" / "skills" / "readiness" / "scripts" / "readiness.py").write_text(body, encoding="utf-8")
+    case = CASES[killer]
+    original = run_one(plugins, work / "orig", case[0])
+    result = run_one(mutated, work / "mut", case[0])
+    shutil.rmtree(work)
+    return as_expected(case, original), not as_expected(case, result), f"{result[0]} {result[1][-300:]!r}"
+
+
+def observe_mutants(jobs: list[tuple[str, str, str, str]]) -> list[tuple[bool, bool, str]]:
+    with _MutantPool(max_workers=MUTANT_JOBS, mp_context=multiprocessing.get_context("spawn")) as pool:
+        return list(pool.map(_observe, jobs))
+
+
+def check_pool_size() -> None:
+    """自分を `--jobs N --pool-size` で起こし、プールに渡した作業者の数が `min(N, 上限)` かを見る
+    （受けた `--jobs` を使わなくても、遅く・速くなるだけで緑のままなので。`test-ledger.py` の #762 と同じ形）。"""
+    for asked in (1, 99):
+        want = min(asked, MUTANT_JOBS_MAX)
+        proc = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--jobs", str(asked), "--pool-size"],
+                              capture_output=True, text=True, timeout=120)
+        got = proc.stdout.strip()
+        check(f"--jobs {asked} で変異のプールに渡す作業者は {want}（出力: {got or '空'}・終了コード {proc.returncode}）",
+              proc.returncode == 0 and got == str(want))
+
+
 def main() -> int:
+    global MUTANT_JOBS
+    parser = argparse.ArgumentParser(description="readiness.py の回帰テスト")
+    parser.add_argument("--jobs", type=int, default=MUTANT_JOBS_MAX,
+                        help=f"変異を同時に当てるプロセスの数（既定と上限: {MUTANT_JOBS_MAX}。1 で 1 つずつ）")
+    parser.add_argument("--pool-size", action="store_true", help="変異のプールに渡す作業者の数を出して終わる（試料の中で使う）")
+    opts = parser.parse_args()
+    if opts.jobs < 1:
+        parser.error(f"--jobs は 1 以上: {opts.jobs}")
+    MUTANT_JOBS = min(opts.jobs, MUTANT_JOBS_MAX)
+    if opts.pool_size:
+        observe_mutants([])  # 変異を当てる経路そのものでプールを作る——変異が 0 件なので作業者は起きない
+        print(pool_sizes[-1] if pool_sizes else "")
+        return 0
     source = TARGET.read_text(encoding="utf-8")
     with tempfile.TemporaryDirectory(prefix="readiness-test-") as tmp:
         root = Path(tmp)
@@ -834,18 +896,16 @@ def main() -> int:
         print("変異テスト")
         promised = promised_lines(source)
         check("変異の数が「守ること」の行の数以上", len(MUTATIONS) >= promised, f"変異 {len(MUTATIONS)}・守ること {promised}")
-        for name, before, after, killer in MUTATIONS:
+        check_pool_size()
+        jobs = [(str(plugins), str(root / "equivalent"), source + "\n# 等価な変異\n", MUTATIONS[0][3])]
+        for i, (name, before, after, killer) in enumerate(MUTATIONS):
             check(f"壊す箇所がちょうど 1 回: {name}", source.count(before) == 1, f"{source.count(before)} 回: {before!r}")
-            mutated = root / "mutated"
-            if mutated.exists():
-                shutil.rmtree(mutated)
-            shutil.copytree(plugins, mutated)
-            (mutated / "dev-loop" / "skills" / "readiness" / "scripts" / "readiness.py").write_text(source.replace(before, after), encoding="utf-8")
-            case = CASES[killer]
-            original = run_one(plugins, root / "orig", case[0])
-            result = run_one(mutated, root / "mut", case[0])
-            check(f"変異の前は期待どおり: {name}", as_expected(case, original))
-            check(f"変異を殺す（期待から外れる）: {name} ← {killer}", not as_expected(case, result), f"{result[0]} {result[1][-300:]!r}")
+            jobs.append((str(plugins), str(root / f"m{i}"), source.replace(before, after), killer))
+        same, *results = observe_mutants(jobs)
+        check("陽性対照: 等価な変異（コメントだけ）は素通りと判定される", same[0] and not same[1], same[2])
+        for (name, _, _, killer), (untouched, killed, detail) in zip(MUTATIONS, results, strict=True):
+            check(f"変異の前は期待どおり: {name}", untouched)
+            check(f"変異を殺す（期待から外れる）: {name} ← {killer}", killed, detail)
         print(f"  変異 {len(MUTATIONS)} 件 OK（守ること {promised} 行）")
     print(f"OK: 試料 {len(CASES)} 件・変異 {len(MUTATIONS)} 件")
     return 0
