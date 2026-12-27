@@ -51,6 +51,26 @@ M_HEAD = "No,回,判定役,出どころ,参照,見つけた日付,指摘\n"
 SECRET = "秘密の文面"
 
 
+def said(mid: str, *blocks: dict, stop: str = "end_turn", model: str = "claude-sonnet-9") -> str:
+    return json.dumps({"type": "assistant", "timestamp": "2026-11-01T00:00:00Z", "message": {"id": mid, "model": model, "stop_reason": stop,
+                                                                                          "content": list(blocks)}}, ensure_ascii=False) + "\n"
+
+
+def text(body: str) -> dict:
+    return {"type": "text", "text": body}
+
+
+def call(name: str, **given: str) -> dict:
+    return {"type": "tool_use", "id": "t1", "name": name, "input": given}
+
+
+def child(lines: str, agent: str = "spec-loop:formal-checker") -> dict[str, str]:
+    return {"agent-a.jsonl": lines, "agent-a.meta.json": json.dumps({"agentType": agent}), "out/.keep": ""}
+
+
+RECOVER = ["recover", "agent-a.jsonl", "out/r.md"]
+
+
 def runs(n: int, extra: str = "", skip: tuple[int, ...] = ()) -> str:
     """回 1〜n の実行の行（日付は 2026-11-<回>）。skip の回は実行でない `上限` の行にする。"""
     return RUN_HEAD + "".join(f"{i},2026-11-{i:02d},上限,-,-,-,-,-,続ける,-\n" if i in skip else f"{i},2026-11-{i:02d},抜けていない,満たさない,1,1,1,1,-,-\n"
@@ -332,6 +352,27 @@ CASES: dict[str, dict] = {
     "report: 既にあるファイルには書かない": dict(files={"out/r.md": "前の試み\n"}, argv=["report", "out/r.md"], stdin="本文\n", code=2,
                                            has=["既にある"], out={"r.md": ["前の試み"]}),
     "report: 空の本文は書かない": dict(files={"out/.keep": ""}, argv=["report", "out/r.md"], stdin="\n  \n", code=2, has=["空"], absent=["out/r.md"]),
+    "report: 代わりの文字を戻す（#2177）": dict(files={"out/.keep": ""}, argv=["report", "out/r.md"], stdin="/＼ x = ｛\"a\"｝\n", code=0,
+                                       out={"r.md": ["/\\ x = {\"a\"}\n__SPEC_REVIEW_REPORT_DONE__\n"]}),
+    "recover: 最後の返事を変えずに書く（#2177）": dict(
+        files=child(said("m1", text("途中の文")) + said("m2", {"type": "thinking", "thinking": "考え"}, stop="end_turn") + said("m2", text("# 報告\n/\\ x ＼ y"))),
+        argv=RECOVER, code=0, has=["字数: 13", "引き渡しの記録が無い"], out={"r.md": ["写した", "\n\n# 報告\n/\\ x ＼ y\n__SPEC_REVIEW_REPORT_DONE__\n"]}, out_hasnt=["途中の文", "考え"]),
+    "recover: 引き渡しの本文を書く（#2177）": dict(
+        files=child(said("m1", text("短い前置き"), call("SubagentHandback", message="# 引き渡しの全文\n"), stop="tool_use")),
+        argv=RECOVER, code=0, out={"r.md": ["# 引き渡しの全文\n__SPEC_REVIEW_REPORT_DONE__\n"]}, out_hasnt=["短い前置き"]),
+    "recover: 引き渡しの後の短い返事でなく、引き渡しを書く（#2177）": dict(
+        files=child(said("m1", call("SubagentHandback", message="# 引き渡しの全文"), stop="tool_use") + said("m2", text("報告は渡した"))),
+        argv=RECOVER, code=0, hasnt=["引き渡しの記録が無い"], out={"r.md": ["# 引き渡しの全文\n"]}, out_hasnt=["報告は渡した"]),
+    "recover: 道具の呼び出しの途中は書かない": dict(files=child(said("m1", text("次を見る"), call("Bash", command="ls"), stop="tool_use")), argv=RECOVER, code=2,
+                                       has=["終わっていない"], absent=["out/r.md"]),
+    "recover: 途中で切れた応答は書かない": dict(files=child(said("m1", text("切れた"), stop="max_tokens")), argv=RECOVER, code=2, has=["max_tokens"], absent=["out/r.md"]),
+    "recover: 上限で止まった記録は書かない": dict(files=child(said("m1", text("前の返事")) + said("m2", text("You've hit your limit"), model="<synthetic>")),
+                                      argv=RECOVER, code=2, has=["止められた"], absent=["out/r.md"]),
+    "recover: 判定役でない記録は書かない": dict(files=child(said("m1", text("本文")), agent="general-purpose"), argv=RECOVER, code=2, has=["判定役の記録でない"],
+                                     absent=["out/r.md"]),
+    "recover: 記録が無ければ書かない": dict(files={"out/.keep": ""}, argv=RECOVER, code=2, has=["取り出せない"], absent=["out/r.md"]),
+    "recover: 既にあるファイルには書かない": dict(files={**child(said("m1", text("本文"))), "out/r.md": "前の試み\n"}, argv=RECOVER, code=2, has=["既にある"],
+                                      out={"r.md": ["前の試み"]}),
 }
 
 # (名前, 壊す前, 壊した後, 殺す試料)
@@ -444,6 +485,14 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ("報告に終わりの印を書かない", 'f.write(f"{body}\\n{REPORT_DONE}\\n")', 'f.write(f"{body}\\n")', "report: 本文の後に終わりの印を書く（#1980）"),
     ("既にある報告を上書きする", 'path.open("x", encoding="utf-8")', 'path.open("w", encoding="utf-8")', "report: 既にあるファイルには書かない"),
     ("空の本文も書く", "    if not body:", "    if False:", "report: 空の本文は書かない"),
+    ("報告の代わりの文字を戻さない", '"formal-workdir.py").decode(sys.stdin.read())', '"formal-workdir.py") and sys.stdin.read()', "report: 代わりの文字を戻す（#2177）"),
+    ("判定役かを見ない", "        if kind not in JUDGE_AGENTS:", "        if False:", "recover: 判定役でない記録は書かない"),
+    ("道具の途中でも書く", '        if calls[-1].get("name") != HANDBACK:', "        if False:", "recover: 道具の呼び出しの途中は書かない"),
+    ("切れた応答を書く", '    elif messages[-1].get("stop_reason") != "end_turn":', "    elif False:", "recover: 途中で切れた応答は書かない"),
+    ("上限の文面を書く", '    if any(m.get("model") == "<synthetic>" for m in messages):', "    if False:", "recover: 上限で止まった記録は書かない"),
+    ("引き渡しを読まない", 'b.get("name") == HANDBACK:', "False:", "recover: 引き渡しの後の短い返事でなく、引き渡しを書く（#2177）"),
+    ("引き渡しが無いことを言わない", "        if not handed:", "        if False:", "recover: 最後の返事を変えずに書く（#2177）"),
+    ("最初の応答を書く", "    messages = replies[last]\n", "    messages = next(iter(replies.values()))\n", "recover: 最後の返事を変えずに書く（#2177）"),
     ("印の無いファイルを名指さない", '        print(f"まだ: {p}', '        pass  # print(f"まだ: {p}', "wait: 印の無い・無いファイルを名指して 3"),
 ]
 
@@ -493,11 +542,11 @@ def run_one(script: Path, work: Path, case: dict, env: dict) -> tuple[int, str, 
 
 def as_expected(case: dict, result: tuple) -> bool:
     code, text, extra = result
-    if code != case["code"] or not all(w in text for w in case["has"]) or any(w in text for w in case.get("hasnt", [])):
+    if code != case["code"] or not all(w in text for w in case.get("has", [])) or any(w in text for w in case.get("hasnt", [])):
         return False
     for name, words in case.get("out", {}).items():
         body = extra["outs"].get(name)
-        if body is None or not all(w in body for w in words):
+        if body is None or not all(w in body for w in words) or any(w in body for w in case.get("out_hasnt", [])):
             return False
     if "max_seconds" in case and extra["elapsed"] > case["max_seconds"]:
         return False
@@ -596,7 +645,7 @@ def main() -> int:
         print("試料")
         for i, (name, case) in enumerate(CASES.items()):
             result = run_one(scripts / TARGET, root / f"c{i}", case, env)
-            check(f"試料: {name}", as_expected(case, result), f"期待 {case['code']}・{case['has']!r} / 実際 {result[0]}・{result[1][-600:]!r}・{result[2]!r}")
+            check(f"試料: {name}", as_expected(case, result), f"期待 {case['code']}・{case.get('has')!r} / 実際 {result[0]}・{result[1][-600:]!r}・{result[2]!r}")
         print(f"  {len(CASES)} 件 OK")
 
         print("対の実行の性質（回 1〜40・書き手 4 つ）")
@@ -628,7 +677,7 @@ def main() -> int:
         check("spec-exit.md から人が決める部分を消すと落ちる（陽性対照）", reference_problems(source, spec_exit.replace("人が決める", ""), skill) != [])
         mark = re.search(r'^REPORT_DONE = "([^"]+)"', source, re.M)
         check("段のファイル が判定役の報告の終わりの印と `judge-runs.py wait` を書く（#1980）",
-              mark is not None and mark.group(1) in skill and "judge-runs.py wait" in skill and "judge-runs.py report" in skill)
+              mark is not None and mark.group(1) in skill and "judge-runs.py wait" in skill and "judge-runs.py report" in skill and "judge-runs.py recover" in skill)
         print("  OK")
 
         print("変異テスト")

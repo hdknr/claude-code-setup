@@ -2,7 +2,7 @@
 r"""保存した TLC のモデル（`spec/formal/<対象>/`）を TLC で展開し、利用者の言葉の状態遷移図（Mermaid）にする（#1177）。
 
 usage:
-    python3 formal-statechart.py <正本リポジトリの根> <spec/formal/<対象> のディレクトリ> [--out <ファイル>] [--controls] [--max-edges <本数>] [--timeout <秒>] [--cache | --no-cache]
+    python3 formal-statechart.py <正本リポジトリの根> <spec/formal/<対象> のディレクトリ> [--out <ファイル>] [--controls] [--max-edges <本数>] [--timeout <秒>] [--cache | --no-cache [--no-cache-reason <理由>]]
 
 **図は描かずに、モデルからレンダリングする。** 状態と遷移は TLC が展開した状態グラフ（`-dump dot,actionlabels`）だけから取り、
 ラベルは対象のディレクトリの対応のファイル（記録の `図の対応のファイル`。下の「対応」）の言葉だけを使う——**変数名・行為の名前・TLC の状態の式は図に出さない。**
@@ -28,7 +28,7 @@ Formal Checker が組んだモデルは `spec/formal/<対象>/` に残るが、�
   `-continue` は不変条件の違反の後も展開を続けさせる（違反した状態ごとに反例を出し、状態グラフを最後まで書く）。
 - **`--cache` を付けたときだけ**、モデルごとに同梱の `tlc-cache.py` の `run` で走らせる（#1881）——入力の指紋が前の回と同じなら TLC を起こさず、記録した出力と状態グラフ（`.dot`）を返す。
   モデルごとの標準エラーの行の終わりにキャッシュの注記を足す。図は同じ。付けなければ前と同じ（記録も読みもしない）。指紋と置き場所は `tlc-cache.py` の docstring を正とする。
-  **環境変数 `SPEC_LOOP_TLC_CACHE_DEFAULT` が `1` なら付けたのと同じにし、`--no-cache` で外す**（#1980。両方のオプションは 2）。
+  **環境変数 `SPEC_LOOP_TLC_CACHE_DEFAULT` が `1` なら付けたのと同じにし、`--no-cache` で外す**（#1980。両方のオプションは 2。外すには `--no-cache-reason <理由>` が要る。#2177）。
   **キャッシュを使う回は、時間切れを覚える**（#1980。`tlc-cache.py` の「時間切れを覚える」）——同じ入力で前の回が同じ `--timeout` 以下で時間切れなら、TLC を起こさずに 4（走りきらなかった）を返し、
   そう言う。モデル・呼び方・TLC のファイルが変わるか `--timeout` を延ばせば試す。
 - **状態グラフのファイルは使い終わったら消す**（#1594。数 GB になり、一時ディレクトリに溜まってディスクを使い切った）——モデルごとに、TLC が走り終えたら
@@ -695,6 +695,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--timeout", default=str(TIMEOUT), help=f"1 回の検査の上限の秒（既定 {TIMEOUT}）")
     parser.add_argument("--cache", action="store_true", help="入力の指紋が前の回と同じなら TLC を起こさず記録した出力と状態グラフを返す（#1881。同梱の tlc-cache.py）")
     parser.add_argument("--no-cache", action="store_true", help=f"環境変数 {tlc_cache.DEFAULT_ENV} に依らずキャッシュを使わない（#1980）")
+    parser.add_argument("--no-cache-reason", help="--no-cache の理由（#2177）")
     try:
         args = parser.parse_args(argv)
     except SystemExit as exc:
@@ -709,7 +710,13 @@ def main(argv: list[str]) -> int:
     if args.cache and args.no_cache:
         print("--cache と --no-cache は一緒に付けない", file=sys.stderr)
         return EXIT_USAGE
+    refusal = tlc_cache.no_cache_refusal(args.no_cache, args.no_cache_reason)  # #2177
+    if refusal:
+        print(refusal, file=sys.stderr)
+        return EXIT_USAGE
     args.cache = tlc_cache.wanted(args.cache, args.no_cache)  # 環境変数の既定（#1980）
+    if args.no_cache_reason:
+        print(f"注記: {tlc_cache.no_cache_note(args.no_cache_reason)}", file=sys.stderr)
     for sig in SIGNALS:
         if signal.getsignal(sig) is not signal.SIG_IGN:  # 親が無視にしたもの（`nohup` の SIGHUP・`&` の SIGINT）は無視のまま
             signal.signal(sig, on_signal)

@@ -2,7 +2,7 @@
 """保存した TLC のモデル（`spec/formal/<対象>/`）の本体と陽性対照を、正本の `CLAUDE.md` の呼び方で走らせ直し、抜ける条件 4 を判定し直す（#1044）。
 
 usage:
-    python3 check-formal-rerun.py <正本リポジトリの根> <spec/formal/<対象> のディレクトリ>... [--timeout <秒>] [--report <報告のファイル>] [--cache | --no-cache] [--jobs <N>]
+    python3 check-formal-rerun.py <正本リポジトリの根> <spec/formal/<対象> のディレクトリ>... [--timeout <秒>] [--report <報告のファイル>] [--cache | --no-cache [--no-cache-reason <理由>]] [--jobs <N>]
     python3 check-formal-rerun.py --wait <報告のファイル> [--slice <秒>]
 
 **読むだけ**——正本リポジトリに書かない。モデルは一時ディレクトリへ写して走らせ、終わったら消す（TLC の `states/` を正本に残さない）。
@@ -46,6 +46,7 @@ usage:
 `キャッシュを使わない（理由）` のどれかを足す。**判定・終了コード・行の並びは変えない。** 付けなければ前と同じ（記録も読みもしない）——正本の CI の雛形と dev-loop の `formal-sync.py` は付けない。
 **環境変数 `SPEC_LOOP_TLC_CACHE_DEFAULT` が `1` なら、`--cache` を付けなくても付けたのと同じにする**（#1980）——autopilot の外側のループ（`autopilot-loop.py`）が起こす `claude` に渡し、
 判定役・親がオプションを付け忘れた走らせ直しも記録に当てる。**`--no-cache` を付ければ、環境変数に依らず使わない**（正本の CI の雛形は付ける）。`--cache` と `--no-cache` を両方付けたら 2。
+**この環境変数の下では、`--no-cache` に `--no-cache-reason <理由>` が要る**（#2177。無ければ TLC を起こさずに 2。CI では求めない。決まりは `tlc-cache.py` の docstring を正とする）。
 環境変数を読むのは CLI だけで、`rerun` を関数で呼ぶ dev-loop の `formal-sync.py` の既定（使わない）は変わらない。
 指紋・置き場所・使ってよい回と使わない回は `tlc-cache.py` の docstring を正とする。
 
@@ -706,6 +707,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--report", type=Path, help="出力と終わりの印を書く報告のファイル（新しく作る。--wait で待つ）")
     parser.add_argument("--cache", action="store_true", help="入力の指紋が前の回と同じなら TLC を起こさず記録した結果を返す（#1881。同梱の tlc-cache.py）")
     parser.add_argument("--no-cache", action="store_true", help=f"環境変数 {tlc_cache.DEFAULT_ENV} に依らずキャッシュを使わない（#1980）")
+    parser.add_argument("--no-cache-reason", help="--no-cache の理由（#2177）")
     parser.add_argument("--jobs", default="1", help="陽性対照を並列に走らせる本数（#1881。既定 1 は直列。本体は直列のまま）")
     try:
         args = parser.parse_args(argv)
@@ -719,6 +721,10 @@ def main(argv: list[str]) -> int:
         return EXIT_USAGE
     if args.cache and args.no_cache:
         print("--cache と --no-cache は一緒に付けない", file=sys.stderr)
+        return EXIT_USAGE
+    refusal = tlc_cache.no_cache_refusal(args.no_cache, args.no_cache_reason)  # #2177
+    if refusal:
+        print(refusal, file=sys.stderr)
         return EXIT_USAGE
     args.cache = tlc_cache.wanted(args.cache, args.no_cache)  # 環境変数の既定（#1980）
     if args.report is None:
@@ -765,6 +771,8 @@ def reported(args: argparse.Namespace) -> int:
 
 
 def check(args: argparse.Namespace) -> int:
+    if args.no_cache_reason:
+        print(f"注記: {tlc_cache.no_cache_note(args.no_cache_reason)}")
     try:
         call, _, note = tlc.read_declarations(args.root)
     except tlc.Unknown as e:

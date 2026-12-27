@@ -2,7 +2,7 @@
 """TLC の検査の結果を、入力の指紋でキャッシュする（#1881）。変わっていないモデルを走らせ直さない。
 
 usage（判定役が TLC を直に走らせる回）:
-    python3 tlc-cache.py <作業ディレクトリ> <名前> --call '<呼び方と足したオプション>' [--timeout <秒>] [--report <報告のファイル>] [--no-cache]
+    python3 tlc-cache.py <作業ディレクトリ> <名前> --call '<呼び方と足したオプション>' [--timeout <秒>] [--report <報告のファイル>] [--no-cache --no-cache-reason <理由>]
 
 `<作業ディレクトリ>` で `<呼び方と足したオプション> <名前>.tla` を `sh` に渡す（`check-tlc.py` の `run_model` と同じ）。
 **指紋が前に記録した回と同じなら TLC を起こさず**、記録した出力と終了コードと、その回が書いた `-dump` の状態グラフを返す。
@@ -14,6 +14,8 @@ usage（判定役が TLC を直に走らせる回）:
 dev-loop の `formal-sync.py`・正本の CI の雛形（`--no-cache` を付ける）・`check-tlc.py` の確かめは使わない。
 
 - **`--no-cache`**（CLI。#1980）——記録も読みもせずに走らせる（反例を取り直す回など）。最後の行は `__TLC_CACHE__ キャッシュを使わない（--no-cache）`。
+  **環境変数 `SPEC_LOOP_TLC_CACHE_DEFAULT=1` の下では、`--no-cache-reason <理由>` の無い `--no-cache` を 2 で断る**（#2177。判定は `no_cache_refusal`。`check-formal-rerun.py`・`formal-statechart.py` も同じ）——
+  判定役が、記録で全部合格した直後に自分の判断で全部走らせ直して約 28 分使った。CI（環境変数 `CI` が在る）では求めない。理由は出力に残す。
 - **`--report <ファイル>`**（CLI。#1980）——出力を報告のファイルに書き、1 行目に `__FORMAL_RERUN_PID__ <pid>`、最後に `__FORMAL_RERUN_DONE__ exit=<終了コード>` を書く
   （`check-formal-rerun.py --report` と同じ印。`check-formal-rerun.py --wait <ファイル>` で待てる）。**既にあるファイルには書かずに 2**——前の回の報告（終わった・止まった）なら `check-formal-rerun.py --report` と同じく別の名前へ移し、同じ名前の `--wait` が前の印で 0 を返さないようにする。
   判定役が TLC を背景で走らせる回の、`;`・`>>` を並べたシェルの 1 行の代わりに、素の 1 行で起こすため（非対話の許可に当たる形。`references/formal-tlc.md` の「長く走る検査を待つ」）。
@@ -74,6 +76,7 @@ TLC がほかに書くもの（`<名前>.dump_liveness.dot`・`states/`）は記
 | 正本・作業ツリーに書かない（作業ディレクトリに書くのは、記録した回が書いたファイルを戻すときだけ） | 正本に記録が入り、`formal-baseline.py check` が落ちる・commit に混ざる |
 | `remember_timeout` の回だけ時間切れの指紋と秒を覚え、同じ指紋で秒が覚えた秒以下なら TLC を起こさず時間切れ（`None`）を返してそう言う。秒を延ばす・入力が変わると試す（#1980） | 600 秒で描けない状態遷移図を毎回試す・延ばしても試さない・判定の回が判定できなかった回を走らせ直さない |
 | 時間切れでない走りきらなかった回（起動できない・信号）は覚えない | 一過性の失敗で、図をずっと試さない |
+| 環境変数 `SPEC_LOOP_TLC_CACHE_DEFAULT=1` の下では、理由の無い `--no-cache` を TLC を起こさずに 2 で断る。CI では断らない（#2177） | 判定役が理由なしに全部を走らせ直す・正本の CI の雛形が止まる |
 | 環境変数 `SPEC_LOOP_TLC_CACHE_DEFAULT=1` を `wanted` が既定の使うに読み、`--no-cache` はそれに依らず使わない（#1980） | autopilot で付け忘れた走らせ直しを毎回 TLC で走らせる・外したい回に外せない |
 | CLI の `--report` は既にあるファイルに書かず（前の回の報告は脇へ移す）、1 行目に PID の行・最後に終わりの印（終了コード）を書く（#1980） | 前の回の印で待ちが 0 を返す・`--wait` が読めない形 |
 
@@ -149,6 +152,22 @@ def wanted(cache: bool, no_cache: bool) -> bool:
     if no_cache:
         return False
     return cache or os.environ.get(DEFAULT_ENV) == "1"
+
+
+def no_cache_refusal(no_cache: bool, reason: str | None) -> str | None:
+    """理由の無い `--no-cache` を断る文（断らなければ None。#2177）。autopilot の外側のループの中だけで求め、CI では求めない。"""
+    if reason is not None and not no_cache:
+        return "--no-cache-reason は --no-cache と一緒に付ける"
+    if not no_cache or os.environ.get(DEFAULT_ENV) != "1" or os.environ.get("CI"):
+        return None
+    if reason is None or not reason.strip():
+        return ("--no-cache には理由が要る（--no-cache-reason <理由>）——入力の指紋が同じなら、記録は同じ入力で TLC が出した出力である。"
+                "確かめ直すためだけに外さない")
+    return None
+
+
+def no_cache_note(reason: str | None) -> str:
+    return "キャッシュを使わない（--no-cache" + (f"。理由: {reason.strip()}" if reason and reason.strip() else "") + "）"
 
 
 class Uncacheable(Exception):
@@ -416,12 +435,17 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--timeout", default=str(TIMEOUT), help=f"上限の秒（既定 {TIMEOUT}）")
     parser.add_argument("--report", type=Path, help="出力と印を書く報告のファイル（新しく作る。check-formal-rerun.py --wait で待つ。#1980）")
     parser.add_argument("--no-cache", action="store_true", help="記録も読みもせずに走らせる（#1980）")
+    parser.add_argument("--no-cache-reason", help="--no-cache の理由（#2177）")
     try:
         args = parser.parse_args(argv)
     except SystemExit as exc:
         return 0 if exc.code == 0 else EXIT_USAGE
     if not args.timeout.isdigit() or int(args.timeout) < 1:
         print(f"--timeout は 1 以上の整数: {args.timeout!r}", file=sys.stderr)
+        return EXIT_USAGE
+    refusal = no_cache_refusal(args.no_cache, args.no_cache_reason)
+    if refusal:
+        print(refusal, file=sys.stderr)
         return EXIT_USAGE
     if not args.workdir.is_dir() or not args.name or "/" in args.name:
         print(f"作業ディレクトリが無いか、名前が違う: {args.workdir} {args.name!r}", file=sys.stderr)
@@ -438,7 +462,7 @@ def checked(args: argparse.Namespace) -> int:
         try:
             if args.no_cache:
                 rc, out = tlc.run_model(args.call, str(args.workdir), args.name, int(args.timeout))
-                note = "キャッシュを使わない（--no-cache）"
+                note = no_cache_note(args.no_cache_reason)
             else:
                 rc, out, note = run(args.call, args.workdir, args.name, int(args.timeout))
         finally:
