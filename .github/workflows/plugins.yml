@@ -259,7 +259,7 @@ jobs:
 
   # dev-loop の PR のマージの手続きのテストと、cruise の道具（親 Issue・子プロセス・片付け）と、
   # コードブロックとコメントの読み方の写し 3 つ（cruise の run-serial・parent-issue と dev-loop の不在の点検）の突き合わせのテスト（#1463。ジョブの名前より広い）。
-  # 委譲文の行の台帳のテストは下の dev-loop-line-effects-K に分けた（#1553）
+  # 委譲文の行の台帳のテストは下の dev-loop-line-effects に分けた（#1553）
   dev-loop-cruise:
     runs-on: ubuntu-latest
     needs: changes
@@ -285,9 +285,10 @@ jobs:
       - name: PR のマージの手続きのテスト（#389）
         run: python3 scripts/test-merge-pr.py
 
-  # dev-loop の委譲文の行の台帳と最後に効いた周の集計のテスト（1 本で重い）。変異の観測を --shard K/4 で 4 つのジョブに分ける（#1553）——
-  # 試料と原本の突き合わせはどのシャードでも回す。4 本で K=1..4 を覆うことは test-check-all.py が見る（matrix にしない——run: の行に名前を残す）
-  dev-loop-line-effects-1:
+  # dev-loop の委譲文の行の台帳と最後に効いた周の集計のテスト。変異の観測を --shard K/4 で 4 つのステップに分ける（#1553）——
+  # 試料と原本の突き合わせはどのシャードでも回す。4 本で K=1..4 を覆うことは test-check-all.py が見る。
+  # 4 つのジョブだったが、1 本が 1 分弱に縮んだので 1 つにまとめた（#2179。ジョブが同時に走る枠からあふれ、重いジョブの開始が遅れていた）
+  dev-loop-line-effects:
     runs-on: ubuntu-latest
     needs: changes
     if: needs.changes.outputs.skip != 'true'
@@ -300,41 +301,11 @@ jobs:
       - name: 委譲文の行の台帳と最後に効いた周の集計のテスト（#1194。変異の 1/4。#1553）
         run: python3 scripts/test-line-effects.py --shard 1/4
 
-  dev-loop-line-effects-2:
-    runs-on: ubuntu-latest
-    needs: changes
-    if: needs.changes.outputs.skip != 'true'
-    steps:
-      # 全履歴を取る（冒頭のコメント）
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
       - name: 委譲文の行の台帳と最後に効いた周の集計のテスト（#1194。変異の 2/4。#1553）
         run: python3 scripts/test-line-effects.py --shard 2/4
 
-  dev-loop-line-effects-3:
-    runs-on: ubuntu-latest
-    needs: changes
-    if: needs.changes.outputs.skip != 'true'
-    steps:
-      # 全履歴を取る（冒頭のコメント）
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
       - name: 委譲文の行の台帳と最後に効いた周の集計のテスト（#1194。変異の 3/4。#1553）
         run: python3 scripts/test-line-effects.py --shard 3/4
-
-  dev-loop-line-effects-4:
-    runs-on: ubuntu-latest
-    needs: changes
-    if: needs.changes.outputs.skip != 'true'
-    steps:
-      # 全履歴を取る（冒頭のコメント）
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
 
       - name: 委譲文の行の台帳と最後に効いた周の集計のテスト（#1194。変異の 4/4。#1553）
         run: python3 scripts/test-line-effects.py --shard 4/4
@@ -439,7 +410,7 @@ jobs:
         run: python3 scripts/test-init-mkdocs.py
 
   # spec-loop のテストのうち、作り直しの範囲と量、持ち込まれたコードの取り込み、レビュー会の記録、親 Issue の一覧、緑のケースの一覧、
-  # 書き起こし前の見積もり、版の差分と凍結の道具（#1465）
+  # 書き起こし前の見積もりの道具（#1465）
   spec-loop-tools:
     runs-on: ubuntu-latest
     needs: changes
@@ -493,34 +464,6 @@ jobs:
       - name: spec-loop の書き起こし前の見積もりのテスト（#1302）
         run: python3 scripts/test-scaffold-estimate.py
 
-      # 本体は plugins/spec-loop/scripts/check-case-reuse.py（消したテストケースの番号を別の中身で使い回していないかを正本の履歴で確かめる）。
-      # 試料は一時ディレクトリの本物の git リポジトリで、本物の merge-versions.py・check-spec-exit.py を読み込んで走らせる。
-      - name: spec-loop のテストケースの番号の使い回しのテスト（#2084）
-        run: python3 scripts/test-check-case-reuse.py
-
-      # 本体は plugins/spec-loop/scripts/spec-since.py（と、それを呼ぶ scaffold.py --since。版の中の 2 つの commit の仕様を機能ごとのテストケースの追加・変更・撤去と回答が変わった Q&A に分ける）。
-      # 試料は一時ディレクトリの本物の git リポジトリで、本物の merge-versions.py・check-spec-exit.py を読み込んで走らせる。
-      - name: spec-loop の版の中の差分（--since）のテスト（#2086）
-        run: python3 scripts/test-spec-since.py
-
-      # 本体は plugins/spec-loop/scripts/spec-triage.py（と、それを呼ぶ scaffold.py --since --issues。差分を同じ機能の Issue の状態で本文の作り直しか変更の Issue の案に振り分ける）。
-      # 試料は一時ディレクトリの本物の git リポジトリと、gh の出力を真似た JSON（gh は呼ばない）。
-      - name: spec-loop の差分の振り分け（--since --issues）のテスト（#2088）
-        run: python3 scripts/test-spec-triage.py
-
-      # 本体は plugins/spec-loop/scripts/merge-qa.py（Q&A 表の 3 者マージ。開発の起票と仕様レビューの書き換えが並行してもぶつからない）。
-      # 試料は一時ディレクトリの本物の git リポジトリで、本物の git merge の衝突から解く。
-      - name: spec-loop の Q&A 表の 3 者マージのテスト（#2089）
-        run: python3 scripts/test-merge-qa.py
-
-      # 本体は plugins/spec-loop/scripts/ にある（ある版が前の版から何を足し・変え・消したか）。
-      - name: spec-loop の版の差分のテスト（#263）
-        run: python3 scripts/test-diff-versions.py
-
-      # 本体は plugins/spec-loop/scripts/ にある（リリースした版が直されていないか）。
-      - name: spec-loop の凍結した版の確かめのテスト（#262）
-        run: python3 scripts/test-check-frozen.py
-
   # spec-loop の autopilot の起動口のテスト（1 本で重い。#2179 で spec-loop-tools から分けた）
   spec-loop-autopilot-start:
     runs-on: ubuntu-latest
@@ -536,8 +479,8 @@ jobs:
       - name: spec-loop の autopilot の起動口のテスト（#1944）
         run: python3 scripts/test-autopilot-start.py
 
-  # spec-loop の autopilot の台帳と点検、形式検査（モデルの置き場所・TLC・Alloy）と決定表の道具、判定役の指示文の目安のテスト（#2179 で spec-loop-tools から分けた）
-  spec-loop-formal-tools:
+  # spec-loop の autopilot の台帳と、線と権限の点検のテスト（#2179 で spec-loop-formal-tools から分けた）
+  spec-loop-autopilot-tools:
     runs-on: ubuntu-latest
     needs: changes
     if: needs.changes.outputs.skip != 'true'
@@ -554,6 +497,18 @@ jobs:
       # 本体は plugins/spec-loop/scripts/autopilot-check.py（autopilot の線の検査と権限の点検。一時ディレクトリの git リポジトリと設定の層で当てる）。
       - name: spec-loop の autopilot の線と権限の点検のテスト（#849）
         run: python3 scripts/test-autopilot-check.py
+
+  # spec-loop の形式検査（モデルの置き場所・TLC・Alloy）と決定表の道具、判定役の指示文の目安と、
+  # 版の差分と凍結・テストケースの番号の使い回し・Q&A 表のマージのテスト（#2179 で spec-loop-tools から分けた）
+  spec-loop-formal-tools:
+    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.skip != 'true'
+    steps:
+      # 全履歴を取る（冒頭のコメント）
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       # 本体は plugins/spec-loop/scripts/formal-baseline.py（形式検査のモデルの書く場所と形の確かめ。一時ディレクトリの git リポジトリとタグで当てる）。
       - name: spec-loop の形式検査のモデルの書く場所と形の確かめのテスト（#1031）
@@ -582,6 +537,34 @@ jobs:
       # 本体は plugins/spec-loop/scripts/check-alloy.py（Alloy の確かめ。偽の Alloy と一時ディレクトリの正本で当て、本物の Alloy は走らせない）。
       - name: spec-loop の Alloy の確かめのテスト（#922）
         run: python3 scripts/test-check-alloy.py
+
+      # 本体は plugins/spec-loop/scripts/check-case-reuse.py（消したテストケースの番号を別の中身で使い回していないかを正本の履歴で確かめる）。
+      # 試料は一時ディレクトリの本物の git リポジトリで、本物の merge-versions.py・check-spec-exit.py を読み込んで走らせる。
+      - name: spec-loop のテストケースの番号の使い回しのテスト（#2084）
+        run: python3 scripts/test-check-case-reuse.py
+
+      # 本体は plugins/spec-loop/scripts/spec-since.py（と、それを呼ぶ scaffold.py --since。版の中の 2 つの commit の仕様を機能ごとのテストケースの追加・変更・撤去と回答が変わった Q&A に分ける）。
+      # 試料は一時ディレクトリの本物の git リポジトリで、本物の merge-versions.py・check-spec-exit.py を読み込んで走らせる。
+      - name: spec-loop の版の中の差分（--since）のテスト（#2086）
+        run: python3 scripts/test-spec-since.py
+
+      # 本体は plugins/spec-loop/scripts/spec-triage.py（と、それを呼ぶ scaffold.py --since --issues。差分を同じ機能の Issue の状態で本文の作り直しか変更の Issue の案に振り分ける）。
+      # 試料は一時ディレクトリの本物の git リポジトリと、gh の出力を真似た JSON（gh は呼ばない）。
+      - name: spec-loop の差分の振り分け（--since --issues）のテスト（#2088）
+        run: python3 scripts/test-spec-triage.py
+
+      # 本体は plugins/spec-loop/scripts/merge-qa.py（Q&A 表の 3 者マージ。開発の起票と仕様レビューの書き換えが並行してもぶつからない）。
+      # 試料は一時ディレクトリの本物の git リポジトリで、本物の git merge の衝突から解く。
+      - name: spec-loop の Q&A 表の 3 者マージのテスト（#2089）
+        run: python3 scripts/test-merge-qa.py
+
+      # 本体は plugins/spec-loop/scripts/ にある（ある版が前の版から何を足し・変え・消したか）。
+      - name: spec-loop の版の差分のテスト（#263）
+        run: python3 scripts/test-diff-versions.py
+
+      # 本体は plugins/spec-loop/scripts/ にある（リリースした版が直されていないか）。
+      - name: spec-loop の凍結した版の確かめのテスト（#262）
+        run: python3 scripts/test-check-frozen.py
 
   # spec-loop の Red テストと Issue の本文の生成と、scaffold の画面の表の参考資料のテスト（1 本ずつ重い。#1465）
   spec-loop-generate:
