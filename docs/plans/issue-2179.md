@@ -111,7 +111,7 @@
 - 1 パス目の指摘対応: `816b3067ab906b9b21d2493aa552a609db8e1942` まで（直した行は V-F1・CR-1 だけ）。残っているのは 2 パス目の Verifier と `/code-review` の両方
 - Verifier 2 パス目: 反証 4 件（変異の判定・CI の収録を壊すものは 0 件。報告のファイル `/private/tmp/claude-503/s/216309619056/scratchpad/gate-2179-verifier-2-20261227T071738Z.md`）
 - `/code-review` 2 パス目: 指摘 3 件（important 1・nit 2。報告のファイル `/private/tmp/claude-503/s/216309619056/scratchpad/gate-2179-code-review-2-20261227T071738Z.md`）
-- 狭いパス: 該当なし（2 パス目の指摘で直した成果物の行は 0。直すなら起点は `a5df12db2b5802c56bbbc78fbb121fc083684005`）
+- 狭いパス（Verifier 1 回。/code-review は当てない）: 起動済み・報告待ち。起点 `8d31c50707726dc24a84a8827d0c5c5b432719bd`・終点 `55a26e6ca617de01de3af3a1433e4dfaa59697fe`。報告のファイル: `<scratchpad>/gate-2179-narrow-1-20261228T010738Z.md`。終点の木で `check-all.py --all-mutants` は 149/149・失敗 0・飛ばし 0
 - 外部レビュー: 該当なし（宣言が無い）
 - `check-all.py --all-mutants`（最終形 a5df12db の木）: 失敗 0・飛ばし 0。21 本を回し、128 本は前の全部の回（149 本・失敗 0）から入力が変わっていないので記録を使った
 - 2 つ目の割り目: 訊いていない。直前の質問 2 回に返事が無く、1 つ目の割り目の答えが「このまま続ける」だったので、続ける
