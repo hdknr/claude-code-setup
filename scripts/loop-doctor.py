@@ -1,0 +1,891 @@
+#!/usr/bin/env python3
+r"""cruise・autopilot・CI の実行の記録を計測し、しきい値で判定し、超過した項目の Issue の下書きを作る（#2178）。
+
+    python3 scripts/loop-doctor.py measure [cruise|autopilot|ci] [--since D] [--until D] [--repo S] [--report PATH]
+    python3 scripts/loop-doctor.py draft <報告の JSON> <行の番号> --out <下書き.md>
+    python3 scripts/loop-doctor.py check <下書き.md>
+    python3 scripts/loop-doctor.py duplicates <下書き.md>
+
+**CI からは呼ばない**（回帰テストは回す）——入力が `~/.claude/projects`・各リポジトリの `.claude/plans/`・GitHub にある。
+**LLM は使わない。** 使う側の手順は `.claude/skills/loop-doctor/SKILL.md`。標準ライブラリのみ。
+
+## 何を測るか
+
+| 対象 | 単位（標本 1 つ） | 材料 |
+| --- | --- | --- |
+| cruise | 周（リポジトリ × Issue 番号）。型は `cruise` と `単独の周` に分ける | トランスクリプト（`token-metrics.py`・`collect-guard-rejections.py`・`count-usage-limit-resumes.py` の関数）と台帳 `cruise-issue-<n>.json` |
+| autopilot | 外側のループの起動 1 回（段ごと）と、判定役の起動 1 回（役ごと） | `spec-autopilot-v<版>-loop/*.out`（stream-json）と `judge-runs.py` の `usage_of` |
+| ci | `plugins.yml` の PR の run | `gh run list` と jobs API |
+
+- **組**: 型（段・役）とスキルの版の組ごとに判定し、混ぜない。版は major、0.x は minor まで（0.x は minor で壊れる変更を入れる決まりのため）。
+  1 つの周に 2 つ以上の版があれば `混在` の組にする。
+- **cruise の時間とトークンは、台帳の済んだ Issue 1 件あたり**——cruise は束ねた件数で重さが変わる。台帳が無い・済んだ件数が 0 の cruise は、この 2 つの標本に入れない。
+- **時間は人間待ちを除く**（`token-metrics.py` の `partition` の区分）。セッションが重なって合計が壁時計を超えたら壁時計で頭打ちにする。
+- **停止**: 周は、最後のセッションが使用量の上限で止まったまま続かなかったものと、cruise の台帳に `blocked`・`await` が残るもの。
+  autopilot は、結果の行が無いか、使用量の上限（429）でないエラーで終わった起動。
+- **ci**: 1 回目で成功した PR の run から、等間隔に最大 `JOB_SAMPLE` 本を取ってジョブを読む。半分より多くのジョブが skip された run は分け、時間の標本に入れない。
+  失敗と再実行の割合は、取り消し以外の終わった PR の run の全部で数える。
+
+## 判定
+
+行（項目 × 組）ごとに 1 つ:
+
+- 標本が `MIN_SAMPLES` 未満 → `判定できない`（**「異常なし」にしない**）。材料が読めない項目も同じ
+- 値がしきい値を超える → `超過`
+- どちらでもない → `異常なし`
+
+**しきい値と根拠は `THRESHOLDS` の 1 箇所だけにある。**
+
+## 終了コード
+
+- `measure`: 0 全部「異常なし」／1 「超過」がある／3 「超過」は無いが「判定できない」がある／2 引数の誤り・報告を書けない
+- `draft`: 0 書いた／3 その行は「超過」でない（書かない）／2 読めない・行が無い
+- `check`: 0 通った／1 出してはいけないものがある・書きかけの欄が残る／2 検査できない（名前の一覧が空・読めない）
+- `duplicates`: 0 見つからない／3 同じ項目の Issue がある（登録しない）／4 言葉の近い Issue がある（読んで決める）／2 確かめられない
+
+## 何を守り、何を守らないか
+
+守る:
+
+- 標本が少ない組を「異常なし」と出さない。
+- 「超過」でない行から下書きを書かない。
+- 型と版を混ぜて判定しない。
+- 1 つの周に 2 つの版があれば `混在` に分ける。
+- skip の多い run を時間の標本に入れない。
+- 期間より前に始まった周を、短い周として数えない。
+- 台帳の読めない cruise を「止まっていない」に数えない。
+- 名前の一覧が空なら検査を通さない。
+- 非公開かもしれないリポジトリの名前を、大文字小文字と `_`・`-` の違いによらず止める。
+- 絶対パス・`~/`・記録のディレクトリの名前を止める。
+- このリポジトリの外の Issue の番号・URL と、裸の `#N` を止める。
+- セッション ID とメールアドレスを止める。
+- 書きかけの欄（`{{…}}`）が残る下書きを通さない。
+- 同じ項目の印を持つ Issue があれば、番号を出して 3 で終わる。
+- `gh` は読み取りの 3 つの形しか呼ばない——Issue を作る口を持たない。
+- リポジトリの名前を、報告の行では `repo-N` に伏せる。
+
+守らない:
+
+- cruise の子プロセス（`claude -p`）の、ガード以外の権限の拒否（`collect-guard-rejections.py` はガードの拒否だけを拾う）。
+- 仕様の中身・業務の言葉が下書きに混ざること（機械では見分けられない。利用者が登録の前に読む）。
+- 記録が手元に無いリポジトリの名前（一覧は手元の記録の cwd とリポジトリの origin から作る）。3 文字未満の名前と、`GENERIC` の語だけの名前（一覧から外したものは `check` が出す）。
+- 言い換えただけの重複（`duplicates` は印と検索語で見る）。
+- 記録の置き場所と形がハーネスの版で変わること（標本が減り、「判定できない」に倒れる）。
+- `LOOKBACK_DAYS` より前に最後の記録があるセッションから続いた周（前半が見えず、短く出る）。
+- しきい値が今も妥当か（測った時点の分布で決めた。根拠の欄に期間を書く）。
+"""
+from __future__ import annotations
+
+import argparse
+import collections
+import concurrent.futures as futures
+import datetime as dt
+import importlib.util
+import json
+import math
+import os
+import re
+import statistics
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPO = "hdknr/claude-code-setup"  # 登録先。CI の対象もここ
+WORKFLOW = "plugins.yml"
+MIN_SAMPLES = 5
+LOOKBACK_DAYS = 14
+JOB_SAMPLE = 60
+WORKERS = 8
+TARGETS = ("cruise", "autopilot", "ci")
+OK, OVER, UNKNOWN = "異常なし", "超過", "判定できない"
+DONE_STATES = ("merged", "merged_unverified")
+HELD_STATES = ("blocked", "await")
+CRUISE, SINGLE = "cruise", "単独の周"
+MIXED = "混在"
+NO_STAGE = "段なし"
+
+# しきい値の決まり: 既存の目標があればそれを使う。無ければ、2026-12-28 に測った分布の代表の値の 1.5 倍（端数は丸めた）。
+# **見るのは「測った時点からの悪化」で、測った時点の値が良いとは言っていない。**
+_CRUISE = "2026-11-14〜12-28 の cruise 23 周・単独の周 40 周（どちらも版 2）の中央値"
+_LAUNCH = "2026-12-01〜12-28 の起動 170 回の、段ごとの中央値（標本 12〜33）"
+_CI = "2026-11-16〜12-13 の PR の run 478 本"
+# 項目 → 名前・単位・しきい値（数か、組の型ごとの辞書）・根拠・重複を探す語。**しきい値はここにだけ書く**
+THRESHOLDS: dict[str, dict] = {
+    "cruise.minutes": {"name": "周の所要時間（人間待ちを除く。cruise は済んだ Issue 1 件あたり）", "unit": "分",
+                       "limit": {CRUISE: 45, SINGLE: 130}, "basis": f"{_CRUISE}（30.5・86.5 分）の 1.5 倍",
+                       "search": ["cruise 所要時間", "dev-loop 経過時間"]},
+    "cruise.tokens": {"name": "周の加重トークン（cruise は済んだ Issue 1 件あたり）", "unit": "M",
+                      "limit": {CRUISE: 15.5, SINGLE: 10.5}, "basis": f"{_CRUISE}（10.3M・7.1M）の 1.5 倍",
+                      "search": ["cruise トークン", "dev-loop トークン"]},
+    "cruise.stops": {"name": "止まったまま終わった周の割合", "unit": "%", "limit": 10,
+                     "basis": "2026-11-14〜12-28 の実測は組ごとに 0〜3.7%。10 周に 1 周を超えたら見る（測った値が 0 に近く、1.5 倍では 1 周で超えるため）",
+                     "search": ["cruise 止まる", "cruise 使用量の上限"]},
+    "cruise.denials": {"name": "worktree のガードの拒否（100 リクエストあたり）", "unit": "回",
+                       "limit": {CRUISE: 1, SINGLE: 7}, "basis": f"{_CRUISE}（0 回・4.8 回）。単独の周は 1.5 倍、cruise は 0 なので 1 回",
+                       "search": ["ガード 拒否", "worktree 拒否"]},
+    "autopilot.minutes": {"name": "起動 1 回の所要時間", "unit": "分",
+                          "limit": {"planner": 2, "round1": 7.5, "fix1": 19, "round2": 7.5, "narrow": 47, "judge": 13,
+                                    "commit": 3, NO_STAGE: 3.5},
+                          "basis": f"{_LAUNCH}の 1.5 倍", "search": ["autopilot 時間"]},
+    "autopilot.tokens": {"name": "起動 1 回の加重トークン", "unit": "M",
+                         "limit": {"planner": 0.4, "round1": 1.5, "fix1": 5.5, "round2": 1.5, "narrow": 6.2, "judge": 1.9,
+                                   "commit": 0.9, NO_STAGE: 0.6},
+                         "basis": f"{_LAUNCH}の 1.5 倍", "search": ["autopilot トークン"]},
+    "autopilot.stops": {"name": "使用量の上限のほかで途中で終わった起動の割合", "unit": "%", "limit": 10,
+                        "basis": "2026-12-01〜12-28 の実測は 170 回のうち 3 回。10 回に 1 回を超えたら見る",
+                        "search": ["autopilot 止まる", "autopilot エラー"]},
+    "autopilot.denials": {"name": "起動 1 回の権限の拒否", "unit": "回",
+                          "limit": {"planner": 6, "round1": 10, "fix1": 40, "round2": 8, "narrow": 37, "judge": 15,
+                                    "commit": 6, NO_STAGE: 7.5},
+                          "basis": f"{_LAUNCH}の 1.5 倍", "search": ["autopilot 権限 拒否"]},
+    "autopilot.judges": {"name": "判定役の起動 1 回の所要時間", "unit": "分",
+                         "limit": {"formal-checker": 22, "red-team": 5.5, "domain-checker": 5},
+                         "basis": "2026-12-01〜12-28 の判定役の起動の、役ごとの中央値（標本 59〜73）の 1.5 倍",
+                         "search": ["判定役 時間", "Formal Checker 時間"]},
+    "ci.wall": {"name": "PR の CI の壁時計時間の中央値", "unit": "分", "limit": 10,
+                "basis": f"https://github.com/{REPO}/issues/929 の目標（10 分以内）", "search": ["CI plugins.yml 時間"]},
+    "ci.slowest-job": {"name": "律速のジョブの実行時間の中央値", "unit": "分", "limit": 10,
+                       "basis": f"https://github.com/{REPO}/issues/929 の目標（全体で 10 分以内）を 1 つのジョブが使い切る線",
+                       "search": ["CI 律速 ジョブ"]},
+    "ci.wait": {"name": "最後に終わったジョブの待ち時間の p90", "unit": "分", "limit": 2,
+                "basis": "2026-12-14〜12-26 の PR の run 58 本の p90（1.2 分）の 1.5 倍", "search": ["CI ジョブ 待ち"]},
+    "ci.failures": {"name": "失敗で終わった PR の run の割合", "unit": "%", "limit": 5.5,
+                    "basis": f"{_CI}（3.6%）の 1.5 倍", "search": ["CI 失敗 不安定"]},
+    "ci.reruns": {"name": "再実行された PR の run の割合", "unit": "%", "limit": 2.2,
+                  "basis": f"{_CI}（1.5%）の 1.5 倍", "search": ["CI 再実行"]},
+    "ci.trend": {"name": "壁時計時間の伸び（期間の後半 ÷ 前半）", "unit": "倍", "limit": 1.5,
+                 "basis": "前半からの悪化を見る線として 1.5 倍（ほかの項目と同じ倍率）", "search": ["CI 伸びた 時間"]},
+}
+
+
+def _load(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def tools():
+    """既存の計測のスクリプト。数え方を写さずに、関数を借りる。"""
+    return (_load("ld_token_metrics", HERE / "token-metrics.py"),
+            _load("ld_guard", HERE / "collect-guard-rejections.py"),
+            _load("ld_limits", HERE / "count-usage-limit-resumes.py"))
+
+
+# --- 判定 ---
+
+def version_key(versions) -> str:
+    keys = set()
+    for v in versions:
+        parts = v.split(".")
+        keys.add(".".join(parts[:2]) if parts[0] == "0" else parts[0])
+    if not keys:
+        return "版不明"
+    return keys.pop() if len(keys) == 1 else MIXED
+
+
+def limit_of(item: str, kind: str):
+    limit = THRESHOLDS[item]["limit"]
+    return limit.get(kind) if isinstance(limit, dict) else limit
+
+
+def verdict(value, n: int, limit) -> str:
+    if value is None or limit is None or n < MIN_SAMPLES:
+        return UNKNOWN
+    return OVER if value > limit else OK
+
+
+def row(item: str, kind: str, version: str, value, n: int, since: str, until: str, note: str = "") -> dict:
+    limit = limit_of(item, kind)
+    return {"item": item, "kind": kind, "version": version, "value": value, "n": n, "limit": limit,
+            "since": since, "until": until, "note": note, "verdict": verdict(value, n, limit)}
+
+
+def grouped(item: str, samples, since: str, until: str, stat) -> list[dict]:
+    """`samples` は `(型, 版, 値)`。組ごとに 1 行。標本が無ければ「判定できない」の 1 行。"""
+    groups = collections.defaultdict(list)
+    for kind, version, value in samples:
+        groups[(kind, version)].append(value)
+    if not groups:
+        return [row(item, "–", "–", None, 0, since, until, "標本が無い")]
+    return [row(item, k, v, stat(values), len(values), since, until) for (k, v), values in sorted(groups.items())]
+
+
+def share(values) -> float:
+    return 100 * sum(1 for v in values if v) / len(values)
+
+
+def p90(values) -> float:
+    ordered = sorted(values)
+    return ordered[max(0, math.ceil(0.9 * len(ordered)) - 1)]
+
+
+# --- リポジトリの場所 ---
+
+def main_tree(cwd: str) -> Path:
+    """記録の cwd から、メインの作業ツリーの場所を推す。無くなった場所は cwd のまま。"""
+    base = Path(cwd.split("/.claude/worktrees/", 1)[0])
+    for p in (base, *base.parents):
+        if (p / ".git").exists():
+            return p
+    return base
+
+
+def first_cwd(folder: Path) -> str | None:
+    for path in sorted(folder.glob("*.jsonl")):
+        try:
+            with path.open(encoding="utf-8", errors="replace") as handle:
+                for number, line in enumerate(handle):
+                    if number > 200:
+                        break
+                    if '"cwd"' not in line:
+                        continue
+                    try:
+                        cwd = json.loads(line).get("cwd")
+                    except (ValueError, AttributeError):
+                        continue
+                    if isinstance(cwd, str) and cwd:
+                        return cwd
+        except OSError:
+            continue
+    return None
+
+
+# --- cruise ---
+
+SKILL_BASE = "Base directory for this skill:"
+SKILL_NAME = re.compile(r"/skills/([\w-]+)/?\s")
+SKILL_VERSION = re.compile(r"skill-version: (\d+\.\d+\.\d+)")
+
+
+def skill_uses(tm, path: Path):
+    """親の記録 1 本から、読み込まれたスキルの (名前, 版) と cwd を取る。"""
+    found, cwd = [], None
+    try:
+        handle = path.open(encoding="utf-8", errors="replace")
+    except OSError:
+        return found, cwd
+    with handle:
+        for line in handle:
+            if SKILL_BASE not in line:
+                continue
+            try:
+                record = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(record, dict) or record.get("type") != "user":
+                continue
+            message = record.get("message")
+            for text in tm.user_texts(message if isinstance(message, dict) else {}):
+                if not text.lstrip().startswith(SKILL_BASE):
+                    continue
+                name, version = SKILL_NAME.search(text), SKILL_VERSION.search(text)
+                if name:
+                    found.append((name.group(1), version.group(1) if version else None))
+                    cwd = cwd or record.get("cwd")
+    return found, cwd
+
+
+def scan_shard(projects: str, folders: list[str], since: str, until: str) -> list[dict]:
+    """リポジトリの組 1 つ分の周を返す（子プロセスで走る）。"""
+    tm, guard, limits = tools()
+    root, names = Path(projects), set(folders)
+    oldest = (dt.datetime.fromisoformat(since).replace(tzinfo=dt.timezone.utc)
+              - dt.timedelta(days=LOOKBACK_DAYS)).timestamp()
+
+    def keep(path: Path) -> bool:
+        if path.relative_to(root).parts[0] not in names:
+            return False
+        try:
+            return path.stat().st_mtime >= oldest
+        except OSError:
+            return False
+
+    events, issues = {}, {}
+    records, loops, _, _ = tm.scan(root, True, events, issues, keep=keep)
+    sessions = {}
+    for name in sorted(names):
+        for path in sorted((root / name).glob("*.jsonl")):
+            if keep(path):
+                key = tm.session_of(path, root, True)[:2]
+                uses, cwd = skill_uses(tm, path)
+                sessions[key] = (uses, cwd)
+    units = {}
+    for key in loops:
+        number = issues.get(key)
+        if not number or tm.mixed_numbers(number) or not events.get(key):
+            continue
+        unit = units.setdefault((key[0], number), {"sessions": []})
+        unit["sessions"].append(key)
+    owner = {key: unit for unit, body in units.items() for key in body["sessions"]}
+
+    weighted, requests = collections.Counter(), collections.Counter()
+    for record in records:
+        unit = owner.get((record.repo, record.session))
+        if unit:
+            weighted[unit] += record.weighted
+            requests[unit] += 1
+    refused, seen = collections.Counter(), set()
+    for event in guard.collect(root, keep=keep)[0]:
+        if event["uuid"] in seen:
+            continue
+        seen.add(event["uuid"])
+        unit = owner.get(tm.session_of(Path(event["file"]), root, True)[:2])
+        if unit:
+            refused[unit] += 1
+    stuck = {}
+    for stop in limits.collect(root, keep=keep)[0]:
+        stuck[stop["session"]] = stop["fate"] in (limits.FATE_NONE, limits.FATE_CANCELLED)
+
+    out = []
+    for unit, body in units.items():
+        spans = [(min(e[0] for e in events[k]), max(e[0] for e in events[k]), k) for k in body["sessions"]]
+        first, last = min(s[0] for s in spans), max(s[1] for s in spans)
+        if first[:10] < since or first[:10] > until:
+            continue
+        busy = sum(v for k in body["sessions"] for c, v in tm.partition(events[k]).items() if c != "human")
+        used = [u for k in body["sessions"] for u in sessions.get(k, ([], None))[0] if u[0] in ("cruise", "dev-loop")]
+        cwd = next((sessions[k][1] for k in body["sessions"] if k in sessions and sessions[k][1]), None)
+        out.append({
+            "repo": unit[0], "issue": unit[1], "first": first, "cwd": cwd,
+            "kind": CRUISE if any(u[0] == "cruise" for u in used) else SINGLE,
+            "version": version_key({u[1] for u in used if u[1]}),
+            "minutes": min(busy, tm._seconds(first, last)) / 60,
+            "tokens": weighted[unit] / 1e6, "requests": requests[unit], "refused": refused[unit],
+            "stuck": bool(stuck.get(max(spans, key=lambda s: s[1])[2][1])),
+            "sessions": [k[1] for k in body["sessions"]],
+        })
+    return out
+
+
+def shards(projects: Path, repo: str | None, since: str) -> list[list[str]]:
+    """リポジトリ（worktree を寄せた名前）を割らずに、記録の大きさがそろうように分ける。"""
+    marker = "--claude-worktrees-"
+    sizes, members = collections.Counter(), collections.defaultdict(list)
+    oldest = (dt.datetime.fromisoformat(since) - dt.timedelta(days=LOOKBACK_DAYS)).timestamp()
+    for folder in projects.iterdir():
+        if not folder.is_dir() or (repo and repo not in folder.name):
+            continue
+        base = folder.name.split(marker, 1)[0]
+        members[base].append(folder.name)
+        for path in folder.rglob("*.jsonl"):
+            try:
+                stat = path.stat()
+            except OSError:
+                continue
+            if stat.st_mtime >= oldest:
+                sizes[base] += stat.st_size
+    bins = [[0, []] for _ in range(WORKERS)]
+    for base, size in sizes.most_common():
+        smallest = min(bins, key=lambda b: b[0])
+        smallest[0] += size
+        smallest[1].extend(members[base])
+    return [names for _, names in bins if names]
+
+
+def ledger_of(unit: dict) -> dict | None:
+    if not unit["cwd"]:
+        return None
+    path = main_tree(unit["cwd"]) / ".claude" / "plans" / f"cruise-issue-{unit['issue']}.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) and isinstance(data.get("issues"), list) else None
+
+
+def cruise_rows(units: list[dict], since: str, until: str) -> list[dict]:
+    minutes, tokens, stops, refusals, no_ledger = [], [], [], [], 0
+    for u in units:
+        key = (u["kind"], u["version"])
+        done, held = 1, False
+        if u["kind"] == CRUISE:
+            ledger = ledger_of(u)
+            states = [i.get("state") for i in ledger["issues"] if isinstance(i, dict)] if ledger else []
+            done = sum(s in DONE_STATES for s in states)
+            held = any(s in HELD_STATES for s in states)
+            no_ledger += ledger is None
+        if done:
+            minutes.append((*key, u["minutes"] / done))
+            tokens.append((*key, u["tokens"] / done))
+        if u["kind"] == SINGLE or ledger or u["stuck"]:  # 台帳の無い cruise を「止まっていない」に数えない
+            stops.append((*key, u["stuck"] or held))
+        if u["requests"]:
+            refusals.append((*key, 100 * u["refused"] / u["requests"]))
+    rows = (grouped("cruise.minutes", minutes, since, until, statistics.median)
+            + grouped("cruise.tokens", tokens, since, until, statistics.median)
+            + grouped("cruise.stops", stops, since, until, share)
+            + grouped("cruise.denials", refusals, since, until, statistics.median))
+    if no_ledger:
+        for r in rows:
+            if r["kind"] == CRUISE and r["item"] != "cruise.denials":
+                r["note"] = f"台帳が読めない cruise {no_ledger} 件"
+    return rows
+
+
+def measure_cruise(projects: Path, repo: str | None, since: str, until: str):
+    parts = shards(projects, repo, since)
+    units = []
+    if parts:
+        with futures.ProcessPoolExecutor(max_workers=min(WORKERS, os.cpu_count() or 1)) as pool:
+            for found in pool.map(scan_shard, *zip(*((str(projects), p, since, until) for p in parts))):
+                units += found
+    return cruise_rows(units, since, until), units
+
+
+# --- autopilot ---
+
+STAGE = re.compile(r"phase=\S+ cycle=\d+ stage=(\w+)")
+SPEC_VERSION = re.compile(r"/spec-loop/(\d+\.\d+\.\d+)/")
+STARTED = re.compile(r"-(\d{4})(\d\d)(\d\d)T\d{6}Z\.out$")
+
+
+def read_launch(path: Path, weights: dict) -> dict:
+    """起動 1 回の出力（stream-json）から、段・版・時間・トークン・拒否・終わり方を取る。"""
+    stage = version = result = session = None
+    denied = 0
+    with path.open(encoding="utf-8", errors="replace") as handle:
+        for line in handle:
+            if stage is None and (m := STAGE.search(line)):
+                stage = m.group(1)
+            if version is None and (m := SPEC_VERSION.search(line)):
+                version = m.group(1)
+            if '"permission_denied"' not in line and '"result"' not in line:
+                continue
+            try:
+                entry = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(entry, dict):
+                continue
+            if entry.get("type") == "system" and entry.get("subtype") == "permission_denied":
+                denied += 1
+            elif entry.get("type") == "result":
+                result, session = entry, entry.get("session_id")
+    names = {"inputTokens": "input_tokens", "cacheCreationInputTokens": "cache_creation_input_tokens",
+             "cacheReadInputTokens": "cache_read_input_tokens", "outputTokens": "output_tokens"}
+    usage = (result or {}).get("modelUsage")
+    tokens = None
+    if isinstance(usage, dict) and usage:
+        tokens = sum(weights[names[k]] * m.get(k, 0) for m in usage.values() if isinstance(m, dict) for k in names) / 1e6
+    duration = (result or {}).get("duration_ms")
+    limited = (result or {}).get("api_error_status") == 429
+    return {"stage": stage or NO_STAGE, "version": version_key({version} if version else set()),
+            "minutes": duration / 60000 if isinstance(duration, (int, float)) else None, "tokens": tokens,
+            "denied": denied, "limited": limited,
+            "broken": result is None or (bool(result.get("is_error")) and not limited), "session": session}
+
+
+def judge_runs(projects: Path, session: str, judges) -> list[tuple[str, float]]:
+    """起動 1 回の判定役の (役, 分)。役は `agent-*.meta.json` の `agentType` から取る。"""
+    out = []
+    for meta in sorted(projects.glob(f"*/{session}/subagents/*.meta.json")):
+        try:
+            kind = json.loads(meta.read_text(encoding="utf-8")).get("agentType", "")
+        except (OSError, ValueError, AttributeError):
+            continue
+        if not isinstance(kind, str) or not kind.startswith("spec-loop:"):
+            continue
+        try:
+            seconds = judges.usage_of(meta.with_name(meta.name.replace(".meta.json", ".jsonl")))["seconds"]
+        except (OSError, ValueError, judges.Bad):
+            continue
+        out.append((kind.split(":", 1)[1], seconds / 60))
+    return out
+
+
+def measure_autopilot(projects: Path, repo: str | None, since: str, until: str):
+    tm = tools()[0]
+    judges = _load("ld_judge_runs", HERE.parent / "plugins" / "spec-loop" / "scripts" / "judge-runs.py")
+    trees = {main_tree(c) for f in projects.iterdir() if f.is_dir() and (not repo or repo in f.name)
+             for c in [first_cwd(f)] if c}
+    launches = []
+    for tree in sorted(trees):
+        for path in sorted((tree / ".claude" / "plans").glob("spec-autopilot-v*-loop/*.out")):
+            m = STARTED.search(path.name)
+            if m and since <= "-".join(m.groups()) <= until:
+                launches.append(path)
+    with futures.ThreadPoolExecutor(WORKERS) as pool:
+        runs = list(pool.map(lambda p: {**read_launch(p, tm.WEIGHTS), "path": str(p)}, launches))
+    key = lambda r: (r["stage"], r["version"])  # noqa: E731
+    # 上限で途中で切れた起動は、短く出るので時間とトークンの標本に入れない
+    whole = [r for r in runs if not r["limited"] and not r["broken"]]
+    judged = [(role, r["version"], minutes) for r in runs if r["session"]
+              for role, minutes in judge_runs(projects, r["session"], judges)]
+    rows = (grouped("autopilot.minutes", [(*key(r), r["minutes"]) for r in whole if r["minutes"] is not None],
+                    since, until, statistics.median)
+            + grouped("autopilot.tokens", [(*key(r), r["tokens"]) for r in whole if r["tokens"] is not None],
+                      since, until, statistics.median)
+            + grouped("autopilot.stops", [("全段", r["version"], r["broken"]) for r in runs], since, until, share)
+            + grouped("autopilot.denials", [(*key(r), r["denied"]) for r in runs], since, until, statistics.median)
+            + grouped("autopilot.judges", judged, since, until, statistics.median))
+    return rows, runs
+
+
+# --- ci ---
+
+class GhFailed(Exception):
+    pass
+
+
+# **呼んでよい形はこの 3 つだけ**——Issue を作る口を持たない（A7）。
+GH_READS = (("run", "list"), ("issue", "list"), ("api", f"repos/{REPO}/actions/runs/"))
+
+
+def gh(*args: str) -> str:
+    """`gh` の読み取りだけを通す。"""
+    allowed = any(args[0] == a and (args[1] == b or (a == "api" and args[1].startswith(b) and len(args) == 2))
+                  for a, b in GH_READS)
+    if not allowed:
+        raise GhFailed(f"読み取りでない gh の呼び出し: {args[:2]}")
+    try:
+        proc = subprocess.run(["gh", *args], capture_output=True, text=True, timeout=120, check=False)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise GhFailed(str(error)) from error
+    if proc.returncode != 0:
+        raise GhFailed(proc.stderr.strip()[:300])
+    return proc.stdout
+
+
+def at(text: str) -> dt.datetime:
+    return dt.datetime.fromisoformat(text.replace("Z", "+00:00"))
+
+
+def spread(items: list, count: int) -> list:
+    if len(items) <= count:
+        return items
+    return [items[i * len(items) // count] for i in range(count)]
+
+
+def read_run(run: dict, jobs: list[dict]) -> dict:
+    """run 1 本の壁時計時間・律速のジョブ・ジョブごとの実行の秒。"""
+    skipped = sum(j.get("conclusion") == "skipped" for j in jobs)
+    ran = [j for j in jobs if j.get("conclusion") not in ("skipped", None) and j.get("completed_at") and j.get("started_at")]
+    if not ran:
+        return {"light": True}
+    last = max(ran, key=lambda j: j["completed_at"])
+    return {"light": skipped * 2 > len(jobs), "day": run["createdAt"][:10],
+            "wall": (at(last["completed_at"]) - at(run["startedAt"])).total_seconds(),
+            "last": last["name"], "wait": (at(last["started_at"]) - at(last["created_at"])).total_seconds(),
+            "jobs": {j["name"]: (at(j["completed_at"]) - at(j["started_at"])).total_seconds() for j in ran}}
+
+
+def ci_rows(runs: list[dict], read: list[dict], since: str, until: str) -> list[dict]:
+    ended = [r for r in runs if r["conclusion"] in ("success", "failure")]
+    full = [r for r in read if not r["light"]]
+    light = len(read) - len(full)
+    note = f"skip の多い run {light} 本を除いた" if light else ""
+    one = lambda item, value, n, kind="PR の run", more=note: row(item, kind, "–", value, n, since, until, more)  # noqa: E731
+    rows = [one("ci.wall", statistics.median(r["wall"] for r in full) / 60 if full else None, len(full))]
+    if full:
+        name, count = collections.Counter(r["last"] for r in full).most_common(1)[0]
+        times = [r["jobs"][name] for r in full if name in r["jobs"]]
+        rows.append(one("ci.slowest-job", statistics.median(times) / 60, len(times), f"`{name}`",
+                        f"{len(full)} 本のうち {count} 本で最後に終わった"))
+    else:
+        rows.append(one("ci.slowest-job", None, 0))
+    rows.append(one("ci.wait", p90([r["wait"] for r in full]) / 60 if full else None, len(full)))
+    rows.append(one("ci.failures", share([r["conclusion"] == "failure" for r in ended]) if ended else None, len(ended), more=""))
+    rows.append(one("ci.reruns", share([r["attempt"] > 1 for r in ended]) if ended else None, len(ended), more=""))
+    # 推移: 期間を半分に割り、後半の中央値 ÷ 前半の中央値
+    middle = at(since + "T00:00:00Z") + (at(until + "T00:00:00Z") + dt.timedelta(days=1) - at(since + "T00:00:00Z")) / 2
+    halves = [[r["wall"] for r in full if (at(r["day"] + "T00:00:00Z") >= middle) is late] for late in (False, True)]
+    ratio = statistics.median(halves[1]) / statistics.median(halves[0]) if all(halves) else None
+    rows.append(one("ci.trend", ratio, min(map(len, halves)),
+                    more="前半 {}・後半 {} 本".format(*map(len, halves))))
+    return rows
+
+
+CI_ITEMS = ("ci.wall", "ci.slowest-job", "ci.wait", "ci.failures", "ci.reruns", "ci.trend")
+
+
+def measure_ci(since: str, until: str):
+    try:
+        runs = json.loads(gh("run", "list", "--repo", REPO, "--workflow", WORKFLOW, "--event", "pull_request",
+                             "--created", f"{since}..{until}", "--limit", "1000",
+                             "--json", "databaseId,attempt,conclusion,createdAt,startedAt"))
+        good = sorted((r for r in runs if r["conclusion"] == "success" and r["attempt"] == 1), key=lambda r: r["createdAt"])
+        chosen = spread(good, JOB_SAMPLE)
+
+        def jobs(run):
+            return json.loads(gh("api", f"repos/{REPO}/actions/runs/{run['databaseId']}/jobs?per_page=100"))["jobs"]
+
+        with futures.ThreadPoolExecutor(WORKERS) as pool:
+            read = [read_run(r, j) for r, j in zip(chosen, pool.map(jobs, chosen))]
+    except (GhFailed, ValueError, KeyError) as error:
+        return [row(i, "–", "–", None, 0, since, until, f"GitHub から読めない: {error}") for i in CI_ITEMS], []
+    return ci_rows(runs, read, since, until), read
+
+
+# --- 報告 ---
+
+def shown(value) -> str:
+    return "–" if value is None else f"{value:.2f}"
+
+
+def render(rows: list[dict], since: str, until: str) -> str:
+    """「判定できない」組は項目ごとに 1 行へ畳む。番号は報告の JSON の並び（`draft` に渡す）。"""
+    lines = [f"期間: {since} 〜 {until}（UTC）", "",
+             "| 番号 | 項目 | 組 | 版 | 判定 | 値 | しきい値 | 標本 | 注 |", "| --- " * 9 + "|"]
+    folded = collections.OrderedDict()
+    for number, r in sorted(enumerate(rows), key=lambda pair: pair[1]["verdict"] != OVER):  # 超過を先に
+        spec = THRESHOLDS[r["item"]]
+        if r["verdict"] == UNKNOWN:
+            folded.setdefault(r["item"], []).append(r)
+            continue
+        lines.append(f"| {number} | {spec['name']} | {r['kind']} | {r['version']} | {r['verdict']} | {shown(r['value'])} {spec['unit']} "
+                     f"| {r['limit']} | {r['n']} | {r['note']} |")
+    for item, group in folded.items():
+        sizes = [r["n"] for r in group]
+        notes = "・".join(sorted({r["note"] for r in group if r["note"]}))
+        values = [r["value"] for r in group if r["value"] is not None]
+        value = f"{shown(min(values))}〜{shown(max(values))} {THRESHOLDS[item]['unit']}" if values else "–"
+        lines.append(f"| – | {THRESHOLDS[item]['name']} | {len(group)} 組 | – | {UNKNOWN} | {value} | – "
+                     f"| {min(sizes)}〜{max(sizes)} | {notes} |")
+    return "\n".join(lines) + "\n"
+
+
+def aliases(names) -> dict[str, str]:
+    return {name: f"repo-{i}" for i, name in enumerate(sorted(set(names)), 1)}
+
+
+def cmd_measure(args) -> int:
+    today = dt.datetime.now(dt.timezone.utc).date()
+    until = args.until or today.isoformat()
+    try:
+        end = dt.date.fromisoformat(until)
+        since = args.since or (end - dt.timedelta(days=30)).isoformat()
+        if dt.date.fromisoformat(since) > end:
+            raise ValueError("--since が --until より後")
+    except ValueError as error:
+        print(f"期間が読めない: {error}", file=sys.stderr)
+        return 2
+    projects = args.projects
+    wanted = [args.target] if args.target else list(TARGETS)
+    rows, sources = [], {}
+
+    def one(target):
+        if target == "ci":
+            return measure_ci(since, until)
+        if not projects.is_dir():
+            items = [i for i in THRESHOLDS if i.startswith(target + ".")]
+            return [row(i, "–", "–", None, 0, since, until, "記録の置き場所が無い") for i in items], []
+        return (measure_cruise if target == "cruise" else measure_autopilot)(projects, args.repo, since, until)
+
+    with futures.ThreadPoolExecutor(len(wanted)) as pool:  # 3 つの対象は材料が別なので同時に測る
+        for target, (found, detail) in zip(wanted, pool.map(one, wanted)):
+            rows += found
+            sources[target] = detail
+    masked = aliases(u["repo"] for u in sources.get("cruise", []))
+    print(render(rows, since, until), end="")
+    if masked:
+        counts = collections.Counter((masked[u["repo"]], u["kind"]) for u in sources["cruise"])
+        print("\n周の内訳: " + "・".join(f"{r} {k} {n}" for (r, k), n in sorted(counts.items())))
+    if args.report:
+        try:
+            args.report.parent.mkdir(parents=True, exist_ok=True)
+            args.report.write_text(json.dumps(
+                {"since": since, "until": until, "rows": rows,
+                 "local_only": {"note": "手元の調査用。下書きに写さない", "sources": sources}},
+                ensure_ascii=False, indent=1), encoding="utf-8")
+        except OSError as error:
+            print(f"報告を書けない: {error}", file=sys.stderr)
+            return 2
+        print(f"報告: {args.report}")
+    kinds = {r["verdict"] for r in rows}
+    return 1 if OVER in kinds else 3 if UNKNOWN in kinds else 0
+
+
+# --- 下書き ---
+
+MARK = "<!-- loop-doctor: {} -->"
+MARK_RE = re.compile(r"<!-- loop-doctor: ([a-z.-]+) -->")
+BLANK = re.compile(r"\{\{.*?\}\}", re.S)
+
+
+def draft_text(r: dict) -> str:
+    spec = THRESHOLDS[r["item"]]
+    group = "" if r["kind"] == "–" else f"（{r['kind']}{'' if r['version'] == '–' else '・版 ' + r['version']}）"
+    return f"""# {spec['name']}がしきい値を超えている{group}
+
+{MARK.format(r['item'])}
+
+## 観測したこと
+
+`loop-doctor` の計測（{r['since']} 〜 {r['until']}、UTC）。
+
+| 項目 | 値 | しきい値 | 標本 |
+| --- | --- | --- | --- |
+| {spec['name']}{group} | {shown(r['value'])} {spec['unit']} | {r['limit']} {spec['unit']} | {r['n']} |
+
+しきい値の根拠: {spec['basis']}
+{'補足: ' + r['note'] if r['note'] else ''}
+
+## 原因
+
+{{{{調べて分かったこと。確かめていないことは「確かめていない」と書く}}}}
+
+## 直す案
+
+{{{{案と、効いたかを確かめる方法}}}}
+"""
+
+
+def cmd_draft(args) -> int:
+    try:
+        rows = json.loads(args.report.read_text(encoding="utf-8"))["rows"]
+        if args.number < 0:
+            raise IndexError(args.number)
+        chosen = rows[args.number]
+        text = draft_text(chosen) if chosen["verdict"] == OVER else None
+    except (OSError, ValueError, KeyError, IndexError, TypeError) as error:
+        print(f"報告の行が読めない: {error!r}", file=sys.stderr)
+        return 2
+    if text is None:
+        print(f"この行は「{chosen['verdict']}」なので、下書きを作らない")
+        return 3
+    try:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(text, encoding="utf-8")
+    except OSError as error:
+        print(f"下書きを書けない: {error}", file=sys.stderr)
+        return 2
+    print(f"下書き: {args.out}")
+    return 0
+
+
+# --- 情報の検査 ---
+
+GENERIC = {"projects", "project", "src", "work", "repos", "repo", "dev", "code", "git", "github", "tmp", "private", "var",
+           "users", "home", "documents", "desktop", "downloads", "docs", "scripts", "plugins", "claude", "worktrees",
+           "app", "web", "api", "test", "tests", "main", "folders", "volumes", "library"}
+PUBLIC = {"hdknr", "claude-code-setup"}
+ORIGIN = re.compile(r"url\s*=\s*\S*?[:/]([\w.-]+)/([\w.-]+?)(?:\.git)?\s*$", re.M)
+LEAKS = (
+    ("絶対パス", re.compile(r"(?<![\w.])/(?:Users|home|private|var|tmp|opt|root|Volumes)/[^\s`]*")),
+    ("ホームのパス", re.compile(r"(?<!\w)~/[^\s`]*")),
+    ("記録のディレクトリ名", re.compile(r"-(?:Users|home)-[\w-]+")),
+    ("Windows のパス", re.compile(r"\b[A-Za-z]:\\[^\s`]+")),
+    ("セッション ID", re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b", re.I)),
+    ("メールアドレス", re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")),
+    ("ほかのリポジトリの URL", re.compile(rf"github\.com/(?!{re.escape(REPO)}(?![\w.-]))[\w.-]+(?:/[\w.-]+)?", re.I)),
+    ("リポジトリつきの番号", re.compile(rf"(?<![\w./-])(?!{re.escape(REPO)}#)[\w.-]+/[\w.-]+#\d+", re.I)),
+    ("裸の番号（このリポジトリなら URL で書く）", re.compile(r"(?<![\w/])#\d+")),
+)
+
+
+def normal(text: str) -> str:
+    return text.lower().replace("_", "-")
+
+
+def private_names(projects: Path) -> tuple[set[str], set[str]]:
+    """(照らす名前, 一般の語なので外した名前)。手元の記録の cwd と、そのリポジトリの origin から作る。"""
+    raw = set()
+    home = Path.home()
+    cwds = [first_cwd(f) for f in projects.iterdir() if f.is_dir()] if projects.is_dir() else []
+    for cwd in filter(None, cwds):
+        tree = main_tree(cwd)
+        raw.update((tree.relative_to(home) if tree.is_relative_to(home) else tree).parts)
+        try:
+            raw.update(n for pair in ORIGIN.findall((tree / ".git" / "config").read_text(encoding="utf-8")) for n in pair)
+        except OSError:
+            pass
+    names = {normal(n).strip("./") for n in raw} - PUBLIC - {normal(p) for p in home.parts}
+    names.discard("")
+    dropped = {n for n in names if len(n) < 3 or n in GENERIC}
+    return names - dropped, dropped
+
+
+def leaks(text: str, names: set[str]) -> list[str]:
+    found = [f"{label}: {m.group(0)}" for label, pattern in LEAKS for m in pattern.finditer(text)]
+    plain = normal(text)
+    for name in sorted(names):
+        if re.search(rf"(?<![a-z0-9]){re.escape(name)}(?![a-z0-9])", plain):
+            found.append(f"手元のリポジトリか組織の名前: {name}")
+    return found
+
+
+def cmd_check(args) -> int:
+    try:
+        text = args.draft.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as error:
+        print(f"下書きが読めない: {error}", file=sys.stderr)
+        return 2
+    names, dropped = private_names(args.projects)
+    if not names:
+        print("検査できない: 照らす名前が 1 つも無い（記録の置き場所を確かめる）", file=sys.stderr)
+        return 2
+    found = leaks(text, names)
+    found += [f"書きかけの欄: {m.group(0)[:40]}" for m in BLANK.finditer(text)]
+    if not text.startswith("# ") or not MARK_RE.search(text):
+        found.append("1 行目の題（`# `）か、項目の印が無い")
+    print(f"照らした名前: {len(names)} 件・一般の語なので外した名前: {'・'.join(sorted(dropped)) or 'なし'}")
+    if found:
+        print("**止める**——次を直してから、もう一度当てる:")
+        for line in found:
+            print(f"- {line}")
+        return 1
+    print("通った。仕様の中身・業務の言葉は見ていない——登録の前に利用者が読む")
+    return 0
+
+
+# --- 重複 ---
+
+def cmd_duplicates(args) -> int:
+    try:
+        marked = MARK_RE.search(args.draft.read_text(encoding="utf-8"))
+        item = marked.group(1) if marked else None
+        spec = THRESHOLDS[item]
+    except (OSError, UnicodeDecodeError, KeyError) as error:
+        print(f"下書きの項目の印が読めない: {error!r}", file=sys.stderr)
+        return 2
+    same, near = {}, {}
+    try:
+        for query in (f'"loop-doctor: {item}" in:body', *(f"{words} in:title,body" for words in spec["search"])):
+            for issue in json.loads(gh("issue", "list", "--repo", REPO, "--state", "all", "--search", query,
+                                       "--limit", "20", "--json", "number,title,state,body")):
+                bucket = same if MARK.format(item) in (issue["body"] or "") else near
+                bucket[issue["number"]] = f"#{issue['number']} {issue['state']} {issue['title']}"
+    except (GhFailed, ValueError, KeyError) as error:
+        print(f"確かめられない: {error}", file=sys.stderr)
+        return 2
+    if same:
+        print("**同じ項目の Issue がある——新しく登録しない:**")
+        print("\n".join(same[n] for n in sorted(same)))
+        return 3
+    if near:
+        print("言葉の近い Issue——読んで、同じ問題なら登録せずに番号を示す:")
+        print("\n".join(near[n] for n in sorted(near)))
+        return 4
+    print("見つからない")
+    return 0
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("--projects", type=Path, default=Path.home() / ".claude" / "projects", help="記録の置き場所")
+    sub = parser.add_subparsers(dest="command", required=True)
+    p = sub.add_parser("measure")
+    p.add_argument("target", nargs="?", choices=TARGETS)
+    p.add_argument("--since", help="この日から（YYYY-MM-DD・UTC。既定は --until の 30 日前）")
+    p.add_argument("--until", help="この日まで（既定は今日）")
+    p.add_argument("--repo", help="記録のディレクトリ名にこの文字列を含むリポジトリだけ（cruise・autopilot）")
+    p.add_argument("--report", type=Path, help="報告の JSON を書く場所（手元の調査用の場所を含む）")
+    p.set_defaults(run=cmd_measure)
+    p = sub.add_parser("draft")
+    p.add_argument("report", type=Path)
+    p.add_argument("number", type=int)
+    p.add_argument("--out", type=Path, required=True)
+    p.set_defaults(run=cmd_draft)
+    for name, run in (("check", cmd_check), ("duplicates", cmd_duplicates)):
+        p = sub.add_parser(name)
+        p.add_argument("draft", type=Path)
+        p.set_defaults(run=run)
+    args = parser.parse_args(argv)
+    return args.run(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

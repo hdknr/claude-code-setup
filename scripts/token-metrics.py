@@ -655,7 +655,7 @@ def _iter_rows(path: pathlib.Path):
 
 
 def scan(projects_root: pathlib.Path, merge_worktrees: bool = False, events=None,
-         issues=None):
+         issues=None, keep=None):
     """(レコード列, dev-loop を回したセッション, 読めなかったファイル数, 壊れた行数) を返す。
 
     **1 応答が複数行に書かれ、各行が同じ `usage` を再掲する。**
@@ -672,6 +672,8 @@ def scan(projects_root: pathlib.Path, merge_worktrees: bool = False, events=None
     **`events` に辞書を渡すと、親の行の境界（`elapsed_event`）を
     `(repo, session)` ごとに集める**（`--elapsed`。#169）。**周の検出はこの関数の
     ものをそのまま使う**——経過時間のために周を数え直すと、片方だけ変わってずれる。
+
+    **`keep` に関数を渡すと、真を返したファイルだけを読む**（`loop-doctor.py`。#2178）。
     """
     records: list[Record] = []
     dev_loop_sessions: set[tuple[str, str]] = set()
@@ -699,6 +701,8 @@ def scan(projects_root: pathlib.Path, merge_worktrees: bool = False, events=None
     session_numbers: dict[tuple[str, str], set[str]] = {}
     seen_rows: set[str] = set()
     for path in sorted(projects_root.rglob("*.jsonl")):
+        if keep is not None and not keep(path):
+            continue
         repo, session, is_sub = session_of(path, projects_root, merge_worktrees)
         rel_parts = path.relative_to(projects_root).parts
         repo_dir = rel_parts[0] if rel_parts else ""

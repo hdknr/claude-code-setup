@@ -187,17 +187,21 @@ def os_of(cwd):
     return f"不明 ({head})"
 
 
-def collect(root, cwd_prefix=None):
+def collect(root, cwd_prefix=None, keep=None):
     """トランスクリプトを走査して、拒否イベントを列挙する。
 
     `cwd_prefix` を渡すと、**`cwd` がその接頭辞で始まる件だけ**を数える。
     macOS 側は実作業のトランスクリプトと同じ置き場所に probe の記録が混ざるので、
     **probe だけを数えるのに要る**——混ぜると「probe の結果」と「日々の作業の履歴」を
     比べることになり、OS の差と母集団の差が交絡する。
+
+    `keep` に関数を渡すと、真を返したファイルだけを読む（`loop-doctor.py`。#2178）。
     """
     events = []
     scanned = 0
     for path in sorted(pathlib.Path(root).rglob("*.jsonl")):
+        if keep is not None and not keep(path):
+            continue
         scanned += 1
         try:
             handle = path.open(encoding="utf-8", errors="replace")
@@ -221,6 +225,7 @@ def collect(root, cwd_prefix=None):
                         continue
                     events.append({
                         "uuid": record.get("uuid"),
+                        "file": str(path),
                         "version": record.get("version"),
                         "cwd": record.get("cwd"),
                         "os": os_of(record.get("cwd")),

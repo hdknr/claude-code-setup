@@ -143,6 +143,10 @@ jobs:
       - name: 利用上限の後の継続の計数のテスト（#454）
         run: python3 scripts/test-count-usage-limit-resumes.py
 
+      # 本体は CI から呼ばない（入力が手元の記録と GitHub にある）が、判定・下書き・情報の検査の回帰は見る。
+      - name: loop-doctor の計測と判定のテスト（#2178）
+        run: python3 scripts/test-loop-doctor.py
+
       # 本体は CI から呼ばない（書く先が利用者の ~/.claude にある。hook として登録して使う）。テストだけ回す。
       - name: 利用上限の停止を記録する hook のテスト（#468）
         run: python3 scripts/test-record-stop-failure.py

@@ -355,12 +355,14 @@ def iso_or_empty(at) -> str:
     return at.isoformat() if at else ""
 
 
-def collect(root: pathlib.Path, since: str | None = None, tz=datetime.timezone.utc):
-    """全ファイルを走査し、(待ちの一覧, 停止の記録を持たない自動継続の一覧, 統計) を返す。"""
+def collect(root: pathlib.Path, since: str | None = None, tz=datetime.timezone.utc, keep=None):
+    """全ファイルを走査し、(待ちの一覧, 停止の記録を持たない自動継続の一覧, 統計) を返す。`keep` が真を返したファイルだけを読む。"""
     stats = collections.Counter()
     stops, orphans = {}, {}
     windowed = set()
     for path in sorted(root.glob("*/*.jsonl")):
+        if keep is not None and not keep(path):
+            continue
         stats["files"] += 1
         found, lone = scan_file(path, stats, tz)
         for s in found:
