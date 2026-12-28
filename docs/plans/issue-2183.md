@@ -56,8 +56,8 @@ main へのマージで Pages が再ビルドされる。プラグインの中�
 - 周の在り処: ブランチ `issue/2183-loop-doctor-check`・worktree `.claude/worktrees/issue-2183`・起点 484bd943・base `origin/main` = `484bd9435f86b933178ea4d2b1599cae9922de18`
 - 割り目（手順 4 の後）: 利用者が「ここで割る」を選んだ（2026-12-28）
 - 実装のコミット: `ff753336fefeee561db2a270b2081f935b138dc7`（関門はまだ 1 つも起動していない）
-- **次にすること: 手順 5 の Verifier（1 パス目）と手順 6 の `/code-review`（1 パス目）**。渡す直前の HEAD を「1 パス目の指摘対応の起点」としてここに書く
-- 関門: Verifier 1 パス目 未・`/code-review` 1 パス目 未・2 パス目 未・狭いパス 未
+- 1 パス目の指摘対応の起点: `ad3f06158a4f761ef40f7e23fd67cb08025130f2`（1 パス目の 2 つの関門に渡す時点の HEAD。この後のこの行のコミットは計画ファイルだけ）
+- 関門: Verifier 1 パス目 起動済み（sonnet。報告 `/private/tmp/claude-503/s/526411415556/scratchpad/gate-2183-verifier-1-20261228T054216Z.md`）・`/code-review` 1 パス目 起動済み（high。報告 `/private/tmp/claude-503/s/526411415556/scratchpad/gate-2183-code-review-1-20261228T054216Z.md`）・2 パス目 未・狭いパス 未
 - 歯止め: `check-all.py` を実装の後に 1 回回し、落ちたのは `check-plan-counts.py`（件数の行が無かった）の 1 本だけ。行を足して、その 1 本と `test-loop-doctor.py` が緑。全部の回し直しは、指摘対応の後（PR の前）に行う
 - 交絡を潰した手順:
   - 実文書 87,922 行（docs・notes・plugins の Markdown と Issue 300 件の本文）に旧版と新版の `leaks` を当てた。止めなくなった行は計画ファイルの名前と B1 の形、止めるようになった行は B2 の形だけ。名前の一覧は両方とも空で当てたので、名前の照合の差はここでは見えない（名前の照合のコードは変えていない）
