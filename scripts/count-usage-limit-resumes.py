@@ -232,7 +232,8 @@ def repo_of(cwd: str | None) -> str:
 
 def new_stop(rec: dict, session: str, uuid: str) -> dict:
     return {"id": uuid, "session": session, "ts": rec.get("timestamp") or "", "repo": repo_of(rec.get("cwd")),
-            "reset": None, "shown_reset": None, "limit": None, "armed": False, "cancelled": False, "inputs": [], "autos": []}
+            "reset": None, "shown_reset": None, "limit": None, "armed": False, "cancelled": False, "inputs": [], "autos": [],
+            "replies": []}  # 窓の中の応答の (時刻, 本物の応答か)。印字には使わない（loop-doctor.py が読む。#2183）
 
 
 def reset_of(stop):
@@ -324,6 +325,8 @@ def scan_file(path: pathlib.Path, stats: collections.Counter, tz):
                 stop = None  # 外した自動継続で窓を閉じる——後の入力は記録の無い別の停止のもの
                 continue
             stop["inputs"].append((label, at))
+            if label == REPLY:  # API エラー（認証切れなど）は、ハーネスが作った応答として記録される
+                stop["replies"].append((at, (rec.get("message") or {}).get("model") != "<synthetic>" and not rec.get("isApiErrorMessage")))
             if label == AUTO:
                 stop["autos"].append(uuid)
     return stops, orphans
