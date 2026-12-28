@@ -23,9 +23,10 @@ r"""cruise・autopilot・CI の実行の記録を計測し、しきい値で判�
   進行中の行が残る cruise は、この 2 つの標本に入れない。
 - **標本から外したものは、件数を注に出す**: 済んだ件数が 0 の cruise・番号の取れない／番号の混ざった記録のうち、どの周にもならなかったセッション・
   最後の記録から `ACTIVE_HOURS` 時間たっていない周（まだ続くかもしれない）・
-  番号の混ざったセッションに同じ番号が出る周（その分の時間を割り振れない）・台帳の読めない cruise・`RUNNING_MINUTES` 分以内に書かれた結果の無い起動。
+  番号の混ざったセッションに同じ番号が出る周（その分の時間を割り振れない）・台帳の読めない cruise・`RUNNING_MINUTES` 分以内に書かれた結果の無い起動・
+  途中で切れた起動（上限・エラー）の判定役と、時間の記録の読めない判定役・役の読めないサブエージェント（役が分からないので行は出せない）。
 - **時間は人間待ちを除く**（`token-metrics.py` の `partition` の区分）。セッションが重なって合計が壁時計を超えたら壁時計で頭打ちにする。
-- **停止**: 周は、最後のセッションが使用量の上限で止まったまま続かなかったもの（上限が解けた後に応答があれば、続いたと読む）と、
+- **停止**: 周は、最後のセッションが使用量の上限で止まったまま続かなかったもの（上限が解けた後に応答があれば、続いたと読む。応答が認証切れなどの API エラーだけなら、続いていない）と、
   cruise の台帳に `blocked`・`await` か進行中の行が残るもの。
   autopilot は、段を分けずに版ごとに数える（1 段あたりの起動が少なく、割合にならない）。結果の行が無いか、使用量の上限（429）でないエラーで終わった起動。
 - **autopilot の時間**は結果の行の `duration_ms` の合計（ターンごとに 1 行出る）。時間・トークン・拒否・判定役は、最後まで終わった起動だけで数える。
@@ -67,8 +68,11 @@ r"""cruise・autopilot・CI の実行の記録を計測し、しきい値で判�
 - 計測が落ちた対象を「異常なし」とも「超過」とも出さない。
 - 名前の一覧が空なら検査を通さない。
 - 非公開かもしれないリポジトリの名前を、大文字小文字・全角・区切り（`_`・`-`・`.`・空白・区切り無し）の違いによらず止める。
-- 絶対パス・`~/`・`$HOME/`・記録のディレクトリの名前を、日本語の文字の直後でも止める。
-- このリポジトリと公開サイトのほかの URL、ほかのリポジトリの Issue の番号・課題キー、裸の `#N`・`Issue N` を止める。
+- 絶対パス・`//host/`・`~/`・`$HOME/`・記録のディレクトリの名前を、日本語の文字の直後でも止める（段の名前が日本語の絶対パスの、語の直後の形は下の「守らない」）。
+- 全角の `！` を、番号の印の `!` と読まない（「完了！3 倍」）。
+- このリポジトリと公開サイトのほかの URL とホスト、ほかのリポジトリの Issue の番号・課題キー、裸の `#N`・`!N`・`Issue N` を止める。
+- 数量（「PR 12 件以上」）・ファイル名の並び（`a.json/b.json`）・このリポジトリの計画ファイルの名前は止めない。
+- 上限の後の応答が API エラーだけの周を、「続いた」と数えない。
 - セッション ID とメールアドレスを止める。
 - 書きかけの欄（`{{…}}`）が残る下書きを通さない。
 - 同じ項目・同じ組の印を持つ開いた Issue があれば、番号を出して 3 で終わる。
@@ -80,6 +84,10 @@ r"""cruise・autopilot・CI の実行の記録を計測し、しきい値で判�
 - cruise の子プロセス（`claude -p`）の、ガード以外の権限の拒否（`collect-guard-rejections.py` はガードの拒否だけを拾う）。
 - 仕様の中身・業務の言葉が下書きに混ざること（機械では見分けられない。利用者が登録の前に読む）。
 - 記録が手元に無いリポジトリの名前（一覧は手元の記録の cwd とリポジトリの origin、cwd の読めない記録はディレクトリ名から作る）。
+  漢字かカタカナの語と空白の後の、段がどれも 4 字以内の日本語のパス（`資料 /顧客/見積`。散文の「申請 /承認/登録」と見分けられない）・
+  日本語の語の直後の日本語の段のパスのうち、「場所は」のような場所を表す語と「は」の後でないもの（`資料は/顧客/見積`）・
+  番号の語の言い換えと、括弧の中で番号に語が続く形（`Issue（45・46）`）・ポートと scp の形のホストのうち、末尾が `SERVER` に無いもの・1 語の scp の形（`gitserver:grp/proj`）・2 段で語の末尾でもあるもの（`example.io:8443`）・
+  `docs/plans/issue-N.md` が、このリポジトリでなく同じ置き方をするほかのリポジトリを指すこと・数量の形をした番号（「Issue 45 件の話」）・
   1 つの部分だけのパス（`/clientx`）・相対パス（`Projects/clientx/app`）・
   リポジトリの中のディレクトリの名前（`spec/formal` のような一般の語が多く、止めると下書きが通らない）と、略した名前・言い換えた名前。3 文字未満の名前と、`GENERIC` の語だけの名前（一覧から外したものは `check` が出す）。
 - 言い換えただけの重複（`duplicates` は印と検索語で見る）。
@@ -308,6 +316,15 @@ def skill_uses(tm, path: Path):
     return found, cwd
 
 
+def halted(stop: dict, limits) -> bool:
+    """上限で止まったまま続かなかったか。上限が解けた後（か、解ける前に人間が動かした後）の応答で決める。"""
+    starts = [t for t in (limits.reset_of(stop), stop["resumer_ts"]) if t]
+    after = [real for at, real in stop["replies"] if at and starts and at >= min(starts)]
+    if after:  # API エラーだけなら、続いていない。窓を閉じた後（外した自動継続の後）に本物の応答があれば、続いた
+        return not any(after) and not stop["later"]
+    return stop["fate"] in (limits.FATE_NONE, limits.FATE_CANCELLED)
+
+
 def scan_shard(projects: str, folders: list[str], since: str, until: str) -> list[dict]:
     """リポジトリの組 1 つ分の周を返す（子プロセスで走る）。"""
     tm, guard, limits = tools()
@@ -360,9 +377,7 @@ def scan_shard(projects: str, folders: list[str], since: str, until: str) -> lis
             refused[unit] += 1
     stuck = {}
     for stop in limits.collect(root, keep=keep)[0]:
-        reset = limits.reset_of(stop)
-        resumed = reset is not None and any(label == limits.REPLY and at and at > reset for label, at in stop["inputs"])
-        stuck[stop["session"]] = stop["fate"] in (limits.FATE_NONE, limits.FATE_CANCELLED) and not resumed
+        stuck[stop["session"]] = halted(stop, limits)
 
     out = []
     for key, several in lost:  # 周にならなかったセッション。同じ番号の周があるものは、その周の側で数える
@@ -485,6 +500,7 @@ def measure_cruise(projects: Path, repo: str | None, since: str, until: str):
 # 始めの `status`・`show` は `周=N 段=X`、段を済ませた後の `progress` は `cycle=N stage=X`（次の段）
 STAGE = re.compile(r"phase=\S+ 周=\d+ 段=(\w+|-)")
 SPEC_VERSION = re.compile(r"/spec-loop/(\d+\.\d+\.\d+)/")
+SESSION = re.compile(r'"session_id": ?"([^"]+)"')
 STARTED = re.compile(r"-(\d{4})(\d\d)(\d\d)T\d{6}Z\.out$")
 
 
@@ -505,6 +521,8 @@ def read_launch(path: Path, weights: dict) -> dict | None:
                 stage = m.group(1)
             if version is None and (m := SPEC_VERSION.search(line)):
                 version = m.group(1)
+            if session is None and (m := SESSION.search(line)):  # 結果の行が無い起動でも、判定役の記録を引けるように
+                session = m.group(1)
             if '"permission_denied"' not in line and '"result"' not in line:
                 continue
             try:
@@ -516,7 +534,7 @@ def read_launch(path: Path, weights: dict) -> dict | None:
             if entry.get("type") == "system" and entry.get("subtype") == "permission_denied":
                 denied += 1
             elif entry.get("type") == "result":
-                result, session, ended = entry, entry.get("session_id"), True
+                result, ended = entry, True
                 duration += entry.get("duration_ms") or 0
     names = {"inputTokens": "input_tokens", "cacheCreationInputTokens": "cache_creation_input_tokens",
              "cacheReadInputTokens": "cache_read_input_tokens", "outputTokens": "output_tokens"}
@@ -531,21 +549,25 @@ def read_launch(path: Path, weights: dict) -> dict | None:
             "broken": result is None or (bool(result.get("is_error")) and not limited), "session": session}
 
 
-def judge_runs(projects: Path, session: str, judges) -> list[tuple[str, float]]:
-    """起動 1 回の判定役の (役, 分)。役は `agent-*.meta.json` の `agentType` から取る。"""
+def judge_runs(projects: Path, session: str, judges) -> list[tuple[str | None, float | None]]:
+    """起動 1 回の判定役の (役, 分)。役は `agent-*.meta.json` の `agentType` から取る。読めなければ役も分も None、時間の記録だけ読めなければ分が None。"""
     out = []
-    for meta in sorted(projects.glob(f"*/{session}/subagents/*.meta.json")):
-        try:
-            kind = json.loads(meta.read_text(encoding="utf-8")).get("agentType", "")
-        except (OSError, ValueError, AttributeError):
-            continue
-        if not isinstance(kind, str) or not kind.startswith("spec-loop:"):
-            continue
-        try:
-            seconds = judges.usage_of(meta.with_name(meta.name.replace(".meta.json", ".jsonl")))["seconds"]
-        except (OSError, ValueError, judges.Bad):
-            continue
-        out.append((kind.split(":", 1)[1], seconds / 60))
+    for folder in sorted(projects.glob(f"*/{session}/subagents")):
+        for name in sorted({p.name.split(".")[0] for p in (*folder.glob("*.meta.json"), *folder.glob("agent-*.jsonl"))}):
+            try:
+                kind = json.loads((folder / f"{name}.meta.json").read_text(encoding="utf-8")).get("agentType")
+            except (OSError, ValueError, AttributeError):
+                kind = None
+            if not isinstance(kind, str):
+                out.append((None, None))  # 判定役かどうかも分からない
+                continue
+            if not kind.startswith("spec-loop:"):
+                continue
+            try:
+                minutes = judges.usage_of(folder / f"{name}.jsonl")["seconds"] / 60 or None  # 時刻が 1 つも読めなければ 0 になる
+            except (OSError, ValueError, judges.Bad):
+                minutes = None
+            out.append((kind.split(":", 1)[1], minutes))
     return out
 
 
@@ -568,17 +590,29 @@ def measure_autopilot(projects: Path, repo: str | None, since: str, until: str):
     # 上限で途中で切れた起動は、短く出るので時間とトークンの標本に入れない
     whole = [r for r in runs if not r["limited"] and not r["broken"]]
     seen = {key(r) for r in runs}
-    judged = [(role, r["version"], minutes) for r in whole if r["session"]
-              for role, minutes in judge_runs(projects, r["session"], judges)]
+    judged, roles, lost = [], set(), collections.Counter()
+    for r in runs:
+        for role, minutes in judge_runs(projects, r["session"], judges) if r["session"] else ():
+            if role is None:
+                lost["役の読めないサブエージェント"] += 1
+                continue
+            roles.add((role, r["version"]))
+            if r["limited"] or r["broken"]:
+                lost["途中で切れた起動の判定役"] += 1
+            elif minutes is None:
+                lost["記録の読めない判定役"] += 1
+            else:
+                judged.append((role, r["version"], minutes))
     rows = (grouped("autopilot.minutes", [(*key(r), r["minutes"]) for r in whole if r["minutes"] is not None],
                     since, until, statistics.median, seen)
             + grouped("autopilot.tokens", [(*key(r), r["tokens"]) for r in whole if r["tokens"] is not None],
                       since, until, statistics.median, seen)
             + grouped("autopilot.stops", [("全段", r["version"], r["broken"]) for r in runs], since, until, share)
             + grouped("autopilot.denials", [(*key(r), r["denied"]) for r in whole], since, until, statistics.median, seen)
-            + grouped("autopilot.judges", judged, since, until, statistics.median))
-    note = "、".join(f"{why} {n} 件" for why, n in out.items() if n)
+            + grouped("autopilot.judges", judged, since, until, statistics.median, roles))
     for r in rows:
+        found = {**out, **lost} if r["item"] == "autopilot.judges" else out
+        note = "、".join(f"{why} {n} 件" for why, n in found.items() if n)
         if note:
             r["note"] = "・".join(filter(None, [r["note"], f"外したもの（全部の段と版で）: {note}"]))
     return rows, runs
@@ -851,22 +885,53 @@ PUBLIC = {"hdknr", "claude-code-setup"}
 ORIGIN = re.compile(r"url\s*=\s*\S*?[:/]([\w.-]+)/([\w.-]+?)(?:\.git)?\s*$", re.M)
 TICKET = r"(?!(?:UTF|SHA|ISO|RFC|MD)-)[A-Z][A-Z0-9_]+-\d+"  # Backlog・Jira の課題キー
 SITE = REPO.replace("/", ".github.io/")
+OURS = rf"(?:github\.com/{re.escape(REPO)}|{re.escape(SITE)})(?![a-z0-9_.-])"
+NOUN = r"(?<![A-Za-z])(?:Issues?|PRs?|MRs?|プルリク(?:エスト)?|課題|チケット)"
+# 番号の後に数える語が続けば、数量。漢字が続くときは、ここに挙げた語だけを数量と読む——「本文」「件名」「本対応」は番号
+COUNTED = (r"(?![\d ]*(?:[本件回](?![一-龥])|%)|\d*(?:[~〜–-]\d+)? *(?:[本件回個](?:以上|以下|以内|未満|前後|程度|[分中](?=[のをはがにで、。)\s\d]|$)|(?![一-龥]))"
+           r"|つ(?=まで|[のをはがにで、。)\s]|$)))")
+NAMED = r"(?:番号[はがの]?|No\.?|number)"
+# ポートと scp の形だけで使う。「ファイル名:行」「logger.info:42」と見分けるために、ホストの末尾を数え上げる。語の末尾でもあるものは 3 段からホストと読む
+SERVER = (rf"(?<![A-Za-z0-9_./@-])(?!github\.com:{re.escape(REPO)}(?![a-z0-9_.-]))"
+          r"(?:(?:[a-z0-9-]+\.)+(?:com|net|org|jp)|(?:[a-z0-9-]+\.){2,}(?:io|dev|app|co|info|biz|cloud|local|internal|intra|lan|corp|example|test))")
+NUMBER, NUMBER_PATH, URL, JAPANESE = "裸の番号（このリポジトリなら URL で書く）", "番号のパス", "ほかの URL", "絶対パス（日本語の段）"
 # 境界は ASCII で書く——`\w` と `\b` は日本語の文字も語に数え、「場所は/Users/…」を素通りさせる
 LEAKS = (
     ("絶対パス", re.compile(r"(?<![A-Za-z0-9_./~}])/[A-Za-z0-9_.-]+/[^\s`]*")),
-    ("絶対パス", re.compile(r"(?<![^\s「『（(:`\"'])/[^\s/`]+/[^\s`]*")),  # 日本語の名前の段。散文の「済/未/外」は止めない
+    (JAPANESE, re.compile(r"(?<![^\s「『（(:`\"'])/[^\s/`]+/[^\s`]*")),  # 散文の「済/未/外」は止めない
+    # 日本語の語にじかに続くもの。場所を表す語と「は」の後だけ——「フォルダの/作成/削除」「ボタンを/クリック/選択」は止めない
+    (JAPANESE, re.compile(r"(?:場所|パス|保存先|置き場|フォルダ|ディレクトリ)は/[^\s/`]+/[^\s`]*")),
+    ("ネットワークのパス", re.compile(rf"(?<![A-Za-z0-9/])(?<![A-Za-z0-9+.-]:)//(?!{OURS})[A-Za-z0-9][A-Za-z0-9_.:-]*/[^\s`]*", re.I)),
     ("ホームのパス", re.compile(r"(?:(?<![A-Za-z0-9_])~[A-Za-z0-9_-]*|\$\{?[A-Za-z_]+\}?)/[^\s`]*")),
     ("記録のディレクトリ名", re.compile(r"-(?:Users|home)-[\w-]+")),
     ("Windows のパス", re.compile(r"(?<![A-Za-z0-9_])[A-Za-z]:\\[^\s`]+")),
     ("セッション ID", re.compile(r"(?<![0-9a-z])[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![0-9a-z])", re.I)),
     ("メールアドレス", re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")),
-    ("ほかの URL", re.compile(rf"[a-z][a-z0-9+.-]*://(?!(?:github\.com/{re.escape(REPO)}|{re.escape(SITE)})(?![a-z0-9_.-]))[^\s`)]*", re.I)),
-    ("ほかの URL", re.compile(rf"(?<![a-z0-9_./@-])(?!(?:github\.com/{re.escape(REPO)}|{re.escape(SITE)})(?![a-z0-9_.-]))(?:[a-z0-9-]+\.)+[a-z]{{2,}}/[^\s`)]*", re.I)),
+    (URL, re.compile(rf"[a-z][a-z0-9+.-]*://(?!{OURS})[^\s`)]*", re.I)),
+    (URL, re.compile(rf"(?<![a-z0-9_./@-])(?!{OURS})(?:[a-z0-9-]+\.)+[a-z]{{2,}}/[^\s`)]*", re.I)),
+    ("ほかのホスト", re.compile(rf"{SERVER}:(?:\d{{2,5}}(?!\d)|[a-z0-9_.~-]+/[a-z0-9_.-]+)", re.I)),
+    ("ほかのホスト", re.compile(r"(?<![A-Za-z0-9_./@-])(?!localhost:)[a-z][a-z0-9-]*:\d{4,5}/(?=[a-z])", re.I)),
+    ("ほかのホスト", re.compile(r"(?<![A-Za-z0-9_./@-])(?!127\.0\.0\.1:|0\.0\.0\.0:)\d{1,3}(?:\.\d{1,3}){3}:\d+")),
     ("ほかのリポジトリの場所", re.compile(rf"github\.com[/:](?!{re.escape(REPO)}(?![a-z0-9_.-]))[a-z0-9_.-]+(?:/[a-z0-9_.-]+)?", re.I)),
     ("リポジトリつきの番号", re.compile(rf"(?<![a-z0-9_./-])(?!{re.escape(REPO)}#)[a-z0-9_.-]+/[a-z0-9_.-]+#\d+", re.I)),
-    ("裸の番号（このリポジトリなら URL で書く）", re.compile(rf"(?<!{re.escape(REPO)})#\d+|(?<![A-Za-z])(?:Issues?|PRs?|MRs?|プルリク(?:エスト)?|課題|チケット)[ :-]*\d+(?![\d ]*(?:[本件回](?![一-龥])|%))", re.I)),
-    ("番号のパス", re.compile(rf"(?<!{re.escape(REPO)}/)(?<![A-Za-z])(?:issues|pull|merge_requests)/\d+", re.I)),
+    (NUMBER, re.compile(rf"(?<!{re.escape(REPO)})#\d+|{NOUN}[ :-]*\d+{COUNTED}", re.I)),
+    (NUMBER, re.compile(rf"{NOUN}(?:/|[ :-]*{NAMED}[ :]*)\d+{COUNTED}|(?<![A-Za-z])(?:Issues?|PRs?|MRs?) ?\( ?(?:{NAMED} ?)?\d+ ?[),、]", re.I)),
+    # 式の `||!1`・`=!2`・`?!1` と、数量は除く。文の終わりの全角の `！` は、`leaks` が先に外す
+    (NUMBER, re.compile(rf"(?<![|&]{{2}})(?<![&=?!<])![1-9]\d*(?![\d ]*(?:倍|番目|位|年|月(?!曜)|日(?!本)|時(?!点)|分|秒)){COUNTED}")),
+    (NUMBER_PATH, re.compile(rf"(?<!{re.escape(REPO)}/)(?<![A-Za-z])(?:issues|pulls?|merge_requests)/\d+", re.I)),
     ("課題キー", re.compile(rf"(?<![A-Za-z0-9_-]){TICKET}")),
+)
+EXT = r"\.(?:jsonl?|ya?ml|toml|csv|txt|html?|css|m?js|jsx|tsx?|svg|png|drawio|lock|cfg|ini|log)"
+FILE = rf"(?:[A-Za-z0-9_-]+{EXT}|[A-Z][A-Z0-9_-]*\.md)"  # `.md`・`.sh`・`.rs`・`.py` はホストの末尾でもある
+SEGMENT = r"[ぁ-んァ-ヶー一-龥]{1,4}"
+# 上の型に当たっても止めないもの: 当たったところの頭が左の場所の中にあり、場所の外へはみ出した分に英数字も `/` も無いとき
+SPARED = (
+    # このリポジトリの URL の中。番号のページは番号で終える——後ろにつないだ、ほかの番号まで許さない
+    ({NUMBER, NUMBER_PATH}, re.compile(rf"(?<![A-Za-z0-9_-])(?:{re.escape(REPO)}|{re.escape(SITE)})/(?:(?:issues|pulls?)/\d+"
+                                       r"|[A-Za-z0-9_./%~?=&-]*(?:#[A-Za-z][A-Za-z0-9_-]*)?)", re.I)),
+    ({NUMBER}, re.compile(r"(?<![A-Za-z0-9_./~}-])docs/plans/issue-\d+\.md(?![A-Za-z0-9])")),  # このリポジトリの計画ファイル
+    ({URL}, re.compile(rf"(?<![A-Za-z0-9_./@~}}-]){FILE}(?:/{FILE})+(?![A-Za-z0-9_-])")),  # ファイル名の並び
+    ({JAPANESE}, re.compile(rf"(?<=[ァ-ヶー一-龥] )(?<!先 )(?<!場所 )(?<!パス )(?<!置き場 )(?<!フォルダ )(?<!ディレクトリ )(?:/{SEGMENT})+(?![A-Za-z0-9ぁ-んァ-ヶー一-龥])")),  # 散文の「申請 /承認/登録」
 )
 
 
@@ -903,8 +968,12 @@ def private_names(projects: Path) -> tuple[set[str], set[str]]:
 
 
 def leaks(text: str, names: set[str]) -> list[str]:
-    text = unicodedata.normalize("NFKC", text)
-    found = [f"{label}: {m.group(0)}" for label, pattern in LEAKS for m in pattern.finditer(text)]
+    text = unicodedata.normalize("NFKC", text.replace("！", "。"))  # 正規化すると、文の終わりの全角の `！` が番号の印の `!` と同じ字になる
+    found = []
+    for label, pattern in LEAKS:
+        spans = [m.span() for labels, spared in SPARED if label in labels for m in spared.finditer(text)]
+        found += [f"{label}: {m.group(0)}" for m in pattern.finditer(text)
+                  if not any(start <= m.start() < end and not re.search(r"[A-Za-z0-9/]", text[end:m.end()]) for start, end in spans)]
     plain = normal(text)
     for name in sorted(names):
         if re.search(rf"(?<![a-z0-9]){'-?'.join(map(re.escape, name.replace('-', '') if len(name) > 4 else name))}(?![a-z0-9])", plain):
