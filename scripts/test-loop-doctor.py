@@ -67,13 +67,16 @@ def stamp(day: str, minute: int) -> str:
 
 
 def cycle(projects: Path, folder: str, session: str, cwd: Path, issue: int, skill: str, versions, day="2026-12-05",
-          minutes=60, refused=0, stuck=False, output=100000) -> None:
+          minutes=60, refused=0, stuck=False, output=100000, also=None) -> None:
     """周 1 つの記録。モデルの時間が `minutes` 分、その後の人間待ちが 500 分。"""
     rows = [{"type": "user", "message": {"role": "user", "content":
              f"<command-name>/dev-loop:{skill}</command-name><command-args>{issue}</command-args>"}}]
     for v in versions:
         rows.append({"type": "user", "isMeta": True, "message": {"role": "user", "content": [
             {"type": "text", "text": f"Base directory for this skill: /c/dev-loop/{v}/skills/{skill}\n\n<!-- skill-version: {v} -->"}]}})
+    if also:  # 同じセッションで別の番号も起動した（混在）
+        rows.append({"type": "user", "message": {"role": "user", "content":
+                     f"<command-name>/dev-loop:{skill}</command-name><command-args>{also}</command-args>"}})
     times = [0] * len(rows)
     for _ in range(refused):
         rows.append({"type": "user", "message": {"role": "user", "content": [
@@ -95,16 +98,23 @@ def cycle(projects: Path, folder: str, session: str, cwd: Path, issue: int, skil
 
 
 def launch(folder: Path, number: int, *, stage="planner", version="0.180.1", minutes=1, denied=0, day="20261205",
-           status=None, error=False, result=True, session="none") -> None:
+           status=None, error=False, result=True, session="none", old=True) -> None:
+    """起動 1 回の出力。台帳を読んだ行（いまの段）が始めに、段を済ませた行（**次の段**）が終わりに出る。"""
     rows = [{"type": "system", "subtype": "init", "path": f"/c/spec-loop/{version}/skills"}]
     if stage:
-        rows.append({"type": "user", "content": f"phase=spec-review cycle=7 stage={stage} commit=abc"})
+        rows.append({"type": "user", "content": f"running: phase=spec-review 周=7 段={stage}"})
     rows += [{"type": "system", "subtype": "permission_denied"}] * denied
+    if stage:
+        rows.append({"type": "user", "content": "phase=spec-review cycle=7 stage=narrow commit=abc"})
     if result:
-        rows.append({"type": "result", "duration_ms": minutes * 60000, "is_error": error, "api_error_status": status,
-                     "session_id": session, "modelUsage": {"x": {"outputTokens": 100000}}})
+        end = {"type": "result", "is_error": error, "api_error_status": status, "session_id": session,
+               "modelUsage": {"x": {"outputTokens": 200000, "inputTokens": None}}}
+        rows += [{**end, "duration_ms": minutes * 60000 - 6000}, {**end, "duration_ms": 6000}]  # ターンごとに 1 行。長さは足す
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / f"{number:03}-{day}T0000{number % 60:02}Z.out").write_text("\n".join(map(json.dumps, rows)), encoding="utf-8")
+    out = folder / f"{number:03}-{day}T0000{number % 60:02}Z.out"
+    out.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows), encoding="utf-8")
+    if old:
+        os.utime(out, (out.stat().st_mtime - 7200,) * 2)
 
 
 def build(tmp: Path):
@@ -120,12 +130,18 @@ def build(tmp: Path):
         cycle(projects, folder, f"b{i}", repo, 200 + i, "dev-loop", ["2.9.0"], minutes=10)
     cycle(projects, folder, "mix", repo, 300, "dev-loop", ["2.9.0", "3.1.0"], minutes=10)
     cycle(projects, folder, "old", repo, 301, "dev-loop", ["2.9.0"], day="2026-11-30", minutes=2000)
-    # cruise: 済んだ 2 件の台帳つき 5 周（100 分 → 1 件 50 分 = 超過）。1 周は台帳に blocked、1 周は台帳が無い
+    cycle(projects, folder, "late", repo, 304, "dev-loop", ["2.9.0"], day="2026-12-21", minutes=900)  # 期間より後
+    cycle(projects, folder, "m1", repo, 302, "dev-loop", ["3.1.0"], minutes=5)  # 番号 302 は混在のセッションにも出る
+    cycle(projects, folder, "m2", repo, 302, "dev-loop", ["3.1.0"], minutes=900, also=303)
+    # cruise: 済んだ 2 件の台帳つき 5 周（200 分 → 1 件 100 分 = 超過）。1 周は台帳に await、1 周は台帳が無いまま止まった
     for i in range(6):
-        cycle(projects, folder, f"c{i}", repo, 400 + i, "cruise", ["3.1.0"], minutes=100, stuck=i == 1)
-        states = ["merged", "merged_unverified"] + (["blocked"] if i == 0 else [])
+        cycle(projects, folder, f"c{i}", repo, 400 + i, "cruise", ["3.1.0"], minutes=200, stuck=i in (1, 5))
+        states = ["merged", "merged_unverified"] + (["await"] if i == 0 else [])
         if i < 5:
             (plans / f"cruise-issue-{400 + i}.json").write_text(json.dumps({"issues": [{"state": s} for s in states]}), encoding="utf-8")
+    (sub_other := projects / folder / "judge-session" / "subagents").mkdir(parents=True)
+    (sub_other / "agent-2.meta.json").write_text(json.dumps({"agentType": "general-purpose"}), encoding="utf-8")
+    (sub_other / "agent-2.jsonl").write_text("", encoding="utf-8")
     loop = plans / "spec-autopilot-v1-loop"
     for i in range(5):
         launch(loop, i, minutes=30, denied=20, session="judge-session" if i == 0 else "none")
@@ -133,8 +149,10 @@ def build(tmp: Path):
     launch(loop, 11, stage="planner", status=429, error=True, minutes=0)
     launch(loop, 12, stage="planner", result=False)
     launch(loop, 13, stage="planner", day="20261101", minutes=1)
+    launch(loop, 14, stage="planner", result=False, old=False)  # いま走っている
+    (projects / (re.sub(r"[^A-Za-z0-9]", "-", str(repo.parent)) + "-hidden-client")).mkdir()  # 記録が消えて cwd の読めないリポジトリ
     sub = projects / folder / "judge-session" / "subagents"
-    sub.mkdir(parents=True)
+    sub.mkdir(parents=True, exist_ok=True)
     (sub / "agent-1.meta.json").write_text(json.dumps({"agentType": "spec-loop:formal-checker"}), encoding="utf-8")
     (sub / "agent-1.jsonl").write_text("\n".join(json.dumps(
         {"type": "assistant", "timestamp": stamp("2026-12-05", t), "message": {"id": "j", "model": "x", "usage": {"output_tokens": 1}}})
@@ -143,17 +161,17 @@ def build(tmp: Path):
 
 
 def ci_sample():
-    """PR の run: 1 日 2 本 × 10 日（60 分・律速は heavy）＋ skip の多い run・失敗・再実行・取り消し。"""
+    """PR の run: 1 日 1 本 × 20 日（前半 60 分・後半 120 分・律速は heavy）＋ skip の多い run・失敗・再実行・取り消し。"""
     runs, jobs = [], {}
     for i in range(20):
-        day = f"2026-12-{1 + i // 2:02}"
+        day = f"2026-12-{1 + i:02}"
         start = dt.datetime.fromisoformat(day)
         runs.append({"databaseId": i, "attempt": 1, "conclusion": "success", "createdAt": stamp(day, 0), "startedAt": stamp(day, 0)})
         iso = lambda m, s=start: (s + dt.timedelta(minutes=m)).isoformat() + "Z"  # noqa: E731
         light = i >= 15
         jobs[i] = [{"name": "check", "conclusion": "success", "created_at": iso(0), "started_at": iso(0), "completed_at": iso(2)},
                    *({"name": n, "conclusion": "skipped" if light else "success", "created_at": iso(0),
-                      "started_at": iso(1), "completed_at": iso(1 if light else end)} for n, end in (("heavy", 61), ("mid", 30)))]
+                      "started_at": iso(1), "completed_at": iso(1 if light else end)} for n, end in (("heavy", 61 if i < 10 else 121), ("mid", 30)))]
     for n, (conclusion, attempt) in enumerate([("failure", 1), ("success", 2), ("cancelled", 1)], 90):
         runs.append({"databaseId": n, "attempt": attempt, "conclusion": conclusion, "createdAt": stamp("2026-12-03", 0),
                      "startedAt": stamp("2026-12-03", 0)})
@@ -166,16 +184,21 @@ class FakeGh:
     def __init__(self, issues=(), broken=False):
         self.calls, self.issues, self.broken = [], list(issues), broken
         self.runs, self.jobs = ci_sample()
+        self.limit = 1000
 
     def __call__(self, argv, **_):
         self.calls.append(argv)
-        out = ""
+        out, option = "", dict(zip(argv, argv[1:]))
         if argv[1:3] == ["run", "list"]:
-            out = json.dumps(self.runs)
+            first, last = option["--created"].split("..")
+            inside = [r for r in self.runs if first <= r["createdAt"][:10] <= last and option["--event"] == "pull_request"]
+            out = json.dumps(inside[::-1][:self.limit])
         elif argv[1] == "api":
             out = json.dumps({"jobs": self.jobs[int(re.search(r"runs/(\d+)/", argv[2]).group(1))]})
         elif argv[1:3] == ["issue", "list"]:
-            out = json.dumps(self.issues)
+            mark = '"loop-doctor: ' in option["--search"]
+            out = json.dumps([i for i in self.issues if (option["--state"] == "all" or i["state"] == "OPEN")
+                              and mark == ("loop-doctor: " in (i["body"] or ""))])
         return subprocess.CompletedProcess(argv, 1 if self.broken else 0, out, "boom" if self.broken else "")
 
 
@@ -196,20 +219,39 @@ def run(module, *args) -> tuple[int, str]:
     return code, out.getvalue()
 
 
-GOOD = "# CI が遅い\n\n<!-- loop-doctor: ci.wall -->\n\nあるリポジトリで 3 回。https://github.com/hdknr/claude-code-setup/issues/929 と 12/26 の run。\n"
+GOOD = "# CI が遅い\n\n<!-- loop-doctor: ci.wall / PR の run -->\n\nあるリポジトリで 3 回。https://github.com/hdknr/claude-code-setup/issues/929の目標と、12/26 の PR 12 本。"\
+       "scripts/loop-doctor.py と読み/書き。UTF-8。https://hdknr.github.io/claude-code-setup/ を見る。\n"
 BAD = {
     "リポジトリ名": f"{SECRET} で起きた",
     "リポジトリ名（綴り違い）": "acme-billing で起きた",
     "組織名": "client_co の案件",
+    "リポジトリ名（区切り無し）": "AcmeBillingで起きた",
+    "リポジトリ名（空白）": "acme billing で起きた",
+    "リポジトリ名（全角）": "Ａｃｍｅ＿Ｂｉｌｌｉｎｇ で起きた",
+    "記録に cwd の無いリポジトリ": "hidden-client で起きた",
     "origin の名前": "ZENITH-CORP の ledger-core",
     "絶対パス": "/Users/someone/x.py を見た",
+    "絶対パス（日本語の直後）": "場所は/Users/someone/x.py です",
+    "絶対パス（コロンの直後）": "場所:/data1/clientx/x.py",
+    "絶対パス（ほかの根）": "/srv/clientx/x.py",
     "ホームのパス": "~/notes/x",
+    "ホームのパス（日本語の直後）": "記録は~/notes/x",
+    "ホームのパス（変数）": "$HOME/clientx",
+    "Windows のパス": "置き場はC:\\clients\\x",
     "記録のディレクトリ名": "-Users-someone-x",
     "ほかのリポジトリの URL": "https://github.com/other/thing/issues/3",
     "名前の似た別のリポジトリの URL": "https://github.com/hdknr/claude-code-setup-private/issues/3",
+    "GitHub のほかの URL": "https://gitlab.com/o/r/-/issues/3",
+    "課題管理の URL": "https://spam.example.com/view/x",
+    "ファイルの URL": "file:///data",
+    "課題キー": "対応はFOO-15で行う",
     "リポジトリつきの番号": "other/thing#3",
     "裸の番号": "課題 #12 で起きた",
+    "裸の番号（日本語の直後）": "課題#12で起きた",
+    "裸の番号（語の直後）": "Issue#12",
+    "番号（# 無し）": "PR 34 と Issue 12",
     "セッション ID": UUID,
+    "セッション ID（日本語の直後）": f"セッション{UUID}です",
     "メールアドレス": "someone@example.com",
     "書きかけの欄": "{{原因}}",
 }
@@ -245,11 +287,17 @@ def observe(module, tmp: Path, projects: Path) -> dict:
         seen[f"check:{name}"] = run(module, "--projects", projects, "check", draft)[0]
     draft.write_text(GOOD, encoding="utf-8")
     seen["check:名前が無い"] = run(module, "--projects", empty, "check", draft)[0]
-    marked = {"number": 7, "title": "前の", "state": "CLOSED", "body": "x\n<!-- loop-doctor: ci.wall -->"}
+    marked = {"number": 7, "title": "前の", "state": "OPEN", "body": "x\n<!-- loop-doctor: ci.wall / PR の run -->"}
+    closed = {**marked, "number": 9, "state": "CLOSED"}
+    group = {**marked, "number": 10, "body": "<!-- loop-doctor: ci.wall / 別の組 -->"}
     other = {"number": 8, "title": "近い", "state": "OPEN", "body": None}
-    for name, fake in {"同じ": FakeGh([marked, other]), "近い": FakeGh([other]), "無い": FakeGh(), "失敗": FakeGh(broken=True)}.items():
+    for name, fake in {"同じ": FakeGh([marked, other]), "近い": FakeGh([other]), "閉じた": FakeGh([closed]), "別の組": FakeGh([group]), "無い": FakeGh(), "失敗": FakeGh(broken=True)}.items():
         with fake_gh(module, fake):
             seen[f"dup:{name}"] = run(module, "duplicates", draft)
+    saved, module.measure_ci = module.measure_ci, lambda *_: {}["壊れた"]
+    seen["crash"] = run(module, "measure", "ci")
+    seen["crash"] = (seen["crash"][0], "計測が落ちた: KeyError" in seen["crash"][1])
+    module.measure_ci = saved
     return seen
 
 
@@ -261,14 +309,18 @@ MUTATIONS = {
     "1 つの周に 2 つの版": ("return keys.pop() if len(keys) == 1 else MIXED", "return sorted(keys)[0]"),
     "skip の多い run": ('full = [r for r in read if not r["light"]]', "full = [r for r in read if 'wall' in r]"),
     "期間より前に": ("if first[:10] < since or", "if"),
-    "台帳の読めない cruise": ('if u["kind"] == SINGLE or ledger or u["stuck"]:', "if True:"),
+    "台帳の読めない cruise": ('if u["kind"] == SINGLE or ledger:', 'if u["kind"] == SINGLE or ledger or u["stuck"]:'),
+    "番号の混ざった": ('        if u["mixed"]:\n', "        if False:\n"),
+    "autopilot の起動に": ('r"phase=\\S+ 周=\\d+ 段=(\\w+|-)"', 'r"phase=\\S+ cycle=\\d+ stage=(\\w+)"'),
+    "いま走っている起動": ('if r and not r["running"]]', "if r]"),
+    "計測が落ちた対象": ("            return unknown(target, f\"計測が落ちた", "            raise\n            return unknown(target, f\"計測が落ちた"),
     "名前の一覧が空": ("    if not names:\n", "    if False:\n"),
     "非公開かもしれない": ("    for name in sorted(names):\n        if re.search", "    for name in []:\n        if re.search"),
-    "絶対パス": ('("絶対パス", re.compile(r"', '("絶対パス", re.compile(r"(?!)'),
-    "このリポジトリの外の": (r're.compile(r"(?<![\w/])#\d+")', 're.compile(r"(?!)")'),
+    "絶対パス": ("(?<![A-Za-z0-9_./~}])/[A-Z", r"(?<![\w./~}])/[A-Z"),
+    "このリポジトリと公開サイト": (r'(?<!{re.escape(REPO)})#\d+|', r'(?<!\w)#\d+|'),
     "セッション ID": ('("セッション ID", re.compile(r"', '("セッション ID", re.compile(r"(?!)'),
     "書きかけの欄": ("for m in BLANK.finditer(text)]", "for m in []]"),
-    "同じ項目の印": ("bucket = same if", "bucket = near if"),
+    "同じ項目・同じ組": ("bucket = same if hit and", "bucket = same if"),
     "`gh` は読み取り": ("    if not allowed:\n", "    if False:\n"),
     "リポジトリの名前を": ('return {name: f"repo-{i}" for', "return {name: name for"),
 }
@@ -287,19 +339,24 @@ def main() -> int:
         check("版 3 の単独の周は、人間待ちを除いた 200 分で超過", rows[("cruise.minutes", "単独の周", "3")] == ("超過", 200.0, 5))
         check("版 2 の単独の周は異常なし（期間より前から続く周を入れない）", rows[("cruise.minutes", "単独の周", "2")] == ("異常なし", 10.0, 5))
         check("版の混ざった周は「混在」の組で、標本が少なく判定できない", rows[("cruise.minutes", "単独の周", "混在")] == ("判定できない", 10.0, 1))
-        check("cruise は済んだ Issue 1 件あたり（台帳の無い周を入れない）", rows[("cruise.minutes", "cruise", "3")] == ("超過", 50.0, 5))
-        check("停止は、上限で止まったままの周と台帳の blocked（台帳の無い周を分母に入れない）",
+        check("cruise は済んだ Issue 1 件あたり（台帳の無い周を入れない）", rows[("cruise.minutes", "cruise", "3")] == ("超過", 100.0, 5))
+        check("番号の混ざったセッションに出る周は、時間に入れず件数を注に出す", "番号の混ざったセッションを持つ周 1 件" in seen["text"])
+        check("台帳の読めない cruise の件数を注に出す", "台帳が読めない cruise 1 件" in seen["text"])
+        check("停止は、上限で止まったままの周と台帳の await（台帳の無い周を分母に入れない）",
               rows[("cruise.stops", "cruise", "3")] == ("超過", 40.0, 5))
-        check("ガードの拒否は 100 リクエストあたり", rows[("cruise.denials", "単独の周", "3")] == ("超過", 100.0, 5))
+        check("ガードの拒否は 100 リクエストあたり", rows[("cruise.denials", "単独の周", "3")] == ("超過", 100.0, 6))
         check("加重トークンは出力 × 5", rows[("cruise.tokens", "単独の周", "3")][1] == 0.5)
         check("autopilot は段と版の組（上限と途中で切れた起動・期間の外を時間に入れない）",
               rows[("autopilot.minutes", "planner", "0.180")] == ("超過", 30.0, 5))
-        check("autopilot のトークンは modelUsage の加重", rows[("autopilot.tokens", "planner", "0.180")] == ("超過", 0.5, 5))
-        check("autopilot の拒否", rows[("autopilot.denials", "planner", "0.180")][:2] == ("超過", 20))
+        check("autopilot のトークンは modelUsage の加重", rows[("autopilot.tokens", "planner", "0.180")] == ("超過", 1.0, 5))
+        check("autopilot の拒否", rows[("autopilot.denials", "planner", "0.180")] == ("超過", 20, 5))
+        check("段は始めの行から取る（終わりの行の次の段を付けない）", {k[1] for k in rows if k[0] == "autopilot.minutes"} == {"planner", "commit"})
+        check("いま走っている起動を外して注に出す", "いま走っている起動 1 件" in seen["text"])
         check("上限で終わった起動は停止に数えない（8 回のうち 1 回）", rows[("autopilot.stops", "全段", "0.180")] == ("超過", 12.5, 8))
         check("判定役の時間を役ごとに出す", rows[("autopilot.judges", "formal-checker", "0.180")] == ("判定できない", 40.0, 1))
         check("CI の壁時計（skip の多い run を除く）", rows[("ci.wall", "PR の run", "–")] == ("超過", 61.0, 15))
-        check("律速のジョブを名指しする", rows[("ci.slowest-job", "`heavy`", "–")] == ("超過", 60.0, 15))
+        check("伸びは後半 ÷ 前半", rows[("ci.trend", "PR の run", "–")] == ("超過", 1.98, 5))
+        check("律速のジョブを名指しする", rows[("ci.slowest-job", "heavy", "–")] == ("超過", 60.0, 15))
         check("失敗と再実行は取り消しを除いた 22 本から数える", rows[("ci.failures", "PR の run", "–")][1:] == (4.55, 22)
               and rows[("ci.reruns", "PR の run", "–")][1:] == (4.55, 22))
         check("超過があれば終了コード 1", seen["measure"] == 1)
@@ -311,11 +368,49 @@ def main() -> int:
             code, text = run(module, "--projects", tmp / "none", "measure", "--since", SINCE, "--until", UNTIL)
         check("記録も GitHub も読めなければ、全部「判定できない」で 3", code == 3 and "異常なし" not in text and "超過" not in text
               and all(spec["name"] in text for spec in module.THRESHOLDS.values()))
+        code, text = seen["crash"]
+        check("計測が例外で落ちた対象は「判定できない」で 3", code == 3 and text)
+        lone = tmp / "lone"
+        now = dt.datetime.now(dt.timezone.utc).replace(tzinfo=None, microsecond=0)
+        for i in range(5):
+            cycle(lone, "-x", f"n{i}", repo, 500 + i, "dev-loop", ["3.1.0"], day=(now - dt.timedelta(hours=10)).isoformat(), minutes=60)
+        code, text = run(module, "--projects", lone, "measure", "cruise")
+        check("まだ続くかもしれない周を標本に入れず、件数を注に出す", code == 3 and "24 時間以内に動いた周 5 件" in text)
+        units = [{"kind": "cruise", "version": "3", "cwd": None, "stuck": i < 5, "active": False, "mixed": False, "issue": i,
+                  "minutes": 1, "tokens": 0, "requests": 0, "refused": 0} for i in range(100)]
+        check("台帳の無い cruise 100 周（停止 5）を、停止 100% と出さない・要求 0 件の周のトークンを異常なしと出さない",
+              {r["verdict"] for r in module.cruise_rows(units, SINCE, UNTIL)} == {"判定できない"})
+        stale = tmp / "stale.json"
+        stale.write_text("{}", encoding="utf-8")
+        module.render, saved = (lambda *_: {}["壊れた"]), module.render
+        check("予期しない例外は 2 で、前の報告を残さない",
+              run(module, "--projects", tmp / "none", "measure", "cruise", "--report", stale)[0] == 2 and not stale.exists())
+        module.render = saved
+        capped = FakeGh()
+        capped.limit = module.RUN_LIMIT = 10
+        with fake_gh(module, capped):
+            got = module.list_runs("2026-11-01", UNTIL)
+        module.RUN_LIMIT = 1000
+        check("一覧が上限で切れたら、期間を割って全部取る", sorted(r["databaseId"] for r in got) == sorted(r["databaseId"] for r in capped.runs))
+        with fake_gh(module, FakeGh()):
+            check("期間の外の run を取らない", len(module.list_runs("2026-12-02", "2026-12-02")) == 1)
         for target in module.TARGETS:
             with fake_gh(module, FakeGh()):
                 code, text = run(module, "--projects", projects, "measure", target, "--since", SINCE, "--until", UNTIL)
             others = [s["name"] for i, s in module.THRESHOLDS.items() if not i.startswith(target + ".")]
             check(f"{target} だけを測る", code == 1 and not any(f"| {name} |" in text for name in others))
+        check("p90 は最大ではない", module.p90(list(range(1, 11))) == 9)
+        twin = tmp / "twin"
+        for i in range(5):  # 同じ番号の 2 セッションが同じ時間に走った。片方は拒否の記録の複写を持つ
+            cycle(twin, "-one", f"t{i}", repo, 600 + i, "dev-loop", ["3.1.0"], minutes=60, refused=1)
+            source_file = twin / "-one" / f"t{i}.jsonl"
+            (twin / "-one" / f"u{i}.jsonl").write_text(source_file.read_text(encoding="utf-8").replace(f"m-t{i}", f"m-u{i}"), encoding="utf-8")
+        cycle(twin, "-two", "z", repo, 700, "dev-loop", ["3.1.0"], minutes=60)
+        report = tmp / "twin.json"
+        run(module, "--projects", twin, "measure", "cruise", "--since", SINCE, "--until", UNTIL, "--repo", "one", "--report", report)
+        found = json.loads(report.read_text(encoding="utf-8"))["local_only"]["sources"]["cruise"]
+        check("--repo に合うリポジトリだけを測る", len(found) == 5)
+        check("重なったセッションは壁時計で頭打ち・複写された拒否は 1 回", {(u["minutes"] <= 560, u["refused"]) for u in found} == {(True, 1)})
         check("期間が逆なら 2", run(module, "measure", "ci", "--since", UNTIL, "--until", SINCE)[0] == 2)
         rows_ok = [module.row("ci.wall", "–", "–", v, 5, SINCE, UNTIL) for v in (10, 10.01)]
         check("しきい値ちょうどは異常なし・超えたら超過", [r["verdict"] for r in rows_ok] == ["異常なし", "超過"])
@@ -341,10 +436,11 @@ def main() -> int:
         run(module, "draft", report, refused, "--out", tmp / "no.md")
         check("断ったときはファイルを作らない", not (tmp / "no.md").exists())
         check("無い番号・負の番号は 2", [run(module, "draft", report, *n)[0] for n in ([999, "--out", tmp / "no.md"], ["--out", tmp / "no.md", "--", "-1"])] == [2, 2])
-        passed = []
+        passed, titles = [], []
         for i, r in enumerate(data):
             if r["verdict"] == "超過":
                 run(module, "draft", report, i, "--out", tmp / "d.md")
+                titles.append((tmp / "d.md").read_text(encoding="utf-8").splitlines()[0])
                 body = module.BLANK.sub("測った", (tmp / "d.md").read_text(encoding="utf-8"))
                 (tmp / "d.md").write_text(body, encoding="utf-8")
                 passed.append(run(module, "--projects", projects, "check", tmp / "d.md")[0])
@@ -354,10 +450,15 @@ def main() -> int:
         check("良い下書きは通る", seen["check:良い下書き"] == 0)
         for name in BAD:
             check(f"止める: {name}", seen[f"check:{name}"] == 1)
+        (tmp / "untitled.md").write_text(GOOD[2:], encoding="utf-8")
+        check("題の無い下書きを止める", run(module, "--projects", projects, "check", tmp / "untitled.md")[0] == 1)
         check("照らす名前が無ければ 2", seen["check:名前が無い"] == 2)
 
         print("重複と登録")
-        check("同じ印の Issue があれば番号を出して 3", seen["dup:同じ"][0] == 3 and "#7 CLOSED" in seen["dup:同じ"][1])
+        check("同じ印の開いた Issue があれば番号を出して 3", seen["dup:同じ"][0] == 3 and "#7 OPEN" in seen["dup:同じ"][1])
+        check("閉じた同じ印は、再発かを見る印つきで 4", seen["dup:閉じた"][0] == 4 and "#9 CLOSED 前の（同じ項目・同じ組" in seen["dup:閉じた"][1])
+        check("同じ項目でも組が違えば 4", seen["dup:別の組"][0] == 4 and "#10" in seen["dup:別の組"][1])
+        check("題にシェルが展開する文字を入れない", all("`" not in t and "$" not in t for t in titles))
         check("言葉だけ近ければ 4", seen["dup:近い"][0] == 4 and "#8" in seen["dup:近い"][1])
         check("無ければ 0・確かめられなければ 2", (seen["dup:無い"][0], seen["dup:失敗"][0]) == (0, 2))
         check("計測が呼ぶ gh は読み取りだけ", seen["calls"] == [("api",), ("run", "list")])
@@ -377,7 +478,7 @@ def main() -> int:
         print("本物の入口（子プロセス）")
         proc = subprocess.run([sys.executable, str(SCRIPT), "--projects", str(projects), "measure", "cruise", "--since", SINCE, "--until", UNTIL],
                               capture_output=True, text=True, check=False)
-        check("プロセスを分けて走らせても同じ値", proc.returncode == 1 and "| 200.00 分 | 130 | 5 |" in proc.stdout)
+        check("プロセスを分けて走らせても同じ値", proc.returncode == 1 and "| 200.00 分 | 135 | 5 |" in proc.stdout)
 
         print("変異テスト（壊したのに観測が変わらなければ失格）")
         for name, (old, new) in MUTATIONS.items():

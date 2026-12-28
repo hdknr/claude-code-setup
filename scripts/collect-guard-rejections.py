@@ -195,7 +195,8 @@ def collect(root, cwd_prefix=None, keep=None):
     **probe だけを数えるのに要る**——混ぜると「probe の結果」と「日々の作業の履歴」を
     比べることになり、OS の差と母集団の差が交絡する。
 
-    `keep` に関数を渡すと、真を返したファイルだけを読む（`loop-doctor.py`。#2178）。
+    `keep` に関数を渡すと、真を返したファイルだけを読み、件ごとに `file`（記録の場所）を足す（`loop-doctor.py`。#2178）。
+    **渡さなければ足さない**——`--json` の書き出しに手元のパスを載せない。
     """
     events = []
     scanned = 0
@@ -225,7 +226,6 @@ def collect(root, cwd_prefix=None, keep=None):
                         continue
                     events.append({
                         "uuid": record.get("uuid"),
-                        "file": str(path),
                         "version": record.get("version"),
                         "cwd": record.get("cwd"),
                         "os": os_of(record.get("cwd")),
@@ -238,6 +238,8 @@ def collect(root, cwd_prefix=None, keep=None):
                         "has_rule_sentence": "Refusing to run it" in text,
                         "wrapped": body != text,
                     })
+                    if keep is not None:
+                        events[-1]["file"] = str(path)
                     # **1 レコード 1 件で打ち切る。** 実測では 1 レコードに複数の
                     # 拒否が入った例が 0 件だが、**保証ではない**（docstring の
                     # 「守らない」を正とする）。
