@@ -174,6 +174,11 @@ def build(tmp: Path):
         (place / f"{name}.meta.json").write_text(json.dumps({"agentType": "spec-loop:red-team"}), encoding="utf-8")
         (place / f"{name}.jsonl").write_text("" if place is sub else (sub / "agent-1.jsonl").read_text(encoding="utf-8"), encoding="utf-8")
     (sub / "agent-4.meta.json").write_text('{"agentType": "spec-lo', encoding="utf-8")  # 途中で切れて、役が分からない
+    (sub / "agent-5.meta.json").write_text("{}", encoding="utf-8")
+    (sub / "agent-6.jsonl").write_text("{}\n", encoding="utf-8")  # meta.json が無い
+    (sub / "agent-7.meta.json").write_text(json.dumps({"agentType": "spec-loop:red-team"}), encoding="utf-8")
+    (sub / "agent-7.jsonl").write_text(json.dumps({k: v for k, v in json.loads((sub / "agent-1.jsonl").read_text(encoding="utf-8").splitlines()[-1]).items()
+                                                   if k != "timestamp"}) + "\n", encoding="utf-8")  # 時刻が無い
     return projects, repo
 
 
@@ -309,7 +314,21 @@ BAD = {
     "絶対パス（長い日本語の段）": "資料 /クライアント/見積",
     "絶対パス（英字の混ざる日本語の段）": "参照 /顧客A/x",
     "絶対パス（日本語の段・場所の語の直後）": "場所は/顧客/資料",
-    "絶対パス（日本語の段・助詞とカタカナ）": "資料は/クライアント/見積",
+    "絶対パス（空白の後の長い最後の段）": "台帳 /顧客/株式会社山田商事",
+    **{f"絶対パス（{word}と空白の後の日本語の段）": f"{word} /顧客/資料" for word in ("場所", "パス", "置き場", "フォルダ", "ディレクトリ")},
+    "番号（件分かった）": "Issue 45 件分かった",
+    "番号（回目）": "Issue 45 回目で直した",
+    "番号（記号と No.）": "Issue: No.45",
+    "番号（括弧の中の No.）": "Issue（No.45）",
+    **{f"番号（{before}の後の !）": f"{before}!45{after}" for before, after in (("修正", ""), ("**", "**"), ("→", ""), ("|", "|"), (">", ""), ("【", "】"))},
+    "番号（! と時点）": "!45 時点",
+    "番号（! と日本語）": "!45 日本語対応",
+    "番号（! と月曜）": "!45 月曜",
+    "このリポジトリの番号につないだ番号": "hdknr/claude-code-setup#2178/#45",
+    "このリポジトリの Issue の URL につないだ番号": "https://github.com/hdknr/claude-code-setup/issues/9/acme/app/pull/45",
+    "このリポジトリに見える名前": "nothdknr/claude-code-setup/issue-45",
+    "ファイル名の並びに見えるホスト（末尾）": "plugin.json/client.login",
+    "ポートつきのホスト（内部の名前）": "db.client.internal:5432",
     "ネットワークのパス（コロンの直後）": "場所：//host/share/x",
     "ファイル名に見えるホスト": "client.rs/index.html",
     "ファイル名の並びの続き": "plugin.json/marketplace.json/clientx",
@@ -349,6 +368,18 @@ FINE = {
     "ファイル名の並び（コロンの隣）": "版：plugin.json/marketplace.json：違う",
     "ファイルの行（ほかの拡張子）": "App.vue:12 と main.tf:30",
     "項目の名前と数": "ci.wall：61 分",
+    **{f"散文の並び（{text}）": text for text in ("あるいは/クリック/選択", "ボタンを/クリック/選択する", "フォルダの/作成/削除を行う")},
+    "このリポジトリの scp の形": "clone は github.com:hdknr/claude-code-setup",
+    "このリポジトリの URL（スキーム無し）": "//github.com/hdknr/claude-code-setup/issues/1",
+    "公開サイトの URL の中の issue-N": "https://hdknr.github.io/claude-code-setup/plans/issue-2178/",
+    "このリポジトリの URL の印の中の issue-N": "https://github.com/hdknr/claude-code-setup/blob/main/x.md?plain=1#issue-45",
+    "項目の名前と日付": "since:2026/12/01 から",
+    "名前と行番号": "logger.info:42 で落ちる",
+    "見出しの番号": "課題（1）背景と目的",
+    "数量（程度など）": "Issue 3 件程度と PR 5 本未満と PR 4 本前後",
+    "数量（回中）": "課題 45 回中 3 回",
+    "文の終わりの !（全角）": "効果は！3 段になった",
+    "半角の ! の後の倍": "OK!3 倍になった",
     "手元のサーバ": "localhost:8000/x と 127.0.0.1:8000",
     "文の終わりの !": "完了！12 番目を出す",
     "英字の後の文の終わりの !": "OK！12 月に出す",
@@ -417,6 +448,7 @@ MUTATIONS = {
     "計測が落ちた対象": ("            return unknown(target, f\"計測が落ちた", "            raise\n            return unknown(target, f\"計測が落ちた"),
     "名前の一覧が空": ("    if not names:\n", "    if False:\n"),
     "非公開かもしれない": ("    for name in sorted(names):\n        if re.search", "    for name in []:\n        if re.search"),
+    "全角の": ('text.replace("！", "。")', "text"),
     "絶対パス": ('("絶対パス", re.compile(r"(?<![A-Za-z0-9_./~}])', '("絶対パス", re.compile(r"(?<![\\w./~}])'),
     "このリポジトリと公開サイト": ('rf"(?<!{re.escape(REPO)})#', 'rf"(?<!\\w)#'),
     "数量（": (r"以上|以下", "以下"),
@@ -431,49 +463,66 @@ MUTATIONS = {
 
 # 直し → (元の文字列, 戻した形, 判定が変わる試料)。#2183
 LEAK_MUTATIONS = {
+    "このリポジトリの URL の中": ("({NUMBER, NUMBER_PATH}, re.compile(rf\"", "({NUMBER, NUMBER_PATH}, re.compile(rf\"(?!)", "このリポジトリの URL の中の issue-N"),
+    "公開サイトの URL の中": ("(?:{re.escape(REPO)}|{re.escape(SITE)})/", "(?:{re.escape(REPO)})/", "公開サイトの URL の中の issue-N"),
+    "URL の印": ("~?=&-]*(?:#[A-Za-z][A-Za-z0-9_-]*)?", "~&-]*", "このリポジトリの URL の印の中の issue-N"),
+    "番号のページは番号で終える": (r"/(?:(?:issues|pulls?)/\d+", "/(?:(?!)", "このリポジトリの Issue の URL につないだ番号"),
+    "このリポジトリに見える名前": ("(?<![A-Za-z0-9_-])(?:{re.escape(REPO)}|", "(?:{re.escape(REPO)}|", "このリポジトリに見える名前"),
+    "件分・本中": ("|[分中](?=", "|[♪](?=", "数量（件分）"),
+    "件分かったは番号": (r"[分中](?=[のをはがにで、。)\s\d]|$)", "[分中]", "番号（件分かった）"),
+    "程度など": ("以内|未満|前後|程度|", "以内|", "数量（程度など）"),
+    "つ": ("|つ(?=", "|♪(?=", "数量（つ）"),
+    "つまで": ("つ(?=まで|", "つ(?=", "数量（つまで）"),
+    "つづきは番号": (r"つ(?=まで|[のをはがにで、。)\s]|$)", "つ", "番号（つづき）"),
+    **{f"{word}の後は止める": (f"(?<!{word} )", "", f"絶対パス（{word}と空白の後の日本語の段）") for word in ("場所", "パス", "置き場", "フォルダ", "ディレクトリ")},
+    "保存先の後は止める": ("(?<!先 )", "", "絶対パス（保存先の後の日本語の段）"),
+    "長い段は止める": ("一-龥]{1,4}\"", "一-龥]+\"", "絶対パス（長い日本語の段）"),
+    "長い最後の段は止める": ("(?![A-Za-z0-9ぁ-んァ-ヶー一-龥])", "(?![A-Za-z0-9])", "絶対パス（空白の後の長い最後の段）"),
+    "場所を表す語と「は」だけ": ("|ディレクトリ)は/", "|ディレクトリ)[はの]/", "散文の並び（フォルダの/作成/削除を行う）"),
+    "ネットワークのパス（コロンの直後）": ("(?<![A-Za-z0-9/])(?<![A-Za-z0-9+.-]:)//", "(?<![A-Za-z0-9:/])//", "ネットワークのパス（コロンの直後）"),
+    "このリポジトリの URL（スキーム無し）": ("//(?!{OURS})[A-Z", "//[A-Z", "このリポジトリの URL（スキーム無し）"),
+    "ホストの末尾": ("(?:com|net|org|jp)|", "(?:[a-z]{2,})|", "ファイルの行（ほかの拡張子）"),
+    "語の末尾でもあるホストは 3 段から": ("){2,}(?:io|", ")+(?:io|", "名前と行番号"),
+    "内部のホスト": ("|local|internal|", "|local|", "ポートつきのホスト（内部の名前）"),
+    "このリポジトリの scp の形": (r"(?!github\.com:{re.escape(REPO)}(?![a-z0-9_.-]))", "", "このリポジトリの scp の形"),
+    "1 語のホスト": (r"(?!localhost:)[a-z]", "(?!)[a-z]", "ポートつきのホスト（1 語）"),
+    "localhost": ("(?!localhost:)", "", "手元のサーバ"),
+    "日付はポートではない": (r":\d{4,5}/(?=[a-z])", r":\d{4,5}/", "項目の名前と日付"),
+    "ブランチの名前": ("{NOUN}(?:/|[ :-]*{NAMED}", "{NOUN}(?:[ :-]*{NAMED}", "ブランチの名前"),
+    "番号の語の前の記号": ("(?:/|[ :-]*{NAMED}", "(?:/| ?{NAMED}", "番号（記号と No.）"),
+    "括弧": (r"(?:Issues?|PRs?|MRs?) ?\( ?", r"(?!)(?:Issues?|PRs?|MRs?) ?\( ?", "番号（括弧）"),
+    "括弧の中の番号の語": (r"\( ?(?:{NAMED} ?)?", r"\( ?", "番号（括弧の中の No.）"),
+    "見出しの番号": (r"(?<![A-Za-z])(?:Issues?|PRs?|MRs?) ?\(", r"{NOUN} ?\(", "見出しの番号"),
+    "!": ("(?<![&=?!<])!", "(?<![&=?!<])(?!)!", "番号（!）"),
+    "式の否定": ("(?<![&=?!<])!", "!", "式の否定"),
+    "式の否定（||）": ("(?<![|&]{{2}})", "", "式の否定"),
+    "! の後の倍": ("(?:倍|番目|", "(?:番目|", "半角の ! の後の倍"),
+    "! と時点": ("時(?!点)", "時", "番号（! と時点）"),
+    "! と日本語": ("日(?!本)", "日", "番号（! と日本語）"),
+    "! と月曜": ("月(?!曜)", "月", "番号（! と月曜）"),
+    "全角の !": ('text.replace("！", "。")', "text", "文の終わりの !（全角）"),
     "場所の中なら止めない": ("if not any(start <=", "if True or not any(start <=", "計画ファイルの名前"),
     "場所からはみ出した分を見る": ("and not re.search(r\"[A-Za-z0-9/]\", text[end:m.end()])", "", "ファイル名の並びの続き"),
     "はみ出しても、英数字が無ければ止めない": ("r\"[A-Za-z0-9/]\", text[end", "r\".\", text[end", "ファイル名の並び（コロンの隣）"),
-    "このリポジトリの URL の中": ("({NUMBER, NUMBER_PATH}, re.compile(rf\"", "({NUMBER, NUMBER_PATH}, re.compile(rf\"(?!)", "このリポジトリの URL の中の issue-N"),
     "計画ファイルの名前": (r"docs/plans/issue-\d+\.md(", r"docs/plans/issue-x\.md(", "計画ファイルの名前"),
     "ほかのリポジトリの計画ファイル": (r"(?<![A-Za-z0-9_./~}-])docs/plans", "docs/plans", "ほかのリポジトリの計画ファイル"),
     "件以上": ("以上|以下", "以下", "数量（件以上）"),
-    "件分・本中": ("[分中目超]?", "", "数量（件分）"),
-    "件分析は番号": ("[分中目超]?(?![一-龥])", "[分中目超]?", "番号（件分析）"),
     "幅": ("(?:[~〜–-]\\d+)? *(?:[本件回個]", " *(?:[本件回個]", "数量（幅）"),
     "個": ("[本件回個]", "[本件回]", "数量（個）"),
-    "つ": ("|つ(?=", "|♪(?=", "数量（つ）"),
-    "つづきは番号": (r"つ(?=まで|[のをはがにで、。)\s]|$)", "つ", "番号（つづき）"),
     "ファイル名の並び": ("({URL}, re.compile(rf\"", "({URL}, re.compile(rf\"(?!)", "ファイル名の並び"),
     "ホストの末尾でもある拡張子": ("|toml|csv", "|rs|toml|csv", "ファイル名に見えるホスト"),
     "空白の後の並び": ("({JAPANESE}, re.compile(rf\"", "({JAPANESE}, re.compile(rf\"(?!)", "空白の後の並び"),
     "助詞の後は止める": ("(?<=[ァ-ヶー一-龥] )", "(?<= )", "絶対パス（助詞と空白の後の日本語の段）"),
-    "保存先の後は止める": ("(?<!先 )", "", "絶対パス（保存先の後の日本語の段）"),
-    "長い段は止める": ("一-龥]{1,4}\"", "一-龥]+\"", "絶対パス（長い日本語の段）"),
     "場所を表す語の後": ("(?:場所|パス|", "(?:♪|パス|", "絶対パス（日本語の段・場所の語の直後）"),
-    "助詞とカタカナ": ("[はがをにへで]/[ァ-ヶー]{3}", "[♪]/[ァ-ヶー]{3}", "絶対パス（日本語の段・助詞とカタカナ）"),
-    "助詞の後の漢字は止めない": ("[はがをにへで]/[ァ-ヶー]{3}", "[はがをにへで]/", "散文の並び（助詞の後の漢字）"),
-    "または": ("(?<!また)", "", "散文の並び（または）"),
-    "ネットワークのパス": ('("ネットワークのパス", re.compile(r"', '("ネットワークのパス", re.compile(r"(?!)', "ネットワークのパス"),
-    "ネットワークのパス（コロンの直後）": ("(?<![A-Za-z0-9/])(?<![A-Za-z0-9+.-]:)//", "(?<![A-Za-z0-9:/])//", "ネットワークのパス（コロンの直後）"),
+    "ネットワークのパス": ('("ネットワークのパス", re.compile(rf"', '("ネットワークのパス", re.compile(rf"(?!)', "ネットワークのパス"),
     "ポート": (r":(?:\d{{2,5}}(?!\d)|", ":(?:", "ポートつきのホスト"),
     "scp の形": (r"|[a-z0-9_.~-]+/[a-z0-9_.-]+)", ")", "scp の形"),
-    "ホストの末尾": ("(?:com|net|", "(?:[a-z]{2,}|net|", "ファイルの行（ほかの拡張子）"),
-    "1 語のホスト": (r"(?!localhost:)[a-z]", "(?!)[a-z]", "ポートつきのホスト（1 語）"),
-    "localhost": ("(?!localhost:)", "", "手元のサーバ"),
     "IP": (r"\d{1,3}(?:\.\d{1,3}){3}:\d+", "(?!)", "ポートつきの IP"),
     "127.0.0.1": (r"(?!127\.0\.0\.1:|0\.0\.0\.0:)", "", "手元のサーバ"),
-    "ブランチの名前": ("{NOUN}(?:/| ?", "{NOUN}(?: ?", "ブランチの名前"),
     "番号の語": ("番号[はがの]?|", "", "番号（番号の語）"),
     "番号の語の助詞": ("番号[はがの]?|", "番号|", "番号（番号は）"),
     "No.": (r"|No\.?|", "|", "番号（No.）"),
-    "括弧": (r"|{NOUN} ?\( ?", r"|(?!){NOUN} ?\( ?", "番号（括弧）"),
-    "!": ("・])![1-9]", "・])(?!)![1-9]", "番号（!）"),
-    "! の前": (r"""(?<![^\sA-Za-z0-9_.(\[:`\"'はをのがにとでへ「『、。・])!""", "!", "文の終わりの !"),
-    "つまで": ("つ(?=まで|", "つ(?=", "数量（つまで）"),
-    "式の否定": (r"[^\sA-Za-z0-9_.(\[", r"[^\sA-Za-z0-9_.(\[|=?", "式の否定"),
-    "! の後の月": (r"(?![\d ]*[年月日時分秒])", "", "英字の後の文の終わりの !"),
-    "pulls": ("pulls?", "pull", "番号のパス（pulls）"),
+    "pulls": ("pulls?|merge", "pull|merge", "番号のパス（pulls）"),
 }
 
 
@@ -489,6 +538,8 @@ REPLY_MUTATIONS = {
     "API エラーの印": ('rec.get("isApiErrorMessage") or ', "", "印だけの API エラー"),
     "同じ上限に当たった": ("elif is_limit:", "elif False:", "解ける前に人間が動かし、同じ上限に当たった"),
     "合成の応答は API エラーではない": ('not (rec.get("isApi', '(rec.get("message") or {}).get("model") != "<synthetic>" and not (rec.get("isApi', "API エラーでない合成の応答がある"),
+    "窓を閉じた後の API エラーは数えない": ("elif real and last is not None", "elif last is not None", "遅れた自動継続の後も API エラーだけ"),
+    "窓を閉じた後の応答は、直前の停止のもの": ("last = stop\n", "last = last or stop\n", "次の上限の後に、遅れた自動継続で続いた"),
     "窓を閉じた後": ('last["later"] = True', "pass", "API エラーの後、遅れた自動継続で続いた"),
 }
 
@@ -527,8 +578,8 @@ def main() -> int:
         check("標本が全部外れた判定役の組も、標本 0 の行で出す", judges == ("判定できない", None, 0))
         lines = [t for t in seen["text"].splitlines() if "途中で切れた起動の判定役" in t]
         check("外した判定役の件数を、判定役の行の注にだけ出す",
-              len(lines) == 1 and "判定役の起動 1 回" in lines[0] and "途中で切れた起動の判定役 3 件" in lines[0] and "記録の読めない判定役 1 件" in lines[0]
-              and "役の読めないサブエージェント 1 件" in lines[0])
+              len(lines) == 1 and "判定役の起動 1 回" in lines[0] and "途中で切れた起動の判定役 3 件" in lines[0] and "記録の読めない判定役 2 件" in lines[0]
+              and "役の読めないサブエージェント 3 件" in lines[0])
         check("CI の壁時計（skip の多い run を除く）", rows[("ci.wall", "PR の run", "–")] == ("超過", 61.0, 15))
         check("伸びは後半 ÷ 前半", rows[("ci.trend", "PR の run", "–")] == ("超過", 1.98, 5))
         check("律速のジョブを名指しする", rows[("ci.slowest-job", "heavy", "–")] == ("超過", 60.0, 15))
@@ -602,7 +653,9 @@ def main() -> int:
             """上限の後に来る記録 1 つ。"""
             text = lambda model, body, **more: {"type": "assistant", **more, "message": {"id": kind, "model": model, "content": [{"type": "text", "text": body}]}}  # noqa: E731
             again = dt.datetime.fromisoformat("2026-12-05").replace(tzinfo=dt.timezone.utc) + dt.timedelta(minutes=620)
-            return {"通知": {"type": "user", "message": {"role": "user", "content": "<task-notification>x</task-notification>"}},
+            later = again + dt.timedelta(minutes=300)
+            return {"次の上限": text("<synthetic>", "limit", isApiErrorMessage=True, error="rate_limit", quotaLimits={"resetsAt": later.timestamp()}),
+                    "通知": {"type": "user", "message": {"role": "user", "content": "<task-notification>x</task-notification>"}},
                     "人間": {"type": "user", "origin": {"kind": "human"}, "message": {"role": "user", "content": "続けて"}},
                     "自動継続": {"type": "user", "origin": {"kind": "auto-continuation"}, "message": {"role": "user", "content": "続けて"}},
                     "エラー": text("<synthetic>", "Failed to authenticate", isApiErrorMessage=True, error="authentication_failed"),
@@ -624,6 +677,11 @@ def main() -> int:
             "解ける前に人間が動かし、同じ上限に当たった": ([(600, "人間"), (601, "上限")], True),
             "解ける前の通知に応答し、解けた後は API エラーだけ": ([(600, "通知"), (601, "応答"), (700, "通知"), (701, "エラー")], True),
             "API エラーの後、遅れた自動継続で続いた": ([(625, "通知"), (626, "エラー"), (760, "自動継続"), (761, "応答")], False),
+            "遅れた自動継続の後も API エラーだけ": ([(625, "通知"), (626, "エラー"), (760, "自動継続"), (761, "エラー")], True),
+            "遅れた自動継続で続いた後、別の上限の後が API エラーだけ": (
+                [(625, "通知"), (626, "エラー"), (760, "自動継続"), (761, "応答"), (800, "次の上限"), (930, "通知"), (931, "エラー")], True),
+            "次の上限の後に、遅れた自動継続で続いた": (
+                [(700, "人間"), (701, "応答"), (800, "次の上限"), (930, "通知"), (931, "エラー"), (1060, "自動継続"), (1061, "応答")], False),
         }
 
         def halts(module, place: str) -> dict:
