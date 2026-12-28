@@ -21,20 +21,22 @@ r"""cruise・autopilot・CI の実行の記録を計測し、しきい値で判�
   1 つの周に 2 つ以上の版があれば `混在` の組にする。autopilot の段は、起動の**始め**に台帳を読んだ行（`段=…`）から取る——終わりの行は次の段を指す。
 - **cruise の時間とトークンは、台帳の済んだ Issue 1 件あたり**——cruise は束ねた件数で重さが変わる。台帳が無い・済んだ件数が 0・
   進行中の行が残る cruise は、この 2 つの標本に入れない。
-- **標本から外したものは、件数を注に出す**: 最後の記録から `ACTIVE_HOURS` 時間たっていない周（まだ続くかもしれない）・
+- **標本から外したものは、件数を注に出す**: 済んだ件数が 0 の cruise・番号の取れない／番号の混ざった記録のうち、どの周にもならなかったセッション・
+  最後の記録から `ACTIVE_HOURS` 時間たっていない周（まだ続くかもしれない）・
   番号の混ざったセッションに同じ番号が出る周（その分の時間を割り振れない）・台帳の読めない cruise・`RUNNING_MINUTES` 分以内に書かれた結果の無い起動。
 - **時間は人間待ちを除く**（`token-metrics.py` の `partition` の区分）。セッションが重なって合計が壁時計を超えたら壁時計で頭打ちにする。
-- **停止**: 周は、最後のセッションが使用量の上限で止まったまま続かなかったものと、cruise の台帳に `blocked`・`await` が残るもの。
-  autopilot は、結果の行が無いか、使用量の上限（429）でないエラーで終わった起動。
-- **autopilot の時間**は結果の行の `duration_ms` の合計（ターンごとに 1 行出る）。時間・トークン・拒否は、最後まで終わった起動だけで数える。
+- **停止**: 周は、最後のセッションが使用量の上限で止まったまま続かなかったもの（上限が解けた後に応答があれば、続いたと読む）と、
+  cruise の台帳に `blocked`・`await` か進行中の行が残るもの。
+  autopilot は、段を分けずに版ごとに数える（1 段あたりの起動が少なく、割合にならない）。結果の行が無いか、使用量の上限（429）でないエラーで終わった起動。
+- **autopilot の時間**は結果の行の `duration_ms` の合計（ターンごとに 1 行出る）。時間・トークン・拒否・判定役は、最後まで終わった起動だけで数える。
 - **ci**: 1 回目で成功した PR の run から、等間隔に最大 `JOB_SAMPLE` 本を取ってジョブを読む。半分より多くのジョブが skip された run は分け、時間の標本に入れない。
-  失敗と再実行の割合は、取り消し以外の終わった PR の run の全部で数える。
+  失敗と再実行の割合は、取り消し以外の終わった PR の run の全部で数える（時間切れ・起動の失敗も失敗）。
 
 ## 判定
 
 行（項目 × 組）ごとに 1 つ:
 
-- 標本が `MIN_SAMPLES` 未満 → `判定できない`（**「異常なし」にしない**）。材料が読めない項目と、計測が例外で落ちた対象も同じ
+- 標本が `MIN_SAMPLES` 未満 → `判定できない`（**「異常なし」にしない**）。標本が全部外れた組も、標本 0 の行で出す。材料が読めない項目と、計測が例外で落ちた対象も同じ
 - 値がしきい値を超える → `超過`
 - どちらでもない → `異常なし`
 
@@ -52,8 +54,9 @@ r"""cruise・autopilot・CI の実行の記録を計測し、しきい値で判�
 守る:
 
 - 標本が少ない組を「異常なし」と出さない。
+- 標本が全部外れた組の行を、黙って消さない。
 - 「超過」でない行から下書きを書かない。
-- 型と版を混ぜて判定しない。
+- 型と版を混ぜて判定しない（autopilot の停止の割合だけは段をまとめ、組の名前を「全段」と出す）。
 - 1 つの周に 2 つの版があれば `混在` に分ける。
 - skip の多い run を時間の標本に入れない。
 - 期間より前に始まった周を、短い周として数えない。
@@ -77,7 +80,8 @@ r"""cruise・autopilot・CI の実行の記録を計測し、しきい値で判�
 - cruise の子プロセス（`claude -p`）の、ガード以外の権限の拒否（`collect-guard-rejections.py` はガードの拒否だけを拾う）。
 - 仕様の中身・業務の言葉が下書きに混ざること（機械では見分けられない。利用者が登録の前に読む）。
 - 記録が手元に無いリポジトリの名前（一覧は手元の記録の cwd とリポジトリの origin、cwd の読めない記録はディレクトリ名から作る）。
-  1 つの部分だけのパス（`/clientx`）と、略した名前・言い換えた名前。3 文字未満の名前と、`GENERIC` の語だけの名前（一覧から外したものは `check` が出す）。
+  1 つの部分だけのパス（`/clientx`）・相対パス（`Projects/clientx/app`）・
+  リポジトリの中のディレクトリの名前（`spec/formal` のような一般の語が多く、止めると下書きが通らない）と、略した名前・言い換えた名前。3 文字未満の名前と、`GENERIC` の語だけの名前（一覧から外したものは `check` が出す）。
 - 言い換えただけの重複（`duplicates` は印と検索語で見る）。
 - 記録の置き場所と形がハーネスの版で変わること（標本が減り、「判定できない」に倒れる）。
 - `LOOKBACK_DAYS` より前に最後の記録があるセッションから続いた周（前半が見えず、短く出る）。
@@ -135,7 +139,7 @@ THRESHOLDS: dict[str, dict] = {
                       "limit": {CRUISE: 20, SINGLE: 12.5}, "basis": f"{_CRUISE}。cruise 13.4M・単独の周 8.3Mの 1.5 倍",
                       "search": ["cruise トークン", "dev-loop トークン"]},
     "cruise.stops": {"name": "止まったまま終わった周の割合", "unit": "%", "limit": 10,
-                     "basis": "2026-11-14〜12-28 の実測はどの組も 0%。10 周に 1 周を超えたら見る（測った値が 0 に近く、1.5 倍では 1 周で超えるため）",
+                     "basis": "2026-11-14〜12-28 の実測は組ごとに 0〜5.6%。10 周に 1 周を超えたら見る（測った値が 0 に近く、1.5 倍では 1 周で超えるため）",
                      "search": ["cruise 止まる", "cruise 使用量の上限"]},
     "cruise.denials": {"name": "worktree のガードの拒否（100 リクエストあたり）", "unit": "回",
                        "limit": {CRUISE: 1, SINGLE: 7}, "basis": f"{_CRUISE}。cruise 0 回・単独の周 4.8 回。単独の周は 1.5 倍、cruise は 0 なので 1 回",
@@ -156,8 +160,8 @@ THRESHOLDS: dict[str, dict] = {
                                     "commit": 4.5, NO_STAGE: 5},
                           "basis": f"{_LAUNCH}の 1.5 倍", "search": ["autopilot 権限 拒否"]},
     "autopilot.judges": {"name": "判定役の起動 1 回の所要時間", "unit": "分",
-                         "limit": {"formal-checker": 22, "red-team": 5.5, "domain-checker": 5},
-                         "basis": "2026-12-01〜12-28 の判定役の起動の、役ごとの中央値（標本 59〜73）の 1.5 倍",
+                         "limit": {"formal-checker": 20, "red-team": 5.3, "domain-checker": 5.2},
+                         "basis": "2026-12-01〜12-28 の、最後まで終わった起動の判定役の、役ごとの中央値（13.4・3.5・3.5 分。標本 49〜63）の 1.5 倍",
                          "search": ["判定役 時間", "Formal Checker 時間"]},
     "ci.wall": {"name": "PR の CI の壁時計時間の中央値", "unit": "分", "limit": 10,
                 "basis": f"https://github.com/{REPO}/issues/929 の目標（10 分以内）", "search": ["CI plugins.yml 時間"]},
@@ -219,14 +223,14 @@ def row(item: str, kind: str, version: str, value, n: int, since: str, until: st
             "since": since, "until": until, "note": note, "verdict": verdict(value, n, limit)}
 
 
-def grouped(item: str, samples, since: str, until: str, stat) -> list[dict]:
-    """`samples` は `(型, 版, 値)`。組ごとに 1 行。標本が無ければ「判定できない」の 1 行。"""
-    groups = collections.defaultdict(list)
+def grouped(item: str, samples, since: str, until: str, stat, seen=()) -> list[dict]:
+    """`samples` は `(型, 版, 値)`。組ごとに 1 行。`seen` は記録にあった組で、標本が残らなくても 0 の行を出す。"""
+    groups = collections.defaultdict(list, {pair: [] for pair in seen})
     for kind, version, value in samples:
         groups[(kind, version)].append(value)
     if not groups:
         return [row(item, "–", "–", None, 0, since, until, "標本が無い")]
-    return [row(item, k, v, stat(values), len(values), since, until) for (k, v), values in sorted(groups.items())]
+    return [row(item, k, v, stat(values) if values else None, len(values), since, until) for (k, v), values in sorted(groups.items())]
 
 
 def share(values) -> float:
@@ -328,11 +332,13 @@ def scan_shard(projects: str, folders: list[str], since: str, until: str) -> lis
                 key = tm.session_of(path, root, True)[:2]
                 uses, cwd = skill_uses(tm, path)
                 sessions[key] = (uses, cwd)
-    units, mixed = {}, set()
+    units, mixed, lost = {}, set(), []
     for key in loops:
         number = issues.get(key)
-        mixed.update((key[0], n) for n in tm.mixed_numbers(number) or ())
-        if not number or tm.mixed_numbers(number) or not events.get(key):
+        several = tm.mixed_numbers(number) or ()
+        mixed.update((key[0], n) for n in several)
+        if not number or several or not events.get(key):
+            lost.append((key, several))
             continue
         unit = units.setdefault((key[0], number), {"sessions": []})
         unit["sessions"].append(key)
@@ -354,9 +360,15 @@ def scan_shard(projects: str, folders: list[str], since: str, until: str) -> lis
             refused[unit] += 1
     stuck = {}
     for stop in limits.collect(root, keep=keep)[0]:
-        stuck[stop["session"]] = stop["fate"] in (limits.FATE_NONE, limits.FATE_CANCELLED)
+        reset = limits.reset_of(stop)
+        resumed = reset is not None and any(label == limits.REPLY and at and at > reset for label, at in stop["inputs"])
+        stuck[stop["session"]] = stop["fate"] in (limits.FATE_NONE, limits.FATE_CANCELLED) and not resumed
 
     out = []
+    for key, several in lost:  # 周にならなかったセッション。同じ番号の周があるものは、その周の側で数える
+        day = min((e[0] for e in events.get(key) or ()), default="")[:10]
+        if since <= day <= until and not any((key[0], n) in units for n in several):
+            out.append({"lost": "番号の混ざったセッション" if several else "番号の取れないセッション", "repo": key[0], "sessions": [key[1]]})
     active = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=ACTIVE_HOURS)).isoformat()
     for unit, body in units.items():
         spans = [(min(e[0] for e in events[k]), max(e[0] for e in events[k]), k) for k in body["sessions"]]
@@ -418,6 +430,9 @@ def ledger_of(unit: dict) -> dict | None:
 def cruise_rows(units: list[dict], since: str, until: str) -> list[dict]:
     minutes, tokens, stops, refusals, out = [], [], [], [], collections.Counter()
     for u in units:
+        if "lost" in u:
+            out["–", f"周にならなかった{u['lost']}"] += 1
+            continue
         if u["active"]:
             out[u["kind"], f"{ACTIVE_HOURS} 時間以内に動いた周"] += 1
             continue
@@ -428,7 +443,8 @@ def cruise_rows(units: list[dict], since: str, until: str) -> list[dict]:
             states = [i.get("state") for i in ledger["issues"] if isinstance(i, dict)] if ledger else []
             going = any(s in GOING_STATES for s in states)
             done = 0 if going else sum(s in DONE_STATES for s in states)
-            held = any(s in HELD_STATES for s in states)
+            held = going or any(s in HELD_STATES for s in states)
+            out[CRUISE, "済んだ件数が 0 の cruise"] += bool(ledger) and not going and not done
             out[CRUISE, "進行中の行が残る cruise"] += going
             out[CRUISE, "台帳が読めない cruise"] += ledger is None
         if u["requests"]:
@@ -442,12 +458,13 @@ def cruise_rows(units: list[dict], since: str, until: str) -> list[dict]:
                 tokens.append((*key, u["tokens"] / done))
         if u["kind"] == SINGLE or ledger:
             stops.append((*key, u["stuck"] or held))
-    rows = (grouped("cruise.minutes", minutes, since, until, statistics.median)
-            + grouped("cruise.tokens", tokens, since, until, statistics.median)
-            + grouped("cruise.stops", stops, since, until, share)
-            + grouped("cruise.denials", refusals, since, until, statistics.median))
+    seen = {(u["kind"], u["version"]) for u in units if "lost" not in u}
+    rows = (grouped("cruise.minutes", minutes, since, until, statistics.median, seen)
+            + grouped("cruise.tokens", tokens, since, until, statistics.median, seen)
+            + grouped("cruise.stops", stops, since, until, share, seen)
+            + grouped("cruise.denials", refusals, since, until, statistics.median, seen))
     for r in rows:
-        found = [f"{why} {n} 件" for (kind, why), n in sorted(out.items()) if n and r["kind"] in (kind, "–")]
+        found = [f"{why} {n} 件" for (kind, why), n in sorted(out.items()) if n and (kind == "–" or r["kind"] in (kind, "–"))]
         if found:
             r["note"] = "・".join(filter(None, [r["note"], "外したもの（全部の版で）: " + "、".join(found)]))
     return rows
@@ -475,6 +492,7 @@ def read_launch(path: Path, weights: dict) -> dict | None:
     """起動 1 回の出力（stream-json）から、段・版・時間・トークン・拒否・終わり方を取る。"""
     stage = version = result = session = None
     denied = duration = 0
+    ended = False  # 最後の行が結果か。途中のターンの結果の後に続きがあれば、まだ走っているかもしれない
     try:
         handle = path.open(encoding="utf-8", errors="replace")
         age = dt.datetime.now().timestamp() - path.stat().st_mtime
@@ -482,6 +500,7 @@ def read_launch(path: Path, weights: dict) -> dict | None:
         return None
     with handle:
         for line in handle:
+            ended = ended and not line.strip()
             if stage is None and (m := STAGE.search(line)):
                 stage = m.group(1)
             if version is None and (m := SPEC_VERSION.search(line)):
@@ -497,7 +516,7 @@ def read_launch(path: Path, weights: dict) -> dict | None:
             if entry.get("type") == "system" and entry.get("subtype") == "permission_denied":
                 denied += 1
             elif entry.get("type") == "result":
-                result, session = entry, entry.get("session_id")
+                result, session, ended = entry, entry.get("session_id"), True
                 duration += entry.get("duration_ms") or 0
     names = {"inputTokens": "input_tokens", "cacheCreationInputTokens": "cache_creation_input_tokens",
              "cacheReadInputTokens": "cache_read_input_tokens", "outputTokens": "output_tokens"}
@@ -508,7 +527,7 @@ def read_launch(path: Path, weights: dict) -> dict | None:
     limited = (result or {}).get("api_error_status") == 429
     return {"stage": NO_STAGE if stage in (None, "-") else stage, "version": version_key({version} if version else set()),
             "minutes": duration / 60000 if duration else None, "tokens": tokens,
-            "denied": denied, "limited": limited, "running": result is None and age < RUNNING_MINUTES * 60,
+            "denied": denied, "limited": limited, "running": not ended and age < RUNNING_MINUTES * 60,
             "broken": result is None or (bool(result.get("is_error")) and not limited), "session": session}
 
 
@@ -548,14 +567,15 @@ def measure_autopilot(projects: Path, repo: str | None, since: str, until: str):
     key = lambda r: (r["stage"], r["version"])  # noqa: E731
     # 上限で途中で切れた起動は、短く出るので時間とトークンの標本に入れない
     whole = [r for r in runs if not r["limited"] and not r["broken"]]
-    judged = [(role, r["version"], minutes) for r in runs if r["session"]
+    seen = {key(r) for r in runs}
+    judged = [(role, r["version"], minutes) for r in whole if r["session"]
               for role, minutes in judge_runs(projects, r["session"], judges)]
     rows = (grouped("autopilot.minutes", [(*key(r), r["minutes"]) for r in whole if r["minutes"] is not None],
-                    since, until, statistics.median)
+                    since, until, statistics.median, seen)
             + grouped("autopilot.tokens", [(*key(r), r["tokens"]) for r in whole if r["tokens"] is not None],
-                      since, until, statistics.median)
+                      since, until, statistics.median, seen)
             + grouped("autopilot.stops", [("全段", r["version"], r["broken"]) for r in runs], since, until, share)
-            + grouped("autopilot.denials", [(*key(r), r["denied"]) for r in whole], since, until, statistics.median)
+            + grouped("autopilot.denials", [(*key(r), r["denied"]) for r in whole], since, until, statistics.median, seen)
             + grouped("autopilot.judges", judged, since, until, statistics.median))
     note = "、".join(f"{why} {n} 件" for why, n in out.items() if n)
     for r in rows:
@@ -613,7 +633,7 @@ def read_run(run: dict, jobs: list[dict]) -> dict:
 
 
 def ci_rows(runs: list[dict], read: list[dict], since: str, until: str) -> list[dict]:
-    ended = [r for r in runs if r["conclusion"] in ("success", "failure")]
+    ended = [r for r in runs if r["conclusion"] not in ("cancelled", "skipped", "", None)]
     full = [r for r in read if not r["light"]]
     light = len(read) - len(full)
     note = f"skip の多い run {light} 本を除いた" if light else ""
@@ -627,7 +647,7 @@ def ci_rows(runs: list[dict], read: list[dict], since: str, until: str) -> list[
     else:
         rows.append(one("ci.slowest-job", None, 0))
     rows.append(one("ci.wait", p90([r["wait"] for r in full]) / 60 if full else None, len(full)))
-    rows.append(one("ci.failures", share([r["conclusion"] == "failure" for r in ended]) if ended else None, len(ended), more=""))
+    rows.append(one("ci.failures", share([r["conclusion"] != "success" for r in ended]) if ended else None, len(ended), more=""))
     rows.append(one("ci.reruns", share([r["attempt"] > 1 for r in ended]) if ended else None, len(ended), more=""))
     # 推移: 期間を半分に割り、後半の中央値 ÷ 前半の中央値
     middle = at(since + "T00:00:00Z") + (at(until + "T00:00:00Z") + dt.timedelta(days=1) - at(since + "T00:00:00Z")) / 2
@@ -711,6 +731,8 @@ def cmd_measure(args) -> int:
         since = args.since or (end - dt.timedelta(days=30)).isoformat()
         if dt.date.fromisoformat(since) > end:
             raise ValueError("--since が --until より後")
+        # 後の比較は文字列の順なので、`20261205` のような書き方をそろえる
+        since, until = dt.date.fromisoformat(since).isoformat(), end.isoformat()
     except ValueError as error:
         print(f"期間が読めない: {error}", file=sys.stderr)
         return 2
@@ -742,10 +764,10 @@ def cmd_measure(args) -> int:
         for target, (found, detail) in zip(wanted, pool.map(one, wanted)):
             rows += found
             sources[target] = detail
-    masked = aliases(u["repo"] for u in sources.get("cruise", []))
+    masked = aliases(u["repo"] for u in sources.get("cruise", []) if "lost" not in u)
     print(render(rows, since, until), end="")
     if masked:
-        counts = collections.Counter((masked[u["repo"]], u["kind"]) for u in sources["cruise"])
+        counts = collections.Counter((masked[u["repo"]], u["kind"]) for u in sources["cruise"] if "lost" not in u)
         print("\n周の内訳: " + "・".join(f"{r} {k} {n}" for (r, k), n in sorted(counts.items())))
     if args.report:
         try:
@@ -832,15 +854,18 @@ SITE = REPO.replace("/", ".github.io/")
 # 境界は ASCII で書く——`\w` と `\b` は日本語の文字も語に数え、「場所は/Users/…」を素通りさせる
 LEAKS = (
     ("絶対パス", re.compile(r"(?<![A-Za-z0-9_./~}])/[A-Za-z0-9_.-]+/[^\s`]*")),
+    ("絶対パス", re.compile(r"(?<![^\s「『（(:`\"'])/[^\s/`]+/[^\s`]*")),  # 日本語の名前の段。散文の「済/未/外」は止めない
     ("ホームのパス", re.compile(r"(?:(?<![A-Za-z0-9_])~[A-Za-z0-9_-]*|\$\{?[A-Za-z_]+\}?)/[^\s`]*")),
     ("記録のディレクトリ名", re.compile(r"-(?:Users|home)-[\w-]+")),
     ("Windows のパス", re.compile(r"(?<![A-Za-z0-9_])[A-Za-z]:\\[^\s`]+")),
     ("セッション ID", re.compile(r"(?<![0-9a-z])[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![0-9a-z])", re.I)),
     ("メールアドレス", re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")),
     ("ほかの URL", re.compile(rf"[a-z][a-z0-9+.-]*://(?!(?:github\.com/{re.escape(REPO)}|{re.escape(SITE)})(?![a-z0-9_.-]))[^\s`)]*", re.I)),
+    ("ほかの URL", re.compile(rf"(?<![a-z0-9_./@-])(?!(?:github\.com/{re.escape(REPO)}|{re.escape(SITE)})(?![a-z0-9_.-]))(?:[a-z0-9-]+\.)+[a-z]{{2,}}/[^\s`)]*", re.I)),
     ("ほかのリポジトリの場所", re.compile(rf"github\.com[/:](?!{re.escape(REPO)}(?![a-z0-9_.-]))[a-z0-9_.-]+(?:/[a-z0-9_.-]+)?", re.I)),
     ("リポジトリつきの番号", re.compile(rf"(?<![a-z0-9_./-])(?!{re.escape(REPO)}#)[a-z0-9_.-]+/[a-z0-9_.-]+#\d+", re.I)),
-    ("裸の番号（このリポジトリなら URL で書く）", re.compile(rf"(?<!{re.escape(REPO)})#\d+|(?<![A-Za-z])(?:Issue|PR|MR)s? *\d+(?![\d ]*[本件回%])", re.I)),
+    ("裸の番号（このリポジトリなら URL で書く）", re.compile(rf"(?<!{re.escape(REPO)})#\d+|(?<![A-Za-z])(?:Issues?|PRs?|MRs?|プルリク(?:エスト)?|課題|チケット)[ :-]*\d+(?![\d ]*(?:[本件回](?![一-龥])|%))", re.I)),
+    ("番号のパス", re.compile(rf"(?<!{re.escape(REPO)}/)(?<![A-Za-z])(?:issues|pull|merge_requests)/\d+", re.I)),
     ("課題キー", re.compile(rf"(?<![A-Za-z0-9_-]){TICKET}")),
 )
 
@@ -857,7 +882,9 @@ def private_names(projects: Path) -> tuple[set[str], set[str]]:
     encoded = lambda p: re.sub(r"[^A-Za-z0-9]", "-", str(p))  # noqa: E731 — 記録のディレクトリ名の付け方
     parents = {encoded(home)}
     for cwd in filter(None, folders.values()):
-        tree = main_tree(cwd)
+        tree, base = main_tree(cwd), Path(cwd.split("/.claude/worktrees/", 1)[0])
+        if base != tree and not base.exists():  # 消えて、上の階層のリポジトリに吸われた場所の名前
+            raw.update(base.relative_to(tree).parts)
         parents.update(encoded(p) for p in tree.parents if p != Path(p.anchor))
         raw.update((tree.relative_to(home) if tree.is_relative_to(home) else tree).parts)
         try:
@@ -867,6 +894,8 @@ def private_names(projects: Path) -> tuple[set[str], set[str]]:
     for name in (n.split("--claude-worktrees-")[0] for n, cwd in folders.items() if not cwd):
         parent = max((p for p in parents if name.startswith(p + "-")), key=len, default="")
         raw.add(name[len(parent):])
+        if parent in ("", encoded(home)):  # 親を推せない。どこまでが場所の名前か分からないので、部分ごとにも照らす
+            raw.update(name[len(parent):].split("-"))
     names = {normal(n).strip("-/") for n in raw} - PUBLIC - {normal(p) for p in home.parts}
     names.discard("")
     dropped = {n for n in names if len(n) < 3 or n in GENERIC}
@@ -878,7 +907,7 @@ def leaks(text: str, names: set[str]) -> list[str]:
     found = [f"{label}: {m.group(0)}" for label, pattern in LEAKS for m in pattern.finditer(text)]
     plain = normal(text)
     for name in sorted(names):
-        if re.search(rf"(?<![a-z0-9]){'-?'.join(map(re.escape, name.split('-')))}(?![a-z0-9])", plain):
+        if re.search(rf"(?<![a-z0-9]){'-?'.join(map(re.escape, name.replace('-', '') if len(name) > 4 else name))}(?![a-z0-9])", plain):
             found.append(f"手元のリポジトリか組織の名前: {name}")
     return found
 
