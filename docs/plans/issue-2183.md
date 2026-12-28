@@ -58,10 +58,10 @@ main へのマージで Pages が再ビルドされる。プラグインの中�
 - 実装のコミット: `ff753336fefeee561db2a270b2081f935b138dc7`（関門はまだ 1 つも起動していない）
 - 1 パス目の指摘対応の起点: `ad3f06158a4f761ef40f7e23fd67cb08025130f2`（1 パス目の 2 つの関門に渡す時点の HEAD。この後のこの行のコミットは計画ファイルだけ）
 - 関門: Verifier 1 パス目 済み・反証 9 件（sonnet。報告 `/private/tmp/claude-503/s/526411415556/scratchpad/gate-2183-verifier-1-20261228T054216Z.md`）・`/code-review` 1 パス目 済み・指摘 13 件（high。返事には 9 件しか載らず、ファイルで 13 件を読んだ。報告 `/private/tmp/claude-503/s/526411415556/scratchpad/gate-2183-code-review-1-20261228T054216Z.md`）
-- 2 パス目: 割り目は利用者が「このまま続ける」を選んだ（2026-12-28）。渡す時点の HEAD は `c02518ba`。Verifier 済み・反証 7 件（sonnet。報告 `/private/tmp/claude-503/s/526411415556/scratchpad/gate-2183-verifier-2-20261228T070000Z.md`）・`/code-review` 済み・指摘 14 件（high。返事には 8 件、ファイルに全件。報告 `/private/tmp/claude-503/s/526411415556/scratchpad/gate-2183-code-review-2-20261228T070000Z.md`）
+- 2 パス目: 割り目は利用者が「このまま続ける」を選んだ（2026-12-28）。渡す時点の HEAD は `c02518ba`。Verifier 済み・反証 7 件（sonnet。報告 `/private/tmp/claude-503/s/526411415556/scratchpad/gate-2183-verifier-2-20261228T070000Z.md`）・`/code-review` 済み・指摘 14 件（high。返事に載ったのは一部で、ファイルに全件。報告 `/private/tmp/claude-503/s/526411415556/scratchpad/gate-2183-code-review-2-20261228T070000Z.md`）
 - 1 パス目の指摘対応: 済み（コミット `983983da93f03923e3b59b914d1bdc3fb7fdf6bf`）。**残るのは、手順 5 の当て直し（Verifier 2 パス目）と `/code-review` 2 パス目の両方**
-- 狭いパス: 起動済み（sonnet。報告 `/private/tmp/claude-503/s/526411415556/scratchpad/gate-2183-narrow-1-20261228T063806Z.md`）。起点（2 パス目の指摘対応を始める直前の HEAD）は `df0fc068c9f6ad20975f29b361eda473e6bac3b1`、終点は `005974eb3be9a5b40f15738100c4d7a356eb33b7`（2 パス目の指摘対応は済み。`check-all.py` は失敗 0）
-- 歯止め: `check-all.py` を実装の後に 1 回回し、落ちたのは `check-plan-counts.py`（件数の行が無かった）の 1 本だけ。行を足して緑。1 パス目の指摘対応の後に全部を回して失敗 0（22 本を実行・128 本はキャッシュ・一部の変異は間引き）
+- 狭いパス: 起動済み（sonnet。報告 `/private/tmp/claude-503/s/526411415556/scratchpad/gate-2183-narrow-1-20261228T063806Z.md`）。起点（2 パス目の指摘対応を始める直前の HEAD）は `df0fc068c9f6ad20975f29b361eda473e6bac3b1`、終点は `005974eb3be9a5b40f15738100c4d7a356eb33b7`（2 パス目の指摘対応は済み。この中身での `check-all.py` は 1 本失敗——`check-duplicate-counts.py` が、この計画ファイルの件数の書き方で落ちた。`scripts/` の検査は通った。計画を直して回し直した結果は「歯止め」の行）
+- 歯止め: `check-all.py` を実装の後に 1 回回し、落ちたのは `check-plan-counts.py`（件数の行が無かった）の 1 本だけ。行を足して緑。1 パス目の指摘対応の後に全部を回して失敗 0（22 本を実行・128 本はキャッシュ・一部の変異は間引き）。2 パス目の指摘対応の後は、この計画ファイルの書き方で 1 本失敗し、直して回し直して失敗 0（一部はキャッシュ、一部の変異は間引き）
 - 交絡を潰した手順:
   - 実文書 87,922 行（docs・notes・plugins の Markdown と Issue 300 件の本文）に旧版と新版の `leaks` を当てた。止めなくなった行は計画ファイルの名前と B1 の形、止めるようになった行は B2 の形だけ。名前の一覧は両方とも空で当てたので、名前の照合の差はここでは見えない（名前の照合のコードは変えていない）
   - 実データ（2026-12-01〜12-27）の `measure` を旧版と新版で比べた。cruise は 16 行とも同じ、autopilot は 281 行の値と判定が同じで、判定役の行の注だけが変わった（途中で切れた起動の判定役 29 件）。「cruise が同じ」は B5 の証拠にはしない（実データに該当が無いので、直しが効かなくても同じになる）——B5 は合成の記録で、直しを戻すと変わることを見る
