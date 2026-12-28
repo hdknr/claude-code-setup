@@ -233,6 +233,7 @@ TESTS: list[str] = [
     "test-collect-guard-rejections.py",
     "test-count-resume-recreations.py",
     "test-count-usage-limit-resumes.py",
+    "test-loop-doctor.py",
     "test-record-stop-failure.py",
     "test-find-cycle.py",
     "test-check-deps-declared.py",

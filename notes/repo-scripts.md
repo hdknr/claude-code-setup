@@ -66,6 +66,9 @@
   - `export-diagrams.py` - drawio の書き出しと `diagrams/exports.json` の更新（**CI からは呼ばない**）
   - `token-metrics.py` - ローカルのトランスクリプトからトークン使用量を集計（**CI からは呼ばない**
     ——入力が `~/.claude/projects/` にあり、リポジトリの外で利用者ごとに違う）
+  - `loop-doctor.py` - cruise・autopilot・CI の実行の記録を計測してしきい値で判定し、超過した項目の Issue の下書きを作る（**CI からは呼ばない**。#2178）。
+    使う手順は `.claude/skills/loop-doctor/SKILL.md`（配らないスキル）、**しきい値と根拠はスクリプトの `THRESHOLDS`、何を守り何を守らないかは docstring を正とする**
+  - `test-loop-doctor.py` - 上の回帰テスト（変異テストを含む。実環境と GitHub を触らない）
   - `diagram_manifest.py` - 上の 2 本が共有する指紋の式と収集規則（**実行しない**。
     式が 2 箇所にあると片方だけ緑になるので 1 箇所に置く）
   - `skill-metrics.py` - `SKILL.md` の節構造を測り、設計ドキュメント §8.2 の

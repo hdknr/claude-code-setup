@@ -187,17 +187,22 @@ def os_of(cwd):
     return f"不明 ({head})"
 
 
-def collect(root, cwd_prefix=None):
+def collect(root, cwd_prefix=None, keep=None):
     """トランスクリプトを走査して、拒否イベントを列挙する。
 
     `cwd_prefix` を渡すと、**`cwd` がその接頭辞で始まる件だけ**を数える。
     macOS 側は実作業のトランスクリプトと同じ置き場所に probe の記録が混ざるので、
     **probe だけを数えるのに要る**——混ぜると「probe の結果」と「日々の作業の履歴」を
     比べることになり、OS の差と母集団の差が交絡する。
+
+    `keep` に関数を渡すと、真を返したファイルだけを読み、件ごとに `file`（記録の場所）を足す（`loop-doctor.py`。#2178）。
+    **渡さなければ足さない**——`--json` の書き出しに手元のパスを載せない。
     """
     events = []
     scanned = 0
     for path in sorted(pathlib.Path(root).rglob("*.jsonl")):
+        if keep is not None and not keep(path):
+            continue
         scanned += 1
         try:
             handle = path.open(encoding="utf-8", errors="replace")
@@ -233,6 +238,8 @@ def collect(root, cwd_prefix=None):
                         "has_rule_sentence": "Refusing to run it" in text,
                         "wrapped": body != text,
                     })
+                    if keep is not None:
+                        events[-1]["file"] = str(path)
                     # **1 レコード 1 件で打ち切る。** 実測では 1 レコードに複数の
                     # 拒否が入った例が 0 件だが、**保証ではない**（docstring の
                     # 「守らない」を正とする）。
