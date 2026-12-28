@@ -255,7 +255,8 @@ def suite(script: Path, stop: bool = False) -> list[str]:
                 raise Broken(name)
 
     def scenario():
-        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)  # 止めた変異の偽のループが、まだ書いていることがある
+        # 片付けの失敗を見逃すのは変異の回だけ——止めた変異の偽のループが、まだ書いていることがある。壊していない本体の回では赤にする
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=stop)
         return tmp, Env(Path(tmp.name), script)
 
     # 1: 台帳が無ければ確かめの対話を起こし、台帳ができたら保険を張って切り離して起こし、返る
@@ -798,7 +799,7 @@ def pool_size_problems() -> list[str]:
         proc = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--jobs", str(asked), "--pool-size"],
                               capture_output=True, text=True, timeout=120)
         if proc.returncode != 0 or proc.stdout.strip() != str(min(asked, JOBS_MAX)):
-            bad.append(f"--jobs {asked} がプールに届かない（出力: {proc.stdout.strip() or '空'}・終了コード {proc.returncode}）")
+            bad.append(f"--jobs {asked}（出力: {proc.stdout.strip() or '空'}・終了コード {proc.returncode}）")
     return bad
 
 
@@ -829,11 +830,13 @@ def main() -> int:
         observe_all({})
         print(pool_sizes[-1] if pool_sizes else "")
         return 0
-    bad = suite(START) + pool_size_problems()
-    if bad:
-        print("NG: 元の本体で赤（陽性対照）:")
-        for b in bad:
-            print(f"  - {b}")
+    bad, pool_bad = suite(START), pool_size_problems()
+    for title, problems in (("元の本体で赤（陽性対照）", bad), ("`--jobs` がプールに届かない", pool_bad)):
+        if problems:
+            print(f"NG: {title}:")
+            for b in problems:
+                print(f"  - {b}")
+    if bad or pool_bad:
         return 1
     print("OK: 元の本体で全部緑")
     failed = []

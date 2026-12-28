@@ -246,7 +246,8 @@ jobs:
   # dev-loop の PR のマージの手続きのテストと、cruise の道具（親 Issue・子プロセス・片付け）と、
   # コードブロックとコメントの読み方の写し 3 つ（cruise の run-serial・parent-issue と dev-loop の不在の点検）の突き合わせのテスト（#1463。ジョブの名前より広い）。
   # 委譲文の行の台帳と最後に効いた周の集計のテストは、変異の観測を --shard K/4 で 4 つのステップに分ける（#1553。試料と原本の突き合わせはどのシャードでも回す。
-  # 4 本で K=1..4 を覆うことは test-check-all.py が見る）。別のジョブだったが、重いジョブを同時に走る枠の 20 本に収めるためここにまとめた（#2179）
+  # 4 本で K=1..4 を覆うことは test-check-all.py が見る）。別のジョブだったが、重いジョブが同時に走る枠（20 本）からあふれる数を減らすためここにまとめた（#2179。
+  # PR では docs.yml の build も走って 21 本になるので、1 本はほかのジョブの終わりを待つ）
   dev-loop-cruise:
     runs-on: ubuntu-latest
     needs: changes
@@ -296,11 +297,13 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: 重い検査・アプリの起動の順番待ちのテスト（#493）
-        run: python3 scripts/test-run-serial.py
-
       - name: コミットの検証の印の hook のテスト（#1192）
         run: python3 scripts/test-commit-gate.py
+
+      # このジョブの最後に置く——test-check-all.py の #945 の mutation-claim は、このステップの直後に別のジョブを差し込む。
+      # 後ろにステップがあると、それも差し込んだジョブに入り、別の検査の赤で #945 の検査の退化が隠れる（#2179）
+      - name: 重い検査・アプリの起動の順番待ちのテスト（#493）
+        run: python3 scripts/test-run-serial.py
 
   # cruise の外側のループと枠の持ち主を止める手順のテスト
   cruise-loops:
@@ -457,7 +460,7 @@ jobs:
       - name: spec-loop の autopilot の起動口のテスト（#1944）
         run: python3 scripts/test-autopilot-start.py
 
-  # spec-loop の autopilot の台帳と、線と権限の点検のテスト（#2179 で spec-loop-formal-tools から分けた）
+  # spec-loop の autopilot の台帳と、線と権限の点検のテスト（#2179 で spec-loop-tools から分けた）
   spec-loop-autopilot-tools:
     runs-on: ubuntu-latest
     needs: changes
@@ -477,7 +480,7 @@ jobs:
         run: python3 scripts/test-autopilot-check.py
 
   # spec-loop の形式検査（モデルの置き場所・TLC・Alloy）と決定表の道具、判定役の指示文の目安と、
-  # 版の差分と凍結・テストケースの番号の使い回し・Q&A 表のマージのテスト（#2179 で spec-loop-tools から分けた）
+  # 版の差分（版の中の差分とその振り分けを含む）と凍結・テストケースの番号の使い回し・Q&A 表のマージのテスト（#2179 で spec-loop-tools から分けた）
   spec-loop-formal-tools:
     runs-on: ubuntu-latest
     needs: changes
@@ -829,7 +832,7 @@ jobs:
         run: python3 scripts/test-spec-loop-dir.py
 
   # spec-loop の autopilot の外側のループのテスト（1 本で重い）。変異の観測を --shard K/4 で分け、2 つのジョブで 2 本ずつ回す（#1475。4 つのジョブだったのを、
-  # 重いジョブを同時に走る枠の 20 本に収めるためまとめた。#2179）——
+  # 重いジョブが同時に走る枠からあふれる数を減らすためまとめた。#2179）——
   # 試料の組・陽性対照・変異以外の検査はどのシャードでも回す。4 本で K=1..4 を覆うことは test-check-all.py が見る（matrix にしない——run: の行に名前を残す）
   spec-loop-autopilot-loop-1:
     runs-on: ubuntu-latest
