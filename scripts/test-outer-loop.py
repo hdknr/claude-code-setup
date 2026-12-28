@@ -23,6 +23,8 @@
 観測はテンポラリのパスを伏せ、JSON の往復でそろえてから比べる。**陽性対照が、このプロセスの観測と一致しなければ失格**
 ——観測の経路そのものが差を作っていれば、変異の「違う」は殺せた証拠にならない。
 本体のままの回をプールと同時に走らせないのは、`--jobs 1` で直列にするため。
+**変異の観測は、このプロセスの観測と違うものが 1 つ決まったところで止める**（#2179。`Observed`）——1 つ違えば殺せている。陽性対照は止めずに全部を観測する。
+**等価な変異（コメントだけを足した本体）が、止める経路でも素通りと判定されること**も毎回見る。
 
 守らないもの:
 
@@ -56,6 +58,7 @@ JOBS_MAX = max(1, min(4, os.cpu_count() or 1))  # 同時に観測するプロセ
 JOBS = JOBS_MAX
 pool_sizes: list[int] = []  # プールに渡した作業者の数（`--pool-size` が出す）
 CONTROL = "（陽性対照: 壊さない本体）"
+EQUIVALENT = "（陽性対照: 等価な変異）"
 OBSERVE_TIMEOUT = 1800
 
 # 偽の claude: 起動を記録し、筋書き（FAKE_PLAN の親ごとの起動の並び。尽きたら最後の要素を繰り返す）どおりに台帳を書き換える
@@ -292,7 +295,35 @@ def notes(home: Path) -> list:
     return [json.loads(l) for l in path.read_text(encoding="utf-8").splitlines()] if path.exists() else []
 
 
-def scenario(mod, tmp: Path, tag: str) -> dict:
+class Diverged(Exception):
+    """変異の観測が、正しい本体の観測と違った。"""
+
+
+class Observed(dict):
+    """観測の入れ物。`expected`（正しい本体の正規化した観測）を渡すと、違う観測が決まった時点で `Diverged` を投げる。
+
+    同じ名前へ続けて書き直す観測がある（`go_wait` は待ちの実測を範囲の内外に替える）ので、**次の名前が書かれた時点で前の名前の値を決まったものとして比べる**。
+    決まった名前を後から書き直すと比べた値が古くなる——`rewritten` に残し、正しい本体の回で空であることを見る。最後の名前は、そろった観測を比べる側が見る。"""
+
+    def __init__(self, tmp: Path, expected: dict | None = None):
+        super().__init__()
+        self.tmp, self.expected = tmp, expected
+        self.last: str | None = None
+        self.rewritten: list[str] = []
+
+    def __setitem__(self, key, value):
+        if key != self.last:
+            if key in self:
+                self.rewritten.append(key)
+            if self.expected is not None and self.last is not None:
+                last = {self.last: self[self.last]}
+                if self.last not in self.expected or normalize(last, self.tmp) != {self.last: self.expected[self.last]}:
+                    raise Diverged(self.last)
+        super().__setitem__(key, value)
+        self.last = key
+
+
+def scenario(mod, tmp: Path, tag: str, expected: dict | None = None) -> Observed:
     """全試料を 1 本のリポジトリで走らせ、観測を辞書で返す。**変異の前後で同じ関数を使う。**"""
     home = Path(os.environ["FAKE_HOME"])
     root = tmp / f"repo-{tag}"
@@ -327,7 +358,7 @@ def scenario(mod, tmp: Path, tag: str) -> dict:
         return {"ledger": [["set", f"issue-{parent}", str(n), "note=確かめたが変わらず"]]}
 
     plan = {}
-    o = {}
+    o = Observed(tmp, expected)
     # 偽の claude だけが PATH に在る（並列の観測のプロセスでも同じこと——陽性対照の一致で見る。#1052）
     o["PATH の claude"] = ["<偽物>" if p == str(home / "bin") else p
                           for p in os.environ["PATH"].split(os.pathsep) if p and os.access(os.path.join(p, "claude"), os.X_OK)]
@@ -948,15 +979,22 @@ def main() -> int:
             broken.write_text(mutated, encoding="utf-8")
             jobs[name] = broken
         # 陽性対照: 壊さない本体を同じ経路で観測し、このプロセスの観測と一致すること（観測の経路そのものが差を作らない）
-        jobs = {CONTROL: SCRIPT, **jobs}
-        print(f"  陽性対照と変異 {len(jobs) - 1} 本を {JOBS} 並列で観測する")
+        same = tmp / "equivalent"
+        same.mkdir()
+        (same / "outer-loop.py").write_text(source + "\n# 等価な変異\n", encoding="utf-8")
+        jobs = {CONTROL: SCRIPT, EQUIVALENT: same / "outer-loop.py", **jobs}
+        print(f"  陽性対照と変異 {len(jobs) - 2} 本を {JOBS} 並列で観測する")
         began = time.monotonic()
-        results = run_observations(list(jobs.values()), saved_env)
-        wall = time.monotonic() - began
         expected = normalize(o, tmp)
-        (control, secs) = results[0]
+        check(f"決まった観測を後から書き直さない（{o.rewritten[:3]}）", o.rewritten == [])
+        wanted = tmp / "expected.json"
+        wanted.write_text(json.dumps(expected, ensure_ascii=False), encoding="utf-8")
+        results = run_observations([(script, None if name == CONTROL else wanted) for name, script in jobs.items()], saved_env)
+        wall = time.monotonic() - began
+        (control, secs), (same_got, same_secs) = results[:2]
         check(f"陽性対照: 壊さない本体を別のプロセスで観測しても同じ（{secs:.1f} 秒）", control == expected)
-        for name, (got, secs) in zip(list(jobs)[1:], results[1:]):
+        check(f"陽性対照: 等価な変異（コメントだけ）は、違うところで止める経路でも素通りと判定される（{same_secs:.1f} 秒）", same_got == expected)
+        for name, (got, secs) in zip(list(jobs)[2:], results[2:]):
             # **読み込めない・観測できない変異は「殺せた」ではなく「当てられなかった」**
             if got == "load-error":
                 check(f"変異を読み込める（当てられなかった）: {name}", False)
@@ -1009,10 +1047,10 @@ class _ObservePool(concurrent.futures.ThreadPoolExecutor):
         super().__init__(max_workers, **kwargs)
 
 
-def run_observations(scripts: list[Path], env: dict) -> list[tuple]:
-    """`scripts` を `JOBS` 個の作業者で観測し、渡した順に (観測, 秒) を返す（終わった順ではない）。"""
+def run_observations(scripts: list[tuple[Path, Path | None]], env: dict) -> list[tuple]:
+    """`scripts`（本体と、違うところで止めるならその期待のファイル）を `JOBS` 個の作業者で観測し、渡した順に (観測, 秒) を返す（終わった順ではない）。"""
     with _ObservePool(max_workers=JOBS) as pool:
-        return list(pool.map(lambda script: observe_in_process(script, env), scripts))
+        return list(pool.map(lambda job: observe_in_process(*job, env), scripts))
 
 
 def check_pool_size() -> bool:
@@ -1030,14 +1068,14 @@ def check_pool_size() -> bool:
     return ok
 
 
-def observe_in_process(script: Path, env: dict) -> tuple:
+def observe_in_process(script: Path, wanted: Path | None, env: dict) -> tuple:
     """別のプロセスで `--observe` を走らせ、(正規化した観測, 秒) を返す。観測は、読み込めなければ "load-error"、観測できなければ None。
 
     `env` は `isolate_env` の前の環境——子は自分のテンポラリで `isolate_env` を通ってから本体を読み込む。"""
     out = Path(tempfile.mkdtemp(prefix="test-outer-loop-obs-")).resolve() / "o.json"
     start = time.monotonic()
     try:
-        r = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--observe", str(script), str(out)],
+        r = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--observe", str(script), str(out), *([str(wanted)] if wanted else [])],
                            env=env, capture_output=True, text=True, timeout=OBSERVE_TIMEOUT)
         if r.returncode == 3:
             return "load-error", time.monotonic() - start
@@ -1050,8 +1088,9 @@ def observe_in_process(script: Path, env: dict) -> tuple:
         shutil.rmtree(out.parent, ignore_errors=True)
 
 
-def observe(script: Path, out: Path) -> int:
+def observe(script: Path, out: Path, wanted: Path | None = None) -> int:
     """`--observe`: この本体（変異の写しを含む）で全試料を走らせ、正規化した観測を書く。変異で例外になれば、その例外を観測として書く。
+    `wanted`（期待の観測のファイル）があれば、違うものが決まったところで止まり、`Diverged` を観測として書く。
 
     試料の名前（`correct`）は本体のままの回と同じにする——リポジトリのパスはテンポラリを伏せれば同じ形になる。"""
     tmp = Path(tempfile.mkdtemp(prefix="test-outer-loop-w-")).resolve()
@@ -1062,7 +1101,8 @@ def observe(script: Path, out: Path) -> int:
         except Exception:
             return 3
         try:
-            got = normalize(scenario(mod, tmp, "correct"), tmp)
+            expected = json.loads(wanted.read_text(encoding="utf-8")) if wanted else None
+            got = normalize(scenario(mod, tmp, "correct", expected), tmp)
         except Exception as exc:  # 変異で落ちたら、それも「違う挙動」として観測する
             got = {"例外": type(exc).__name__}
         out.write_text(json.dumps(got, ensure_ascii=False), encoding="utf-8")
@@ -1073,5 +1113,5 @@ def observe(script: Path, out: Path) -> int:
 
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--observe"]:
-        sys.exit(observe(Path(sys.argv[2]), Path(sys.argv[3])))
+        sys.exit(observe(*map(Path, sys.argv[2:5])))
     sys.exit(main())

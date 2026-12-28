@@ -30,11 +30,12 @@
     **走らせた前後で試料が変わらないこと**と、**`references/spec-gap.md` の例の行が本体の正規表現に当たること**（陽性対照つき）も見る
   - `test-readiness.py` - **テストフェーズへの引き渡しの確認表**の回帰テスト（#1832。変異テストを含む）。
     **本体は `plugins/dev-loop/skills/readiness/scripts/readiness.py`**。一時ディレクトリに readiness と本物の spec-loop の `scripts/` の写しを並べて `python3 -I` で走らせ、
-    確認表のつながり・穴・判断のファイルの違反・方向づけの文書・書く場所・**本物の `scaffold.py` で作った TypeScript の Red テストの ref（Red テストを外すと 0 の陽性対照つき。#2017）**・画面でも確かめる印のあるケースの穴（#2142。範囲と読む書き方・読まない書き方ごとの試料つき）と、**Issue にした穴のチェックリストの行を本物の cruise の `parent-issue.py` の `parse` が読めること**（言い換えない題が拒まれる陽性対照つき）を見る。**変異の数は docstring の「守ること」の行の数以上**
+    確認表のつながり・穴・判断のファイルの違反・方向づけの文書・書く場所・**本物の `scaffold.py` で作った TypeScript の Red テストの ref（Red テストを外すと 0 の陽性対照つき。#2017）**・画面でも確かめる印のあるケースの穴（#2142。範囲と読む書き方・読まない書き方ごとの試料つき）と、**Issue にした穴のチェックリストの行を本物の cruise の `parent-issue.py` の `parse` が読めること**（言い換えない題が拒まれる陽性対照つき）を見る。**変異の数は docstring の「守ること」の行の数以上**。
+    **変異は作業者のプロセスで同時に当てる**（#2179。`--jobs N`、既定と上限 4。等価な変異が素通りすることを毎回見る）。CI では 1 本で 1 つのジョブ
   - `test-line-effects.py` - **委譲文の行の台帳・最後に効いた周の集計・行を外す PR の歯止め**の回帰テスト（#1194。変異テストを含む）。
     **本体は `plugins/dev-loop/skills/dev-loop/scripts/line-effects.py` と `scripts/check-prompt-lines.py`**。一時ディレクトリの skill と**一時の git リポジトリ**（周の順はコミットの時刻で、名前順と食い違う試料）に当て、
     **本物の台帳が通ること・`references/prune.md` の記録の例が本体の正規表現に当たること・「削らない」が「黙って削らない」に置き換わっていること**も見る。
-    **変異の観測は最初の赤で試料を打ち切り、CI では `--shard K/N` で変異を複数のジョブに分ける**（#1553。割り当ては `test-autopilot-loop.py` を読み込む——写さない。分け方は docstring を正とする）。
+    **変異の観測は最初の赤で試料を打ち切り、CI では `--shard K/N` で変異を複数のステップに分ける**（#1553。1 本ずつのジョブだったが、短くなったので 1 つのジョブの中で続けて回す。#2179。割り当ては `test-autopilot-loop.py` を読み込む——写さない。分け方は docstring を正とする）。
     **`check-all.py` は既定で `--shard 1/4` だけを回す**（#1556。全部は CI）
   - `test-external-reviews.py` - **外部レビュー bot のコメントの取り出し**の回帰テスト（#997。変異テストを含む）。
     **本体は `plugins/dev-loop/skills/dev-loop/scripts/external-reviews.py`**（`test-find-cycle.py` と同じ形）。
@@ -73,11 +74,13 @@
     一時の git リポジトリで、本物の run-serial の持ち主と、手で書いた枠の記録の偽の持ち主に当てる。**何を守らないかは docstring を正とする**
   - `test-outer-loop.py` - **cruise の外側のループの回帰テスト**（#791。変異テストを含む）。
     **本体は `plugins/dev-loop/skills/cruise/scripts/outer-loop.py`**（同じ形）。台帳は**本物の `ledger.py`** で作り、**偽の `claude`（筋書きどおりに台帳を書き換える）と
-    偽の `osascript` を `PATH` の先頭に置き、本物の `claude` が在る `PATH` の項は外す**
+    偽の `osascript` を `PATH` の先頭に置き、本物の `claude` が在る `PATH` の項は外す**。
+    **変異の観測は、正しい本体と違うものが 1 つ決まったところで止める**（#2179。等価な変異が止める経路でも素通りすることを毎回見る。決まりは docstring を正とする）
   - `test-cruise-start.py` - **cruise を確かめた後に切り離した外側のループで回す起動口の回帰テスト**（#2013。変異テストを含む）。
     **本体は `plugins/dev-loop/skills/cruise/scripts/cruise-start.py`**（同じ形）。一時の木に本体と本物の `ledger.py` を写し、**`outer-loop.py` を偽物（本物の `build_parser` を読み込み、引数・セッション・ロックを記録して印のファイルを待つ）に、
     `--launcher` を偽の本体に、`launchctl` を `PATH` の先頭の偽物にし、`HOME` と台帳のリポジトリは一時ディレクトリ**——本物の `claude`・キーチェーン・launchd には届かない。保険は `DEV_LOOP_TIMER_PLATFORM=darwin` で macOS として当てる。
-    **切り離したことは時間ではなく、起動口が返った後の記録・違うセッション・ロックで見る**
+    **切り離したことは時間ではなく、起動口が返った後の記録・違うセッション・ロックで見る**。
+    **変異は作業者のスレッドで同時に当て、変異の本体では最初に落ちた検査で止める**（#2179。`--jobs N`、既定と上限 4。等価な変異が素通りすることを毎回見る）
   - `test-cleanup-cycle.py` - **cruise の周の片付けの回帰テスト**（#823。変異テストを含む）。
     **本体は `plugins/dev-loop/skills/cruise/scripts/cleanup-cycle.py`**（同じ形）。一時ディレクトリに **bare の `origin` と本物の worktree** を作り、
     **偽の `gh` を `PATH` の先頭に置く**——本物の GitHub には届かない。**隔離木はハーネスの実物ではなく、`git worktree add` で同じ名前の形に作った試料**

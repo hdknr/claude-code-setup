@@ -74,7 +74,8 @@
     **`HOME` をテンポラリにし `CLAUDE_CONFIG_DIR` を外し、flag と managed の層をテンポラリのファイルで渡す**——実機の設定を読まない。**許可の判定の写しを dev-loop の `check-unattended-env.py` と突き合わせる**
   - `test-autopilot-start.py` - spec-loop の autopilot の外側のループの起動口（#1944）の回帰テスト（変異テストを含む）。**本体は `plugins/spec-loop/scripts/autopilot-start.py`**。
     **spec-loop の `scripts/` を一時ディレクトリに写し、写しの `autopilot-loop.py` を引数を記録する偽物に、長期トークンの起動口を一時の `CLAUDE_CONFIG_DIR` のキャッシュの形に置いた 2 つの版の偽物にする**——本物の外側のループ・`claude`・キーチェーンには届かない。
-    点検は本物の `autopilot-check.py`（managed の層は一時のパス）で、要対処で起こさない・`stopped` を点検の後だけ戻す・置いた起動口がいちばん新しい版を選ぶ（bash で走らせる）・置いていないファイルを上書きしないことを見る
+    点検は本物の `autopilot-check.py`（managed の層は一時のパス）で、要対処で起こさない・`stopped` を点検の後だけ戻す・置いた起動口がいちばん新しい版を選ぶ（bash で走らせる）・置いていないファイルを上書きしないことを見る。
+    **変異は作業者のプロセスで同時に当て、正しい本体と違う観測が出たところで止める**（#2179。`--jobs N`、既定と上限 4。等価な変異が素通りすることを毎回見る）
   - `test-check-tlc.py` - spec-loop の TLC の前提の確かめ（#912）の回帰テスト（変異テストを含む）。
     **偽の TLC（本物の出力に合わせた 2 つの文字列を出すスクリプト）を絶対パスで呼び、`PATH` の先頭に `command -v` で見つかる偽の `tlc` を置く**——本物の TLC は走らせない（出力の形は見ない）
   - `test-formal-statechart.py` - spec-loop の保存した TLC のモデルの状態遷移図（#1177）の回帰テスト（変異テストを含む）。
@@ -83,7 +84,8 @@
   - `test-formal-workdir.py` - spec-loop の形式検査の作業場所とモデルの書き込み（#2177）の回帰テスト（変異テストを含む）。**本体は `plugins/spec-loop/scripts/formal-workdir.py`**。作った場所を本物の `formal-baseline.py cleanup` が消すことも見る。
   - `test-tlc-cache.py` - spec-loop の TLC の結果のキャッシュ（#1881）の回帰テスト（変異テストを含む）。**本体は `plugins/spec-loop/scripts/tlc-cache.py`**（と `check-formal-rerun.py`・`formal-statechart.py` の `--cache`）。
     **起動のたびに記録のファイルに 1 行書く偽の TLC で、2 回目に TLC を起こさないこと**と、`.tla`・`.cfg`・TLC のファイル・オプションを 1 つずつ変えると当たらないこと（変えた後の 2 回目は当たる陽性対照つき）・`-dumpTrace`・時間切れ・外への `-dump`・壊れた記録を見る。
-    **置き場所は `SPEC_LOOP_TLC_CACHE` と `HOME` で一時ディレクトリに向ける**——利用者の `~/.cache` に書かない
+    **置き場所は `SPEC_LOOP_TLC_CACHE` と `HOME` で一時ディレクトリに向ける**——利用者の `~/.cache` に書かない。
+    **変異は作業者のプロセスで同時に当て、名指しした検査が落ちたときだけ止める**（#2179。`--jobs N`、既定と上限 4。ほかの検査が落ちても殺したと数えない。等価な変異が素通りすることを毎回見る）
   - `test-tlc-trace.py` - spec-loop の TLC の反例の JSON から trace ケースを作る変換（#1020）の回帰テスト（変異テストを含む）。
     **試料の反例の JSON は本物の TLC（v1.8.0 のプレリリース）で手元で取ったものを埋める**（正式版の v1.8.0 でも同じ JSON だった——#1892）——CI に TLC は無い。出力は本物の `scaffold.py` の `check_trace` に当てる
   - `test-decision-table.py` - spec-loop の決定表の分け方と全組み合わせの抜け・矛盾（#1898）の回帰テスト（変異テストを含む）。**本体は `plugins/spec-loop/scripts/decision-table.py`**。

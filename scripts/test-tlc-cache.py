@@ -16,11 +16,16 @@
 4. **`--cache` を付けなければ前と同じ**——毎回起こし、置き場所に何も書かない。
 
 **変異テストを含む。** `tlc-cache.py` を 1 箇所ずつ壊し、名指しした検査が落ちることを確かめる（壊す箇所が本体にちょうど 1 回現れることを先に確かめる）。
+**変異は 4 つまで並列に当て（`--jobs`）、名指しした検査が落ちたところで止める**（#2179）——**ほかの検査が落ちても止めない**。壊していない本体は止めずに全部を見る。
+**等価な変異（コメントだけを足した本体）が素通りと判定されること**も毎回見る。
 """
 from __future__ import annotations
 
+import argparse
+import concurrent.futures
 import importlib.util
 import json
+import multiprocessing
 import os
 import shutil
 import subprocess
@@ -80,11 +85,31 @@ print("Finished in 01s at (2026-12-07 00:00:00)"); sys.exit(0)
 CFG = "INIT Init\nNEXT Next\nINVARIANT Inv\n"
 
 FAILS: list[str] = []
+STOP_AT: str | None = None  # 変異の回だけ: この名前で始まる検査が落ちたら、残りを見ずに止まる
+
+MUTANT_JOBS_MAX = max(1, min(4, os.cpu_count() or 1))  # 変異を同時に観測するプロセスの数の上限（test-ledger.py と同じ）
+MUTANT_JOBS = MUTANT_JOBS_MAX
+pool_sizes: list[int] = []
+
+
+class _MutantPool(concurrent.futures.ProcessPoolExecutor):
+    """変異の作業者のプール。**渡された作業者の数を `pool_sizes` に残す**（`--pool-size` が出す）。
+    `FAILS`・`STOP_AT` はプロセスごとに 1 つ——スレッドにしない。"""
+
+    def __init__(self, max_workers, **kwargs):
+        pool_sizes.append(max_workers)
+        super().__init__(max_workers, **kwargs)
+
+
+class Found(Exception):
+    """名指しした検査が落ちた。"""
 
 
 def check(name: str, cond: bool, detail: str = "") -> None:
     if not cond:
         FAILS.append(f"{name}{(': ' + detail) if detail else ''}")
+        if STOP_AT is not None and name.startswith(STOP_AT):
+            raise Found(name)
 
 
 class World:
@@ -564,19 +589,66 @@ MUTANTS = [
 ]
 
 
-def run_all(scripts_src: Path, work: Path) -> list[str]:
+def run_all(scripts_src: Path, work: Path, stop_at: str | None = None) -> list[str]:
+    global STOP_AT
     FAILS.clear()
+    STOP_AT = stop_at
     scripts = work / "scripts"
     shutil.copytree(scripts_src, scripts, ignore=shutil.ignore_patterns("__pycache__"))
     (work / "cli").mkdir()
-    cli_problems(work / "cli", scripts)
-    rerun_problems(work, scripts)
-    statechart_problems(work, scripts)
-    remember_problems(work, scripts)
+    try:
+        cli_problems(work / "cli", scripts)
+        rerun_problems(work, scripts)
+        statechart_problems(work, scripts)
+        remember_problems(work, scripts)
+    except Found:
+        pass
+    finally:
+        STOP_AT = None
     return list(FAILS)
 
 
+def _observe(job: tuple[str, str, str]) -> list[str]:
+    """作業者で変異を 1 つ当て、落ちた検査を返す。名指しした検査が落ちたところで止まる。"""
+    base, mutated, expect = job
+    src = Path(base) / "src"
+    shutil.copytree(SCRIPTS, src, ignore=shutil.ignore_patterns("__pycache__"))
+    (src / TARGET).write_text(mutated, encoding="utf-8")
+    (Path(base) / "w").mkdir()
+    return run_all(src, Path(base) / "w", expect)
+
+
+def observe_mutants(jobs: list[tuple[str, str, str]]) -> list[list[str]]:
+    with _MutantPool(max_workers=MUTANT_JOBS, mp_context=multiprocessing.get_context("spawn")) as pool:
+        return list(pool.map(_observe, jobs))
+
+
+def check_pool_size() -> None:
+    """自分を `--jobs N --pool-size` で起こし、プールに渡した作業者の数が `min(N, 上限)` かを見る
+    （受けた `--jobs` を使わなくても、遅く・速くなるだけで緑のままなので。`test-ledger.py` の #762 と同じ形）。"""
+    for asked in (1, 99):
+        want = min(asked, MUTANT_JOBS_MAX)
+        proc = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--jobs", str(asked), "--pool-size"],
+                              capture_output=True, text=True, timeout=120)
+        got = proc.stdout.strip()
+        check(f"--jobs {asked} で変異のプールに渡す作業者は {want}（出力: {got or '空'}・終了コード {proc.returncode}）",
+              proc.returncode == 0 and got == str(want))
+
+
 def main() -> int:
+    global MUTANT_JOBS
+    parser = argparse.ArgumentParser(description="tlc-cache.py の回帰テスト")
+    parser.add_argument("--jobs", type=int, default=MUTANT_JOBS_MAX,
+                        help=f"変異を同時に当てるプロセスの数（既定と上限: {MUTANT_JOBS_MAX}。1 で 1 つずつ）")
+    parser.add_argument("--pool-size", action="store_true", help="変異のプールに渡す作業者の数を出して終わる（試料の中で使う）")
+    opts = parser.parse_args()
+    if opts.jobs < 1:
+        parser.error(f"--jobs は 1 以上: {opts.jobs}")
+    MUTANT_JOBS = min(opts.jobs, MUTANT_JOBS_MAX)
+    if opts.pool_size:
+        observe_mutants([])  # 変異を当てる経路そのものでプールを作る——変異が 0 件なので作業者は起きない
+        print(pool_sizes[-1] if pool_sizes else "")
+        return 0
     with tempfile.TemporaryDirectory() as tmp:
         base = Path(tmp).resolve()
         (base / "real").mkdir()
@@ -587,23 +659,31 @@ def main() -> int:
             return 1
         print("本体: OK")
         text = (SCRIPTS / TARGET).read_text(encoding="utf-8")
-        bad = 0
+        FAILS.clear()
+        check_pool_size()
+        for p in FAILS:
+            print(f"NG: {p}")
+        bad = len(FAILS)
+        # 等価な変異は素通りと判定される（陽性対照）。名指しする検査は、ほかの変異が実際に落とすものを借りる
+        jobs, labels = [(str(base / "equivalent"), text + "\n# 等価な変異\n", MUTANTS[0][3])], []
         for i, (label, old, new, expect) in enumerate(MUTANTS):
             if text.count(old) != 1:
                 print(f"NG: 壊す箇所がちょうど 1 回: {label}: {text.count(old)} 回")
                 bad += 1
                 continue
-            src = base / f"m{i}" / "src"
-            shutil.copytree(SCRIPTS, src, ignore=shutil.ignore_patterns("__pycache__"))
-            (src / TARGET).write_text(text.replace(old, new), encoding="utf-8")
-            (base / f"m{i}" / "w").mkdir()
-            got = run_all(src, base / f"m{i}" / "w")
+            labels.append((label, expect))
+            jobs.append((str(base / f"m{i}"), text.replace(old, new), expect))
+        equivalent, *results = observe_mutants(jobs)
+        if equivalent:
+            print(f"NG: 等価な変異（コメントだけ）で検査が落ちた: {equivalent[:3]}")
+            bad += 1
+        for (label, expect), got in zip(labels, results, strict=True):
             if not any(p.startswith(expect) for p in got):
                 print(f"NG: 変異が落ちない: {label}（期待: {expect}。落ちたもの: {got[:3]}）")
                 bad += 1
         if bad:
             return 1
-        print(f"変異 {len(MUTANTS)} 件: どれも落ちた")
+        print(f"変異 {len(MUTANTS)} 件: どれも落ちた（等価な変異 1 件は素通り）")
     return 0
 
 

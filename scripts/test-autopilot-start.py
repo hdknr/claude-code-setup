@@ -12,16 +12,22 @@
 
 **変異テストを含む。** 本体を 1 箇所ずつ壊し、観測がそろったままなら失格。本体の docstring の「守る」の行の数と変異の数が等しいことをテスト自身が数える。
 **陽性対照**: 壊さない本体で全試料が期待どおりであること。
+**変異は 4 つまで並列に当て（`--jobs`）、正しい本体と違う観測が 1 つ出たところで止める**（#2179。`Observed`）——1 つ違えば殺せている。
+正しい本体は止めずに全部を観測する。**等価な変異（コメントだけを足した本体）が素通りと判定されること**も毎回見る——打ち切りやプールが、違わないものを「殺した」と数えていないか。
 
 **置いた起動口（`--install-launcher`）は bash で走らせる**——キャッシュの形に `spec-loop/0.9.0` と `0.10.0` の偽の `autopilot-start.py`
 （受けた引数と自分の版を記録する）を置き、10 が選ばれること・引数をそのまま渡すことを見る。
 
 **再開の保険とロック（#1948）**: 偽のループは、ロックのファイルが取られているか・自分が起きた時点の終わりの記録・テストと同じセッションか（切り離されたか）を記録し、
-印のファイルで決めた秒だけ眠って、決めた終了コードで終わる。OS のジョブは偽の `launchctl`（読み込んだ名前を状態のファイルに持つ）と偽の `crontab`（一時のファイル）を
+印のファイル（`loop-hold`）が在るあいだ待って（上限 20 秒）、決めた終了コードで終わる。OS のジョブは偽の `launchctl`（読み込んだ名前を状態のファイルに持つ）と偽の `crontab`（一時のファイル）を
 `PATH` の先頭に置いて当て、`HOME` は一時のもの——本物の launchd・cron には届かない。OS は `SPEC_LOOP_TIMER_PLATFORM` で `darwin`・`linux` を選ぶ。
 """
+import argparse
+import concurrent.futures
+import copy
 import fcntl
 import json
+import multiprocessing
 import os
 import plistlib
 import re
@@ -38,6 +44,19 @@ SCRIPT = SCRIPTS / "autopilot-start.py"
 LEDGER = SCRIPTS / "autopilot-ledger.py"
 
 failures: list[str] = []
+
+MUTANT_JOBS_MAX = max(1, min(4, os.cpu_count() or 1))  # 変異を同時に観測するプロセスの数の上限（test-ledger.py と同じ）
+MUTANT_JOBS = MUTANT_JOBS_MAX
+pool_sizes: list[int] = []
+
+
+class _MutantPool(concurrent.futures.ProcessPoolExecutor):
+    """変異の作業者のプール。**渡された作業者の数を `pool_sizes` に残す**（`--pool-size` が出す）。
+    スレッドにしない——試料がロックを持つ間に別のスレッドが子を起こすと、子に写った fd がロックを持ち続ける一瞬がある。"""
+
+    def __init__(self, max_workers, **kwargs):
+        pool_sizes.append(max_workers)
+        super().__init__(max_workers, **kwargs)
 
 FAKE_LOOP = """import fcntl, json, os, signal, sys, time
 plans = os.path.join(os.getcwd(), ".claude", "plans")
@@ -64,10 +83,9 @@ same = os.getsid(0) == int(os.environ.get("FAKE_TEST_SID", "-1"))
 with open(os.environ["FAKE_LOG"], "a", encoding="utf-8") as f:
     f.write(json.dumps({"who": "loop", "argv": sys.argv[1:], "cwd": os.getcwd(), "locked": locked,
                         "record_exit": record.get("exit", "no-record"), "same_session": same}) + "\\n")
-try:
-    time.sleep(float(open(os.environ["FAKE_LOOP_SLEEP"]).read()))
-except OSError:
-    pass
+end = time.time() + 20
+while os.path.exists(os.environ["FAKE_LOOP_HOLD"]) and time.time() < end:
+    time.sleep(0.05)
 try:
     code = int(open(os.environ["FAKE_LOOP_CODE"]).read())
 except OSError:
@@ -180,6 +198,9 @@ MUTATIONS = {
 }
 
 
+EQUIVALENT = "等価な変異"
+
+
 def check(name: str, cond: bool) -> None:
     print(f"  {'ok  ' if cond else 'FAIL'} {name}")
     if not cond:
@@ -195,7 +216,7 @@ def env_for(base: Path) -> dict:
     home = base / "home"
     env.update(HOME=str(home), CLAUDE_CONFIG_DIR=str(base / "config"), GIT_CONFIG_GLOBAL=str(home / "gitconfig"),
                GIT_CONFIG_NOSYSTEM="1", FAKE_LOG=str(base / "log.jsonl"), FAKE_TOKEN_CODE=str(base / "token-code"),
-               FAKE_LOOP_CODE=str(base / "loop-code"), FAKE_LOOP_SLEEP=str(base / "loop-sleep"), FAKE_LOOP_KILL_PARENT=str(base / "loop-kill-parent"), FAKE_TEST_SID=str(os.getsid(0)),
+               FAKE_LOOP_CODE=str(base / "loop-code"), FAKE_LOOP_HOLD=str(base / "loop-hold"), FAKE_LOOP_KILL_PARENT=str(base / "loop-kill-parent"), FAKE_TEST_SID=str(os.getsid(0)),
                FAKE_LAUNCHD=str(base / "launchd"), FAKE_CRONTAB=str(base / "crontab"),
                # 利用者が置いた本物の起動口（~/.local/bin など）を shutil.which で拾わない（#1948 の /code-review 1-3）
                PATH=os.pathsep.join(d for d in os.environ.get("PATH", "/usr/bin:/bin").split(os.pathsep)
@@ -285,10 +306,66 @@ def norm(w, value):
     return json.loads(text)
 
 
-def scenario(base: Path, body: str) -> dict:
+class Diverged(Exception):
+    """変異の観測が、正しい本体の観測と違った。"""
+
+
+class Observed(dict):
+    """観測の入れ物。書いた順に `seen` に残す。`expected`（正しい本体の `seen`）を渡すと、違うものを書いた時点で `Diverged` を投げる。"""
+
+    def __init__(self, expected: list | None = None):
+        super().__init__()
+        self.expected = expected
+        self.seen: list = []
+
+    def __setitem__(self, key, value):
+        super().__setitem__(key, value)
+        self.seen.append((key, copy.deepcopy(value)))
+        if self.expected is not None and self.expected[len(self.seen) - 1:len(self.seen)] != self.seen[-1:]:
+            raise Diverged(key)
+
+
+def _kill_one(job: tuple[str, str, list]) -> bool:
+    """作業者で変異を 1 つ観測し、正しい本体と違えば True。**最初に違ったところで止める。**"""
+    base, mutated, expected = job
+    try:
+        return scenario(Path(base), mutated, expected).seen != expected
+    except Exception:  # 違う観測（Diverged）か、変異が試料の前提を壊して倒れた
+        return True
+
+
+def kill_mutations(source: str, tmp: Path, expected: list, mutations: dict) -> dict[str, bool]:
+    """当てる先のある変異を並列に観測する。{変異の名前: 殺せたか}（宣言の順）。"""
+    jobs = {}
+    for i, (name, pairs) in enumerate(mutations.items()):
+        mutated = source
+        missing = [n for n, _ in pairs if n not in mutated]
+        if missing:
+            check(f"変異を当てる先がある: {name}: {missing}", False)
+            continue
+        for needle, replacement in pairs:
+            mutated = mutated.replace(needle, replacement)
+        jobs[name] = (str(tmp / f"mut-{i}"), mutated, expected)
+    with _MutantPool(max_workers=MUTANT_JOBS, mp_context=multiprocessing.get_context("spawn")) as pool:
+        return dict(zip(jobs, pool.map(_kill_one, jobs.values())))
+
+
+def check_pool_size() -> None:
+    """自分を `--jobs N --pool-size` で起こし、プールに渡した作業者の数が `min(N, 上限)` かを見る
+    （受けた `--jobs` を使わなくても、遅く・速くなるだけで緑のままなので。`test-ledger.py` の #762 と同じ形）。"""
+    for asked in (1, 99):
+        want = min(asked, MUTANT_JOBS_MAX)
+        proc = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--jobs", str(asked), "--pool-size"],
+                              capture_output=True, text=True, timeout=120)
+        got = proc.stdout.strip()
+        check(f"--jobs {asked} で変異のプールに渡す作業者は {want}（出力: {got or '空'}・終了コード {proc.returncode}）",
+              proc.returncode == 0 and got == str(want))
+
+
+def scenario(base: Path, body: str, expected: list | None = None) -> Observed:
     w = build(base, body)
     w["no_timer"] = w["hide_launchctl"] = True
-    o = {}
+    o = Observed(expected)
     o["台帳が無い"] = start(w, "2")[0], log(w)
     ledger(w, "init", "2")
     o["線が無い"] = start(w, "2")[0], log(w), settings_file(w).exists()
@@ -477,17 +554,17 @@ def timer_scenario(w, o):
     ledger(w, "lines", "2", *GOOD_LINES, "--source", "テスト")
     # --tick は切り離して起こし、ループの終わりを待たずに返る
     rec.unlink(missing_ok=True)
-    (w["base"] / "loop-sleep").write_text("5", encoding="utf-8")
+    (w["base"] / "loop-hold").write_text("", encoding="utf-8")
     with open(w["base"] / "tick-out.txt", "w", encoding="utf-8") as out:
         proc = subprocess.Popen([sys.executable, "-I", str(w["plugin"] / "autopilot-start.py"), "2", "--managed-settings",
                                  str(w["base"] / "no-managed.json"), "--tick"], cwd=w["repo"], env=w["env"], stdout=out, stderr=out)
         rc = proc.wait(timeout=120)
     running_at_return = record() is not None and record().get("exit") is None
+    (w["base"] / "loop-hold").unlink()
     end = time.time() + 30
     while time.time() < end and (record() or {}).get("exit") is None:
         time.sleep(0.2)
     o["--tick は切り離す"] = rc, running_at_return, loops(log(w)), (record() or {}).get("exit")
-    (w["base"] / "loop-sleep").unlink()
 
     # 再開の保険（macOS の形）。ここから先は --no-timer を足さず、launchctl も観測する
     w["no_timer"] = w["hide_launchctl"] = False
@@ -592,7 +669,7 @@ def switch_scenario(w, o):
         return [(e["who"], e["argv"][:3] if e["who"] == "loop" else e["argv"][:1] if e["who"] == "launchctl" else e["argv"])
                 for e in norm(w, entries)]
 
-    for name in ("loop-code", "loop-sleep", "token-code"):
+    for name in ("loop-code", "loop-hold", "token-code"):
         (w["base"] / name).unlink(missing_ok=True)
     start_raw(w, "2", "--timer-remove")
     log(w)
@@ -689,7 +766,7 @@ def default_scenario(w, o):
     def timer_field():
         return json.loads(data.read_text(encoding="utf-8")).get("timer", "").split(" ")[0]
 
-    for name in ("loop-code", "loop-sleep", "token-code"):
+    for name in ("loop-code", "loop-hold", "token-code"):
         (w["base"] / name).unlink(missing_ok=True)
     ledger(w, "set", "2", "phase=spec-review", "status=running", "reason=", "next=")
     start_raw(w, "2", "--timer-remove")
@@ -961,6 +1038,19 @@ def check_timer(o):
 
 
 def main() -> int:
+    global MUTANT_JOBS
+    parser = argparse.ArgumentParser(description="autopilot-start.py の回帰テスト")
+    parser.add_argument("--jobs", type=int, default=MUTANT_JOBS_MAX,
+                        help=f"変異を同時に当てるプロセスの数（既定と上限: {MUTANT_JOBS_MAX}。1 で 1 つずつ）")
+    parser.add_argument("--pool-size", action="store_true", help="変異のプールに渡す作業者の数を出して終わる（試料の中で使う）")
+    opts = parser.parse_args()
+    if opts.jobs < 1:
+        parser.error(f"--jobs は 1 以上: {opts.jobs}")
+    MUTANT_JOBS = min(opts.jobs, MUTANT_JOBS_MAX)
+    if opts.pool_size:
+        kill_mutations("", Path(tempfile.gettempdir()), [], {})  # 変異を当てる経路そのものでプールを作る——変異が 0 件なので作業者は起きない
+        print(pool_sizes[-1] if pool_sizes else "")
+        return 0
     tmp = Path(tempfile.mkdtemp(prefix="test-autopilot-start-")).resolve()
     try:
         source = SCRIPT.read_text(encoding="utf-8")
@@ -1031,20 +1121,14 @@ def main() -> int:
         check_default(o)
 
         print("\n変異テスト（壊したのに観測がそろったままなら失格）")
-        for i, (name, pairs) in enumerate(MUTATIONS.items()):
-            mutated = source
-            missing = [n for n, _ in pairs if n not in mutated]
-            if missing:
-                check(f"変異を当てる先がある: {name}: {missing}", False)
-                continue
-            for needle, replacement in pairs:
-                mutated = mutated.replace(needle, replacement)
-            try:
-                got = scenario(tmp / f"mut-{i}", mutated)
-            except Exception:
-                check(f"変異を殺せる: {name}", True)
-                continue
-            check(f"変異を殺せる: {name}", got != o)
+        check("観測の名前は重ならない（書いた順の比べ方と、そろってからの比べ方が同じになる）", len(o.seen) == len(o) and dict(o.seen) == o)
+        last = source.splitlines()[-1]
+        results = kill_mutations(source, tmp, o.seen, {**MUTATIONS, EQUIVALENT: [(last, last + "  # 等価な変異")]})
+        survived = not results.pop(EQUIVALENT, True)
+        for name, killed in results.items():
+            check(f"変異を殺せる: {name}", killed)
+        check("陽性対照: 等価な変異（コメントだけ）は素通りと判定される", survived)
+        check_pool_size()
 
         print("\n「守る」の行数と変異の数が 1 対 1 か（手で数えない）")
         body = source.split("守る:")[1].split("守らない:")[0]
