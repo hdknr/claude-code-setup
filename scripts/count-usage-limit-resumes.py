@@ -233,7 +233,8 @@ def repo_of(cwd: str | None) -> str:
 def new_stop(rec: dict, session: str, uuid: str) -> dict:
     return {"id": uuid, "session": session, "ts": rec.get("timestamp") or "", "repo": repo_of(rec.get("cwd")),
             "reset": None, "shown_reset": None, "limit": None, "armed": False, "cancelled": False, "inputs": [], "autos": [],
-            "replies": []}  # 窓の中の応答の (時刻, 本物の応答か)。印字には使わない（loop-doctor.py が読む。#2183）
+            # 印字には使わない（loop-doctor.py が読む。#2183）: 窓の中の応答の (時刻, API エラーでないか)・窓を閉じた後に本物の応答があったか
+            "replies": [], "later": False}
 
 
 def reset_of(stop):
@@ -258,7 +259,7 @@ def same_wait(stop, reset, shown) -> bool:
 def scan_file(path: pathlib.Path, stats: collections.Counter, tz):
     """1 ファイルから (停止の一覧, 停止の記録を持たない自動継続の一覧) を返す。"""
     stops, orphans = [], []
-    stop = None
+    stop = last = None  # last は、窓を閉じた後も持っておく直前の停止
     burst = False  # 直前に数えたレコードが停止の記録（間に入力も応答も来ていない）
     session = path.stem
     try:
@@ -292,6 +293,9 @@ def scan_file(path: pathlib.Path, stats: collections.Counter, tz):
                 if stop is None or (not burst and not same_wait(stop, reset, shown)):
                     stop = new_stop(rec, session, uuid)
                     stops.append(stop)
+                    last = stop
+                elif is_limit:  # 続けたが、また同じ上限に当たった
+                    stop["replies"].append((at, False))
                 stop["reset"] = stop["reset"] or reset
                 stop["limit"] = stop["limit"] or quota.get("rateLimitType")
                 if ARMED.search(notice):
@@ -312,6 +316,7 @@ def scan_file(path: pathlib.Path, stats: collections.Counter, tz):
             else:
                 continue
             burst = False
+            real = label == REPLY and not (rec.get("isApiErrorMessage") or rec.get("error"))  # 認証切れなどは、応答の形で記録される
             # 予告の時刻から LATE より後に来た自動継続は、既に続けたものがあるか、予告の時刻より後でその LATE 以上前に記録があれば、
             # この待ちのものではない（記録の無い別の停止のもの）。**どちらも無ければ外さない**——スリープで遅れることがある
             late = (label == AUTO and stop is not None and at is not None and reset_of(stop) is not None
@@ -322,11 +327,13 @@ def scan_file(path: pathlib.Path, stats: collections.Counter, tz):
                 if label == AUTO:
                     orphans.append({"id": uuid, "session": session, "ts": rec.get("timestamp") or "",
                                     "repo": repo_of(rec.get("cwd"))})
+                elif real and last is not None:
+                    last["later"] = True
                 stop = None  # 外した自動継続で窓を閉じる——後の入力は記録の無い別の停止のもの
                 continue
             stop["inputs"].append((label, at))
-            if label == REPLY:  # API エラー（認証切れなど）は、ハーネスが作った応答として記録される
-                stop["replies"].append((at, (rec.get("message") or {}).get("model") != "<synthetic>" and not rec.get("isApiErrorMessage")))
+            if label == REPLY:
+                stop["replies"].append((at, real))
             if label == AUTO:
                 stop["autos"].append(uuid)
     return stops, orphans

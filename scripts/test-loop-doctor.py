@@ -173,6 +173,7 @@ def build(tmp: Path):
     for place, name in ((cut, "agent-3"), (gone, "agent-3"), (sub, "agent-3")):
         (place / f"{name}.meta.json").write_text(json.dumps({"agentType": "spec-loop:red-team"}), encoding="utf-8")
         (place / f"{name}.jsonl").write_text("" if place is sub else (sub / "agent-1.jsonl").read_text(encoding="utf-8"), encoding="utf-8")
+    (sub / "agent-4.meta.json").write_text('{"agentType": "spec-lo', encoding="utf-8")  # 途中で切れて、役が分からない
     return projects, repo
 
 
@@ -285,7 +286,7 @@ BAD = {
     "番号（括弧）": "Issue（45）を見た",
     "番号（!）": "!45 を見た",
     "番号のパス（pulls）": "pulls/45 を見た",
-    "絶対パス（日本語の段・助詞の直後）": "場所は/クライアント/資料",
+    "絶対パス（日本語の段・語の直後）": "場所は/クライアント/資料",
     "ネットワークのパス": "//host/share/x を見た",
     "ポートつきのホスト": "git.example.com:8443 で動く",
     "ポートつきのホスト（パスつき）": "git.example.com:8443/grp/proj",
@@ -295,7 +296,24 @@ BAD = {
     # 通すもの（FINE）と隣り合う形
     "番号（件名）": "Issue 45 件名が違う",
     "番号（回答）": "PR 45 回答待ち",
-    "番号（数量が別に続く）": "Issue 45 3 件ある",
+    "番号（個別）": "Issue 45 個別に見る",
+    "番号（つづき）": "Issue 45 つづき",
+    "番号（本対応）": "Issue 45 本対応で直す",
+    "番号（件分析）": "Issue 45 件分析した",
+    "番号（番号は）": "Issue番号は45",
+    "番号（プロジェクトの後の !）": "grp/proj!45 を見た",
+    "絶対パス（矢印の後の日本語の段）": "→ /クライアント/資料",
+    "絶対パス（助詞と空白の後の日本語の段）": "場所から /顧客/資料",
+    "絶対パス（一覧の印の後の日本語の段）": "1. /顧客/資料",
+    "絶対パス（保存先の後の日本語の段）": "保存先 /顧客/資料",
+    "絶対パス（長い日本語の段）": "資料 /クライアント/見積",
+    "絶対パス（英字の混ざる日本語の段）": "参照 /顧客A/x",
+    "絶対パス（日本語の段・場所の語の直後）": "場所は/顧客/資料",
+    "絶対パス（日本語の段・助詞とカタカナ）": "資料は/クライアント/見積",
+    "ネットワークのパス（コロンの直後）": "場所：//host/share/x",
+    "ファイル名に見えるホスト": "client.rs/index.html",
+    "ファイル名の並びの続き": "plugin.json/marketplace.json/clientx",
+    "似た名前のリポジトリ": "hdknr/claude-code-setup-private/issue-45",
     "ほかのリポジトリの計画ファイル": "other/docs/plans/issue-45.md",
     "このリポジトリの URL の隣の番号": "https://github.com/hdknr/claude-code-setup/issues/929 と #45",
     "このリポジトリの URL の中の名前": f"https://github.com/hdknr/claude-code-setup/blob/main/{SECRET}.md",
@@ -318,6 +336,22 @@ FINE = {
     "ファイルの行": "scripts/loop-doctor.py:123 と loop-doctor.py:45",
     "空白の後の並び": "申請 /承認/登録 の流れ",
     "助詞の並び": "は/が/を の違い",
+    "散文の並び（ひらがな）": "常に/ときどき/しない",
+    "散文の並び（助詞の後の漢字）": "一覧で/編集/削除を行う",
+    "散文の並び（または）": "または/クリック/選択",
+    "このリポジトリの URL（コロンの直後）": "元の周：https://github.com/hdknr/claude-code-setup/blob/main/docs/plans/issue-2178.md",
+    "このリポジトリの番号（コロンの直後）": "参照：hdknr/claude-code-setup#2178",
+    "このリポジトリの API のパス": "gh api repos/hdknr/claude-code-setup/pulls/2182",
+    "数量（個）": "PR 3 個",
+    "数量（つまで）": "Issue 番号は 1 つまで",
+    "式の否定": "a||!1 と b=!2 と c?!1:d",
+    "数量（割合）": "PR 50%",
+    "ファイル名の並び（コロンの隣）": "版：plugin.json/marketplace.json：違う",
+    "ファイルの行（ほかの拡張子）": "App.vue:12 と main.tf:30",
+    "項目の名前と数": "ci.wall：61 分",
+    "手元のサーバ": "localhost:8000/x と 127.0.0.1:8000",
+    "文の終わりの !": "完了！12 番目を出す",
+    "英字の後の文の終わりの !": "OK！12 月に出す",
     "時刻の並び": "12:30/13:00",
 }
 
@@ -344,7 +378,7 @@ def observe(module, tmp: Path, projects: Path) -> dict:
             seen["create"] = "通った"
         except module.GhFailed:
             seen["create"] = "断った"
-    seen["halted"] = module.halted({"reset": 1, "shown_reset": None, "resumer_ts": None, "replies": [(2, False)], "fate": "自動継続"}, module.tools()[2])
+    seen["halted"] = module.halted({"reset": 1, "shown_reset": None, "resumer_ts": None, "replies": [(2, False)], "later": False, "fate": "自動継続"}, module.tools()[2])
     draft = work / "draft.md"
     empty = work / "empty"
     empty.mkdir()
@@ -383,10 +417,10 @@ MUTATIONS = {
     "計測が落ちた対象": ("            return unknown(target, f\"計測が落ちた", "            raise\n            return unknown(target, f\"計測が落ちた"),
     "名前の一覧が空": ("    if not names:\n", "    if False:\n"),
     "非公開かもしれない": ("    for name in sorted(names):\n        if re.search", "    for name in []:\n        if re.search"),
-    "絶対パス": ("(?<![A-Za-z0-9_./~}])/[A-Z", r"(?<![\w./~}])/[A-Z"),
-    "このリポジトリと公開サイト": ('rf"#\\d+|!', 'rf"(?<!\\w)#\\d+|!'),
-    "数量（": ('"(?!\\d*(?:[,.', '"(?:)|(?!\\d*(?:[,.'),
-    "上限の後の応答が": ("        return not any(after)", "        return False"),
+    "絶対パス": ('("絶対パス", re.compile(r"(?<![A-Za-z0-9_./~}])', '("絶対パス", re.compile(r"(?<![\\w./~}])'),
+    "このリポジトリと公開サイト": ('rf"(?<!{re.escape(REPO)})#', 'rf"(?<!\\w)#'),
+    "数量（": (r"以上|以下", "以下"),
+    "上限の後の応答が": ("        return not any(after) and", "        return False and"),
     "セッション ID": ('("セッション ID", re.compile(r"', '("セッション ID", re.compile(r"(?!)'),
     "書きかけの欄": ("for m in BLANK.finditer(text)]", "for m in []]"),
     "同じ項目・同じ組": ("bucket = same if hit and", "bucket = same if"),
@@ -397,32 +431,65 @@ MUTATIONS = {
 
 # 直し → (元の文字列, 戻した形, 判定が変わる試料)。#2183
 LEAK_MUTATIONS = {
-    "このリポジトリの URL を置き換える": ("        rest = pattern.sub(SHOWN, rest)", "        pass", "このリポジトリの URL の中の issue-N"),
-    "計画ファイルの名前": (r"docs/plans/issue-\d+\.md", r"docs/plans/issue-x\.md", "計画ファイルの名前"),
+    "場所の中なら止めない": ("if not any(start <=", "if True or not any(start <=", "計画ファイルの名前"),
+    "場所からはみ出した分を見る": ("and not re.search(r\"[A-Za-z0-9/]\", text[end:m.end()])", "", "ファイル名の並びの続き"),
+    "はみ出しても、英数字が無ければ止めない": ("r\"[A-Za-z0-9/]\", text[end", "r\".\", text[end", "ファイル名の並び（コロンの隣）"),
+    "このリポジトリの URL の中": ("({NUMBER, NUMBER_PATH}, re.compile(rf\"", "({NUMBER, NUMBER_PATH}, re.compile(rf\"(?!)", "このリポジトリの URL の中の issue-N"),
+    "計画ファイルの名前": (r"docs/plans/issue-\d+\.md(", r"docs/plans/issue-x\.md(", "計画ファイルの名前"),
     "ほかのリポジトリの計画ファイル": (r"(?<![A-Za-z0-9_./~}-])docs/plans", "docs/plans", "ほかのリポジトリの計画ファイル"),
-    "置き換えた跡を空白にしない": ('SHOWN = "〓"', 'SHOWN = "PR "', "このリポジトリの URL の直後の数"),
-    "件の後の漢字": ("件(?![名数])", "件(?![一-龥])", "数量（件以上）"),
-    "件名は番号": ("件(?![名数])", "件", "番号（件名）"),
-    "本の後の漢字": ("本(?![文体来番日当人社線筋質論格])", "本(?![一-龥])", "数量（本中）"),
-    "回答は番号": ("回(?![答避帰線収復転])", "回", "番号（回答）"),
-    "つ": ("|つ|", "|", "数量（つ）"),
-    "ファイル名の並び": (r"\.{EXT})+(?![/:])", r"\.{EXT})+(?!)", "ファイル名の並び"),
-    "空白の後": ("*|[「『(", "*|[ 「『(", "空白の後の並び"),
-    "助詞の後": ("[はがをにへで] */", "[♪] */", "絶対パス（日本語の段・助詞の直後）"),
-    "助詞の並び": ("[^\\s/`]{2,}/[^\\s`]*\"", "[^\\s/`]+/[^\\s`]*\"", "助詞の並び"),
+    "件以上": ("以上|以下", "以下", "数量（件以上）"),
+    "件分・本中": ("[分中目超]?", "", "数量（件分）"),
+    "件分析は番号": ("[分中目超]?(?![一-龥])", "[分中目超]?", "番号（件分析）"),
+    "幅": ("(?:[~〜–-]\\d+)? *(?:[本件回個]", " *(?:[本件回個]", "数量（幅）"),
+    "個": ("[本件回個]", "[本件回]", "数量（個）"),
+    "つ": ("|つ(?=", "|♪(?=", "数量（つ）"),
+    "つづきは番号": (r"つ(?=まで|[のをはがにで、。)\s]|$)", "つ", "番号（つづき）"),
+    "ファイル名の並び": ("({URL}, re.compile(rf\"", "({URL}, re.compile(rf\"(?!)", "ファイル名の並び"),
+    "ホストの末尾でもある拡張子": ("|toml|csv", "|rs|toml|csv", "ファイル名に見えるホスト"),
+    "空白の後の並び": ("({JAPANESE}, re.compile(rf\"", "({JAPANESE}, re.compile(rf\"(?!)", "空白の後の並び"),
+    "助詞の後は止める": ("(?<=[ァ-ヶー一-龥] )", "(?<= )", "絶対パス（助詞と空白の後の日本語の段）"),
+    "保存先の後は止める": ("(?<!先 )", "", "絶対パス（保存先の後の日本語の段）"),
+    "長い段は止める": ("一-龥]{1,4}\"", "一-龥]+\"", "絶対パス（長い日本語の段）"),
+    "場所を表す語の後": ("(?:場所|パス|", "(?:♪|パス|", "絶対パス（日本語の段・場所の語の直後）"),
+    "助詞とカタカナ": ("[はがをにへで]/[ァ-ヶー]{3}", "[♪]/[ァ-ヶー]{3}", "絶対パス（日本語の段・助詞とカタカナ）"),
+    "助詞の後の漢字は止めない": ("[はがをにへで]/[ァ-ヶー]{3}", "[はがをにへで]/", "散文の並び（助詞の後の漢字）"),
+    "または": ("(?<!また)", "", "散文の並び（または）"),
     "ネットワークのパス": ('("ネットワークのパス", re.compile(r"', '("ネットワークのパス", re.compile(r"(?!)', "ネットワークのパス"),
-    "ポート": (r":(?:\d+|[a-z0-9_.~-]+/", r":(?:[a-z0-9_.~-]+/", "ポートつきのホスト"),
-    "scp の形": (r":(?:\d+|[a-z0-9_.~-]+/[a-z0-9_.-]+)", r":(?:\d+)", "scp の形"),
-    "ファイルの行": ("{HOST}(?!{EXT})", "{HOST}", "ファイルの行"),
-    "1 語のホスト": (r"[a-z][a-z0-9-]*:\d{4,5}/|", "", "ポートつきのホスト（1 語）"),
-    "IP": (r"/|\d{1,3}(?:\.\d{1,3}){3}:\d+)", "/)", "ポートつきの IP"),
-    "ブランチの名前": ("{NOUN}[ :/_-]*", "{NOUN}[ :_-]*", "ブランチの名前"),
+    "ネットワークのパス（コロンの直後）": ("(?<![A-Za-z0-9/])(?<![A-Za-z0-9+.-]:)//", "(?<![A-Za-z0-9:/])//", "ネットワークのパス（コロンの直後）"),
+    "ポート": (r":(?:\d{{2,5}}(?!\d)|", ":(?:", "ポートつきのホスト"),
+    "scp の形": (r"|[a-z0-9_.~-]+/[a-z0-9_.-]+)", ")", "scp の形"),
+    "ホストの末尾": ("(?:com|net|", "(?:[a-z]{2,}|net|", "ファイルの行（ほかの拡張子）"),
+    "1 語のホスト": (r"(?!localhost:)[a-z]", "(?!)[a-z]", "ポートつきのホスト（1 語）"),
+    "localhost": ("(?!localhost:)", "", "手元のサーバ"),
+    "IP": (r"\d{1,3}(?:\.\d{1,3}){3}:\d+", "(?!)", "ポートつきの IP"),
+    "127.0.0.1": (r"(?!127\.0\.0\.1:|0\.0\.0\.0:)", "", "手元のサーバ"),
+    "ブランチの名前": ("{NOUN}(?:/| ?", "{NOUN}(?: ?", "ブランチの名前"),
     "番号の語": ("番号[はがの]?|", "", "番号（番号の語）"),
+    "番号の語の助詞": ("番号[はがの]?|", "番号|", "番号（番号は）"),
     "No.": (r"|No\.?|", "|", "番号（No.）"),
-    "括弧": (r"{NOUN} ?\( ?", r"{NOUN} ?\((?!) ?", "番号（括弧）"),
-    "!": (r"|!\d+{COUNTED}", "", "番号（!）"),
+    "括弧": (r"|{NOUN} ?\( ?", r"|(?!){NOUN} ?\( ?", "番号（括弧）"),
+    "!": ("・])![1-9]", "・])(?!)![1-9]", "番号（!）"),
+    "! の前": (r"""(?<![^\sA-Za-z0-9_.(\[:`\"'はをのがにとでへ「『、。・])!""", "!", "文の終わりの !"),
+    "つまで": ("つ(?=まで|", "つ(?=", "数量（つまで）"),
+    "式の否定": (r"[^\sA-Za-z0-9_.(\[", r"[^\sA-Za-z0-9_.(\[|=?", "式の否定"),
+    "! の後の月": (r"(?![\d ]*[年月日時分秒])", "", "英字の後の文の終わりの !"),
     "pulls": ("pulls?", "pull", "番号のパス（pulls）"),
-    "名前以外も、置き換える前の文に当てる": ("(PRIVATE, text)", "(PRIVATE, rest)", "このリポジトリの URL の中のセッション ID"),
+}
+
+
+HALT_MUTATIONS = {
+    "API エラーだけなら停止": ("return not any(after) and", "return False and", "通知の後が API エラーだけ"),
+    "窓を閉じた後の応答": (' and not stop["later"]', "", "API エラーの後、遅れた自動継続で続いた"),
+    "人間が動かした時刻から見る": ('(limits.reset_of(stop), stop["resumer_ts"])', "(limits.reset_of(stop),)", "解ける前に人間が動かし、API エラーだけ"),
+    "早いほうの時刻から見る": ("min(starts)", "max(starts)", "解ける前に人間が動かし、API エラーだけ"),
+    "解ける前の応答を見ない": (" and at >= min(starts)", "", "解ける前の通知に応答し、解けた後は API エラーだけ"),
+}
+# `count-usage-limit-resumes.py` の側
+REPLY_MUTATIONS = {
+    "API エラーの印": ('rec.get("isApiErrorMessage") or ', "", "印だけの API エラー"),
+    "同じ上限に当たった": ("elif is_limit:", "elif False:", "解ける前に人間が動かし、同じ上限に当たった"),
+    "合成の応答は API エラーではない": ('not (rec.get("isApi', '(rec.get("message") or {}).get("model") != "<synthetic>" and not (rec.get("isApi', "API エラーでない合成の応答がある"),
+    "窓を閉じた後": ('last["later"] = True', "pass", "API エラーの後、遅れた自動継続で続いた"),
 }
 
 
@@ -460,7 +527,8 @@ def main() -> int:
         check("標本が全部外れた判定役の組も、標本 0 の行で出す", judges == ("判定できない", None, 0))
         lines = [t for t in seen["text"].splitlines() if "途中で切れた起動の判定役" in t]
         check("外した判定役の件数を、判定役の行の注にだけ出す",
-              len(lines) == 1 and "判定役の起動 1 回" in lines[0] and "途中で切れた起動の判定役 3 件" in lines[0] and "記録の読めない判定役 1 件" in lines[0])
+              len(lines) == 1 and "判定役の起動 1 回" in lines[0] and "途中で切れた起動の判定役 3 件" in lines[0] and "記録の読めない判定役 1 件" in lines[0]
+              and "役の読めないサブエージェント 1 件" in lines[0])
         check("CI の壁時計（skip の多い run を除く）", rows[("ci.wall", "PR の run", "–")] == ("超過", 61.0, 15))
         check("伸びは後半 ÷ 前半", rows[("ci.trend", "PR の run", "–")] == ("超過", 1.98, 5))
         check("律速のジョブを名指しする", rows[("ci.slowest-job", "heavy", "–")] == ("超過", 60.0, 15))
@@ -530,22 +598,65 @@ def main() -> int:
             cycle(woke, "-x", "w", repo, 900, "dev-loop", ["3.1.0"], stuck=True, wake=minutes)
             found = module.scan_shard(str(woke), ["-x"], SINCE, UNTIL)
             check(f"上限が解けた後に応答が{name}周の停止", [u["stuck"] for u in found] == [expected])
-        failed = {"isApiErrorMessage": True, "error": "authentication_failed"}
-        for name, origin, real, before, expected in (
-                ("通知の後が API エラーだけ", None, False, False, True), ("人間の入力の後が API エラーだけ", "human", False, False, True),
-                ("自動継続の後が API エラーだけ", "auto-continuation", False, False, True), ("API エラーの後に本物の応答がある", None, True, False, False),
-                ("解ける前に人間が動かし、本物の応答がある", "human", True, True, False)):
-            woke = tmp / f"error-{name}"
-            cycle(woke, "-x", "w", repo, 900, "dev-loop", ["3.1.0"], stuck=True)
-            at = 600 if before else 700  # 上限は 560 分に来て、620 分に解ける
-            tail = [{"type": "user", "message": {"role": "user", "content": "続けて" if origin else "<task-notification>x</task-notification>"},
-                     **({"origin": {"kind": origin}} if origin else {})},
-                    {"type": "assistant", **failed, "message": {"model": "<synthetic>", "content": [{"type": "text", "text": "Failed to authenticate"}]}},
-                    *([{"type": "assistant", "message": {"id": "r", "model": "x", "content": [{"type": "text", "text": "ok"}]}}] if real else [])]
-            with (woke / "-x" / "w.jsonl").open("a", encoding="utf-8") as handle:
-                for i, rec in enumerate(tail):
-                    handle.write(json.dumps({**rec, "uuid": f"e-{i}", "timestamp": stamp("2026-12-05", at + i), "cwd": str(repo)}) + "\n")
-            check(f"上限: {name}周の停止は {expected}", [u["stuck"] for u in module.scan_shard(str(woke), ["-x"], SINCE, UNTIL)] == [expected])
+        def answer(kind: str) -> dict:
+            """上限の後に来る記録 1 つ。"""
+            text = lambda model, body, **more: {"type": "assistant", **more, "message": {"id": kind, "model": model, "content": [{"type": "text", "text": body}]}}  # noqa: E731
+            again = dt.datetime.fromisoformat("2026-12-05").replace(tzinfo=dt.timezone.utc) + dt.timedelta(minutes=620)
+            return {"通知": {"type": "user", "message": {"role": "user", "content": "<task-notification>x</task-notification>"}},
+                    "人間": {"type": "user", "origin": {"kind": "human"}, "message": {"role": "user", "content": "続けて"}},
+                    "自動継続": {"type": "user", "origin": {"kind": "auto-continuation"}, "message": {"role": "user", "content": "続けて"}},
+                    "エラー": text("<synthetic>", "Failed to authenticate", isApiErrorMessage=True, error="authentication_failed"),
+                    "エラー（印だけ）": text("<synthetic>", "API Error", isApiErrorMessage=True),
+                    "合成": text("<synthetic>", "No response requested."),
+                    "上限": text("<synthetic>", "limit", isApiErrorMessage=True, error="rate_limit", quotaLimits={"resetsAt": again.timestamp()}),
+                    "応答": text("x", "ok")}[kind]
+
+        # 上限は 560 分に来て、620 分に解ける
+        tails = {
+            "通知の後が API エラーだけ": ([(700, "通知"), (701, "エラー")], True),
+            "人間の入力の後が API エラーだけ": ([(700, "人間"), (701, "エラー")], True),
+            "自動継続の後が API エラーだけ": ([(700, "自動継続"), (701, "エラー")], True),
+            "印だけの API エラー": ([(700, "通知"), (701, "エラー（印だけ）")], True),
+            "API エラーの後に本物の応答がある": ([(700, "通知"), (701, "エラー"), (702, "応答")], False),
+            "API エラーでない合成の応答がある": ([(700, "人間"), (701, "合成")], False),
+            "解ける前に人間が動かし、本物の応答がある": ([(600, "人間"), (601, "応答")], False),
+            "解ける前に人間が動かし、API エラーだけ": ([(600, "人間"), (601, "エラー")], True),
+            "解ける前に人間が動かし、同じ上限に当たった": ([(600, "人間"), (601, "上限")], True),
+            "解ける前の通知に応答し、解けた後は API エラーだけ": ([(600, "通知"), (601, "応答"), (700, "通知"), (701, "エラー")], True),
+            "API エラーの後、遅れた自動継続で続いた": ([(625, "通知"), (626, "エラー"), (760, "自動継続"), (761, "応答")], False),
+        }
+
+        def halts(module, place: str) -> dict:
+            out = {}
+            for i, (name, (tail, _)) in enumerate(tails.items()):
+                woke = tmp / f"{place}-{i}"
+                cycle(woke, "-x", "w", repo, 900, "dev-loop", ["3.1.0"], stuck=True)
+                with (woke / "-x" / "w.jsonl").open("a", encoding="utf-8") as handle:
+                    for n, (at, kind) in enumerate(tail):
+                        handle.write(json.dumps({**answer(kind), "uuid": f"e-{n}", "timestamp": stamp("2026-12-05", at), "cwd": str(repo)}) + "\n")
+                out[name] = [u["stuck"] for u in module.scan_shard(str(woke), ["-x"], SINCE, UNTIL)]
+            return out
+
+        stops = halts(module, "stop")
+        for name, (_, expected) in tails.items():
+            check(f"上限: {name}周の停止は {expected}", stops[name] == [expected])
+        for i, (name, (old, new, broken)) in enumerate(HALT_MUTATIONS.items()):
+            if source_text.count(old) != 1:
+                check(f"直しを戻す先が 1 箇所: {name}", False)
+                continue
+            check(f"直しを戻すと赤になる: {name}", halts(load(source_text.replace(old, new)), f"mutated-{i}")[broken] != stops[broken])
+        source = SCRIPT.with_name("count-usage-limit-resumes.py")
+        limits_text = source.read_text(encoding="utf-8")
+        for i, (name, (old, new, broken)) in enumerate(REPLY_MUTATIONS.items()):
+            if limits_text.count(old) != 1:
+                check(f"直しを戻す先が 1 箇所: {name}", False)
+                continue
+            mutated = tmp / f"limits-{i}.py"
+            mutated.write_text(limits_text.replace(old, new), encoding="utf-8")
+            broken_module = load()
+            real_tools = broken_module.tools
+            broken_module.tools = lambda: (*real_tools()[:2], broken_module._load("ld_limits_mutated", mutated))  # noqa: B023
+            check(f"直しを戻すと赤になる: {name}", halts(broken_module, f"reply-{i}")[broken] != stops[broken])
         stale = tmp / "stale.json"
         stale.write_text("{}", encoding="utf-8")
         module.render, saved = (lambda *_: {}["壊れた"]), module.render
