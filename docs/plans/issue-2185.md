@@ -70,7 +70,7 @@ D2 の表:
 | 項目 | 記録 |
 | --- | --- |
 | 旧 | `14d0ed0aa7a00d55f84032ccaeee21500fa1213b` |
-| 新 | `27dad1e07bb8100434639fe7c9683581ff9ab0dc` |
+| 新 | `933a5dc7d9308a36c82212dc71b08853254c0f1b`（1 パス目の指摘対応の後に回し直した） |
 | 入力の出どころ | 旧の木の Markdown と `scripts/*.py` の全行（263,026 行。同じ行の重なりを含む）・#2183 の試料・#2185 と W1〜W9 の例・生成した文（語の断片 2〜9 個をつなぐ。seed 21〜24 で 10 万件ずつ。1 パス目の F4・CR7 を受けて、ホストの末尾の全部と、記号の混ざったパス・全角の語を断片に足した） |
 | 正規化した項目 | 名前の一覧は新旧とも空（名前の照合は変えない）。結果の「止める・確かめる・通す」と、「止める→確かめる」になった行の旧の当たり 1 件ずつの種類を比べ、文言は比べない |
 | 結果 | 止める→通す 0 件・通す→止める 0 件・V1〜V6 のどれでもない「止める→確かめる」0 件（実文書 263,026 行・生成 40 万件）。1 パス目に渡した版は、頭の段に日本語の無いパス（実文書で 19 行）が承認の外で「確かめる」に落ちていた（CR1）。種類で比べていなかったので見えなかった |
@@ -102,6 +102,8 @@ D2 の表:
 - 1 パス目: Verifier（sonnet）と `/code-review` を同じ成果物に当てた。Verifier 反証 6 件・`/code-review` 指摘 7 件。採否は下の表。手順 4 への差し戻し 1 回（下の「直す」の行）
   - 1 パス目の指摘対応の起点: `d0059cdaaecec89050cf48ca79f91606d4a7c958`（この後のコミットは計画ファイルだけ）
   - 報告のファイル: `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup--claude-worktrees-issue-2185/caf0200a-c2d0-41dd-b47e-aeb7ec2f44b4/scratchpad/gate-2185-verifier-1-20261229T034038Z.md`・`/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup--claude-worktrees-issue-2185/caf0200a-c2d0-41dd-b47e-aeb7ec2f44b4/scratchpad/gate-2185-code-review-1-20261229T034038Z.md`
+- 1 パス目の指摘対応: 済み。コミット `933a5dc7d9308a36c82212dc71b08853254c0f1b`。成果物の差分があるので 2 パス目は要る。`check-all.py` は失敗 0（21 本を実行・129 本はキャッシュ・一部の変異は間引き）
+- 残っている関門: 2 パス目の Verifier（手順 5 の当て直し）と 2 パス目の `/code-review` の**両方**。どちらもまだ起動していない
 - 差分テストの道具（2 パス目に渡す）: `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup--claude-worktrees-issue-2185/caf0200a-c2d0-41dd-b47e-aeb7ec2f44b4/scratchpad/diff2.py`
 - 差分テストの道具（1 パス目）: `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/dee9a4d9-46d4-46d9-b822-ec362decd4b2/scratchpad/diff.py`（旧の木は同じ場所の `old/`）。Verifier にはこのパスを渡す。消えていたら作り直す
 - 歯止め: `check-all.py` を実装のコミットの後に 1 回回して失敗 0（21 本を実行・129 本はキャッシュ・一部の変異は間引き）。回している間にこの計画ファイルを直したので、計画を見る検査は直した後に当て直した
