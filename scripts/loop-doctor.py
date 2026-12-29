@@ -43,11 +43,20 @@ r"""cruise・autopilot・CI の実行の記録を計測し、しきい値で判�
 
 **しきい値と根拠は `THRESHOLDS` の 1 箇所だけにある。**
 
+## 情報の検査（`check`）の決まり（#2185。利用者の決定 2026-12-29）
+
+- **見分けられない形は、止めも通しもせず「利用者に確かめる」に分ける。** 当たったところと行を全部出し、登録の承認のときに利用者が 1 件ずつ見る。
+  種類ごとに分け、散文・式・名前と読める例外を型に足していかない（#2183 で 3 回足し、3 回とも別の止めすぎか漏れを残した）。
+- **「止める」は、形だけで分かるものに限る。** 種類は `LEAKS`（止める）と `UNSURE`（確かめる）の 2 つの表にある。`UNSURE` の種類:
+  日本語の段の絶対パス（`資料 /顧客/見積` と散文の `申請 /承認/登録`）・`!` と数字（番号 `!45` と式の `a||!1`）・番号の語と数に「件」などが続くが数量と読み切れないもの（`Issue 3 件分だけ`）・
+  日本語の番号の語と括弧の中の数（`課題（45）` と見出しの `課題（1）`）・名前と数にも読めるホスト（`db.local:5432` と `logger.local:42`）・`.` の無い名前の `//host/…`（`//TODO/fix`）。
+- **受入の範囲は、挙げた例と `test-loop-doctor.py` の試料まで。** 例に無い書き方は、見つけても型をその場で足さず、下の「守らない」に書く。
+
 ## 終了コード
 
 - `measure`: 0 全部「異常なし」／1 「超過」がある／3 「超過」は無いが「判定できない」がある／2 引数の誤り・報告を書けない・予期しない例外（どのサブコマンドも）
 - `draft`: 0 書いた／3 その行は「超過」でない（書かない）／2 読めない・行が無い
-- `check`: 0 通った／1 出してはいけないものがある・書きかけの欄が残る／2 検査できない（名前の一覧が空・読めない）
+- `check`: 0 通った／1 止める（出してはいけないものがある・書きかけの欄が残る）／3 利用者に確かめる（止めるものは無いが、見分けられない形がある）／2 検査できない（名前の一覧が空・読めない）
 - `duplicates`: 0 見つからない／3 同じ項目・同じ組の開いた Issue がある（登録しない）／4 閉じた同じ項目か、言葉の近い Issue がある（読んで決める）／2 確かめられない
 
 ## 何を守り、何を守らないか
@@ -68,9 +77,10 @@ r"""cruise・autopilot・CI の実行の記録を計測し、しきい値で判�
 - 計測が落ちた対象を「異常なし」とも「超過」とも出さない。
 - 名前の一覧が空なら検査を通さない。
 - 非公開かもしれないリポジトリの名前を、大文字小文字・全角・区切り（`_`・`-`・`.`・空白・区切り無し）の違いによらず止める。
-- 絶対パス・`//host/`・`~/`・`$HOME/`・記録のディレクトリの名前を、日本語の文字の直後でも止める（段の名前が日本語の絶対パスの、語の直後の形は下の「守らない」）。
-- 全角の `！` を、番号の印の `!` と読まない（「完了！3 倍」）。
-- このリポジトリと公開サイトのほかの URL とホスト、ほかのリポジトリの Issue の番号・課題キー、裸の `#N`・`!N`・`Issue N` を止める。
+- 絶対パス・`//example.com/…`・`~/`・`$HOME/`・記録のディレクトリの名前を、日本語の文字の直後でも止める（段の名前が日本語の絶対パスは確かめる）。
+- 見分けられない形（上の `UNSURE` の種類）だけの下書きは、当たったところと行を出して 3 で終わる。止めるものが 1 つでもあれば 1 で終わり、両方を出す。
+- 文の終わりの全角の `！` を、番号の印の `!` と読まない（「完了！3 倍」）。番号の語の直後（`MR ！45`）だけは確かめる。
+- このリポジトリと公開サイトのほかの URL とホスト、ほかのリポジトリの Issue の番号・課題キー、裸の `#N`・`Issue N` を止める。
 - 数量（「PR 12 件以上」）・ファイル名の並び（`a.json/b.json`）・このリポジトリの計画ファイルの名前は止めない。
 - 上限の後の応答が API エラーだけの周を、「続いた」と数えない。
 - セッション ID とメールアドレスを止める。
@@ -82,11 +92,11 @@ r"""cruise・autopilot・CI の実行の記録を計測し、しきい値で判�
 守らない:
 
 - cruise の子プロセス（`claude -p`）の、ガード以外の権限の拒否（`collect-guard-rejections.py` はガードの拒否だけを拾う）。
+- 「確かめる」に出したものが、漏れかどうか（利用者が見る）。
 - 仕様の中身・業務の言葉が下書きに混ざること（機械では見分けられない。利用者が登録の前に読む）。
 - 記録が手元に無いリポジトリの名前（一覧は手元の記録の cwd とリポジトリの origin、cwd の読めない記録はディレクトリ名から作る）。
-  漢字かカタカナの語と空白の後の、段がどれも 4 字以内の日本語のパス（`資料 /顧客/見積`。散文の「申請 /承認/登録」と見分けられない）・
-  日本語の語の直後の日本語の段のパスのうち、「場所は」のような場所を表す語と「は」の後でないもの（`資料は/顧客/見積`）・
-  番号の語の言い換えと、括弧の中で番号に語が続く形（`Issue（45・46）`）・ポートと scp の形のホストのうち、末尾が `SERVER` に無いもの・1 語の scp の形（`gitserver:grp/proj`）・2 段で語の末尾でもあるもの（`example.io:8443`）・
+  日本語の語の直後の日本語の段のパスのうち、「場所は」「場所が」「場所を」のような場所を表す語と助詞の後でないもの（`資料は/顧客/見積`）・
+  番号の語の言い換えと、括弧の中で番号に語が続く形（`Issue（45・46）`）・ポートと scp の形のホストのうち、末尾が `HOST`・`INNER`・`WORDY` に無いもの・1 語の scp の形（`gitserver:grp/proj`）・2 段で末尾が `WORDY` のもの（`example.io:8443`）・
   `docs/plans/issue-N.md` が、このリポジトリでなく同じ置き方をするほかのリポジトリを指すこと・数量の形をした番号（「Issue 45 件の話」）・
   1 つの部分だけのパス（`/clientx`）・相対パス（`Projects/clientx/app`）・
   リポジトリの中のディレクトリの名前（`spec/formal` のような一般の語が多く、止めると下書きが通らない）と、略した名前・言い換えた名前。3 文字未満の名前と、`GENERIC` の語だけの名前（一覧から外したものは `check` が出す）。
@@ -887,21 +897,26 @@ TICKET = r"(?!(?:UTF|SHA|ISO|RFC|MD)-)[A-Z][A-Z0-9_]+-\d+"  # Backlog・Jira の
 SITE = REPO.replace("/", ".github.io/")
 OURS = rf"(?:github\.com/{re.escape(REPO)}|{re.escape(SITE)})(?![a-z0-9_.-])"
 NOUN = r"(?<![A-Za-z])(?:Issues?|PRs?|MRs?|プルリク(?:エスト)?|課題|チケット)"
-# 番号の後に数える語が続けば、数量。漢字が続くときは、ここに挙げた語だけを数量と読む——「本文」「件名」「本対応」は番号
+# 番号の後に数える語が続けば、数量。漢字が続くときは、ここに挙げた語だけを数量と読む。読み切れないもの（「本文」「件分だけ」）は確かめる
 COUNTED = (r"(?![\d ]*(?:[本件回](?![一-龥])|%)|\d*(?:[~〜–-]\d+)? *(?:[本件回個](?:以上|以下|以内|未満|前後|程度|[分中](?=[のをはがにで、。)\s\d]|$)|(?![一-龥]))"
            r"|つ(?=まで|[のをはがにで、。)\s]|$)))")
+UNCOUNTED = r"(?![\d ]*(?:[~〜–-]\d+)? *[本件回個つ%])"
 NAMED = r"(?:番号[はがの]?|No\.?|number)"
-# ポートと scp の形だけで使う。「ファイル名:行」「logger.info:42」と見分けるために、ホストの末尾を数え上げる。語の末尾でもあるものは 3 段からホストと読む
-SERVER = (rf"(?<![A-Za-z0-9_./@-])(?!github\.com:{re.escape(REPO)}(?![a-z0-9_.-]))"
-          r"(?:(?:[a-z0-9-]+\.)+(?:com|net|org|jp)|(?:[a-z0-9-]+\.){2,}(?:io|dev|app|co|info|biz|cloud|local|internal|intra|lan|corp|example|test))")
+ENGLISH, NATIVE = r"(?<![A-Za-z])(?:Issues?|PRs?|MRs?)", r"(?:プルリク(?:エスト)?|課題|チケット)"
+NUMBERED = rf"{NOUN}(?:/|[ :-]*(?:{NAMED}[ :]*)?)\d+"
+# ポートと scp の形だけで使う末尾。HOST は止める。INNER（内部の名前）は 2 段から、WORDY（語でもある）は 3 段から確かめる——「logger.info:42」は通す
+HOST = "com|net|org|jp"
+INNER = "local|internal|intra|lan|corp"
+WORDY = "io|dev|app|co|info|biz|cloud|example|test"
+HEAD = rf"(?<![A-Za-z0-9_./@-])(?!github\.com:{re.escape(REPO)}(?![a-z0-9_.-]))"
+PORT = r":(?:\d{2,5}(?!\d)|[a-z0-9_.~-]+/[a-z0-9_.-]+)"
+NETWORK = rf"(?<![A-Za-z0-9/])(?<![A-Za-z0-9+.-]:)//(?!{OURS})"
 NUMBER, NUMBER_PATH, URL, JAPANESE = "裸の番号（このリポジトリなら URL で書く）", "番号のパス", "ほかの URL", "絶対パス（日本語の段）"
+# 形だけで分かるもの。止める
 # 境界は ASCII で書く——`\w` と `\b` は日本語の文字も語に数え、「場所は/Users/…」を素通りさせる
 LEAKS = (
     ("絶対パス", re.compile(r"(?<![A-Za-z0-9_./~}])/[A-Za-z0-9_.-]+/[^\s`]*")),
-    (JAPANESE, re.compile(r"(?<![^\s「『（(:`\"'])/[^\s/`]+/[^\s`]*")),  # 散文の「済/未/外」は止めない
-    # 日本語の語にじかに続くもの。場所を表す語と「は」の後だけ——「フォルダの/作成/削除」「ボタンを/クリック/選択」は止めない
-    (JAPANESE, re.compile(r"(?:場所|パス|保存先|置き場|フォルダ|ディレクトリ)は/[^\s/`]+/[^\s`]*")),
-    ("ネットワークのパス", re.compile(rf"(?<![A-Za-z0-9/])(?<![A-Za-z0-9+.-]:)//(?!{OURS})[A-Za-z0-9][A-Za-z0-9_.:-]*/[^\s`]*", re.I)),
+    ("ネットワークのパス", re.compile(rf"{NETWORK}[A-Za-z0-9][A-Za-z0-9_:-]*\.[A-Za-z0-9_.:-]*/[^\s`]*", re.I)),
     ("ホームのパス", re.compile(r"(?:(?<![A-Za-z0-9_])~[A-Za-z0-9_-]*|\$\{?[A-Za-z_]+\}?)/[^\s`]*")),
     ("記録のディレクトリ名", re.compile(r"-(?:Users|home)-[\w-]+")),
     ("Windows のパス", re.compile(r"(?<![A-Za-z0-9_])[A-Za-z]:\\[^\s`]+")),
@@ -909,21 +924,27 @@ LEAKS = (
     ("メールアドレス", re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")),
     (URL, re.compile(rf"[a-z][a-z0-9+.-]*://(?!{OURS})[^\s`)]*", re.I)),
     (URL, re.compile(rf"(?<![a-z0-9_./@-])(?!{OURS})(?:[a-z0-9-]+\.)+[a-z]{{2,}}/[^\s`)]*", re.I)),
-    ("ほかのホスト", re.compile(rf"{SERVER}:(?:\d{{2,5}}(?!\d)|[a-z0-9_.~-]+/[a-z0-9_.-]+)", re.I)),
-    ("ほかのホスト", re.compile(r"(?<![A-Za-z0-9_./@-])(?!localhost:)[a-z][a-z0-9-]*:\d{4,5}/(?=[a-z])", re.I)),
+    ("ほかのホスト", re.compile(rf"{HEAD}(?:[a-z0-9-]+\.)+(?:{HOST}){PORT}", re.I)),
     ("ほかのホスト", re.compile(r"(?<![A-Za-z0-9_./@-])(?!127\.0\.0\.1:|0\.0\.0\.0:)\d{1,3}(?:\.\d{1,3}){3}:\d+")),
     ("ほかのリポジトリの場所", re.compile(rf"github\.com[/:](?!{re.escape(REPO)}(?![a-z0-9_.-]))[a-z0-9_.-]+(?:/[a-z0-9_.-]+)?", re.I)),
     ("リポジトリつきの番号", re.compile(rf"(?<![a-z0-9_./-])(?!{re.escape(REPO)}#)[a-z0-9_.-]+/[a-z0-9_.-]+#\d+", re.I)),
-    (NUMBER, re.compile(rf"(?<!{re.escape(REPO)})#\d+|{NOUN}[ :-]*\d+{COUNTED}", re.I)),
-    (NUMBER, re.compile(rf"{NOUN}(?:/|[ :-]*{NAMED}[ :]*)\d+{COUNTED}|(?<![A-Za-z])(?:Issues?|PRs?|MRs?) ?\( ?(?:{NAMED} ?)?\d+ ?[),、]", re.I)),
-    # 式の `||!1`・`=!2`・`?!1` と、数量は除く。文の終わりの全角の `！` は、`leaks` が先に外す
-    (NUMBER, re.compile(rf"(?<![|&]{{2}})(?<![&=?!<])![1-9]\d*(?![\d ]*(?:倍|番目|位|年|月(?!曜)|日(?!本)|時(?!点)|分|秒)){COUNTED}")),
+    (NUMBER, re.compile(rf"(?<!{re.escape(REPO)})#\d+|{NUMBERED}{UNCOUNTED}|{ENGLISH} ?\( ?(?:{NAMED} ?)?\d+ ?[),、]", re.I)),
     (NUMBER_PATH, re.compile(rf"(?<!{re.escape(REPO)}/)(?<![A-Za-z])(?:issues|pulls?|merge_requests)/\d+", re.I)),
     ("課題キー", re.compile(rf"(?<![A-Za-z0-9_-]){TICKET}")),
 )
+# 散文・式・名前と見分けられないもの。利用者に確かめる。止めるものと重なれば出さない
+UNSURE = (
+    (JAPANESE, re.compile(r"(?<![^\s「『（(:`\"'])/[^\s/`]+/[^\s`]*")),
+    # 日本語の語にじかに続くもの。場所を表す語と助詞の後だけ——「済/未/外」「フォルダの/作成/削除」は通す
+    (JAPANESE, re.compile(r"(?:場所|パス|保存先|置き場|フォルダ|ディレクトリ)[はがを]/[^\s/`]+/[^\s`]*")),
+    ("ネットワークのパス", re.compile(rf"{NETWORK}[A-Za-z0-9][A-Za-z0-9_.:-]*/[^\s`]*", re.I)),
+    ("ほかのホスト", re.compile(rf"{HEAD}(?:(?:[a-z0-9-]+\.)+(?:{INNER})|(?:[a-z0-9-]+\.){{2,}}(?:{WORDY})){PORT}", re.I)),
+    ("ほかのホスト", re.compile(r"(?<![A-Za-z0-9_./@-])(?!localhost:)[a-z][a-z0-9-]*:\d{4,5}/(?=[a-z_])", re.I)),
+    (NUMBER, re.compile(rf"{NUMBERED}{COUNTED}|{NATIVE} ?\( ?(?:{NAMED} ?)?\d+ ?[),、]", re.I)),
+    (NUMBER, re.compile(r"![1-9]\d*")),
+)
 EXT = r"\.(?:jsonl?|ya?ml|toml|csv|txt|html?|css|m?js|jsx|tsx?|svg|png|drawio|lock|cfg|ini|log)"
 FILE = rf"(?:[A-Za-z0-9_-]+{EXT}|[A-Z][A-Z0-9_-]*\.md)"  # `.md`・`.sh`・`.rs`・`.py` はホストの末尾でもある
-SEGMENT = r"[ぁ-んァ-ヶー一-龥]{1,4}"
 # 上の型に当たっても止めないもの: 当たったところの頭が左の場所の中にあり、場所の外へはみ出した分に英数字も `/` も無いとき
 SPARED = (
     # このリポジトリの URL の中。番号のページは番号で終える——後ろにつないだ、ほかの番号まで許さない
@@ -931,7 +952,6 @@ SPARED = (
                                        r"|[A-Za-z0-9_./%~?=&-]*(?:#[A-Za-z][A-Za-z0-9_-]*)?)", re.I)),
     ({NUMBER}, re.compile(r"(?<![A-Za-z0-9_./~}-])docs/plans/issue-\d+\.md(?![A-Za-z0-9])")),  # このリポジトリの計画ファイル
     ({URL}, re.compile(rf"(?<![A-Za-z0-9_./@~}}-]){FILE}(?:/{FILE})+(?![A-Za-z0-9_-])")),  # ファイル名の並び
-    ({JAPANESE}, re.compile(rf"(?<=[ァ-ヶー一-龥] )(?<!先 )(?<!場所 )(?<!パス )(?<!置き場 )(?<!フォルダ )(?<!ディレクトリ )(?:/{SEGMENT})+(?![A-Za-z0-9ぁ-んァ-ヶー一-龥])")),  # 散文の「申請 /承認/登録」
 )
 
 
@@ -967,18 +987,31 @@ def private_names(projects: Path) -> tuple[set[str], set[str]]:
     return names - dropped, dropped
 
 
-def leaks(text: str, names: set[str]) -> list[str]:
-    text = unicodedata.normalize("NFKC", text.replace("！", "。"))  # 正規化すると、文の終わりの全角の `！` が番号の印の `!` と同じ字になる
-    found = []
-    for label, pattern in LEAKS:
-        spans = [m.span() for labels, spared in SPARED if label in labels for m in spared.finditer(text)]
-        found += [f"{label}: {m.group(0)}" for m in pattern.finditer(text)
-                  if not any(start <= m.start() < end and not re.search(r"[A-Za-z0-9/]", text[end:m.end()]) for start, end in spans)]
+def leaks(text: str, names: set[str]) -> tuple[list[str], list[str]]:
+    """(止めるもの, 利用者に確かめるもの)。"""
+    lines = text.split("\n")
+    # 正規化すると、文の終わりの全角の `！` が番号の印の `!` と同じ字になる
+    text = unicodedata.normalize("NFKC", re.sub(rf"({NOUN} ?)！(?=\d)", r"\1!", text, flags=re.I).replace("！", "。"))
+
+    def hits(table):
+        for label, pattern in table:
+            spans = [m.span() for labels, spared in SPARED if label in labels for m in spared.finditer(text)]
+            for m in pattern.finditer(text):
+                if not any(start <= m.start() < end and not re.search(r"[A-Za-z0-9/]", text[end:m.end()]) for start, end in spans):
+                    yield label, m
+
+    sure = list(hits(LEAKS))
+    found = [f"{label}: {m.group(0)}" for label, m in sure]
+    unsure = []
+    for label, m in hits(UNSURE):
+        if not any(m.start() < s.end() and s.start() < m.end() for _, s in sure):
+            number = text.count("\n", 0, m.start())
+            unsure.append(f"{label}: {m.group(0)}（{number + 1} 行目: {lines[number].strip()}）")
     plain = normal(text)
     for name in sorted(names):
         if re.search(rf"(?<![a-z0-9]){'-?'.join(map(re.escape, name.replace('-', '') if len(name) > 4 else name))}(?![a-z0-9])", plain):
             found.append(f"手元のリポジトリか組織の名前: {name}")
-    return found
+    return found, unsure
 
 
 def cmd_check(args) -> int:
@@ -991,7 +1024,7 @@ def cmd_check(args) -> int:
     if not names:
         print("検査できない: 照らす名前が 1 つも無い（記録の置き場所を確かめる）", file=sys.stderr)
         return 2
-    found = leaks(text, names)
+    found, unsure = leaks(text, names)
     found += [f"書きかけの欄: {m.group(0)[:40]}" for m in BLANK.finditer(text)]
     if not text.startswith("# ") or not MARK_RE.search(text):
         found.append("1 行目の題（`# `）か、項目の印が無い")
@@ -1000,7 +1033,12 @@ def cmd_check(args) -> int:
         print("**止める**——次を直してから、もう一度当てる:")
         for line in found:
             print(f"- {line}")
-        return 1
+    if unsure:
+        print("**利用者に確かめる**——機械では見分けられない。漏れなら書き直し、残すなら承認のときに全部見せる:")
+        for line in unsure:
+            print(f"- {line}")
+    if found or unsure:
+        return 1 if found else 3
     print("通った。仕様の中身・業務の言葉は見ていない——登録の前に利用者が読む")
     return 0
 
