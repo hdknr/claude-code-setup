@@ -103,7 +103,9 @@ D2 の表:
   - 1 パス目の指摘対応の起点: `d0059cdaaecec89050cf48ca79f91606d4a7c958`（この後のコミットは計画ファイルだけ）
   - 報告のファイル: `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup--claude-worktrees-issue-2185/caf0200a-c2d0-41dd-b47e-aeb7ec2f44b4/scratchpad/gate-2185-verifier-1-20261229T034038Z.md`・`/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup--claude-worktrees-issue-2185/caf0200a-c2d0-41dd-b47e-aeb7ec2f44b4/scratchpad/gate-2185-code-review-1-20261229T034038Z.md`
 - 1 パス目の指摘対応: 済み。コミット `933a5dc7d9308a36c82212dc71b08853254c0f1b`。成果物の差分があるので 2 パス目は要る。`check-all.py` は失敗 0（21 本を実行・129 本はキャッシュ・一部の変異は間引き）
-- 残っている関門: 2 パス目の Verifier（手順 5 の当て直し）と 2 パス目の `/code-review` の**両方**。どちらもまだ起動していない
+- 割り目（2 パス目の前）: 利用者が「このまま続ける」を選んだ（2026-12-29）
+- 2 パス目: Verifier（sonnet。手順 5 の当て直し）と `/code-review` を `933a5dc7d9308a36c82212dc71b08853254c0f1b` の成果物に当てる。起動した（結果はまだ）
+  - 報告のファイル: `/private/tmp/claude-503/s/359951422102/scratchpad/gate-2185-verifier-2-20261229T073134Z.md`・`/private/tmp/claude-503/s/359951422102/scratchpad/gate-2185-code-review-2-20261229T073134Z.md`
 - 差分テストの道具（2 パス目に渡す）: `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup--claude-worktrees-issue-2185/caf0200a-c2d0-41dd-b47e-aeb7ec2f44b4/scratchpad/diff2.py`
 - 差分テストの道具（1 パス目）: `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/dee9a4d9-46d4-46d9-b822-ec362decd4b2/scratchpad/diff.py`（旧の木は同じ場所の `old/`）。Verifier にはこのパスを渡す。消えていたら作り直す
 - 歯止め: `check-all.py` を実装のコミットの後に 1 回回して失敗 0（21 本を実行・129 本はキャッシュ・一部の変異は間引き）。回している間にこの計画ファイルを直したので、計画を見る検査は直した後に当て直した
