@@ -359,6 +359,7 @@ ASK = {
     **{text: text for text in ("資料 /顧客/佐藤はなこ", "資料 /顧客/見積もり書", "フォルダを/作成/削除", "パスが/相対/絶対で違う", "db.prod.internal:443", "未解決の課題（12）", "プルリク（3）", "threading.local:1234")},
     "番号（全角の語の後の全角の !）": "ＭＲ！45",
     "番号（全角の空白の後の全角の !）": "MR\u3000！45",
+    **{f"絶対パス（{path}）": path for path in ("/〇〇/資料", "/々/資料")},
     "番号（課題と No.）": "課題（No.45）",
     "番号（プルリクエストと括弧）": "プルリクエスト（45）",
     "番号（チケットと括弧）": "チケット（45）",
@@ -528,7 +529,8 @@ LEAK_MUTATIONS = {
     "日本語の段のパスの前の括弧": ("(?<![^\\s「『", "(?<![^\\s『", "絶対パス（鉤括弧の中の日本語の段）"),
     "頭の段に日本語の無いパス": ("|{PLACE}は){FOREIGN}", "|{PLACE}は)(?!){FOREIGN}", "絶対パス（/@acme/clientx/app）"),
     "頭の段に日本語の無いパス（場所の語の直後）": ("(?:{OPEN}|{PLACE}は){FOREIGN}", "(?:{OPEN}){FOREIGN}", "絶対パス（場所は/@acme/clientx/app）"),
-    "頭の段に日本語があれば止めない": ("/`ぁ-んァ-ヶー一-龥]+/", "/`]+/", "資料 /顧客/佐藤はなこ"),
+    "頭の段に日本語があれば止めない": ("/`ぁ-んァ-ヶー一-龥々〇]+/", "/`]+/", "資料 /顧客/佐藤はなこ"),
+    **{f"頭の段の日本語の字（{c}）": ("龥々〇]", "龥々〇]".replace(c, ""), f"絶対パス（{path}）") for c, path in (("々", "/々/資料"), ("〇", "/〇〇/資料"))},
     "助詞は 3 つだけ": ("{PLACE}[はがを](/", "{PLACE}[はがをの](/", "散文の並び（フォルダの/作成/削除を行う）"),
     **{f"助詞（{word}）": ("{PLACE}[はがを](/", "{PLACE}[" + "はがを".replace(word, "") + "](/", f"場所の語と助詞（{word}）") for word in "はがを"},
     **{f"場所の語（{word}）": ('PLACE = "(?:場所|パス|保存先|置き場|フォルダ|ディレクトリ)"', 'PLACE = "(?:' + "|".join(w for w in LOCATIONS if w != word) + ')"', f"場所の語（{word}）の直後")
@@ -579,30 +581,40 @@ LEAK_MUTATIONS = {
     "つの後（終わり）": (r"で、。)\s]|$)", r"で、。)\s])", "数量（つの後の ）"),
     "つまで": ("つ(?=まで|", "つ(?=", "数量（つまで）"),
     "つづきは確かめる": (r"つ(?=まで|[のをはがにで、。)\s]|$)", "つ", "番号（つづき）"),
-    "止めるものの中から始まれば出さない": ("any(s.start() <= head < s.end() for _, s in sure)", "False", None),
-    "重なるだけなら出す": ("s.start() <= head < s.end()", "m.start() < s.end() and s.start() < m.end()", None),
-    "名前から始まれば出さない": ("any(re.match(pattern, normal(text[head:])) for pattern in named)", "False", None),
+    "止めるものに収まれば出さない": ("any(s.start() <= start and m.end() <= s.end() for _, s in sure)", "False", None),
+    "はみ出すものは出す（後ろ）": ("s.start() <= start and m.end() <= s.end()", "s.start() <= start < s.end()", None),
+    "はみ出すものは出す（前）": ("s.start() <= start and m.end() <= s.end()", "m.end() <= s.end()", None),
     "場所の語の後のパスの頭で見る": ("start = m.start(m.lastindex or 0)", "start = m.start()", None),
-    "`//` の後の頭で見る": ('.lstrip("/"))', ")", None),
 }
 
 
 # 止めるものと重なる形 → 確かめるものの件数
 OVERLAPS = {
-    "Issue 45 と /Users/資料/x": 0, "場所は/Users/someone/x": 0, "//acme-billing/x": 0,
+    "Issue 45 と /Users/資料/x": 0, "場所は/Users/someone/x": 0, "//files.example.com/x": 0,
     "場所は/クライアント/資料、課題#45": 1, "/顧客/資料と、Issue 45": 1, "//TODO/fix#45": 1, "場所：/顧客/a@b.co": 1, "/顧客/acme-billing": 1,
+    "//acme-billing/x、//TODO/fix": 1, "acme-billing:8080/clientx": 1, "資料 /顧客a@b.co/山田/見積": 1, "https://a.example.com/:/顧客/見積)の案": 1,
 }
-# `check` の出力の全部。6 行目から始まる
-LISTED = ("!1 と課題（2）\n//TODO/fix と db.local:5432\n#45 と Issue 46\n",
-          ["裸の番号（このリポジトリなら URL で書く）: #45", "裸の番号（このリポジトリなら URL で書く）: Issue 46"],
-          ["ネットワークのパス: //TODO/fix（7 行目: //TODO/fix と db.local:5432）", "ほかのホスト: db.local:5432（7 行目: //TODO/fix と db.local:5432）",
-           "裸の番号（このリポジトリなら URL で書く）: 課題(2)（6 行目: !1 と課題（2））", "裸の番号（このリポジトリなら URL で書く）: !1（6 行目: !1 と課題（2））"])
+# `check` の出力の全部。(下書き, 終了コード, 止めるもの, 確かめるもの)。GOOD の後は 6 行目から始まる
+BARE = "裸の番号（このリポジトリなら URL で書く）"
+LONG = "長い行" * 40 + " と !7"
+LISTED = (
+    (GOOD + f"!1 と課題（2）\n//TODO/fix と db.local:5432\n#45 と Issue 46\n//TODO/fix\n{LONG}\n", 1, [f"{BARE}: #45", f"{BARE}: Issue 46"],
+     ["ネットワークのパス: //TODO/fix（7 行目: //TODO/fix と db.local:5432）", "ネットワークのパス: //TODO/fix（9 行目: //TODO/fix）", "ほかのホスト: db.local:5432（7 行目: //TODO/fix と db.local:5432）",
+      f"{BARE}: 課題(2)（6 行目: !1 と課題（2））", f"{BARE}: !1（6 行目: !1 と課題（2））", f"{BARE}: !7（10 行目: {LONG}）"]),
+    (GOOD + "!1 と {{原因}}\n", 1, ["書きかけの欄: {{原因}}"], [f"{BARE}: !1（6 行目: !1 と {{{{原因}}}}）"]),
+    ("題が無い !1\n", 1, ["1 行目の題（`# `）か、項目の印が無い"], [f"{BARE}: !1（1 行目: 題が無い !1）"]),
+    (GOOD + "!1\n", 3, [], [f"{BARE}: !1（6 行目: !1）"]),
+)
 LISTED_MUTATIONS = {
     "確かめるものを 1 件で打ち切る": ("for line in unsure:", "for line in unsure[:1]:"),
     "止めるものを 1 件で打ち切る": ("for line in found:", "for line in found[:1]:"),
     "行の中身が 1 行目": ("{lines[number].strip()}", "{lines[0].strip()}"),
     "行の中身が空": ("{lines[number].strip()}", ""),
     "行番号が定数": ("{number + 1} 行目", "6 行目"),
+    "行の中身を切る": ("{lines[number].strip()}", "{lines[number].strip()[:60]}"),
+    "同じ当たりを 1 回だけ出す": ("    return found, unsure\n", "    return found, list({u.split('（')[0]: u for u in unsure}.values())\n"),
+    "書きかけの欄だけなら確かめるで終わる": ("return 1 if found else 3", "return 1 if any('書きかけ' not in f for f in found) else 3"),
+    "題が無いだけなら確かめるで終わる": ("return 1 if found else 3", "return 1 if any('1 行目の題' not in f for f in found) else 3"),
 }
 # SKILL.md の手順 → 欠けてはならない文
 SKILL_RULES = (("## 3. ", "**自分の判断だけで登録しない**"), ("## 4. ", "検査が 3 だったなら、挙がった一覧を**省かずに全部**見せ"), ("## 4. ", "一覧があるなら、残してよいかも同じ質問で訊く"))
@@ -888,14 +900,18 @@ def main() -> int:
             return {t: len(m.leaks(t, words)[1]) for t in OVERLAPS}
 
         def listed(m):
-            (tmp / "listed.md").write_text(GOOD + LISTED[0], encoding="utf-8")
-            stop, _, ask = run(m, "--projects", projects, "check", tmp / "listed.md")[1].partition("**利用者に確かめる**")
-            return [[line[2:] for line in part.splitlines() if line.startswith("- ")] for part in (stop, ask)]
+            said = []
+            for body, *_ in LISTED:
+                (tmp / "listed.md").write_text(body, encoding="utf-8")
+                code, text = run(m, "--projects", projects, "check", tmp / "listed.md")
+                stop, _, ask = text.partition("**利用者に確かめる**")
+                said.append((body, code, *([line[2:] for line in part.splitlines() if line.startswith("- ")] for part in (stop, ask))))
+            return tuple(said)
 
-        check("止めるものの中から始まるところだけ、確かめるものに出さない", overlaps(module) == OVERLAPS)
-        check("`check` は、止めるものと確かめるものを、行の中身まで全部出す", listed(module) == [LISTED[1], LISTED[2]])
+        check("止めるものに収まるところだけ、確かめるものに出さない", overlaps(module) == OVERLAPS)
+        check("`check` は、止めるものと確かめるものを、行の中身まで全部出す", listed(module) == LISTED)
         for name, (old, new) in LISTED_MUTATIONS.items():
-            check(f"出力を壊すと赤になる: {name}", source_text.count(old) == 1 and listed(load(source_text.replace(old, new))) != [LISTED[1], LISTED[2]])
+            check(f"出力を壊すと赤になる: {name}", source_text.count(old) == 1 and listed(load(source_text.replace(old, new))) != LISTED)
         for name, (old, new, broken) in LEAK_MUTATIONS.items():
             if source_text.count(old) != 1:
                 check(f"直しを戻す先が 1 箇所: {name}", False)

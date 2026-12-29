@@ -78,9 +78,10 @@ r"""cruise・autopilot・CI の実行の記録を計測し、しきい値で判�
 - 名前の一覧が空なら検査を通さない。
 - 非公開かもしれないリポジトリの名前を、大文字小文字・全角・区切り（`_`・`-`・`.`・空白・区切り無し）の違いによらず止める。
 - 絶対パス・`//example.com/…`・`~/`・`$HOME/`・記録のディレクトリの名前を、日本語の文字の直後でも止める。
-  頭の段が日本語の絶対パスは確かめる（語の直後の形は、下の「守らない」に挙げたものを通す）。
+  絶対パスのうち、頭の段に英数字と `_.-` のほかの記号があるもの（`/@acme/clientx`）は止め、日本語の字があるもの（`/顧客/見積`）は確かめる。
+  この 2 つは、行の頭・空白・開く括弧・コロン・引用符の後と、「場所は」のような語の直後だけで見る（「場所が」「場所を」の直後は、どちらも確かめる）。
 - 見分けられない形（上の `UNSURE` の種類）だけの下書きは、当たったところと行を出して 3 で終わる。止めるものが 1 つでもあれば 1 で終わり、両方を出す。
-  止めるもの（名前を含む）の中から始まる同じところは、「止める」にだけ出す。
+  同じところ（確かめるものの全体が、止めるものの 1 つに収まる）は、「止める」にだけ出す。はみ出すものは両方に出す。
 - 文の終わりの全角の `！` を、番号の印の `!` と読まない（「完了！3 倍」）。番号の語の直後（`MR ！45`）だけは確かめる。
 - このリポジトリと公開サイトのほかの URL とホスト（名前と数にも読めるホストは確かめる）、ほかのリポジトリの Issue の番号・課題キー、裸の `#N`・`Issue N` を止める。
 - 数量（「PR 12 件以上」）・ファイル名の並び（`a.json/b.json`）・このリポジトリの計画ファイルの名前は止めない。
@@ -97,8 +98,9 @@ r"""cruise・autopilot・CI の実行の記録を計測し、しきい値で判�
 - 「確かめる」に出したものが、漏れかどうか（利用者が見る）。
 - 仕様の中身・業務の言葉が下書きに混ざること（機械では見分けられない。利用者が登録の前に読む）。
 - 記録が手元に無いリポジトリの名前（一覧は手元の記録の cwd とリポジトリの origin、cwd の読めない記録はディレクトリ名から作る）。
-  日本語の語の直後の日本語の段のパスのうち、「場所は」「場所が」「場所を」のような場所を表す語と助詞の後でないもの（`資料は/顧客/見積`）・
-  番号の語の言い換えと、括弧の中で番号に語が続く形（`Issue（45・46）`）・ポートと scp の形のホストのうち、末尾が `HOST`・`INNER`・`WORDY` に無いもの・1 語の scp の形（`gitserver:grp/proj`）・2 段で末尾が `WORDY` のもの（`example.io:8443`）・
+  頭の段に日本語の字か記号のあるパスのうち、語の直後で「場所は」「場所が」「場所を」のような場所を表す語と助詞の後でないもの（`資料は/顧客/見積`・`記録/@acme/app`）と、
+  句読点・矢印・`|`・`=` の直後のもの（`資料、/顧客/見積`・`→/顧客/見積`）・
+  番号の語の言い換えと、括弧の中で番号に語が続く形（`Issue（45・46）`）・ポートと scp の形のホストのうち、末尾が `HOST`・`INNER`・`WORDY` に無いもの・1 語の scp の形（`gitserver:grp/proj`）・1 語のホストのうち、パスが続かないか、ポートが 3 桁以下のもの（`gitserver:8080`・`gitserver:443/x`）・2 段で末尾が `WORDY` のもの（`example.io:8443`）・
   `docs/plans/issue-N.md` が、このリポジトリでなく同じ置き方をするほかのリポジトリを指すこと・数量の形をした番号（「Issue 45 件の話」）・
   1 つの部分だけのパス（`/clientx`）・相対パス（`Projects/clientx/app`）・
   リポジトリの中のディレクトリの名前（`spec/formal` のような一般の語が多く、止めると下書きが通らない）と、略した名前・言い換えた名前。3 文字未満の名前と、`GENERIC` の語だけの名前（一覧から外したものは `check` が出す）。
@@ -912,10 +914,10 @@ INNER = "local|internal|intra|lan|corp"
 WORDY = "io|dev|app|co|info|biz|cloud|example|test"
 HEAD = rf"(?<![A-Za-z0-9_./@-])(?!github\.com:{re.escape(REPO)}(?![a-z0-9_.-]))"
 PORT = r":(?:\d{2,5}(?!\d)|[a-z0-9_.~-]+/[a-z0-9_.-]+)"
-# パスの前に許す字と、日本語の語にじかに続くときの場所を表す語。頭の段に日本語の字が無いパスは、記号が混ざっても止める（`/@acme/clientx`）
+# パスの前に許す字と、日本語の語にじかに続くときの場所を表す語。頭の段に日本語の字が無いパスは、この後なら記号が混ざっても止める（`/@acme/clientx`）
 OPEN = r"(?<![^\s「『（(:`\"'])"
 PLACE = "(?:場所|パス|保存先|置き場|フォルダ|ディレクトリ)"
-FOREIGN = r"/(?![A-Za-z0-9_.-]+/)[^\s/`ぁ-んァ-ヶー一-龥]+/[^\s`]*"
+FOREIGN = r"/(?![A-Za-z0-9_.-]+/)[^\s/`ぁ-んァ-ヶー一-龥々〇]+/[^\s`]*"
 NETWORK = rf"(?<![A-Za-z0-9/])(?<![A-Za-z0-9+.-]:)//(?!{OURS})"
 NUMBER, NUMBER_PATH, URL, JAPANESE = "裸の番号（このリポジトリなら URL で書く）", "番号のパス", "ほかの URL", "絶対パス（日本語の段）"
 # 形だけで分かるもの。止める
@@ -939,7 +941,7 @@ LEAKS = (
     (NUMBER_PATH, re.compile(rf"(?<!{re.escape(REPO)}/)(?<![A-Za-z])(?:issues|pulls?|merge_requests)/\d+", re.I)),
     ("課題キー", re.compile(rf"(?<![A-Za-z0-9_-]){TICKET}")),
 )
-# 散文・式・名前と見分けられないもの。利用者に確かめる。頭が止めるものの中にあれば出さない（括弧で囲んだ組があれば、その頭で見る）
+# 散文・式・名前と見分けられないもの。利用者に確かめる。全体が、止めるものの 1 つに収まれば出さない（括弧で囲んだ組があれば、その頭から見る）
 UNSURE = (
     (JAPANESE, re.compile(rf"{OPEN}/[^\s/`]+/[^\s`]*")),
     # 日本語の語にじかに続くもの。場所を表す語と助詞の後だけ——「済/未/外」「フォルダの/作成/削除」は通す
@@ -1011,16 +1013,13 @@ def leaks(text: str, names: set[str]) -> tuple[list[str], list[str]]:
     sure = list(hits(LEAKS))
     found = [f"{label}: {m.group(0)}" for label, m in sure]
     plain = normal(text)
-    named = []
     for name in sorted(names):
-        if re.search(pattern := rf"(?<![a-z0-9]){'-?'.join(map(re.escape, name.replace('-', '') if len(name) > 4 else name))}(?![a-z0-9])", plain):
+        if re.search(rf"(?<![a-z0-9]){'-?'.join(map(re.escape, name.replace('-', '') if len(name) > 4 else name))}(?![a-z0-9])", plain):
             found.append(f"手元のリポジトリか組織の名前: {name}")
-            named.append(pattern)
     unsure = []
     for label, m in hits(UNSURE):
         start = m.start(m.lastindex or 0)
-        head = start + len(m.group(m.lastindex or 0)) - len(m.group(m.lastindex or 0).lstrip("/"))
-        if not any(s.start() <= head < s.end() for _, s in sure) and not any(re.match(pattern, normal(text[head:])) for pattern in named):
+        if not any(s.start() <= start and m.end() <= s.end() for _, s in sure):
             number = text.count("\n", 0, m.start())
             unsure.append(f"{label}: {m.group(0)}（{number + 1} 行目: {lines[number].strip()}）")
     return found, unsure
