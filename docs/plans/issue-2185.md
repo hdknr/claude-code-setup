@@ -107,7 +107,7 @@ D2 の表:
 - 2 パス目: Verifier（sonnet。手順 5 の当て直し）と `/code-review` を `933a5dc7d9308a36c82212dc71b08853254c0f1b` の成果物に当てた。Verifier 反証 8 件（R1〜R6 と軽微 2 件）・`/code-review` 指摘 6 件（C1〜C6）
 - 狭いパスの起点（2 パス目の指摘対応を始める直前の HEAD）: `66e2260585c588db59df694ad4f0e09530c95ddc`
 - 狭いパスの終点（2 パス目の指摘対応の最後のコミット）: `d15a02d045a17c09fc70de4e152ed26b7d202385`。`check-all.py` は失敗 0
-- 狭いパス: Verifier（sonnet）を当てた。反証 7 件（N1〜N7）。D1・D6 を「満たさない」、ほかを「満たす」と判定。採否は人間が決める。報告のファイル: `/private/tmp/claude-503/s/359951422102/scratchpad/gate-2185-narrow-1-20261229T074802Z.md`
+- 狭いパス: Verifier（sonnet）を当てた。反証 7 件（N1〜N7）。D1・D6 を「満たさない」、ほかを「満たす」と判定。採否は人間が決める。2026-12-29 に `AskUserQuestion` で「直して 1 回だけ当て直す／このまま PR にする／docstring だけ直す」を訊いたが、回答が無かった。承認とは扱わず、直さずに draft PR で判断を待つ。マージしない。報告のファイル: `/private/tmp/claude-503/s/359951422102/scratchpad/gate-2185-narrow-1-20261229T074802Z.md`
 - 差分テストの道具（狭いパスに渡す）: `/private/tmp/claude-503/s/359951422102/scratchpad/diff3.py`
   - 報告のファイル: `/private/tmp/claude-503/s/359951422102/scratchpad/gate-2185-verifier-2-20261229T073134Z.md`・`/private/tmp/claude-503/s/359951422102/scratchpad/gate-2185-code-review-2-20261229T073134Z.md`
 - 差分テストの道具（2 パス目に渡す）: `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup--claude-worktrees-issue-2185/caf0200a-c2d0-41dd-b47e-aeb7ec2f44b4/scratchpad/diff2.py`
@@ -169,9 +169,24 @@ D2 の表:
 関門: Verifier 2 933a5dc7d9308a36c82212dc71b08853254c0f1b 反証=8
 関門: /code-review 2 933a5dc7d9308a36c82212dc71b08853254c0f1b 指摘=6
 関門: 狭いパス 66e2260585c588db59df694ad4f0e09530c95ddc d15a02d045a17c09fc70de4e152ed26b7d202385 反証=7
+受入基準: D1 満たさない
+受入基準: D2 満たす
+受入基準: D3 満たす
+受入基準: D4 満たす
+受入基準: D5 満たす
+受入基準: D6 満たさない
+受入基準: D7 満たす
 マージの反映: ドキュメントとプラグインの配布
 ```
 
 ## 手順 8 の記録
 
+- 効いた行: V-01（一覧の打ち切り・行の中身・`SKILL.md` の決まりを壊してもテストが緑と示した）
+- 効いた行: V-03（docstring の「守る」「守らない」が挙動と合わないと、1・2 パス目と狭いパスで示した）
+- 効いた行: V-05（書きかけの欄との組み合わせが固定されていないと示した）
+- 効いた行: V-06（素通りした変異を、挙動が変わる入力つきで挙げた）
+- 効いた行: V-11（差分テストの道具が見逃す変更を、3 回とも示した）
+- 効いた行: R-01（種類で比べていないので、承認の外の「確かめる」が見えないと示した）
+- 効いた行: R-02（docstring の例を走らせ、合わないものを挙げた）
+- 効いた行: R-04（変異を当て、テストの穴を挙げた）
 - この周の起票: 0 件
