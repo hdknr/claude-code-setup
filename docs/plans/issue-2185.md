@@ -97,7 +97,10 @@ D2 の表:
 
 - 周の在り処: ブランチ `issue/2185-loop-doctor-warn`・worktree `.claude/worktrees/issue-2185`・起点 14d0ed0a・base `origin/main` = `14d0ed0aa7a00d55f84032ccaeee21500fa1213b`
 - 実装のコミット: `27dad1e07bb8100434639fe7c9683581ff9ab0dc`
-- 関門: まだ 1 つも起動していない
+- 割り目（手順 4 の後）: 利用者が「ここで割る」を選んだ（2026-12-29）。次は手順 5（Verifier）と手順 6（`/code-review`）の 1 パス目
+- 関門: まだ 1 つも起動していない。1 パス目の指摘対応の起点は、渡す時点の HEAD をここに書く
+- 差分テストの道具: `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/dee9a4d9-46d4-46d9-b822-ec362decd4b2/scratchpad/diff.py`（旧の木は同じ場所の `old/`）。Verifier にはこのパスを渡す。消えていたら作り直す
+- 歯止め: `check-all.py` を実装のコミットの後に 1 回回して失敗 0（21 本を実行・129 本はキャッシュ・一部の変異は間引き）。回している間にこの計画ファイルを直したので、計画を見る検査は直した後に当て直した
 - 交絡を潰した手順: 差分テストの「0 件」が空振りでないことは、同じ `diff.py` が最初の実装の後退 1 件を検出したことで見た
 - 外部レビュー: 該当なし（`外部レビュー:` の宣言が無い）
 
