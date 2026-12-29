@@ -71,7 +71,7 @@ D2 の表:
 | --- | --- |
 | 旧 | `14d0ed0aa7a00d55f84032ccaeee21500fa1213b` |
 | 新 | `27dad1e07bb8100434639fe7c9683581ff9ab0dc` |
-| 入力の出どころ | 旧の木の Markdown と `scripts/*.py` の全行（263,026 行。同じ行の重なりを含む）・#2183 の試料・#2185 と W1〜W9 の例・生成した文（語の断片 2〜8 個をつなぐ。seed 1〜8 で 10 万件ずつ） |
+| 入力の出どころ | 旧の木の Markdown と `scripts/*.py` の全行（263,026 行。同じ行の重なりを含む）・#2183 の試料・#2185 と W1〜W9 の例・生成した文（語の断片 2〜9 個をつなぐ。seed 1〜8 で 10 万件ずつ） |
 | 正規化した項目 | 名前の一覧は新旧とも空（名前の照合は変えない）。結果は「止める・確かめる・通す」だけを比べ、文言は比べない |
 | 結果 | 止める→通す 0 件・通す→止める 0 件（実文書 263,026 行・生成 80 万件）。確かめるに動いた分は V1〜V6 の種類だけ（種類ごとの件数と抜き取りで見た。全件は読んでいない）。最初の実装では生成の seed 4 に止める→通すが 1 件あり（`//https:No.host:8080/`）、直して試料にした |
 | 回した場所 | リポジトリの外（scratchpad の `diff.py <旧の木> <新の木> samples\|docs <0〜3>\|gen <seed>`。残さない） |
@@ -98,7 +98,9 @@ D2 の表:
 - 周の在り処: ブランチ `issue/2185-loop-doctor-warn`・worktree `.claude/worktrees/issue-2185`・起点 14d0ed0a・base `origin/main` = `14d0ed0aa7a00d55f84032ccaeee21500fa1213b`
 - 実装のコミット: `27dad1e07bb8100434639fe7c9683581ff9ab0dc`
 - 割り目（手順 4 の後）: 利用者が「ここで割る」を選んだ（2026-12-29）。次は手順 5（Verifier）と手順 6（`/code-review`）の 1 パス目
-- 関門: まだ 1 つも起動していない。1 パス目の指摘対応の起点は、渡す時点の HEAD をここに書く
+- 1 パス目: Verifier（sonnet）と `/code-review` を同じ成果物に当てる。起動した（結果はまだ）
+  - 1 パス目の指摘対応の起点: `d0059cdaaecec89050cf48ca79f91606d4a7c958`（この後のコミットは計画ファイルだけ）
+  - 報告のファイル: `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup--claude-worktrees-issue-2185/caf0200a-c2d0-41dd-b47e-aeb7ec2f44b4/scratchpad/gate-2185-verifier-1-20261229T034038Z.md`・`/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup--claude-worktrees-issue-2185/caf0200a-c2d0-41dd-b47e-aeb7ec2f44b4/scratchpad/gate-2185-code-review-1-20261229T034038Z.md`
 - 差分テストの道具: `/private/tmp/claude-503/-Users-hdknr-Projects-hdknr-claude-code-setup/dee9a4d9-46d4-46d9-b822-ec362decd4b2/scratchpad/diff.py`（旧の木は同じ場所の `old/`）。Verifier にはこのパスを渡す。消えていたら作り直す
 - 歯止め: `check-all.py` を実装のコミットの後に 1 回回して失敗 0（21 本を実行・129 本はキャッシュ・一部の変異は間引き）。回している間にこの計画ファイルを直したので、計画を見る検査は直した後に当て直した
 - 交絡を潰した手順: 差分テストの「0 件」が空振りでないことは、同じ `diff.py` が最初の実装の後退 1 件を検出したことで見た
@@ -109,6 +111,13 @@ D2 の表:
 - 「確かめる」に移した種類は、機械では止まらない。利用者の決定 1 のとおり
 - W3・W6 と W7 の `threading.local:1234` は、止めるべき `場所が/クライアント/資料`・`課題（45）`・`db.local:5432` と形が同じなので「確かめる」になる（「止める」にはならないので D3 を満たす）。残りの W2・W4 と `row.co:120` は「通す」のまま
 - 同じところが「確かめる」の 2 つの型に当たると、同じ場所が 2 回出ることがある（隠すより重ねて出す）
+
+## 関門の記録
+
+```dev-loop-gates
+周の base: 14d0ed0aa7a00d55f84032ccaeee21500fa1213b
+マージの反映: ドキュメントとプラグインの配布
+```
 
 ## 手順 8 の記録
 
