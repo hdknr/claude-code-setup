@@ -257,7 +257,6 @@ BAD = {
     "絶対パス（日本語の直後）": "場所は/Users/someone/x.py です",
     "絶対パス（コロンの直後）": "場所:/data1/clientx/x.py",
     "絶対パス（ほかの根）": "/srv/clientx/x.py",
-    "絶対パス（日本語の段）": "場所: /クライアント/資料",
     "スキームの無い URL": "gitlab.example.com/grp/proj",
     "スキームの無い GitHub": "github.com/other/thing",
     "番号のパス": "issues/45 を見た",
@@ -277,7 +276,6 @@ BAD = {
     "裸の番号（日本語の直後）": "課題#12で起きた",
     "裸の番号（語の直後）": "Issue#12",
     "番号（# 無し）": "PR 34 と Issue 12",
-    "番号（数量に見える語が続く）": "Issue 45 本文に書かれていた",
     "番号（コロン）": "Issue: 45 を見た",
     "番号（日本語の名前）": "プルリクエスト 45 で直した",
     "セッション ID": UUID,
@@ -289,23 +287,49 @@ BAD = {
     "番号（番号の語）": "Issue番号45 を見た",
     "番号（No.）": "Issue No.45 を見た",
     "番号（括弧）": "Issue（45）を見た",
-    "番号（!）": "!45 を見た",
     "番号のパス（pulls）": "pulls/45 を見た",
-    "絶対パス（日本語の段・語の直後）": "場所は/クライアント/資料",
-    "ネットワークのパス": "//host/share/x を見た",
     "ポートつきのホスト": "git.example.com:8443 で動く",
     "ポートつきのホスト（パスつき）": "git.example.com:8443/grp/proj",
-    "ポートつきのホスト（1 語）": "gitserver:8080/x",
     "ポートつきの IP": "10.0.0.12:8080",
     "scp の形": "git.example.com:grp/proj",
     # 通すもの（FINE）と隣り合う形
+    "番号（番号は）": "Issue番号は45",
+    "番号（記号と No.）": "Issue: No.45",
+    "番号（括弧の中の No.）": "Issue（No.45）",
+    "このリポジトリの番号につないだ番号": "hdknr/claude-code-setup#2178/#45",
+    "このリポジトリの Issue の URL につないだ番号": "https://github.com/hdknr/claude-code-setup/issues/9/acme/app/pull/45",
+    "このリポジトリに見える名前": "nothdknr/claude-code-setup/issue-45",
+    "ファイル名の並びに見えるホスト（末尾）": "plugin.json/client.login",
+    "ファイル名に見えるホスト": "client.rs/index.html",
+    "ファイル名の並びの続き": "plugin.json/marketplace.json/clientx",
+    "似た名前のリポジトリ": "hdknr/claude-code-setup-private/issue-45",
+    "ほかのリポジトリの計画ファイル": "other/docs/plans/issue-45.md",
+    "このリポジトリの URL の隣の番号": "https://github.com/hdknr/claude-code-setup/issues/929 と #45",
+    "このリポジトリの URL の中の名前": f"https://github.com/hdknr/claude-code-setup/blob/main/{SECRET}.md",
+    "このリポジトリの URL の中のセッション ID": f"https://github.com/hdknr/claude-code-setup/blob/main/{UUID}.md",
+    "ファイル名の並びに見えるホスト": "gitlab.example.com/plugin.json",
+    "ネットワークのパス（ドメインの名前）": "//files.example.com/share/x を見た",
+    # 頭の段に日本語の無いパス。記号が混ざっても止める
+    **{f"絶対パス（{path}）": path for path in ("/@acme/clientx/app", "/{env}/clientx/app", "/srv+data/clientx/x", "/client%20x/app", "場所は/@acme/clientx/app")},
+    "ネットワークのパス（`:` の後に `.`）": "//https:No.host:8080/",
+    "番号（数えない語が続く）": "Issue 45 を見た",
+    **{f"絶対パス（日本語の字の範囲の外: {path}）": path for path in ("/𠮷/資料", "/ゝ/資料", "/・/資料")},
+    **{f"ポートつきのホスト（末尾が {end}）": f"git.example.{end}:8443" for end in ("com", "net", "org", "jp")},
+}
+# 見分けられないもの。止めも通しもせず、利用者に確かめる（#2185）
+ASK = {
+    "絶対パス（日本語の段）": "場所: /クライアント/資料",
+    "番号（数量に見える語が続く）": "Issue 45 本文に書かれていた",
+    "番号（!）": "!45 を見た",
+    "絶対パス（日本語の段・語の直後）": "場所は/クライアント/資料",
+    "ネットワークのパス": "//host/share/x を見た",
+    "ポートつきのホスト（1 語）": "gitserver:8080/x",
     "番号（件名）": "Issue 45 件名が違う",
     "番号（回答）": "PR 45 回答待ち",
     "番号（個別）": "Issue 45 個別に見る",
     "番号（つづき）": "Issue 45 つづき",
     "番号（本対応）": "Issue 45 本対応で直す",
     "番号（件分析）": "Issue 45 件分析した",
-    "番号（番号は）": "Issue番号は45",
     "番号（プロジェクトの後の !）": "grp/proj!45 を見た",
     "絶対パス（矢印の後の日本語の段）": "→ /クライアント/資料",
     "絶対パス（助詞と空白の後の日本語の段）": "場所から /顧客/資料",
@@ -318,28 +342,38 @@ BAD = {
     **{f"絶対パス（{word}と空白の後の日本語の段）": f"{word} /顧客/資料" for word in ("場所", "パス", "置き場", "フォルダ", "ディレクトリ")},
     "番号（件分かった）": "Issue 45 件分かった",
     "番号（回目）": "Issue 45 回目で直した",
-    "番号（記号と No.）": "Issue: No.45",
-    "番号（括弧の中の No.）": "Issue（No.45）",
     **{f"番号（{before}の後の !）": f"{before}!45{after}" for before, after in (("修正", ""), ("**", "**"), ("→", ""), ("|", "|"), (">", ""), ("【", "】"))},
     "番号（! と時点）": "!45 時点",
     "番号（! と日本語）": "!45 日本語対応",
     "番号（! と月曜）": "!45 月曜",
-    "このリポジトリの番号につないだ番号": "hdknr/claude-code-setup#2178/#45",
-    "このリポジトリの Issue の URL につないだ番号": "https://github.com/hdknr/claude-code-setup/issues/9/acme/app/pull/45",
-    "このリポジトリに見える名前": "nothdknr/claude-code-setup/issue-45",
-    "ファイル名の並びに見えるホスト（末尾）": "plugin.json/client.login",
     "ポートつきのホスト（内部の名前）": "db.client.internal:5432",
     "ネットワークのパス（コロンの直後）": "場所：//host/share/x",
-    "ファイル名に見えるホスト": "client.rs/index.html",
-    "ファイル名の並びの続き": "plugin.json/marketplace.json/clientx",
-    "似た名前のリポジトリ": "hdknr/claude-code-setup-private/issue-45",
-    "ほかのリポジトリの計画ファイル": "other/docs/plans/issue-45.md",
-    "このリポジトリの URL の隣の番号": "https://github.com/hdknr/claude-code-setup/issues/929 と #45",
-    "このリポジトリの URL の中の名前": f"https://github.com/hdknr/claude-code-setup/blob/main/{SECRET}.md",
-    "このリポジトリの URL の中のセッション ID": f"https://github.com/hdknr/claude-code-setup/blob/main/{UUID}.md",
-    "ファイル名の並びに見えるホスト": "gitlab.example.com/plugin.json",
+    "空白の後の並び": "申請 /承認/登録 の流れ",
+    "式の否定": "a||!1 と b=!2 と c?!1:d",
+    "見出しの番号": "課題（1）背景と目的",
+    "半角の ! の後の倍": "OK!3 倍になった",
+    # #2185 の例
+    **{text: text for text in (
+        "申請 /承認/登録の画面", "Issue 3 件分だけ", "PR 30 本中だけ", "Issue 3 件分から", "a,!1", "{!1}", "x;!1", "self.logger.info:42", "app.config.local:12", "//TODO/fix",
+        "課題（45）", "MR ！45", "!45 位置を直す", "db.local:5432", "registry:5000/_catalog", "場所が/クライアント/資料", "保存先を/顧客/資料にする")},
+    # #2183 の W1〜W7 のうち、見分けられない形
+    **{text: text for text in ("資料 /顧客/佐藤はなこ", "資料 /顧客/見積もり書", "フォルダを/作成/削除", "パスが/相対/絶対で違う", "db.prod.internal:443", "未解決の課題（12）", "プルリク（3）", "threading.local:1234")},
+    "番号（全角の語の後の全角の !）": "ＭＲ！45",
+    "番号（全角の空白の後の全角の !）": "MR\u3000！45",
+    **{f"絶対パス（{path}）": path for path in ("/〇〇/資料", "/々/資料")},
+    **{f"絶対パス（{before}の直後）": f"{before}/顧客/見積" for before in "「『（(：:`\"'"},
+    **{f"絶対パス（{word}の直後の記号の段）": f"{word}/@acme/clientx" for word in ("場所が", "場所を")},
+    "番号（課題と No.）": "課題（No.45）",
+    "番号（プルリクエストと括弧）": "プルリクエスト（45）",
+    "番号（チケットと括弧）": "チケット（45）",
+    "絶対パス（鉤括弧の中の日本語の段）": "「/顧客/資料」",
+    **{f"場所の語（{word}）の直後": f"{word}は/顧客/資料" for word in ("場所", "パス", "保存先", "置き場", "フォルダ", "ディレクトリ")},
+    **{f"場所の語と助詞（{word}）": f"場所{word}/顧客/資料" for word in "はがを"},
+    **{f"内部のホスト（{end}）": f"db.{end}:5432" for end in ("local", "internal", "intra", "lan", "corp")},
+    **{f"語でもある末尾のホスト（{end}）": f"db.prod.{end}:5432" for end in ("io", "dev", "app", "co", "info", "biz", "cloud", "example", "test")},
+    **{f"数える字（{unit}）に語が続く": f"Issue 45 {unit}対応" for unit in "本件回個つ"},
 }
-# 止めなくてよいもの（#2183）
+# 通すもの（#2183）
 FINE = {
     "計画ファイルの名前": "`docs/plans/issue-2178.md` を見る",
     "このリポジトリの URL の中の issue-N": "https://github.com/hdknr/claude-code-setup/blob/main/docs/plans/issue-2178.md を見る",
@@ -353,7 +387,6 @@ FINE = {
     "ファイル名の並び": "plugin.json/marketplace.json の版",
     "ファイル名の並び（3 つ）": "SKILL.md/README.md/plugin.json",
     "ファイルの行": "scripts/loop-doctor.py:123 と loop-doctor.py:45",
-    "空白の後の並び": "申請 /承認/登録 の流れ",
     "助詞の並び": "は/が/を の違い",
     "散文の並び（ひらがな）": "常に/ときどき/しない",
     "散文の並び（助詞の後の漢字）": "一覧で/編集/削除を行う",
@@ -363,7 +396,6 @@ FINE = {
     "このリポジトリの API のパス": "gh api repos/hdknr/claude-code-setup/pulls/2182",
     "数量（個）": "PR 3 個",
     "数量（つまで）": "Issue 番号は 1 つまで",
-    "式の否定": "a||!1 と b=!2 と c?!1:d",
     "数量（割合）": "PR 50%",
     "ファイル名の並び（コロンの隣）": "版：plugin.json/marketplace.json：違う",
     "ファイルの行（ほかの拡張子）": "App.vue:12 と main.tf:30",
@@ -375,15 +407,25 @@ FINE = {
     "このリポジトリの URL の印の中の issue-N": "https://github.com/hdknr/claude-code-setup/blob/main/x.md?plain=1#issue-45",
     "項目の名前と日付": "since:2026/12/01 から",
     "名前と行番号": "logger.info:42 で落ちる",
-    "見出しの番号": "課題（1）背景と目的",
     "数量（程度など）": "Issue 3 件程度と PR 5 本未満と PR 4 本前後",
     "数量（回中）": "課題 45 回中 3 回",
     "文の終わりの !（全角）": "効果は！3 段になった",
-    "半角の ! の後の倍": "OK!3 倍になった",
     "手元のサーバ": "localhost:8000/x と 127.0.0.1:8000",
     "文の終わりの !": "完了！12 番目を出す",
     "英字の後の文の終わりの !": "OK！12 月に出す",
     "時刻の並び": "12:30/13:00",
+    # #2183 の W2・W4・W7 のうち、通すもの
+    **{text: text for text in ("tokens:12000/周", "size:4096/", "結果は ！3 倍", "（！2 回目）", "row.co:120")},
+    "2 段で、語でもある末尾": "example.io:8443",
+    # docstring の「守らない」に挙げた、通る形
+    **{text: text for text in ("資料、/顧客/見積", "→/顧客/見積", "[/顧客/見積]", "【/顧客/見積】", "“/顧客/見積”", "**/顧客/見積**", "資料は/顧客/見積", "記録/@acme/app",
+                               "gitserver:8080", "gitserver:443/x", "gitserver:8080/顧客", "db:5432/1x", "gitserver:grp/proj")},
+    **{f"数量（{word}）": f"PR 3 件{word}修正" for word in ("以上", "以下", "以内", "未満", "前後", "程度")},
+    **{f"数量（{unit}・幅）": f"PR 10〜12 {unit}" for unit in "本件回個"},
+    **{f"数量（別に続く {unit}）": f"Issue 45 3 {unit}ある" for unit in "本件回"},
+    **{f"数量（幅の {mark}）": f"PR 10{mark}12 個" for mark in "~–-"},
+    **{f"数量（分の後の {after}）": f"PR 3 件分{after}" for after in ("の", "を", "は", "が", "に", "で", "、", "。", ")", " と", "3", "")},
+    **{f"数量（つの後の {after}）": f"課題 3 つ{after}" for after in ("の", "を", "は", "が", "に", "で", "、", "。", ")", " と", "")},
 }
 
 
@@ -413,9 +455,9 @@ def observe(module, tmp: Path, projects: Path) -> dict:
     draft = work / "draft.md"
     empty = work / "empty"
     empty.mkdir()
-    for name, body in {"良い下書き": "", **BAD, **FINE}.items():
+    for name, body in {"良い下書き": "", **BAD, **ASK, **FINE, "止めるものと確かめるもの": "//TODO/fix と #45"}.items():
         draft.write_text(GOOD + body, encoding="utf-8")
-        seen[f"check:{name}"] = run(module, "--projects", projects, "check", draft)[0]
+        seen[f"check:{name}"], seen[f"said:{name}"] = run(module, "--projects", projects, "check", draft)
     draft.write_text(GOOD, encoding="utf-8")
     seen["check:名前が無い"] = run(module, "--projects", empty, "check", draft)[0]
     marked = {"number": 7, "title": "前の", "state": "OPEN", "body": "x\n<!-- loop-doctor: ci.wall / PR の run -->"}
@@ -448,7 +490,8 @@ MUTATIONS = {
     "計測が落ちた対象": ("            return unknown(target, f\"計測が落ちた", "            raise\n            return unknown(target, f\"計測が落ちた"),
     "名前の一覧が空": ("    if not names:\n", "    if False:\n"),
     "非公開かもしれない": ("    for name in sorted(names):\n        if re.search", "    for name in []:\n        if re.search"),
-    "全角の": ('text.replace("！", "。")', "text"),
+    "文の終わりの全角の": ('.replace("\\ue000", "。")', '.replace("\\ue000", "!")'),
+    "見分けられない形": ("return 1 if found else 3", "return 1 if found else 0"),
     "絶対パス": ('("絶対パス", re.compile(r"(?<![A-Za-z0-9_./~}])', '("絶対パス", re.compile(r"(?<![\\w./~}])'),
     "このリポジトリと公開サイト": ('rf"(?<!{re.escape(REPO)})#', 'rf"(?<!\\w)#'),
     "数量（": (r"以上|以下", "以下"),
@@ -461,71 +504,127 @@ MUTATIONS = {
 }
 
 
-# 直し → (元の文字列, 戻した形, 判定が変わる試料)。#2183
+LOCATIONS = ("場所", "パス", "保存先", "置き場", "フォルダ", "ディレクトリ")
+INNER = ("local", "internal", "intra", "lan", "corp")
+WORDY = ("io", "dev", "app", "co", "info", "biz", "cloud", "example", "test")
+AMOUNTS = ("以上", "以下", "以内", "未満", "前後", "程度")
+AFTER = tuple((c, c) for c in "のをはがにで、。)") + ((r"\s", " と"),)
+# 直し → (元の文字列, 戻した形, 扱いが変わる試料)。#2183・#2185
 LEAK_MUTATIONS = {
     "このリポジトリの URL の中": ("({NUMBER, NUMBER_PATH}, re.compile(rf\"", "({NUMBER, NUMBER_PATH}, re.compile(rf\"(?!)", "このリポジトリの URL の中の issue-N"),
     "公開サイトの URL の中": ("(?:{re.escape(REPO)}|{re.escape(SITE)})/", "(?:{re.escape(REPO)})/", "公開サイトの URL の中の issue-N"),
     "URL の印": ("~?=&-]*(?:#[A-Za-z][A-Za-z0-9_-]*)?", "~&-]*", "このリポジトリの URL の印の中の issue-N"),
     "番号のページは番号で終える": (r"/(?:(?:issues|pulls?)/\d+", "/(?:(?!)", "このリポジトリの Issue の URL につないだ番号"),
     "このリポジトリに見える名前": ("(?<![A-Za-z0-9_-])(?:{re.escape(REPO)}|", "(?:{re.escape(REPO)}|", "このリポジトリに見える名前"),
-    "件分・本中": ("|[分中](?=", "|[♪](?=", "数量（件分）"),
-    "件分かったは番号": (r"[分中](?=[のをはがにで、。)\s\d]|$)", "[分中]", "番号（件分かった）"),
-    "程度など": ("以内|未満|前後|程度|", "以内|", "数量（程度など）"),
-    "つ": ("|つ(?=", "|♪(?=", "数量（つ）"),
-    "つまで": ("つ(?=まで|", "つ(?=", "数量（つまで）"),
-    "つづきは番号": (r"つ(?=まで|[のをはがにで、。)\s]|$)", "つ", "番号（つづき）"),
-    **{f"{word}の後は止める": (f"(?<!{word} )", "", f"絶対パス（{word}と空白の後の日本語の段）") for word in ("場所", "パス", "置き場", "フォルダ", "ディレクトリ")},
-    "保存先の後は止める": ("(?<!先 )", "", "絶対パス（保存先の後の日本語の段）"),
-    "長い段は止める": ("一-龥]{1,4}\"", "一-龥]+\"", "絶対パス（長い日本語の段）"),
-    "長い最後の段は止める": ("(?![A-Za-z0-9ぁ-んァ-ヶー一-龥])", "(?![A-Za-z0-9])", "絶対パス（空白の後の長い最後の段）"),
-    "場所を表す語と「は」だけ": ("|ディレクトリ)は/", "|ディレクトリ)[はの]/", "散文の並び（フォルダの/作成/削除を行う）"),
-    "ネットワークのパス（コロンの直後）": ("(?<![A-Za-z0-9/])(?<![A-Za-z0-9+.-]:)//", "(?<![A-Za-z0-9:/])//", "ネットワークのパス（コロンの直後）"),
-    "このリポジトリの URL（スキーム無し）": ("//(?!{OURS})[A-Z", "//[A-Z", "このリポジトリの URL（スキーム無し）"),
-    "ホストの末尾": ("(?:com|net|org|jp)|", "(?:[a-z]{2,})|", "ファイルの行（ほかの拡張子）"),
-    "語の末尾でもあるホストは 3 段から": ("){2,}(?:io|", ")+(?:io|", "名前と行番号"),
-    "内部のホスト": ("|local|internal|", "|local|", "ポートつきのホスト（内部の名前）"),
-    "このリポジトリの scp の形": (r"(?!github\.com:{re.escape(REPO)}(?![a-z0-9_.-]))", "", "このリポジトリの scp の形"),
     "1 語のホスト": (r"(?!localhost:)[a-z]", "(?!)[a-z]", "ポートつきのホスト（1 語）"),
     "localhost": ("(?!localhost:)", "", "手元のサーバ"),
-    "日付はポートではない": (r":\d{4,5}/(?=[a-z])", r":\d{4,5}/", "項目の名前と日付"),
-    "ブランチの名前": ("{NOUN}(?:/|[ :-]*{NAMED}", "{NOUN}(?:[ :-]*{NAMED}", "ブランチの名前"),
-    "番号の語の前の記号": ("(?:/|[ :-]*{NAMED}", "(?:/| ?{NAMED}", "番号（記号と No.）"),
-    "括弧": (r"(?:Issues?|PRs?|MRs?) ?\( ?", r"(?!)(?:Issues?|PRs?|MRs?) ?\( ?", "番号（括弧）"),
-    "括弧の中の番号の語": (r"\( ?(?:{NAMED} ?)?", r"\( ?", "番号（括弧の中の No.）"),
-    "見出しの番号": (r"(?<![A-Za-z])(?:Issues?|PRs?|MRs?) ?\(", r"{NOUN} ?\(", "見出しの番号"),
-    "!": ("(?<![&=?!<])!", "(?<![&=?!<])(?!)!", "番号（!）"),
-    "式の否定": ("(?<![&=?!<])!", "!", "式の否定"),
-    "式の否定（||）": ("(?<![|&]{{2}})", "", "式の否定"),
-    "! の後の倍": ("(?:倍|番目|", "(?:番目|", "半角の ! の後の倍"),
-    "! と時点": ("時(?!点)", "時", "番号（! と時点）"),
-    "! と日本語": ("日(?!本)", "日", "番号（! と日本語）"),
-    "! と月曜": ("月(?!曜)", "月", "番号（! と月曜）"),
-    "全角の !": ('text.replace("！", "。")', "text", "文の終わりの !（全角）"),
     "場所の中なら止めない": ("if not any(start <=", "if True or not any(start <=", "計画ファイルの名前"),
     "場所からはみ出した分を見る": ("and not re.search(r\"[A-Za-z0-9/]\", text[end:m.end()])", "", "ファイル名の並びの続き"),
     "はみ出しても、英数字が無ければ止めない": ("r\"[A-Za-z0-9/]\", text[end", "r\".\", text[end", "ファイル名の並び（コロンの隣）"),
     "計画ファイルの名前": (r"docs/plans/issue-\d+\.md(", r"docs/plans/issue-x\.md(", "計画ファイルの名前"),
     "ほかのリポジトリの計画ファイル": (r"(?<![A-Za-z0-9_./~}-])docs/plans", "docs/plans", "ほかのリポジトリの計画ファイル"),
-    "件以上": ("以上|以下", "以下", "数量（件以上）"),
-    "幅": ("(?:[~〜–-]\\d+)? *(?:[本件回個]", " *(?:[本件回個]", "数量（幅）"),
-    "個": ("[本件回個]", "[本件回]", "数量（個）"),
     "ファイル名の並び": ("({URL}, re.compile(rf\"", "({URL}, re.compile(rf\"(?!)", "ファイル名の並び"),
     "ホストの末尾でもある拡張子": ("|toml|csv", "|rs|toml|csv", "ファイル名に見えるホスト"),
-    "空白の後の並び": ("({JAPANESE}, re.compile(rf\"", "({JAPANESE}, re.compile(rf\"(?!)", "空白の後の並び"),
-    "助詞の後は止める": ("(?<=[ァ-ヶー一-龥] )", "(?<= )", "絶対パス（助詞と空白の後の日本語の段）"),
-    "場所を表す語の後": ("(?:場所|パス|", "(?:♪|パス|", "絶対パス（日本語の段・場所の語の直後）"),
-    "ネットワークのパス": ('("ネットワークのパス", re.compile(rf"', '("ネットワークのパス", re.compile(rf"(?!)', "ネットワークのパス"),
-    "ポート": (r":(?:\d{{2,5}}(?!\d)|", ":(?:", "ポートつきのホスト"),
-    "scp の形": (r"|[a-z0-9_.~-]+/[a-z0-9_.-]+)", ")", "scp の形"),
     "IP": (r"\d{1,3}(?:\.\d{1,3}){3}:\d+", "(?!)", "ポートつきの IP"),
     "127.0.0.1": (r"(?!127\.0\.0\.1:|0\.0\.0\.0:)", "", "手元のサーバ"),
     "番号の語": ("番号[はがの]?|", "", "番号（番号の語）"),
     "番号の語の助詞": ("番号[はがの]?|", "番号|", "番号（番号は）"),
     "No.": (r"|No\.?|", "|", "番号（No.）"),
     "pulls": ("pulls?|merge", "pull|merge", "番号のパス（pulls）"),
+    "日本語の段のパス": ("(JAPANESE, re.compile(rf\"{OPEN}", "(JAPANESE, re.compile(rf\"(?!){OPEN}", "資料 /顧客/佐藤はなこ"),
+    "日本語の段のパスの前の括弧": ("(?<![^\\s「『", "(?<![^\\s『", "絶対パス（鉤括弧の中の日本語の段）"),
+    "頭の段に日本語の無いパス": ("|{PLACE}は){FOREIGN}", "|{PLACE}は)(?!){FOREIGN}", "絶対パス（/@acme/clientx/app）"),
+    "頭の段に日本語の無いパス（場所の語の直後）": ("(?:{OPEN}|{PLACE}は){FOREIGN}", "(?:{OPEN}){FOREIGN}", "絶対パス（場所は/@acme/clientx/app）"),
+    "頭の段に日本語があれば止めない": ("/`ぁ-んァ-ヶー一-龥々〇]+/", "/`]+/", "資料 /顧客/佐藤はなこ"),
+    **{f"頭の段の日本語の字（{c}）": ("龥々〇]", "龥々〇]".replace(c, ""), f"絶対パス（{path}）") for c, path in (("々", "/々/資料"), ("〇", "/〇〇/資料"))},
+    "助詞は 3 つだけ": ("{PLACE}[はがを](/", "{PLACE}[はがをの](/", "散文の並び（フォルダの/作成/削除を行う）"),
+    **{f"助詞（{word}）": ("{PLACE}[はがを](/", "{PLACE}[" + "はがを".replace(word, "") + "](/", f"場所の語と助詞（{word}）") for word in "はがを"},
+    **{f"場所の語（{word}）": ('PLACE = "(?:場所|パス|保存先|置き場|フォルダ|ディレクトリ)"', 'PLACE = "(?:' + "|".join(w for w in LOCATIONS if w != word) + ')"', f"場所の語（{word}）の直後")
+       for word in LOCATIONS},
+    "ネットワークのパスは `.` があれば止める": (r"[A-Za-z0-9_:-]*\.[A-Za-z0-9_.:-]*/", "(?!)/", "ネットワークのパス（ドメインの名前）"),
+    "`.` の無いネットワークのパスは確かめる": ("{NETWORK}[A-Za-z0-9][A-Za-z0-9_.:-]*/", "{NETWORK}(?!)/", "//TODO/fix"),
+    "ネットワークのパス（コロンの直後）": ("(?<![A-Za-z0-9/])(?<![A-Za-z0-9+.-]:)//", "(?<![A-Za-z0-9:/])//", "ネットワークのパス（コロンの直後）"),
+    "このリポジトリの URL（スキーム無し）": ("//(?!{OURS})\"", "//\"", "このリポジトリの URL（スキーム無し）"),
+    **{f"ホストの末尾（{end}）": ('HOST = "com|net|org|jp"', f'HOST = "{"|".join(e for e in ("com", "net", "org", "jp") if e != end)}"', f"ポートつきのホスト（末尾が {end}）")
+       for end in ("com", "net", "org", "jp")},
+    **{f"内部のホスト（{end}）": (f'INNER = "{"|".join(INNER)}"', f'INNER = "{"|".join(e for e in INNER if e != end)}"', f"内部のホスト（{end}）") for end in INNER},
+    **{f"語でもある末尾（{end}）": (f'WORDY = "{"|".join(WORDY)}"', f'WORDY = "{"|".join(e for e in WORDY if e != end)}"', f"語でもある末尾のホスト（{end}）") for end in WORDY},
+    "語でもある末尾は 3 段から": (r"\.){{2,}}(?:{WORDY})", r"\.)+(?:{WORDY})", "名前と行番号"),
+    "このリポジトリの scp の形": (r"(?!github\.com:{re.escape(REPO)}(?![a-z0-9_.-]))", "", "このリポジトリの scp の形"),
+    "ポート": (r":(?:\d{{2,5}}(?!\d)|".replace("{{", "{").replace("}}", "}"), ":(?:", "ポートつきのホスト"),
+    "scp の形": (r"|[a-z0-9_.~-]+/[a-z0-9_.-]+)", ")", "scp の形"),
+    "日付はポートではない": (r":\d{4,5}/(?=[a-z_])", r":\d{4,5}/", "項目の名前と日付"),
+    "1 語のホストのパス": (r":\d{4,5}/(?=[a-z_])", r":\d{4,5}/(?=[a-z])", "registry:5000/_catalog"),
+    "ブランチの名前": ("{NOUN}(?:/|[ :-]*", "{NOUN}(?:[ :-]*", "ブランチの名前"),
+    "番号の語の前の記号": ("(?:/|[ :-]*(?:{NAMED}", "(?:/| ?(?:{NAMED}", "番号（記号と No.）"),
+    "英語の番号の語と括弧は止める": (r"|{ENGLISH} ?\(", r"|(?!){ENGLISH} ?\(", "番号（括弧）"),
+    "括弧の中の番号の語": (r"{ENGLISH} ?\( ?(?:{NAMED} ?)?", r"{ENGLISH} ?\( ?", "番号（括弧の中の No.）"),
+    "日本語の番号の語と括弧は確かめる": (r"|{NATIVE} ?\(", r"|(?!){NATIVE} ?\(", "課題（45）"),
+    "括弧の中の番号の語（日本語）": (r"{NATIVE} ?\( ?(?:{NAMED} ?)?", r"{NATIVE} ?\( ?", "番号（課題と No.）"),
+    **{f"日本語の番号の語（{word}）": ('r"(?:プルリク(?:エスト)?|課題|チケット)"', f'r"(?:{rest})"', sample) for word, rest, sample in (
+        ("プルリクエスト", "プルリク|課題|チケット", "番号（プルリクエストと括弧）"), ("課題", "プルリク(?:エスト)?|チケット", "課題（45）"),
+        ("チケット", "プルリク(?:エスト)?|課題", "番号（チケットと括弧）"))},
+    "! と数字": ('re.compile(r"![1-9]', 're.compile(r"(?!)![1-9]', "番号（!）"),
+    "番号の語の後の全角の !": (r're.sub(rf"({NOUN} ?)\ue000(?=\d)", r"\1!", text, flags=re.I)', "text", "MR ！45"),
+    "全角の語は、正規化してから見る": ('unicodedata.normalize("NFKC", text.replace("！", "\\ue000"))', 'text.replace("！", "\\ue000")', "番号（全角の語の後の全角の !）"),
+    "文の終わりの全角の !": ('.replace("\\ue000", "。")', '.replace("\\ue000", "!")', "文の終わりの !（全角）"),
+    "数える字が続けば止めない": ("{NUMBERED}{UNCOUNTED}", "{NUMBERED}", "Issue 3 件分だけ"),
+    "数える字が無ければ止める": ("{NUMBERED}{UNCOUNTED}", "(?!){NUMBERED}", "番号（数えない語が続く）"),
+    "止めない幅": (r'UNCOUNTED = r"(?![\d ]*(?:[~〜–-]\d+)?', r'UNCOUNTED = r"(?![\d ]*', "数量（幅）"),
+    **{f"止めない数える字（{unit}）": ("*[本件回個つ%])", "*[" + "本件回個つ%".replace(unit, "") + "])", "数量（割合）" if unit == "%" else f"数える字（{unit}）に語が続く") for unit in "本件回個つ%"},
+    "割合": ("(?![一-龥])|%)|", "(?![一-龥]))|", "数量（割合）"),
+    "数量は確かめない": ("{NUMBERED}{COUNTED}", "{NUMBERED}", "数量（件以上）"),
+    **{f"数量の語（{word}）": ("以上|以下|以内|未満|前後|程度|", "|".join(w for w in AMOUNTS if w != word) + "|", f"数量（{word}）") for word in AMOUNTS},
+    **{f"数える字（{unit}）": (r"*(?:[本件回個](?:以", "*(?:[" + "本件回個".replace(unit, "") + "](?:以", f"数量（{unit}・幅）") for unit in "本件回個"},
+    **{f"別に続く数える字（{unit}）": (r"(?![\d ]*(?:[本件回](?![一-龥])|%)", r"(?![\d ]*(?:[" + "本件回".replace(unit, "") + r"](?![一-龥])|%)", f"数量（別に続く {unit}）") for unit in "本件回"},
+    **{f"幅の印（{mark}）": (r"|\d*(?:[~〜–-]\d+)?", r"|\d*(?:[" + "~〜–-".replace(mark, "") + r"]\d+)?", "数量（幅）" if mark == "〜" else f"数量（幅の {mark}）") for mark in "~〜–-"},
+    **{f"分の後（{after}）": (r"[分中](?=[のをはがにで、。)\s\d]|$)", r"[分中](?=[" + r"のをはがにで、。)\s\d".replace(after, "") + "]|$)", f"数量（分の後の {name}）")
+       for after, name in AFTER + ((r"\d", "3"),)},
+    "分の後（終わり）": (r"で、。)\s\d]|$)", r"で、。)\s\d])", "数量（分の後の ）"),
+    "中": ("[分中](?=", "[分](?=", "数量（本中）"),
+    "件分かったは確かめる": (r"[分中](?=[のをはがにで、。)\s\d]|$)", "[分中]", "番号（件分かった）"),
+    **{f"つの後（{after}）": (r"つ(?=まで|[のをはがにで、。)\s]|$)", r"つ(?=まで|[" + r"のをはがにで、。)\s".replace(after, "") + "]|$)", f"数量（つの後の {name}）") for after, name in AFTER},
+    "つの後（終わり）": (r"で、。)\s]|$)", r"で、。)\s])", "数量（つの後の ）"),
+    "つまで": ("つ(?=まで|", "つ(?=", "数量（つまで）"),
+    "つづきは確かめる": (r"つ(?=まで|[のをはがにで、。)\s]|$)", "つ", "番号（つづき）"),
+    "止めるものに収まれば出さない": ("any(s.start() <= start and m.end() <= s.end() for _, s in sure)", "False", None),
+    "はみ出すものは出す（後ろ）": ("s.start() <= start and m.end() <= s.end()", "s.start() <= start < s.end()", None),
+    "はみ出すものは出す（前）": ("s.start() <= start and m.end() <= s.end()", "m.end() <= s.end()", None),
+    "場所の語の後のパスの頭で見る": ("start = m.start(m.lastindex or 0)", "start = m.start()", None),
 }
 
 
+# 止めるものと重なる形 → 確かめるものの件数
+OVERLAPS = {
+    "Issue 45 と /Users/資料/x": 0, "場所は/Users/someone/x": 0, "//files.example.com/x": 0,
+    "場所は/クライアント/資料、課題#45": 1, "/顧客/資料と、Issue 45": 1, "//TODO/fix#45": 1, "場所：/顧客/a@b.co": 1, "/顧客/acme-billing": 1,
+    "//acme-billing/x、//TODO/fix": 1, "acme-billing:8080/clientx": 1, "資料 /顧客a@b.co/山田/見積": 1, "https://a.example.com/:/顧客/見積)の案": 1,
+}
+# `check` の出力の全部。(下書き, 終了コード, 止めるもの, 確かめるもの)。GOOD の後は 6 行目から始まる
+BARE = "裸の番号（このリポジトリなら URL で書く）"
+LONG = "長い行" * 40 + " と !7"
+LISTED = (
+    (GOOD + f"!1 と課題（2）\n//TODO/fix と db.local:5432\n#45 と Issue 46\n//TODO/fix\n{LONG}\n", 1, [f"{BARE}: #45", f"{BARE}: Issue 46"],
+     ["ネットワークのパス: //TODO/fix（7 行目: //TODO/fix と db.local:5432）", "ネットワークのパス: //TODO/fix（9 行目: //TODO/fix）", "ほかのホスト: db.local:5432（7 行目: //TODO/fix と db.local:5432）",
+      f"{BARE}: 課題(2)（6 行目: !1 と課題（2））", f"{BARE}: !1（6 行目: !1 と課題（2））", f"{BARE}: !7（10 行目: {LONG}）"]),
+    (GOOD + "{{番号は !1 を書く}}\n", 1, ["書きかけの欄: {{番号は !1 を書く}}"], [f"{BARE}: !1（6 行目: {{{{番号は !1 を書く}}}}）"]),
+    (GOOD + "!1 と {{原因}}\n", 1, ["書きかけの欄: {{原因}}"], [f"{BARE}: !1（6 行目: !1 と {{{{原因}}}}）"]),
+    ("題が無い !1\n", 1, ["1 行目の題（`# `）か、項目の印が無い"], [f"{BARE}: !1（1 行目: 題が無い !1）"]),
+    (GOOD + "!1\n", 3, [], [f"{BARE}: !1（6 行目: !1）"]),
+)
+LISTED_MUTATIONS = {
+    "確かめるものを 1 件で打ち切る": ("for line in unsure:", "for line in unsure[:1]:"),
+    "止めるものを 1 件で打ち切る": ("for line in found:", "for line in found[:1]:"),
+    "行の中身が 1 行目": ("{lines[number].strip()}", "{lines[0].strip()}"),
+    "行の中身が空": ("{lines[number].strip()}", ""),
+    "行番号が定数": ("{number + 1} 行目", "6 行目"),
+    "行の中身を切る": ("{lines[number].strip()}", "{lines[number].strip()[:60]}"),
+    "同じ当たりを 1 回だけ出す": ("    return found, unsure\n", "    return found, list({u.split('（')[0]: u for u in unsure}.values())\n"),
+    "書きかけの欄だけなら確かめるで終わる": ("return 1 if found else 3", "return 1 if any('書きかけ' not in f for f in found) else 3"),
+    "題が無いだけなら確かめるで終わる": ("return 1 if found else 3", "return 1 if any('1 行目の題' not in f for f in found) else 3"),
+}
+# SKILL.md の手順 → 欠けてはならない文
+SKILL_RULES = (("## 3. ", "**自分の判断だけで登録しない**"), ("## 4. ", "検査が 3 だったなら、挙がった一覧を**省かずに全部**見せ"), ("## 4. ", "一覧があるなら、残してよいかも同じ質問で訊く"))
 HALT_MUTATIONS = {
     "API エラーだけなら停止": ("return not any(after) and", "return False and", "通知の後が API エラーだけ"),
     "窓を閉じた後の応答": (' and not stop["later"]', "", "API エラーの後、遅れた自動継続で続いた"),
@@ -625,7 +724,7 @@ def main() -> int:
         cycle(pair, "-x", "p2", repo, 901, "dev-loop", ["3.1.0"], day="2026-12-06")
         check("停止は最後のセッションで決める", [u["stuck"] for u in module.scan_shard(str(pair), ["-x"], SINCE, UNTIL)] == [False])
         check("区切りの無い名前を、区切りつきの書き方でも止める",
-              all(module.leaks(t, {"acmebilling"}) for t in ("Acme Billing の周", "acme-billing", "acme_billing")))
+              all(module.leaks(t, {"acmebilling"})[0] for t in ("Acme Billing の周", "acme-billing", "acme_billing")))
         parked = tmp / "parked"
         (parked / ".git").mkdir(parents=True)
         (parked / ".claude" / "plans").mkdir(parents=True)
@@ -786,19 +885,47 @@ def main() -> int:
 
         print("情報の検査")
         check("良い下書きは通る", seen["check:良い下書き"] == 0)
-        for name in BAD:
-            check(f"止める: {name}", seen[f"check:{name}"] == 1)
-        for name in FINE:
-            check(f"通す: {name}", seen[f"check:{name}"] == 0)
-        plain = {n: t for n, t in {**BAD, **FINE}.items() if n != "書きかけの欄"}
+        for label, group, code in (("止める", BAD, 1), ("確かめる", ASK, 3), ("通す", FINE, 0)):
+            for name in group:
+                check(f"{label}: {name}", seen[f"check:{name}"] == code)
+        plain = {n: t for n, t in {**BAD, **ASK, **FINE}.items() if n != "書きかけの欄"}
+        check("試料の名前が重ならない", len({**BAD, **ASK, **FINE}) == len(BAD) + len(ASK) + len(FINE))
         words = {"acme-billing", "client-co", "zenith-corp", "ledger-core", "hidden-client"}
-        verdicts = lambda m: {n for n, t in plain.items() if m.leaks(t, words)}  # noqa: E731
-        check("試料は、それだけを書いても同じ判定", verdicts(module) == set(plain) - set(FINE))
+
+        def verdict(m, text):
+            found, unsure = m.leaks(text, words)
+            return "止める" if found else "確かめる" if unsure else "通す"
+
+        expected = {n: "止める" if n in BAD else "確かめる" if n in ASK else "通す" for n in plain}
+        check("試料は、それだけを書いても同じ判定", {n: verdict(module, t) for n, t in plain.items()} == expected)
+        text = seen["said:db.local:5432"]
+        check("確かめるものは、当たったところと行を出す", "**利用者に確かめる**" in text and "ほかのホスト: db.local:5432（6 行目: " in text and "**止める**" not in text)
+        text = seen["said:止めるものと確かめるもの"]
+        check("止めるものと確かめるものがあれば、1 で両方を出す", seen["check:止めるものと確かめるもの"] == 1 and "#45" in text.split("**利用者に確かめる**")[0] and "//TODO/fix" in text.split("**利用者に確かめる**")[1])
+        check("確かめるものを全部出す", len(module.leaks("!1 と課題（2）\n//TODO/fix と db.local:5432", set())[1]) == 4)
+        def overlaps(m):
+            return {t: len(m.leaks(t, words)[1]) for t in OVERLAPS}
+
+        def listed(m):
+            said = []
+            for body, *_ in LISTED:
+                (tmp / "listed.md").write_text(body, encoding="utf-8")
+                code, text = run(m, "--projects", projects, "check", tmp / "listed.md")
+                stop, _, ask = text.partition("**利用者に確かめる**")
+                said.append((body, code, *([line[2:] for line in part.splitlines() if line.startswith("- ")] for part in (stop, ask))))
+            return tuple(said)
+
+        check("止めるものに収まるところだけ、確かめるものに出さない", overlaps(module) == OVERLAPS)
+        check("`check` は、止めるものと確かめるものを、行の中身まで全部出す", listed(module) == LISTED)
+        for name, (old, new) in LISTED_MUTATIONS.items():
+            check(f"出力を壊すと赤になる: {name}", source_text.count(old) == 1 and listed(load(source_text.replace(old, new))) != LISTED)
         for name, (old, new, broken) in LEAK_MUTATIONS.items():
             if source_text.count(old) != 1:
                 check(f"直しを戻す先が 1 箇所: {name}", False)
                 continue
-            check(f"直しを戻すと赤になる: {name}", broken in verdicts(load(source_text.replace(old, new))) ^ verdicts(module))
+            mutant = load(source_text.replace(old, new))
+            changed = verdict(mutant, plain[broken]) != expected[broken] if broken else overlaps(mutant) != OVERLAPS
+            check(f"直しを戻すと赤になる: {name}", changed)
         away = tmp / "away"
         cycle(away, "-x", "a", tmp / "work" / "Client_Co" / SECRET / "secret-client", 1, "dev-loop", ["3.1.0"])
         (away / (re.sub(r"[^A-Za-z0-9]", "-", str(Path.home())) + "-Projects-neworg-secretapp")).mkdir()
@@ -827,6 +954,9 @@ def main() -> int:
         source = SCRIPT.read_text(encoding="utf-8")
         check("本体が外のコマンドを呼ぶのは gh() の 1 箇所", source.count("subprocess.run(") == 1 and "os.system" not in source and "Popen" not in source)
         ask, create = skill.find("AskUserQuestion"), skill.find("gh issue create --repo")
+        listed = skill.find("利用者に確かめる")
+        check("SKILL.md は、確かめるものの一覧の扱いを、承認の前に書く", 0 < listed < ask and "**3**: 利用者に確かめる" in skill)
+        check("SKILL.md の手順が、一覧を全部見せて訊くまで登録しないと書く", all(rule in skill.partition("\n" + head)[2].partition("\n## ")[0] for head, rule in SKILL_RULES))
         check("SKILL.md は承認を訊いた後にだけ登録する", 0 < ask < create and skill.count("gh issue create --repo") == 1)
 
         print("本物の入口（子プロセス）")
