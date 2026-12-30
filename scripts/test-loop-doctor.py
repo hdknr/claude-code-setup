@@ -313,6 +313,7 @@ BAD = {
     **{f"絶対パス（{path}）": path for path in ("/@acme/clientx/app", "/{env}/clientx/app", "/srv+data/clientx/x", "/client%20x/app", "場所は/@acme/clientx/app")},
     "ネットワークのパス（`:` の後に `.`）": "//https:No.host:8080/",
     "番号（数えない語が続く）": "Issue 45 を見た",
+    **{f"絶対パス（日本語の字の範囲の外: {path}）": path for path in ("/𠮷/資料", "/ゝ/資料", "/・/資料")},
     **{f"ポートつきのホスト（末尾が {end}）": f"git.example.{end}:8443" for end in ("com", "net", "org", "jp")},
 }
 # 見分けられないもの。止めも通しもせず、利用者に確かめる（#2185）
@@ -360,6 +361,8 @@ ASK = {
     "番号（全角の語の後の全角の !）": "ＭＲ！45",
     "番号（全角の空白の後の全角の !）": "MR\u3000！45",
     **{f"絶対パス（{path}）": path for path in ("/〇〇/資料", "/々/資料")},
+    **{f"絶対パス（{before}の直後）": f"{before}/顧客/見積" for before in "「『（(：:`\"'"},
+    **{f"絶対パス（{word}の直後の記号の段）": f"{word}/@acme/clientx" for word in ("場所が", "場所を")},
     "番号（課題と No.）": "課題（No.45）",
     "番号（プルリクエストと括弧）": "プルリクエスト（45）",
     "番号（チケットと括弧）": "チケット（45）",
@@ -414,6 +417,9 @@ FINE = {
     # #2183 の W2・W4・W7 のうち、通すもの
     **{text: text for text in ("tokens:12000/周", "size:4096/", "結果は ！3 倍", "（！2 回目）", "row.co:120")},
     "2 段で、語でもある末尾": "example.io:8443",
+    # docstring の「守らない」に挙げた、通る形
+    **{text: text for text in ("資料、/顧客/見積", "→/顧客/見積", "[/顧客/見積]", "【/顧客/見積】", "“/顧客/見積”", "**/顧客/見積**", "資料は/顧客/見積", "記録/@acme/app",
+                               "gitserver:8080", "gitserver:443/x", "gitserver:8080/顧客", "db:5432/1x", "gitserver:grp/proj")},
     **{f"数量（{word}）": f"PR 3 件{word}修正" for word in ("以上", "以下", "以内", "未満", "前後", "程度")},
     **{f"数量（{unit}・幅）": f"PR 10〜12 {unit}" for unit in "本件回個"},
     **{f"数量（別に続く {unit}）": f"Issue 45 3 {unit}ある" for unit in "本件回"},
@@ -601,6 +607,7 @@ LISTED = (
     (GOOD + f"!1 と課題（2）\n//TODO/fix と db.local:5432\n#45 と Issue 46\n//TODO/fix\n{LONG}\n", 1, [f"{BARE}: #45", f"{BARE}: Issue 46"],
      ["ネットワークのパス: //TODO/fix（7 行目: //TODO/fix と db.local:5432）", "ネットワークのパス: //TODO/fix（9 行目: //TODO/fix）", "ほかのホスト: db.local:5432（7 行目: //TODO/fix と db.local:5432）",
       f"{BARE}: 課題(2)（6 行目: !1 と課題（2））", f"{BARE}: !1（6 行目: !1 と課題（2））", f"{BARE}: !7（10 行目: {LONG}）"]),
+    (GOOD + "{{番号は !1 を書く}}\n", 1, ["書きかけの欄: {{番号は !1 を書く}}"], [f"{BARE}: !1（6 行目: {{{{番号は !1 を書く}}}}）"]),
     (GOOD + "!1 と {{原因}}\n", 1, ["書きかけの欄: {{原因}}"], [f"{BARE}: !1（6 行目: !1 と {{{{原因}}}}）"]),
     ("題が無い !1\n", 1, ["1 行目の題（`# `）か、項目の印が無い"], [f"{BARE}: !1（1 行目: 題が無い !1）"]),
     (GOOD + "!1\n", 3, [], [f"{BARE}: !1（6 行目: !1）"]),
